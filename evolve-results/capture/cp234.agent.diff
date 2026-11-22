@@ -1,0 +1,110 @@
+diff --git a/src/main/frontend/features/export/exportTree.slot.tsx b/src/main/frontend/features/export/exportTree.slot.tsx
+new file mode 100644
+index 0000000..c2ea835
+--- /dev/null
++++ b/src/main/frontend/features/export/exportTree.slot.tsx
+@@ -0,0 +1,18 @@
++import { downloadFile } from '../../api/http';
++import { SheetPanels } from '../../slots/defs/sheetPanels';
++
++/** Downloads the people of the sheet's whole tree (this sheet first, then the others by sheet id) as a CSV file built by the server. */
++function ExportTree({ sheet }: { user: string; sheet: string }) {
++  const download = () => {
++    void downloadFile(`/api/sheets/${encodeURIComponent(sheet)}/tree/export`, 'tree.csv');
++  };
++  return (
++    <p>
++      <button type="button" data-testid="export-tree" onClick={download}>
++        Export tree people CSV
++      </button>
++    </p>
++  );
++}
++
++export const contribution = SheetPanels.fill({ order: 89.01, Component: ExportTree });
+diff --git a/src/main/java/net/officefloor/hq/app/export/TreeExportController.java b/src/main/java/net/officefloor/hq/app/export/TreeExportController.java
+new file mode 100644
+index 0000000..531ae02
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/export/TreeExportController.java
+@@ -0,0 +1,37 @@
++package net.officefloor.hq.app.export;
++
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.Size;
++import java.nio.charset.StandardCharsets;
++import org.springframework.http.ContentDisposition;
++import org.springframework.http.HttpHeaders;
++import org.springframework.http.MediaType;
++import org.springframework.http.ResponseEntity;
++import org.springframework.validation.annotation.Validated;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/sheets/{sheet}/tree/export")
++@Validated
++public class TreeExportController {
++
++    private final TreeExportService service;
++
++    public TreeExportController(TreeExportService service) {
++        this.service = service;
++    }
++
++    /** The people of the sheet's whole tree as a CSV file download. */
++    @GetMapping
++    public ResponseEntity<byte[]> export(@PathVariable @NotBlank @Size(max = 100) String sheet) {
++        byte[] body = service.csv(sheet.strip()).getBytes(StandardCharsets.UTF_8);
++        return ResponseEntity.ok()
++                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
++                .header(HttpHeaders.CONTENT_DISPOSITION,
++                        ContentDisposition.attachment().filename("tree.csv").build().toString())
++                .body(body);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/export/TreeExportService.java b/src/main/java/net/officefloor/hq/app/export/TreeExportService.java
+new file mode 100644
+index 0000000..a39d3ed
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/export/TreeExportService.java
+@@ -0,0 +1,37 @@
++package net.officefloor.hq.app.export;
++
++import net.officefloor.hq.app.search.TreeSearchService;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++/**
++ * The tree export: a header line {@code sheet,name,grade,due-total}, then one line per person of the
++ * sheet's whole tree (retired included): the sheet's people first in list order, then the other
++ * sheets' by sheet id, each in its list order, with the grade in force on their sheet's today and
++ * the due-total as their sheet shows it ("n/a" where unknown). Quoting and line ends as the people
++ * export.
++ */
++@Service
++public class TreeExportService {
++
++    private final TreeSearchService tree;
++
++    public TreeExportService(TreeSearchService tree) {
++        this.tree = tree;
++    }
++
++    @Transactional(readOnly = true)
++    public String csv(String sheet) {
++        StringBuilder out = new StringBuilder("sheet,name,grade,due-total\n");
++        // An empty search text matches every person of the tree, in the tree's order.
++        for (TreeSearchService.Found f : tree.search(sheet, "")) {
++            out.append(PeopleExportService.field(f.sheet())).append(',')
++                    .append(PeopleExportService.field(f.name())).append(',')
++                    .append(PeopleExportService.field(f.grade().name())).append(',')
++                    .append(PeopleExportService.field(
++                            f.dueTotal() == null ? "n/a" : f.dueTotal().setScale(2).toPlainString()))
++                    .append('\n');
++        }
++        return out.toString();
++    }
++}

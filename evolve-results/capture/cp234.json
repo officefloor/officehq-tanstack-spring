@@ -1,0 +1,64 @@
+{
+  "checkpoint": 234,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp234_tree-export",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A button downloads the people of the whole tree as a CSV file: a header line\nsheet,name,grade,due-total then one line per person, this sheet first in list order, then the\nother sheets of the tree by sheet id.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA button downloads the people of the whole tree as a CSV file: a header line\nsheet,name,grade,due-total then one line per person, this sheet first in list order, then the\nother sheets of the tree by sheet id.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "670f1fa177290195ff0b735998dd1efabd2d5fea",
+  "reset_sha": "",
+  "preagent_sha": "b2aae1bf88c16f528b8c1817f692604632f9bcb9",
+  "prev_sha": "b2aae1bf88c16f528b8c1817f692604632f9bcb9",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.3615908,
+    "input_tokens": 20,
+    "output_tokens": 3427,
+    "cache_read_tokens": 282374,
+    "cache_creation_tokens": 29562,
+    "num_turns": 10,
+    "duration_ms": 217491,
+    "duration_api_ms": 35903,
+    "model": "claude-opus-5-5",
+    "session_id": "e44ee8d7-9bc5-48d5-8bc8-49ada4f2c795",
+    "stop_reason": "success",
+    "result_text": "I added an \"Export tree people CSV\" button (`data-testid=\"export-tree\"`), and `bin/e2e` passes all 4 tests in the spec.\n\nThe file starts with the header `sheet,name,grade,due-total`. Then comes one line per person: the current sheet's people first in list order, then the people of every other sheet in the tree (parents and children) in order of sheet id. Retired people are included. Each line gives the person's grade as of their own sheet's today and the due-total as their sheet shows it, or `n/a` when it isn't known.\n\n**What changed:**\n- **Server:** a new download at `GET /api/sheets/{sheet}/tree/export`, which returns `tree.csv` (`TreeExportController.java` and `TreeExportService.java` in `export/`). It reuses the tree search with empty search text, which already returns every person in the tree in this order. Values are quoted the same way as in the existing people export.\n- **Front end:** `features/export/exportTree.slot.tsx`, a button in the sheet panels just after the tree search. Like the other export buttons, it sends the screen's as-of and preview dates with the request.\n\nNothing changes in the stored data and nothing is written to the audit file, since this is a read-only download.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.3615908,
+        "num_turns": 10,
+        "duration_ms": 217491,
+        "duration_api_ms": 35903,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp234.agent.jsonl",
+  "agent_diff_file": "cp234.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
