@@ -13,6 +13,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.person.Grade;
+import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -47,9 +48,11 @@ public class RateController {
     }
 
     private final RateService service;
+    private final RollupService rollup;
 
-    public RateController(RateService service) {
+    public RateController(RateService service, RollupService rollup) {
         this.service = service;
+        this.rollup = rollup;
     }
 
     /** The sheet's rates, and those in force on its today. */
@@ -64,6 +67,7 @@ public class RateController {
     @PutMapping("/{grade}")
     public RateView set(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Grade grade,
             @RequestBody @Valid RateRequest request) {
-        return RateView.of(service.set(sheet, request.user(), grade, request.from(), request.pct()));
+        return RateView.of(rollup.change(sheet, request.user(),
+                () -> service.set(sheet, request.user(), grade, request.from(), request.pct())));
     }
 }

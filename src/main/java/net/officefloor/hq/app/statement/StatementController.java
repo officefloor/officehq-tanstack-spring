@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -34,9 +35,11 @@ public class StatementController {
     }
 
     private final StatementService service;
+    private final RollupService rollup;
 
-    public StatementController(StatementService service) {
+    public StatementController(StatementService service, RollupService rollup) {
         this.service = service;
+        this.rollup = rollup;
     }
 
     /** Each person's statement summary, by person id; a person with none is left out. */
@@ -52,7 +55,7 @@ public class StatementController {
     @ResponseStatus(HttpStatus.CREATED)
     public SummaryView take(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
             @RequestBody @Valid StatementRequest request) {
-        Statement s = service.take(sheet, request.user(), personId);
+        Statement s = rollup.change(sheet, request.user(), () -> service.take(sheet, request.user(), personId));
         return SummaryView.of(service.summaries(sheet).get(s.getPersonId()));
     }
 }

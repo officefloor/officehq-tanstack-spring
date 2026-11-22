@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -51,9 +52,11 @@ public class ClaimController {
     }
 
     private final ClaimService service;
+    private final RollupService rollup;
 
-    public ClaimController(ClaimService service) {
+    public ClaimController(ClaimService service, RollupService rollup) {
         this.service = service;
+        this.rollup = rollup;
     }
 
     /** The sheet's claims, newest first. */
@@ -76,35 +79,40 @@ public class ClaimController {
     @ResponseStatus(HttpStatus.CREATED)
     public ClaimView add(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
             @RequestBody @Valid ClaimRequest request) {
-        return ClaimView.of(service.add(sheet, request.user(), personId, request.amount(), request.date(), request.note()));
+        return ClaimView.of(rollup.change(sheet, request.user(),
+                () -> service.add(sheet, request.user(), personId, request.amount(), request.date(), request.note())));
     }
 
     /** Edits a claim. */
     @PutMapping("/people/{personId}/claims/{id}")
     public ClaimView update(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
             @PathVariable Long id, @RequestBody @Valid ClaimRequest request) {
-        return ClaimView.of(service.update(sheet, request.user(), personId, id, request.amount(), request.date(), request.note()));
+        return ClaimView.of(rollup.change(sheet, request.user(),
+                () -> service.update(sheet, request.user(), personId, id, request.amount(), request.date(), request.note())));
     }
 
     /** Opens a DRAFT claim. */
     @PostMapping("/people/{personId}/claims/{id}/open")
     public ClaimView open(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
             @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
-        return ClaimView.of(service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.OPEN));
+        return ClaimView.of(rollup.change(sheet, request.user(),
+                () -> service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.OPEN)));
     }
 
     /** Settles an OPEN claim. */
     @PostMapping("/people/{personId}/claims/{id}/settle")
     public ClaimView settle(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
             @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
-        return ClaimView.of(service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.SETTLED));
+        return ClaimView.of(rollup.change(sheet, request.user(),
+                () -> service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.SETTLED)));
     }
 
     /** Voids a DRAFT or OPEN claim. */
     @PostMapping("/people/{personId}/claims/{id}/void")
     public ClaimView voidClaim(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
             @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
-        return ClaimView.of(service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.VOID));
+        return ClaimView.of(rollup.change(sheet, request.user(),
+                () -> service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.VOID)));
     }
 
     private static String money(BigDecimal amount) {

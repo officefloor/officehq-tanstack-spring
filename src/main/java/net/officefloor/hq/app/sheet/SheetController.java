@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -31,9 +32,11 @@ public class SheetController {
     }
 
     private final SheetService service;
+    private final RollupService rollup;
 
-    public SheetController(SheetService service) {
+    public SheetController(SheetService service, RollupService rollup) {
         this.service = service;
+        this.rollup = rollup;
     }
 
     /** Loads (or, the first time, starts) the sheet with this id. */
@@ -53,6 +56,6 @@ public class SheetController {
     @PostMapping("/{id}/today")
     public SheetView setToday(@PathVariable @NotBlank @Size(max = 100) String id,
             @RequestBody @Valid TodayRequest request) {
-        return SheetView.of(service.setToday(id, request.today()));
+        return SheetView.of(rollup.change(id, request.user(), () -> service.setToday(id, request.today())));
     }
 }

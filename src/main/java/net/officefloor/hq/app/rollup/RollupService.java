@@ -1,0 +1,91 @@
+package net.officefloor.hq.app.rollup;
+
+import java.math.BigDecimal;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Supplier;
+import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.ClaimService;
+import net.officefloor.hq.app.due.DueService;
+import net.officefloor.hq.app.person.Person;
+import net.officefloor.hq.app.person.PersonService;
+import net.officefloor.hq.app.sheet.SheetService;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Follows a change with the figures it moved: after the change's own audit lines, one
+ * {@code ROLLUP person=<name> claimed=<claimed> due-total=<due-total>} line per person whose
+ * claimed or due-total changed (people in the order they were added, a new person counting as
+ * changed), then {@code TOTALS claimed-total=<total> due-total=<total>} when either sheet total
+ * changed. A change that moves no figure adds nothing; a refused change writes nothing.
+ */
+@Service
+public class RollupService {
+
+    /** A person's figures as shown. */
+    private record Figures(String name, String claimed, String dueTotal) {
+    }
+
+    /** Everyone's figures (by person id, in the order they were added) and the sheet's totals. */
+    private record Snapshot(Map<Long, Figures> people, String claimedTotal, String dueTotal) {
+    }
+
+    private final SheetService sheets;
+    private final PersonService people;
+    private final ClaimService claims;
+    private final DueService dues;
+    private final Audit audit;
+
+    public RollupService(SheetService sheets, PersonService people, ClaimService claims, DueService dues,
+            Audit audit) {
+        this.sheets = sheets;
+        this.people = people;
+        this.claims = claims;
+        this.dues = dues;
+        this.audit = audit;
+    }
+
+    /**
+     * Runs a change to the sheet in one transaction, then records the figures it moved. The sheet is
+     * locked first so the figures before and after belong to this change alone.
+     */
+    @Transactional
+    public <T> T change(String sheet, String user, Supplier<T> change) {
+        sheets.lock(sheet);
+        Snapshot before = snapshot(sheet);
+        T result = change.get();
+        Snapshot after = snapshot(sheet);
+        String by = " sheet=" + sheet + " by=" + user.strip();
+        after.people().forEach((id, now) -> {
+            Figures was = before.people().get(id);
+            if (was == null || !was.claimed().equals(now.claimed()) || !was.dueTotal().equals(now.dueTotal())) {
+                audit.recordOnCommit("ROLLUP" + by + " person=" + now.name() + " claimed=" + now.claimed()
+                        + " due-total=" + now.dueTotal());
+            }
+        });
+        if (!Objects.equals(before.claimedTotal(), after.claimedTotal())
+                || !Objects.equals(before.dueTotal(), after.dueTotal())) {
+            audit.recordOnCommit("TOTALS" + by + " claimed-total=" + after.claimedTotal() + " due-total="
+                    + after.dueTotal());
+        }
+        return result;
+    }
+
+    private Snapshot snapshot(String sheet) {
+        ClaimService.Summary claimed = claims.summary(sheet);
+        DueService.Dues due = dues.dues(sheet);
+        Map<Long, Figures> out = new LinkedHashMap<>();
+        for (Person p : people.list(sheet)) {
+            out.put(p.getId(), new Figures(p.getName(),
+                    money(claimed.claimed().getOrDefault(p.getId(), BigDecimal.ZERO)),
+                    due.people().get(p.getId()) == null ? "n/a" : money(due.people().get(p.getId()))));
+        }
+        return new Snapshot(out, money(claimed.total()), money(due.total()));
+    }
+
+    private static String money(BigDecimal amount) {
+        return amount.setScale(2).toPlainString();
+    }
+}

@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -37,9 +38,11 @@ public class PersonController {
     }
 
     private final PersonService service;
+    private final RollupService rollup;
 
-    public PersonController(PersonService service) {
+    public PersonController(PersonService service, RollupService rollup) {
         this.service = service;
+        this.rollup = rollup;
     }
 
     /** The sheet's people in the order they were added. */
@@ -53,14 +56,15 @@ public class PersonController {
     @ResponseStatus(HttpStatus.CREATED)
     public PersonView add(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid PersonRequest request) {
-        return PersonView.of(service.add(sheet, request.user(), request.name(), request.grade()));
+        return PersonView.of(rollup.change(sheet, request.user(),
+                () -> service.add(sheet, request.user(), request.name(), request.grade())));
     }
 
     /** Edits a person. */
     @PutMapping("/{id}")
     public PersonView update(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @RequestBody @Valid PersonEditRequest request) {
-        return PersonView.of(service.update(sheet, request.user(), id, request.version(), request.name(),
-                request.grade()));
+        return PersonView.of(rollup.change(sheet, request.user(),
+                () -> service.update(sheet, request.user(), id, request.version(), request.name(), request.grade())));
     }
 }
