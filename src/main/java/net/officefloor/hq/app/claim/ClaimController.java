@@ -74,13 +74,13 @@ public class ClaimController {
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String openedBy, boolean stated, String corrects, List<LogLineView> log,
             boolean deferred, LocalDate deferredUntil, int proofs, String splitFrom, String lockedBy,
-            boolean lateEntry, LocalDate dueBy) {
+            boolean lateEntry, LocalDate dueBy, LocalDate remindedOn) {
         static ClaimView of(Claim c, List<ClaimLogEntry> log, LocalDate today) {
             return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(), c.getOpenedBy(), c.isStated(),
                     c.getCorrects(), log.stream().map(LogLineView::of).toList(), c.isDeferredOn(today),
                     c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(), c.lockHolder(today),
-                    c.isLateEntry(), c.getDueBy());
+                    c.isLateEntry(), c.getDueBy(), c.getRemindedOn());
         }
     }
 
@@ -176,6 +176,13 @@ public class ClaimController {
     public ClaimView addProof(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
             @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
         return view(service.addProof(sheet, request.user(), personId, id));
+    }
+
+    /** Reminds an OPEN or PENDING claim, once per sheet-today. */
+    @PostMapping("/people/{personId}/claims/{id}/remind")
+    public ClaimView remind(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
+        return view(service.remind(sheet, request.user(), personId, id));
     }
 
     /** Approves a PENDING claim: it is settled at its live due. */

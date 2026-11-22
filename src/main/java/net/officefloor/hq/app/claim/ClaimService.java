@@ -471,6 +471,27 @@ public class ClaimService {
         return claim;
     }
 
+    /**
+     * Reminds an OPEN or PENDING claim, writing REMIND, and shows the sheet's today as its reminded
+     * date. A claim is reminded at most once per sheet-today.
+     */
+    @Transactional
+    public Claim remind(String sheet, String user, Long personId, Long id) {
+        Claim claim = requireClaim(sheet, personId, id);
+        if (claim.getStatus() != ClaimStatus.OPEN && claim.getStatus() != ClaimStatus.PENDING) {
+            throw new ClaimRemindException("Claim " + id + " is " + claim.getStatus() + " and cannot be reminded");
+        }
+        LocalDate today = sheets.today(sheet);
+        if (today.equals(claim.getRemindedOn())) {
+            throw new ClaimRemindException("Claim " + id + " was already reminded on " + today);
+        }
+        Person person = requirePerson(sheet, personId);
+        claim.remind(today);
+        claims.flush();
+        record("REMIND", sheet, user, person, claim);
+        return claim;
+    }
+
     /** Refuses to open a claim whose due is above the note threshold in force on its date while its
      *  note is empty. */
     private void requireNote(String sheet, Claim claim, BigDecimal due) {

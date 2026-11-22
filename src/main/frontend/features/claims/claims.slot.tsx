@@ -150,6 +150,23 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
     proof.mutate(id);
   };
 
+  const reminder = useMutation({
+    mutationFn: (id: number) => postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${id}/remind`, { user }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) });
+    },
+    onError: (_e, id) =>
+      setRowErrors((errs) => ({
+        ...errs,
+        [id]: 'That claim cannot be reminded: only an open or pending claim, once a day.',
+      })),
+  });
+
+  const remind = (id: number) => {
+    clearRowError(id);
+    reminder.mutate(id);
+  };
+
   const reassign = useMutation({
     mutationFn: (body: { id: number; toPersonId: number }) =>
       postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${body.id}/reassign`, {
@@ -420,6 +437,10 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
             <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
             <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
             <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
+            <span data-testid="claim-reminded">{c.remindedOn ?? ''}</span>{' '}
+            <button type="button" data-testid="claim-remind" disabled={reminder.isPending} onClick={() => remind(c.id)}>
+              Remind
+            </button>{' '}
             <button type="button" data-testid="claim-proof" disabled={proof.isPending} onClick={() => addProof(c.id)}>
               Add proof
             </button>{' '}

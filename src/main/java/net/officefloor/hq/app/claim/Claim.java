@@ -109,6 +109,10 @@ public class Claim {
     @Column(name = "locked_on")
     private LocalDate lockedOn;
 
+    /** The sheet's today when a reminder was last written for the claim; null when never reminded. */
+    @Column(name = "reminded_on")
+    private LocalDate remindedOn;
+
     protected Claim() {
     }
 
@@ -182,6 +186,15 @@ public class Claim {
     /** Defers the claim until the date. */
     void deferUntil(LocalDate until) {
         this.deferredUntil = until;
+    }
+
+    /** Records that a reminder was written for the claim on the day. */
+    void remind(LocalDate today) {
+        this.remindedOn = today;
+    }
+
+    public LocalDate getRemindedOn() {
+        return remindedOn;
     }
 
     /** Raises the claim's proofs count by one. */
