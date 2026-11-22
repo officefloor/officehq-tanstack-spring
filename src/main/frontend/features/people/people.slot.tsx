@@ -6,6 +6,7 @@ import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import { GRADES, peopleKey, peoplePath, useEditingPerson, usePeople } from './people';
 import type { Grade, Person } from './people';
+import { dueKey } from '../due/due';
 
 /** The sheet's people: a form to add (or edit) a person, and the list in the order added. */
 function People({ user, sheet }: { user: string; sheet: string }) {
@@ -43,7 +44,10 @@ function People({ user, sheet }: { user: string; sheet: string }) {
         ? postJson<Person>(peoplePath(sheet), { user, name: body.name, grade: body.grade })
         : putJson<Person>(`${peoplePath(sheet)}/${body.id}`, { user, name: body.name, grade: body.grade }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: peopleKey(sheet) });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: peopleKey(sheet) }),
+        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
+      ]);
       reset();
     },
     onError: (e) =>

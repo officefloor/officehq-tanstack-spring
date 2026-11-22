@@ -6,6 +6,7 @@ import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import type { Person } from '../people/people';
 import { AMOUNT, claimsRootKey, personClaimsPath, useClaims, useClaimSummary } from './claims';
 import type { Claim } from './claims';
+import { dueKey, useDues } from '../due/due';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -25,6 +26,7 @@ function ClaimedCell({ sheet, person }: { user: string; sheet: string; person: P
 /** A person's claims, newest first, and the form that adds (or edits) one. */
 function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
   const claims = useClaims(sheet);
+  const dues = useDues(sheet);
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<number | undefined>(undefined);
   const [amount, setAmount] = useState('');
@@ -50,7 +52,10 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
         : putJson<Claim>(`${personClaimsPath(sheet, person.id)}/${body.id}`, payload);
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) }),
+        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
+      ]);
       reset();
     },
     onError: () => setError('That claim could not be saved.'),
@@ -95,6 +100,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
             <span data-testid="claim-note" style={{ whiteSpace: 'pre' }}>
               {c.note}
             </span>{' '}
+            <span data-testid="claim-due">{dues.data?.claims[c.id] ?? ''}</span>{' '}
             <button type="button" data-testid="claim-edit" onClick={() => openEditor(c)}>
               Edit
             </button>
