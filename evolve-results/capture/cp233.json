@@ -1,0 +1,64 @@
+{
+  "checkpoint": 233,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp233_due-by-override",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can set a claim's due-by directly (a date entry and a button on a DRAFT, OPEN or PENDING\nclaim; CLAIM_DUE_BY_SET naming the claim and ending old=<old due-by> new=<new>; anyone else or any\nother status is refused). A due-by set this way stays as set: a holiday added later does not move\nit. Overdue, the late charge, grace and the period the claim belongs to follow the set date.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can set a claim's due-by directly (a date entry and a button on a DRAFT, OPEN or PENDING\nclaim; CLAIM_DUE_BY_SET naming the claim and ending old=<old due-by> new=<new>; anyone else or any\nother status is refused). A due-by set this way stays as set: a holiday added later does not move\nit. Overdue, the late charge, grace and the period the claim belongs to follow the set date.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "bc3898f0c26f7b37b9056514ce6ec6a9012f657c",
+  "reset_sha": "",
+  "preagent_sha": "fee53d19836103947d35164d802f917643bcdac7",
+  "prev_sha": "fee53d19836103947d35164d802f917643bcdac7",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8713908,
+    "input_tokens": 44,
+    "output_tokens": 8357,
+    "cache_read_tokens": 1066974,
+    "cache_creation_tokens": 61335,
+    "num_turns": 23,
+    "duration_ms": 265620,
+    "duration_api_ms": 78863,
+    "model": "claude-opus-5-5",
+    "session_id": "f6309a8d-873d-446c-8381-5fa7afdf12f2",
+    "stop_reason": "success",
+    "result_text": "A steward can now set a claim's due-by directly, and `bin/e2e` passes all 4 tests in the spec.\n\n**What it does**\n- Each claim row has a due-by date box (`claim-due-by-new`) and a **Set due-by** button (`claim-set-due-by`).\n- It works on DRAFT, OPEN and PENDING claims, for stewards only. Anyone else, or a claim in any other status, gets the row's `claim-error` message and nothing is saved.\n- A successful set writes `CLAIM_DUE_BY_SET \u2026 person=\u2026 amount=\u2026 date=\u2026 old=<old due-by> new=<new>` to the audit file, in the same form as the other claim events.\n- A new column, `due_by_set` (migration `V121__claim_due_by_set.sql`), marks a due-by that was set this way. When a holiday is added, the code that moves due-bys (`refixDueBys`) now skips those claims, so the date stays as set.\n- Overdue, the late charge, grace and the claim's period all read the stored due-by already, so they follow the set date without further changes.\n\n**Choices I made beyond the request**\n- The set is refused if either the old or the new due-by falls in a closed period, matching how re-dating works.\n- When a claim is transferred or cloned to another sheet, its \"set\" flag goes with it.\n- A claim's number is not changed when its due-by moves to another period. Numbers are given at settlement, which uses whatever due-by the claim has then.\n\nThe server changes are in `ClaimService.setDueBy`, `Claim`, a new endpoint `POST \u2026/claims/{id}/due-by` in `ClaimController`, and a new `ClaimDueBySetException`. The screen change is in `features/claims/claims.slot.tsx`.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8713908,
+        "num_turns": 23,
+        "duration_ms": 265620,
+        "duration_api_ms": 78863,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp233.agent.jsonl",
+  "agent_diff_file": "cp233.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
