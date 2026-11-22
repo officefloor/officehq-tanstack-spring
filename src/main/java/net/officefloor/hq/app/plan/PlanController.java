@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import net.officefloor.hq.app.access.ViewerPasses;
 import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -72,6 +73,7 @@ public class PlanController {
     }
 
     /** Makes the plans' DRAFT claims that are due and not made yet. */
+    @ViewerPasses
     @PostMapping("/plans/generate")
     public GenerateView generate(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid GenerateRequest request) {

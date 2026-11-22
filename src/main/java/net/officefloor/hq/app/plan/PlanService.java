@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimService;
 import net.officefloor.hq.app.person.Person;
@@ -34,9 +35,11 @@ public class PlanService {
     private final ClaimService claims;
     private final RollupService rollup;
     private final Audit audit;
+    private final AccessService access;
 
     public PlanService(PlanRepository plans, PlanMadeRepository made, PersonRepository people, SheetService sheets,
-            ClaimService claims, RollupService rollup, Audit audit) {
+            ClaimService claims, RollupService rollup, Audit audit, AccessService access) {
+        this.access = access;
         this.plans = plans;
         this.made = made;
         this.people = people;
@@ -101,6 +104,9 @@ public class PlanService {
      */
     public int generate(String sheet, String user) {
         LocalDate today = sheets.today(sheet);
+        if (sheets.archived(sheet) || access.isViewer(sheet, user)) {
+            return 0; // a viewer makes nothing; nothing is made on an archived sheet
+        }
         int count = 0;
         for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheet)) {
             for (LocalDate on : plan.datesUpTo(today)) {

@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { SignIn } from '../features/session/SignIn';
 import { SheetPicker } from '../features/session/SheetPicker';
+import { UserLocalePicker } from '../features/locale/UserLocalePicker';
 import { useCurrentSheet, useCurrentUser } from '../features/session/session';
 import { SheetPanels } from '../slots/defs/sheetPanels';
 
@@ -24,6 +25,7 @@ function Home() {
           Sign out
         </button>
       </p>
+      <UserLocalePicker key={user} user={user} />
       <SheetPicker user={user} />
       {sheet ? (
         <SheetPanels.Slot key={sheet} user={user} sheet={sheet} />
