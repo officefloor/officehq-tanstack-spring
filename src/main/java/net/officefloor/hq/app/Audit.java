@@ -6,6 +6,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.Set;
+import net.officefloor.hq.app.access.Delegation;
+import net.officefloor.hq.app.access.Delegations;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -23,10 +26,15 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 public class Audit {
 
-    private final Path file;
+    /** The lines that only report figures: they never carry for=. */
+    private static final Set<String> FIGURES_ONLY = Set.of("ROLLUP", "TOTALS", "ALERT");
 
-    public Audit(@Value("${app.audit.file:.run/audit.log}") String path) {
+    private final Path file;
+    private final Delegations delegations;
+
+    public Audit(@Value("${app.audit.file:.run/audit.log}") String path, Delegations delegations) {
         this.file = Path.of(path);
+        this.delegations = delegations;
     }
 
     /** Append one audit record. Tests assert the exact line(s) in the file. */
@@ -47,7 +55,8 @@ public class Audit {
      * Append one audit record once the current transaction commits, so a change that is refused or
      * rolled back writes nothing. Outside a transaction the record is written at once.
      */
-    public void recordOnCommit(String entry) {
+    public void recordOnCommit(String change) {
+        String entry = change + actingFor(change);
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
@@ -58,6 +67,32 @@ public class Audit {
         } else {
             record(entry);
         }
+    }
+
+    /**
+     * The " for=<delegator>" a change line ends with when the user making it (by=) acts under a
+     * delegation of the steward role in force on the sheet's today; "" otherwise, and always for a
+     * line that only reports figures. The line is "EVENT sheet=<id> by=<user> ...".
+     */
+    private String actingFor(String entry) {
+        int space = entry.indexOf(' ');
+        if (space < 0 || FIGURES_ONLY.contains(entry.substring(0, space))) {
+            return "";
+        }
+        String sheetTag = " sheet=";
+        String byTag = " by=";
+        if (!entry.startsWith(sheetTag, space)) {
+            return "";
+        }
+        int by = entry.indexOf(byTag, space + sheetTag.length());
+        if (by < 0) {
+            return "";
+        }
+        String sheet = entry.substring(space + sheetTag.length(), by);
+        String rest = entry.substring(by + byTag.length());
+        int end = rest.indexOf(' ');
+        String user = end < 0 ? rest : rest.substring(0, end);
+        return delegations.inForce(sheet, user).map(Delegation::getDelegator).map(d -> " for=" + d).orElse("");
     }
 
     /** Remove the audit file. */

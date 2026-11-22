@@ -18,6 +18,12 @@ export type Settings = { clerkLimit: string; floor: string; terms: string; lateP
   /** Grace days: a change of today closes every open period whose to-date plus these days is before it; blank: off. Not dated. */
   graceDays: string };
 
+/** The steward role delegated by a steward (delegator) to a user for from to to, inclusive, by the sheet's today. */
+export type DelegationLine = { id: number; user: string; delegator: string; from: string; to: string };
+
+/** A delegation's date as entered: blank (from: the sheet's today; to: the from-date) or yyyy-mm-dd. */
+export const DELEGATION_DATE = /^(\d{4}-\d{2}-\d{2})?$/;
+
 export const ROLES = ['clerk', 'steward', 'viewer'] as const;
 
 /** The actions in the permission matrix, with their standing rule (used while an entry is blank). */
@@ -62,6 +68,7 @@ export const TERMS = /^\d{1,4}$/;
 
 /** Query keys under sheetKey, so a re-load of the sheet re-reads them. */
 export const rolesKey = (sheet: string) => [...sheetKey(sheet), 'roles'] as const;
+export const delegationsKey = (sheet: string) => [...sheetKey(sheet), 'delegations'] as const;
 export const settingsKey = (sheet: string) => [...sheetKey(sheet), 'settings'] as const;
 
 export const sheetPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}`;
@@ -77,5 +84,12 @@ export function useSettings(sheet: string) {
   return useQuery({
     queryKey: settingsKey(sheet),
     queryFn: () => getJson<Settings>(`${sheetPath(sheet)}/settings`),
+  });
+}
+
+export function useDelegations(sheet: string) {
+  return useQuery({
+    queryKey: delegationsKey(sheet),
+    queryFn: () => getJson<DelegationLine[]>(`${sheetPath(sheet)}/delegations`),
   });
 }

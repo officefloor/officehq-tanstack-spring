@@ -19,6 +19,7 @@ import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -32,6 +33,21 @@ public class AccessController {
     /** A role as entered: clerk, steward or viewer. */
     public record RoleRequest(@NotBlank @Size(max = 100) String user,
             @NotNull @Pattern(regexp = "clerk|steward|viewer") String role) {
+    }
+
+    /** A delegation as entered: the user name, a from-date (blank: the sheet's today) and a to-date (blank: the from-date). */
+    public record DelegationRequest(@NotBlank @Size(max = 100) String user,
+            @NotBlank @Size(max = 100) String delegate,
+            @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String from,
+            @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String to) {
+    }
+
+    /** A delegation of the steward role: to whom, by which steward, from and to (inclusive). */
+    public record DelegationView(long id, String user, String delegator, String from, String to) {
+        static DelegationView of(Delegation d) {
+            return new DelegationView(d.getId(), d.getUserName(), d.getDelegator(), d.getFrom().toString(),
+                    d.getTo().toString());
+        }
     }
 
     public record RoleView(String user, String role) {
@@ -158,6 +174,18 @@ public class AccessController {
     public RoleView setRole(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @PathVariable @NotBlank @Size(max = 100) String name, @RequestBody @Valid RoleRequest request) {
         return RoleView.of(service.setRole(sheet, request.user(), name, Role.valueOf(request.role())));
+    }
+
+    @GetMapping("/delegations")
+    public List<DelegationView> delegations(@PathVariable @NotBlank @Size(max = 100) String sheet) {
+        return service.delegations(sheet).stream().map(DelegationView::of).toList();
+    }
+
+    @PostMapping("/delegations")
+    public DelegationView delegate(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid DelegationRequest request) {
+        return DelegationView.of(service.delegate(sheet, request.user(), request.delegate(),
+                fromDate(request.from()), fromDate(request.to())));
     }
 
     @GetMapping("/settings")
