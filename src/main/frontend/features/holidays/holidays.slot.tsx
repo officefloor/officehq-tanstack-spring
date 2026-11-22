@@ -9,7 +9,7 @@ import { holidaysKey, holidaysPath, useHolidays } from './holidays';
 
 /**
  * The sheet's holidays and a form to add one. A claim's due-by, fixed when the claim is created, is
- * moved past the holidays listed then; adding one later leaves existing due-by dates as they are.
+ * counted in business days, skipping weekends and the holidays listed then; adding one later leaves existing due-by dates as they are.
  */
 function Holidays({ user, sheet }: { user: string; sheet: string }) {
   const holidays = useHolidays(sheet);

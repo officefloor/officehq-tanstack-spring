@@ -133,9 +133,9 @@ public class ClaimService {
         requireCorrection(sheet, personId, amount, corrects);
         LocalDate on = date != null ? date : sheets.claimDateDefault(sheet);
         person.requireClaimable(on);
-        // A claim belongs to the period containing its due-by, fixed now from its date and terms and
-        // moved past the sheet's holidays as they stand now.
-        LocalDate dueBy = holidays.pastHolidays(sheet, on.plusDays(termsFor(sheet, person, on)));
+        // A claim belongs to the period containing its due-by, fixed now as the terms-th business day
+        // after its date, skipping weekends and the sheet's holidays as they stand now.
+        LocalDate dueBy = holidays.businessDaysAfter(sheet, on, termsFor(sheet, person, on));
         periods.requireOpen(sheet, dueBy);
         Claim fresh = new Claim(sheet, personId, amount, on, note, corrects, dueBy);
         boolean late = periods.softClosedOn(sheet, dueBy) != null;
@@ -390,7 +390,7 @@ public class ClaimService {
         claim.reduceBy(amount);
         claim.unbindFromStatement();
         Claim part = new Claim(sheet, personId, amount, on, claim.getNote(), null,
-                on.plusDays(termsFor(sheet, person, on)));
+                holidays.businessDaysAfter(sheet, on, termsFor(sheet, person, on)));
         if (periods.softClosedOn(sheet, part.getDueBy()) != null) {
             // Its due-by, fixed now, falls in a soft-closed period: the period takes it as a late entry.
             part.markLateEntry();
@@ -687,7 +687,7 @@ public class ClaimService {
     }
 
     /**
-     * The terms (days) fixing the due-by of the person's claim dated {@code on}: the person's own
+     * The terms (business days) fixing the due-by of the person's claim dated {@code on}: the person's own
      * terms, else those of their grade in force on that date, else the sheet's.
      */
     private int termsFor(String sheet, Person person, LocalDate on) {

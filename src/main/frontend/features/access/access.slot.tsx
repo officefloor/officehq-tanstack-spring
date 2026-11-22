@@ -11,8 +11,8 @@ import type { DelegationLine, RoleAssignment, Settings } from './access';
 
 /**
  * The sheet's settings: the clerk limit (the highest due a clerk may settle; blank: no limit) and
- * the floor (the least a claim's live due can be) and the terms (days from a claim's date to its
- * due-by) and the late percent (charged on an overdue claim's figure for every full 30 days
+ * the floor (the least a claim's live due can be) and the terms (business days from a claim's date to its
+ * due-by, skipping weekends and holidays) and the late percent (charged on an overdue claim's figure for every full 30 days
  * overdue) and the policy date (a claim dated before it rounds half up, on or after it half to
  * even; blank: the sheet's today). Saving saves each field typed in; with every field blank it
  * clears the clerk limit. The policy date is saved whenever its field was typed in, so typing it

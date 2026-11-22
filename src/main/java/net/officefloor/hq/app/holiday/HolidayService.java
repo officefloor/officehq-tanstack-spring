@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.holiday;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
@@ -9,7 +10,7 @@ import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The sheet's holidays: a list of dates a due-by, fixed at a claim's creation, is moved past. */
+/** The sheet's holidays: dates a due-by, counted in business days at a claim's creation, skips. */
 @Service
 public class HolidayService {
 
@@ -42,17 +43,35 @@ public class HolidayService {
         return saved;
     }
 
-    /** {@code day}, or when it is a holiday on the sheet now, the next day that is not. */
+    /**
+     * The {@code terms}-th business day after {@code date}: counting forward from the day after it,
+     * skipping every Saturday, Sunday and holiday on the sheet now. Terms of 0 (or less) give the date
+     * itself.
+     */
     @Transactional(readOnly = true)
-    public LocalDate pastHolidays(String sheet, LocalDate day) {
+    public LocalDate businessDaysAfter(String sheet, LocalDate date, int terms) {
         Set<LocalDate> off = new HashSet<>();
         for (Holiday h : holidays.findBySheetIdOrderByDayAsc(sheet)) {
             off.add(h.getDay());
         }
-        LocalDate d = day;
-        while (off.contains(d)) {
+        return businessDaysAfter(date, terms, off);
+    }
+
+    /** The {@code terms}-th day after {@code date} that is neither a weekend day nor in {@code off}. */
+    public static LocalDate businessDaysAfter(LocalDate date, int terms, Set<LocalDate> off) {
+        LocalDate d = date;
+        for (int left = terms; left > 0; ) {
             d = d.plusDays(1);
+            if (isBusinessDay(d, off)) {
+                left--;
+            }
         }
         return d;
+    }
+
+    /** Whether {@code day} is neither a Saturday, a Sunday nor in {@code off}. */
+    public static boolean isBusinessDay(LocalDate day, Set<LocalDate> off) {
+        DayOfWeek dow = day.getDayOfWeek();
+        return dow != DayOfWeek.SATURDAY && dow != DayOfWeek.SUNDAY && !off.contains(day);
     }
 }
