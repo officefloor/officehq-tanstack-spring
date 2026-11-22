@@ -13,7 +13,7 @@ import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.claim.ClaimService;
 import net.officefloor.hq.app.person.Person;
-import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.person.PersonService;
 import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,12 +40,12 @@ public class PasteService {
     private record Line(Person person, BigDecimal amount, LocalDate date, String note, String ref) {
     }
 
-    private final PersonRepository people;
+    private final PersonService people;
     private final ClaimService claims;
     private final RollupService rollup;
     private final ClaimRepository claimRefs;
 
-    public PasteService(PersonRepository people, ClaimService claims, RollupService rollup,
+    public PasteService(PersonService people, ClaimService claims, RollupService rollup,
             ClaimRepository claimRefs) {
         this.claimRefs = claimRefs;
         this.people = people;
@@ -83,7 +83,7 @@ public class PasteService {
             if (name.isEmpty()) {
                 throw new PasteRefusedException("Line " + n + " has no name");
             }
-            Person person = people.findBySheetIdAndNameKey(sheet, Person.keyOf(name))
+            Person person = people.findByNameOrAlias(sheet, name)
                     .orElseThrow(() -> new PasteRefusedException("Line " + n + " names no one on the sheet"));
             String a = f[1].strip();
             if (!AMOUNT.matcher(a).matches()) {

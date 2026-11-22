@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
@@ -56,13 +57,18 @@ public class PersonController {
     public record HoldView(LocalDate from, LocalDate to) {
     }
 
+    /** An alias: who adds it, and the alias as typed. */
+    public record AliasRequest(@NotBlank @Size(max = 100) String user, @Size(max = 200) String alias) {
+    }
+
+    /** {@code aliases}: the person's aliases, sorted as names are compared. */
     public record PersonView(Long id, String name, Grade grade, long version, LocalDate retiredFrom,
-            boolean held, List<HoldView> holds, Integer terms, String contact) {
+            boolean held, List<HoldView> holds, Integer terms, String contact, List<String> aliases) {
         /** The person as listed: with the grade in force on the sheet's today. */
-        static PersonView of(Person p, LocalDate today) {
+        static PersonView of(Person p, LocalDate today, List<String> aliases) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.getRetiredFrom(),
                     p.isHeld(), p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(),
-                    p.getTerms(), p.getContact());
+                    p.getTerms(), p.getContact(), aliases);
         }
     }
 
@@ -77,7 +83,7 @@ public class PersonController {
     }
 
     private PersonView view(String sheet, Person p) {
-        return PersonView.of(p, sheets.today(sheet));
+        return PersonView.of(p, sheets.today(sheet), service.aliases(sheet).getOrDefault(p.getId(), List.of()));
     }
 
     /** The sheet's people in the order they were added. */
@@ -85,7 +91,8 @@ public class PersonController {
     public List<PersonView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
         List<Person> list = service.list(sheet);
         LocalDate today = sheets.today(sheet);
-        return list.stream().map(p -> PersonView.of(p, today)).toList();
+        Map<Long, List<String>> aliases = service.aliases(sheet);
+        return list.stream().map(p -> PersonView.of(p, today, aliases.getOrDefault(p.getId(), List.of()))).toList();
     }
 
     /** Adds a person. */
@@ -122,5 +129,13 @@ public class PersonController {
             @RequestBody @Valid HoldRequest request) {
         return view(sheet, rollup.change(sheet, request.user(),
                 () -> service.hold(sheet, request.user(), id, request.from(), request.to())));
+    }
+
+    /** Gives a person an alias. */
+    @PostMapping("/{id}/aliases")
+    public PersonView addAlias(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @RequestBody @Valid AliasRequest request) {
+        return view(sheet, rollup.change(sheet, request.user(),
+                () -> service.addAlias(sheet, request.user(), id, request.alias())));
     }
 }

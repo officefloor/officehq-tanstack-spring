@@ -1,7 +1,11 @@
 package net.officefloor.hq.app.person;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.SheetNotFoundException;
 import net.officefloor.hq.app.sheet.SheetRepository;
@@ -14,12 +18,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class PersonService {
 
     private final PersonRepository people;
+    private final PersonAliasRepository aliases;
     private final SheetRepository sheets;
     private final SheetService sheetService;
     private final Audit audit;
 
-    public PersonService(PersonRepository people, SheetRepository sheets, SheetService sheetService, Audit audit) {
+    public PersonService(PersonRepository people, PersonAliasRepository aliases, SheetRepository sheets,
+            SheetService sheetService, Audit audit) {
         this.people = people;
+        this.aliases = aliases;
         this.sheets = sheets;
         this.sheetService = sheetService;
         this.audit = audit;
@@ -30,6 +37,46 @@ public class PersonService {
     public List<Person> list(String sheet) {
         requireSheet(sheet);
         return people.findBySheetIdOrderByIdAsc(sheet);
+    }
+
+    /** The person on the sheet with this name or alias (as names are compared), if any. */
+    @Transactional(readOnly = true)
+    public Optional<Person> findByNameOrAlias(String sheet, String name) {
+        String key = Person.keyOf(name);
+        return people.findBySheetIdAndNameKey(sheet, key)
+                .or(() -> aliases.findBySheetIdAndAliasKey(sheet, key)
+                        .flatMap(a -> people.findByIdAndSheetId(a.getPersonId(), sheet)));
+    }
+
+    /** Each person's aliases (by person id), sorted as names are compared; a person with none is left out. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<String>> aliases(String sheet) {
+        Map<Long, List<String>> by = new HashMap<>();
+        for (PersonAlias a : aliases.findBySheetIdOrderByAliasKeyAsc(sheet)) {
+            by.computeIfAbsent(a.getPersonId(), k -> new ArrayList<>()).add(a.getAlias());
+        }
+        return by;
+    }
+
+    /**
+     * Gives a person an alias, refused when blank or when it equals, as names are compared, any
+     * name or alias on the sheet (the person's own included).
+     */
+    @Transactional
+    public Person addAlias(String sheet, String user, Long id, String alias) {
+        Person person = people.findByIdAndSheetId(id, sheet)
+                .orElseThrow(() -> new PersonNotFoundException(sheet, id));
+        if (alias == null || alias.isBlank()) {
+            throw new PersonAliasRefusedException("An alias may not be blank");
+        }
+        String key = Person.keyOf(alias);
+        if (people.findBySheetIdAndNameKey(sheet, key).isPresent() || aliases.existsBySheetIdAndAliasKey(sheet, key)) {
+            throw new PersonAliasRefusedException("The name " + alias.strip() + " is already in use on sheet " + sheet);
+        }
+        PersonAlias saved = aliases.saveAndFlush(new PersonAlias(sheet, person.getId(), alias));
+        audit.recordOnCommit("PERSON_ALIAS_ADDED sheet=" + sheet + " by=" + user.strip() + " name=" + person.getName()
+                + " alias=" + saved.getAlias());
+        return person;
     }
 
     /** Adds a person to the sheet. */
@@ -156,6 +203,9 @@ public class PersonService {
                 .ifPresent(other -> {
                     throw new PersonNameTakenException(sheet, name.strip());
                 });
+        if (aliases.existsBySheetIdAndAliasKey(sheet, Person.keyOf(name))) {
+            throw new PersonNameTakenException(sheet, name.strip());
+        }
     }
 
     /** Refuses a contact another person on the sheet (other than {@code self}) already has. */
