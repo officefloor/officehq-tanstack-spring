@@ -1,0 +1,135 @@
+diff --git a/src/main/frontend/features/export/exportPeriods.slot.tsx b/src/main/frontend/features/export/exportPeriods.slot.tsx
+new file mode 100644
+index 0000000..118367d
+--- /dev/null
++++ b/src/main/frontend/features/export/exportPeriods.slot.tsx
+@@ -0,0 +1,19 @@
++import { downloadFile } from '../../api/http';
++import { SheetPanels } from '../../slots/defs/sheetPanels';
++import { periodsPath } from '../periods/periods';
++
++/** Downloads each person's period figures (due-total and carried, as the rows show them) as a CSV file built by the server. */
++function ExportPeriods({ sheet }: { user: string; sheet: string }) {
++  const download = () => {
++    void downloadFile(`${periodsPath(sheet)}/export`, 'periods.csv');
++  };
++  return (
++    <p>
++      <button type="button" data-testid="export-periods" onClick={download}>
++        Export period figures CSV
++      </button>
++    </p>
++  );
++}
++
++export const contribution = SheetPanels.fill({ order: 7.01, Component: ExportPeriods });
+diff --git a/src/main/java/net/officefloor/hq/app/export/PeriodsExportController.java b/src/main/java/net/officefloor/hq/app/export/PeriodsExportController.java
+new file mode 100644
+index 0000000..57023b8
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/export/PeriodsExportController.java
+@@ -0,0 +1,37 @@
++package net.officefloor.hq.app.export;
++
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.Size;
++import java.nio.charset.StandardCharsets;
++import org.springframework.http.ContentDisposition;
++import org.springframework.http.HttpHeaders;
++import org.springframework.http.MediaType;
++import org.springframework.http.ResponseEntity;
++import org.springframework.validation.annotation.Validated;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/sheets/{sheet}/periods/export")
++@Validated
++public class PeriodsExportController {
++
++    private final PeriodsExportService service;
++
++    public PeriodsExportController(PeriodsExportService service) {
++        this.service = service;
++    }
++
++    /** The sheet's period figures as a CSV file download. */
++    @GetMapping
++    public ResponseEntity<byte[]> export(@PathVariable @NotBlank @Size(max = 100) String sheet) {
++        byte[] body = service.csv(sheet).getBytes(StandardCharsets.UTF_8);
++        return ResponseEntity.ok()
++                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
++                .header(HttpHeaders.CONTENT_DISPOSITION,
++                        ContentDisposition.attachment().filename("periods.csv").build().toString())
++                .body(body);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/export/PeriodsExportService.java b/src/main/java/net/officefloor/hq/app/export/PeriodsExportService.java
+new file mode 100644
+index 0000000..5a34244
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/export/PeriodsExportService.java
+@@ -0,0 +1,61 @@
++package net.officefloor.hq.app.export;
++
++import java.math.BigDecimal;
++import java.util.ArrayList;
++import java.util.Comparator;
++import java.util.List;
++import java.util.Map;
++import net.officefloor.hq.app.due.DueService;
++import net.officefloor.hq.app.period.Period;
++import net.officefloor.hq.app.period.PeriodService;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonService;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++/**
++ * The period export: a header line {@code person,period,figure,carried}, then one line per person
++ * and period, people in list order (retired people included) and periods in the order added, with
++ * each person's due-total and carried figure for the period as the rows show them (0.00 where there
++ * is none, "n/a" where unknown). Quoting and line ends as the people export.
++ */
++@Service
++public class PeriodsExportService {
++
++    private final PersonService people;
++    private final DueService dues;
++    private final PeriodService periods;
++
++    public PeriodsExportService(PersonService people, DueService dues, PeriodService periods) {
++        this.people = people;
++        this.dues = dues;
++        this.periods = periods;
++    }
++
++    @Transactional(readOnly = true)
++    public String csv(String sheet) {
++        DueService.Dues d = dues.dues(sheet);
++        List<Period> added = new ArrayList<>(periods.list(sheet));
++        added.sort(Comparator.comparing(Period::getId));
++        StringBuilder out = new StringBuilder("person,period,figure,carried\n");
++        for (Person p : people.list(sheet)) {
++            for (Period period : added) {
++                out.append(PeopleExportService.field(p.getName())).append(',')
++                        .append(PeopleExportService.field(period.getName())).append(',')
++                        .append(PeopleExportService.field(shown(d.peoplePeriods().get(p.getId()), period.getName())))
++                        .append(',')
++                        .append(PeopleExportService.field(shown(d.peopleCarried().get(p.getId()), period.getName())))
++                        .append('\n');
++            }
++        }
++        return out.toString();
++    }
++
++    private static String shown(Map<String, BigDecimal> byPeriod, String period) {
++        if (byPeriod == null || !byPeriod.containsKey(period)) {
++            return "0.00";
++        }
++        BigDecimal v = byPeriod.get(period);
++        return v == null ? "n/a" : v.setScale(2).toPlainString();
++    }
++}
