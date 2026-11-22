@@ -15,10 +15,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * What is due at the rate of each person's grade. A claim's due is its amount times the rate,
- * divided by 100; a person's due-total is their claimed times the rate, divided by 100; both
- * rounded half up (away from zero) to two decimals. A grade with no rate leaves its claims' due
- * and its people's due-total unknown (null), and the sheet's due-total skips them. Only OPEN and
+ * What is due at the rate of each person's grade. A claim's due is its amount times the grade's
+ * rate in force on the claim's date, divided by 100; a person's due-total is their claimed times
+ * the grade's rate in force on the sheet's today, divided by 100; both rounded half up (away from
+ * zero) to two decimals. Where no rate applies (none set, or the date is before every from-date)
+ * the claim's due or the person's due-total is unknown (null), and the sheet's due-total skips it. Only OPEN and
  * SETTLED claims count toward a person's claimed; every claim still shows its own due. A settled
  * claim's due is fixed when it is settled and later rates do not change it; a person's due-total
  * stays their claimed at the current rate.
@@ -44,14 +45,15 @@ public class DueService {
 
     @Transactional(readOnly = true)
     public Dues dues(String sheet) {
-        Map<Grade, BigDecimal> rateOf = rates.byGrade(sheet);
-        Map<Long, BigDecimal> personRate = new HashMap<>();
+        Map<Grade, BigDecimal> rateOf = rates.current(sheet);
+        RateService.Rates dated = rates.rates(sheet);
+        Map<Long, Grade> gradeOf = new HashMap<>();
         Map<Long, BigDecimal> peopleDue = new LinkedHashMap<>();
         Map<Long, BigDecimal> claimed = claims.summary(sheet).claimed();
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         for (Person p : people.list(sheet)) {
             BigDecimal rate = rateOf.get(p.getGrade());
-            personRate.put(p.getId(), rate);
+            gradeOf.put(p.getId(), p.getGrade());
             BigDecimal due = due(claimed.getOrDefault(p.getId(), BigDecimal.ZERO), rate);
             peopleDue.put(p.getId(), due);
             if (due != null) {
@@ -61,7 +63,7 @@ public class DueService {
         Map<Long, BigDecimal> claimDue = new LinkedHashMap<>();
         for (Claim c : claims.list(sheet)) {
             BigDecimal fixed = c.getSettledDue();
-            claimDue.put(c.getId(), fixed != null ? fixed : due(c.getAmount(), personRate.get(c.getPersonId())));
+            claimDue.put(c.getId(), fixed != null ? fixed : due(c.getAmount(), dated.on(gradeOf.get(c.getPersonId()), c.getDate())));
         }
         return new Dues(claimDue, peopleDue, total);
     }

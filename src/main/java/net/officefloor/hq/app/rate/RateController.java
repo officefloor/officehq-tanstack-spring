@@ -8,7 +8,10 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import net.officefloor.hq.app.person.Grade;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,16 +26,24 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 public class RateController {
 
-    /** A rate as entered: a percent of 0.00 or more with up to two decimals. */
+    /**
+     * A rate as entered: a percent of 0.00 or more with up to two decimals, and the date it applies
+     * from (none: from the beginning of time).
+     */
     public record RateRequest(@NotBlank @Size(max = 100) String user,
-            @NotNull @DecimalMin("0.00") @DecimalMax("99999.99") @Digits(integer = 5, fraction = 2) BigDecimal pct) {
+            @NotNull @DecimalMin("0.00") @DecimalMax("99999.99") @Digits(integer = 5, fraction = 2) BigDecimal pct,
+            LocalDate from) {
     }
 
-    /** A grade's rate, shown with two decimals. */
-    public record RateView(Grade grade, String pct) {
+    /** A grade's rate from a date (null: from the beginning of time), shown with two decimals. */
+    public record RateView(Grade grade, LocalDate from, String pct) {
         static RateView of(Rate r) {
-            return new RateView(r.getGrade(), r.getPct().setScale(2).toPlainString());
+            return new RateView(r.getGrade(), r.getFrom(), r.getPct().setScale(2).toPlainString());
         }
+    }
+
+    /** Every rate of the sheet, and the percent of each grade in force on the sheet's today. */
+    public record RatesView(List<RateView> rates, Map<Grade, String> current) {
     }
 
     private final RateService service;
@@ -41,16 +52,18 @@ public class RateController {
         this.service = service;
     }
 
-    /** The sheet's rates. */
+    /** The sheet's rates, and those in force on its today. */
     @GetMapping
-    public List<RateView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
-        return service.list(sheet).stream().map(RateView::of).toList();
+    public RatesView list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
+        Map<Grade, String> current = new EnumMap<>(Grade.class);
+        service.current(sheet).forEach((g, pct) -> current.put(g, pct.setScale(2).toPlainString()));
+        return new RatesView(service.list(sheet).stream().map(RateView::of).toList(), current);
     }
 
-    /** Sets the grade's rate. */
+    /** Sets the grade's rate from the given date, replacing a rate with the same grade and date. */
     @PutMapping("/{grade}")
     public RateView set(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Grade grade,
             @RequestBody @Valid RateRequest request) {
-        return RateView.of(service.set(sheet, request.user(), grade, request.pct()));
+        return RateView.of(service.set(sheet, request.user(), grade, request.from(), request.pct()));
     }
 }

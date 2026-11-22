@@ -3,20 +3,32 @@ import { getJson } from '../../api/http';
 import { sheetKey } from '../session/session';
 import type { Grade } from '../people/people';
 
-export type Rate = { grade: Grade; pct: string };
+/** A grade's rate from a date; a null from applies from the beginning of time. */
+export type Rate = { grade: Grade; from: string | null; pct: string };
+
+/** Every rate of the sheet, and the percent of each grade in force on the sheet's today. */
+export type Rates = { rates: Rate[]; current: Partial<Record<Grade, string>> };
 
 /** Query key for the sheet's rates; under sheetKey, so a re-load re-reads it. */
 export const ratesKey = (sheet: string) => [...sheetKey(sheet), 'rates'] as const;
 
 export const ratesPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}/rates`;
 
-/** The sheet's rate for each grade that has one. */
+/** The sheet's rates, and those in force on its today. */
 export function useRates(sheet: string) {
   return useQuery({
     queryKey: ratesKey(sheet),
-    queryFn: () => getJson<Rate[]>(ratesPath(sheet)),
+    queryFn: () => getJson<Rates>(ratesPath(sheet)),
   });
 }
 
 /** A rate as entered: a percent of 0 or more, with up to two decimals. */
 export const PCT = /^\d{1,5}(\.\d{1,2})?$/;
+
+/** A from-date as entered: YYYY-MM-DD, a real day. */
+export function validDate(s: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const [y, m, d] = s.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}

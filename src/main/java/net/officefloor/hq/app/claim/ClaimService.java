@@ -99,7 +99,7 @@ public class ClaimService {
             case OPEN -> claim.number(sheets.nextClaimNumber(sheet));
             case VOID -> claim.clearNumber();
             case SETTLED -> claim.settledDue(
-                    DueService.due(claim.getAmount(), rates.byGrade(sheet).get(person.getGrade())));
+                    DueService.due(claim.getAmount(), rates.rates(sheet).on(person.getGrade(), claim.getDate())));
             default -> {
             }
         }
