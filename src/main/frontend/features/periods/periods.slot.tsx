@@ -21,24 +21,31 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
 
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
 
-  const close = useMutation({
-    mutationFn: (name: string) =>
-      postJson<Period>(`${periodsPath(sheet)}/${encodeURIComponent(name)}/close`, { user }),
+  const act = useMutation({
+    mutationFn: ({ name, action }: { name: string; action: 'close' | 'reopen' }) =>
+      postJson<Period>(`${periodsPath(sheet)}/${encodeURIComponent(name)}/${action}`, { user }),
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: periodsKey(sheet) }),
         queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
       ]);
     },
-    onError: (_e, name) => setRowErrors((errs) => ({ ...errs, [name]: 'That period cannot be closed now.' })),
+    onError: (_e, { name, action }) =>
+      setRowErrors((errs) => ({
+        ...errs,
+        [name]:
+          action === 'close'
+            ? 'That period cannot be closed now.'
+            : 'That period cannot be reopened: it is not closed, or only a steward may reopen it.',
+      })),
   });
 
-  const closePeriod = (name: string) => {
+  const periodAction = (name: string, action: 'close' | 'reopen') => {
     setRowErrors((errs) => {
       const { [name]: _gone, ...rest } = errs;
       return rest;
     });
-    close.mutate(name);
+    act.mutate({ name, action });
   };
 
   const once = useSubmitOnce();
@@ -133,10 +140,18 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
                 <button
                   type="button"
                   data-testid="period-close"
-                  disabled={p.closed || (close.isPending && close.variables === p.name)}
-                  onClick={() => closePeriod(p.name)}
+                  disabled={p.closed || (act.isPending && act.variables?.name === p.name)}
+                  onClick={() => periodAction(p.name, 'close')}
                 >
                   Close
+                </button>{' '}
+                <button
+                  type="button"
+                  data-testid="period-reopen"
+                  disabled={act.isPending && act.variables?.name === p.name}
+                  onClick={() => periodAction(p.name, 'reopen')}
+                >
+                  Reopen
                 </button>
                 {rowErrors[p.name] && (
                   <p role="alert" data-testid="period-error">

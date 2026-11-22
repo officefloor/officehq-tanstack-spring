@@ -66,4 +66,11 @@ public class PeriodController {
             @RequestBody @Valid ActionRequest request) {
         return PeriodView.of(closer.close(sheet, request.user(), name));
     }
+
+    /** Reopens a closed period (stewards only), making its due-total live again. */
+    @PostMapping("/{name}/reopen")
+    public PeriodView reopen(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable String name,
+            @RequestBody @Valid ActionRequest request) {
+        return PeriodView.of(closer.reopen(sheet, request.user(), name));
+    }
 }
