@@ -1,0 +1,244 @@
+diff --git a/src/main/frontend/features/crews/crews.slot.tsx b/src/main/frontend/features/crews/crews.slot.tsx
+index afb3450..5fe9eff 100644
+--- a/src/main/frontend/features/crews/crews.slot.tsx
++++ b/src/main/frontend/features/crews/crews.slot.tsx
+@@ -7,7 +7,7 @@ import { SheetPanels } from '../../slots/defs/sheetPanels';
+ import { usePeople } from '../people/people';
+ import { useDues } from '../due/due';
+ import { poolsKey, usePools } from '../pools/pools';
+-import { crewDueTotal, crewMembersPath, crewPersonName, crewsKey, crewsPath, useCrews } from './crews';
++import { crewDueTotal, crewMembersPath, crewPersonLabel, crewPersonName, crewsKey, crewsPath, useCrews } from './crews';
+ import type { Crew } from './crews';
+ 
+ /** One crew: its lead, its members, its due-total, and a form to add a member. */
+@@ -52,7 +52,7 @@ function CrewRow({ user, sheet, crew }: { user: string; sheet: string; crew: Cre
+ 
+   return (
+     <li data-testid={`crew-row-${crew.name}`}>
+-      <strong>{crew.name}</strong> — lead <span data-testid="crew-lead">{crewPersonName(crew.lead, people.data)}</span>
++      <strong>{crew.name}</strong> — lead <span data-testid="crew-lead">{crewPersonLabel(crew.lead, people.data)}</span>
+       {', due total '}
+       <span data-testid="crew-due-total">{dues.data ? crewDueTotal(crew, dues.data.people) : ''}</span>
+       <ul>
+diff --git a/src/main/frontend/features/crews/crews.ts b/src/main/frontend/features/crews/crews.ts
+index 68f10c6..0daf868 100644
+--- a/src/main/frontend/features/crews/crews.ts
++++ b/src/main/frontend/features/crews/crews.ts
+@@ -1,6 +1,7 @@
+ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ import { sheetKey } from '../session/session';
++import { nameWithGrade } from '../people/people';
+ import type { Person } from '../people/people';
+ 
+ /** A person in a crew: their id and name (as the crew list had it). */
+@@ -46,3 +47,9 @@ export function crewDueTotal(crew: Crew, dues: Record<string, string>): string {
+   const a = Math.abs(cents);
+   return `${sign}${Math.floor(a / 100)}.${String(a % 100).padStart(2, '0')}`;
+ }
++
++/** A crew person's name with their grade in force today, when the people list has them; else as the crew had it. */
++export function crewPersonLabel(c: { personId: number | null; name: string }, people: Person[] | undefined): string {
++  const p = people?.find((x) => x.id === c.personId);
++  return p ? nameWithGrade(p.name, p.grade) : c.name;
++}
+diff --git a/src/main/frontend/features/patrons/patrons.slot.tsx b/src/main/frontend/features/patrons/patrons.slot.tsx
+index 0f08862..c930a06 100644
+--- a/src/main/frontend/features/patrons/patrons.slot.tsx
++++ b/src/main/frontend/features/patrons/patrons.slot.tsx
+@@ -3,14 +3,14 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { postJson } from '../../api/http';
+ import { useSubmitOnce } from '../../api/submitOnce';
+ import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
+-import { usePeople } from '../people/people';
++import { nameWithGrade, usePeople } from '../people/people';
+ import type { Person } from '../people/people';
+ import { useDues } from '../due/due';
+ import { patronPath, patronsKey, sumShared, usePatrons } from './patrons';
+ import { useColumnShown } from '../columns/columns';
+ 
+ /**
+- * A person's patrons (each as "<name> <share>", sorted by name) and backing (over the patrons, each
++ * A person's patrons (each as "<name> (<grade today>) <share>", sorted by name) and backing (over the patrons, each
+  * patron's settled figure over their SETTLED claims dated within the 90 days up to and including the
+  * sheet's today, times their share divided by 100, rounded half to even; 0.00 with none), and the
+  * control that names one more patron.
+@@ -29,10 +29,10 @@ function PatronCells({ user, sheet, person }: { user: string; sheet: string; per
+   const shares = patrons.data?.[person.id] ?? [];
+   const byId = new Map((people.data ?? []).map((p) => [p.id, p]));
+   const names = shares
+-    .map((s) => ({ name: byId.get(s.patronId)?.name, share: s.share }))
+-    .filter((n): n is { name: string; share: string } => n.name !== undefined)
+-    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+-    .map((n) => `${n.name} ${n.share}`);
++    .map((s) => ({ person: byId.get(s.patronId), share: s.share }))
++    .filter((n): n is { person: Person; share: string } => n.person !== undefined)
++    .sort((a, b) => (a.person.name < b.person.name ? -1 : a.person.name > b.person.name ? 1 : 0))
++    .map((n) => `${nameWithGrade(n.person.name, n.person.grade)} ${n.share}`);
+   const backing =
+     patrons.data && dues.data
+       ? sumShared(shares.map((s) => ({ figure: dues.data.settledRecent?.[s.patronId] ?? '0.00', share: s.share })))
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 72c99f9..e29b25a 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { HttpError, postJson, putJson } from '../../api/http';
+ import { SheetPanels } from '../../slots/defs/sheetPanels';
+ import { PeopleTools, PersonCells, PersonColumns } from '../../slots/defs/personRow';
+-import { GRADES, SORT_KEYS, peopleKey, peoplePath, sortPeople, useEditingPerson, usePeople, usePeopleSort, useShowRetired } from './people';
++import { GRADES, SORT_KEYS, nameWithGrade, peopleKey, peoplePath, sortPeople, useEditingPerson, usePeople, usePeopleSort, useShowRetired } from './people';
+ import type { Grade, Person } from './people';
+ import { dueKey, useDues } from '../due/due';
+ import { useColumnShown } from '../columns/columns';
+@@ -318,7 +318,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
+           {list.map((p) => (
+             <tr key={p.id} data-testid={`person-row-${p.id}`}>
+               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>
+-                {p.name}
++                {nameWithGrade(p.name, p.grade)}
+               </td>
+               <td data-testid="person-grade">{p.grade}</td>
+               {showTerms && <td data-testid="person-terms">{termsText(p)}</td>}
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index 24a9c98..753faab 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -8,6 +8,9 @@ export type Grade = (typeof GRADES)[number];
+ /** `terms`: the person's own terms in days in force on the sheet's today, null for none. `contact`: trimmed and lower-cased, null for none. `tags`: trimmed, lower-cased, without repeats, sorted. `aliases`: other names the person is found by, sorted as names are compared. `clashing`: the name or an alias is already a name or alias on another sheet of the sheet's tree (its ancestors and descendants); such a person cannot be edited until renamed out of the clash. `origin`: the sheet a transferred person came from, null for anyone else. `retiredFrom` set (whatever the date) means the person is retired; `held`: has any hold; `holds`: each from a date to an optional to-date (inclusive), leaving out of the live totals the OPEN and PENDING claims dated within it that no statement binds. `flag`: the reason the person is flagged while the flag is in force on the sheet's today, else blank. */
+ export type Person = { id: number; name: string; grade: Grade; version: number; retiredFrom: string | null; held: boolean; holds: Hold[]; terms: number | null; contact: string | null; aliases: string[]; clashing: boolean; origin: string | null; pastRetirements: Retirement[]; tags: string[]; flag: string };
+ /** A past retirement: from its from-date to the day the person was unretired. */
++/** A person's name as the screen shows it: "<name> (<grade in force on the sheet's today>)". */
++export const nameWithGrade = (name: string, grade: string) => `${name} (${grade})`;
++
+ export type Retirement = { from: string; to: string };
+ export type Hold = { from: string; to: string | null };
+ 
+diff --git a/src/main/frontend/features/search/search.slot.tsx b/src/main/frontend/features/search/search.slot.tsx
+index 8c75d26..8ecc50e 100644
+--- a/src/main/frontend/features/search/search.slot.tsx
++++ b/src/main/frontend/features/search/search.slot.tsx
+@@ -3,9 +3,10 @@ import type { FormEvent } from 'react';
+ import { useMutation } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ import { SheetPanels } from '../../slots/defs/sheetPanels';
++import { nameWithGrade } from '../people/people';
+ 
+-/** A person found: their sheet, name and due-total as shown ("n/a" where unknown). */
+-type Found = { sheet: string; name: string; dueTotal: string };
++/** A person found: their sheet, name, grade in force on their sheet's today and due-total as shown ("n/a" where unknown). */
++type Found = { sheet: string; name: string; grade: string; dueTotal: string };
+ 
+ const searchPath = (sheet: string, text: string) =>
+   `/api/sheets/${encodeURIComponent(sheet)}/search?text=${encodeURIComponent(text)}`;
+@@ -13,7 +14,7 @@ const searchPath = (sheet: string, text: string) =>
+ /**
+  * Tree search: every person on this sheet and every other sheet of its tree (its ancestors, its
+  * descendants and theirs) whose name or an alias contains the typed text, case ignored; one line
+- * per person as "<sheet id> <name> <due-total>", this sheet's people first in list order, then the
++ * per person as "<sheet id> <name> (<grade>) <due-total>", this sheet's people first in list order, then the
+  * other sheets' by sheet id. Read on each "Search"; the count is cleared while it runs.
+  */
+ function TreeSearch({ sheet }: { user: string; sheet: string }) {
+@@ -60,7 +61,7 @@ function TreeSearch({ sheet }: { user: string; sheet: string }) {
+       <ul>
+         {(found ?? []).map((f, i) => (
+           <li key={i} data-testid="search-line">
+-            {`${f.sheet} ${f.name} ${f.dueTotal}`}
++            {`${f.sheet} ${nameWithGrade(f.name, f.grade)} ${f.dueTotal}`}
+           </li>
+         ))}
+       </ul>
+diff --git a/src/main/java/net/officefloor/hq/app/search/TreeSearchController.java b/src/main/java/net/officefloor/hq/app/search/TreeSearchController.java
+index 6ba9091..1467c3b 100644
+--- a/src/main/java/net/officefloor/hq/app/search/TreeSearchController.java
++++ b/src/main/java/net/officefloor/hq/app/search/TreeSearchController.java
+@@ -15,8 +15,11 @@ import org.springframework.web.bind.annotation.RestController;
+ @Validated
+ public class TreeSearchController {
+ 
+-    /** A person found: their sheet, name and due-total as shown ("n/a" where unknown). */
+-    public record FoundView(String sheet, String name, String dueTotal) {
++    /**
++     * A person found: their sheet, name, grade in force on their sheet's today, and due-total as shown
++     * ("n/a" where unknown).
++     */
++    public record FoundView(String sheet, String name, String grade, String dueTotal) {
+     }
+ 
+     private final TreeSearchService service;
+@@ -30,7 +33,7 @@ public class TreeSearchController {
+     public List<FoundView> search(@PathVariable @NotBlank @Size(max = 100) String sheet,
+             @RequestParam(required = false, defaultValue = "") @Size(max = 100) String text) {
+         return service.search(sheet.strip(), text).stream()
+-                .map(f -> new FoundView(f.sheet(), f.name(),
++                .map(f -> new FoundView(f.sheet(), f.name(), f.grade().name(),
+                         f.dueTotal() == null ? "n/a" : f.dueTotal().setScale(2).toPlainString()))
+                 .toList();
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/search/TreeSearchService.java b/src/main/java/net/officefloor/hq/app/search/TreeSearchService.java
+index 2537c5c..f20b718 100644
+--- a/src/main/java/net/officefloor/hq/app/search/TreeSearchService.java
++++ b/src/main/java/net/officefloor/hq/app/search/TreeSearchService.java
+@@ -1,13 +1,16 @@
+ package net.officefloor.hq.app.search;
+ 
+ import java.math.BigDecimal;
++import java.time.LocalDate;
+ import java.util.ArrayList;
+ import java.util.List;
+ import java.util.Locale;
+ import java.util.Map;
+ import net.officefloor.hq.app.due.DueService;
++import net.officefloor.hq.app.person.Grade;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonService;
++import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ 
+@@ -15,20 +18,22 @@ import org.springframework.transaction.annotation.Transactional;
+  * Tree search: every person (retired included) on the sheet and on every other sheet of its tree
+  * (its ancestors, its descendants and theirs) whose name or an alias contains the text, case
+  * ignored; the sheet's people first in list order, then the other sheets' by sheet id, each
+- * sheet's in its list order. Each with their due-total as their sheet shows it (null: n/a).
++ * sheet's in its list order. Each with the grade in force on their sheet's today and their due-total as their sheet shows it (null: n/a).
+  */
+ @Service
+ public class TreeSearchService {
+ 
+-    public record Found(String sheet, String name, BigDecimal dueTotal) {
++    public record Found(String sheet, String name, Grade grade, BigDecimal dueTotal) {
+     }
+ 
+     private final PersonService people;
+     private final DueService dues;
++    private final SheetService sheets;
+ 
+-    public TreeSearchService(PersonService people, DueService dues) {
++    public TreeSearchService(PersonService people, DueService dues, SheetService sheets) {
+         this.people = people;
+         this.dues = dues;
++        this.sheets = sheets;
+     }
+ 
+     @Transactional(readOnly = true)
+@@ -42,6 +47,7 @@ public class TreeSearchService {
+             List<Person> list = people.list(s);
+             Map<Long, List<String>> aliases = people.aliases(s);
+             Map<Long, BigDecimal> due = null;
++            LocalDate today = null;
+             for (Person p : list) {
+                 if (!matches(p.getName(), needle)
+                         && aliases.getOrDefault(p.getId(), List.of()).stream().noneMatch(a -> matches(a, needle))) {
+@@ -49,8 +55,9 @@ public class TreeSearchService {
+                 }
+                 if (due == null) {
+                     due = dues.dues(s).people();
++                    today = sheets.today(s);
+                 }
+-                found.add(new Found(s, p.getName(), due.get(p.getId())));
++                found.add(new Found(s, p.getName(), p.gradeOn(today), due.get(p.getId())));
+             }
+         }
+         return found;
