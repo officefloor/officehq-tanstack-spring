@@ -1,0 +1,67 @@
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index e86da71..b64bd35 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -16,20 +16,20 @@ import org.springframework.transaction.annotation.Transactional;
+ 
+ /**
+  * Follows a change with the figures it moved: after the change's own audit lines, one
+- * {@code ROLLUP person=<name> claimed=<claimed> due-total=<due-total>} line per person whose
+- * claimed or due-total changed (people in the order they were added, a new person counting as
+- * changed), then {@code TOTALS claimed-total=<total> due-total=<total>} when either sheet total
++ * {@code ROLLUP person=<name> claimed=<claimed> due-total=<due-total> overdue-total=<overdue-total>}
++ * line per person whose claimed, due-total or overdue-total changed (people in the order they were added, a new person counting as
++ * changed), then {@code TOTALS claimed-total=<total> due-total=<total> overdue-total=<total>} when any sheet total
+  * changed. A change that moves no figure adds nothing; a refused change writes nothing.
+  */
+ @Service
+ public class RollupService {
+ 
+     /** A person's figures as shown. */
+-    private record Figures(String name, String claimed, String dueTotal) {
++    private record Figures(String name, String claimed, String dueTotal, String overdueTotal) {
+     }
+ 
+     /** Everyone's figures (by person id, in the order they were added) and the sheet's totals. */
+-    private record Snapshot(Map<Long, Figures> people, String claimedTotal, String dueTotal) {
++    private record Snapshot(Map<Long, Figures> people, String claimedTotal, String dueTotal, String overdueTotal) {
+     }
+ 
+     private final SheetService sheets;
+@@ -60,15 +60,17 @@ public class RollupService {
+         String by = " sheet=" + sheet + " by=" + user.strip();
+         after.people().forEach((id, now) -> {
+             Figures was = before.people().get(id);
+-            if (was == null || !was.claimed().equals(now.claimed()) || !was.dueTotal().equals(now.dueTotal())) {
++            if (was == null || !was.claimed().equals(now.claimed()) || !was.dueTotal().equals(now.dueTotal())
++                    || !was.overdueTotal().equals(now.overdueTotal())) {
+                 audit.recordOnCommit("ROLLUP" + by + " person=" + now.name() + " claimed=" + now.claimed()
+-                        + " due-total=" + now.dueTotal());
++                        + " due-total=" + now.dueTotal() + " overdue-total=" + now.overdueTotal());
+             }
+         });
+         if (!Objects.equals(before.claimedTotal(), after.claimedTotal())
+-                || !Objects.equals(before.dueTotal(), after.dueTotal())) {
++                || !Objects.equals(before.dueTotal(), after.dueTotal())
++                || !Objects.equals(before.overdueTotal(), after.overdueTotal())) {
+             audit.recordOnCommit("TOTALS" + by + " claimed-total=" + after.claimedTotal() + " due-total="
+-                    + after.dueTotal());
++                    + after.dueTotal() + " overdue-total=" + after.overdueTotal());
+         }
+         return result;
+     }
+@@ -80,9 +82,12 @@ public class RollupService {
+         for (Person p : people.list(sheet)) {
+             out.put(p.getId(), new Figures(p.getName(),
+                     money(claimed.claimed().getOrDefault(p.getId(), BigDecimal.ZERO)),
+-                    due.people().get(p.getId()) == null ? "n/a" : money(due.people().get(p.getId()))));
++                    due.people().get(p.getId()) == null ? "n/a" : money(due.people().get(p.getId())),
++                    due.peopleOverdue().get(p.getId()) == null ? money(BigDecimal.ZERO)
++                            : money(due.peopleOverdue().get(p.getId()).total())));
+         }
+-        return new Snapshot(out, money(claimed.total()), money(due.total()));
++        return new Snapshot(out, money(claimed.total()), money(due.total()),
++                money(due.totalOverdue().total()));
+     }
+ 
+     private static String money(BigDecimal amount) {
