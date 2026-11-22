@@ -1,0 +1,367 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 71da383..cb0cb83 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -242,6 +242,13 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
+             <span data-testid="claim-overdue">
+               {dues.data?.claimOverdue[c.id] ? (dues.data.claimOverdue[c.id].overdue ? 'yes' : 'no') : ''}
+             </span>{' '}
++            <ol data-testid="claim-log">
++              {(c.log ?? []).map((l, i) => (
++                <li key={i} data-testid="claim-log-line">
++                  {`${l.status} by ${l.by} on ${l.on} due=${l.due}`}
++                </li>
++              ))}
++            </ol>{' '}
+             {ACTIONS.map(([action, label]) => (
+               <span key={action}>
+                 <button
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index e874f63..7342bb2 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -23,7 +23,11 @@ export type Claim = {
+   stated: boolean;
+   /** The number of the settled claim this correction (a negative amount) corrects; null otherwise. */
+   corrects: string | null;
++  /** The claim's status log, oldest first: each status it has had, who gave it, the sheet's today
++   *  then, and its due as computed at that moment ("n/a" when unknown). */
++  log: ClaimLogLine[];
+ };
++export type ClaimLogLine = { status: ClaimStatus; by: string; on: string; due: string };
+ export type ClaimSummary = { claimed: Record<string, string>; total: string };
+ 
+ /** Query key for everything about the sheet's claims; under sheetKey, so a re-load re-reads it. */
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 104b268..ee482cb 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -48,13 +48,22 @@ public class ClaimController {
+     public record ReassignRequest(@NotBlank @Size(max = 100) String user, @NotNull Long toPersonId) {
+     }
+ 
+-    /** A claim; the amount is shown with two decimals. */
++    /** One line of a claim's status log: the status, who gave it, the sheet's today then and the due
++     *  computed at that moment (two decimals, or "n/a" when unknown). */
++    public record LogLineView(ClaimStatus status, String by, LocalDate on, String due) {
++        static LogLineView of(ClaimLogEntry e) {
++            return new LogLineView(e.getStatus(), e.getBy(), e.getOn(),
++                    e.getDue() == null ? "n/a" : money(e.getDue()));
++        }
++    }
++
++    /** A claim with its status log (oldest first); the amount is shown with two decimals. */
+     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
+-            String number, String openedBy, boolean stated, String corrects) {
+-        static ClaimView of(Claim c) {
++            String number, String openedBy, boolean stated, String corrects, List<LogLineView> log) {
++        static ClaimView of(Claim c, List<ClaimLogEntry> log) {
+             return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
+                     c.getStatus(), c.getNumber(), c.getOpenedBy(), c.isStated(),
+-                    c.getCorrects());
++                    c.getCorrects(), log.stream().map(LogLineView::of).toList());
+         }
+     }
+ 
+@@ -73,7 +82,9 @@ public class ClaimController {
+     /** The sheet's claims, newest first. */
+     @GetMapping("/claims")
+     public List<ClaimView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
+-        return service.list(sheet).stream().map(ClaimView::of).toList();
++        Map<Long, List<ClaimLogEntry>> logs = service.logs(sheet);
++        return service.list(sheet).stream().map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of())))
++                .toList();
+     }
+ 
+     /** Each person's claimed and the sheet's claimed-total. */
+@@ -90,7 +101,7 @@ public class ClaimController {
+     @ResponseStatus(HttpStatus.CREATED)
+     public ClaimView add(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+             @RequestBody @Valid ClaimRequest request) {
+-        return ClaimView.of(rollup.change(sheet, request.user(),
++        return view(rollup.change(sheet, request.user(),
+                 () -> service.add(sheet, request.user(), personId, request.amount(), request.date(), request.note(),
+                         request.corrects())));
+     }
+@@ -99,7 +110,7 @@ public class ClaimController {
+     @PutMapping("/people/{personId}/claims/{id}")
+     public ClaimView update(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+             @PathVariable Long id, @RequestBody @Valid ClaimRequest request) {
+-        return ClaimView.of(rollup.change(sheet, request.user(),
++        return view(rollup.change(sheet, request.user(),
+                 () -> service.update(sheet, request.user(), personId, id, request.amount(), request.date(), request.note(),
+                         request.corrects())));
+     }
+@@ -108,7 +119,7 @@ public class ClaimController {
+     @PostMapping("/people/{personId}/claims/{id}/open")
+     public ClaimView open(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+             @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
+-        return ClaimView.of(rollup.change(sheet, request.user(),
++        return view(rollup.change(sheet, request.user(),
+                 () -> service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.OPEN)));
+     }
+ 
+@@ -116,7 +127,7 @@ public class ClaimController {
+     @PostMapping("/people/{personId}/claims/{id}/settle")
+     public ClaimView settle(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+             @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
+-        return ClaimView.of(rollup.change(sheet, request.user(),
++        return view(rollup.change(sheet, request.user(),
+                 () -> service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.SETTLED)));
+     }
+ 
+@@ -124,7 +135,7 @@ public class ClaimController {
+     @PostMapping("/people/{personId}/claims/{id}/approve")
+     public ClaimView approve(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+             @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
+-        return ClaimView.of(rollup.change(sheet, request.user(),
++        return view(rollup.change(sheet, request.user(),
+                 () -> service.approve(sheet, request.user(), personId, id)));
+     }
+ 
+@@ -132,7 +143,7 @@ public class ClaimController {
+     @PostMapping("/people/{personId}/claims/{id}/reject")
+     public ClaimView reject(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+             @PathVariable Long id, @RequestBody @Valid RejectRequest request) {
+-        return ClaimView.of(rollup.change(sheet, request.user(),
++        return view(rollup.change(sheet, request.user(),
+                 () -> service.reject(sheet, request.user(), personId, id, request.reason())));
+     }
+ 
+@@ -140,7 +151,7 @@ public class ClaimController {
+     @PostMapping("/people/{personId}/claims/{id}/void")
+     public ClaimView voidClaim(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+             @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
+-        return ClaimView.of(rollup.change(sheet, request.user(),
++        return view(rollup.change(sheet, request.user(),
+                 () -> service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.VOID)));
+     }
+ 
+@@ -148,10 +159,14 @@ public class ClaimController {
+     @PostMapping("/people/{personId}/claims/{id}/reassign")
+     public ClaimView reassign(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+             @PathVariable Long id, @RequestBody @Valid ReassignRequest request) {
+-        return ClaimView.of(rollup.change(sheet, request.user(),
++        return view(rollup.change(sheet, request.user(),
+                 () -> service.reassign(sheet, request.user(), personId, id, request.toPersonId())));
+     }
+ 
++    private ClaimView view(Claim c) {
++        return ClaimView.of(c, service.log(c.getId()));
++    }
++
+     private static String money(BigDecimal amount) {
+         return amount.setScale(2).toPlainString();
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimLogEntry.java b/src/main/java/net/officefloor/hq/app/claim/ClaimLogEntry.java
+new file mode 100644
+index 0000000..c43c7c8
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimLogEntry.java
+@@ -0,0 +1,78 @@
++package net.officefloor.hq.app.claim;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.EnumType;
++import jakarta.persistence.Enumerated;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++import java.math.BigDecimal;
++import java.time.LocalDate;
++
++/** One line of a claim's status log: a status it took, who gave it, the sheet's today then and the
++ *  claim's due as computed at that moment (null when unknown). */
++@Entity
++@Table(name = "claim_log")
++public class ClaimLogEntry {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "claim_id", nullable = false)
++    private Long claimId;
++
++    @Enumerated(EnumType.STRING)
++    @Column(name = "status", nullable = false, length = 10)
++    private ClaimStatus status;
++
++    @Column(name = "by_user", nullable = false, length = 100)
++    private String by;
++
++    @Column(name = "on_date", nullable = false)
++    private LocalDate on;
++
++    @Column(name = "due", precision = 14, scale = 2)
++    private BigDecimal due;
++
++    protected ClaimLogEntry() {
++    }
++
++    public ClaimLogEntry(String sheetId, Long claimId, ClaimStatus status, String by, LocalDate on, BigDecimal due) {
++        this.sheetId = sheetId;
++        this.claimId = claimId;
++        this.status = status;
++        this.by = by;
++        this.on = on;
++        this.due = due;
++    }
++
++    public Long getId() {
++        return id;
++    }
++
++    public Long getClaimId() {
++        return claimId;
++    }
++
++    public ClaimStatus getStatus() {
++        return status;
++    }
++
++    public String getBy() {
++        return by;
++    }
++
++    public LocalDate getOn() {
++        return on;
++    }
++
++    public BigDecimal getDue() {
++        return due;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimLogRepository.java b/src/main/java/net/officefloor/hq/app/claim/ClaimLogRepository.java
+new file mode 100644
+index 0000000..3148ea0
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimLogRepository.java
+@@ -0,0 +1,13 @@
++package net.officefloor.hq.app.claim;
++
++import java.util.List;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface ClaimLogRepository extends JpaRepository<ClaimLogEntry, Long> {
++
++    /** The sheet's claim log lines, oldest first. */
++    List<ClaimLogEntry> findBySheetIdOrderByIdAsc(String sheetId);
++
++    /** The claim's log lines, oldest first. */
++    List<ClaimLogEntry> findByClaimIdOrderByIdAsc(Long claimId);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index ceae51c..355de36 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -7,6 +7,7 @@ import java.util.Arrays;
+ import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Map;
++import java.util.stream.Collectors;
+ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.access.AccessService;
+ import net.officefloor.hq.app.due.DueService;
+@@ -34,9 +35,11 @@ public class ClaimService {
+     private final RateService rates;
+     private final PeriodService periods;
+     private final AccessService access;
++    private final ClaimLogRepository log;
+ 
+     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit,
+-            RateService rates, PeriodService periods, AccessService access) {
++            RateService rates, PeriodService periods, AccessService access, ClaimLogRepository log) {
++        this.log = log;
+         this.access = access;
+         this.periods = periods;
+         this.rates = rates;
+@@ -53,6 +56,19 @@ public class ClaimService {
+         return claims.listNewestFirst(sheet);
+     }
+ 
++    /** The sheet's claims' status logs by claim id, each oldest first. */
++    @Transactional(readOnly = true)
++    public Map<Long, List<ClaimLogEntry>> logs(String sheet) {
++        return log.findBySheetIdOrderByIdAsc(sheet).stream()
++                .collect(Collectors.groupingBy(ClaimLogEntry::getClaimId, LinkedHashMap::new, Collectors.toList()));
++    }
++
++    /** The claim's status log, oldest first. */
++    @Transactional(readOnly = true)
++    public List<ClaimLogEntry> log(Long claimId) {
++        return log.findByClaimIdOrderByIdAsc(claimId);
++    }
++
+     /** The statuses whose claims count toward claimed and what is due. */
+     private static final List<ClaimStatus> COUNTED = Arrays.stream(ClaimStatus.values()).filter(ClaimStatus::counts)
+             .toList();
+@@ -82,6 +98,7 @@ public class ClaimService {
+         periods.requireOpen(sheet, on);
+         Claim claim = claims.saveAndFlush(new Claim(sheet, personId, amount, on, note, corrects,
+                 on.plusDays(sheets.terms(sheet, person.gradeOn(on)))));
++        logStatus(sheet, user, person, claim);
+         record("CLAIM_ADDED", sheet, user, person, claim);
+         return claim;
+     }
+@@ -154,6 +171,7 @@ public class ClaimService {
+             }
+         }
+         claims.flush();
++        logStatus(sheet, user, person, claim);
+         String event = switch (next) {
+             case OPEN -> "CLAIM_OPENED";
+             case PENDING -> "CLAIM_PENDING";
+@@ -189,6 +207,7 @@ public class ClaimService {
+         claim.changeStatus(ClaimStatus.SETTLED);
+         claim.settledDue(due);
+         claims.flush();
++        logStatus(sheet, user, person, claim);
+         record("CLAIM_APPROVED", sheet, user, person, claim, claim.getNumber(), dueField(claim));
+         return claim;
+     }
+@@ -210,6 +229,7 @@ public class ClaimService {
+         Person person = requirePerson(sheet, personId);
+         claim.changeStatus(ClaimStatus.OPEN);
+         claims.flush();
++        logStatus(sheet, user, person, claim);
+         record("CLAIM_REJECTED", sheet, user, person, claim, claim.getNumber(), " reason=" + reason.strip());
+         return claim;
+     }
+@@ -267,6 +287,13 @@ public class ClaimService {
+                 : figure;
+     }
+ 
++    /** Writes the claim's current status to its log, by the user on the sheet's today, with its due
++     *  as computed now (a settled claim's fixed due). */
++    private void logStatus(String sheet, String user, Person person, Claim claim) {
++        BigDecimal due = claim.getSettledDue() != null ? claim.getSettledDue() : shownDue(sheet, person, claim);
++        log.save(new ClaimLogEntry(sheet, claim.getId(), claim.getStatus(), user.strip(), sheets.today(sheet), due));
++    }
++
+     private static String dueField(Claim claim) {
+         return " due=" + (claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString());
+     }
+diff --git a/src/main/resources/db/migration/V30__claim_log.sql b/src/main/resources/db/migration/V30__claim_log.sql
+new file mode 100644
+index 0000000..7a6c052
+--- /dev/null
++++ b/src/main/resources/db/migration/V30__claim_log.sql
+@@ -0,0 +1,12 @@
++-- A claim's status log: one row per status it has had, oldest first, with who made the change, the
++-- sheet's today when it was made and the claim's due as computed at that moment (null: unknown).
++CREATE TABLE claim_log (
++    id        BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id  VARCHAR(100) NOT NULL REFERENCES sheet (id),
++    claim_id  BIGINT       NOT NULL REFERENCES claim (id),
++    status    VARCHAR(10)  NOT NULL,
++    by_user   VARCHAR(100) NOT NULL,
++    on_date   DATE         NOT NULL,
++    due       DECIMAL(14, 2)
++);
++CREATE INDEX claim_log_sheet ON claim_log (sheet_id, id);
