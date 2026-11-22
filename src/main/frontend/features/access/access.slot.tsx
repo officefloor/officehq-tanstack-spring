@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/submitOnce';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
+import { GRADES } from '../people/people';
 import { sheetKey } from '../session/session';
 import { FLOOR, LATE_PCT, LIMIT, NUMBERING_FROM, POLICY_DATE, TERMS, ROLES, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
 import type { RoleAssignment, Settings } from './access';
@@ -17,6 +18,8 @@ import type { RoleAssignment, Settings } from './access';
  * clears the clerk limit. The policy date is saved whenever its field was typed in, so typing it
  * blank clears it. The period numbering from-date (blank: off) is saved the same way: while it is
  * a date and the sheet's today is on or after it, a claim opened is numbered within its period.
+ * Terms may also be set per grade; a grade without its own terms uses the sheet's terms. A claim's
+ * due-by is fixed when it is created, so terms saved later move no existing due-by.
  */
 function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const settings = useSettings(sheet);
@@ -24,6 +27,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const [limit, setLimit] = useState('');
   const [floor, setFloor] = useState('');
   const [terms, setTerms] = useState('');
+  const [gradeTerms, setGradeTerms] = useState<Record<string, string>>({});
   const [latePct, setLatePct] = useState('');
   const [policyDate, setPolicyDate] = useState('');
   const [policyTouched, setPolicyTouched] = useState(false);
@@ -34,7 +38,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: async (body: { limit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; numberingFrom: string | null }) => {
+    mutationFn: async (body: { limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null }) => {
       let saved: Settings | undefined;
       if (body.limit !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit });
@@ -44,6 +48,9 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       }
       if (body.terms !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/terms`, { user, value: body.terms });
+      }
+      for (const [grade, value] of body.gradeTerms) {
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/terms/${encodeURIComponent(grade)}`, { user, value });
       }
       if (body.latePct !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/late-pct`, { user, value: body.latePct });
@@ -56,7 +63,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       }
       return {
         saved,
-        figuresMoved: body.floor !== null || body.terms !== null || body.latePct !== null || body.policyDate !== null,
+        figuresMoved: body.floor !== null || body.latePct !== null || body.policyDate !== null,
       };
     },
     onSuccess: async ({ saved, figuresMoved }) => {
@@ -64,12 +71,13 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setLimit('');
       setFloor('');
       setTerms('');
+      setGradeTerms({});
       setLatePct('');
       setPolicyDate('');
       setPolicyTouched(false);
       setNumberingFrom('');
       setNumberingTouched(false);
-      // The floor moves every live due and total, the terms every due-by and overdue figure, and
+      // The floor moves every live due and total (terms move nothing already created), and
       // the late percent every overdue claim's due, the policy date how every live due rounds,
       // so everything on the sheet is re-read.
       await queryClient.invalidateQueries({ queryKey: figuresMoved ? sheetKey(sheet) : settingsKey(sheet) });
@@ -89,6 +97,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     const p = latePct.trim();
     const d = policyDate.trim();
     const n = numberingFrom.trim();
+    const g = GRADES.map((grade) => [grade, (gradeTerms[grade] ?? '').trim()] as [string, string]).filter(([, v]) => v !== '');
     if (!LIMIT.test(l)) {
       setError('Type a clerk limit of 0.00 or more, with up to two decimals, or leave it blank for no limit.');
       return;
@@ -99,6 +108,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     }
     if (t !== '' && !TERMS.test(t)) {
       setError('Type terms as a whole number of days.');
+      return;
+    }
+    if (g.some(([, v]) => !TERMS.test(v))) {
+      setError('Type a grade\'s terms as a whole number of days.');
       return;
     }
     if (p !== '' && !LATE_PCT.test(p)) {
@@ -115,11 +128,12 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     }
     if (!once.take()) return;
     save.mutate({
-      limit: l !== '' || (f === '' && t === '' && p === '' && !policyTouched && !numberingTouched) ? l : null,
+      limit: l !== '' || (f === '' && t === '' && g.length === 0 && p === '' && !policyTouched && !numberingTouched) ? l : null,
       policyDate: policyTouched ? d : null,
       numberingFrom: numberingTouched ? n : null,
       floor: f !== '' ? f : null,
       terms: t !== '' ? t : null,
+      gradeTerms: g,
       latePct: p !== '' ? p : null,
     });
   };
@@ -164,6 +178,23 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
             }}
           />
         </label>{' '}
+        {GRADES.map((grade) => (
+          <span key={grade}>
+            <label>
+              Terms for grade {grade} (days){' '}
+              <input
+                data-testid={`setting-terms-${grade}`}
+                placeholder="blank: the sheet's terms"
+                value={gradeTerms[grade] ?? ''}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setGradeTerms((was) => ({ ...was, [grade]: value }));
+                  setError('');
+                }}
+              />
+            </label>{' '}
+          </span>
+        ))}
         <label>
           Late percent{' '}
           <input
@@ -235,6 +266,14 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
         Terms in force (days):{' '}
         <span data-testid="setting-terms-current">{save.isPending ? '' : (settings.data?.terms ?? '')}</span>
       </p>
+      {GRADES.map((grade) => (
+        <p key={grade}>
+          Terms in force for grade {grade} (days):{' '}
+          <span data-testid={`setting-terms-${grade}-current`}>
+            {save.isPending ? '' : (settings.data?.gradeTerms?.[grade] ?? '')}
+          </span>
+        </p>
+      ))}
       <p>
         Late percent in force:{' '}
         <span data-testid="setting-late-pct-current">{save.isPending ? '' : (settings.data?.latePct ?? '')}</span>

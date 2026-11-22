@@ -81,13 +81,18 @@ public class Claim {
     @Column(name = "listed", insertable = false, updatable = false)
     private Long listed;
 
+    /** The claim's due-by: fixed when it is created, from the terms of its person's grade in force on its date. */
+    @Column(name = "due_by", nullable = false)
+    private LocalDate dueBy;
+
     protected Claim() {
     }
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note,
-            String corrects) {
+            String corrects, LocalDate dueBy) {
         this.sheetId = sheetId;
         this.personId = personId;
+        this.dueBy = dueBy;
         update(amount, date, note, corrects);
     }
 
@@ -102,6 +107,10 @@ public class Claim {
     /** Whether the claim is a correction: a negative amount, with no floor and no late charge. */
     public boolean isCorrection() {
         return amount.signum() < 0;
+    }
+
+    public LocalDate getDueBy() {
+        return dueBy;
     }
 
     public String getCorrects() {

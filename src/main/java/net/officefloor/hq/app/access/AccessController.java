@@ -10,7 +10,10 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import net.officefloor.hq.app.person.Grade;
 import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -68,13 +71,15 @@ public class AccessController {
 
     /** The sheet's settings; a blank clerk limit is unset, a blank policy date is the sheet's today. Terms are in days. */
     public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate,
-            String periodNumberingFrom) {
+            String periodNumberingFrom, Map<String, String> gradeTerms) {
         static SettingsView of(BigDecimal limit, BigDecimal floor, int terms, BigDecimal latePct,
-                LocalDate policyDate, LocalDate periodNumberingFrom) {
+                LocalDate policyDate, LocalDate periodNumberingFrom, Map<Grade, Integer> gradeTerms) {
+            Map<String, String> byGrade = new LinkedHashMap<>();
+            gradeTerms.forEach((g, t) -> byGrade.put(g.name(), Integer.toString(t)));
             return new SettingsView(limit == null ? "" : limit.setScale(2).toPlainString(),
                     floor.setScale(2).toPlainString(), Integer.toString(terms),
                     latePct.setScale(2).toPlainString(), policyDate == null ? "" : policyDate.toString(),
-                    periodNumberingFrom == null ? "" : periodNumberingFrom.toString());
+                    periodNumberingFrom == null ? "" : periodNumberingFrom.toString(), byGrade);
         }
     }
 
@@ -88,7 +93,7 @@ public class AccessController {
 
     private SettingsView settingsOf(String sheet) {
         return SettingsView.of(service.clerkLimit(sheet), service.floor(sheet), service.terms(sheet),
-                service.latePct(sheet), service.policyDate(sheet), service.periodNumberingFrom(sheet));
+                service.latePct(sheet), service.policyDate(sheet), service.periodNumberingFrom(sheet), service.termsByGrade(sheet));
     }
 
     @GetMapping("/roles")
@@ -123,11 +128,19 @@ public class AccessController {
         return settingsOf(sheet);
     }
 
-    /** Sets the terms; they move no due, only which claims are overdue. */
+    /** Sets the sheet's terms; they fix the due-by of claims created from now on whose grade has no terms of its own. */
     @PutMapping("/settings/terms")
     public SettingsView setTerms(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid TermsRequest request) {
         service.setTerms(sheet, request.user(), Integer.parseInt(request.value()));
+        return settingsOf(sheet);
+    }
+
+    /** Sets a grade's own terms; they fix the due-by of the grade's claims created from now on. */
+    @PutMapping("/settings/terms/{grade}")
+    public SettingsView setGradeTerms(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @PathVariable Grade grade, @RequestBody @Valid TermsRequest request) {
+        service.setTerms(sheet, request.user(), grade, Integer.parseInt(request.value()));
         return settingsOf(sheet);
     }
 

@@ -9,7 +9,7 @@ export type Dues = {
   total: string;
   /** Due-total by period name. */
   periods: Record<string, string>;
-  /** Each claim's due-by (its date plus the sheet's terms) and whether it is overdue, by claim id. */
+  /** Each claim's due-by (fixed when the claim was created: its date plus its grade's terms) and whether it is overdue, by claim id. */
   claimOverdue: Record<string, { dueBy: string; overdue: boolean }>;
   /** Overdue count and overdue-total by person id: their counted OPEN and PENDING claims past due-by. */
   peopleOverdue: Record<string, Overdue>;

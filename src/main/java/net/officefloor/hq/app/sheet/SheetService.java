@@ -2,6 +2,9 @@ package net.officefloor.hq.app.sheet;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.EnumMap;
+import java.util.Map;
+import net.officefloor.hq.app.person.Grade;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -10,9 +13,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class SheetService {
 
     private final SheetRepository sheets;
+    private final GradeTermsRepository gradeTerms;
 
-    public SheetService(SheetRepository sheets) {
+    public SheetService(SheetRepository sheets, GradeTermsRepository gradeTerms) {
         this.sheets = sheets;
+        this.gradeTerms = gradeTerms;
     }
 
     /** Loads the sheet with this id, starting an empty one if it was never loaded before. */
@@ -46,6 +51,41 @@ public class SheetService {
     @Transactional(readOnly = true)
     public int terms(String id) {
         return sheets.findById(id).map(Sheet::getTerms).orElseThrow(() -> new SheetNotFoundException(id));
+    }
+
+    /** The terms in force for the grade: its own terms when set, else the sheet's terms. */
+    @Transactional(readOnly = true)
+    public int terms(String id, Grade grade) {
+        int sheetTerms = terms(id);
+        return grade == null ? sheetTerms
+                : gradeTerms.findBySheetIdAndGrade(id, grade).map(GradeTerms::getTerms).orElse(sheetTerms);
+    }
+
+    /** The terms in force for every grade: its own terms when set, else the sheet's terms. */
+    @Transactional(readOnly = true)
+    public Map<Grade, Integer> termsByGrade(String id) {
+        int sheetTerms = terms(id);
+        Map<Grade, Integer> out = new EnumMap<>(Grade.class);
+        for (Grade g : Grade.values()) {
+            out.put(g, sheetTerms);
+        }
+        for (GradeTerms t : gradeTerms.findBySheetId(id)) {
+            out.put(t.getGrade(), t.getTerms());
+        }
+        return out;
+    }
+
+    /** Sets the grade's own terms on the sheet. */
+    @Transactional
+    public void setTerms(String id, Grade grade, int terms) {
+        sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id));
+        GradeTerms t = gradeTerms.findBySheetIdAndGrade(id, grade).orElse(null);
+        if (t == null) {
+            gradeTerms.saveAndFlush(new GradeTerms(id, grade, terms));
+        } else {
+            t.setTerms(terms);
+            gradeTerms.flush();
+        }
     }
 
     /** The sheet's late percent: charged on an overdue claim's figure for every full 30 days overdue. */

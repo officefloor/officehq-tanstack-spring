@@ -80,7 +80,8 @@ public class ClaimService {
         LocalDate on = date != null ? date : sheets.today(sheet);
         person.requireClaimable(on);
         periods.requireOpen(sheet, on);
-        Claim claim = claims.saveAndFlush(new Claim(sheet, personId, amount, on, note, corrects));
+        Claim claim = claims.saveAndFlush(new Claim(sheet, personId, amount, on, note, corrects,
+                on.plusDays(sheets.terms(sheet, person.gradeOn(on)))));
         record("CLAIM_ADDED", sheet, user, person, claim);
         return claim;
     }
@@ -262,7 +263,7 @@ public class ClaimService {
                 : claim.isCorrection() ? live : DueService.floored(live, sheets.floor(sheet));
         return claim.getStatus().isOpen() && !claim.isCorrection()
                 ? DueService.withLateCharge(figure, sheets.latePct(sheet),
-                        claim.getDate().plusDays(sheets.terms(sheet)), sheets.today(sheet), mode)
+                        claim.getDueBy(), sheets.today(sheet), mode)
                 : figure;
     }
 

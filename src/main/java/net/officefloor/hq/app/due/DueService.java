@@ -42,7 +42,9 @@ import org.springframework.transaction.annotation.Transactional;
  * (not settled, not stated) is at least the sheet's floor; a known due below it shows the floor.
  * Settled, stated and closed-period figures keep what they were fixed at.
  * <p>
- * A claim's due-by is its date plus the sheet's terms (days). A claim is overdue when it is OPEN
+ * A claim's due-by is fixed when it is created: its date plus the terms (days) of its person's grade
+ * in force on that date (the grade's own terms, else the sheet's). Later changes to the terms or the
+ * claim's date do not move it. A claim is overdue when it is OPEN
  * and its due-by is before the sheet's today. A person's overdue count and overdue-total are the
  * number and the summed dues (skipping unknown ones) of their overdue claims that count (so not
  * while they are on hold); the sheet's are everyone's added up.
@@ -112,7 +114,6 @@ public class DueService {
         RateService.Rates dated = rates.rates(sheet);
         BigDecimal floor = sheets.floor(sheet);
         LocalDate today = sheets.today(sheet);
-        int terms = sheets.terms(sheet);
         BigDecimal latePct = sheets.latePct(sheet);
         LocalDate policyDate = sheets.policyDate(sheet);
         List<Claim> sheetClaims = claims.list(sheet);
@@ -153,7 +154,7 @@ public class DueService {
             BigDecimal figure = fixed != null || c.isBound() ? fixed
                     : c.isCorrection() ? live : floored(live, floor);
             figures.put(c.getId(), figure);
-            LocalDate dueBy = c.getDate().plusDays(terms);
+            LocalDate dueBy = c.getDueBy();
             boolean late = c.getStatus().isOpen() && dueBy.isBefore(today);
             BigDecimal due = late && !c.isCorrection() ? withLateCharge(figure, latePct, dueBy, today, mode) : figure;
             claimDue.put(c.getId(), due);

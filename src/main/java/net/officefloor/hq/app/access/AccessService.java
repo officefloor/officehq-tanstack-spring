@@ -3,10 +3,13 @@ package net.officefloor.hq.app.access;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.person.Grade;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetNotFoundException;
 import net.officefloor.hq.app.sheet.SheetRepository;
+import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,8 +20,10 @@ public class AccessService {
     private final SheetRoleRepository roles;
     private final SheetRepository sheets;
     private final Audit audit;
+    private final SheetService sheetService;
 
-    public AccessService(SheetRoleRepository roles, SheetRepository sheets, Audit audit) {
+    public AccessService(SheetRoleRepository roles, SheetRepository sheets, Audit audit, SheetService sheetService) {
+        this.sheetService = sheetService;
         this.roles = roles;
         this.sheets = sheets;
         this.audit = audit;
@@ -102,6 +107,23 @@ public class AccessService {
         s.setTerms(terms);
         sheets.flush();
         audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip() + " key=terms value=" + terms);
+        return terms;
+    }
+
+    /** The terms in force for each grade: its own terms when set, else the sheet's terms. */
+    @Transactional(readOnly = true)
+    public Map<Grade, Integer> termsByGrade(String sheet) {
+        requireSheet(sheet);
+        return sheetService.termsByGrade(sheet);
+    }
+
+    /** Sets the grade's own terms in days, writing SETTING_CHANGED with key terms-<grade>. */
+    @Transactional
+    public int setTerms(String sheet, String user, Grade grade, int terms) {
+        requireSheet(sheet);
+        sheetService.setTerms(sheet, grade, terms);
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip() + " key=terms-" + grade
+                + " value=" + terms);
         return terms;
     }
 

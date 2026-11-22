@@ -6,7 +6,9 @@ import { sheetKey } from '../session/session';
 export type RoleAssignment = { user: string; role: 'clerk' | 'steward' };
 
 /** The sheet's settings; a blank clerk limit means no limit. The floor is the least a live due can be. */
-export type Settings = { clerkLimit: string; floor: string; terms: string; latePct: string; policyDate: string; periodNumberingFrom: string };
+export type Settings = { clerkLimit: string; floor: string; terms: string; latePct: string; policyDate: string; periodNumberingFrom: string;
+  /** The terms in force for each grade (its own, else the sheet's), by grade. */
+  gradeTerms: Record<string, string> };
 
 export const ROLES = ['clerk', 'steward'] as const;
 
