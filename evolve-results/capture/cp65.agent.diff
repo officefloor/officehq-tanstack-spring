@@ -1,0 +1,101 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index bc2f427..487f617 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -3,7 +3,7 @@ import { getJson } from '../../api/http';
+ import { sheetKey } from '../session/session';
+ 
+ /** A claim's status: DRAFT, then OPEN, then SETTLED; a clerk's settle above the clerk limit leaves
+- *  it PENDING until a steward approves (SETTLED) or rejects (OPEN) it. A DRAFT, OPEN or PENDING claim can be VOID. */
++ *  it PENDING until a steward approves (SETTLED) or rejects (OPEN) it. A DRAFT, OPEN or PENDING claim can be VOID; a steward may void a SETTLED one within a week of its settlement. */
+ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';
+ /** The status changes a person can ask for, as named in the claim's path. */
+ export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index dc270c1..4fe461d 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -182,7 +182,7 @@ public class ClaimController {
+                 () -> service.reject(sheet, request.user(), personId, id, request.reason())));
+     }
+ 
+-    /** Voids a DRAFT, OPEN or PENDING claim. */
++    /** Voids a DRAFT, OPEN or PENDING claim, or (by a steward, within a week of its settlement) a SETTLED one. */
+     @PostMapping("/people/{personId}/claims/{id}/void")
+     public ClaimView voidClaim(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+             @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index c56415d..b9102be 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -176,6 +176,10 @@ public class ClaimService {
+             throw new ClaimPermissionException("A " + access.roleOf(sheet, user) + " may not " + action.key()
+                     + " a claim on this sheet");
+         }
++        boolean voidsSettled = next == ClaimStatus.VOID && claim.getStatus() == ClaimStatus.SETTLED;
++        if (voidsSettled) {
++            requireMayVoidSettled(sheet, user, claim);
++        }
+         if (next == ClaimStatus.SETTLED && claim.getOpenedBy() != null && claim.getOpenedBy().equals(user.strip())) {
+             throw new ClaimFourEyesException(id, claim.getOpenedBy());
+         }
+@@ -209,7 +213,8 @@ public class ClaimService {
+             case VOID -> "CLAIM_VOIDED";
+             case DRAFT -> throw new IllegalStateException();
+         };
+-        String extra = next == ClaimStatus.SETTLED ? dueField(claim) : "";
++        String extra = next == ClaimStatus.SETTLED ? dueField(claim)
++                : voidsSettled ? " reversed=" + figure(claim.getSettledDue()) : "";
+         record(event, sheet, user, person, claim, claim.getNumber(), extra);
+         if (next == ClaimStatus.SETTLED) {
+             watches.notifyWatchers(sheet, user, person, claim.getNumber());
+@@ -217,6 +222,27 @@ public class ClaimService {
+         return claim;
+     }
+ 
++    /** Days after its settlement (the status log's first SETTLED date) a steward may still void a SETTLED claim. */
++    static final int VOID_SETTLED_DAYS = 7;
++
++    /**
++     * Only a steward may void a SETTLED claim, and only within {@value #VOID_SETTLED_DAYS} days of its
++     * settlement by the sheet's today.
++     */
++    private void requireMayVoidSettled(String sheet, String user, Claim claim) {
++        if (!access.isSteward(sheet, user)) {
++            throw new ClaimPermissionException("Only a steward may void a settled claim");
++        }
++        LocalDate settledOn = log.findByClaimIdOrderByIdAsc(claim.getId()).stream()
++                .filter(e -> e.getStatus() == ClaimStatus.SETTLED)
++                .map(ClaimLogEntry::getOn)
++                .findFirst()
++                .orElse(null);
++        if (settledOn == null || sheets.today(sheet).isAfter(settledOn.plusDays(VOID_SETTLED_DAYS))) {
++            throw new ClaimStatusException(claim.getId(), claim.getStatus(), ClaimStatus.VOID);
++        }
++    }
++
+     /** Gives a claim being opened the next number and records who opened it. */
+     private void giveNumber(String sheet, String user, Claim claim) {
+         if (sheets.numbersByPeriod(sheet)) {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimStatus.java b/src/main/java/net/officefloor/hq/app/claim/ClaimStatus.java
+index 3a65f3f..cb01d75 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimStatus.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimStatus.java
+@@ -3,7 +3,7 @@ package net.officefloor.hq.app.claim;
+ /**
+  * A claim's status: DRAFT, then OPEN, then SETTLED; a clerk's settle above the clerk limit leaves
+  * it PENDING until a steward approves it (SETTLED) or rejects it (back to OPEN). A DRAFT, OPEN or
+- * PENDING claim can be VOID.
++ * PENDING claim can be VOID; a steward may also void a SETTLED claim within a week of its settlement.
+  */
+ public enum ClaimStatus {
+     DRAFT, OPEN, PENDING, SETTLED, VOID;
+@@ -24,7 +24,7 @@ public enum ClaimStatus {
+             case OPEN -> this == DRAFT || this == PENDING;
+             case PENDING -> this == OPEN;
+             case SETTLED -> this == OPEN || this == PENDING;
+-            case VOID -> this == DRAFT || this == OPEN || this == PENDING;
++            case VOID -> this == DRAFT || this == OPEN || this == PENDING || this == SETTLED;
+             case DRAFT -> false;
+         };
+     }
