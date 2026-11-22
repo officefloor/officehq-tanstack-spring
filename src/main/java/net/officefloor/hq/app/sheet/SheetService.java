@@ -276,6 +276,12 @@ public class SheetService {
         return sheets.findById(id).map(Sheet::getParentId).orElse(null);
     }
 
+    /** The sheet the sheet was cloned from; null when it is not a clone (or the sheet is unknown). */
+    @Transactional(readOnly = true)
+    public String cloneSource(String id) {
+        return sheets.findById(id).map(Sheet::getCloneSourceId).orElse(null);
+    }
+
     /** Whether a sheet with this id exists (has been loaded). */
     @Transactional(readOnly = true)
     public boolean exists(String id) {

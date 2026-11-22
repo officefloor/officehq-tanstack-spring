@@ -52,10 +52,20 @@ public class RateService {
 
         private final Map<Grade, List<Entry>> byGrade = new EnumMap<>(Grade.class);
         private final Rates parent;
+        private final Rates source;
 
         /** The rates, falling back on the parent's (null: none) for a grade with none in force on a date. */
         Rates(List<Rate> sorted, List<RateChange> sets, Rates parent) {
+            this(sorted, sets, parent, null);
+        }
+
+        /**
+         * The rates, falling back on the parent's (null: none) for a grade with none in force on a
+         * date, then, with none there either, on those of the sheet it was cloned from (null: none).
+         */
+        Rates(List<Rate> sorted, List<RateChange> sets, Rates parent, Rates source) {
             this.parent = parent;
+            this.source = source;
             Map<String, List<RateChange>> setsOf = new java.util.HashMap<>();
             for (RateChange c : sets) {
                 setsOf.computeIfAbsent(c.getGrade() + "#" + c.getFrom(), k -> new ArrayList<>()).add(c);
@@ -77,7 +87,13 @@ public class RateService {
          */
         public BigDecimal on(Grade grade, LocalDate date, Long addedSeq) {
             BigDecimal own = ownOn(grade, date, addedSeq);
-            return own != null || parent == null ? own : parent.on(grade, date, addedSeq);
+            if (own == null && parent != null) {
+                own = parent.on(grade, date, addedSeq);
+            }
+            if (own == null && source != null) {
+                own = source.on(grade, date, addedSeq);
+            }
+            return own;
         }
 
         private BigDecimal ownOn(Grade grade, LocalDate date, Long addedSeq) {
@@ -128,7 +144,22 @@ public class RateService {
      */
     @Transactional(readOnly = true)
     public Rates rates(String sheet) {
-        return new Rates(list(sheet), changes.findBySheetIdOrderByIdAsc(sheet), parentRates(sheet, PARENT_LEVELS, null));
+        return new Rates(list(sheet), changes.findBySheetIdOrderByIdAsc(sheet), parentRates(sheet, PARENT_LEVELS, null),
+                sourceRates(sheet, null, new java.util.HashSet<>(List.of(sheet))));
+    }
+
+    /**
+     * The rates of the sheet the sheet was cloned from, with its parents and its own source (and so
+     * on); null when the sheet is not a clone. A sheet already looked through is not looked at again.
+     */
+    private Rates sourceRates(String sheet, LocalDate asOf, java.util.Set<String> seen) {
+        String source = sheets.cloneSource(sheet);
+        if (source == null || !sheets.exists(source) || !seen.add(source)) {
+            return null;
+        }
+        List<Rate> own = asOf == null ? list(source) : ratesAsOfList(source, asOf);
+        return new Rates(own, setsAsOf(source, asOf), parentRates(source, PARENT_LEVELS, asOf),
+                sourceRates(source, asOf, seen));
     }
 
     /** The rates of the sheet's parent chain, up to the levels given; null when there is none. */
@@ -148,7 +179,8 @@ public class RateService {
      */
     @Transactional(readOnly = true)
     public Rates ratesAsOf(String sheet, LocalDate asOf) {
-        return new Rates(ratesAsOfList(sheet, asOf), setsAsOf(sheet, asOf), parentRates(sheet, PARENT_LEVELS, asOf));
+        return new Rates(ratesAsOfList(sheet, asOf), setsAsOf(sheet, asOf), parentRates(sheet, PARENT_LEVELS, asOf),
+                sourceRates(sheet, asOf, new java.util.HashSet<>(List.of(sheet))));
     }
 
     /** The sheet's rate sets in the order made, only those made while its today was on or before

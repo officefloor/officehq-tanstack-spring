@@ -88,6 +88,11 @@ public class Sheet {
     @Column(name = "parent_id")
     private String parentId;
 
+    /** The sheet this one was cloned from: a grade with no rate in force on a date on this sheet nor on
+     *  its parents uses the source's. Null when the sheet is not a clone. */
+    @Column(name = "clone_source_id")
+    private String cloneSourceId;
+
     /** The number of the sheet's last settle batch (a bulk settle that settled a claim); 0 before the first. */
     @Column(name = "last_settle_batch", nullable = false)
     private int lastSettleBatch;
@@ -125,6 +130,7 @@ public class Sheet {
         s.escalateAfter = escalateAfter;
         s.reviewSla = reviewSla;
         s.parentId = parentId;
+        s.cloneSourceId = this.id;
         return s;
     }
 
@@ -237,6 +243,10 @@ public class Sheet {
 
     public void setParentId(String parentId) {
         this.parentId = parentId;
+    }
+
+    public String getCloneSourceId() {
+        return cloneSourceId;
     }
 
     /** The default date of a new claim: the entry date when set, else the sheet's today. */

@@ -129,22 +129,37 @@ public class SnapshotService {
     /**
      * Writes into the shadow schema the sheets above the laid-out sheet (the parent it had on the
      * date, then that one's parent, and so on), each as the store holds it now: what the sheet
-     * falls back on from its parent (its rates, say) is read as the parent stands.
+     * falls back on from its parent (its rates, say) is read as the parent stands. A sheet that was
+     * cloned also has the sheet it was cloned from laid out, with that one's parents and source.
      */
     private void layOutAncestors(String sheet) {
         Set<String> laid = new java.util.HashSet<>();
         laid.add(sheet);
+        layOutAbove(sheet, laid);
+    }
+
+    private void layOutAbove(String sheet, Set<String> laid) {
         String at = sheet;
         for (int level = 0; level < ANCESTOR_LEVELS; level++) {
-            List<String> up = jdbc.queryForList("SELECT parent_id FROM " + SHADOW + ".SHEET WHERE id = ?",
-                    String.class, at);
-            String parent = up.isEmpty() || up.get(0) == null || up.get(0).isBlank() ? null : up.get(0).strip();
+            String parent = column(at, "parent_id");
             if (parent == null || !laid.add(parent)) {
-                return;
+                break;
             }
             write(rowsNow(parent));
             at = parent;
         }
+        String source = column(sheet, "clone_source_id");
+        if (source != null && laid.add(source)) {
+            write(rowsNow(source));
+            layOutAbove(source, laid);
+        }
+    }
+
+    /** The sheet's id-valued column as laid out in the shadow schema; null when blank. */
+    private String column(String sheet, String column) {
+        List<String> v = jdbc.queryForList("SELECT " + column + " FROM " + SHADOW + ".SHEET WHERE id = ?",
+                String.class, sheet);
+        return v.isEmpty() || v.get(0) == null || v.get(0).isBlank() ? null : v.get(0).strip();
     }
 
     /**
