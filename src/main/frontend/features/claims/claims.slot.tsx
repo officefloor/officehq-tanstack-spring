@@ -44,7 +44,7 @@ const PAST: Record<ClaimAction, string> = {
   restore: 'restored',
 };
 
-/** A person's claimed: their OPEN, PENDING and SETTLED claims added up. */
+/** A person's claimed: their OPEN, PENDING and SETTLED claims added up, corrections left out. */
 function ClaimedCell({ sheet, person }: { user: string; sheet: string; person: Person }) {
   const summary = useClaimSummary(sheet);
   return <td data-testid="person-claimed">{summary.data ? (summary.data.claimed[person.id] ?? '0.00') : ''}</td>;

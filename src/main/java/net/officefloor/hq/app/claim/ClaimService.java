@@ -189,7 +189,8 @@ public class ClaimService {
 
     /**
      * Each person's claimed (sum of the amounts of their claims that count: OPEN, PENDING and SETTLED,
-     * less those a hold leaves out, see {@link #counts}) and everyone's claimed added up.
+     * less those a hold leaves out, see {@link #counts}, and leaving out corrections) and everyone's claimed
+     * added up.
      */
     @Transactional(readOnly = true)
     public Summary summary(String sheet) {
@@ -201,7 +202,7 @@ public class ClaimService {
         Map<Long, BigDecimal> claimed = new LinkedHashMap<>();
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         for (Claim c : claims.listNewestFirst(sheet)) {
-            if (counts(c, personOf.get(c.getPersonId()), today)) {
+            if (!c.isCorrection() && counts(c, personOf.get(c.getPersonId()), today)) {
                 claimed.merge(c.getPersonId(), c.getAmount().setScale(2), BigDecimal::add);
                 total = total.add(c.getAmount().setScale(2));
             }
