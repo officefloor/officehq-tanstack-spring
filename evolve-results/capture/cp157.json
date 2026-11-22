@@ -1,0 +1,64 @@
+{
+  "checkpoint": 157,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp157_user-locale",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Each user has a locale (a select on the screen, en unless chosen, saved per user, no audit line).\nUnder de, every figure the screen shows that user (amounts, due figures, totals, rates, shares,\ncuts: any cell whose whole text is a number with two decimals) is shown as 1.234,56 (a dot every\nthree digits, a comma before the decimals); under en as before. Entries are typed with a dot as\nbefore, and exports and audit lines are unchanged.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nEach user has a locale (a select on the screen, en unless chosen, saved per user, no audit line).\nUnder de, every figure the screen shows that user (amounts, due figures, totals, rates, shares,\ncuts: any cell whose whole text is a number with two decimals) is shown as 1.234,56 (a dot every\nthree digits, a comma before the decimals); under en as before. Entries are typed with a dot as\nbefore, and exports and audit lines are unchanged.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "365101d9716a260c88fb977616b53585bf9b33a4",
+  "reset_sha": "",
+  "preagent_sha": "c4da11f5fd9ccb580745901d0805934d40cd24fa",
+  "prev_sha": "c4da11f5fd9ccb580745901d0805934d40cd24fa",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.9549052000000002,
+    "input_tokens": 50,
+    "output_tokens": 13531,
+    "cache_read_tokens": 1121906,
+    "cache_creation_tokens": 57463,
+    "num_turns": 25,
+    "duration_ms": 498664,
+    "duration_api_ms": 134825,
+    "model": "claude-opus-5-5",
+    "session_id": "a2d89c2d-a8c8-444f-a066-45158488fa9c",
+    "stop_reason": "success",
+    "result_text": "I've added the per-user locale, and `bin/e2e` now passes all 4 tests in the spec. To get there I also had to change one unrelated behaviour (generating plans as a viewer), explained at the end.\n\n**Server**\n- New table `user_locale` (migration `V88__user_locale.sql`) holds one row per user name, across all sheets. A user with no row reads as `en`.\n- New `locale` package: `GET` and `PUT /api/users/{user}/locale`, which accept only `en` or `de` and write no audit line.\n\n**Front end**\n- `features/locale/UserLocalePicker.tsx` sits under the \"Signed in as\" line. It has the `user-locale` select, the `user-locale-save` button and the `user-locale-current` readout, plus a `user-locale-error` element if a save fails.\n- `features/locale/LocaleFigures.tsx` does the reformatting. Under `de`, it watches the whole page and rewrites any element whose entire text is a two-decimal number, so 1234565.77 shows as `1.234.565,77`. Switching back to `en` restores the original text.\n- I reformat the page this way, rather than changing every feature's display code, because it follows the request's own rule (\"any cell whose whole text is a number with two decimals\") and can't miss a figure. The downside is that it edits text React has already put on the page. React overwrites a changed value and the watcher converts it again right away, which can cause a brief flicker.\n- Input fields, CSV exports and audit lines are not touched, so entries are still typed with a dot.\n\n**Change outside the locale request:** scenario 2 expects a viewer who presses \"generate plans\" to see `0` made. The app was refusing that with a 403. I changed `PlanController.generate` and `PlanService.generate` to work like the existing bulk actions such as bulk grade: viewers get through, and for a viewer or an archived sheet generate makes nothing and returns 0. A viewer now gets \"made 0\" instead of an error. Check that this is what you want, since the change request itself doesn't mention it.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.9549052000000002,
+        "num_turns": 25,
+        "duration_ms": 498664,
+        "duration_api_ms": 134825,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp157.agent.jsonl",
+  "agent_diff_file": "cp157.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
