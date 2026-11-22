@@ -1,6 +1,7 @@
 package net.officefloor.hq.app.period;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -26,19 +27,20 @@ public class PeriodController {
     /** A period as entered: a name (no spaces) and its dates, inclusive; a null from-date is the sheet's today. */
     public record PeriodRequest(@NotBlank @Size(max = 100) String user,
             @NotBlank @Size(max = 100) @Pattern(regexp = "\\s*\\S+\\s*") String name, LocalDate from,
-            @NotNull LocalDate to) {
+            @NotNull LocalDate to,
+            @Min(1) Integer cap) {
     }
 
     /** A period as shown; fy is the fiscal year its from-date falls in (blank where not worked out). */
     public record PeriodView(Long id, String name, LocalDate from, LocalDate to, boolean closed,
-            boolean softClosed, String fy) {
+            boolean softClosed, String fy, Integer cap) {
         static PeriodView of(Period p) {
-            return new PeriodView(p.getId(), p.getName(), p.getFrom(), p.getTo(), p.isClosed(), p.isSoftClosed(), "");
+            return new PeriodView(p.getId(), p.getName(), p.getFrom(), p.getTo(), p.isClosed(), p.isSoftClosed(), "", p.getCap());
         }
 
         static PeriodView of(Period p, int fiscalStartMonth) {
             return new PeriodView(p.getId(), p.getName(), p.getFrom(), p.getTo(), p.isClosed(), p.isSoftClosed(),
-                    Sheet.fiscalYearOf(p.getFrom(), fiscalStartMonth));
+                    Sheet.fiscalYearOf(p.getFrom(), fiscalStartMonth), p.getCap());
         }
     }
 
@@ -66,7 +68,8 @@ public class PeriodController {
     @ResponseStatus(HttpStatus.CREATED)
     public PeriodView add(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid PeriodRequest request) {
-        return PeriodView.of(service.add(sheet, request.user(), request.name(), request.from(), request.to()));
+        return PeriodView.of(service.add(sheet, request.user(), request.name(), request.from(), request.to(),
+                request.cap()));
     }
 
     /** Monthly periods to generate: a from-date (null: the sheet's today) and a to-date. */

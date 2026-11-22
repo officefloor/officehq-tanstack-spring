@@ -19,6 +19,7 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
   const [name, setName] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [cap, setCap] = useState('');
   const [error, setError] = useState('');
 
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
@@ -55,7 +56,7 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
   const once = useSubmitOnce();
   const add = useMutation({
     onSettled: once.release,
-    mutationFn: (body: { name: string; from: string | null; to: string }) =>
+    mutationFn: (body: { name: string; from: string | null; to: string; cap: number | null }) =>
       postJson<Period>(periodsPath(sheet), { user, ...body }),
     onSuccess: async () => {
       await Promise.all([
@@ -65,9 +66,10 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
       setName('');
       setFrom('');
       setTo('');
+      setCap('');
     },
     onError: () =>
-      setError('That period could not be added: its name is taken, or it overlaps another period.'),
+      setError('That period could not be added: its name is taken, it overlaps another period, or its claim cap is not a whole number of at least 1.'),
   });
 
   const [genFrom, setGenFrom] = useState('');
@@ -159,8 +161,17 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
       setError('The to-date cannot be before the from-date.');
       return;
     }
+    const c = cap.trim();
+    if (c !== '' && !/^\d+$/.test(c)) {
+      setError('Type the claim cap as a whole number, or leave it blank for none.');
+      return;
+    }
+    if (c !== '' && Number(c) < 1) {
+      setError('The claim cap must be at least 1, or blank for none.');
+      return;
+    }
     if (!once.take()) return;
-    add.mutate({ name: n, from: f ?? null, to: t });
+    add.mutate({ name: n, from: f ?? null, to: t, cap: c === '' ? null : Number(c) });
   };
 
   const field = (set: (v: string) => void) => (e: { target: { value: string } }) => {
@@ -181,6 +192,10 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
         </label>{' '}
         <label>
           To <input data-testid="period-form-to" placeholder="YYYY-MM-DD" value={to} onChange={field(setTo)} />
+        </label>{' '}
+        <label>
+          Claim cap{' '}
+          <input data-testid="period-form-cap" placeholder="blank: none" value={cap} onChange={field(setCap)} />
         </label>{' '}
         <button type="submit" data-testid="period-form-submit" disabled={add.isPending}>
           Add period
@@ -238,6 +253,7 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
             <th>Due total</th>
             <th>Closed</th>
             <th>Fiscal year</th>
+            <th>Claim cap</th>
             <th></th>
           </tr>
         </thead>
@@ -250,6 +266,7 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
               <td data-testid="period-due-total">{dues.data?.periods?.[p.name] ?? ''}</td>
               <td data-testid="period-closed">{p.closed ? 'yes' : p.softClosed ? 'soft' : 'no'}</td>
               <td data-testid="period-fy">{p.fy}</td>
+              <td data-testid="period-cap">{p.cap ?? ''}</td>
               <td>
                 <button
                   type="button"

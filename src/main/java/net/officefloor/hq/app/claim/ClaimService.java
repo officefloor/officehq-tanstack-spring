@@ -418,6 +418,7 @@ public class ClaimService {
         BigDecimal shownDue = null;
         if (next == ClaimStatus.OPEN) {
             requireNote(sheet, claim, shownDue(sheet, person, claim));
+            requireUnderCap(sheet, claim);
         }
         if (next == ClaimStatus.SETTLED) {
             shownDue = shownDue(sheet, person, claim);
@@ -536,6 +537,25 @@ public class ClaimService {
                 .orElse(null);
         if (settledOn == null || sheets.today(sheet).isAfter(settledOn.plusDays(VOID_SETTLED_DAYS))) {
             throw new ClaimStatusException(claim.getId(), claim.getStatus(), ClaimStatus.VOID);
+        }
+    }
+
+    /**
+     * Refuses to open a claim belonging (by its due-by) to a period with a claim cap when its person
+     * already has that many OPEN or PENDING claims in the period.
+     */
+    private void requireUnderCap(String sheet, Claim claim) {
+        Period period = PeriodService.of(periods.list(sheet), claim.getDueBy());
+        if (period == null || period.getCap() == null) {
+            return;
+        }
+        sheets.lock(sheet); // claims of one person opened at once are counted one after the other
+        long held = claims.findBySheetIdAndPersonId(sheet, claim.getPersonId()).stream()
+                .filter(c -> !c.getId().equals(claim.getId()) && c.getStatus().isOpen()
+                        && c.getDueBy() != null && period.contains(c.getDueBy()))
+                .count();
+        if (held >= period.getCap()) {
+            throw new ClaimCapException(period.getName(), period.getCap());
         }
     }
 

@@ -6,7 +6,9 @@ import { sheetKey } from '../session/session';
  *  has its figures fixed while its claims can still change. */
 export type Period = { id: number; name: string; from: string; to: string; closed: boolean; softClosed: boolean;
   /** The fiscal year (FY<yyyy>) the period's from-date falls in. */
-  fy: string };
+  fy: string;
+  /** The most OPEN or PENDING claims a person may have in the period; null for no cap. */
+  cap: number | null };
 
 /** Query key for the sheet's periods; under sheetKey, so a re-load re-reads it. */
 export const periodsKey = (sheet: string) => [...sheetKey(sheet), 'periods'] as const;

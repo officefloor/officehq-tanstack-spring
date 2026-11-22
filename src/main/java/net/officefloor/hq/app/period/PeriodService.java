@@ -69,7 +69,19 @@ public class PeriodService {
      */
     @Transactional
     public Period add(String sheet, String user, String name, LocalDate fromDate, LocalDate to) {
+        return add(sheet, user, name, fromDate, to, null);
+    }
+
+    /**
+     * As {@link #add(String, String, String, LocalDate, LocalDate)}, capping the OPEN or PENDING claims a
+     * person may have in the period (null: no cap; otherwise at least 1); PERIOD_ADDED ends cap=<n>.
+     */
+    @Transactional
+    public Period add(String sheet, String user, String name, LocalDate fromDate, LocalDate to, Integer cap) {
         sheets.lock(sheet);
+        if (cap != null && cap < 1) {
+            throw new PeriodRefusedException("The claim cap must be a whole number, at least 1");
+        }
         LocalDate from = fromDate != null ? fromDate : sheets.today(sheet);
         String n = name.strip();
         if (to.isBefore(from)) {
@@ -83,9 +95,9 @@ public class PeriodService {
                 throw new PeriodRefusedException("The period overlaps " + p.getName());
             }
         }
-        Period period = periods.saveAndFlush(new Period(sheet, n, from, to));
+        Period period = periods.saveAndFlush(new Period(sheet, n, from, to, cap));
         audit.recordOnCommit("PERIOD_ADDED sheet=" + sheet + " by=" + user.strip() + " period=" + n + " from="
-                + from + " to=" + to);
+                + from + " to=" + to + (cap != null ? " cap=" + cap : ""));
         return period;
     }
 

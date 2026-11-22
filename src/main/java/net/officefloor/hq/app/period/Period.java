@@ -41,6 +41,10 @@ public class Period {
     @Column(name = "closed_total")
     private BigDecimal closedTotal;
 
+    /** The most OPEN or PENDING claims a person may have in the period; null for no cap. */
+    @Column(name = "claim_cap")
+    private Integer cap;
+
     protected Period() {
     }
 
@@ -59,6 +63,15 @@ public class Period {
     /** Whether the two periods share a day. */
     public boolean overlaps(LocalDate otherFrom, LocalDate otherTo) {
         return !otherFrom.isAfter(to) && !otherTo.isBefore(from);
+    }
+
+    public Period(String sheetId, String name, LocalDate from, LocalDate to, Integer cap) {
+        this(sheetId, name, from, to);
+        this.cap = cap;
+    }
+
+    public Integer getCap() {
+        return cap;
     }
 
     public Long getId() {

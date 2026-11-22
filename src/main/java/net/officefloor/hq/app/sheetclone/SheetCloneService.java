@@ -183,7 +183,7 @@ public class SheetCloneService {
 
         // periods, all open
         for (Period p : periods.findBySheetIdOrderByFromAsc(sheet)) {
-            periods.save(new Period(target, p.getName(), p.getFrom(), p.getTo()));
+            periods.save(new Period(target, p.getName(), p.getFrom(), p.getTo(), p.getCap()));
         }
 
         // people, with their aliases and patrons
