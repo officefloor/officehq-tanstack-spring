@@ -11,6 +11,8 @@ import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimLogEntry;
+import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.claim.ClaimService;
 import net.officefloor.hq.app.period.Period;
 import net.officefloor.hq.app.period.PeriodService;
@@ -36,9 +38,12 @@ import org.springframework.transaction.annotation.Transactional;
  * sheet's today has no rate on the sheet's today their due-total is unknown (null, shown n/a),
  * unless a counted settled or stated claim, one priced at another grade (the one in force on its
  * date), or one dated on or before today priced at a rate that has since ended, keeps a figure: then it is the sum of the figures there are. The sheet's due-total is everyone's due-total added up,
- * skipping unknown ones. A period's due-total is the sum of the dues of the counted claims whose
- * date falls in it, skipping unknown ones; 0.00 with none. A person's due-total for a period is the sum of
- * the dues of their counted claims dated in it (not capped). Closing a period fixes every person's
+ * skipping unknown ones. A period's due-total is the sum of the dues of the claims whose
+ * date falls in it and that counted at the end of the period's last day, skipping unknown ones; 0.00 with
+ * none. A claim counts for a period by the status its status log records for it at the end of the
+ * period's last day (a claim added after then does not count); the figure is its due as shown now, and a
+ * claim deferred on the sheet's today or left out by a hold is left out as in the live totals. A person's
+ * due-total for a period is the sum of the dues of their claims so counted dated in it (not capped). Closing a period fixes every person's
  * figure for it; a person added later shows 0.00 for it; reopening makes them live again. A
  * period's due-total is always the sum of the people's figures for it. A person's OPEN and PENDING claims dated within one of their holds
  * count in none of these totals (each claim still shows its due), unless a statement binds them;
@@ -156,6 +161,7 @@ public class DueService {
             }
             personPeriodDue.put(p.getId(), byPeriod);
         }
+        Map<Long, List<ClaimLogEntry>> logs = claims.logs(sheet);
         for (Claim c : sheetClaims) {
             LocalDate roundsBy = c.getCorrects() == null ? c.getDate()
                     : dateOfNumber.getOrDefault(c.getPersonId() + "#" + c.getCorrects(), c.getDate());
@@ -172,16 +178,20 @@ public class DueService {
             BigDecimal due = late && !c.isCorrection() ? withLateCharge(figure, settings.latePctOn(c.getDate()), dueBy, today, mode) : figure;
             claimDue.put(c.getId(), due);
             boolean counted = ClaimService.counts(c, personOf.get(c.getPersonId()), today);
+            Period in = PeriodService.of(sheetPeriods, c.getDate());
+            if (in != null && due != null) {
+                ClaimStatus atEnd = statusOn(logs.get(c.getId()), in.getTo());
+                if (atEnd != null && atEnd.counts() && !ClaimService.leftOutByHold(c, personOf.get(c.getPersonId()))
+                        && !c.isDeferredOn(today)) {
+                    personPeriodDue.get(c.getPersonId()).merge(in.getName(), due, BigDecimal::add);
+                }
+            }
             overdue.put(c.getId(), new Overdue(dueBy, late));
             if (late && counted) {
                 overdueOf.merge(c.getPersonId(), OverdueTotals.NONE.plus(due), OverdueTotals::plus);
             }
             if (counted && due != null) {
                 sumOf.merge(c.getPersonId(), due, BigDecimal::add);
-                Period in = PeriodService.of(sheetPeriods, c.getDate());
-                if (in != null) {
-                    personPeriodDue.get(c.getPersonId()).merge(in.getName(), due, BigDecimal::add);
-                }
                 Person owner = personOf.get(c.getPersonId());
                 if (fixed != null || owner.gradeOn(c.getDate()) != owner.gradeOn(today)
                         || !c.getDate().isAfter(today)) {
@@ -227,6 +237,22 @@ public class DueService {
         }
         return new Dues(claimDue, peopleDue, total, periodDue, overdue, peopleOverdue, totalOverdue, figures, excess,
                 personPeriodDue);
+    }
+
+    /**
+     * The status a claim had at the end of the day, as its status log records it (the last line
+     * written on or before that day); null when the claim had not been added by then.
+     */
+    static ClaimStatus statusOn(List<ClaimLogEntry> log, LocalDate day) {
+        ClaimStatus status = null;
+        if (log != null) {
+            for (ClaimLogEntry e : log) {
+                if (!e.getOn().isAfter(day)) {
+                    status = e.getStatus();
+                }
+            }
+        }
+        return status;
     }
 
     /**

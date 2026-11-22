@@ -30,12 +30,12 @@ function PasteClaims({ user, sheet }: { user: string; sheet: string }) {
     mutationFn: (body: string) =>
       postJson<{ added: number }>(`/api/sheets/${encodeURIComponent(sheet)}/claims/paste`, { user, text: body }),
     onSuccess: async (r) => {
+      setAdded(r.added);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) }),
         queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
         queryClient.invalidateQueries({ queryKey: peopleKey(sheet) }),
       ]);
-      setAdded(r.added);
     },
     onError: () => setError('Those lines could not be added: every line needs a person on the sheet and a valid claim.'),
   });
