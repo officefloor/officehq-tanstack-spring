@@ -38,6 +38,11 @@ public final class DatedSettings {
         return "grace-" + grade.name();
     }
 
+    /** The key of a grade's own proof threshold. */
+    public static String proofThresholdKey(Grade grade) {
+        return PROOF_THRESHOLD + "-" + grade.name();
+    }
+
     /** A value in force: whether any is recorded on or before the date, and what it is (null: blank). */
     private record InForce(boolean recorded, String value) {
         static final InForce NONE = new InForce(false, null);
@@ -78,6 +83,18 @@ public final class DatedSettings {
     /** The proof threshold in force on the date; null when there is none. */
     public BigDecimal proofThresholdOn(LocalDate date) {
         return money(on(PROOF_THRESHOLD, date).value());
+    }
+
+    /** The grade's own proof threshold in force on the date; null when none (blank or never recorded). */
+    public BigDecimal gradeProofThresholdOn(Grade grade, LocalDate date) {
+        return grade == null ? null : money(on(proofThresholdKey(grade), date).value());
+    }
+
+    /** The proof threshold in force on the date for a claim of the grade: the grade's own when one
+     *  is in force, else the sheet's; null when there is none. */
+    public BigDecimal proofThresholdOn(Grade grade, LocalDate date) {
+        BigDecimal own = gradeProofThresholdOn(grade, date);
+        return own != null ? own : proofThresholdOn(date);
     }
 
     /** The note threshold in force on the date; null when there is none. */

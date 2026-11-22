@@ -11,6 +11,8 @@ export type Settings = { clerkLimit: string; floor: string; terms: string; lateP
   gradeTerms: Record<string, string>;
   /** The grace days in force for each grade, by grade; blank: none. */
   gradeGrace: Record<string, string>;
+  /** Each grade's own proof threshold in force, by grade; blank: none (the sheet's applies). */
+  gradeProofThreshold: Record<string, string>;
   /** The most a person's due-total can be; blank: no cap. */
   cap: string;
   /** A claim whose due is above it (on the claim's date) needs a proof to be settled or approved; blank: none. */

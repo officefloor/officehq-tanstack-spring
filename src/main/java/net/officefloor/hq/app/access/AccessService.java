@@ -167,6 +167,15 @@ public class AccessService {
         return value;
     }
 
+    /** Records the grade's own proof threshold (null: none) from the date (null: the sheet's today),
+     *  writing SETTING_CHANGED with key proof-threshold-<grade>. */
+    @Transactional
+    public BigDecimal setProofThreshold(String sheet, String user, Grade grade, BigDecimal threshold, LocalDate from) {
+        BigDecimal value = threshold == null ? null : threshold.setScale(2);
+        record(sheet, user, DatedSettings.proofThresholdKey(grade), value == null ? null : value.toPlainString(), from);
+        return value;
+    }
+
     /** Records the note threshold (null: none) from the date (null: the sheet's today), writing SETTING_CHANGED. */
     @Transactional
     public BigDecimal setNoteThreshold(String sheet, String user, BigDecimal threshold, LocalDate from) {

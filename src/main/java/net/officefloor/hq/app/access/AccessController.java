@@ -136,7 +136,7 @@ public class AccessController {
     public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate,
             String periodNumberingFrom, Map<String, String> gradeTerms, String cap,
             String proofThreshold, Map<String, String> permissions, String graceDays, String noteThreshold,
-            String entryDate, Map<String, String> gradeGrace) {
+            String entryDate, Map<String, String> gradeGrace, Map<String, String> gradeProofThreshold) {
         static SettingsView of(DatedSettings dated, LocalDate today, LocalDate policyDate,
                 LocalDate periodNumberingFrom, Map<String, String> permissions, Integer graceDays,
                 LocalDate entryDate) {
@@ -148,6 +148,11 @@ public class AccessController {
             for (Grade g : Grade.values()) {
                 Integer grace = dated.graceOn(g, today);
                 graceByGrade.put(g.name(), grace == null ? "" : grace.toString());
+            }
+            Map<String, String> proofByGrade = new LinkedHashMap<>();
+            for (Grade g : Grade.values()) {
+                BigDecimal own = dated.gradeProofThresholdOn(g, today);
+                proofByGrade.put(g.name(), own == null ? "" : own.toPlainString());
             }
             BigDecimal limit = dated.clerkLimitOn(today);
             BigDecimal cap = dated.capOn(today);
@@ -161,7 +166,7 @@ public class AccessController {
                     proofThreshold == null ? "" : proofThreshold.toPlainString(), permissions,
                     graceDays == null ? "" : graceDays.toString(),
                     noteThreshold == null ? "" : noteThreshold.toPlainString(),
-                    entryDate == null ? "" : entryDate.toString(), graceByGrade);
+                    entryDate == null ? "" : entryDate.toString(), graceByGrade, proofByGrade);
         }
     }
 
@@ -255,6 +260,17 @@ public class AccessController {
             @RequestBody @Valid ProofThresholdRequest request) {
         String v = request.value();
         service.setProofThreshold(sheet, request.user(), v.isEmpty() ? null : new BigDecimal(v),
+                fromDate(request.from()));
+        return settingsOf(sheet);
+    }
+
+    /** Records a grade's own proof threshold (blank: none) from a date; a claim whose person's grade on
+     *  its date has one in force on that date uses it in place of the sheet's. It moves no figure. */
+    @PutMapping("/settings/proof-threshold/{grade}")
+    public SettingsView setGradeProofThreshold(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @PathVariable Grade grade, @RequestBody @Valid ProofThresholdRequest request) {
+        String v = request.value();
+        service.setProofThreshold(sheet, request.user(), grade, v.isEmpty() ? null : new BigDecimal(v),
                 fromDate(request.from()));
         return settingsOf(sheet);
     }

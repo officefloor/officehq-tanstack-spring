@@ -352,7 +352,7 @@ public class ClaimService {
         }
         if (next == ClaimStatus.SETTLED) {
             shownDue = shownDue(sheet, person, claim);
-            requireProof(sheet, claim, shownDue);
+            requireProof(sheet, person, claim, shownDue);
             if (!access.maySettle(sheet, user, shownDue)) {
                 next = ClaimStatus.PENDING;
             }
@@ -546,7 +546,7 @@ public class ClaimService {
         periods.requireOpen(sheet, claim.getDueBy());
         Person person = requirePerson(sheet, personId);
         BigDecimal due = shownDue(sheet, person, claim);
-        requireProof(sheet, claim, due);
+        requireProof(sheet, person, claim, due);
         claim.changeStatus(ClaimStatus.SETTLED);
         claim.settledDue(due);
         claims.flush();
@@ -607,9 +607,9 @@ public class ClaimService {
     }
 
     /** Refuses to settle or approve a claim whose due is above the proof threshold in force on its
-     *  date while it has no proof. */
-    private void requireProof(String sheet, Claim claim, BigDecimal due) {
-        BigDecimal threshold = sheets.proofThreshold(sheet, claim.getDate());
+     *  date (its person's grade's own when one is in force, else the sheet's) while it has no proof. */
+    private void requireProof(String sheet, Person person, Claim claim, BigDecimal due) {
+        BigDecimal threshold = sheets.settings(sheet).proofThresholdOn(person.gradeOn(claim.getDate()), claim.getDate());
         if (threshold != null && due != null && due.compareTo(threshold) > 0 && claim.getProofs() == 0) {
             throw new ClaimProofException("Claim " + claim.getId() + " has a due of " + due.toPlainString()
                     + ", above the proof threshold of " + threshold.toPlainString() + ", and needs a proof");
