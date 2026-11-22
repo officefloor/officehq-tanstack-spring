@@ -1,0 +1,162 @@
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index c2b2606..79bf17c 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -66,6 +66,48 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
+       setError('That period could not be added: its name is taken, or it overlaps another period.'),
+   });
+ 
++  const [genFrom, setGenFrom] = useState('');
++  const [genTo, setGenTo] = useState('');
++  const [generated, setGenerated] = useState('');
++  const [genError, setGenError] = useState('');
++  const genOnce = useSubmitOnce();
++  const generate = useMutation({
++    onSettled: genOnce.release,
++    mutationFn: (body: { from: string | null; to: string }) =>
++      postJson<{ made: number }>(`${periodsPath(sheet)}/generate`, { user, ...body }),
++    onSuccess: async (r) => {
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: periodsKey(sheet) }),
++        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
++      ]);
++      setGenerated(String(r.made));
++    },
++    onError: () => setGenError('The periods could not be generated: the to-date is before the from-date.'),
++  });
++
++  const submitGenerate = (e: FormEvent) => {
++    e.preventDefault();
++    setGenError('');
++    setGenerated('');
++    const f = genFrom.trim() === '' ? undefined : genFrom.trim();
++    const t = genTo.trim();
++    if ((f !== undefined && !validDate(f)) || !validDate(t)) {
++      setGenError('Type the dates as YYYY-MM-DD.');
++      return;
++    }
++    if (f !== undefined && t < f) {
++      setGenError('The to-date cannot be before the from-date.');
++      return;
++    }
++    if (!genOnce.take()) return;
++    generate.mutate({ from: f ?? null, to: t });
++  };
++
++  const genField = (set: (v: string) => void) => (e: { target: { value: string } }) => {
++    set(e.target.value);
++    setGenError('');
++  };
++
+   const submit = (e: FormEvent) => {
+     e.preventDefault();
+     setError('');
+@@ -116,6 +158,29 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
+           </p>
+         )}
+       </form>
++      <form onSubmit={submitGenerate} data-testid="period-generate-form">
++        <label>
++          From{' '}
++          <input
++            data-testid="period-generate-from"
++            placeholder="YYYY-MM-DD (blank: today)"
++            value={genFrom}
++            onChange={genField(setGenFrom)}
++          />
++        </label>{' '}
++        <label>
++          To <input data-testid="period-generate-to" placeholder="YYYY-MM-DD" value={genTo} onChange={genField(setGenTo)} />
++        </label>{' '}
++        <button type="submit" data-testid="period-generate" disabled={generate.isPending}>
++          Generate monthly periods
++        </button>{' '}
++        Made: <span data-testid="period-generated">{generated}</span>
++        {genError && (
++          <p role="alert" data-testid="period-generate-error">
++            {genError}
++          </p>
++        )}
++      </form>
+       {periods.isError && <p role="alert" data-testid="periods-error">The periods could not be loaded.</p>}
+       <table data-testid="period-list">
+         <thead>
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodController.java b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+index 5990aed..6d26c27 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodController.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+@@ -60,6 +60,21 @@ public class PeriodController {
+         return PeriodView.of(service.add(sheet, request.user(), request.name(), request.from(), request.to()));
+     }
+ 
++    /** Monthly periods to generate: a from-date (null: the sheet's today) and a to-date. */
++    public record GenerateRequest(@NotBlank @Size(max = 100) String user, LocalDate from, @NotNull LocalDate to) {
++    }
++
++    /** How many periods a generate made. */
++    public record GenerateView(int made) {
++    }
++
++    /** Generates one period per calendar month between the dates, leaving out those that clash. */
++    @PostMapping("/generate")
++    public GenerateView generate(@PathVariable @NotBlank @Size(max = 100) String sheet,
++            @RequestBody @Valid GenerateRequest request) {
++        return new GenerateView(service.generate(sheet, request.user(), request.from(), request.to()).size());
++    }
++
+     /** Closes a period, fixing its due-total. */
+     @PostMapping("/{name}/close")
+     public PeriodView close(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable String name,
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodService.java b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+index ad9b322..2de3c2a 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+@@ -2,6 +2,8 @@ package net.officefloor.hq.app.period;
+ 
+ import java.math.BigDecimal;
+ import java.time.LocalDate;
++import java.time.YearMonth;
++import java.util.ArrayList;
+ import java.util.HashMap;
+ import java.util.Map;
+ import java.util.List;
+@@ -87,6 +89,39 @@ public class PeriodService {
+         return period;
+     }
+ 
++    /**
++     * Generates one period per calendar month from the from-date's month to the to-date's month
++     * (a null from-date is the sheet's today), each from the first to the last day of its month and
++     * named yyyy-mm. A month whose name is taken or whose days overlap a period is left out.
++     * Refused when the to-date is before the from-date. Writes PERIOD_ADDED for each one made.
++     */
++    @Transactional
++    public List<Period> generate(String sheet, String user, LocalDate fromDate, LocalDate to) {
++        sheets.lock(sheet);
++        LocalDate from = fromDate != null ? fromDate : sheets.today(sheet);
++        if (to.isBefore(from)) {
++            throw new PeriodRefusedException("The to-date is before the from-date");
++        }
++        List<Period> existing = new ArrayList<>(periods.findBySheetIdOrderByFromAsc(sheet));
++        List<Period> made = new ArrayList<>();
++        YearMonth last = YearMonth.from(to);
++        for (YearMonth m = YearMonth.from(from); !m.isAfter(last); m = m.plusMonths(1)) {
++            String name = m.toString();
++            LocalDate start = m.atDay(1);
++            LocalDate end = m.atEndOfMonth();
++            boolean clash = existing.stream().anyMatch(p -> p.getName().equals(name) || p.overlaps(start, end));
++            if (clash) {
++                continue;
++            }
++            Period period = periods.saveAndFlush(new Period(sheet, name, start, end));
++            existing.add(period);
++            made.add(period);
++            audit.recordOnCommit("PERIOD_ADDED sheet=" + sheet + " by=" + user.strip() + " period=" + name
++                    + " from=" + start + " to=" + end);
++        }
++        return made;
++    }
++
+     /** The closed period whose dates contain the date, or null. */
+     @Transactional(readOnly = true)
+     public Period closedOn(String sheet, LocalDate date) {
