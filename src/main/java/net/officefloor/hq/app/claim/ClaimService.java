@@ -839,7 +839,7 @@ public class ClaimService {
     }
 
     /**
-     * A steward other than its opener approves a PENDING claim: it becomes SETTLED with its live due
+     * A steward (or the person's approver) other than its opener approves a PENDING claim: it becomes SETTLED with its live due
      * (late charge included) frozen at this moment, writing CLAIM_APPROVED.
      */
     @Transactional
@@ -848,8 +848,8 @@ public class ClaimService {
         if (claim.getStatus() != ClaimStatus.PENDING) {
             throw new ClaimStatusException(id, claim.getStatus(), ClaimStatus.SETTLED);
         }
-        if (!access.isSteward(sheet, user)) {
-            throw new ClaimApprovalException("Only a steward approves a pending claim");
+        if (!access.isSteward(sheet, user) && !requirePerson(sheet, personId).approvedBy(user)) {
+            throw new ClaimApprovalException("Only a steward or the person's approver approves a pending claim");
         }
         if (claim.handledBy(user)) {
             throw new ClaimApprovalException("Claim " + id + " was opened or last edited by " + user.strip()
@@ -1018,7 +1018,7 @@ public class ClaimService {
     }
 
     /**
-     * A steward rejects a PENDING claim with a reason: it is OPEN again (bound again by its
+     * A steward (or the person's approver) rejects a PENDING claim with a reason: it is OPEN again (bound again by its
      * person's last statement if that included it), writing CLAIM_REJECTED.
      */
     @Transactional
@@ -1027,8 +1027,8 @@ public class ClaimService {
         if (claim.getStatus() != ClaimStatus.PENDING) {
             throw new ClaimStatusException(id, claim.getStatus(), ClaimStatus.OPEN);
         }
-        if (!access.isSteward(sheet, user)) {
-            throw new ClaimApprovalException("Only a steward rejects a pending claim");
+        if (!access.isSteward(sheet, user) && !requirePerson(sheet, personId).approvedBy(user)) {
+            throw new ClaimApprovalException("Only a steward or the person's approver rejects a pending claim");
         }
         periods.requireOpen(sheet, claim.getDueBy());
         Person person = requirePerson(sheet, personId);

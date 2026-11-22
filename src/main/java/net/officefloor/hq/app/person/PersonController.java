@@ -75,6 +75,10 @@ public class PersonController {
             LocalDate until) {
     }
 
+    /** An approver: who sets it, and the approver's user name (blank: none). */
+    public record ApproverRequest(@NotBlank @Size(max = 100) String user, @Size(max = 100) String approver) {
+    }
+
     /** A hold as listed: its from-date and its to-date (null: open-ended). */
     public record HoldView(LocalDate from, LocalDate to) {
     }
@@ -95,7 +99,7 @@ public class PersonController {
     public record PersonView(Long id, String name, Grade grade, long version, LocalDate retiredFrom,
             boolean held, List<HoldView> holds, Integer terms, String contact, List<String> aliases,
             boolean clashing, String origin, List<RetirementView> pastRetirements, List<String> tags,
-            String flag) {
+            String flag, String approver) {
         /**
          * The person as listed: with the grade in force on the sheet's today; {@code clashing} when their
          * name or an alias is in use on another sheet of the sheet's tree.
@@ -105,7 +109,8 @@ public class PersonController {
                     p.isHeld(), p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(),
                     p.termsOn(today), p.getContact(), aliases, clashing, p.getOriginSheet(),
                     p.getPastRetirements().stream().map(r -> new RetirementView(r.getFrom(), r.getTo())).toList(),
-                    p.getTags(), p.flagOn(today) == null ? "" : p.flagOn(today));
+                    p.getTags(), p.flagOn(today) == null ? "" : p.flagOn(today),
+                    p.getApprover() == null ? "" : p.getApprover());
         }
     }
 
@@ -201,6 +206,13 @@ public class PersonController {
             @RequestBody @Valid FlagRequest request) {
         boolean steward = access.isSteward(sheet, request.user());
         return view(sheet, service.flag(sheet, request.user(), id, request.reason(), request.until(), steward));
+    }
+
+    /** Sets a person's approver. */
+    @PostMapping("/{id}/approver")
+    public PersonView setApprover(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @RequestBody @Valid ApproverRequest request) {
+        return view(sheet, service.setApprover(sheet, request.user(), id, request.approver()));
     }
 
     /** Swaps a person with the one above or below them in the list. */

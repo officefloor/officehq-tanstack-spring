@@ -363,6 +363,22 @@ public class PersonService {
     }
 
     /**
+     * Sets the person's approver (blank: none), the user who may approve or reject their PENDING claims
+     * as a steward may, writing APPROVER_SET.
+     */
+    @Transactional
+    public Person setApprover(String sheet, String user, Long id, String approver) {
+        Person person = people.findByIdAndSheetId(id, sheet)
+                .orElseThrow(() -> new PersonNotFoundException(sheet, id));
+        String who = approver == null || approver.isBlank() ? null : approver.strip();
+        person.setApprover(who);
+        people.flush();
+        audit.recordOnCommit("APPROVER_SET sheet=" + sheet + " by=" + user.strip() + " name=" + person.getName()
+                + " user=" + (who == null ? "" : who));
+        return person;
+    }
+
+    /**
      * Puts a person on hold from a date (missing: the sheet's today) to an optional to-date, refused
      * when the to-date is before the from-date.
      */

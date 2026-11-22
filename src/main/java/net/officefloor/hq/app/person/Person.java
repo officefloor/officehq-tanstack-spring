@@ -127,6 +127,14 @@ public class Person {
     @OptimisticLock(excluded = true)
     private LocalDate flagUntil;
 
+    /**
+     * The user name who may approve or reject the person's PENDING claims as a steward may; null: none.
+     * Setting it does not make an open editor stale.
+     */
+    @Column(name = "approver", length = 100)
+    @OptimisticLock(excluded = true)
+    private String approver;
+
     /** Raised on each save; an edit names the version it loaded. */
     @Version
     @Column(name = "version", nullable = false)
@@ -169,6 +177,7 @@ public class Person {
         p.position = position;
         p.flagReason = flagReason;
         p.flagUntil = flagUntil;
+        p.approver = approver;
         return p;
     }
 
@@ -407,6 +416,21 @@ public class Person {
                 throw new PersonRetiredException(name, r.getFrom(), date);
             }
         }
+    }
+
+    /** The user who may approve or reject the person's PENDING claims; null: none. */
+    public String getApprover() {
+        return approver;
+    }
+
+    /** Sets (null: clears) the user who may approve or reject the person's PENDING claims. */
+    public void setApprover(String approver) {
+        this.approver = approver;
+    }
+
+    /** Whether the user is the person's approver. */
+    public boolean approvedBy(String user) {
+        return approver != null && user != null && approver.equals(user.strip());
     }
 
     /** Flags the person with a reason until a date (inclusive), replacing any flag before. */
