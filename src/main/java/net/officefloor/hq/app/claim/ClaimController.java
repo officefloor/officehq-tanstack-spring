@@ -70,14 +70,14 @@ public class ClaimController {
     @ResponseStatus(HttpStatus.CREATED)
     public ClaimView add(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
             @RequestBody @Valid ClaimRequest request) {
-        return ClaimView.of(service.add(sheet, personId, request.amount(), request.date(), request.note()));
+        return ClaimView.of(service.add(sheet, request.user(), personId, request.amount(), request.date(), request.note()));
     }
 
     /** Edits a claim. */
     @PutMapping("/people/{personId}/claims/{id}")
     public ClaimView update(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
             @PathVariable Long id, @RequestBody @Valid ClaimRequest request) {
-        return ClaimView.of(service.update(sheet, personId, id, request.amount(), request.date(), request.note()));
+        return ClaimView.of(service.update(sheet, request.user(), personId, id, request.amount(), request.date(), request.note()));
     }
 
     private static String money(BigDecimal amount) {

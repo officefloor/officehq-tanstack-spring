@@ -48,13 +48,13 @@ public class PersonController {
     @ResponseStatus(HttpStatus.CREATED)
     public PersonView add(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid PersonRequest request) {
-        return PersonView.of(service.add(sheet, request.name(), request.grade()));
+        return PersonView.of(service.add(sheet, request.user(), request.name(), request.grade()));
     }
 
     /** Edits a person. */
     @PutMapping("/{id}")
     public PersonView update(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @RequestBody @Valid PersonRequest request) {
-        return PersonView.of(service.update(sheet, id, request.name(), request.grade()));
+        return PersonView.of(service.update(sheet, request.user(), id, request.name(), request.grade()));
     }
 }

@@ -5,6 +5,8 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonNotFoundException;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -21,11 +23,13 @@ public class ClaimService {
     private final ClaimRepository claims;
     private final PersonRepository people;
     private final SheetService sheets;
+    private final Audit audit;
 
-    public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets) {
+    public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit) {
         this.claims = claims;
         this.people = people;
         this.sheets = sheets;
+        this.audit = audit;
     }
 
     /** The sheet's claims, newest first. */
@@ -51,25 +55,35 @@ public class ClaimService {
 
     /** Adds a claim to the person; a missing date takes the sheet's today. */
     @Transactional
-    public Claim add(String sheet, Long personId, BigDecimal amount, LocalDate date, String note) {
-        requirePerson(sheet, personId);
+    public Claim add(String sheet, String user, Long personId, BigDecimal amount, LocalDate date, String note) {
+        Person person = requirePerson(sheet, personId);
         LocalDate on = date != null ? date : sheets.today(sheet);
-        return claims.save(new Claim(sheet, personId, amount, on, note));
+        Claim claim = claims.saveAndFlush(new Claim(sheet, personId, amount, on, note));
+        record("CLAIM_ADDED", sheet, user, person, claim);
+        return claim;
     }
 
     /** Changes a claim's amount, date and note; a missing date takes the sheet's today. */
     @Transactional
-    public Claim update(String sheet, Long personId, Long id, BigDecimal amount, LocalDate date, String note) {
+    public Claim update(String sheet, String user, Long personId, Long id, BigDecimal amount, LocalDate date,
+            String note) {
         Claim claim = claims.findByIdAndSheetIdAndPersonId(id, sheet, personId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheet, personId, id));
         LocalDate on = date != null ? date : sheets.today(sheet);
         claim.update(amount, on, note);
+        claims.flush();
+        Person person = requirePerson(sheet, personId);
+        record("CLAIM_EDITED", sheet, user, person, claim);
         return claim;
     }
 
-    private void requirePerson(String sheet, Long personId) {
-        if (people.findByIdAndSheetId(personId, sheet).isEmpty()) {
-            throw new PersonNotFoundException(sheet, personId);
-        }
+    private void record(String event, String sheet, String user, Person person, Claim claim) {
+        audit.recordOnCommit(event + " sheet=" + sheet + " by=" + user.strip() + " person=" + person.getName()
+                + " amount=" + claim.getAmount().setScale(2).toPlainString() + " date=" + claim.getDate());
+    }
+
+    private Person requirePerson(String sheet, Long personId) {
+        return people.findByIdAndSheetId(personId, sheet)
+                .orElseThrow(() -> new PersonNotFoundException(sheet, personId));
     }
 }
