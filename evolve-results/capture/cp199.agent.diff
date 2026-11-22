@@ -1,0 +1,262 @@
+diff --git a/src/main/frontend/features/approver/approver.slot.tsx b/src/main/frontend/features/approver/approver.slot.tsx
+new file mode 100644
+index 0000000..02f8fd0
+--- /dev/null
++++ b/src/main/frontend/features/approver/approver.slot.tsx
+@@ -0,0 +1,64 @@
++import { useState } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { useSubmitOnce } from '../../api/submitOnce';
++import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
++import { peopleKey, peoplePath } from '../people/people';
++import type { Person } from '../people/people';
++import { usePersonError } from '../people/personError';
++
++/**
++ * A person's approver: the user name who may approve or reject the person's PENDING claims as a
++ * steward may (though not one they opened or last edited), and the control that sets it (blank: none).
++ */
++function ApproverCell({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
++  const queryClient = useQueryClient();
++  const [approver, setApprover] = useState('');
++  const [error, setError] = usePersonError(sheet, person.id);
++  const once = useSubmitOnce();
++
++  const save = useMutation({
++    onSettled: once.release,
++    mutationFn: (body: { approver: string }) =>
++      postJson<Person>(`${peoplePath(sheet)}/${person.id}/approver`, { user, ...body }),
++    onSuccess: async () => {
++      setApprover('');
++      await queryClient.invalidateQueries({ queryKey: peopleKey(sheet) });
++    },
++    onError: () => setError("This person's approver could not be set."),
++  });
++
++  const press = () => {
++    setError('');
++    if (!once.take()) return;
++    save.mutate({ approver: approver.trim() });
++  };
++
++  return (
++    <td>
++      <span data-testid="person-approver">{person.approver ?? ''}</span>{' '}
++      <input
++        data-testid="person-approver-input"
++        placeholder="user"
++        value={approver}
++        onChange={(e) => {
++          setApprover(e.target.value);
++          setError('');
++        }}
++      />{' '}
++      <button type="button" data-testid="person-approver-save" disabled={save.isPending} onClick={press}>
++        Set approver
++      </button>
++      {error && (
++        <p role="alert" data-testid="person-error">
++          {error}
++        </p>
++      )}
++    </td>
++  );
++}
++
++export const contributions = [
++  PersonColumns.fill({ order: 37, Component: () => <th>Approver</th> }),
++  PersonCells.fill({ order: 37, Component: ApproverCell }),
++];
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index 753faab..d4be071 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -5,8 +5,8 @@ import { asFlag, asString, useSearchParam } from '../../url/useSearchParam';
+ 
+ export const GRADES = ['A', 'B', 'C'] as const;
+ export type Grade = (typeof GRADES)[number];
+-/** `terms`: the person's own terms in days in force on the sheet's today, null for none. `contact`: trimmed and lower-cased, null for none. `tags`: trimmed, lower-cased, without repeats, sorted. `aliases`: other names the person is found by, sorted as names are compared. `clashing`: the name or an alias is already a name or alias on another sheet of the sheet's tree (its ancestors and descendants); such a person cannot be edited until renamed out of the clash. `origin`: the sheet a transferred person came from, null for anyone else. `retiredFrom` set (whatever the date) means the person is retired; `held`: has any hold; `holds`: each from a date to an optional to-date (inclusive), leaving out of the live totals the OPEN and PENDING claims dated within it that no statement binds. `flag`: the reason the person is flagged while the flag is in force on the sheet's today, else blank. */
+-export type Person = { id: number; name: string; grade: Grade; version: number; retiredFrom: string | null; held: boolean; holds: Hold[]; terms: number | null; contact: string | null; aliases: string[]; clashing: boolean; origin: string | null; pastRetirements: Retirement[]; tags: string[]; flag: string };
++/** `terms`: the person's own terms in days in force on the sheet's today, null for none. `contact`: trimmed and lower-cased, null for none. `tags`: trimmed, lower-cased, without repeats, sorted. `aliases`: other names the person is found by, sorted as names are compared. `clashing`: the name or an alias is already a name or alias on another sheet of the sheet's tree (its ancestors and descendants); such a person cannot be edited until renamed out of the clash. `origin`: the sheet a transferred person came from, null for anyone else. `retiredFrom` set (whatever the date) means the person is retired; `held`: has any hold; `holds`: each from a date to an optional to-date (inclusive), leaving out of the live totals the OPEN and PENDING claims dated within it that no statement binds. `flag`: the reason the person is flagged while the flag is in force on the sheet's today, else blank. `approver`: the user who may approve or reject the person's PENDING claims as a steward may, blank for none. */
++export type Person = { id: number; name: string; grade: Grade; version: number; retiredFrom: string | null; held: boolean; holds: Hold[]; terms: number | null; contact: string | null; aliases: string[]; clashing: boolean; origin: string | null; pastRetirements: Retirement[]; tags: string[]; flag: string; approver: string };
+ /** A past retirement: from its from-date to the day the person was unretired. */
+ /** A person's name as the screen shows it: "<name> (<grade in force on the sheet's today>)". */
+ export const nameWithGrade = (name: string, grade: string) => `${name} (${grade})`;
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 0c88a45..b97dbdc 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -839,7 +839,7 @@ public class ClaimService {
+     }
+ 
+     /**
+-     * A steward other than its opener approves a PENDING claim: it becomes SETTLED with its live due
++     * A steward (or the person's approver) other than its opener approves a PENDING claim: it becomes SETTLED with its live due
+      * (late charge included) frozen at this moment, writing CLAIM_APPROVED.
+      */
+     @Transactional
+@@ -848,8 +848,8 @@ public class ClaimService {
+         if (claim.getStatus() != ClaimStatus.PENDING) {
+             throw new ClaimStatusException(id, claim.getStatus(), ClaimStatus.SETTLED);
+         }
+-        if (!access.isSteward(sheet, user)) {
+-            throw new ClaimApprovalException("Only a steward approves a pending claim");
++        if (!access.isSteward(sheet, user) && !requirePerson(sheet, personId).approvedBy(user)) {
++            throw new ClaimApprovalException("Only a steward or the person's approver approves a pending claim");
+         }
+         if (claim.handledBy(user)) {
+             throw new ClaimApprovalException("Claim " + id + " was opened or last edited by " + user.strip()
+@@ -1018,7 +1018,7 @@ public class ClaimService {
+     }
+ 
+     /**
+-     * A steward rejects a PENDING claim with a reason: it is OPEN again (bound again by its
++     * A steward (or the person's approver) rejects a PENDING claim with a reason: it is OPEN again (bound again by its
+      * person's last statement if that included it), writing CLAIM_REJECTED.
+      */
+     @Transactional
+@@ -1027,8 +1027,8 @@ public class ClaimService {
+         if (claim.getStatus() != ClaimStatus.PENDING) {
+             throw new ClaimStatusException(id, claim.getStatus(), ClaimStatus.OPEN);
+         }
+-        if (!access.isSteward(sheet, user)) {
+-            throw new ClaimApprovalException("Only a steward rejects a pending claim");
++        if (!access.isSteward(sheet, user) && !requirePerson(sheet, personId).approvedBy(user)) {
++            throw new ClaimApprovalException("Only a steward or the person's approver rejects a pending claim");
+         }
+         periods.requireOpen(sheet, claim.getDueBy());
+         Person person = requirePerson(sheet, personId);
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index d62144b..072faaf 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -127,6 +127,14 @@ public class Person {
+     @OptimisticLock(excluded = true)
+     private LocalDate flagUntil;
+ 
++    /**
++     * The user name who may approve or reject the person's PENDING claims as a steward may; null: none.
++     * Setting it does not make an open editor stale.
++     */
++    @Column(name = "approver", length = 100)
++    @OptimisticLock(excluded = true)
++    private String approver;
++
+     /** Raised on each save; an edit names the version it loaded. */
+     @Version
+     @Column(name = "version", nullable = false)
+@@ -169,6 +177,7 @@ public class Person {
+         p.position = position;
+         p.flagReason = flagReason;
+         p.flagUntil = flagUntil;
++        p.approver = approver;
+         return p;
+     }
+ 
+@@ -409,6 +418,21 @@ public class Person {
+         }
+     }
+ 
++    /** The user who may approve or reject the person's PENDING claims; null: none. */
++    public String getApprover() {
++        return approver;
++    }
++
++    /** Sets (null: clears) the user who may approve or reject the person's PENDING claims. */
++    public void setApprover(String approver) {
++        this.approver = approver;
++    }
++
++    /** Whether the user is the person's approver. */
++    public boolean approvedBy(String user) {
++        return approver != null && user != null && approver.equals(user.strip());
++    }
++
+     /** Flags the person with a reason until a date (inclusive), replacing any flag before. */
+     public void flag(String reason, LocalDate until) {
+         this.flagReason = reason;
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 654927b..bff74cd 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -75,6 +75,10 @@ public class PersonController {
+             LocalDate until) {
+     }
+ 
++    /** An approver: who sets it, and the approver's user name (blank: none). */
++    public record ApproverRequest(@NotBlank @Size(max = 100) String user, @Size(max = 100) String approver) {
++    }
++
+     /** A hold as listed: its from-date and its to-date (null: open-ended). */
+     public record HoldView(LocalDate from, LocalDate to) {
+     }
+@@ -95,7 +99,7 @@ public class PersonController {
+     public record PersonView(Long id, String name, Grade grade, long version, LocalDate retiredFrom,
+             boolean held, List<HoldView> holds, Integer terms, String contact, List<String> aliases,
+             boolean clashing, String origin, List<RetirementView> pastRetirements, List<String> tags,
+-            String flag) {
++            String flag, String approver) {
+         /**
+          * The person as listed: with the grade in force on the sheet's today; {@code clashing} when their
+          * name or an alias is in use on another sheet of the sheet's tree.
+@@ -105,7 +109,8 @@ public class PersonController {
+                     p.isHeld(), p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(),
+                     p.termsOn(today), p.getContact(), aliases, clashing, p.getOriginSheet(),
+                     p.getPastRetirements().stream().map(r -> new RetirementView(r.getFrom(), r.getTo())).toList(),
+-                    p.getTags(), p.flagOn(today) == null ? "" : p.flagOn(today));
++                    p.getTags(), p.flagOn(today) == null ? "" : p.flagOn(today),
++                    p.getApprover() == null ? "" : p.getApprover());
+         }
+     }
+ 
+@@ -203,6 +208,13 @@ public class PersonController {
+         return view(sheet, service.flag(sheet, request.user(), id, request.reason(), request.until(), steward));
+     }
+ 
++    /** Sets a person's approver. */
++    @PostMapping("/{id}/approver")
++    public PersonView setApprover(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
++            @RequestBody @Valid ApproverRequest request) {
++        return view(sheet, service.setApprover(sheet, request.user(), id, request.approver()));
++    }
++
+     /** Swaps a person with the one above or below them in the list. */
+     @PostMapping("/{id}/move")
+     public PersonView move(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 6f6e30b..dac2655 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -362,6 +362,22 @@ public class PersonService {
+         return person;
+     }
+ 
++    /**
++     * Sets the person's approver (blank: none), the user who may approve or reject their PENDING claims
++     * as a steward may, writing APPROVER_SET.
++     */
++    @Transactional
++    public Person setApprover(String sheet, String user, Long id, String approver) {
++        Person person = people.findByIdAndSheetId(id, sheet)
++                .orElseThrow(() -> new PersonNotFoundException(sheet, id));
++        String who = approver == null || approver.isBlank() ? null : approver.strip();
++        person.setApprover(who);
++        people.flush();
++        audit.recordOnCommit("APPROVER_SET sheet=" + sheet + " by=" + user.strip() + " name=" + person.getName()
++                + " user=" + (who == null ? "" : who));
++        return person;
++    }
++
+     /**
+      * Puts a person on hold from a date (missing: the sheet's today) to an optional to-date, refused
+      * when the to-date is before the from-date.
+diff --git a/src/main/resources/db/migration/V106__person_approver.sql b/src/main/resources/db/migration/V106__person_approver.sql
+new file mode 100644
+index 0000000..979436b
+--- /dev/null
++++ b/src/main/resources/db/migration/V106__person_approver.sql
+@@ -0,0 +1,3 @@
++-- A person may have an approver: a user name who may approve or reject the person's PENDING claims
++-- as a steward may (blank: none).
++ALTER TABLE person ADD COLUMN approver VARCHAR(100);
