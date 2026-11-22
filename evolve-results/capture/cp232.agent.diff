@@ -1,0 +1,84 @@
+diff --git a/src/main/java/net/officefloor/hq/app/due/SheetCompareService.java b/src/main/java/net/officefloor/hq/app/due/SheetCompareService.java
+index 7684878..7a245e7 100644
+--- a/src/main/java/net/officefloor/hq/app/due/SheetCompareService.java
++++ b/src/main/java/net/officefloor/hq/app/due/SheetCompareService.java
+@@ -45,8 +45,9 @@ public class SheetCompareService {
+         Map<Grade, BigDecimal> theirs = gradeTotals(other);
+         List<String> lines = new ArrayList<>();
+         for (Grade g : catalog.ofAll(List.of(sheet, other))) {
+-            lines.add(g.name() + " " + mine.get(g).setScale(2).toPlainString() + " "
+-                    + theirs.get(g).setScale(2).toPlainString());
++            // a grade added on only one of the two sheets has no one on it on the other: 0.00
++            lines.add(g.name() + " " + mine.getOrDefault(g, BigDecimal.ZERO).setScale(2).toPlainString() + " "
++                    + theirs.getOrDefault(g, BigDecimal.ZERO).setScale(2).toPlainString());
+         }
+         return lines;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/grade/GradeMergeService.java b/src/main/java/net/officefloor/hq/app/grade/GradeMergeService.java
+index 72ba326..eb24721 100644
+--- a/src/main/java/net/officefloor/hq/app/grade/GradeMergeService.java
++++ b/src/main/java/net/officefloor/hq/app/grade/GradeMergeService.java
+@@ -16,7 +16,10 @@ import org.springframework.transaction.annotation.Transactional;
+  * A steward merges one grade into another: GRADE_MERGED is written, then every person whose grade
+  * in force on the sheet's today is the merged grade is given the other from the sheet's today,
+  * each exactly as the person form would (PERSON_EDITED and the rollup lines), in list order;
+- * the merge as a whole is then followed by the figures it moved. The
++ * then, retroactively, every grade record of each person moved that is the merged grade becomes the
++ * other (their first grade too), so all their claims, whatever their date, use the other grade's
++ * rates, terms and thresholds; frozen figures and those bound by a statement are unchanged. The
++ * merge as a whole is then followed by the figures it moved. The
+  * merge is one change: refused (the same grade twice, anyone but a steward, an archived sheet, or
+  * any person who cannot be changed), it writes nothing.
+  */
+@@ -71,6 +74,9 @@ public class GradeMergeService {
+                 return people.update(sheet, user, id, p.getVersion(), p.getName(), into, today, p.termsOn(today));
+             });
+         }
++        // retroactive: every grade record of a moved person on the merged grade becomes the other, so
++        // all their claims, whatever their date, use the other grade; frozen and bound figures stay
++        people.replaceGrade(sheet, chosen, from, into);
+         return new Result(chosen.size());
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index a429603..c5d8b19 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -250,6 +250,17 @@ public class Person {
+         gradesFrom.put(from, grade);
+     }
+ 
++    /**
++     * Makes every grade recorded for the person that is {@code from} (the first grade and each
++     * dated one) {@code into} instead: a retroactive grade merge.
++     */
++    public void replaceGrade(Grade from, Grade into) {
++        if (grade == from) {
++            grade = into;
++        }
++        gradesFrom.replaceAll((date, g) -> g == from ? into : g);
++    }
++
+     /** The person's own terms in days in force from the beginning of time; null when they have none. */
+     public Integer getTerms() {
+         return terms;
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 3f94caf..84a0aaa 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -50,6 +50,15 @@ public class PersonService {
+     }
+ 
+ 
++    /** Makes every grade record on {@code from} of each of the people {@code into} instead (a grade merge). */
++    @Transactional
++    public void replaceGrade(String sheet, java.util.Collection<Long> ids, Grade from, Grade into) {
++        for (Long id : ids) {
++            people.findByIdAndSheetId(id, sheet).ifPresent(p -> p.replaceGrade(from, into));
++        }
++        people.flush();
++    }
++
+     /** Refuses a grade retired on the sheet: it may not be chosen for a person. */
+     @Transactional(readOnly = true)
+     public void requireGradeOpen(String sheet, Grade grade) {
