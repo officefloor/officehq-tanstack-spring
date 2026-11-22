@@ -43,7 +43,7 @@ public class Claim {
     @Column(name = "status", nullable = false, length = 10)
     private ClaimStatus status = ClaimStatus.DRAFT;
 
-    /** The claim's number on its sheet, given when it is opened and kept (never reused) when it is voided; none for a claim never opened. */
+    /** The claim's number on its sheet, given when it is settled or approved and kept (never reused) when it is voided; none for a claim not yet settled (claims numbered on opening before this keep theirs). */
     @Column(name = "claim_number")
     private Integer sheetNumber;
 

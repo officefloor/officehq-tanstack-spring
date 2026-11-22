@@ -441,7 +441,7 @@ public class AccessController {
         return settingsOf(sheet);
     }
 
-    /** Sets the period numbering from-date; it moves no figure, only how claims opened later are numbered. */
+    /** Sets the period numbering from-date; it moves no figure, only how claims settled later are numbered. */
     @PutMapping("/settings/period-numbering-from")
     public SettingsView setPeriodNumberingFrom(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid PeriodNumberingFromRequest request) {
