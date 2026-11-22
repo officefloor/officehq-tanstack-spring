@@ -2,6 +2,7 @@ package net.officefloor.hq.app.sheet;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import net.officefloor.hq.app.person.Grade;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -183,6 +184,12 @@ public class SheetService {
     @Transactional(readOnly = true)
     public BigDecimal pot(String id) {
         return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id)).getPot();
+    }
+
+    /** The ids of the sheet's children: the sheets naming it as their parent. */
+    @Transactional(readOnly = true)
+    public List<String> children(String id) {
+        return sheets.findByParentIdOrderByIdAsc(id).stream().map(Sheet::getId).toList();
     }
 
     /** The sheet's parent sheet id; null when none (or the sheet is unknown). */
