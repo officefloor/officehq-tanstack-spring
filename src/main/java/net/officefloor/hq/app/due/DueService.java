@@ -96,8 +96,11 @@ import org.springframework.transaction.annotation.Transactional;
  * dated within the 90 days up to and including the sheet's today; 0.00 with none. A person's
  * backing is the sum of each patron's recent settled figure times their share divided by 100.
  * <p>
- * A shared claim's counted due is split: each holder's part is the due times their share divided
- * by 100, rounded half to even, and the claim's own person keeps the due less the holders' parts.
+ * A shared claim's counted due is split: each holder's part is the claim's amount times their share
+ * divided by 100, times the rate of the holder's own grade in force on the claim's date divided by
+ * 100, rounded like the claim (0.00 when their grade has no rate); a SETTLED claim keeps its parts
+ * as frozen (its frozen due times the share divided by 100, rounded half to even). The claim's own
+ * person keeps the due less the holders' parts.
  * Each person's due-total, settled-total and open-total count their part (a part keeps the holder's
  * due-total known); the claim's other figures (overdue, aged, periods, tags, months) stay with its person.
  * <p>
@@ -449,12 +452,26 @@ public class DueService {
                     if (!personOf.containsKey(h.personId())) {
                         continue;
                     }
-                    BigDecimal part = due.multiply(h.share()).divide(HUNDRED, 2, RoundingMode.HALF_EVEN);
+                    BigDecimal part;
+                    boolean partKnown = true;
+                    if (c.getSettledDue() != null) {
+                        // a settled claim keeps its parts as frozen with its due
+                        part = due.multiply(h.share()).divide(HUNDRED, 2, RoundingMode.HALF_EVEN);
+                    } else {
+                        // the holder's part is worked out by the rate of their own grade on the claim's date
+                        BigDecimal holderRate = rateOn.apply(personOf.get(h.personId()).gradeOn(c.getDate()), c);
+                        partKnown = holderRate != null;
+                        part = holderRate == null ? BigDecimal.ZERO.setScale(2)
+                                : c.getAmount().multiply(h.share()).multiply(holderRate)
+                                        .divide(HUNDRED.multiply(HUNDRED)).setScale(2, mode);
+                    }
                     own = own.subtract(part);
                     sumOf.merge(h.personId(), part, BigDecimal::add);
                     (c.getStatus() == ClaimStatus.SETTLED ? settledOf : openOf).merge(h.personId(), part,
                             BigDecimal::add);
-                    keepsSettled.add(h.personId());
+                    if (partKnown) {
+                        keepsSettled.add(h.personId());
+                    }
                 }
                 sumOf.merge(c.getPersonId(), own, BigDecimal::add);
                 (c.getStatus() == ClaimStatus.SETTLED ? settledOf : openOf).merge(c.getPersonId(), own,
