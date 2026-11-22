@@ -1,0 +1,64 @@
+{
+  "checkpoint": 37,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp37_reassign-claim",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can move a DRAFT, OPEN or PENDING claim to another person on the sheet (a refusal shows an\nerror on the claim). The claim keeps its number and date, loses any figure a statement bound it to\n(it is live again until its new person's next statement), every total follows, and CLAIM_REASSIGNED\nis written, naming the claim like every claim line (with the new person) and ending from=<old name>\nto=<new name>. A settled or voided claim cannot move. The moved claim is listed as its new person's\nnewest claim (first under them), whatever its date.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can move a DRAFT, OPEN or PENDING claim to another person on the sheet (a refusal shows an\nerror on the claim). The claim keeps its number and date, loses any figure a statement bound it to\n(it is live again until its new person's next statement), every total follows, and CLAIM_REASSIGNED\nis written, naming the claim like every claim line (with the new person) and ending from=<old name>\nto=<new name>. A settled or voided claim cannot move. The moved claim is listed as its new person's\nnewest claim (first under them), whatever its date.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "324eaa5bad7932ec278c8acd7de2cd2c60d2d6c9",
+  "reset_sha": "",
+  "preagent_sha": "e8f3efd2a91bbafe0e575964ebd05f25a18f8dec",
+  "prev_sha": "e8f3efd2a91bbafe0e575964ebd05f25a18f8dec",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8159764000000002,
+    "input_tokens": 34,
+    "output_tokens": 10132,
+    "cache_read_tokens": 743162,
+    "cache_creation_tokens": 58071,
+    "num_turns": 18,
+    "duration_ms": 180056,
+    "duration_api_ms": 94998,
+    "model": "claude-opus-5-5",
+    "session_id": "b503077d-e4c0-4237-b2c5-ae28f37b4f58",
+    "stop_reason": "success",
+    "result_text": "A steward can now move a DRAFT, OPEN or PENDING claim to another person on the sheet. `bin/e2e` builds and runs, and all 4 tests in the spec pass: the main \"reassign claim\" test and scenarios 1\u20133.\n\n**What a move does:**\n- The claim keeps its number and date.\n- It drops any figure a statement had fixed, so its due is worked out live from its new person's rates until that person's next statement.\n- It is listed first under its new person, whatever its date.\n- The people's totals and sheet totals update, and the usual ROLLUP and TOTALS lines are written after it.\n- The audit gets a `CLAIM_REASSIGNED` line in the same form as the other claim lines, naming the new person and ending `from=<old name> to=<new name>`.\n\n**When a move is refused:** an error appears on the claim and nothing is written to the store or the audit file. That happens when:\n- the user isn't a steward;\n- the claim is SETTLED or VOID;\n- no person was chosen, or the chosen person is the claim's current owner;\n- the claim's date is in a closed period;\n- the new person is retired before the claim's date.\n\nThe last three weren't in your request. I added them to match how the existing claim actions refuse; say if you'd rather drop any.\n\n**On screen:** each claim row has a \"Move to\u2026\" person picker (`claim-reassign-to`) and a Move button (`claim-reassign`). Errors use the existing `claim-error`.\n\n**How it's built:**\n- **Server:** a new endpoint, `POST \u2026/people/{personId}/claims/{id}/reassign`, backed by `ClaimService.reassign` and a new `ClaimReassignException` for refusals.\n- **List order:** claims used to be sorted by id, which can't put an older claim first under its new person. Migration `V28__claim_listed.sql` adds a `listed` column, filled from a database sequence when a claim is added and again when it moves. The claim list now sorts by that column.\n- **Front end:** the picker and button are in `features/claims/claims.slot.tsx`.\n\n**Not handled:** a correction (a negative claim that names a settled claim's number) isn't blocked from moving. After the move it still points at a claim number belonging to its old person.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8159764000000002,
+        "num_turns": 18,
+        "duration_ms": 180056,
+        "duration_api_ms": 94998,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp37.agent.jsonl",
+  "agent_diff_file": "cp37.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
