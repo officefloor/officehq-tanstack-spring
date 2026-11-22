@@ -106,7 +106,26 @@ public class DueService {
             Map<String, BigDecimal> periods, Map<Long, Overdue> overdue, Map<Long, OverdueTotals> peopleOverdue,
             OverdueTotals totalOverdue, Map<Long, BigDecimal> figures, Map<Long, BigDecimal> excess,
             Map<Long, Map<String, BigDecimal>> peoplePeriods, Map<Long, Boolean> active,
-            Map<Long, BigDecimal> settledRecent) {
+            Map<Long, BigDecimal> settledRecent, Map<Long, Aged> aged) {
+    }
+
+    /**
+     * A person's counted OPEN and PENDING claims' dues split by the claim's age on the sheet's today
+     * (days from its date): 0 to 30 (also claims dated after today), 31 to 60, and 61 or more.
+     */
+    public record Aged(BigDecimal upTo30, BigDecimal upTo60, BigDecimal over60) {
+        static final Aged NONE = new Aged(BigDecimal.ZERO.setScale(2), BigDecimal.ZERO.setScale(2),
+                BigDecimal.ZERO.setScale(2));
+
+        Aged plus(long days, BigDecimal due) {
+            if (days <= 30) {
+                return new Aged(upTo30.add(due), upTo60, over60);
+            }
+            if (days <= 60) {
+                return new Aged(upTo30, upTo60.add(due), over60);
+            }
+            return new Aged(upTo30, upTo60, over60.add(due));
+        }
     }
 
     /**
@@ -180,6 +199,7 @@ public class DueService {
         LocalDate activeFrom = today.minusDays(ACTIVE_DAYS - 1);
         LocalDate settledFrom = today.minusDays(SETTLED_RECENT_DAYS - 1);
         Map<Long, BigDecimal> settledRecentOf = new HashMap<>();
+        Map<Long, Aged> agedOf = new HashMap<>();
         List<Period> sheetPeriods = periods.list(sheet);
         Map<Long, Map<String, BigDecimal>> personPeriodDue = new LinkedHashMap<>();
         for (Person p : persons) {
@@ -210,6 +230,10 @@ public class DueService {
             if (counted && c.getStatus().isOpen() && !c.getDate().isBefore(activeFrom)
                     && !c.getDate().isAfter(today)) {
                 activeIds.add(c.getPersonId());
+            }
+            if (counted && c.getStatus().isOpen() && due != null) {
+                long days = java.time.temporal.ChronoUnit.DAYS.between(c.getDate(), today);
+                agedOf.put(c.getPersonId(), agedOf.getOrDefault(c.getPersonId(), Aged.NONE).plus(days, due));
             }
             if (c.getStatus() == ClaimStatus.SETTLED && c.getSettledDue() != null
                     && !c.getDate().isBefore(settledFrom) && !c.getDate().isAfter(today)) {
@@ -278,12 +302,14 @@ public class DueService {
         totalOverdue = new OverdueTotals(totalOverdue.count(), trimmed(overdueFigures));
         Map<Long, Boolean> active = new LinkedHashMap<>();
         Map<Long, BigDecimal> settledRecent = new LinkedHashMap<>();
+        Map<Long, Aged> aged = new LinkedHashMap<>();
         for (Person p : persons) {
+            aged.put(p.getId(), agedOf.getOrDefault(p.getId(), Aged.NONE));
             active.put(p.getId(), activeIds.contains(p.getId()));
             settledRecent.put(p.getId(), settledRecentOf.getOrDefault(p.getId(), BigDecimal.ZERO).setScale(2));
         }
         return new Dues(claimDue, peopleDue, total, periodDue, overdue, peopleOverdue, totalOverdue, figures, excess,
-                personPeriodDue, active, settledRecent);
+                personPeriodDue, active, settledRecent, aged);
     }
 
     /**

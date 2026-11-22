@@ -21,6 +21,19 @@ function ActiveCell({ sheet, person }: { user: string; sheet: string; person: Pe
   return <td data-testid="person-active">{dues.data ? (dues.data.active?.[person.id] ? 'yes' : 'no') : ''}</td>;
 }
 
+/** A person's counted OPEN and PENDING claims' dues split by the claim's age on the sheet's today. */
+function AgedCells({ sheet, person }: { user: string; sheet: string; person: Person }) {
+  const dues = useDues(sheet);
+  const a = dues.data ? (dues.data.aged?.[person.id] ?? { upTo30: '0.00', upTo60: '0.00', over60: '0.00' }) : undefined;
+  return (
+    <>
+      <td data-testid="person-aged-0-30">{a?.upTo30 ?? ''}</td>
+      <td data-testid="person-aged-31-60">{a?.upTo60 ?? ''}</td>
+      <td data-testid="person-aged-61">{a?.over60 ?? ''}</td>
+    </>
+  );
+}
+
 /** The sheet's due-total: everyone's due-total added up, skipping n/a, less the highest and lowest when three or more. */
 function DueTotal({ sheet }: { user: string; sheet: string }) {
   const dues = useDues(sheet);
@@ -61,6 +74,17 @@ export const contributions = [
   PersonCells.fill({ order: 15.5, Component: ExcessCell }),
   PersonColumns.fill({ order: 15.7, Component: () => <th>Active</th> }),
   PersonCells.fill({ order: 15.7, Component: ActiveCell }),
+  PersonColumns.fill({
+    order: 15.8,
+    Component: () => (
+      <>
+        <th>0–30 days</th>
+        <th>31–60 days</th>
+        <th>61+ days</th>
+      </>
+    ),
+  }),
+  PersonCells.fill({ order: 15.8, Component: AgedCells }),
   SheetPanels.fill({ order: 25, Component: DueTotal }),
   PersonColumns.fill({
     order: 16,
