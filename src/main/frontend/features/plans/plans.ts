@@ -30,6 +30,8 @@ export type Plan = {
   paused: boolean;
   /** The plan's amount changes, oldest first, each as `<date> amount=<amount>`. */
   changes: string[];
+  /** The descendant sheet the plan's claims are made on (for the person of the same name there); null for this sheet. */
+  sheet: string | null;
 };
 
 /** The sheet's plans, in the order added. */

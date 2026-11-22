@@ -13,7 +13,14 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const AMOUNT = /^\d+(\.\d{1,2})?$/;
 const WHOLE = /^\d+$/;
 
-type PlanBody = { amount: string; start: string; every: number | null; day: number | null; end: string };
+type PlanBody = {
+  amount: string;
+  start: string;
+  every: number | null;
+  day: number | null;
+  end: string;
+  sheet: string | null;
+};
 
 /** A person's plans (each with how many claims it has made) and the form that adds one. */
 function PlanCell({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
@@ -24,6 +31,7 @@ function PlanCell({ user, sheet, person }: { user: string; sheet: string; person
   const [every, setEvery] = useState('');
   const [day, setDay] = useState('');
   const [end, setEnd] = useState('');
+  const [target, setTarget] = useState('');
   const [error, setError] = useState('');
   const once = useSubmitOnce();
 
@@ -38,6 +46,7 @@ function PlanCell({ user, sheet, person }: { user: string; sheet: string; person
       setEvery('');
       setDay('');
       setEnd('');
+      setTarget('');
       await queryClient.invalidateQueries({ queryKey: plansKey(sheet) });
     },
     onError: () => setError('This plan could not be added.'),
@@ -51,6 +60,7 @@ function PlanCell({ user, sheet, person }: { user: string; sheet: string; person
     const n = every.trim();
     const m = day.trim();
     const t = end.trim();
+    const g = target.trim();
     if (!AMOUNT.test(a)) {
       setError('Type an amount of 0.00 or more, with at most two decimals.');
       return;
@@ -76,7 +86,7 @@ function PlanCell({ user, sheet, person }: { user: string; sheet: string; person
       return;
     }
     if (!once.take()) return;
-    add.mutate({ amount: a, start: s, every: n === '' ? null : Number(n), day: m === '' ? null : Number(m), end: t });
+    add.mutate({ amount: a, start: s, every: n === '' ? null : Number(n), day: m === '' ? null : Number(m), end: t, sheet: g === '' ? null : g });
   };
 
   const edit = (set: (v: string) => void) => (e: { target: { value: string } }) => {
@@ -102,6 +112,11 @@ function PlanCell({ user, sheet, person }: { user: string; sheet: string; person
             from <span data-testid="plan-start">{p.start}</span> to <span data-testid="plan-end">{p.end}</span>; made{' '}
             <span data-testid="plan-generated">{p.generated}</span>; next{' '}
             <span data-testid="plan-next-dates">{p.nextDates}</span>
+            {p.sheet !== null && (
+              <>
+                ; on sheet <span data-testid="plan-sheet">{p.sheet}</span>
+              </>
+            )}
             <PlanActions user={user} sheet={sheet} plan={p} />
           </li>
         ))}
@@ -112,6 +127,7 @@ function PlanCell({ user, sheet, person }: { user: string; sheet: string; person
         <input data-testid="plan-form-every" placeholder="Every N days" value={every} onChange={edit(setEvery)} />{' '}
         <input data-testid="plan-form-day" placeholder="or day of month" value={day} onChange={edit(setDay)} />{' '}
         <input data-testid="plan-form-end" placeholder="End YYYY-MM-DD" value={end} onChange={edit(setEnd)} />{' '}
+        <input data-testid="plan-form-sheet" placeholder="On sheet (optional)" value={target} onChange={edit(setTarget)} />{' '}
         <button type="submit" data-testid="plan-form-submit" disabled={add.isPending}>
           Add plan
         </button>

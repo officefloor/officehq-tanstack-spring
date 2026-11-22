@@ -2,8 +2,13 @@ package net.officefloor.hq.app.plan;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.access.AccessService;
@@ -151,10 +156,11 @@ public class PlanService {
 
     /** Adds a plan to the person, writing PLAN_ADDED; refused when the end is before the start, the
      *  amount is negative or has more than two decimals, or it has not exactly one of an interval
-     *  (1 or more) and a day of the month (1 to 31). */
+     *  (1 or more) and a day of the month (1 to 31), or it names a sheet that is not one of the
+     *  sheet's descendants. */
     @Transactional
     public Plan add(String sheet, String user, Long personId, BigDecimal amount, LocalDate start, Integer every,
-            Integer day, LocalDate end) {
+            Integer day, LocalDate end, String target) {
         Person person = people.findByIdAndSheetId(personId, sheet)
                 .orElseThrow(() -> new PersonNotFoundException(sheet, personId));
         if (amount.signum() < 0 || amount.stripTrailingZeros().scale() > 2) {
@@ -172,18 +178,40 @@ public class PlanService {
         if (end.isBefore(start)) {
             throw new PlanRefusedException("A plan's end may not be before its start");
         }
+        String onto = target == null || target.isBlank() ? null : target.strip();
+        if (onto != null && !descendants(sheet).contains(onto)) {
+            throw new PlanRefusedException("A plan's sheet must be one of this sheet's descendants");
+        }
         BigDecimal money = amount.setScale(2);
-        Plan saved = plans.saveAndFlush(new Plan(sheet, personId, money, start, every, day, end));
+        Plan saved = plans.saveAndFlush(new Plan(sheet, personId, money, start, every, day, end, onto));
         audit.recordOnCommit("PLAN_ADDED sheet=" + sheet + " by=" + user.strip() + " name=" + person.getName()
-                + " amount=" + money.toPlainString() + " start=" + start + (day != null ? " day=" + day : " every=" + every) + " end=" + end);
+                + " amount=" + money.toPlainString() + " start=" + start + (day != null ? " day=" + day : " every=" + every) + " end=" + end
+                + (onto != null ? " sheet=" + onto : ""));
         return saved;
+    }
+
+    /** The sheet's descendants (children, their children, ...), each once; never the sheet itself. */
+    private Set<String> descendants(String sheet) {
+        Set<String> seen = new LinkedHashSet<>(List.of(sheet));
+        Deque<String> todo = new ArrayDeque<>(List.of(sheet));
+        while (!todo.isEmpty()) {
+            for (String child : sheets.children(todo.poll())) {
+                if (seen.add(child)) {
+                    todo.add(child);
+                }
+            }
+        }
+        seen.remove(sheet);
+        return seen;
     }
 
     /**
      * For every plan on the sheet in the order added, makes a DRAFT claim of the plan's amount, dated
      * that day with an empty note, for every plan date up to the plan's end and the sheet's today
      * that has none yet. Each claim is added by the claim form's rules, as its own change: a date the
-     * form refuses is skipped (and tried again next time). Answers how many were made.
+     * form refuses is skipped (and tried again next time). A plan naming a descendant sheet makes
+     * its claims on that sheet, by that sheet's rules and in its audit, for the person there of the
+     * same name as the plan's person (none when there is no such person). Answers how many were made.
      */
     public int generate(String sheet, String user) {
         LocalDate today = sheets.today(sheet);
@@ -192,17 +220,28 @@ public class PlanService {
         }
         int count = 0;
         for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheet)) {
+            String onto = plan.getTargetSheetId() == null ? sheet : plan.getTargetSheetId();
+            Long personId = plan.getPersonId();
+            if (!onto.equals(sheet)) {
+                Optional<Person> there = people.findByIdAndSheetId(plan.getPersonId(), sheet)
+                        .flatMap(p -> people.findBySheetIdAndNameKey(onto, Person.keyOf(p.getName())));
+                if (there.isEmpty() || sheets.archived(onto)) {
+                    continue; // no person of that name there (or the sheet is archived): nothing made
+                }
+                personId = there.get().getId();
+            }
+            Long forPerson = personId;
             List<PlanPause> paused = pauses.findByPlanId(plan.getId());
             for (LocalDate on : plan.datesUpTo(today)) {
                 if (skips(paused, on) || made.existsByPlanIdAndOn(plan.getId(), on)) {
                     continue;
                 }
                 try {
-                    boolean added = rollup.change(sheet, user, () -> {
+                    boolean added = rollup.change(onto, user, () -> {
                         if (made.existsByPlanIdAndOn(plan.getId(), on)) {
                             return false; // made meanwhile by another generate
                         }
-                        Claim claim = claims.add(sheet, user, plan.getPersonId(), plan.getAmount(), on, "", null);
+                        Claim claim = claims.add(onto, user, forPerson, plan.getAmount(), on, "", null);
                         made.saveAndFlush(new PlanMade(plan.getId(), on, claim.getId()));
                         return true;
                     });
