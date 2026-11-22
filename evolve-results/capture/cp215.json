@@ -1,0 +1,64 @@
+{
+  "checkpoint": 215,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp215_sheet-comparison",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A sheet id entry and a button compare this sheet with another: one line per grade of this sheet,\n<grade> <this sheet's summary due-total for the grade> <the other sheet's>, 0.00 for a grade the\nother sheet has no one on; a sheet that does not exist gives no lines.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA sheet id entry and a button compare this sheet with another: one line per grade of this sheet,\n<grade> <this sheet's summary due-total for the grade> <the other sheet's>, 0.00 for a grade the\nother sheet has no one on; a sheet that does not exist gives no lines.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "226a481280b26ac824f297331e5821d0fd8bdddc",
+  "reset_sha": "",
+  "preagent_sha": "5ad2180a70fe3cefed5110cfe545ddcebf950643",
+  "prev_sha": "5ad2180a70fe3cefed5110cfe545ddcebf950643",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.48611660000000007,
+    "input_tokens": 26,
+    "output_tokens": 5952,
+    "cache_read_tokens": 401303,
+    "cache_creation_tokens": 35839,
+    "num_turns": 14,
+    "duration_ms": 258115,
+    "duration_api_ms": 54714,
+    "model": "claude-opus-5-5",
+    "session_id": "b0ac7caa-9697-4eb8-a138-dc88a9cfddcc",
+    "stop_reason": "success",
+    "result_text": "I've added the sheet comparison: you type another sheet's id, press Compare, and get one line per grade (A, B and C): `<grade> <this sheet's due-total> <the other sheet's>`. `bin/e2e` passes all 4 tests.\n\n- **How the totals are worked out:** each figure is worked out the same way as the Summary panel's due-total for that grade. Each person counts under the grade they hold on the sheet's today; retired people are left out, and people whose grade has no rate are skipped. A grade the other sheet has no one on shows 0.00, and a sheet id that has never been loaded gives no lines.\n- **Server:** I added a read-only endpoint, `GET /api/sheets/{sheet}/compare?other=<id>`, in `SheetCompareController.java` and `SheetCompareService.java` (in `src/main/java/net/officefloor/hq/app/due/`). It reuses the same per-grade calculation as the existing consolidated figures and writes nothing to the store or the audit file.\n- **Front end:** a new panel, `src/main/frontend/features/consolidated/sheetCompare.slot.tsx`, with the `compare-sheet` field, the `compare` button and one `compare-line` per result. Old lines are cleared each time the button is pressed. It also has a `compare-error` message for a failed request, which the test doesn't use.\n\nThe comparison is always worked out from the store as it is now, using each sheet's own today.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.48611660000000007,
+        "num_turns": 14,
+        "duration_ms": 258115,
+        "duration_api_ms": 54714,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp215.agent.jsonl",
+  "agent_diff_file": "cp215.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
