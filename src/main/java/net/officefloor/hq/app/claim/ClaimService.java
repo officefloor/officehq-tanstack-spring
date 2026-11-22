@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.holiday.HolidayService;
 import net.officefloor.hq.app.watch.WatchService;
 import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.due.DueService;
@@ -40,10 +41,12 @@ public class ClaimService {
     private final ClaimLogRepository log;
     private final WatchService watches;
     private final RetiredNumberRepository retired;
+    private final HolidayService holidays;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit,
             RateService rates, PeriodService periods, AccessService access, ClaimLogRepository log,
-            WatchService watches, RetiredNumberRepository retired) {
+            WatchService watches, RetiredNumberRepository retired, HolidayService holidays) {
+        this.holidays = holidays;
         this.retired = retired;
         this.log = log;
         this.watches = watches;
@@ -130,8 +133,9 @@ public class ClaimService {
         requireCorrection(sheet, personId, amount, corrects);
         LocalDate on = date != null ? date : sheets.claimDateDefault(sheet);
         person.requireClaimable(on);
-        // A claim belongs to the period containing its due-by, fixed now from its date and terms.
-        LocalDate dueBy = on.plusDays(termsFor(sheet, person, on));
+        // A claim belongs to the period containing its due-by, fixed now from its date and terms and
+        // moved past the sheet's holidays as they stand now.
+        LocalDate dueBy = holidays.pastHolidays(sheet, on.plusDays(termsFor(sheet, person, on)));
         periods.requireOpen(sheet, dueBy);
         Claim fresh = new Claim(sheet, personId, amount, on, note, corrects, dueBy);
         boolean late = periods.softClosedOn(sheet, dueBy) != null;
