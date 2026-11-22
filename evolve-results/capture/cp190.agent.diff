@@ -1,0 +1,215 @@
+diff --git a/src/main/frontend/features/claims/bulkvoid.slot.tsx b/src/main/frontend/features/claims/bulkvoid.slot.tsx
+new file mode 100644
+index 0000000..f0d8bb4
+--- /dev/null
++++ b/src/main/frontend/features/claims/bulkvoid.slot.tsx
+@@ -0,0 +1,102 @@
++import { useEffect, useState } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { useSubmitOnce } from '../../api/submitOnce';
++import { PeopleTools } from '../../slots/defs/personRow';
++import { claimsRootKey } from './claims';
++import { dueKey } from '../due/due';
++import { peopleKey } from '../people/people';
++import { useVoidReasons } from '../voidreasons/voidReasons';
++import { clearSelectedClaims, useSelectedClaims } from './selection';
++
++type Result = { voided: number; refused: number };
++
++/**
++ * Voids the selected claims together, each as its row's void does (with the reason chosen, when the
++ * sheet has void reasons), and shows how many were voided and refused.
++ */
++function BulkVoid({ user, sheet }: { user: string; sheet: string }) {
++  const queryClient = useQueryClient();
++  const selected = useSelectedClaims();
++  const voidReasons = useVoidReasons(sheet);
++  const [reason, setReason] = useState('');
++  const [result, setResult] = useState<Result | null>(null);
++  const [error, setError] = useState('');
++  const once = useSubmitOnce();
++
++  // a selection belongs to the sheet it was made on
++  useEffect(() => {
++    clearSelectedClaims();
++    setReason('');
++    setResult(null);
++    setError('');
++  }, [sheet]);
++
++  const voidClaims = useMutation({
++    onSettled: once.release,
++    mutationFn: (body: { ids: number[]; reason: string | null }) =>
++      postJson<Result>(`/api/sheets/${encodeURIComponent(sheet)}/claims/bulk-void`, { user, ...body }),
++    onSuccess: async (r) => {
++      clearSelectedClaims();
++      setReason('');
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) }),
++        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
++        queryClient.invalidateQueries({ queryKey: peopleKey(sheet) }),
++      ]);
++      setResult(r);
++    },
++    onError: () => setError('The selected claims could not be voided.'),
++  });
++
++  const press = () => {
++    setResult(null);
++    setError('');
++    if (!once.take()) return;
++    voidClaims.mutate({ ids: [...selected], reason: reason === '' ? null : reason });
++  };
++
++  const listed = voidReasons.data ?? [];
++
++  return (
++    <div>
++      {listed.length > 0 && (
++        <>
++          <select
++            data-testid="bulk-void-reason"
++            aria-label="Void reason for the selected claims"
++            value={reason}
++            onChange={(e) => {
++              setReason(e.target.value);
++              setError('');
++            }}
++          >
++            <option value="">Void reason…</option>
++            {listed.map((r) => (
++              <option key={r} value={r}>
++                {r}
++              </option>
++            ))}
++          </select>{' '}
++        </>
++      )}
++      <button type="button" data-testid="bulk-void" disabled={voidClaims.isPending} onClick={press}>
++        Void selected claims
++      </button>
++      {result && (
++        <>
++          {' '}
++          Voided <span data-testid="bulk-voided">{result.voided}</span>, refused{' '}
++          <span data-testid="bulk-void-refused">{result.refused}</span>
++        </>
++      )}
++      {error && (
++        <p role="alert" data-testid="bulk-void-error">
++          {error}
++        </p>
++      )}
++    </div>
++  );
++}
++
++export const contribution = PeopleTools.fill({ order: 41, Component: BulkVoid });
+diff --git a/src/main/java/net/officefloor/hq/app/bulk/BulkVoidController.java b/src/main/java/net/officefloor/hq/app/bulk/BulkVoidController.java
+new file mode 100644
+index 0000000..22ebd2c
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/bulk/BulkVoidController.java
+@@ -0,0 +1,39 @@
++package net.officefloor.hq.app.bulk;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Size;
++import java.util.List;
++import net.officefloor.hq.app.access.ViewerPasses;
++import org.springframework.validation.annotation.Validated;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/sheets/{sheet}")
++@Validated
++public class BulkVoidController {
++
++    /** Who voids the claims, the ids of the claims selected, and the reason from the sheet's list (blank or null for none). */
++    public record BulkVoidRequest(@NotBlank @Size(max = 100) String user,
++            @NotNull @Size(max = 10000) List<@NotNull Long> ids, @Size(max = 100) String reason) {
++    }
++
++    private final BulkVoidService service;
++
++    public BulkVoidController(BulkVoidService service) {
++        this.service = service;
++    }
++
++    /** Voids each selected claim that can be voided; reports how many were voided and refused. */
++    @ViewerPasses
++    @PostMapping("/claims/bulk-void")
++    public BulkVoidService.Result voidClaims(@PathVariable @NotBlank @Size(max = 100) String sheet,
++            @RequestBody @Valid BulkVoidRequest request) {
++        return service.voidClaims(sheet, request.user(), request.ids(), request.reason());
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/bulk/BulkVoidService.java b/src/main/java/net/officefloor/hq/app/bulk/BulkVoidService.java
+new file mode 100644
+index 0000000..88b59ca
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/bulk/BulkVoidService.java
+@@ -0,0 +1,56 @@
++package net.officefloor.hq.app.bulk;
++
++import java.util.Collection;
++import java.util.HashSet;
++import net.officefloor.hq.app.claim.Claim;
++import net.officefloor.hq.app.claim.ClaimService;
++import net.officefloor.hq.app.claim.ClaimStatus;
++import net.officefloor.hq.app.person.PersonService;
++import net.officefloor.hq.app.rollup.RollupService;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.stereotype.Service;
++
++/**
++ * Voids a selection of claims together. Each claim is voided exactly as its row's void does, as its
++ * own change (its CLAIM_VOIDED line and figures), in list order: people by their place in the list,
++ * each person's claims newest first. A claim that cannot be voided is left as it is and counted as
++ * refused.
++ */
++@Service
++public class BulkVoidService {
++
++    /** How many of the selected claims were voided and how many refused. */
++    public record Result(int voided, int refused) {
++    }
++
++    private final ClaimService claims;
++    private final PersonService people;
++    private final RollupService rollup;
++    private final SheetService sheets;
++
++    public BulkVoidService(ClaimService claims, PersonService people, RollupService rollup,
++            SheetService sheets) {
++        this.claims = claims;
++        this.people = people;
++        this.rollup = rollup;
++        this.sheets = sheets;
++    }
++
++    public Result voidClaims(String sheet, String user, Collection<Long> ids, String reason) {
++        int selected = new HashSet<>(ids).size();
++        if (sheets.archived(sheet)) {
++            return new Result(0, selected); // nothing changes on an archived sheet
++        }
++        int voided = 0;
++        for (Claim c : BulkClaims.ordered(claims, people, sheet, ids)) {
++            try {
++                rollup.change(sheet, user,
++                        () -> claims.changeStatus(sheet, user, c.getPersonId(), c.getId(), ClaimStatus.VOID, reason));
++                voided++;
++            } catch (RuntimeException refused) {
++                // left as it is
++            }
++        }
++        return new Result(voided, selected - voided);
++    }
++}
