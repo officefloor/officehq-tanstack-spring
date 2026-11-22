@@ -24,16 +24,16 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * What is due at the rate of each person's grade. A claim's due is its amount times the grade's
- * rate in force on the claim's date, divided by 100, rounded half to even to two decimals; where no
- * rate applies (none set, or the date is before every from-date) it is unknown (null). A settled
+ * What is due at the rate of each person's grade. A claim's due is its amount times the rate in
+ * force on the claim's date of the person's grade in force on that date, divided by 100, rounded
+ * half to even to two decimals; where no rate applies (none set, or the date is before every from-date) it is unknown (null). A settled
  * claim's due is fixed when it is settled and later rates do not change it. A claim bound by its
  * person's last statement keeps the figure it had then (a settled claim's fixed due still wins).
  * A person's due-total is the sum of the (already rounded) dues of their OPEN and SETTLED claims,
- * skipping unknown ones; 0.00 with nothing that counts. When the person's grade has no rate on the
- * sheet's today their due-total is unknown (null, shown n/a), unless a counted settled or stated
- * claim keeps a figure: then it is
- * the sum of the figures there are. The sheet's due-total is everyone's due-total added up,
+ * skipping unknown ones; 0.00 with nothing that counts. When the person's grade in force on the
+ * sheet's today has no rate on the sheet's today their due-total is unknown (null, shown n/a),
+ * unless a counted settled or stated claim, or one priced at another grade (the one in force on its
+ * date), keeps a figure: then it is the sum of the figures there are. The sheet's due-total is everyone's due-total added up,
  * skipping unknown ones. A period's due-total is the sum of the dues of the counted claims whose
  * date falls in it, skipping unknown ones; 0.00 with none. A closed period's due-total is the one
  * fixed when it was closed. While a person is on hold their OPEN claims count in none of these
@@ -108,11 +108,11 @@ public class DueService {
         Map<Long, BigDecimal> figures = new LinkedHashMap<>();
         Map<Long, Overdue> overdue = new LinkedHashMap<>();
         Map<Long, OverdueTotals> overdueOf = new HashMap<>();
-        Map<Long, Grade> gradeOf = new HashMap<>();
+        Map<Long, Person> personOf = new HashMap<>();
         Set<Long> held = new HashSet<>();
         List<Person> persons = people.list(sheet);
         for (Person p : persons) {
-            gradeOf.put(p.getId(), p.getGrade());
+            personOf.put(p.getId(), p);
             if (p.isHeld()) {
                 held.add(p.getId());
             }
@@ -129,7 +129,8 @@ public class DueService {
             BigDecimal fixed = c.getSettledDue() != null ? c.getSettledDue()
                     : c.isStated() ? c.getStatedDue() : null;
             BigDecimal figure = fixed != null || c.isStated() ? fixed
-                    : floored(due(c.getAmount(), dated.on(gradeOf.get(c.getPersonId()), c.getDate())), floor);
+                    : floored(due(c.getAmount(),
+                            dated.on(personOf.get(c.getPersonId()).gradeOn(c.getDate()), c.getDate())), floor);
             figures.put(c.getId(), figure);
             LocalDate dueBy = c.getDate().plusDays(terms);
             boolean late = c.getStatus() == ClaimStatus.OPEN && dueBy.isBefore(today);
@@ -147,7 +148,8 @@ public class DueService {
                 if (in != null) {
                     periodDue.merge(in.getName(), due, BigDecimal::add);
                 }
-                if (fixed != null) {
+                Person owner = personOf.get(c.getPersonId());
+                if (fixed != null || owner.gradeOn(c.getDate()) != owner.gradeOn(today)) {
                     keepsSettled.add(c.getPersonId());
                 }
             }
@@ -165,7 +167,7 @@ public class DueService {
             OverdueTotals o = overdueOf.getOrDefault(p.getId(), OverdueTotals.NONE);
             peopleOverdue.put(p.getId(), o);
             totalOverdue = totalOverdue.plus(o);
-            BigDecimal due = rateOf.get(p.getGrade()) == null && !keepsSettled.contains(p.getId())
+            BigDecimal due = rateOf.get(p.gradeOn(today)) == null && !keepsSettled.contains(p.getId())
                     ? null
                     : sumOf.getOrDefault(p.getId(), BigDecimal.ZERO.setScale(2));
             peopleDue.put(p.getId(), due);

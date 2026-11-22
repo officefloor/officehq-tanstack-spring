@@ -1,6 +1,11 @@
 package net.officefloor.hq.app.person;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -10,7 +15,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 
 /** A person kept on a sheet. */
 @Entity
@@ -31,9 +38,18 @@ public class Person {
     @Column(name = "name_key", nullable = false)
     private String nameKey;
 
+    /** The first grade the person was given: in force from the beginning of time. */
     @Enumerated(EnumType.STRING)
     @Column(name = "grade", nullable = false)
     private Grade grade;
+
+    /** The grades recorded since, each in force from its from-date. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "person_grade", joinColumns = @JoinColumn(name = "person_id"))
+    @MapKeyColumn(name = "from_date")
+    @Enumerated(EnumType.STRING)
+    @Column(name = "grade", nullable = false)
+    private Map<LocalDate, Grade> gradesFrom = new HashMap<>();
 
     /** The date the person is retired from; null when not retired. Set at all, they count as retired. */
     @Column(name = "retired_from")
@@ -84,12 +100,20 @@ public class Person {
         return name.strip().toLowerCase(Locale.ROOT);
     }
 
-    public Grade getGrade() {
-        return grade;
+    /** The grade in force on the date: the one recorded from the latest from-date on or before it. */
+    public Grade gradeOn(LocalDate date) {
+        LocalDate best = null;
+        for (LocalDate from : gradesFrom.keySet()) {
+            if (!from.isAfter(date) && (best == null || from.isAfter(best))) {
+                best = from;
+            }
+        }
+        return best == null ? grade : gradesFrom.get(best);
     }
 
-    public void setGrade(Grade grade) {
-        this.grade = grade;
+    /** Records the grade from the date, replacing one recorded from the same date. */
+    public void setGradeFrom(Grade grade, LocalDate from) {
+        gradesFrom.put(from, grade);
     }
 
     public LocalDate getRetiredFrom() {

@@ -15,6 +15,9 @@ function People({ user, sheet }: { user: string; sheet: string }) {
   const [editing, setEditing] = useEditingPerson();
   const [name, setName] = useState('');
   const [grade, setGrade] = useState<Grade>('A');
+  // The day an edit's grade applies from; blank: the sheet's today. A person's first grade applies
+  // from the beginning of time.
+  const [gradeFrom, setGradeFrom] = useState('');
   const [error, setError] = useState('');
   // The version of the person the editor loaded; a save names it, and is refused when someone else
   // has saved the person since.
@@ -33,6 +36,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
     if (editingPerson && filledFor !== editing) {
       setName(editingPerson.name);
       setGrade(editingPerson.grade);
+      setGradeFrom('');
       setVersion(editingPerson.version);
       setFilledFor(editing);
     }
@@ -43,6 +47,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
     setFilledFor('');
     setName('');
     setGrade('A');
+    setGradeFrom('');
     setVersion(undefined);
     setError('');
   };
@@ -61,13 +66,14 @@ function People({ user, sheet }: { user: string; sheet: string }) {
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: (body: { name: string; grade: Grade; id?: number; version?: number }) =>
+    mutationFn: (body: { name: string; grade: Grade; gradeFrom?: string; id?: number; version?: number }) =>
       body.id === undefined
         ? postJson<Person>(peoplePath(sheet), { user, name: body.name, grade: body.grade })
         : putJson<Person>(`${peoplePath(sheet)}/${body.id}`, {
             user,
             name: body.name,
             grade: body.grade,
+            gradeFrom: body.gradeFrom || null,
             version: body.version,
           }),
     onSuccess: async () => {
@@ -101,7 +107,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
     if (!once.take()) return;
     save.mutate(
       editingPerson
-        ? { name: name.trim(), grade, id: editingPerson.id, version: version ?? editingPerson.version }
+        ? { name: name.trim(), grade, gradeFrom, id: editingPerson.id, version: version ?? editingPerson.version }
         : { name: name.trim(), grade },
     );
   };
@@ -110,6 +116,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
     setError('');
     setName(p.name);
     setGrade(p.grade);
+    setGradeFrom('');
     setVersion(p.version);
     setFilledFor(String(p.id));
     setEditing(String(p.id));
@@ -146,6 +153,18 @@ function People({ user, sheet }: { user: string; sheet: string }) {
               </option>
             ))}
           </select>
+        </label>{' '}
+        <label>
+          from{' '}
+          <input
+            type="date"
+            data-testid="person-form-grade-from"
+            value={gradeFrom}
+            onChange={(e) => {
+              setGradeFrom(e.target.value);
+              setError('');
+            }}
+          />
         </label>{' '}
         <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
           {editingPerson ? 'Save' : 'Add'}

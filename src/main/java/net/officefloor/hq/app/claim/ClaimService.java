@@ -118,7 +118,7 @@ public class ClaimService {
             // (floored), plus its late charge while it is overdue. Settling freezes it all in.
             BigDecimal figure = claim.isStated() ? claim.getStatedDue()
                     : DueService.floored(DueService.due(claim.getAmount(),
-                            rates.rates(sheet).on(person.getGrade(), claim.getDate())), sheets.floor(sheet));
+                            rates.rates(sheet).on(person.gradeOn(claim.getDate()), claim.getDate())), sheets.floor(sheet));
             shownDue = claim.getStatus() == ClaimStatus.OPEN
                     ? DueService.withLateCharge(figure, sheets.latePct(sheet),
                             claim.getDate().plusDays(sheets.terms(sheet)), sheets.today(sheet))

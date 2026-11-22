@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.rollup.RollupService;
+import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,9 +28,13 @@ public class PersonController {
             @NotBlank @Size(max = 200) String name, @NotNull Grade grade) {
     }
 
-    /** An edit: the new values and the version of the person the editor loaded. */
+    /**
+     * An edit: the new values and the version of the person the editor loaded. The grade is recorded
+     * from {@code gradeFrom} (blank: the sheet's today).
+     */
     public record PersonEditRequest(@NotBlank @Size(max = 100) String user,
-            @NotBlank @Size(max = 200) String name, @NotNull Grade grade, @NotNull Long version) {
+            @NotBlank @Size(max = 200) String name, @NotNull Grade grade, @NotNull Long version,
+            LocalDate gradeFrom) {
     }
 
     /** A retirement: who retires the person, and from when (blank: the sheet's today). */
@@ -42,24 +47,33 @@ public class PersonController {
 
     public record PersonView(Long id, String name, Grade grade, long version, LocalDate retiredFrom,
             boolean held) {
-        static PersonView of(Person p) {
-            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(), p.getRetiredFrom(),
+        /** The person as listed: with the grade in force on the sheet's today. */
+        static PersonView of(Person p, LocalDate today) {
+            return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.getRetiredFrom(),
                     p.isHeld());
         }
     }
 
     private final PersonService service;
     private final RollupService rollup;
+    private final SheetService sheets;
 
-    public PersonController(PersonService service, RollupService rollup) {
+    public PersonController(PersonService service, RollupService rollup, SheetService sheets) {
         this.service = service;
         this.rollup = rollup;
+        this.sheets = sheets;
+    }
+
+    private PersonView view(String sheet, Person p) {
+        return PersonView.of(p, sheets.today(sheet));
     }
 
     /** The sheet's people in the order they were added. */
     @GetMapping
     public List<PersonView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
-        return service.list(sheet).stream().map(PersonView::of).toList();
+        List<Person> list = service.list(sheet);
+        LocalDate today = sheets.today(sheet);
+        return list.stream().map(p -> PersonView.of(p, today)).toList();
     }
 
     /** Adds a person. */
@@ -67,7 +81,7 @@ public class PersonController {
     @ResponseStatus(HttpStatus.CREATED)
     public PersonView add(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid PersonRequest request) {
-        return PersonView.of(rollup.change(sheet, request.user(),
+        return view(sheet, rollup.change(sheet, request.user(),
                 () -> service.add(sheet, request.user(), request.name(), request.grade())));
     }
 
@@ -75,15 +89,16 @@ public class PersonController {
     @PutMapping("/{id}")
     public PersonView update(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @RequestBody @Valid PersonEditRequest request) {
-        return PersonView.of(rollup.change(sheet, request.user(),
-                () -> service.update(sheet, request.user(), id, request.version(), request.name(), request.grade())));
+        return view(sheet, rollup.change(sheet, request.user(),
+                () -> service.update(sheet, request.user(), id, request.version(), request.name(), request.grade(),
+                        request.gradeFrom())));
     }
 
     /** Retires a person from a date. */
     @PostMapping("/{id}/retire")
     public PersonView retire(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @RequestBody @Valid RetireRequest request) {
-        return PersonView.of(rollup.change(sheet, request.user(),
+        return view(sheet, rollup.change(sheet, request.user(),
                 () -> service.retire(sheet, request.user(), id, request.from())));
     }
 
@@ -91,7 +106,7 @@ public class PersonController {
     @PostMapping("/{id}/hold")
     public PersonView hold(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @RequestBody @Valid HoldRequest request) {
-        return PersonView.of(rollup.change(sheet, request.user(),
+        return view(sheet, rollup.change(sheet, request.user(),
                 () -> service.toggleHold(sheet, request.user(), id)));
     }
 }

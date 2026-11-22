@@ -38,7 +38,7 @@ public class PersonService {
         requireSheet(sheet);
         requireNameFree(sheet, name, null);
         Person person = people.saveAndFlush(new Person(sheet, name, grade));
-        record("PERSON_ADDED", sheet, user, person);
+        record("PERSON_ADDED", sheet, user, person, sheetService.today(sheet));
         return person;
     }
 
@@ -47,7 +47,8 @@ public class PersonService {
      * (someone else saved it since the editor loaded it).
      */
     @Transactional
-    public Person update(String sheet, String user, Long id, long version, String name, Grade grade) {
+    public Person update(String sheet, String user, Long id, long version, String name, Grade grade,
+            LocalDate gradeFrom) {
         Person person = people.findByIdAndSheetId(id, sheet)
                 .orElseThrow(() -> new PersonNotFoundException(sheet, id));
         if (person.getVersion() != version) {
@@ -55,14 +56,18 @@ public class PersonService {
         }
         requireNameFree(sheet, name, id);
         person.setName(name);
-        person.setGrade(grade);
+        LocalDate today = sheetService.today(sheet);
+        // a blank from-date leaving the grade as the row showed it records nothing
+        if (gradeFrom != null || grade != person.gradeOn(today)) {
+            person.setGradeFrom(grade, gradeFrom != null ? gradeFrom : today);
+        }
         try {
             people.flush();
         } catch (ObjectOptimisticLockingFailureException e) {
             // saved by someone else between the read above and this write
             throw new PersonStaleException(sheet, id);
         }
-        record("PERSON_EDITED", sheet, user, person);
+        record("PERSON_EDITED", sheet, user, person, today);
         return person;
     }
 
@@ -91,9 +96,9 @@ public class PersonService {
         return person;
     }
 
-    private void record(String event, String sheet, String user, Person person) {
+    private void record(String event, String sheet, String user, Person person, LocalDate today) {
         audit.recordOnCommit(event + " sheet=" + sheet + " by=" + user.strip()
-                + " name=" + person.getName() + " grade=" + person.getGrade());
+                + " name=" + person.getName() + " grade=" + person.gradeOn(today));
     }
 
     /** Refuses a name another person on the sheet (other than {@code self}) already has. */
