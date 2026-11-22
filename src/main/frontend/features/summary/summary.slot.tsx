@@ -2,7 +2,7 @@ import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { useClaims } from '../claims/claims';
 import { useDues } from '../due/due';
 import { GRADES, usePeople } from '../people/people';
-import { usePeriods } from '../periods/periods';
+import { type Period, usePeriods } from '../periods/periods';
 import { useVoidReasons } from '../voidreasons/voidReasons';
 
 /** The statuses the summary counts, in the order shown. */
@@ -24,10 +24,16 @@ function money(c: number): string {
   return `${sign}${Math.floor(a / 100)}.${String(a % 100).padStart(2, '0')}`;
 }
 
+/** The period starting latest before the given one (ties broken by id), or none for the earliest. */
+function previousPeriod(periods: Period[], p: Period): Period | undefined {
+  const before = (a: Period, b: Period) => a.from < b.from || (a.from === b.from && a.id < b.id);
+  return periods.filter((q) => before(q, p)).reduce<Period | undefined>((best, q) => (!best || before(best, q) ? q : best), undefined);
+}
+
 /**
  * The sheet's summary, worked out from the same figures the lists show: per grade, the people on
  * it today (retired people excluded) and their due-totals added up (n/a skipped) and how many of them are active; per period, its
- * due-total; per status, how many claims have it; per void reason on the list, how many VOID claims were voided with it.
+ * due-total and its change from the period before it by start date; per status, how many claims have it; per void reason on the list, how many VOID claims were voided with it.
  */
 function Summary({ sheet }: { user: string; sheet: string }) {
   const people = usePeople(sheet);
@@ -73,17 +79,25 @@ function Summary({ sheet }: { user: string; sheet: string }) {
           <tr>
             <th>Period</th>
             <th>Due total</th>
+            <th>Change</th>
           </tr>
         </thead>
         <tbody>
-          {(periods.data ?? []).map((p) => (
+          {(periods.data ?? []).map((p) => {
+            const due = (name: string) => dues.data?.periods?.[name] ?? '0.00';
+            const prev = previousPeriod(periods.data ?? [], p);
+            return (
             <tr key={p.id} data-testid={`summary-period-${p.name}`}>
               <td>{p.name}</td>
               <td data-testid={`summary-period-${p.name}-due-total`}>
-                {dues.data ? (dues.data.periods?.[p.name] ?? '0.00') : ''}
+                {dues.data ? due(p.name) : ''}
+              </td>
+              <td data-testid={`summary-period-${p.name}-change`}>
+                {dues.data && prev ? money(cents(due(p.name)) - cents(due(prev.name))) : ''}
               </td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
       <table>
