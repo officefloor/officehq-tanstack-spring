@@ -1,0 +1,64 @@
+{
+  "checkpoint": 207,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp207_year-end-rollover",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can roll the year over: a year entry and a button. It generates the next fiscal year's\ntwelve periods exactly as the fiscal year generator does, and for each person their open figure at\nthe end of the old year's last period (the due of their claims that count, belonging to a period of\nthe old year, OPEN or PENDING at that period's end) is added to their carried figure for the new\nyear's first period as OPENING_SET lines; then ROLLOVER fy=<old FY> periods=<made> is written. A year\nwith no periods, anyone but a steward, or a bad year is refused with an error.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can roll the year over: a year entry and a button. It generates the next fiscal year's\ntwelve periods exactly as the fiscal year generator does, and for each person their open figure at\nthe end of the old year's last period (the due of their claims that count, belonging to a period of\nthe old year, OPEN or PENDING at that period's end) is added to their carried figure for the new\nyear's first period as OPENING_SET lines; then ROLLOVER fy=<old FY> periods=<made> is written. A year\nwith no periods, anyone but a steward, or a bad year is refused with an error.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "e4aff30656632ef9389974d39a83d730fa675e7c",
+  "reset_sha": "",
+  "preagent_sha": "c052b1f483ad5f2b77cf7d8b58c55e316da8a001",
+  "prev_sha": "c052b1f483ad5f2b77cf7d8b58c55e316da8a001",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.0653869999999999,
+    "input_tokens": 44,
+    "output_tokens": 11219,
+    "cache_read_tokens": 1218755,
+    "cache_creation_tokens": 74635,
+    "num_turns": 22,
+    "duration_ms": 389221,
+    "duration_api_ms": 108763,
+    "model": "claude-opus-5-5",
+    "session_id": "34c2f082-110f-46bd-a52c-428a3281589e",
+    "stop_reason": "success",
+    "result_text": "I added year-end rollover, and the acceptance tests pass: `bin/e2e` ran all 4 tests in the spec and all 4 passed.\n\n**What it does:** a steward enters a fiscal year (e.g. `2026`) and presses the button. The app then:\n1. Generates the next fiscal year's twelve monthly periods using the existing fiscal-year generator, so you get the same `PERIOD_ADDED` lines and clashing months are skipped.\n2. For each person, works out their open figure. That is the due of their claims that fall in a period of the old year and are still OPEN or PENDING at the end of the old year's last period. Claims left out because the person has retired, or because the claim is deferred, don't count.\n3. Adds that figure to the person's carried figure for the new year's first period as an opening balance, writing an `OPENING_SET` line.\n4. Writes `ROLLOVER fy=FY2026 periods=<made>` (using the year entered).\n\nIt is refused with an error if the user isn't a steward, the year isn't four digits, or the old year has no periods on the sheet.\n\n**Where it lives:**\n- **Server:** a new `rollover` package with a controller, a service and a refusal exception. The endpoint is `POST /api/sheets/{sheet}/rollover`. I also added a method to `DueService` that computes each person's open figure at a given date, and one to `OpeningService` that adds a single opening balance.\n- **Front end:** a new panel, `features/rollover/rollover.slot.tsx`, with the year entry, the button and a count of periods made.\n- Nothing new is stored, so there is no schema change.\n\n**Decisions you may want to check:**\n- **Whose status counts:** I read \"OPEN or PENDING at that period's end\" as the end of the old year's *last* period, not the end of each claim's own period. The test needs this: Ada's November claim was settled in December, and the expected carry-over is 2.00, not 3.00.\n- **Zero figures:** people with nothing open get no `OPENING_SET` line.\n- **\"First period\" of the new year:** it is the earliest period on the sheet in the new fiscal year, whether or not this rollover created it. If the new year has no period at all, no opening balances are added.\n- **Undo is not built:** the test helpers include a `rolloverUndo` helper and a `rollover-undo` id, but the spec doesn't use them and the request doesn't ask for it.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.0653869999999999,
+        "num_turns": 22,
+        "duration_ms": 389221,
+        "duration_api_ms": 108763,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp207.agent.jsonl",
+  "agent_diff_file": "cp207.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
