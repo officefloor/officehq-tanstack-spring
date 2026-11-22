@@ -98,6 +98,12 @@ public class AccessController {
             @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String from) {
     }
 
+    /** The rounding mode as entered: blank for none, else half-up or half-even. */
+    public record RoundingRequest(@NotBlank @Size(max = 100) String user,
+            @NotNull @Pattern(regexp = "|half-up|half-even") String value,
+            @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String from) {
+    }
+
     /** The policy date as entered: blank for the sheet's today, else a date (yyyy-mm-dd). */
     public record PolicyDateRequest(@NotBlank @Size(max = 100) String user,
             @NotNull @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String value) {
@@ -157,7 +163,7 @@ public class AccessController {
             String periodNumberingFrom, Map<String, String> gradeTerms, String cap,
             String proofThreshold, Map<String, String> permissions, String graceDays, String noteThreshold,
             String entryDate, Map<String, String> gradeGrace, Map<String, String> gradeProofThreshold,
-            String pot, String parent, String fiscalStartMonth, String alertThreshold) {
+            String pot, String parent, String fiscalStartMonth, String alertThreshold, String rounding) {
         static SettingsView of(DatedSettings dated, LocalDate today, LocalDate policyDate,
                 LocalDate periodNumberingFrom, Map<String, String> permissions, Integer graceDays,
                 LocalDate entryDate, BigDecimal pot, String parent, int fiscalStartMonth,
@@ -191,7 +197,8 @@ public class AccessController {
                     entryDate == null ? "" : entryDate.toString(), graceByGrade, proofByGrade,
                     pot == null ? "" : pot.setScale(2).toPlainString(), parent == null ? "" : parent,
                     Integer.toString(fiscalStartMonth),
-                    alertThreshold == null ? "" : alertThreshold.setScale(2).toPlainString());
+                    alertThreshold == null ? "" : alertThreshold.setScale(2).toPlainString(),
+                    dated.roundingOn(today) == null ? "" : dated.roundingOn(today));
         }
     }
 
@@ -266,6 +273,17 @@ public class AccessController {
             @RequestBody @Valid FloorRequest request) {
         LocalDate from = fromDate(request.from());
         rollup.change(sheet, request.user(), () -> service.setFloor(sheet, request.user(), new BigDecimal(request.value()), from));
+        return settingsOf(sheet);
+    }
+
+    /** Records the rounding mode (blank: none) from a date; it decides how every live due of a claim
+     *  dated in its span is rounded, so the change is followed by its rollup. */
+    @PutMapping("/settings/rounding")
+    public SettingsView setRounding(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid RoundingRequest request) {
+        String v = request.value();
+        LocalDate from = fromDate(request.from());
+        rollup.change(sheet, request.user(), () -> service.setRounding(sheet, request.user(), v.isEmpty() ? null : v, from));
         return settingsOf(sheet);
     }
 

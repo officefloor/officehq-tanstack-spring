@@ -282,7 +282,7 @@ public class DueService {
         for (Claim c : sheetClaims) {
             LocalDate roundsBy = c.getCorrects() == null ? c.getDate()
                     : dateOfNumber.getOrDefault(c.getPersonId() + "#" + c.getCorrects(), c.getDate());
-            RoundingMode mode = rounding(roundsBy, policyDate);
+            RoundingMode mode = rounding(settings, roundsBy, policyDate);
             BigDecimal fixed = c.getSettledDue() != null ? c.getSettledDue()
                     : c.isBound() ? c.getStatedDue() : null;
             BigDecimal live = fixed != null || c.isBound() ? null
@@ -461,7 +461,7 @@ public class DueService {
             ClaimStatus status = last.getStatus();
             LocalDate roundsBy = c.getCorrects() == null ? c.getDate()
                     : dateOfNumber.getOrDefault(c.getPersonId() + "#" + c.getCorrects(), c.getDate());
-            RoundingMode mode = rounding(roundsBy, policyDate);
+            RoundingMode mode = rounding(settings, roundsBy, policyDate);
             BigDecimal settledDue = status == ClaimStatus.SETTLED ? last.getDue() : null;
             boolean isBound = bound.containsKey(c.getId()) && status != ClaimStatus.PENDING;
             BigDecimal fixed = settledDue != null ? settledDue : isBound ? bound.get(c.getId()) : null;
@@ -579,5 +579,20 @@ public class DueService {
      */
     public static RoundingMode rounding(LocalDate roundsBy, LocalDate policyDate) {
         return roundsBy.isBefore(policyDate) ? RoundingMode.HALF_UP : RoundingMode.HALF_EVEN;
+    }
+
+    /**
+     * How a claim rounds: by the sheet's rounding mode in force on the date it rounds by, when there
+     * is one; else by the policy date as above.
+     */
+    public static RoundingMode rounding(DatedSettings settings, LocalDate roundsBy, LocalDate policyDate) {
+        String mode = settings.roundingOn(roundsBy);
+        if ("half-up".equals(mode)) {
+            return RoundingMode.HALF_UP;
+        }
+        if ("half-even".equals(mode)) {
+            return RoundingMode.HALF_EVEN;
+        }
+        return rounding(roundsBy, policyDate);
     }
 }

@@ -23,6 +23,8 @@ export type Settings = { clerkLimit: string; floor: string; terms: string; lateP
   graceDays: string;
   /** A claim whose due is above it (on the claim's date) cannot be opened with an empty note; blank: none. */
   noteThreshold: string;
+  /** The rounding mode in force (half-up or half-even): a claim dated in its span rounds by it; blank: none, the policy date decides. */
+  rounding: string;
   /** Entry date: while set, the default date of a new claim in place of the sheet's today; blank: off. Not dated. */
   entryDate: string;
   /** The pot, shared among the members of each balanced pool by share; blank: none. Not dated. */
@@ -81,6 +83,8 @@ export const ENTRY_DATE = /^(\d{4}-\d{2}-\d{2})?$/;
 
 /** Grace days as entered: blank (off), or a whole number of days. */
 export const GRACE_DAYS = /^(\d{1,4})?$/;
+/** A rounding mode as entered: blank for none, else half-up or half-even. */
+export const ROUNDING = /^(half-up|half-even)?$/;
 
 /** A fiscal year start month as entered: a whole number from 1 to 12. */
 export const FISCAL_START_MONTH = /^0?([1-9]|1[0-2])$/;

@@ -7,7 +7,7 @@ import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { GRADES } from '../people/people';
 import { sheetKey } from '../session/session';
 import { periodsKey } from '../periods/periods';
-import { CAP, ENTRY_DATE, FISCAL_START_MONTH, FLOOR, FROM_DATE, GRACE_DAYS, LATE_PCT, LIMIT, NUMBERING_FROM, PERM, PERM_ACTIONS, POLICY_DATE, TERMS, ROLES, DELEGATION_DATE, delegationsKey, useDelegations, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
+import { CAP, ENTRY_DATE, FISCAL_START_MONTH, FLOOR, FROM_DATE, GRACE_DAYS, ROUNDING, LATE_PCT, LIMIT, NUMBERING_FROM, PERM, PERM_ACTIONS, POLICY_DATE, TERMS, ROLES, DELEGATION_DATE, delegationsKey, useDelegations, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
 import type { DelegationLine, RoleAssignment, Settings } from './access';
 
 /**
@@ -89,6 +89,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const [proofTouched, setProofTouched] = useState(false);
   const [noteThreshold, setNoteThreshold] = useState('');
   const [noteTouched, setNoteTouched] = useState(false);
+  const [rounding, setRounding] = useState('');
+  const [roundingTouched, setRoundingTouched] = useState(false);
   const [graceDays, setGraceDays] = useState('');
   const [graceTouched, setGraceTouched] = useState(false);
   const [fiscalStartMonth, setFiscalStartMonth] = useState('');
@@ -128,6 +130,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     setProofTouched(false);
     setNoteThreshold('');
     setNoteTouched(false);
+    setRounding('');
+    setRoundingTouched(false);
     setGraceDays('');
     setGraceTouched(false);
     setFiscalStartMonth('');
@@ -164,7 +168,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; gradeGrace: [string, string][]; gradeProof: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; graceDays: string | null; fiscalStartMonth: string | null; entryDate: string | null; pot: string | null; alertThreshold: string | null; parent: string | null; perms: [string, string][] }) => {
+    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; gradeGrace: [string, string][]; gradeProof: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; rounding: string | null; graceDays: string | null; fiscalStartMonth: string | null; entryDate: string | null; pot: string | null; alertThreshold: string | null; parent: string | null; perms: [string, string][] }) => {
       let saved: Settings | undefined;
       if (body.limit !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit, from: body.from['clerk-limit'] ?? '' });
@@ -214,6 +218,9 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       if (body.noteThreshold !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/note-threshold`, { user, value: body.noteThreshold, from: body.from['note-threshold'] ?? '' });
       }
+      if (body.rounding !== null) {
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/rounding`, { user, value: body.rounding, from: body.from['rounding'] ?? '' });
+      }
       if (body.graceDays !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/grace-days`, { user, value: body.graceDays });
       }
@@ -237,7 +244,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       }
       return {
         saved,
-        figuresMoved: body.floor !== null || body.latePct !== null || body.policyDate !== null || body.cap !== null
+        figuresMoved: body.floor !== null || body.latePct !== null || body.policyDate !== null || body.cap !== null || body.rounding !== null
           || body.gradeGrace.length > 0 || body.pot !== null || body.parent !== null,
         fiscalMoved: body.fiscalStartMonth !== null,
       };
@@ -271,6 +278,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     const k = cap.trim();
     const q = proofThreshold.trim();
     const nt = noteThreshold.trim();
+    const rd = rounding.trim();
     const gd = graceDays.trim();
     const fm = fiscalStartMonth.trim();
     const ed = entryDate.trim();
@@ -326,6 +334,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setError('Type a note threshold of 0.00 or more, with up to two decimals, or leave it blank for none.');
       return;
     }
+    if (!ROUNDING.test(rd)) {
+      setError('Type a rounding mode of half-up or half-even, or leave it blank for none.');
+      return;
+    }
     if (!GRACE_DAYS.test(gd)) {
       setError('Type grace days as a whole number of days, or leave it blank for off.');
       return;
@@ -346,7 +358,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setError('Type an alert threshold of 0.00 or more, with up to two decimals, or leave it blank for off.');
       return;
     }
-    const dated = ['clerk-limit', 'floor', 'terms', 'late-pct', 'cap', 'proof-threshold', 'note-threshold', ...GRADES.map((grade) => `terms-${grade}`), ...GRADES.map((grade) => `grace-${grade}`), ...GRADES.map((grade) => `proof-threshold-${grade}`)];
+    const dated = ['clerk-limit', 'floor', 'terms', 'late-pct', 'cap', 'proof-threshold', 'note-threshold', 'rounding', ...GRADES.map((grade) => `terms-${grade}`), ...GRADES.map((grade) => `grace-${grade}`), ...GRADES.map((grade) => `proof-threshold-${grade}`)];
     const froms: Record<string, string> = {};
     for (const key of dated) {
       const d = fromOf(key);
@@ -382,11 +394,13 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
         || (f === '' && t === '' && g.length === 0 && p === '' && !policyTouched && !numberingTouched && !capTouched && froms['cap'] === undefined
           && !proofTouched && q === '' && froms['proof-threshold'] === undefined && pm.length === 0
           && !noteTouched && nt === '' && froms['note-threshold'] === undefined
+          && !roundingTouched && rd === '' && froms['rounding'] === undefined
           && !graceTouched && gd === '' && fm === '' && !entryTouched && ed === '' && !potTouched && pt === '' && !alertTouched && at === '' && !parentTouched && pa === '' && gg.length === 0 && gp.length === 0)
         ? l : null,
       cap: capTouched || k !== '' || froms['cap'] !== undefined ? k : null,
       proofThreshold: proofTouched || q !== '' || froms['proof-threshold'] !== undefined ? q : null,
       noteThreshold: noteTouched || nt !== '' || froms['note-threshold'] !== undefined ? nt : null,
+      rounding: roundingTouched || rd !== '' || froms['rounding'] !== undefined ? rd : null,
       graceDays: graceTouched || gd !== '' ? gd : null,
       fiscalStartMonth: fm !== '' ? fm : null,
       entryDate: entryTouched || ed !== '' ? ed : null,
@@ -598,6 +612,21 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
         </label>{' '}
         {fromField('note-threshold')}{' '}
         <label>
+          Rounding{' '}
+          <input
+            data-testid="setting-rounding"
+            placeholder="half-up or half-even (blank: none)"
+            value={rounding}
+            onFocus={() => setRoundingTouched(true)}
+            onChange={(e) => {
+              setRounding(e.target.value);
+              setRoundingTouched(true);
+              setError('');
+            }}
+          />
+        </label>{' '}
+        {fromField('rounding')}{' '}
+        <label>
           Grace days{' '}
           <input
             data-testid="setting-grace-days"
@@ -762,6 +791,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
         <span data-testid="setting-note-threshold-current">
           {save.isPending ? '' : (settings.data?.noteThreshold ?? '')}
         </span>
+      </p>
+      <p>
+        Rounding in force:{' '}
+        <span data-testid="setting-rounding-current">{save.isPending ? '' : (settings.data?.rounding ?? '')}</span>
       </p>
       <p>
         Late percent in force:{' '}

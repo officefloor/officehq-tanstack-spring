@@ -1049,7 +1049,7 @@ public class ClaimService {
      * policy date by the claim's date (a correction's by the date of the claim it corrects).
      */
     private BigDecimal shownDue(String sheet, Person person, Claim claim) {
-        RoundingMode mode = DueService.rounding(roundsBy(sheet, claim), sheets.policyDate(sheet));
+        RoundingMode mode = DueService.rounding(sheets.settings(sheet), roundsBy(sheet, claim), sheets.policyDate(sheet));
         BigDecimal live = DueService.due(claim.getAmount(),
                 rates.rates(sheet).on(person.gradeOn(claim.getDate()), claim.getDate()), mode);
         BigDecimal figure = claim.isBound() ? claim.getStatedDue() : live;
@@ -1066,7 +1066,7 @@ public class ClaimService {
     /** The claim's due as if it were OPEN and bound by no statement: today's rates plus its late
      *  charge when overdue today, then raised to the floor. A correction has neither floor nor late charge. */
     private BigDecimal openUnboundDue(String sheet, Person person, Claim claim) {
-        RoundingMode mode = DueService.rounding(roundsBy(sheet, claim), sheets.policyDate(sheet));
+        RoundingMode mode = DueService.rounding(sheets.settings(sheet), roundsBy(sheet, claim), sheets.policyDate(sheet));
         BigDecimal live = DueService.due(claim.getAmount(),
                 rates.rates(sheet).on(person.gradeOn(claim.getDate()), claim.getDate()), mode);
         if (claim.isCorrection()) {

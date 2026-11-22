@@ -184,6 +184,13 @@ public class AccessService {
         return value;
     }
 
+    /** Records the rounding mode (null: none, the policy date decides) from the date (null: the sheet's today), writing SETTING_CHANGED. */
+    @Transactional
+    public String setRounding(String sheet, String user, String mode, LocalDate from) {
+        record(sheet, user, DatedSettings.ROUNDING, mode, from);
+        return mode;
+    }
+
     /** Records the sheet's terms in days from the date (null: the sheet's today), writing SETTING_CHANGED. */
     @Transactional
     public int setTerms(String sheet, String user, int terms, LocalDate from) {
