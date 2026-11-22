@@ -111,6 +111,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const [escalateTouched, setEscalateTouched] = useState(false);
   const [reviewSla, setReviewSla] = useState('');
   const [reviewSlaTouched, setReviewSlaTouched] = useState(false);
+  const [pendingSla, setPendingSla] = useState('');
+  const [pendingSlaTouched, setPendingSlaTouched] = useState(false);
   const [maxOpen, setMaxOpen] = useState('');
   const [maxOpenTouched, setMaxOpenTouched] = useState(false);
   const [scoreMid, setScoreMid] = useState('');
@@ -172,6 +174,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     setEscalateTouched(false);
     setReviewSla('');
     setReviewSlaTouched(false);
+    setPendingSla('');
+    setPendingSlaTouched(false);
     setMaxOpen('');
     setMaxOpenTouched(false);
     setScoreMid('');
@@ -218,7 +222,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; gradeGrace: [string, string][]; gradeProof: [string, string][]; gradeLimit: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; rounding: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; maxOpen: string | null; scoreMid: string | null; scoreHigh: string | null; scoreLog: string | null; fiscalStartMonth: string | null; entryDate: string | null; pot: string | null; alertThreshold: string | null; proofKinds: string | null; defaultGrade: string | null; parent: string | null; perms: [string, string][] }) => {
+    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; gradeGrace: [string, string][]; gradeProof: [string, string][]; gradeLimit: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; rounding: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; pendingSla: string | null; maxOpen: string | null; scoreMid: string | null; scoreHigh: string | null; scoreLog: string | null; fiscalStartMonth: string | null; entryDate: string | null; pot: string | null; alertThreshold: string | null; proofKinds: string | null; defaultGrade: string | null; parent: string | null; perms: [string, string][] }) => {
       let saved: Settings | undefined;
       if (body.limit !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit, from: body.from['clerk-limit'] ?? '' });
@@ -290,6 +294,9 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       if (body.reviewSla !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/review-sla`, { user, value: body.reviewSla });
       }
+      if (body.pendingSla !== null) {
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/pending-sla`, { user, value: body.pendingSla });
+      }
       if (body.maxOpen !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/max-open`, { user, value: body.maxOpen });
       }
@@ -331,7 +338,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
         figuresMoved: body.floor !== null || body.latePct !== null || body.policyDate !== null || body.cap !== null || body.rounding !== null
           || body.gradeGrace.length > 0 || body.pot !== null || body.parent !== null,
         fiscalMoved: body.fiscalStartMonth !== null,
-        reviewSlaMoved: body.reviewSla !== null,
+        reviewSlaMoved: body.reviewSla !== null || body.pendingSla !== null,
       };
     },
     onSuccess: async ({ saved, figuresMoved, fiscalMoved, reviewSlaMoved }) => {
@@ -370,6 +377,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     const gd = graceDays.trim();
     const ea = escalateAfter.trim();
     const rs = reviewSla.trim();
+    const ps = pendingSla.trim();
     const mo = maxOpen.trim();
     const sm = scoreMid.trim();
     const sh = scoreHigh.trim();
@@ -522,7 +530,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           && !noteTouched && nt === '' && froms['note-threshold'] === undefined
           && !reviewTouched && rt === '' && froms['review-threshold'] === undefined
           && !roundingTouched && rd === '' && froms['rounding'] === undefined
-          && !graceTouched && gd === '' && !escalateTouched && ea === '' && !reviewSlaTouched && rs === '' && !maxOpenTouched && mo === '' && !scoreMidTouched && sm === '' && !scoreHighTouched && sh === '' && !scoreLogTouched && sl === '' && fm === '' && !entryTouched && ed === '' && !potTouched && pt === '' && !alertTouched && at === '' && !proofKindsTouched && pk === '' && !defaultGradeTouched && dg === '' && !parentTouched && pa === '' && gg.length === 0 && gp.length === 0 && gl.length === 0)
+          && !graceTouched && gd === '' && !escalateTouched && ea === '' && !reviewSlaTouched && rs === '' && !pendingSlaTouched && ps === '' && !maxOpenTouched && mo === '' && !scoreMidTouched && sm === '' && !scoreHighTouched && sh === '' && !scoreLogTouched && sl === '' && fm === '' && !entryTouched && ed === '' && !potTouched && pt === '' && !alertTouched && at === '' && !proofKindsTouched && pk === '' && !defaultGradeTouched && dg === '' && !parentTouched && pa === '' && gg.length === 0 && gp.length === 0 && gl.length === 0)
         ? l : null,
       cap: capTouched || k !== '' || froms['cap'] !== undefined ? k : null,
       proofThreshold: proofTouched || q !== '' || froms['proof-threshold'] !== undefined ? q : null,
@@ -532,6 +540,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       graceDays: graceTouched || gd !== '' ? gd : null,
       escalateAfter: escalateTouched || ea !== '' ? ea : null,
       reviewSla: reviewSlaTouched || rs !== '' ? rs : null,
+      pendingSla: pendingSlaTouched || ps !== '' ? ps : null,
       maxOpen: maxOpenTouched || mo !== '' ? mo : null,
       scoreMid: scoreMidTouched || sm !== '' ? sm : null,
       scoreHigh: scoreHighTouched || sh !== '' ? sh : null,
@@ -841,6 +850,20 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           />
         </label>{' '}
         <label>
+          Pending SLA{' '}
+          <input
+            data-testid="setting-pending-sla"
+            placeholder="days (blank: none)"
+            value={pendingSla}
+            onFocus={() => setPendingSlaTouched(true)}
+            onChange={(e) => {
+              setPendingSla(e.target.value);
+              setPendingSlaTouched(true);
+              setError('');
+            }}
+          />
+        </label>{' '}
+        <label>
           Max open claims per person{' '}
           <input
             data-testid="setting-max-open"
@@ -1123,6 +1146,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       <p>
         Review SLA, days (blank: none):{' '}
         <span data-testid="setting-review-sla-current">{save.isPending ? '' : (settings.data?.reviewSla ?? '')}</span>
+      </p>
+      <p>
+        Pending SLA, days (blank: none):{' '}
+        <span data-testid="setting-pending-sla-current">{save.isPending ? '' : (settings.data?.pendingSla ?? '')}</span>
       </p>
       <p>
         Max open claims per person (blank: none):{' '}

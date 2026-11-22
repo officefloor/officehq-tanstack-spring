@@ -126,6 +126,12 @@ function Summary({ sheet }: { user: string; sheet: string }) {
           {claims.data ? String(claims.data.filter((c) => c.reviewLate).length) : ''}
         </span>
       </p>
+      <p>
+        Late in pending:{' '}
+        <span data-testid="summary-pending-late-count">
+          {claims.data ? String(claims.data.filter((c) => c.pendingLate).length) : ''}
+        </span>
+      </p>
       <table>
         <thead>
           <tr>

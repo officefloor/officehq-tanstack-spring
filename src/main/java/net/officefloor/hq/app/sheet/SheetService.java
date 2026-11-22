@@ -244,6 +244,10 @@ public class SheetService {
 
     /** The sheet's review SLA in days; null when blank (none). */
     @Transactional(readOnly = true)
+    public Integer pendingSla(String id) {
+        return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id)).getPendingSla();
+    }
+
     public Integer reviewSla(String id) {
         return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id)).getReviewSla();
     }

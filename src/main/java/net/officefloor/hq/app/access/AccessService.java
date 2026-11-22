@@ -316,6 +316,23 @@ public class AccessService {
         return days;
     }
 
+    /** The sheet's pending SLA in days; null when blank (none). */
+    @Transactional(readOnly = true)
+    public Integer pendingSla(String sheet) {
+        return requireSheet(sheet).getPendingSla();
+    }
+
+    /** Sets the sheet's pending SLA in days (null: blank, none), writing SETTING_CHANGED. Not dated. */
+    @Transactional
+    public Integer setPendingSla(String sheet, String user, Integer days) {
+        Sheet s = requireSheet(sheet);
+        s.setPendingSla(days);
+        sheets.flush();
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip()
+                + " key=pending-sla value=" + (days == null ? "" : days.toString()));
+        return days;
+    }
+
     /** The sheet's MID score threshold; null when blank. */
     @Transactional(readOnly = true)
     public Integer scoreMid(String sheet) {

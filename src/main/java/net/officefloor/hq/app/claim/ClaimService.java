@@ -93,6 +93,10 @@ public class ClaimService {
         return sheets.reviewSla(sheet);
     }
 
+    public Integer pendingSla(String sheet) {
+        return sheets.pendingSla(sheet);
+    }
+
     /** The sheet's claims' status logs by claim id, each oldest first. */
     @Transactional(readOnly = true)
     public Map<Long, List<ClaimLogEntry>> logs(String sheet) {
@@ -522,6 +526,7 @@ public class ClaimService {
                 claim.openedBy(user.strip());
                 claim.sentToReview(sheets.today(sheet));
             }
+            case PENDING -> claim.wentPending(sheets.today(sheet));
             default -> {
             }
         }

@@ -149,6 +149,10 @@ public class Claim {
     @Column(name = "review_on")
     private LocalDate reviewOn;
 
+    /** The sheet's today when the claim last went to PENDING; null when it never did. */
+    @Column(name = "pending_on")
+    private LocalDate pendingOn;
+
     /** The user a steward assigned the claim's review to (spaces around it removed); null when none. */
     @Column(name = "review_assignee", length = 100)
     private String reviewAssignee;
@@ -225,6 +229,7 @@ public class Claim {
         c.lateEntry = lateEntry;
         c.remindedOn = remindedOn;
         c.reviewOn = reviewOn;
+        c.pendingOn = pendingOn;
         c.reviewAssignee = reviewAssignee;
         c.tags = tags;
         return c;
@@ -378,6 +383,21 @@ public class Claim {
     public boolean isReviewLate(Integer sla, LocalDate today) {
         return status == ClaimStatus.REVIEW && sla != null && reviewOn != null
                 && reviewOn.plusDays(sla).isBefore(today);
+    }
+
+    /** Records the sheet's today as the day the claim (last) went to PENDING. */
+    void wentPending(LocalDate today) {
+        this.pendingOn = today;
+    }
+
+    public LocalDate getPendingOn() {
+        return pendingOn;
+    }
+
+    /** Whether the claim is PENDING past the SLA (days; null: none): its pending day plus the SLA is before today. */
+    public boolean isPendingLate(Integer sla, LocalDate today) {
+        return status == ClaimStatus.PENDING && sla != null && pendingOn != null
+                && pendingOn.plusDays(sla).isBefore(today);
     }
 
     /** Marks the claim escalated. */

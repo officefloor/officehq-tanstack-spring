@@ -27,6 +27,8 @@ export type Settings = { clerkLimit: string; floor: string; terms: string; lateP
   escalateAfter: string;
   /** The review SLA: a REVIEW claim whose review day plus these days is before today is late; blank: none. Not dated. */
   reviewSla: string;
+  /** The pending SLA: a PENDING claim whose pending day plus these days is before today is late; blank: none. Not dated. */
+  pendingSla: string;
   /** The most OPEN or PENDING claims a person may hold: opening one more is refused; blank: none. Not dated. */
   maxOpen: string;
   /** The MID score threshold (whole number): a score at or above it shows MID while both thresholds are set; blank: unset. Not dated. */

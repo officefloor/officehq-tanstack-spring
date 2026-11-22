@@ -89,6 +89,11 @@ public class Sheet {
     @Column(name = "review_sla")
     private Integer reviewSla;
 
+    /** The pending SLA in days: a PENDING claim whose pending day plus this is before today is late.
+     *  Null (blank) means none. Not dated. */
+    @Column(name = "pending_sla")
+    private Integer pendingSla;
+
     /** The most OPEN or PENDING claims a person may hold: opening one more is refused.
      *  Null (blank) means none. Not dated. */
     @Column(name = "max_open")
@@ -154,6 +159,7 @@ public class Sheet {
         s.defaultGrade = defaultGrade;
         s.escalateAfter = escalateAfter;
         s.reviewSla = reviewSla;
+        s.pendingSla = pendingSla;
         s.maxOpen = maxOpen;
         s.scoreMid = scoreMid;
         s.scoreHigh = scoreHigh;
@@ -210,6 +216,14 @@ public class Sheet {
 
     public void setMaxOpen(Integer maxOpen) {
         this.maxOpen = maxOpen;
+    }
+
+    public Integer getPendingSla() {
+        return pendingSla;
+    }
+
+    public void setPendingSla(Integer pendingSla) {
+        this.pendingSla = pendingSla;
     }
 
     public Integer getReviewSla() {

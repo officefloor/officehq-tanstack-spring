@@ -125,9 +125,10 @@ public class ClaimController {
             boolean deferred, LocalDate deferredUntil, int proofs, int proofsReceipt, int proofsPhoto, String splitFrom, String lockedBy,
             boolean lateEntry, LocalDate dueBy, LocalDate remindedOn, String ref, List<String> tags,
             String voidReason, List<CommentView> comments, Integer batch, List<LineView> lines,
-            boolean reviewLate, boolean waived, boolean held, List<ShareView> shares, String reviewAssignee) {
+            boolean reviewLate, boolean waived, boolean held, List<ShareView> shares, String reviewAssignee,
+            boolean pendingLate) {
         static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, List<ClaimLine> lines,
-                LocalDate today, Integer reviewSla, List<ClaimShareService.Holder> holders) {
+                LocalDate today, Integer reviewSla, Integer pendingSla, List<ClaimShareService.Holder> holders) {
             return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(), c.getOpenedBy(), c.isStated(),
                     c.getCorrects(), log.stream().map(LogLineView::of).toList(),
@@ -138,7 +139,8 @@ public class ClaimController {
                     c.getVoidReason(), comments.stream().map(CommentView::of).toList(),
                     c.getSettleBatch(), lines.stream().map(LineView::of).toList(),
                     c.isReviewLate(reviewSla, today), c.isWaived(), c.isHeld(),
-                    holders.stream().map(ShareView::of).toList(), c.getReviewAssignee());
+                    holders.stream().map(ShareView::of).toList(), c.getReviewAssignee(),
+                    c.isPendingLate(pendingSla, today));
         }
     }
 
@@ -183,10 +185,11 @@ public class ClaimController {
         Map<Long, List<ClaimLine>> lines = service.lines(sheet);
         LocalDate today = service.today(sheet);
         Integer reviewSla = service.reviewSla(sheet);
+        Integer pendingSla = service.pendingSla(sheet);
         Map<Long, List<ClaimShareService.Holder>> holders = shares.holders(sheet);
         return service.list(sheet).stream().map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of()),
                 comments.getOrDefault(c.getId(), List.of()), lines.getOrDefault(c.getId(), List.of()), today,
-                reviewSla, holders.getOrDefault(c.getId(), List.of())))
+                reviewSla, pendingSla, holders.getOrDefault(c.getId(), List.of())))
                 .toList();
     }
 
@@ -437,6 +440,7 @@ public class ClaimController {
     private ClaimView view(Claim c) {
         return ClaimView.of(c, service.log(c.getId()), service.comments(c.getId()), service.lines(c.getId()),
                 service.today(c.getSheetId()), service.reviewSla(c.getSheetId()),
+                service.pendingSla(c.getSheetId()),
                 shares.holders(c.getSheetId()).getOrDefault(c.getId(), List.of()));
     }
 

@@ -191,12 +191,14 @@ public class AccessController {
             String entryDate, Map<String, String> gradeGrace, Map<String, String> gradeProofThreshold,
             String pot, String parent, String fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold,
             String escalateAfter, String reviewSla, String proofKinds, String defaultGrade,
-            Map<String, String> gradeClerkLimit, String scoreMid, String scoreHigh, String scoreLog, String maxOpen) {
+            Map<String, String> gradeClerkLimit, String scoreMid, String scoreHigh, String scoreLog, String maxOpen,
+            String pendingSla) {
         static SettingsView of(DatedSettings dated, LocalDate today, LocalDate policyDate,
                 LocalDate periodNumberingFrom, Map<String, String> permissions, Integer graceDays,
                 LocalDate entryDate, BigDecimal pot, String parent, int fiscalStartMonth,
                 BigDecimal alertThreshold, Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade,
-                Integer scoreMid, Integer scoreHigh, boolean scoreLog, Integer maxOpen, List<Grade> grades) {
+                Integer scoreMid, Integer scoreHigh, boolean scoreLog, Integer maxOpen, List<Grade> grades,
+                Integer pendingSla) {
             Map<String, String> byGrade = new LinkedHashMap<>();
             for (Grade g : grades) {
                 byGrade.put(g.name(), Integer.toString(dated.termsOn(g, today)));
@@ -240,7 +242,8 @@ public class AccessController {
                     proofKinds == null ? "" : proofKinds, defaultGrade == null ? "" : defaultGrade,
                     limitByGrade, scoreMid == null ? "" : scoreMid.toString(),
                     scoreHigh == null ? "" : scoreHigh.toString(), scoreLog ? "on" : "",
-                    maxOpen == null ? "" : maxOpen.toString());
+                    maxOpen == null ? "" : maxOpen.toString(),
+                    pendingSla == null ? "" : pendingSla.toString());
         }
     }
 
@@ -263,7 +266,7 @@ public class AccessController {
                 service.alertThreshold(sheet), service.escalateAfter(sheet),
                 service.reviewSla(sheet), service.proofKinds(sheet), service.defaultGrade(sheet),
                 service.scoreMid(sheet), service.scoreHigh(sheet), service.scoreLog(sheet),
-                service.maxOpen(sheet), catalog.of(sheet));
+                service.maxOpen(sheet), catalog.of(sheet), service.pendingSla(sheet));
     }
 
     /** A from-date as entered: blank or missing for none (the sheet's today), else a date. */
@@ -567,6 +570,15 @@ public class AccessController {
             @RequestBody @Valid GraceDaysRequest request) {
         String v = request.value();
         service.setReviewSla(sheet, request.user(), v.isEmpty() ? null : Integer.parseInt(v));
+        return settingsOf(sheet);
+    }
+
+    /** Sets the pending SLA in days (blank: none); not dated, it moves no figure, only which PENDING claims show late. */
+    @PutMapping("/settings/pending-sla")
+    public SettingsView setPendingSla(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid GraceDaysRequest request) {
+        String v = request.value();
+        service.setPendingSla(sheet, request.user(), v.isEmpty() ? null : Integer.parseInt(v));
         return settingsOf(sheet);
     }
 

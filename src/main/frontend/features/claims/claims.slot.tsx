@@ -835,6 +835,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
             <span data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</span>{' '}
             held <span data-testid="claim-held">{c.held ? 'yes' : 'no'}</span>{' '}
             <span data-testid="claim-review-late">{c.reviewLate ? 'yes' : 'no'}</span>{' '}
+            <span data-testid="claim-pending-late">{c.pendingLate ? 'yes' : 'no'}</span>{' '}
             review by <span data-testid="claim-review-assigned">{c.reviewAssignee ?? ''}</span>{' '}
             <span data-testid="claim-reminded">{c.remindedOn ?? ''}</span>{' '}
             <span data-testid="claim-batch">{c.batch ?? ''}</span>{' '}
