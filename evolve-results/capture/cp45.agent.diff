@@ -1,0 +1,274 @@
+diff --git a/src/main/frontend/features/claims/bulksettle.slot.tsx b/src/main/frontend/features/claims/bulksettle.slot.tsx
+new file mode 100644
+index 0000000..b7f1742
+--- /dev/null
++++ b/src/main/frontend/features/claims/bulksettle.slot.tsx
+@@ -0,0 +1,72 @@
++import { useEffect, useState } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { useSubmitOnce } from '../../api/submitOnce';
++import { PeopleTools } from '../../slots/defs/personRow';
++import { claimsRootKey } from './claims';
++import { dueKey } from '../due/due';
++import { peopleKey } from '../people/people';
++import { clearSelectedClaims, useSelectedClaims } from './selection';
++
++type Result = { settled: number; refused: number };
++
++/** Settles the selected claims together (a claim that goes PENDING counts as settled), and shows how many were settled and refused. */
++function BulkSettle({ user, sheet }: { user: string; sheet: string }) {
++  const queryClient = useQueryClient();
++  const selected = useSelectedClaims();
++  const [result, setResult] = useState<Result | null>(null);
++  const [error, setError] = useState('');
++  const once = useSubmitOnce();
++
++  // a selection belongs to the sheet it was made on
++  useEffect(() => {
++    clearSelectedClaims();
++    setResult(null);
++    setError('');
++  }, [sheet]);
++
++  const settle = useMutation({
++    onSettled: once.release,
++    mutationFn: (ids: number[]) =>
++      postJson<Result>(`/api/sheets/${encodeURIComponent(sheet)}/claims/bulk-settle`, { user, ids }),
++    onSuccess: async (r) => {
++      clearSelectedClaims();
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) }),
++        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
++        queryClient.invalidateQueries({ queryKey: peopleKey(sheet) }),
++      ]);
++      setResult(r);
++    },
++    onError: () => setError('The selected claims could not be settled.'),
++  });
++
++  const press = () => {
++    setResult(null);
++    setError('');
++    if (!once.take()) return;
++    settle.mutate([...selected]);
++  };
++
++  return (
++    <div>
++      <button type="button" data-testid="bulk-settle" disabled={settle.isPending} onClick={press}>
++        Settle selected claims
++      </button>
++      {result && (
++        <>
++          {' '}
++          Settled <span data-testid="bulk-settled">{result.settled}</span>, refused{' '}
++          <span data-testid="bulk-settle-refused">{result.refused}</span>
++        </>
++      )}
++      {error && (
++        <p role="alert" data-testid="bulk-settle-error">
++          {error}
++        </p>
++      )}
++    </div>
++  );
++}
++
++export const contribution = PeopleTools.fill({ order: 40, Component: BulkSettle });
+diff --git a/src/main/java/net/officefloor/hq/app/bulk/BulkClaims.java b/src/main/java/net/officefloor/hq/app/bulk/BulkClaims.java
+new file mode 100644
+index 0000000..35b524c
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/bulk/BulkClaims.java
+@@ -0,0 +1,53 @@
++package net.officefloor.hq.app.bulk;
++
++import java.util.ArrayList;
++import java.util.Collection;
++import java.util.Comparator;
++import java.util.HashMap;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Set;
++import net.officefloor.hq.app.claim.Claim;
++import net.officefloor.hq.app.claim.ClaimService;
++import net.officefloor.hq.app.claim.ClaimStatus;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonService;
++import net.officefloor.hq.app.rollup.RollupService;
++
++/**
++ * Moves a selection of claims to a status, each as its own change (its own audit lines and
++ * figures), in list order: people in the order they were added, each person's claims newest first.
++ * A claim that cannot be moved is left as it is.
++ */
++final class BulkClaims {
++
++    private BulkClaims() {
++    }
++
++    /** @return how many of the selected claims went through. */
++    static int apply(ClaimService claims, PersonService people, RollupService rollup, String sheet, String user,
++            Collection<Long> ids, ClaimStatus next) {
++        Set<Long> selected = new HashSet<>(ids);
++        HashMap<Long, Integer> personOrder = new HashMap<>();
++        List<Person> list = people.list(sheet);
++        for (int i = 0; i < list.size(); i++) {
++            personOrder.put(list.get(i).getId(), i);
++        }
++        // the sheet's claims come newest first; keep that order within each person
++        List<Claim> chosen = new ArrayList<>(claims.list(sheet).stream().filter(c -> selected.contains(c.getId()))
++                .toList());
++        chosen.sort(Comparator.comparing((Claim c) -> personOrder.getOrDefault(c.getPersonId(), Integer.MAX_VALUE))
++                .thenComparing(Claim::getId, Comparator.reverseOrder()));
++        int done = 0;
++        for (Claim c : chosen) {
++            try {
++                rollup.change(sheet, user,
++                        () -> claims.changeStatus(sheet, user, c.getPersonId(), c.getId(), next));
++                done++;
++            } catch (RuntimeException refused) {
++                // left as it is
++            }
++        }
++        return done;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/bulk/BulkOpenService.java b/src/main/java/net/officefloor/hq/app/bulk/BulkOpenService.java
+index 895eeab..aa19d28 100644
+--- a/src/main/java/net/officefloor/hq/app/bulk/BulkOpenService.java
++++ b/src/main/java/net/officefloor/hq/app/bulk/BulkOpenService.java
+@@ -1,16 +1,9 @@
+ package net.officefloor.hq.app.bulk;
+ 
+-import java.util.ArrayList;
+ import java.util.Collection;
+-import java.util.Comparator;
+-import java.util.HashMap;
+ import java.util.HashSet;
+-import java.util.List;
+-import java.util.Set;
+-import net.officefloor.hq.app.claim.Claim;
+ import net.officefloor.hq.app.claim.ClaimService;
+ import net.officefloor.hq.app.claim.ClaimStatus;
+-import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonService;
+ import net.officefloor.hq.app.rollup.RollupService;
+ import org.springframework.stereotype.Service;
+@@ -38,27 +31,7 @@ public class BulkOpenService {
+     }
+ 
+     public Result open(String sheet, String user, Collection<Long> ids) {
+-        Set<Long> selected = new HashSet<>(ids);
+-        HashMap<Long, Integer> personOrder = new HashMap<>();
+-        List<Person> list = people.list(sheet);
+-        for (int i = 0; i < list.size(); i++) {
+-            personOrder.put(list.get(i).getId(), i);
+-        }
+-        // the sheet's claims come newest first; keep that order within each person
+-        List<Claim> chosen = new ArrayList<>(claims.list(sheet).stream().filter(c -> selected.contains(c.getId()))
+-                .toList());
+-        chosen.sort(Comparator.comparing((Claim c) -> personOrder.getOrDefault(c.getPersonId(), Integer.MAX_VALUE))
+-                .thenComparing(Claim::getId, Comparator.reverseOrder()));
+-        int opened = 0;
+-        for (Claim c : chosen) {
+-            try {
+-                rollup.change(sheet, user,
+-                        () -> claims.changeStatus(sheet, user, c.getPersonId(), c.getId(), ClaimStatus.OPEN));
+-                opened++;
+-            } catch (RuntimeException refused) {
+-                // left as it is
+-            }
+-        }
+-        return new Result(opened, selected.size() - opened);
++        int opened = BulkClaims.apply(claims, people, rollup, sheet, user, ids, ClaimStatus.OPEN);
++        return new Result(opened, new HashSet<>(ids).size() - opened);
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/bulk/BulkSettleController.java b/src/main/java/net/officefloor/hq/app/bulk/BulkSettleController.java
+new file mode 100644
+index 0000000..42cbc6f
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/bulk/BulkSettleController.java
+@@ -0,0 +1,37 @@
++package net.officefloor.hq.app.bulk;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Size;
++import java.util.List;
++import org.springframework.validation.annotation.Validated;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/sheets/{sheet}")
++@Validated
++public class BulkSettleController {
++
++    /** Who settles the claims, and the ids of the claims selected. */
++    public record BulkSettleRequest(@NotBlank @Size(max = 100) String user,
++            @NotNull @Size(max = 10000) List<@NotNull Long> ids) {
++    }
++
++    private final BulkSettleService service;
++
++    public BulkSettleController(BulkSettleService service) {
++        this.service = service;
++    }
++
++    /** Settles each selected claim that can be settled (a PENDING one counts as settled); reports how many were settled and refused. */
++    @PostMapping("/claims/bulk-settle")
++    public BulkSettleService.Result settle(@PathVariable @NotBlank @Size(max = 100) String sheet,
++            @RequestBody @Valid BulkSettleRequest request) {
++        return service.settle(sheet, request.user(), request.ids());
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/bulk/BulkSettleService.java b/src/main/java/net/officefloor/hq/app/bulk/BulkSettleService.java
+new file mode 100644
+index 0000000..9d89a8c
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/bulk/BulkSettleService.java
+@@ -0,0 +1,37 @@
++package net.officefloor.hq.app.bulk;
++
++import java.util.Collection;
++import java.util.HashSet;
++import net.officefloor.hq.app.claim.ClaimService;
++import net.officefloor.hq.app.claim.ClaimStatus;
++import net.officefloor.hq.app.person.PersonService;
++import net.officefloor.hq.app.rollup.RollupService;
++import org.springframework.stereotype.Service;
++
++/**
++ * Settles a selection of claims together, each by exactly the rules of settling one claim, in list
++ * order. A claim that goes to PENDING (a clerk above the clerk limit) counts as settled; a claim
++ * that cannot be settled is left as it is and counted as refused.
++ */
++@Service
++public class BulkSettleService {
++
++    /** How many of the selected claims were settled and how many refused. */
++    public record Result(int settled, int refused) {
++    }
++
++    private final ClaimService claims;
++    private final PersonService people;
++    private final RollupService rollup;
++
++    public BulkSettleService(ClaimService claims, PersonService people, RollupService rollup) {
++        this.claims = claims;
++        this.people = people;
++        this.rollup = rollup;
++    }
++
++    public Result settle(String sheet, String user, Collection<Long> ids) {
++        int settled = BulkClaims.apply(claims, people, rollup, sheet, user, ids, ClaimStatus.SETTLED);
++        return new Result(settled, new HashSet<>(ids).size() - settled);
++    }
++}
