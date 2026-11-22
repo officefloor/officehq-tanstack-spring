@@ -12,7 +12,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const AMOUNT = /^\d+(\.\d{1,2})?$/;
 const WHOLE = /^\d+$/;
 
-type PlanBody = { amount: string; start: string; every: number; end: string };
+type PlanBody = { amount: string; start: string; every: number | null; day: number | null; end: string };
 
 /** A person's plans (each with how many claims it has made) and the form that adds one. */
 function PlanCell({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
@@ -21,6 +21,7 @@ function PlanCell({ user, sheet, person }: { user: string; sheet: string; person
   const [amount, setAmount] = useState('');
   const [start, setStart] = useState('');
   const [every, setEvery] = useState('');
+  const [day, setDay] = useState('');
   const [end, setEnd] = useState('');
   const [error, setError] = useState('');
   const once = useSubmitOnce();
@@ -34,6 +35,7 @@ function PlanCell({ user, sheet, person }: { user: string; sheet: string; person
       setAmount('');
       setStart('');
       setEvery('');
+      setDay('');
       setEnd('');
       await queryClient.invalidateQueries({ queryKey: plansKey(sheet) });
     },
@@ -46,6 +48,7 @@ function PlanCell({ user, sheet, person }: { user: string; sheet: string; person
     const a = amount.trim();
     const s = start.trim();
     const n = every.trim();
+    const m = day.trim();
     const t = end.trim();
     if (!AMOUNT.test(a)) {
       setError('Type an amount of 0.00 or more, with at most two decimals.');
@@ -55,8 +58,16 @@ function PlanCell({ user, sheet, person }: { user: string; sheet: string; person
       setError('Type the start and end as YYYY-MM-DD.');
       return;
     }
-    if (!WHOLE.test(n) || Number(n) < 1) {
+    if ((n === '') === (m === '')) {
+      setError('Type either an interval in days or a day of the month.');
+      return;
+    }
+    if (n !== '' && (!WHOLE.test(n) || Number(n) < 1)) {
       setError('Type the interval as a whole number of days, at least 1.');
+      return;
+    }
+    if (m !== '' && (!WHOLE.test(m) || Number(m) < 1 || Number(m) > 31)) {
+      setError('Type the day of the month as a whole number from 1 to 31.');
       return;
     }
     if (t < s) {
@@ -64,7 +75,7 @@ function PlanCell({ user, sheet, person }: { user: string; sheet: string; person
       return;
     }
     if (!once.take()) return;
-    add.mutate({ amount: a, start: s, every: Number(n), end: t });
+    add.mutate({ amount: a, start: s, every: n === '' ? null : Number(n), day: m === '' ? null : Number(m), end: t });
   };
 
   const edit = (set: (v: string) => void) => (e: { target: { value: string } }) => {
@@ -77,8 +88,17 @@ function PlanCell({ user, sheet, person }: { user: string; sheet: string; person
       <ul>
         {mine.map((p) => (
           <li key={p.id} data-testid={`plan-row-${p.id}`}>
-            <span data-testid="plan-amount-shown">{p.amount}</span> every <span data-testid="plan-every">{p.every}</span>{' '}
-            days from <span data-testid="plan-start">{p.start}</span> to <span data-testid="plan-end">{p.end}</span>; made{' '}
+            <span data-testid="plan-amount-shown">{p.amount}</span>{' '}
+            {p.day !== null ? (
+              <>
+                monthly on day <span data-testid="plan-day">{p.day}</span>
+              </>
+            ) : (
+              <>
+                every <span data-testid="plan-every">{p.every}</span> days
+              </>
+            )}{' '}
+            from <span data-testid="plan-start">{p.start}</span> to <span data-testid="plan-end">{p.end}</span>; made{' '}
             <span data-testid="plan-generated">{p.generated}</span>
           </li>
         ))}
@@ -87,6 +107,7 @@ function PlanCell({ user, sheet, person }: { user: string; sheet: string; person
         <input data-testid="plan-form-amount" placeholder="Amount" value={amount} onChange={edit(setAmount)} />{' '}
         <input data-testid="plan-form-start" placeholder="Start YYYY-MM-DD" value={start} onChange={edit(setStart)} />{' '}
         <input data-testid="plan-form-every" placeholder="Every N days" value={every} onChange={edit(setEvery)} />{' '}
+        <input data-testid="plan-form-day" placeholder="or day of month" value={day} onChange={edit(setDay)} />{' '}
         <input data-testid="plan-form-end" placeholder="End YYYY-MM-DD" value={end} onChange={edit(setEnd)} />{' '}
         <button type="submit" data-testid="plan-form-submit" disabled={add.isPending}>
           Add plan

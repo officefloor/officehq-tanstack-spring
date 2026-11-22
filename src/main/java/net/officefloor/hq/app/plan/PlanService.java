@@ -54,25 +54,32 @@ public class PlanService {
     }
 
     /** Adds a plan to the person, writing PLAN_ADDED; refused when the end is before the start, the
-     *  amount is negative or has more than two decimals, or the interval is below 1. */
+     *  amount is negative or has more than two decimals, or it has not exactly one of an interval
+     *  (1 or more) and a day of the month (1 to 31). */
     @Transactional
-    public Plan add(String sheet, String user, Long personId, BigDecimal amount, LocalDate start, int every,
-            LocalDate end) {
+    public Plan add(String sheet, String user, Long personId, BigDecimal amount, LocalDate start, Integer every,
+            Integer day, LocalDate end) {
         Person person = people.findByIdAndSheetId(personId, sheet)
                 .orElseThrow(() -> new PersonNotFoundException(sheet, personId));
         if (amount.signum() < 0 || amount.stripTrailingZeros().scale() > 2) {
             throw new PlanRefusedException("A plan's amount is 0.00 or more, with at most two decimals");
         }
-        if (every < 1) {
+        if ((every == null) == (day == null)) {
+            throw new PlanRefusedException("A plan repeats either every N days or on a day of the month");
+        }
+        if (every != null && every < 1) {
             throw new PlanRefusedException("A plan repeats every 1 day or more");
+        }
+        if (day != null && (day < 1 || day > 31)) {
+            throw new PlanRefusedException("A plan's day of the month is 1 to 31");
         }
         if (end.isBefore(start)) {
             throw new PlanRefusedException("A plan's end may not be before its start");
         }
         BigDecimal money = amount.setScale(2);
-        Plan saved = plans.saveAndFlush(new Plan(sheet, personId, money, start, every, end));
+        Plan saved = plans.saveAndFlush(new Plan(sheet, personId, money, start, every, day, end));
         audit.recordOnCommit("PLAN_ADDED sheet=" + sheet + " by=" + user.strip() + " name=" + person.getName()
-                + " amount=" + money.toPlainString() + " start=" + start + " every=" + every + " end=" + end);
+                + " amount=" + money.toPlainString() + " start=" + start + (day != null ? " day=" + day : " every=" + every) + " end=" + end);
         return saved;
     }
 

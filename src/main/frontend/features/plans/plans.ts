@@ -15,7 +15,10 @@ export type Plan = {
   personId: number;
   amount: string;
   start: string;
-  every: number;
+  /** Every N days; null for a monthly plan. */
+  every: number | null;
+  /** The day of the month (1 to 31) of a monthly plan; null for an every-N-days plan. */
+  day: number | null;
   end: string;
   generated: number;
 };

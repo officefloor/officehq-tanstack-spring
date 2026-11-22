@@ -23,10 +23,11 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 public class PlanController {
 
-    /** A plan as entered: an amount (two decimals at most), a start, every N days and an end. */
+    /** A plan as entered: an amount (two decimals at most), a start, either every N days or a day of
+     *  the month, and an end. */
     public record PlanRequest(@NotBlank @Size(max = 100) String user,
             @NotNull @Digits(integer = 12, fraction = 2) BigDecimal amount, @NotNull LocalDate start,
-            @NotNull Integer every, @NotNull LocalDate end) {
+            Integer every, Integer day, @NotNull LocalDate end) {
     }
 
     /** Who generates the plans' claims. */
@@ -34,12 +35,12 @@ public class PlanController {
     }
 
     /** A plan as shown, with how many claims it has made so far. */
-    public record PlanView(Long id, Long personId, String amount, LocalDate start, int every, LocalDate end,
-            long generated) {
+    public record PlanView(Long id, Long personId, String amount, LocalDate start, Integer every, Integer day,
+            LocalDate end, long generated) {
         static PlanView of(PlanService.PlanCount c) {
             Plan p = c.plan();
             return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2).toPlainString(), p.getStart(),
-                    p.getEvery(), p.getEnd(), c.generated());
+                    p.getEvery(), p.getDay(), p.getEnd(), c.generated());
         }
     }
 
@@ -65,7 +66,7 @@ public class PlanController {
     public PlanView add(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
             @RequestBody @Valid PlanRequest request) {
         Plan p = service.add(sheet, request.user(), personId, request.amount(), request.start(), request.every(),
-                request.end());
+                request.day(), request.end());
         return PlanView.of(new PlanService.PlanCount(p, 0));
     }
 
