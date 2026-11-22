@@ -109,6 +109,10 @@ public class Claim {
     @Column(name = "waived_on")
     private LocalDate waivedOn;
 
+    /** Whether the claim is held: an OPEN or PENDING held claim not bound by a statement is left out of the live totals. */
+    @Column(name = "held", nullable = false)
+    private boolean held;
+
     /** The number of proofs added to the claim. */
     @Column(name = "proofs", nullable = false)
     private int proofs;
@@ -210,6 +214,7 @@ public class Claim {
         c.voidReason = voidReason;
         c.deferredUntil = deferredUntil;
         c.waivedOn = waivedOn;
+        c.held = held;
         c.proofs = proofs;
         c.proofsReceipt = proofsReceipt;
         c.proofsPhoto = proofsPhoto;
@@ -306,7 +311,17 @@ public class Claim {
         return lateEntry;
     }
 
-    /** Defers the claim until the date. */
+    /** Holds or releases the claim. */
+    void hold(boolean held) {
+        this.held = held;
+    }
+
+    /** Whether the claim is held. */
+    public boolean isHeld() {
+        return held;
+    }
+
+    /** Waives the claim's late charge on the date. */
     void waive(LocalDate on) {
         this.waivedOn = on;
     }

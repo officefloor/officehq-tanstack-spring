@@ -38,6 +38,8 @@ export type Claim = {
   reviewLate: boolean;
   /** Whether a steward waived the claim's late charge: it bears none from then on. */
   waived: boolean;
+  /** Whether the claim is held: an open or pending held claim not bound by a statement leaves the live totals. */
+  held: boolean;
   /** The number of proofs added to the claim. */
   proofs: number;
   /** The number of receipt proofs added to the claim (a proof added with no kind chosen is a receipt). */

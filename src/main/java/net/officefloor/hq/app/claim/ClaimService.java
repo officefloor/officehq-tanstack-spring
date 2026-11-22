@@ -230,8 +230,8 @@ public class ClaimService {
      * the live totals (see {@link #counts}).
      */
     public static boolean leftOutByHold(Claim c, Person person, LocalDate today) {
-        return c.getStatus().isOpen() && !c.isBound() && person != null
-                && (person.isHeldOn(c.getDate()) || person.isRetiredOn(today));
+        return c.getStatus().isOpen() && !c.isBound()
+                && (c.isHeld() || person != null && (person.isHeldOn(c.getDate()) || person.isRetiredOn(today)));
     }
 
     /** Adds a claim to the person; a missing date takes the sheet's entry date when set, else its today. */
@@ -658,6 +658,25 @@ public class ClaimService {
         claim.redate(date);
         claims.flush();
         record("CLAIM_REDATED", sheet, user, person, claim, claim.getNumber(), " old=" + old + " new=" + date);
+        return claim;
+    }
+
+    /**
+     * Holds an OPEN or PENDING claim, or releases it when held, writing CLAIM_HELD or CLAIM_RELEASED.
+     * A held claim is left out of the live totals as a held person's claims are; any other status is refused.
+     */
+    @Transactional
+    public Claim toggleHold(String sheet, String user, Long personId, Long id) {
+        Claim claim = requireClaim(sheet, personId, id);
+        if (!claim.getStatus().isOpen()) {
+            throw new ClaimHoldException("Claim " + id + " is " + claim.getStatus()
+                    + "; only an OPEN or PENDING claim is held or released");
+        }
+        Person person = requirePerson(sheet, personId);
+        boolean hold = !claim.isHeld();
+        claim.hold(hold);
+        claims.flush();
+        record(hold ? "CLAIM_HELD" : "CLAIM_RELEASED", sheet, user, person, claim);
         return claim;
     }
 
