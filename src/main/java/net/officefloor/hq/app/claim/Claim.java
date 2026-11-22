@@ -101,6 +101,10 @@ public class Claim {
     @Column(name = "terms")
     private Integer terms;
 
+    /** Whether a steward set the due-by directly: it then stays as set, whatever holidays are added later. */
+    @Column(name = "due_by_set", nullable = false)
+    private boolean dueBySet;
+
     /** The date the claim is deferred until; null when it was never deferred. */
     @Column(name = "deferred_until")
     private LocalDate deferredUntil;
@@ -223,6 +227,7 @@ public class Claim {
         c.deferredUntil = deferredUntil;
         c.waivedOn = waivedOn;
         c.held = held;
+        c.dueBySet = dueBySet;
         c.proofs = proofs;
         c.proofsReceipt = proofsReceipt;
         c.proofsPhoto = proofsPhoto;
@@ -449,6 +454,17 @@ public class Claim {
     /** The terms (business days) the due-by was fixed with; null only for a claim from before they were kept. */
     public Integer getTerms() {
         return terms;
+    }
+
+    /** Whether a steward set the due-by directly (it stays as set). */
+    public boolean isDueBySet() {
+        return dueBySet;
+    }
+
+    /** Sets the due-by directly: it stays as set from now on. */
+    void setDueByDirectly(LocalDate dueBy) {
+        this.dueBy = dueBy;
+        this.dueBySet = true;
     }
 
     /** Fixes the due-by again, as worked out from the claim's date with its terms. */

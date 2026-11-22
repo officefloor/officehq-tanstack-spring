@@ -765,6 +765,32 @@ public class ClaimService {
     }
 
     /**
+     * A steward sets the due-by of a DRAFT, OPEN or PENDING claim directly (neither its old nor its new
+     * due-by in a closed period), writing CLAIM_DUE_BY_SET ending old=<old due-by> new=<new due-by>.
+     * The due-by stays as set: a holiday added later does not move it. Overdue, the late charge, grace
+     * and the claim's period follow it.
+     */
+    @Transactional
+    public Claim setDueBy(String sheet, String user, Long personId, Long id, LocalDate dueBy) {
+        Claim claim = requireClaim(sheet, personId, id);
+        if (!access.isSteward(sheet, user)) {
+            throw new ClaimDueBySetException("Only a steward sets a claim's due-by");
+        }
+        if (claim.getStatus() != ClaimStatus.DRAFT && !claim.getStatus().isOpen()) {
+            throw new ClaimDueBySetException("Claim " + id + " is " + claim.getStatus()
+                    + "; only a DRAFT, OPEN or PENDING claim's due-by is set");
+        }
+        periods.requireOpen(sheet, claim.getDueBy());
+        periods.requireOpen(sheet, dueBy);
+        Person person = requirePerson(sheet, personId);
+        LocalDate old = claim.getDueBy();
+        claim.setDueByDirectly(dueBy);
+        claims.flush();
+        record("CLAIM_DUE_BY_SET", sheet, user, person, claim, claim.getNumber(), " old=" + old + " new=" + dueBy);
+        return claim;
+    }
+
+    /**
      * Holds an OPEN or PENDING claim, or releases it when held, writing CLAIM_HELD or CLAIM_RELEASED.
      * A held claim still counts in every total; any other status is refused.
      */
@@ -1431,7 +1457,7 @@ public class ClaimService {
         Set<LocalDate> off = new HashSet<>(holidays.list(sheet));
         for (Claim c : claims.listNewestFirst(sheet)) {
             if (c.getStatus() == ClaimStatus.SETTLED || c.getStatus() == ClaimStatus.VOID
-                    || c.getStatus() == ClaimStatus.DELETED || c.getDueBy().isBefore(holiday)) {
+                    || c.getStatus() == ClaimStatus.DELETED || c.isDueBySet() || c.getDueBy().isBefore(holiday)) {
                 continue;
             }
             int terms = c.getTerms() != null ? c.getTerms() : termsBetween(c.getDate(), c.getDueBy(), off, holiday);

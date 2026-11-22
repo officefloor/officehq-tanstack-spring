@@ -86,6 +86,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   // The date each claim is to be settled as of; blank: the sheet's today, as it stands now.
   const [settleOn, setSettleOn] = useState<Record<number, string>>({});
   const [redateTo, setRedateTo] = useState<Record<number, string>>({});
+  const [dueByTo, setDueByTo] = useState<Record<number, string>>({});
   const [inlineAmount, setInlineAmount] = useState<Record<number, string>>({});
   const people = usePeople(sheet);
   const others = (people.data ?? []).filter((p) => p.id !== person.id);
@@ -390,6 +391,24 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
       })),
   });
 
+  const setDueByClaim = useMutation({
+    mutationFn: (body: { id: number; dueBy: string }) =>
+      postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${body.id}/due-by`, { user, dueBy: body.dueBy }),
+    onSuccess: async (_c, body) => {
+      setDueByTo((m) => ({ ...m, [body.id]: '' }));
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) }),
+        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
+      ]);
+    },
+    onError: (_e, body) =>
+      setRowErrors((errs) => ({
+        ...errs,
+        [body.id]:
+          'That claim\'s due-by cannot be set: only a draft, open or pending claim, by a steward, outside a closed period.',
+      })),
+  });
+
   const redateClaim = useMutation({
     mutationFn: (body: { id: number; date: string }) =>
       postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${body.id}/redate`, { user, date: body.date }),
@@ -530,6 +549,16 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
       return;
     }
     redateClaim.mutate({ id, date: d });
+  };
+
+  const setDueBy = (id: number) => {
+    clearRowError(id);
+    const d = (dueByTo[id] ?? '').trim();
+    if (!validDate(d)) {
+      setRowErrors((errs) => ({ ...errs, [id]: 'Type the new due-by of the claim as YYYY-MM-DD.' }));
+      return;
+    }
+    setDueByClaim.mutate({ id, dueBy: d });
   };
 
   const split = (id: number) => {
@@ -1105,6 +1134,25 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
               onClick={() => redate(c.id)}
             >
               Re-date
+            </button>{' '}
+            <input
+              data-testid="claim-due-by-new"
+              placeholder="Due-by YYYY-MM-DD"
+              aria-label="New due-by"
+              value={dueByTo[c.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setDueByTo((m) => ({ ...m, [c.id]: v }));
+                clearRowError(c.id);
+              }}
+            />{' '}
+            <button
+              type="button"
+              data-testid="claim-set-due-by"
+              disabled={setDueByClaim.isPending}
+              onClick={() => setDueBy(c.id)}
+            >
+              Set due-by
             </button>{' '}
             <input
               data-testid="claim-review-user"

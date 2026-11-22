@@ -101,6 +101,10 @@ public class ClaimController {
     public record RedateRequest(@NotBlank @Size(max = 100) String user, @NotNull LocalDate date) {
     }
 
+    /** Who sets a claim's due-by, and the due-by. */
+    public record SetDueByRequest(@NotBlank @Size(max = 100) String user, @NotNull LocalDate dueBy) {
+    }
+
     /** Who assigns a claim's review, and the user it is assigned to. */
     public record AssignReviewRequest(@NotBlank @Size(max = 100) String user,
             @NotBlank @Size(max = 100) String assignee) {
@@ -404,6 +408,14 @@ public class ClaimController {
             @PathVariable Long id, @RequestBody @Valid RedateRequest request) {
         return view(rollup.change(sheet, request.user(),
                 () -> service.redate(sheet, request.user(), personId, id, request.date())));
+    }
+
+    /** Sets the due-by of a DRAFT, OPEN or PENDING claim directly (a steward only). */
+    @PostMapping("/people/{personId}/claims/{id}/due-by")
+    public ClaimView setDueBy(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @PathVariable Long id, @RequestBody @Valid SetDueByRequest request) {
+        return view(rollup.change(sheet, request.user(),
+                () -> service.setDueBy(sheet, request.user(), personId, id, request.dueBy())));
     }
 
     /** Waives the late charge of an OPEN or PENDING claim (a steward only). */
