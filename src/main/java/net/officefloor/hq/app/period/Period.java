@@ -41,6 +41,10 @@ public class Period {
     @Column(name = "closed_total")
     private BigDecimal closedTotal;
 
+    /** Whether a steward has locked the period: a locked period cannot be reopened. */
+    @Column(name = "locked", nullable = false)
+    private boolean locked;
+
     /** The most OPEN or PENDING claims a person may have in the period; null for no cap. */
     @Column(name = "claim_cap")
     private Integer cap;
@@ -130,5 +134,14 @@ public class Period {
         this.closed = false;
         this.softClosed = false;
         this.closedTotal = null;
+    }
+
+    public boolean isLocked() {
+        return locked;
+    }
+
+    /** Locks or unlocks the period. */
+    public void setLocked(boolean locked) {
+        this.locked = locked;
     }
 }

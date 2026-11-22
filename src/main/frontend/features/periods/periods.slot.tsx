@@ -9,7 +9,7 @@ import { validDate } from '../rates/rates';
 import { periodsKey, periodsPath, usePeriods } from './periods';
 import type { Period } from './periods';
 
-type PeriodAction = 'close' | 'soft-close' | 'reopen';
+type PeriodAction = 'close' | 'soft-close' | 'reopen' | 'lock' | 'unlock';
 
 /** The sheet's periods with each one's due-total, and a form to add one. */
 function Periods({ user, sheet }: { user: string; sheet: string }) {
@@ -41,7 +41,11 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
             ? 'That period cannot be closed now.'
             : action === 'soft-close'
               ? 'That period cannot be soft-closed: it is already closed, or your role may not close it.'
-              : 'That period cannot be reopened: it is not closed, or your role may not reopen it.',
+              : action === 'lock'
+                ? 'That period cannot be locked: it is already locked, or only a steward may lock it.'
+                : action === 'unlock'
+                  ? 'That period cannot be unlocked: it is not locked, or only a steward may unlock it.'
+                  : 'That period cannot be reopened: it is not closed, it is locked, or your role may not reopen it.',
       })),
   });
 
@@ -254,6 +258,7 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
             <th>Closed</th>
             <th>Fiscal year</th>
             <th>Claim cap</th>
+            <th>Locked</th>
             <th></th>
           </tr>
         </thead>
@@ -267,6 +272,7 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
               <td data-testid="period-closed">{p.closed ? 'yes' : p.softClosed ? 'soft' : 'no'}</td>
               <td data-testid="period-fy">{p.fy}</td>
               <td data-testid="period-cap">{p.cap ?? ''}</td>
+              <td data-testid="period-locked">{p.locked ? 'yes' : 'no'}</td>
               <td>
                 <button
                   type="button"
@@ -291,6 +297,22 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
                   onClick={() => periodAction(p.name, 'reopen')}
                 >
                   Reopen
+                </button>{' '}
+                <button
+                  type="button"
+                  data-testid="period-lock"
+                  disabled={act.isPending && act.variables?.name === p.name}
+                  onClick={() => periodAction(p.name, 'lock')}
+                >
+                  Lock
+                </button>{' '}
+                <button
+                  type="button"
+                  data-testid="period-unlock"
+                  disabled={act.isPending && act.variables?.name === p.name}
+                  onClick={() => periodAction(p.name, 'unlock')}
+                >
+                  Unlock
                 </button>
                 {rowErrors[p.name] && (
                   <p role="alert" data-testid="period-error">

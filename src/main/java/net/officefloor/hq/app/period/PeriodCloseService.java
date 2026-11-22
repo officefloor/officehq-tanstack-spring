@@ -138,6 +138,9 @@ public class PeriodCloseService {
         if (!access.may(sheet, user, Action.reopen)) {
             throw new PeriodRefusedException("A " + access.roleOf(sheet, user) + " may not reopen the period " + name);
         }
+        if (period.isLocked()) {
+            throw new PeriodRefusedException("The period " + name + " is locked");
+        }
         if (!period.isFixed()) {
             throw new PeriodRefusedException("The period " + name + " is not closed");
         }
@@ -146,6 +149,27 @@ public class PeriodCloseService {
         personTotals.flush();
         repository.flush();
         audit.recordOnCommit("PERIOD_REOPENED sheet=" + sheet + " by=" + user.strip() + " period=" + name);
+        return period;
+    }
+
+    /**
+     * Locks (or unlocks) the period; refused unless the user is a steward, or when it is already
+     * locked (or not locked). Writes PERIOD_LOCKED or PERIOD_UNLOCKED.
+     */
+    @Transactional
+    public Period lock(String sheet, String user, String name, boolean lock) {
+        sheets.lock(sheet);
+        Period period = periods.require(sheet, name);
+        if (!access.isSteward(sheet, user)) {
+            throw new PeriodRefusedException("Only a steward may " + (lock ? "lock" : "unlock") + " the period " + name);
+        }
+        if (period.isLocked() == lock) {
+            throw new PeriodRefusedException("The period " + name + (lock ? " is already locked" : " is not locked"));
+        }
+        period.setLocked(lock);
+        repository.flush();
+        audit.recordOnCommit((lock ? "PERIOD_LOCKED" : "PERIOD_UNLOCKED") + " sheet=" + sheet + " by=" + user.strip()
+                + " period=" + name);
         return period;
     }
 }

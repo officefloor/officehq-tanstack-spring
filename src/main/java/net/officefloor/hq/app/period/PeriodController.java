@@ -33,14 +33,14 @@ public class PeriodController {
 
     /** A period as shown; fy is the fiscal year its from-date falls in (blank where not worked out). */
     public record PeriodView(Long id, String name, LocalDate from, LocalDate to, boolean closed,
-            boolean softClosed, String fy, Integer cap) {
+            boolean softClosed, String fy, Integer cap, boolean locked) {
         static PeriodView of(Period p) {
-            return new PeriodView(p.getId(), p.getName(), p.getFrom(), p.getTo(), p.isClosed(), p.isSoftClosed(), "", p.getCap());
+            return new PeriodView(p.getId(), p.getName(), p.getFrom(), p.getTo(), p.isClosed(), p.isSoftClosed(), "", p.getCap(), p.isLocked());
         }
 
         static PeriodView of(Period p, int fiscalStartMonth) {
             return new PeriodView(p.getId(), p.getName(), p.getFrom(), p.getTo(), p.isClosed(), p.isSoftClosed(),
-                    Sheet.fiscalYearOf(p.getFrom(), fiscalStartMonth), p.getCap());
+                    Sheet.fiscalYearOf(p.getFrom(), fiscalStartMonth), p.getCap(), p.isLocked());
         }
     }
 
@@ -118,5 +118,19 @@ public class PeriodController {
     public PeriodView reopen(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable String name,
             @RequestBody @Valid ActionRequest request) {
         return PeriodView.of(closer.reopen(sheet, request.user(), name));
+    }
+
+    /** Locks a period (stewards only): it cannot then be reopened. */
+    @PostMapping("/{name}/lock")
+    public PeriodView lock(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable String name,
+            @RequestBody @Valid ActionRequest request) {
+        return PeriodView.of(closer.lock(sheet, request.user(), name, true));
+    }
+
+    /** Unlocks a locked period (stewards only). */
+    @PostMapping("/{name}/unlock")
+    public PeriodView unlock(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable String name,
+            @RequestBody @Valid ActionRequest request) {
+        return PeriodView.of(closer.lock(sheet, request.user(), name, false));
     }
 }
