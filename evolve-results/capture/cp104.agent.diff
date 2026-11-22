@@ -1,0 +1,52 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 3c5769d..0659e52 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -431,6 +431,28 @@ public class ClaimService {
+         claim.openedBy(user.strip());
+     }
+ 
++    /**
++     * Gives a moved claim the next number in the sequence it would be numbered in now (the sheet's,
++     * or its period's when per-period numbering is on); its old place is retired, never given out
++     * again. A draft, having no number, gets none.
++     */
++    private void renumber(String sheet, Claim claim) {
++        if (claim.getNumber() == null) {
++            return;
++        }
++        if (claim.getNumberSeries() != null && claim.getNumberSeq() != null) {
++            retired.save(new RetiredNumber(sheet, claim.getNumberSeries(), claim.getNumberSeq()));
++            claim.clearSeries();
++            claims.flush();
++        }
++        if (sheets.numbersByPeriod(sheet)) {
++            sheets.lock(sheet);
++            numberInPeriod(sheet, claim, PeriodService.of(periods.list(sheet), claim.getDueBy()));
++        } else {
++            claim.number(sheets.nextClaimNumber(sheet));
++        }
++    }
++
+     /** Gives the claim the next place in its period's series (or X's when in none), past every place
+      *  given out or retired; the caller holds the sheet's lock. */
+     private void numberInPeriod(String sheet, Claim claim, Period period) {
+@@ -680,8 +702,8 @@ public class ClaimService {
+ 
+     /**
+      * A user whose role may reassign (by default a steward) moves a DRAFT, OPEN or PENDING claim to another person on the sheet, writing
+-     * CLAIM_REASSIGNED (naming the new person) ending from=<old name> to=<new name>. The claim keeps
+-     * its number and date, is freed from any statement (live until its new person's next one) and is
++     * CLAIM_REASSIGNED (naming the new person, with its new number) ending from=<old name> to=<new name>. The claim takes
++     * the next number in its sequence (a draft none) and keeps its date, is freed from any statement (live until its new person's next one) and is
+      * listed as its new person's newest claim. A SETTLED or VOID claim does not move.
+      */
+     @Transactional
+@@ -711,6 +733,7 @@ public class ClaimService {
+         periods.requireOpen(sheet, claim.getDueBy());
+         to.requireClaimable(claim.getDate());
+         claim.reassign(to.getId());
++        renumber(sheet, claim);
+         claim.unbindFromStatement();
+         claims.listAsNewest(claim.getId());
+         record("CLAIM_REASSIGNED", sheet, user, to, claim, claim.getNumber(),
