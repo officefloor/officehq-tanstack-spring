@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { PeopleTools, PersonCells, PersonColumns } from '../../slots/defs/personRow';
-import { GRADES, SORT_KEYS, nameWithGrade, peopleKey, peoplePath, sortPeople, useEditingPerson, usePeople, usePeopleSort, useShowRetired } from './people';
+import { GRADES, SORT_KEYS, nameWithGrade, noteAddedHere, useAddedHere, peopleKey, peoplePath, sortPeople, useEditingPerson, usePeople, usePeopleSort, useShowRetired } from './people';
 import type { Grade, Person } from './people';
 import { dueKey, useDues } from '../due/due';
 import { useColumnShown } from '../columns/columns';
@@ -50,7 +50,14 @@ function People({ user, sheet }: { user: string; sheet: string }) {
   const roles = useRoles(sheet);
   const visible = useVisiblePeople(sheet, user, people.dataUpdatedAt, roles.dataUpdatedAt);
   const seen = visible.data;
-  const shown = seen === undefined ? [] : seen.restricted ? all.filter((p) => seen.personIds.includes(p.id)) : all;
+  // ...and the people they have added themselves since the sheet was loaded, until it is re-loaded.
+  const addedHere = useAddedHere(sheet).data ?? [];
+  const shown =
+    seen === undefined
+      ? []
+      : seen.restricted
+        ? all.filter((p) => seen.personIds.includes(p.id) || addedHere.includes(p.id))
+        : all;
   const listed = showRetired ? shown : shown.filter((p) => p.retiredFrom == null);
   // The screen's own sort: changes only the order shown, never the positions.
   const [sortKey, setSortKey] = usePeopleSort();
@@ -119,7 +126,8 @@ function People({ user, sheet }: { user: string; sheet: string }) {
             tags: body.tags,
             version: body.version,
           }),
-    onSuccess: async () => {
+    onSuccess: async (saved, body) => {
+      if (body.id === undefined) noteAddedHere(queryClient, sheet, saved.id);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: peopleKey(sheet) }),
         queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),

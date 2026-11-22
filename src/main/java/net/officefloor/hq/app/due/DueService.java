@@ -138,6 +138,21 @@ public class DueService {
             Map<String, BigDecimal> tags, Map<String, BigDecimal> months,
             Map<String, BigDecimal> classicPeriods, BigDecimal classicTotal,
             Map<Long, Map<String, BigDecimal>> peopleCarried, Aged agedTotal) {
+
+        /**
+         * Each person's score, by person id: their settled figures (the dues of their counted
+         * SETTLED claims) divided by 100, minus 5 for every counted claim of theirs that is overdue,
+         * rounded half to even to a whole number.
+         */
+        public Map<Long, BigDecimal> scores() {
+            Map<Long, BigDecimal> out = new LinkedHashMap<>();
+            settled.forEach((id, s) -> {
+                OverdueTotals o = peopleOverdue.getOrDefault(id, OverdueTotals.NONE);
+                out.put(id, s.movePointLeft(2).subtract(BigDecimal.valueOf(5L * o.count()))
+                        .setScale(0, RoundingMode.HALF_EVEN));
+            });
+            return out;
+        }
     }
 
     /**

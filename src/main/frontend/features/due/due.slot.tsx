@@ -96,6 +96,12 @@ function OverdueCells({ user, sheet, person }: { user: string; sheet: string; pe
   );
 }
 
+/** A person's score: settled-total / 100 minus 5 per counted overdue claim, rounded half to even to a whole number. */
+function ScoreCell({ sheet, person }: { user: string; sheet: string; person: Person }) {
+  const dues = useDues(sheet);
+  return <td data-testid="person-score">{dues.data ? (dues.data.score?.[person.id] ?? '0') : ''}</td>;
+}
+
 /** The sheet's overdue count and overdue-total. */
 function OverdueTotal({ sheet }: { user: string; sheet: string }) {
   const dues = useDues(sheet);
@@ -185,4 +191,6 @@ export const contributions = [
   }),
   PersonCells.fill({ order: 16, Component: OverdueCells }),
   SheetPanels.fill({ order: 26, Component: OverdueTotal }),
+  PersonColumns.fill({ order: 16.1, Component: () => <th>Score</th> }),
+  PersonCells.fill({ order: 16.1, Component: ScoreCell }),
 ];

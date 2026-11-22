@@ -45,6 +45,8 @@ export type Dues = {
   peopleCarried: Record<string, Record<string, string>>;
   /** The sheet's OPEN and PENDING dues by age: the people's aged buckets added up (not trimmed). */
   agedTotal: Aged;
+  /** Each person's score, by person id: settled-total / 100 minus 5 per counted overdue claim, rounded half to even to a whole number. */
+  score: Record<string, string>;
 };
 
 /** Counted OPEN and PENDING claims' dues by age: 0-30, 31-60 and 61+ days. */

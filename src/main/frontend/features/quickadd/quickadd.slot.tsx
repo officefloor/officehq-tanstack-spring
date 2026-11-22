@@ -4,7 +4,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../api/submitOnce';
 import { HttpError, postJson } from '../../api/http';
 import { PeopleTools } from '../../slots/defs/personRow';
-import { peopleKey } from '../people/people';
+import { noteAddedHere, peopleKey } from '../people/people';
+import type { Person } from '../people/people';
 import { AMOUNT, claimsRootKey } from '../claims/claims';
 import { dueKey } from '../due/due';
 
@@ -25,7 +26,10 @@ function QuickAdd({ user, sheet }: { user: string; sheet: string }) {
     onSettled: once.release,
     mutationFn: (body: { name: string; amount: string }) =>
       postJson<{ claimId: number; personId: number }>(quickAddPath(sheet), { user, ...body }),
-    onSuccess: async () => {
+    onSuccess: async (added) => {
+      // Only a person the quick-add made is noted, never one already on the sheet.
+      const known = queryClient.getQueryData<Person[]>(peopleKey(sheet));
+      if (known && !known.some((p) => p.id === added.personId)) noteAddedHere(queryClient, sheet, added.personId);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: peopleKey(sheet) }),
         queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) }),

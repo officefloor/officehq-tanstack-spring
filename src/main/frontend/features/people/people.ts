@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import type { QueryClient } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { sheetKey } from '../session/session';
 import { asFlag, asString, useSearchParam } from '../../url/useSearchParam';
@@ -16,6 +17,28 @@ export type Hold = { from: string; to: string | null };
 
 /** Query key for the sheet's people; under sheetKey, so a re-load re-reads it. */
 export const peopleKey = (sheet: string) => [...sheetKey(sheet), 'people'] as const;
+
+/**
+ * The people this screen has added to the sheet since it was loaded (by person id). A restricted
+ * user still sees the people they have just added, until the sheet is re-loaded; held under
+ * sheetKey, so a (re-)load forgets it.
+ */
+export const addedHereKey = (sheet: string) => [...sheetKey(sheet), 'added-here'] as const;
+
+/** The ids of the people this screen has added since the sheet was loaded. */
+export function useAddedHere(sheet: string) {
+  return useQuery({
+    queryKey: addedHereKey(sheet),
+    queryFn: () => [] as number[],
+    staleTime: Infinity,
+    gcTime: Infinity,
+  });
+}
+
+/** Note that this screen added the person, before the people list is re-read. */
+export function noteAddedHere(queryClient: QueryClient, sheet: string, personId: number) {
+  queryClient.setQueryData<number[]>(addedHereKey(sheet), (ids) => [...(ids ?? []), personId]);
+}
 
 export const peoplePath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}/people`;
 
