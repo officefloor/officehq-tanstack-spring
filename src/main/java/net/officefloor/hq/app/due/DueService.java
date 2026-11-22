@@ -322,7 +322,9 @@ public class DueService {
                 overdueOf.merge(c.getPersonId(), OverdueTotals.NONE.plus(due), OverdueTotals::plus);
             }
             if (counted && due != null) {
-                for (String tag : c.getTags()) {
+                java.util.Set<String> carried = new java.util.TreeSet<>(c.getTags());
+                carried.addAll(personOf.get(c.getPersonId()).getTags());
+                for (String tag : carried) {
                     tagDue.merge(tag, due, BigDecimal::add);
                 }
                 monthDue.merge(c.getDate().toString().substring(0, 7), due, BigDecimal::add);

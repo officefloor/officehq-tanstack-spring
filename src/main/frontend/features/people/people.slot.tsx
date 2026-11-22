@@ -12,6 +12,9 @@ import { dueKey } from '../due/due';
 /** A person's own terms as shown and edited: the days, or blank for none. */
 const termsText = (p: Person) => (p.terms == null ? '' : String(p.terms));
 
+/** A person's tags as shown and edited: sorted, comma and space separated; blank for none. */
+const tagsText = (p: Person) => (p.tags ?? []).join(', ');
+
 /** The sheet's people: a form to add (or edit) a person, and the list in list order (by position). */
 function People({ user, sheet }: { user: string; sheet: string }) {
   const people = usePeople(sheet);
@@ -25,6 +28,8 @@ function People({ user, sheet }: { user: string; sheet: string }) {
   const [terms, setTerms] = useState('');
   // The person's contact; blank for none.
   const [contact, setContact] = useState('');
+  // The person's tags, comma separated; blank for none.
+  const [tags, setTags] = useState('');
   const [error, setError] = useState('');
   // The version of the person the editor loaded; a save names it, and is refused when someone else
   // has saved the person since.
@@ -46,6 +51,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
       setGradeFrom('');
       setTerms(termsText(editingPerson));
       setContact(editingPerson.contact ?? '');
+      setTags(tagsText(editingPerson));
       setVersion(editingPerson.version);
       setFilledFor(editing);
     }
@@ -59,6 +65,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
     setGradeFrom('');
     setTerms('');
     setContact('');
+    setTags('');
     setVersion(undefined);
     setError('');
   };
@@ -72,6 +79,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
       setGrade(current.grade);
       setTerms(termsText(current));
       setContact(current.contact ?? '');
+      setTags(tagsText(current));
       setVersion(current.version);
     }
   };
@@ -79,9 +87,9 @@ function People({ user, sheet }: { user: string; sheet: string }) {
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: (body: { name: string; grade: Grade; terms: string; contact: string; gradeFrom?: string; id?: number; version?: number }) =>
+    mutationFn: (body: { name: string; grade: Grade; terms: string; contact: string; tags: string; gradeFrom?: string; id?: number; version?: number }) =>
       body.id === undefined
-        ? postJson<Person>(peoplePath(sheet), { user, name: body.name, grade: body.grade, terms: body.terms, contact: body.contact })
+        ? postJson<Person>(peoplePath(sheet), { user, name: body.name, grade: body.grade, terms: body.terms, contact: body.contact, tags: body.tags })
         : putJson<Person>(`${peoplePath(sheet)}/${body.id}`, {
             user,
             name: body.name,
@@ -89,6 +97,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
             gradeFrom: body.gradeFrom || null,
             terms: body.terms,
             contact: body.contact,
+            tags: body.tags,
             version: body.version,
           }),
     onSuccess: async () => {
@@ -130,8 +139,8 @@ function People({ user, sheet }: { user: string; sheet: string }) {
     if (!once.take()) return;
     save.mutate(
       editingPerson
-        ? { name: name.trim(), grade, terms: days, contact: contact.trim(), gradeFrom, id: editingPerson.id, version: version ?? editingPerson.version }
-        : { name: name.trim(), grade, terms: days, contact: contact.trim() },
+        ? { name: name.trim(), grade, terms: days, contact: contact.trim(), tags, gradeFrom, id: editingPerson.id, version: version ?? editingPerson.version }
+        : { name: name.trim(), grade, terms: days, contact: contact.trim(), tags },
     );
   };
 
@@ -142,6 +151,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
     setGradeFrom('');
     setTerms(termsText(p));
     setContact(p.contact ?? '');
+    setTags(tagsText(p));
     setVersion(p.version);
     setFilledFor(String(p.id));
     setEditing(String(p.id));
@@ -214,6 +224,17 @@ function People({ user, sheet }: { user: string; sheet: string }) {
             }}
           />
         </label>{' '}
+        <label>
+          Tags{' '}
+          <input
+            data-testid="person-form-tags"
+            value={tags}
+            onChange={(e) => {
+              setTags(e.target.value);
+              setError('');
+            }}
+          />
+        </label>{' '}
         <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
           {editingPerson ? 'Save' : 'Add'}
         </button>
@@ -249,6 +270,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
             <th>Grade</th>
             <th>Terms</th>
             <th>Contact</th>
+            <th>Tags</th>
             <th />
             <PersonColumns.Slot user={user} sheet={sheet} />
           </tr>
@@ -262,6 +284,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
               <td data-testid="person-grade">{p.grade}</td>
               <td data-testid="person-terms">{termsText(p)}</td>
               <td data-testid="person-contact">{p.contact ?? ''}</td>
+              <td data-testid="person-tags">{tagsText(p)}</td>
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>
                   Edit

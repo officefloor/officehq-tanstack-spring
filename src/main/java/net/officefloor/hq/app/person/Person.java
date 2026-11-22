@@ -93,6 +93,10 @@ public class Person {
     @Column(name = "contact")
     private String contact;
 
+    /** The person's tags: trimmed, lower case, without repeats, sorted and comma separated; null for none. */
+    @Column(name = "tags", length = 1000)
+    private String tags;
+
     /** The sheet the person was transferred from (their latest transfer); null: not transferred. */
     @Column(name = "origin_sheet")
     private String originSheet;
@@ -139,6 +143,7 @@ public class Person {
         }
         p.terms = terms;
         p.contact = contact;
+        p.tags = tags;
         p.originSheet = originSheet;
         p.position = position;
         return p;
@@ -227,6 +232,17 @@ public class Person {
     /** The person's contact; null when they have none. */
     public String getContact() {
         return contact;
+    }
+
+    /** The person's tags, sorted; empty for none. */
+    public List<String> getTags() {
+        return tags == null ? List.of() : List.of(tags.split(","));
+    }
+
+    /** Sets the person's tags from a comma separated text (blank: none), kept as a claim's are. */
+    public void setTags(String text) {
+        List<String> t = net.officefloor.hq.app.claim.Claim.normalTags(text);
+        this.tags = t.isEmpty() ? null : String.join(",", t);
     }
 
     /** Sets the contact, stored as {@link #contactOf}: blank is none. */

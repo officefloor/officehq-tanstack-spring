@@ -12,6 +12,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.SheetTag;
+import net.officefloor.hq.app.claim.SheetTagRepository;
 import net.officefloor.hq.app.sheet.SheetNotFoundException;
 import net.officefloor.hq.app.sheet.SheetRepository;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -27,9 +29,11 @@ public class PersonService {
     private final SheetRepository sheets;
     private final SheetService sheetService;
     private final Audit audit;
+    private final SheetTagRepository tagsUsed;
 
     public PersonService(PersonRepository people, PersonAliasRepository aliases, SheetRepository sheets,
-            SheetService sheetService, Audit audit) {
+            SheetService sheetService, Audit audit, SheetTagRepository tagsUsed) {
+        this.tagsUsed = tagsUsed;
         this.people = people;
         this.aliases = aliases;
         this.sheets = sheets;
@@ -148,6 +152,13 @@ public class PersonService {
     /** Adds a person with their own terms (null: none) and contact (blank or null: none). */
     @Transactional
     public Person add(String sheet, String user, String name, Grade grade, Integer terms, String contact) {
+        return add(sheet, user, name, grade, terms, contact, null);
+    }
+
+    /** Adds a person with their own terms, contact and tags (comma separated; blank or null: none). */
+    @Transactional
+    public Person add(String sheet, String user, String name, Grade grade, Integer terms, String contact,
+            String tags) {
         requireSheet(sheet);
         requireNameFree(sheet, name, null);
         String key = Person.contactOf(contact);
@@ -155,9 +166,11 @@ public class PersonService {
         Person created = new Person(sheet, name, grade);
         created.setTerms(terms);
         created.setContact(key);
+        created.setTags(tags);
         created.setAddedOn(sheetService.today(sheet));
         created.setPosition(nextPosition(sheet));
         Person person = people.saveAndFlush(created);
+        noteTags(sheet, person);
         record("PERSON_ADDED", sheet, user, person, sheetService.today(sheet),
                 (terms != null ? " terms=" + terms : "") + (key != null ? " contact=" + key : ""));
         return person;
@@ -209,6 +222,13 @@ public class PersonService {
     @Transactional
     public Person update(String sheet, String user, Long id, long version, String name, Grade grade,
             LocalDate gradeFrom, Integer terms, String contact, boolean withContact) {
+        return update(sheet, user, id, version, name, grade, gradeFrom, terms, contact, withContact, null);
+    }
+
+    /** As above, also setting the person's tags (comma separated; blank: none; null: kept). */
+    @Transactional
+    public Person update(String sheet, String user, Long id, long version, String name, Grade grade,
+            LocalDate gradeFrom, Integer terms, String contact, boolean withContact, String tags) {
         Person person = people.findByIdAndSheetId(id, sheet)
                 .orElseThrow(() -> new PersonNotFoundException(sheet, id));
         if (person.getVersion() != version) {
@@ -226,6 +246,9 @@ public class PersonService {
         boolean contactChanged = !java.util.Objects.equals(person.getContact(), key);
         person.setName(name);
         person.setContact(key);
+        if (tags != null) {
+            person.setTags(tags);
+        }
         // terms changed from what the row showed are recorded; left as they were (or cleared when
         // there were none), they add nothing
         Integer before = person.getTerms();
@@ -242,6 +265,7 @@ public class PersonService {
             // saved by someone else between the read above and this write
             throw new PersonStaleException(sheet, id);
         }
+        noteTags(sheet, person);
         record("PERSON_EDITED", sheet, user, person, today,
                 (termsChanged ? " terms=" + (terms != null ? terms : "") : "")
                         + (contactChanged ? " contact=" + (key != null ? key : "") : ""));
@@ -372,6 +396,15 @@ public class PersonService {
             }
         });
         return clashing;
+    }
+
+    /** Keeps the person's tags among the tags ever used on the sheet. */
+    private void noteTags(String sheet, Person person) {
+        for (String tag : person.getTags()) {
+            if (!tagsUsed.existsBySheetIdAndTag(sheet, tag)) {
+                tagsUsed.saveAndFlush(new SheetTag(sheet, tag));
+            }
+        }
     }
 
     /** Refuses a contact another person on the sheet (other than {@code self}) already has. */
