@@ -227,20 +227,20 @@ public class ClaimService {
 
     /**
      * Whether a claim counts in the live due totals: OPEN, PENDING or SETTLED, except an OPEN or PENDING
-     * claim not bound by a statement whose date one of its person's holds covers or whose person's
-     * retirement date the sheet's today has reached, and except a claim deferred on the sheet's today.
+     * claim not bound by a statement whose person's retirement date the sheet's today has reached, and
+     * except a claim deferred on the sheet's today. A hold (the person's or the claim's) leaves it in:
+     * a hold only takes a person's cut out of the pools.
      */
     public static boolean counts(Claim c, Person person, LocalDate today) {
-        return c.getStatus().counts() && !leftOutByHold(c, person, today) && !c.isDeferredOn(today);
+        return c.getStatus().counts() && !leftOutByRetirement(c, person, today) && !c.isDeferredOn(today);
     }
 
     /**
-     * Whether a hold, or its person's retirement reached on the sheet's today, leaves the claim out of
-     * the live totals (see {@link #counts}).
+     * Whether its person's retirement reached on the sheet's today leaves the claim out of the live
+     * totals (see {@link #counts}). A hold never does.
      */
-    public static boolean leftOutByHold(Claim c, Person person, LocalDate today) {
-        return c.getStatus().isOpen() && !c.isBound()
-                && (c.isHeld() || person != null && (person.isHeldOn(c.getDate()) || person.isRetiredOn(today)));
+    public static boolean leftOutByRetirement(Claim c, Person person, LocalDate today) {
+        return c.getStatus().isOpen() && !c.isBound() && person != null && person.isRetiredOn(today);
     }
 
     /** Adds a claim to the person; a missing date takes the sheet's entry date when set, else its today. */
@@ -727,7 +727,7 @@ public class ClaimService {
 
     /**
      * Holds an OPEN or PENDING claim, or releases it when held, writing CLAIM_HELD or CLAIM_RELEASED.
-     * A held claim is left out of the live totals as a held person's claims are; any other status is refused.
+     * A held claim still counts in every total; any other status is refused.
      */
     @Transactional
     public Claim toggleHold(String sheet, String user, Long personId, Long id) {

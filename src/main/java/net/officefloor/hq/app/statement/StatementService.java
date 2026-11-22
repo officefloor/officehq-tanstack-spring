@@ -129,7 +129,7 @@ public class StatementService {
         int counted = 0;
         List<StatementBinding.Bound> bound = new ArrayList<>();
         for (Claim c : claims.findBySheetIdAndPersonId(sheet, personId)) {
-            // An OPEN or PENDING claim a hold leaves out (or a deferred one) does not count, so a statement leaves it live.
+            // An OPEN or PENDING claim a retirement leaves out (or a deferred one) does not count, so a statement leaves it live.
             boolean counts = ClaimService.counts(c, person, today);
             if (counts) {
                 // A statement binds the due as shown, late charge and floor included.

@@ -109,7 +109,7 @@ public class Claim {
     @Column(name = "waived_on")
     private LocalDate waivedOn;
 
-    /** Whether the claim is held: an OPEN or PENDING held claim not bound by a statement is left out of the live totals. */
+    /** Whether the claim is held: it still counts in every total. */
     @Column(name = "held", nullable = false)
     private boolean held;
 

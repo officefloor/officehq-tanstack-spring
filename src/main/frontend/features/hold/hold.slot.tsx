@@ -15,8 +15,8 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /**
  * A person's holds: held yes/no (whether they have any hold), one line per hold, and the control
  * that adds a hold from a date (blank: the sheet's today) to an optional to-date. A hold leaves the
- * person's OPEN and PENDING claims dated within it, that no statement binds, out of the live
- * totals, so the totals are re-read after a press.
+ * person's claims in every total; held on the sheet's today, the person gets no pool cut, so the
+ * figures are re-read after a press.
  */
 function HoldCell({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
   const queryClient = useQueryClient();

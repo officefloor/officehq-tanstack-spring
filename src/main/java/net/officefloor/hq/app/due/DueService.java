@@ -48,13 +48,13 @@ import org.springframework.transaction.annotation.Transactional;
  * date falls in it and that counted at the end of the period's last day, skipping unknown ones; 0.00 with
  * none. A claim counts for a period by the status its status log records for it at the end of the
  * period's last day (a claim added after then does not count); the figure is its due as shown now, and a
- * claim deferred on the sheet's today or left out by a hold is left out as in the live totals. A person's
+ * claim deferred on the sheet's today or left out by a retirement is left out as in the live totals. A person's
  * due-total for a period is the sum of the dues of their claims so counted dated in it (not capped). Closing a period fixes every person's
  * figure for it; a person added later shows 0.00 for it; reopening makes them live again. A
- * period's due-total is always the sum of the people's figures for it. A person's OPEN and PENDING claims dated within one of their holds
- * count in none of these totals (each claim still shows its due), unless a statement binds them;
- * their other claims still count. From the day a person's retirement date is reached (the sheet's
- * today on or after it) all their OPEN and PENDING claims are left out the same way. A claim's live due (not settled, not bound by a statement) is
+ * period's due-total is always the sum of the people's figures for it. A hold (a person's or a
+ * claim's) leaves every claim in these totals. From the day a person's retirement date is reached (the sheet's
+ * today on or after it) all their OPEN and PENDING claims count in none of these totals (each claim
+ * still shows its due), unless a statement binds them. A claim's live due (not settled, not bound by a statement) is
  * its floored figure (the greater of the floor in force on its date and its rate figure) plus the
  * late charge worked out on that floored figure; the floor is applied first. A bound claim's due is the due it showed when its statement was taken.
  * Settled and closed-period figures keep what they were fixed at.
@@ -68,7 +68,7 @@ import org.springframework.transaction.annotation.Transactional;
  * claim's date do not move it. A claim is overdue when it is OPEN
  * and its due-by is before the sheet's today. A person's overdue count and overdue-total are the
  * number and the summed dues (skipping unknown ones) of their overdue claims that count (so not
- * those a hold leaves out); the sheet's count is everyone's added up, and its overdue-total is
+ * those a retirement leaves out); the sheet's count is everyone's added up, and its overdue-total is
  * everyone's added up leaving out the single highest and single lowest when there are three or more
  * people.
  * <p>
@@ -96,7 +96,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>
  * A person's settled-total is the sum of the dues of their counted SETTLED claims (at their frozen
  * figures, corrections included) and their open-total the sum of the dues of their counted OPEN and
- * PENDING claims (so a held, deferred or retired-and-excluded claim is left out, as from the
+ * PENDING claims (so a deferred or retired-and-excluded claim is left out, as from the
  * due-total), skipping unknown ones; both 0.00 when their due-total is n/a. The two add up to the
  * person's due-total before the cap. The sheet's settled-total and open-total are everyone's added
  * up (not trimmed).
@@ -108,14 +108,14 @@ import org.springframework.transaction.annotation.Transactional;
  * sum of the dues of the counted claims dated in it, skipping unknown ones; 0.00 with none.
  * <p>
  * The classic summary: a period's classic due-total is worked out like its due-total (claims by the
- * period their due-by falls in, a claim deferred on the sheet's today or left out by a hold left out),
+ * period their due-by falls in, a claim deferred on the sheet's today or left out by a retirement left out),
  * except that each claim counts by its status now (OPEN, PENDING and SETTLED count); a closed period
  * shows the figure fixed when it closed. The sheet's classic due-total is everyone's due-total added
  * up, skipping unknown ones, with no trimming.
  * <p>
  * A person's carried figure for a period is the sum of the dues of their claims that belong to a
  * period (as for the period figures) ending before this period starts and that were OPEN or
- * PENDING at the end of this period's last day by their status log, left out by a hold or a
+ * PENDING at the end of this period's last day by their status log, left out by a retirement or a
  * deferral as in the period figures; 0.00 with none. A closed or soft-closed period shows each
  * person's carried figure fixed when it closed (0.00 for a person with none fixed); reopening makes
  * it live again. Opening balances pasted for a person and period add to the live carried figure.
@@ -357,17 +357,17 @@ public class DueService {
             }
             Period in = PeriodService.of(sheetPeriods, c.getDueBy());
             if (in != null && due != null && c.getStatus().counts()
-                    && !ClaimService.leftOutByHold(c, personOf.get(c.getPersonId()), today) && !c.isDeferredOn(today)) {
+                    && !ClaimService.leftOutByRetirement(c, personOf.get(c.getPersonId()), today) && !c.isDeferredOn(today)) {
                 classicPeriodDue.merge(in.getName(), due, BigDecimal::add);
             }
             if (in != null && due != null) {
                 ClaimStatus atEnd = statusOn(logs.get(c.getId()), in.getTo());
-                if (atEnd != null && atEnd.counts() && !ClaimService.leftOutByHold(c, personOf.get(c.getPersonId()), today)
+                if (atEnd != null && atEnd.counts() && !ClaimService.leftOutByRetirement(c, personOf.get(c.getPersonId()), today)
                         && !c.isDeferredOn(today)) {
                     personPeriodDue.get(c.getPersonId()).merge(in.getName(), due, BigDecimal::add);
                 }
             }
-            if (in != null && due != null && !ClaimService.leftOutByHold(c, personOf.get(c.getPersonId()), today)
+            if (in != null && due != null && !ClaimService.leftOutByRetirement(c, personOf.get(c.getPersonId()), today)
                     && !c.isDeferredOn(today)) {
                 for (Period later : sheetPeriods) {
                     if (!in.getTo().isBefore(later.getFrom())) {
@@ -563,8 +563,7 @@ public class DueService {
                             ? withLateCharge(floored(figure, settings.floorOn(c.getDate())), settings::latePctOn, lateFrom, asOf, mode)
                             : floored(figure, settings.floorOn(c.getDate()));
             dues.put(c.getId(), due);
-            boolean leftOut = status.isOpen() && !isBound
-                    && (person.isHeldOnAsOf(c.getDate(), asOf) || person.isRetiredAsOf(asOf));
+            boolean leftOut = status.isOpen() && !isBound && person.isRetiredAsOf(asOf);
             if (status.counts() && !leftOut && !deferred) {
                 counted.add(c.getId());
                 if (due != null) {
