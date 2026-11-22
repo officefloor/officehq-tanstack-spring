@@ -1,0 +1,309 @@
+diff --git a/src/main/frontend/api/http.ts b/src/main/frontend/api/http.ts
+index ef7999b..db8c6c3 100644
+--- a/src/main/frontend/api/http.ts
++++ b/src/main/frontend/api/http.ts
+@@ -15,10 +15,22 @@ export function currentAsOf(): string {
+   return new URLSearchParams(window.location.search).get('asof')?.replace(/^"|"$/g, '') ?? '';
+ }
+ 
+-async function send<T>(path: string, init?: RequestInit): Promise<T> {
++/**
++ * The preview date of this screen ('' when none). It lives in the URL (`preview`) and goes with
++ * every read, so every figure is worked out as if the sheet's today were that date; changes never
++ * carry it, so they use the sheet's real today.
++ */
++export function currentPreview(): string {
++  return new URLSearchParams(window.location.search).get('preview')?.replace(/^"|"$/g, '') ?? '';
++}
++
++async function send<T>(path: string, init?: RequestInit, previewed = true): Promise<T> {
+   const asOf = currentAsOf();
+   const headers = new Headers(init?.headers);
+   if (asOf) headers.set('X-As-Of', asOf);
++  const preview = currentPreview();
++  const read = (init?.method ?? 'GET').toUpperCase() === 'GET';
++  if (preview && read && previewed) headers.set('X-Preview', preview);
+   const res = await fetch(path, { ...init, headers });
+   if (!res.ok) {
+     throw new HttpError(`${init?.method ?? 'GET'} ${path} -> ${res.status}`, res.status);
+@@ -30,6 +42,11 @@ export function getJson<T>(path: string): Promise<T> {
+   return send<T>(path);
+ }
+ 
++/** A read with this screen's as-of date but not its preview date: the sheet's real today. */
++export function getJsonUnpreviewed<T>(path: string): Promise<T> {
++  return send<T>(path, undefined, false);
++}
++
+ /** A read answered from the sheet as the store holds it now, whatever as-of date the screen shows. */
+ export async function getJsonNow<T>(path: string): Promise<T> {
+   const res = await fetch(path);
+@@ -70,7 +87,11 @@ export function putJson<T>(path: string, body: unknown): Promise<T> {
+  */
+ export async function downloadFile(path: string, filename: string): Promise<void> {
+   const asOf = currentAsOf();
+-  const res = await fetch(path, asOf ? { headers: { 'X-As-Of': asOf } } : undefined);
++  const preview = currentPreview();
++  const headers: Record<string, string> = {};
++  if (asOf) headers['X-As-Of'] = asOf;
++  if (preview) headers['X-Preview'] = preview;
++  const res = await fetch(path, { headers });
+   if (!res.ok) {
+     throw new HttpError(`GET ${path} -> ${res.status}`, res.status);
+   }
+diff --git a/src/main/frontend/features/preview/preview.slot.tsx b/src/main/frontend/features/preview/preview.slot.tsx
+new file mode 100644
+index 0000000..333c1d9
+--- /dev/null
++++ b/src/main/frontend/features/preview/preview.slot.tsx
+@@ -0,0 +1,88 @@
++import { useState } from 'react';
++import type { FormEvent } from 'react';
++import { useNavigate } from '@tanstack/react-router';
++import { useQueryClient } from '@tanstack/react-query';
++import { SheetPanels } from '../../slots/defs/sheetPanels';
++import { asString, useSearchParam } from '../../url/useSearchParam';
++
++const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
++
++function validDate(s: string): boolean {
++  if (!ISO_DATE.test(s)) return false;
++  const [y, m, d] = s.split('-').map(Number);
++  const dt = new Date(Date.UTC(y, m - 1, d));
++  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
++}
++
++/**
++ * The preview date of this screen: while set, every read of the sheet is answered as if the sheet's
++ * today were that date, over the sheet's records as they stand (api/http sends it with every read);
++ * every change still uses the sheet's real today. It lives in the URL (`preview`), so it belongs to
++ * this screen only.
++ */
++function Preview() {
++  const [preview] = useSearchParam('preview', asString);
++  const navigate = useNavigate();
++  const queryClient = useQueryClient();
++  const [input, setInput] = useState('');
++  const [error, setError] = useState('');
++
++  const apply = async (value: string | undefined) => {
++    await navigate({
++      to: '.',
++      search: (prev: Record<string, unknown>) => {
++        const next = { ...prev };
++        if (value) next.preview = value;
++        else delete next.preview;
++        return next;
++      },
++      replace: true,
++    });
++    // Every read on the screen is answered anew, as of the preview date now set (or the real today).
++    await queryClient.resetQueries();
++  };
++
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    setError('');
++    const date = input.trim();
++    if (!validDate(date)) {
++      setError('Type a date as YYYY-MM-DD.');
++      return;
++    }
++    void apply(date);
++  };
++
++  const clear = () => {
++    setError('');
++    void apply(undefined);
++  };
++
++  return (
++    <form onSubmit={submit} data-testid="preview-form">
++      Preview as if today were: <strong data-testid="sheet-preview">{preview.replace(/^"|"$/g, '')}</strong>{' '}
++      <input
++        data-testid="preview-date"
++        placeholder="YYYY-MM-DD"
++        value={input}
++        onChange={(e) => {
++          setInput(e.target.value);
++          setError('');
++        }}
++      />{' '}
++      <button type="submit" data-testid="preview-set">
++        Preview
++      </button>{' '}
++      <button type="button" data-testid="preview-clear" onClick={clear}>
++        Clear
++      </button>
++      {error && (
++        <p role="alert" data-testid="preview-error">
++          {error}
++        </p>
++      )}
++    </form>
++  );
++}
++
++export const contribution = SheetPanels.fill({ order: -19, Component: Preview });
+diff --git a/src/main/frontend/features/sheet/today.ts b/src/main/frontend/features/sheet/today.ts
+index d36a481..97f4101 100644
+--- a/src/main/frontend/features/sheet/today.ts
++++ b/src/main/frontend/features/sheet/today.ts
+@@ -1,5 +1,6 @@
+ import { useQuery } from '@tanstack/react-query';
+-import { getJson, getJsonNow } from '../../api/http';
++import { currentPreview, getJsonNow, getJsonUnpreviewed } from '../../api/http';
++import { asString, useSearchParam } from '../../url/useSearchParam';
+ import { sheetKey } from '../session/session';
+ 
+ export type SheetView = { id: string; today: string; archived: boolean;
+@@ -14,14 +15,17 @@ export const sheetTodayKey = (sheet: string) => [...sheetKey(sheet), 'today'] as
+  * uses this, never the browser's clock.
+  */
+ export function useSheetToday(sheet: string): string | undefined {
+-  return useSheetView(sheet)?.today;
++  // a screen previewing a date works its figures out as if that date were today
++  const [preview] = useSearchParam('preview', asString);
++  const today = useSheetView(sheet)?.today;
++  return today === undefined ? undefined : preview ? currentPreview() || today : today;
+ }
+ 
+-/** The sheet as the store holds it (its today, whether it is archived). */
++/** The sheet as the store holds it (its real today, even while a preview date is set; whether it is archived). */
+ export function useSheetView(sheet: string): SheetView | undefined {
+   const q = useQuery({
+     queryKey: sheetTodayKey(sheet),
+-    queryFn: () => getJson<SheetView>(`/api/sheets/${encodeURIComponent(sheet)}`),
++    queryFn: () => getJsonUnpreviewed<SheetView>(`/api/sheets/${encodeURIComponent(sheet)}`),
+   });
+   return q.data;
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java b/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java
+index 9a2f99c..a3c0412 100644
+--- a/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java
++++ b/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java
+@@ -29,6 +29,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
+  * against the earliest date, so a date before every change shows the empty sheet.
+  */
+ @Component
++@org.springframework.core.annotation.Order(org.springframework.core.Ordered.LOWEST_PRECEDENCE - 1)
+ public class AsOfFilter extends OncePerRequestFilter {
+ 
+     public static final String HEADER = "X-As-Of";
+diff --git a/src/main/java/net/officefloor/hq/app/preview/PreviewFilter.java b/src/main/java/net/officefloor/hq/app/preview/PreviewFilter.java
+new file mode 100644
+index 0000000..3f848ac
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/preview/PreviewFilter.java
+@@ -0,0 +1,111 @@
++package net.officefloor.hq.app.preview;
++
++import jakarta.servlet.FilterChain;
++import jakarta.servlet.ServletException;
++import jakarta.servlet.http.HttpServletRequest;
++import jakarta.servlet.http.HttpServletResponse;
++import java.io.IOException;
++import java.net.URLDecoder;
++import java.nio.charset.StandardCharsets;
++import java.time.LocalDate;
++import java.time.format.DateTimeParseException;
++import java.util.ArrayDeque;
++import java.util.Deque;
++import java.util.HashSet;
++import java.util.Set;
++import javax.sql.DataSource;
++import org.springframework.core.Ordered;
++import org.springframework.core.annotation.Order;
++import org.springframework.jdbc.core.JdbcTemplate;
++import org.springframework.stereotype.Component;
++import org.springframework.transaction.PlatformTransactionManager;
++import org.springframework.transaction.support.TransactionTemplate;
++import org.springframework.web.filter.OncePerRequestFilter;
++
++/**
++ * The preview date of a screen.
++ *
++ * <p>A screen previewing the sheet on a date sends that date with every read, in the
++ * {@value #HEADER} header. Such a read is answered within a transaction that sets the sheet's today
++ * (and that of every sheet below it) to the date, over the sheet's records as they stand, and is
++ * then rolled back: every figure is worked out as if the date were today, while nothing is written
++ * and nothing that a change of today does (snapshots, scores, auto-closing) happens. Changes never
++ * carry the header (and it is ignored on them), so every change uses the sheet's real today.
++ *
++ * <p>Runs inside the as-of view when both are set: the view's records, with the preview as today.
++ */
++@Component
++@Order(Ordered.LOWEST_PRECEDENCE)
++public class PreviewFilter extends OncePerRequestFilter {
++
++    public static final String HEADER = "X-Preview";
++    private static final String PREFIX = "/api/sheets/";
++
++    private final JdbcTemplate jdbc;
++    private final TransactionTemplate tx;
++
++    public PreviewFilter(DataSource dataSource, PlatformTransactionManager transactions) {
++        this.jdbc = new JdbcTemplate(dataSource);
++        this.tx = new TransactionTemplate(transactions);
++    }
++
++    @Override
++    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
++            throws ServletException, IOException {
++        String path = request.getRequestURI().substring(request.getContextPath().length());
++        String header = request.getHeader(HEADER);
++        boolean read = "GET".equalsIgnoreCase(request.getMethod()) || "HEAD".equalsIgnoreCase(request.getMethod());
++        if (!path.startsWith(PREFIX) || !read || header == null || header.isBlank()) {
++            chain.doFilter(request, response);
++            return;
++        }
++        LocalDate preview;
++        try {
++            preview = LocalDate.parse(header.strip());
++        } catch (DateTimeParseException e) {
++            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "The preview date is not a date.");
++            return;
++        }
++        String rest = path.substring(PREFIX.length());
++        int slash = rest.indexOf('/');
++        String sheet = URLDecoder.decode(slash < 0 ? rest : rest.substring(0, slash), StandardCharsets.UTF_8).strip();
++        if (sheet.isEmpty()) {
++            chain.doFilter(request, response);
++            return;
++        }
++
++        Exception failed = tx.execute(status -> {
++            status.setRollbackOnly();
++            try {
++                // unqualified, so an as-of view (which points the session at its own schema) is previewed too
++                for (String s : tree(sheet)) {
++                    jdbc.update("UPDATE SHEET SET today = ? WHERE id = ?", preview, s);
++                }
++                chain.doFilter(request, response);
++                return null;
++            } catch (IOException | ServletException e) {
++                return e;
++            }
++        });
++        if (failed instanceof IOException io) {
++            throw io;
++        }
++        if (failed instanceof ServletException se) {
++            throw se;
++        }
++    }
++
++    /** The sheet and every sheet below it. */
++    private Set<String> tree(String sheet) {
++        Set<String> seen = new HashSet<>();
++        Deque<String> todo = new ArrayDeque<>();
++        todo.add(sheet);
++        while (!todo.isEmpty()) {
++            String s = todo.poll();
++            if (seen.add(s)) {
++                todo.addAll(jdbc.queryForList("SELECT id FROM SHEET WHERE parent_id = ?", String.class, s));
++            }
++        }
++        return seen;
++    }
++}
