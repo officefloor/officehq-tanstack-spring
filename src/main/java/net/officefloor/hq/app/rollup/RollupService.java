@@ -42,9 +42,11 @@ public class RollupService {
     private final ClaimService claims;
     private final DueService dues;
     private final Audit audit;
+    private final SnapshotLineRepository snapshotLines;
 
     public RollupService(SheetService sheets, PersonService people, ClaimService claims, DueService dues,
-            Audit audit) {
+            Audit audit, SnapshotLineRepository snapshotLines) {
+        this.snapshotLines = snapshotLines;
         this.sheets = sheets;
         this.people = people;
         this.claims = claims;
@@ -101,13 +103,18 @@ public class RollupService {
     /**
      * Writes one {@code SNAPSHOT name=<name> due-total=<due-total>} line per person, in list order,
      * with the due-total as it stands now. Called within a change of the sheet's today, before the
-     * change takes effect, so the lines carry the figures of the day being left.
+     * change takes effect, so the lines carry the figures of the day being left. Each is also kept
+     * as one of the person's snapshot lines, against the day being left.
      */
     @Transactional
     public void recordDueTotals(String sheet, String user) {
         String by = " sheet=" + sheet + " by=" + user.strip();
-        snapshot(sheet).people().values().forEach(f ->
-                audit.recordOnCommit("SNAPSHOT" + by + " name=" + f.name() + " due-total=" + f.dueTotal()));
+        java.time.LocalDate leaving = sheets.today(sheet);
+        snapshot(sheet).people().forEach((id, f) -> {
+            snapshotLines.save(new SnapshotLine(sheet, id, leaving, f.dueTotal()));
+            audit.recordOnCommit("SNAPSHOT" + by + " name=" + f.name() + " due-total=" + f.dueTotal());
+        });
+        snapshotLines.flush();
     }
 
     /**

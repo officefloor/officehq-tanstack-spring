@@ -47,6 +47,7 @@ public class PersonMergeService {
     private final StatementBindingRepository bindings;
     private final StatementService statementService;
     private final PersonWatchRepository watches;
+    private final net.officefloor.hq.app.rollup.SnapshotLineRepository snapshotLines;
     private final PeriodPersonTotalRepository periodTotals;
     private final AccessService access;
     private final Audit audit;
@@ -54,6 +55,7 @@ public class PersonMergeService {
     public PersonMergeService(PersonRepository people, PersonAliasRepository aliases, ClaimService claims,
             PatronRepository patrons, PoolMemberRepository poolMembers, StatementRepository statements,
             StatementBindingRepository bindings, PersonWatchRepository watches,
+            net.officefloor.hq.app.rollup.SnapshotLineRepository snapshotLines,
             PeriodPersonTotalRepository periodTotals, AccessService access, Audit audit,
             StatementService statementService) {
         this.statementService = statementService;
@@ -65,6 +67,7 @@ public class PersonMergeService {
         this.statements = statements;
         this.bindings = bindings;
         this.watches = watches;
+        this.snapshotLines = snapshotLines;
         this.periodTotals = periodTotals;
         this.access = access;
         this.audit = audit;
@@ -147,6 +150,8 @@ public class PersonMergeService {
         // statements carried to the other; dropped: watchers (holds and contact go with the person)
         statementService.carry(sheet, from.getId(), sheet, into.getId());
         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(from.getId()));
+        snapshotLines.deleteAll(snapshotLines.findByPersonIdOrderByIdAsc(from.getId()));
+        snapshotLines.flush();
         statements.flush();
         bindings.flush();
         watches.flush();

@@ -52,6 +52,7 @@ public class PersonTransferService {
     private final StatementBindingRepository bindings;
     private final StatementService statementService;
     private final PersonWatchRepository watches;
+    private final net.officefloor.hq.app.rollup.SnapshotLineRepository snapshotLines;
     private final PeriodPersonTotalRepository periodTotals;
     private final SheetService sheets;
     private final AccessService access;
@@ -60,6 +61,7 @@ public class PersonTransferService {
     public PersonTransferService(PersonRepository people, PersonAliasRepository aliases, ClaimService claims,
             PatronRepository patrons, PoolMemberRepository poolMembers, StatementRepository statements,
             StatementBindingRepository bindings, PersonWatchRepository watches,
+            net.officefloor.hq.app.rollup.SnapshotLineRepository snapshotLines,
             PeriodPersonTotalRepository periodTotals, SheetService sheets, AccessService access, Audit audit,
             StatementService statementService) {
         this.statementService = statementService;
@@ -71,6 +73,7 @@ public class PersonTransferService {
         this.statements = statements;
         this.bindings = bindings;
         this.watches = watches;
+        this.snapshotLines = snapshotLines;
         this.periodTotals = periodTotals;
         this.sheets = sheets;
         this.access = access;
@@ -161,6 +164,8 @@ public class PersonTransferService {
         poolMembers.deleteAll(poolMembers.findByPersonIdOrderByIdAsc(from.getId()));
         statementService.carry(sheet, from.getId(), target, arrived.getId());
         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(from.getId()));
+        snapshotLines.deleteAll(snapshotLines.findByPersonIdOrderByIdAsc(from.getId()));
+        snapshotLines.flush();
         periodTotals.deleteAll(periodTotals.findByPersonId(from.getId()));
         aliases.flush();
         patrons.flush();
