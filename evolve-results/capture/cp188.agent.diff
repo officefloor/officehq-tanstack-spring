@@ -1,0 +1,182 @@
+diff --git a/src/main/java/net/officefloor/hq/app/asof/SnapshotService.java b/src/main/java/net/officefloor/hq/app/asof/SnapshotService.java
+index 52f5c3e..b8ce254 100644
+--- a/src/main/java/net/officefloor/hq/app/asof/SnapshotService.java
++++ b/src/main/java/net/officefloor/hq/app/asof/SnapshotService.java
+@@ -129,22 +129,37 @@ public class SnapshotService {
+     /**
+      * Writes into the shadow schema the sheets above the laid-out sheet (the parent it had on the
+      * date, then that one's parent, and so on), each as the store holds it now: what the sheet
+-     * falls back on from its parent (its rates, say) is read as the parent stands.
++     * falls back on from its parent (its rates, say) is read as the parent stands. A sheet that was
++     * cloned also has the sheet it was cloned from laid out, with that one's parents and source.
+      */
+     private void layOutAncestors(String sheet) {
+         Set<String> laid = new java.util.HashSet<>();
+         laid.add(sheet);
++        layOutAbove(sheet, laid);
++    }
++
++    private void layOutAbove(String sheet, Set<String> laid) {
+         String at = sheet;
+         for (int level = 0; level < ANCESTOR_LEVELS; level++) {
+-            List<String> up = jdbc.queryForList("SELECT parent_id FROM " + SHADOW + ".SHEET WHERE id = ?",
+-                    String.class, at);
+-            String parent = up.isEmpty() || up.get(0) == null || up.get(0).isBlank() ? null : up.get(0).strip();
++            String parent = column(at, "parent_id");
+             if (parent == null || !laid.add(parent)) {
+-                return;
++                break;
+             }
+             write(rowsNow(parent));
+             at = parent;
+         }
++        String source = column(sheet, "clone_source_id");
++        if (source != null && laid.add(source)) {
++            write(rowsNow(source));
++            layOutAbove(source, laid);
++        }
++    }
++
++    /** The sheet's id-valued column as laid out in the shadow schema; null when blank. */
++    private String column(String sheet, String column) {
++        List<String> v = jdbc.queryForList("SELECT " + column + " FROM " + SHADOW + ".SHEET WHERE id = ?",
++                String.class, sheet);
++        return v.isEmpty() || v.get(0) == null || v.get(0).isBlank() ? null : v.get(0).strip();
+     }
+ 
+     /**
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateService.java b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+index 7c894c4..5dabefa 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateService.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+@@ -52,10 +52,20 @@ public class RateService {
+ 
+         private final Map<Grade, List<Entry>> byGrade = new EnumMap<>(Grade.class);
+         private final Rates parent;
++        private final Rates source;
+ 
+         /** The rates, falling back on the parent's (null: none) for a grade with none in force on a date. */
+         Rates(List<Rate> sorted, List<RateChange> sets, Rates parent) {
++            this(sorted, sets, parent, null);
++        }
++
++        /**
++         * The rates, falling back on the parent's (null: none) for a grade with none in force on a
++         * date, then, with none there either, on those of the sheet it was cloned from (null: none).
++         */
++        Rates(List<Rate> sorted, List<RateChange> sets, Rates parent, Rates source) {
+             this.parent = parent;
++            this.source = source;
+             Map<String, List<RateChange>> setsOf = new java.util.HashMap<>();
+             for (RateChange c : sets) {
+                 setsOf.computeIfAbsent(c.getGrade() + "#" + c.getFrom(), k -> new ArrayList<>()).add(c);
+@@ -77,7 +87,13 @@ public class RateService {
+          */
+         public BigDecimal on(Grade grade, LocalDate date, Long addedSeq) {
+             BigDecimal own = ownOn(grade, date, addedSeq);
+-            return own != null || parent == null ? own : parent.on(grade, date, addedSeq);
++            if (own == null && parent != null) {
++                own = parent.on(grade, date, addedSeq);
++            }
++            if (own == null && source != null) {
++                own = source.on(grade, date, addedSeq);
++            }
++            return own;
+         }
+ 
+         private BigDecimal ownOn(Grade grade, LocalDate date, Long addedSeq) {
+@@ -128,7 +144,22 @@ public class RateService {
+      */
+     @Transactional(readOnly = true)
+     public Rates rates(String sheet) {
+-        return new Rates(list(sheet), changes.findBySheetIdOrderByIdAsc(sheet), parentRates(sheet, PARENT_LEVELS, null));
++        return new Rates(list(sheet), changes.findBySheetIdOrderByIdAsc(sheet), parentRates(sheet, PARENT_LEVELS, null),
++                sourceRates(sheet, null, new java.util.HashSet<>(List.of(sheet))));
++    }
++
++    /**
++     * The rates of the sheet the sheet was cloned from, with its parents and its own source (and so
++     * on); null when the sheet is not a clone. A sheet already looked through is not looked at again.
++     */
++    private Rates sourceRates(String sheet, LocalDate asOf, java.util.Set<String> seen) {
++        String source = sheets.cloneSource(sheet);
++        if (source == null || !sheets.exists(source) || !seen.add(source)) {
++            return null;
++        }
++        List<Rate> own = asOf == null ? list(source) : ratesAsOfList(source, asOf);
++        return new Rates(own, setsAsOf(source, asOf), parentRates(source, PARENT_LEVELS, asOf),
++                sourceRates(source, asOf, seen));
+     }
+ 
+     /** The rates of the sheet's parent chain, up to the levels given; null when there is none. */
+@@ -148,7 +179,8 @@ public class RateService {
+      */
+     @Transactional(readOnly = true)
+     public Rates ratesAsOf(String sheet, LocalDate asOf) {
+-        return new Rates(ratesAsOfList(sheet, asOf), setsAsOf(sheet, asOf), parentRates(sheet, PARENT_LEVELS, asOf));
++        return new Rates(ratesAsOfList(sheet, asOf), setsAsOf(sheet, asOf), parentRates(sheet, PARENT_LEVELS, asOf),
++                sourceRates(sheet, asOf, new java.util.HashSet<>(List.of(sheet))));
+     }
+ 
+     /** The sheet's rate sets in the order made, only those made while its today was on or before
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index d2c313f..6a4e2f2 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -88,6 +88,11 @@ public class Sheet {
+     @Column(name = "parent_id")
+     private String parentId;
+ 
++    /** The sheet this one was cloned from: a grade with no rate in force on a date on this sheet nor on
++     *  its parents uses the source's. Null when the sheet is not a clone. */
++    @Column(name = "clone_source_id")
++    private String cloneSourceId;
++
+     /** The number of the sheet's last settle batch (a bulk settle that settled a claim); 0 before the first. */
+     @Column(name = "last_settle_batch", nullable = false)
+     private int lastSettleBatch;
+@@ -125,6 +130,7 @@ public class Sheet {
+         s.escalateAfter = escalateAfter;
+         s.reviewSla = reviewSla;
+         s.parentId = parentId;
++        s.cloneSourceId = this.id;
+         return s;
+     }
+ 
+@@ -239,6 +245,10 @@ public class Sheet {
+         this.parentId = parentId;
+     }
+ 
++    public String getCloneSourceId() {
++        return cloneSourceId;
++    }
++
+     /** The default date of a new claim: the entry date when set, else the sheet's today. */
+     public LocalDate claimDateDefault() {
+         return entryDate != null ? entryDate : today;
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 7ab6db7..9be3c5d 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -276,6 +276,12 @@ public class SheetService {
+         return sheets.findById(id).map(Sheet::getParentId).orElse(null);
+     }
+ 
++    /** The sheet the sheet was cloned from; null when it is not a clone (or the sheet is unknown). */
++    @Transactional(readOnly = true)
++    public String cloneSource(String id) {
++        return sheets.findById(id).map(Sheet::getCloneSourceId).orElse(null);
++    }
++
+     /** Whether a sheet with this id exists (has been loaded). */
+     @Transactional(readOnly = true)
+     public boolean exists(String id) {
+diff --git a/src/main/resources/db/migration/V104__sheet_clone_source.sql b/src/main/resources/db/migration/V104__sheet_clone_source.sql
+new file mode 100644
+index 0000000..9bb7ad4
+--- /dev/null
++++ b/src/main/resources/db/migration/V104__sheet_clone_source.sql
+@@ -0,0 +1,3 @@
++-- The sheet a clone was cloned from (null: not a clone): a grade with no rate in force on a date on
++-- the sheet nor on its parents uses the source's.
++ALTER TABLE sheet ADD COLUMN clone_source_id VARCHAR(100);
