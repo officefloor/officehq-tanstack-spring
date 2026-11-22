@@ -1,0 +1,64 @@
+{
+  "checkpoint": 229,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp229_grades-editable",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Grades can be added (an entry and a button; GRADE_ADDED grade=<grade>): a code of one to three\ncapital letters not yet a grade; anything else is refused. A new grade appears in every grade\nselect, the summary, the rates and the rate calendar.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nGrades can be added (an entry and a button; GRADE_ADDED grade=<grade>): a code of one to three\ncapital letters not yet a grade; anything else is refused. A new grade appears in every grade\nselect, the summary, the rates and the rate calendar.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "0c79c23bf3ad64e5fd43dcb63c9b637bcf91968d",
+  "reset_sha": "",
+  "preagent_sha": "4bcc1e23190d96b2d47791cb93734b7e6fcafc3d",
+  "prev_sha": "4bcc1e23190d96b2d47791cb93734b7e6fcafc3d",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 2.7026761999999995,
+    "input_tokens": 118,
+    "output_tokens": 30818,
+    "cache_read_tokens": 5311741,
+    "cache_creation_tokens": 127937,
+    "num_turns": 60,
+    "duration_ms": 859785,
+    "duration_api_ms": 298910,
+    "model": "claude-opus-5-5",
+    "session_id": "e67c3df8-2104-4d3b-a068-ebfdf171171e",
+    "stop_reason": "success",
+    "result_text": "Grades can now be added. `bin/e2e` passes all 4 tests.\n\n**How it behaves**\n- The Grades panel has a code entry (`grade-add-code`) and an **Add grade** button (`grade-add`). Spaces around the code are trimmed, and the code must be one to three capital letters that the sheet doesn't already have. So `\" XY \"` is accepted, while `dd`, `ABCD`, `E1` and a repeated `D` are refused with `grade-error`.\n- Each added grade writes one audit line: `GRADE_ADDED sheet=<id> by=<user> grade=<code>`.\n- A new grade appears in every grade select (person form, inline grade, bulk grade, rate form, rate preview, retire and merge), and in the summary, current rates, rate calendar, settings, consolidated figures and sheet comparison.\n- Grades belong to one sheet. Picking a grade the sheet doesn't have is refused when adding or editing a person, setting or importing rates, importing people, or merging. Cloning a sheet copies its added grades.\n\n**Main changes**\n- **Server:** `Grade` was a fixed enum of A, B and C. It is now a class that accepts any valid code and keeps one shared instance per code, so the existing `==` checks still work. A JPA converter stores it as text. New `sheet_grade` table and `GradeCatalog` class; `GradeService.add` plus `POST /api/sheets/{sheet}/grades`.\n- **Database:** migration `V119__sheet_grade.sql` creates the new table, removes the old checks that allowed only A/B/C, and widens the grade columns to three characters.\n- **Front end:** a `useSheetGrades(sheet)` hook replaces the fixed `GRADES` list everywhere it was used to build a list.\n\n**One behaviour to know about:** added grades are not part of a sheet's history. Scenario 2 expects grade D in the consolidated figures when viewing the sheet as of 2026-02-25, even though D was added on 2026-03-10. So the as-of view always shows the sheet's current grades, as it does for A/B/C. To do this I left `sheet_grade` out of the snapshots in `SnapshotService` and always read it from the live data.\n\n**Left alone:** transferring a person to another sheet doesn't add their grade to that sheet. A person on an added grade keeps it but could arrive on a sheet that doesn't list it.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 2.7026761999999995,
+        "num_turns": 60,
+        "duration_ms": 859785,
+        "duration_api_ms": 298910,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp229.agent.jsonl",
+  "agent_diff_file": "cp229.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
