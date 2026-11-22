@@ -1,0 +1,70 @@
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodCloseService.java b/src/main/java/net/officefloor/hq/app/period/PeriodCloseService.java
+index 8b307b5..09f48bc 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodCloseService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodCloseService.java
+@@ -77,6 +77,21 @@ public class PeriodCloseService {
+         return period;
+     }
+ 
++    /**
++     * Soft-closes, in order of their from-dates, every one of the given periods that is still open
++     * (neither closed nor soft-closed), each exactly as a soft close by hand, writing
++     * PERIOD_SOFT_CLOSED. Used by the rollover for the old fiscal year's periods.
++     */
++    @Transactional
++    public void softCloseOpen(String sheet, String user, List<Period> toClose) {
++        sheets.lock(sheet);
++        List<Period> open = toClose.stream().filter(p -> !p.isFixed())
++                .sorted(Comparator.comparing(Period::getFrom)).toList();
++        for (Period p : open) {
++            fix(sheet, user, p, "", true);
++        }
++    }
++
+     /**
+      * Closes, in order of their to-dates, every open period whose to-date plus the sheet's grace
+      * days is before the sheet's today, each exactly as a close by hand, writing PERIOD_CLOSED with
+diff --git a/src/main/java/net/officefloor/hq/app/rollover/RolloverService.java b/src/main/java/net/officefloor/hq/app/rollover/RolloverService.java
+index d847963..43a118e 100644
+--- a/src/main/java/net/officefloor/hq/app/rollover/RolloverService.java
++++ b/src/main/java/net/officefloor/hq/app/rollover/RolloverService.java
+@@ -13,6 +13,7 @@ import net.officefloor.hq.app.claim.ClaimService;
+ import net.officefloor.hq.app.due.DueService;
+ import net.officefloor.hq.app.opening.OpeningService;
+ import net.officefloor.hq.app.period.Period;
++import net.officefloor.hq.app.period.PeriodCloseService;
+ import net.officefloor.hq.app.period.PeriodService;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonService;
+@@ -26,7 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
+  * fiscal year generator does, then adds each person's open figure at the end of the old year's last
+  * period (see {@link DueService#openAt}) to their carried figure for the new year's first period (when
+  * the rollover generated it) as
+- * an opening balance (OPENING_SET; a person with 0.00 gets none), and writes ROLLOVER. Refused when
++ * an opening balance (OPENING_SET; a person with 0.00 gets none), and writes ROLLOVER; then soft-closes
++ * every period of the old year still open, in start-date order (PERIOD_SOFT_CLOSED each). Refused when
+  * the old year has no periods on the sheet. Each rollover is logged so the last one can be undone
+  * (see {@link #undo}).
+  */
+@@ -41,10 +43,12 @@ public class RolloverService {
+     private final AccessService access;
+     private final ClaimService claims;
+     private final RolloverLogRepository log;
++    private final PeriodCloseService closes;
+     private final Audit audit;
+ 
+     public RolloverService(PeriodService periods, DueService dues, OpeningService openings, PersonService people,
+-            SheetService sheets, AccessService access, ClaimService claims, RolloverLogRepository log, Audit audit) {
++            SheetService sheets, AccessService access, ClaimService claims, RolloverLogRepository log, PeriodCloseService closes, Audit audit) {
++        this.closes = closes;
+         this.claims = claims;
+         this.log = log;
+         this.periods = periods;
+@@ -90,6 +94,7 @@ public class RolloverService {
+         log.save(new RolloverLog(sheet, user.strip(), sheets.today(sheet), oldFy,
+                 generated.stream().map(Period::getId).toList(), openingIds));
+         audit.recordOnCommit("ROLLOVER sheet=" + sheet + " by=" + user.strip() + " fy=" + oldFy + " periods=" + made);
++        closes.softCloseOpen(sheet, user, old);
+         return made;
+     }
+ 
