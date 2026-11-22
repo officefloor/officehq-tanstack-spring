@@ -132,8 +132,8 @@ public class StatementService {
             // An OPEN or PENDING claim a hold leaves out (or a deferred one) does not count, so a statement leaves it live.
             boolean counts = ClaimService.counts(c, person, today);
             if (counts) {
-                // A statement binds the rate figure: never the late charge, nor the floor.
-                c.bindToStatement(now.figures().get(c.getId()));
+                // A statement binds the due as shown, late charge and floor included.
+                c.bindToStatement(now.claims().get(c.getId()));
                 bound.add(new StatementBinding.Bound(c.getId(), c.getStatedDue()));
                 counted++;
             } else {
@@ -177,7 +177,7 @@ public class StatementService {
         List<StatementBinding.Bound> bound = new ArrayList<>();
         for (Claim c : claims.findBySheetIdAndPersonId(sheet, personId)) {
             if (then.counted().contains(c.getId())) {
-                c.bindToStatement(then.figures().get(c.getId()));
+                c.bindToStatement(then.dues().get(c.getId()));
                 bound.add(new StatementBinding.Bound(c.getId(), c.getStatedDue()));
                 counted++;
             } else {

@@ -34,7 +34,8 @@ import org.springframework.transaction.annotation.Transactional;
  * force on the claim's date of the person's grade in force on that date, divided by 100, rounded
  * half to even to two decimals; where no rate applies (none set, the date is before every from-date, or after the to-date of the rate that would apply) it is unknown (null). A settled
  * claim's due is fixed when it is settled and later rates do not change it. A claim bound by its
- * person's last statement keeps the figure it had then (a settled claim's fixed due still wins).
+ * person's last statement keeps the due it showed then, late charge and floor included: while
+ * bound its late charge no longer follows the sheet's today (a settled claim's fixed due still wins).
  * A PENDING claim (a clerk's settle above the clerk limit, awaiting a steward) is handled like an
  * OPEN one, except that no statement binds it: while PENDING it shows and totals its live figure.
  * A person's due-total is the sum of the (already rounded) dues of their OPEN, PENDING and SETTLED claims,
@@ -53,10 +54,10 @@ import org.springframework.transaction.annotation.Transactional;
  * period's due-total is always the sum of the people's figures for it. A person's OPEN and PENDING claims dated within one of their holds
  * count in none of these totals (each claim still shows its due), unless a statement binds them;
  * their other claims still count. From the day a person's retirement date is reached (the sheet's
- * today on or after it) all their OPEN and PENDING claims are left out the same way. A claim's live due (not settled) is the greater of the floor in
- * force on its date and its figure (the stated figure if a statement binds it, else the rate
- * figure) plus its late charge; the floor is applied last. Settled and closed-period figures keep
- * what they were fixed at.
+ * today on or after it) all their OPEN and PENDING claims are left out the same way. A claim's live due (not settled, not bound by a statement) is
+ * the greater of the floor in force on its date and its rate figure plus its late charge; the
+ * floor is applied last. A bound claim's due is the due it showed when its statement was taken.
+ * Settled and closed-period figures keep what they were fixed at.
  * <p>
  * A person's due-total is at most the sheet's cap (blank: none): when the sum of their figures is
  * above it, their due-total is the cap and their excess the difference; otherwise their excess is
@@ -72,11 +73,10 @@ import org.springframework.transaction.annotation.Transactional;
  * people.
  * <p>
  * An overdue claim's due gains, for each full 30 days past its due-by, the late percent in force on
- * that boundary date (the due-by plus 30, 60, 90 ... days) of its figure (the stated figure if a
- * statement binds it, else the rate figure, never the floor) plus the charges of the boundaries before it
+ * that boundary date (the due-by plus 30, 60, 90 ... days) of its rate figure (never the floor) plus the charges of the boundaries before it
  * (the charge compounds), each rounded like a due and added on top; a
- * boundary whose percent is 0.00 adds nothing. The charge is never bound by a statement (it follows the sheet's
- * today); settling freezes it into the settled due. Overdue-totals include it.
+ * boundary whose percent is 0.00 adds nothing. While no statement binds the claim the charge follows the sheet's
+ * today; a statement binds it as shown (and the next statement rebinds that bound figure); settling freezes it into the settled due. Overdue-totals include it.
  * <p>
  * A correction (a claim with a negative amount) is due its amount times the rate, rounded like
  * any claim, with no floor and no late charge; it counts in every total like any claim.
@@ -332,7 +332,7 @@ public class DueService {
             LocalDate dueBy = c.getDueBy();
             LocalDate lateFrom = settings.lateFrom(personOf.get(c.getPersonId()).gradeOn(c.getDate()), c.getDate(), dueBy);
             boolean late = c.getStatus().isOpen() && !c.isDeferredOn(today) && lateFrom.isBefore(today);
-            BigDecimal due = c.getSettledDue() != null || c.isCorrection() ? figure
+            BigDecimal due = c.getSettledDue() != null || c.isCorrection() || c.isBound() ? figure
                     : floored(late && !c.isWaived() ? withLateCharge(figure, settings::latePctOn, lateFrom, today, mode) : figure,
                             settings.floorOn(c.getDate()));
             claimDue.put(c.getId(), due);
@@ -550,7 +550,7 @@ public class DueService {
                     && asOf.isBefore(c.getDeferredUntil());
             LocalDate lateFrom = settings.lateFrom(person.gradeOn(c.getDate()), c.getDate(), c.getDueBy());
             boolean late = status.isOpen() && !deferred && lateFrom.isBefore(asOf);
-            BigDecimal due = settledDue != null || c.isCorrection() ? figure
+            BigDecimal due = settledDue != null || c.isCorrection() || isBound ? figure
                     : floored(late && !c.isWaivedAsOf(asOf) ? withLateCharge(figure, settings::latePctOn, lateFrom, asOf, mode) : figure,
                             settings.floorOn(c.getDate()));
             dues.put(c.getId(), due);

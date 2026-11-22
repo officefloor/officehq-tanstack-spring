@@ -1131,8 +1131,8 @@ public class ClaimService {
     }
 
     /**
-     * The claim's due as shown: an OPEN or PENDING stated claim keeps its stated
-     * figure, else today's rates, plus its late charge while it is open
+     * The claim's due as shown: an OPEN or PENDING stated claim shows its stated
+     * due as is (late charge and floor included), else today's rates, plus its late charge while it is open
      * and overdue, then raised to the floor. A correction has neither floor nor late charge. Rounding follows the
      * policy date by the claim's date (a correction's by the date of the claim it corrects).
      */
@@ -1141,8 +1141,8 @@ public class ClaimService {
         BigDecimal live = DueService.due(claim.getAmount(),
                 rates.rates(sheet).on(person.gradeOn(claim.getDate()), claim.getDate(), claim.getAddedSeq()), mode);
         BigDecimal figure = claim.isBound() ? claim.getStatedDue() : live;
-        if (claim.isCorrection()) {
-            return figure;
+        if (claim.isCorrection() || claim.isBound()) {
+            return figure; // a statement binds the due as shown, late charge and floor included
         }
         BigDecimal charged = claim.getStatus().isOpen() && !claim.isDeferredOn(sheets.today(sheet)) && !claim.isWaived()
                 ? DueService.withLateCharge(figure, sheets.settings(sheet)::latePctOn,
