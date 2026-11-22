@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { postJson, putJson } from '../../api/http';
+import { HttpError, postJson, putJson } from '../../api/http';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { GRADES, peopleKey, peoplePath, useEditingPerson, usePeople } from './people';
 import type { Grade, Person } from './people';
@@ -45,7 +45,12 @@ function People({ user, sheet }: { user: string; sheet: string }) {
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheet) });
       reset();
     },
-    onError: () => setError('That person could not be saved.'),
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && e.status === 409
+          ? 'That name is already in use on this sheet.'
+          : 'That person could not be saved.',
+      ),
   });
 
   const submit = (e: FormEvent) => {
@@ -55,7 +60,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
       setError('A name is required.');
       return;
     }
-    save.mutate({ name, grade, id: editingPerson?.id });
+    save.mutate({ name: name.trim(), grade, id: editingPerson?.id });
   };
 
   const openEditor = (p: Person) => {

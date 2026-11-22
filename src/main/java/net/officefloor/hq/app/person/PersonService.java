@@ -28,6 +28,7 @@ public class PersonService {
     @Transactional
     public Person add(String sheet, String name, Grade grade) {
         requireSheet(sheet);
+        requireNameFree(sheet, name, null);
         return people.save(new Person(sheet, name, grade));
     }
 
@@ -36,9 +37,19 @@ public class PersonService {
     public Person update(String sheet, Long id, String name, Grade grade) {
         Person person = people.findByIdAndSheetId(id, sheet)
                 .orElseThrow(() -> new PersonNotFoundException(sheet, id));
+        requireNameFree(sheet, name, id);
         person.setName(name);
         person.setGrade(grade);
         return person;
+    }
+
+    /** Refuses a name another person on the sheet (other than {@code self}) already has. */
+    private void requireNameFree(String sheet, String name, Long self) {
+        people.findBySheetIdAndNameKey(sheet, Person.keyOf(name))
+                .filter(other -> !other.getId().equals(self))
+                .ifPresent(other -> {
+                    throw new PersonNameTakenException(sheet, name.strip());
+                });
     }
 
     private void requireSheet(String sheet) {
