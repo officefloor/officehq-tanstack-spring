@@ -129,6 +129,18 @@ public class ClaimService {
     @Transactional
     public Claim add(String sheet, String user, Long personId, BigDecimal amount, LocalDate date, String note,
             String corrects) {
+        return add(sheet, user, personId, amount, date, note, corrects, null);
+    }
+
+    /** Adds a claim to the person carrying the external reference (blank for none), refused when the
+     *  reference is already used on the sheet, compared without regard to case. */
+    @Transactional
+    public Claim add(String sheet, String user, Long personId, BigDecimal amount, LocalDate date, String note,
+            String corrects, String ref) {
+        String r = Claim.normalRef(ref);
+        if (r != null && claims.existsBySheetIdAndRefKey(sheet, Claim.refKeyOf(r))) {
+            throw new ClaimRefException(r);
+        }
         Person person = requirePerson(sheet, personId);
         requireCorrection(sheet, personId, amount, corrects);
         LocalDate on = date != null ? date : sheets.claimDateDefault(sheet);
@@ -138,13 +150,15 @@ public class ClaimService {
         LocalDate dueBy = holidays.businessDaysAfter(sheet, on, termsFor(sheet, person, on));
         periods.requireOpen(sheet, dueBy);
         Claim fresh = new Claim(sheet, personId, amount, on, note, corrects, dueBy);
+        fresh.ref(r);
         boolean late = periods.softClosedOn(sheet, dueBy) != null;
         if (late) {
             fresh.markLateEntry();
         }
         Claim claim = claims.saveAndFlush(fresh);
         logStatus(sheet, user, person, claim);
-        record("CLAIM_ADDED", sheet, user, person, claim);
+        record("CLAIM_ADDED", sheet, user, person, claim, claim.getNumber(),
+                r != null ? " ref=" + r : "");
         if (late) {
             record("LATE_ENTRY", sheet, user, person, claim);
         }
@@ -155,7 +169,7 @@ public class ClaimService {
      *  claim is refused: an open claim is changed by voiding it and adding a new one. */
     @Transactional
     public Claim update(String sheet, String user, Long personId, Long id, BigDecimal amount, LocalDate date,
-            String note, String corrects) {
+            String note, String corrects, String ref) {
         Claim claim = claims.findByIdAndSheetIdAndPersonId(id, sheet, personId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheet, personId, id));
         if (claim.getStatus() != ClaimStatus.DRAFT) {
@@ -170,7 +184,12 @@ public class ClaimService {
         Person person = requirePerson(sheet, personId);
         person.requireClaimable(on);
         requireCorrection(sheet, personId, amount, corrects);
+        String r = Claim.normalRef(ref);
+        if (r != null && claims.existsBySheetIdAndRefKeyAndIdNot(sheet, Claim.refKeyOf(r), id)) {
+            throw new ClaimRefException(r);
+        }
         claim.update(amount, on, note, corrects);
+        claim.ref(r);
         claim.unlock();
         claims.flush();
         record("CLAIM_EDITED", sheet, user, person, claim);

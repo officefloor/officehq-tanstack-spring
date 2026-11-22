@@ -42,6 +42,8 @@ export type Claim = {
   lateEntry: boolean;
   /** The claim's due-by, fixed when it was created; the claim belongs to the period containing it. */
   dueBy: string;
+  /** The claim's external reference (spaces around it removed), unique on its sheet regardless of case; null for none. */
+  ref: string | null;
 };
 export type ClaimLogLine = { status: ClaimStatus; by: string; on: string; due: string };
 export type ClaimSummary = { claimed: Record<string, string>; total: string };

@@ -29,6 +29,12 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     @Query("select max(c.numberSeq) from Claim c where c.sheetId = :sheetId and c.numberSeries = :series")
     Integer lastInSeries(String sheetId, String series);
 
+    /** Whether a claim on the sheet carries the reference key. */
+    boolean existsBySheetIdAndRefKey(String sheetId, String refKey);
+
+    /** Whether a claim on the sheet other than the one given carries the reference key. */
+    boolean existsBySheetIdAndRefKeyAndIdNot(String sheetId, String refKey, Long id);
+
     Optional<Claim> findByIdAndSheetIdAndPersonId(Long id, String sheetId, Long personId);
 
 }

@@ -32,7 +32,8 @@ public class ClaimController {
      *  names the number of the settled claim it corrects); a null date is today. */
     public record ClaimRequest(@NotBlank @Size(max = 100) String user,
             @NotNull @Digits(integer = 12, fraction = 2) BigDecimal amount,
-            LocalDate date, @Size(max = 1000) String note, @Size(max = 120) @Pattern(regexp = "[^\\s]+") String corrects) {
+            LocalDate date, @Size(max = 1000) String note, @Size(max = 120) @Pattern(regexp = "[^\\s]+") String corrects,
+            @Size(max = 120) @Pattern(regexp = "[^\\r\\n]*") String ref) {
     }
 
     /** Who changes a claim's status. */
@@ -74,13 +75,13 @@ public class ClaimController {
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String openedBy, boolean stated, String corrects, List<LogLineView> log,
             boolean deferred, LocalDate deferredUntil, int proofs, String splitFrom, String lockedBy,
-            boolean lateEntry, LocalDate dueBy, LocalDate remindedOn) {
+            boolean lateEntry, LocalDate dueBy, LocalDate remindedOn, String ref) {
         static ClaimView of(Claim c, List<ClaimLogEntry> log, LocalDate today) {
             return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(), c.getOpenedBy(), c.isStated(),
                     c.getCorrects(), log.stream().map(LogLineView::of).toList(), c.isDeferredOn(today),
                     c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(), c.lockHolder(today),
-                    c.isLateEntry(), c.getDueBy(), c.getRemindedOn());
+                    c.isLateEntry(), c.getDueBy(), c.getRemindedOn(), c.getRef());
         }
     }
 
@@ -121,7 +122,7 @@ public class ClaimController {
             @RequestBody @Valid ClaimRequest request) {
         return view(rollup.change(sheet, request.user(),
                 () -> service.add(sheet, request.user(), personId, request.amount(), request.date(), request.note(),
-                        request.corrects())));
+                        request.corrects(), request.ref())));
     }
 
     /** Edits a claim. */
@@ -130,7 +131,7 @@ public class ClaimController {
             @PathVariable Long id, @RequestBody @Valid ClaimRequest request) {
         return view(rollup.change(sheet, request.user(),
                 () -> service.update(sheet, request.user(), personId, id, request.amount(), request.date(), request.note(),
-                        request.corrects())));
+                        request.corrects(), request.ref())));
     }
 
     /** Opens the claim's editor: locks it for the user against everyone else. */

@@ -56,6 +56,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   const [date, setDate] = useState('');
   const [note, setNote] = useState('');
   const [corrects, setCorrects] = useState('');
+  const [ref, setRef] = useState('');
   const [error, setError] = useState('');
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
   const [reasons, setReasons] = useState<Record<number, string>>({});
@@ -83,14 +84,22 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
     setDate('');
     setNote('');
     setCorrects('');
+    setRef('');
     setError('');
   };
 
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: (body: { id?: number; amount: string; date: string | null; note: string; corrects: string | null }) => {
-      const payload = { user, amount: body.amount, date: body.date, note: body.note, corrects: body.corrects };
+    mutationFn: (body: {
+      id?: number;
+      amount: string;
+      date: string | null;
+      note: string;
+      corrects: string | null;
+      ref: string | null;
+    }) => {
+      const payload = { user, amount: body.amount, date: body.date, note: body.note, corrects: body.corrects, ref: body.ref };
       return body.id === undefined
         ? postJson<Claim>(personClaimsPath(sheet, person.id), payload)
         : putJson<Claim>(`${personClaimsPath(sheet, person.id)}/${body.id}`, payload);
@@ -103,7 +112,10 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
       reset();
     },
     onError: (e, body) => {
-      if (body.id !== undefined && e instanceof HttpError && e.status === 423) {
+      if (e instanceof HttpError && e.status === 422) {
+        // The reference is already used on the sheet: nothing is saved; an editor stays open.
+        setError('That reference is already used on this sheet.');
+      } else if (body.id !== undefined && e instanceof HttpError && e.status === 423) {
         // Only a DRAFT can be edited: the refusal shows on the claim; the editor stays open.
         const id = body.id;
         setRowErrors((errs) => ({ ...errs, [id]: 'Only a draft claim can be edited; void it and add a new one.' }));
@@ -248,6 +260,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
         date: body.claim.date,
         note: body.claim.note,
         corrects: body.claim.corrects ?? null,
+        ref: body.claim.ref ?? null,
       }),
     onSuccess: async (_c, body) => {
       setInlineAmount((m) => ({ ...m, [body.claim.id]: '' }));
@@ -374,7 +387,15 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
       return;
     }
     if (!once.take()) return;
-    save.mutate({ id: editing, amount: a, date: d === '' ? null : d, note, corrects: k === '' ? null : k });
+    const r = ref.trim();
+    save.mutate({
+      id: editing,
+      amount: a,
+      date: d === '' ? null : d,
+      note,
+      corrects: k === '' ? null : k,
+      ref: r === '' ? null : r,
+    });
   };
 
   // The fields typed into since the editor was opened: the granted lock fills the others only, so
@@ -391,6 +412,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
     put(setDate, c.date);
     put(setNote, c.note);
     put(setCorrects, c.corrects ?? '');
+    put(setRef, c.ref ?? '');
   };
 
   // The edit button locks the claim for this user against everyone else; a refusal (not a draft, in
@@ -431,6 +453,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
     setDate('');
     setNote('');
     setCorrects('');
+    setRef('');
     lock.mutate(c);
   };
 
@@ -478,6 +501,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
             <span data-testid="claim-period">{periodOf(periods.data, c.dueBy)?.name ?? ''}</span>{' '}
             <span data-testid="claim-due">{dues.data?.claims[c.id] ?? ''}</span>{' '}
             <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
+            <span data-testid="claim-ref">{c.ref ?? ''}</span>{' '}
             <span data-testid="claim-status">{c.status}</span>{' '}
             <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
             <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
@@ -665,6 +689,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
           value={corrects}
           onChange={field(setCorrects)}
         />{' '}
+        <input data-testid="claim-form-ref" placeholder="Reference" value={ref} onChange={field(setRef)} />{' '}
         <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
           {editing === undefined ? 'Add claim' : 'Save claim'}
         </button>

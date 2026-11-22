@@ -113,6 +113,14 @@ public class Claim {
     @Column(name = "reminded_on")
     private LocalDate remindedOn;
 
+    /** The claim's external reference, spaces around it removed; null for none. */
+    @Column(name = "ext_ref", length = 120)
+    private String ref;
+
+    /** The reference's key (lower case), unique on the sheet; null for none. */
+    @Column(name = "ref_key", length = 120)
+    private String refKey;
+
     protected Claim() {
     }
 
@@ -319,6 +327,30 @@ public class Claim {
 
     public ClaimStatus getStatus() {
         return status;
+    }
+
+    /** Sets the claim's external reference; a blank one is none. */
+    void ref(String ref) {
+        this.ref = normalRef(ref);
+        this.refKey = refKeyOf(this.ref);
+    }
+
+    public String getRef() {
+        return ref;
+    }
+
+    /** A reference as kept: spaces around it removed; null when blank. */
+    public static String normalRef(String ref) {
+        if (ref == null || ref.isBlank()) {
+            return null;
+        }
+        return ref.strip();
+    }
+
+    /** The key a reference is compared by (without regard to case); null for none. */
+    public static String refKeyOf(String ref) {
+        String r = normalRef(ref);
+        return r == null ? null : r.toLowerCase(java.util.Locale.ROOT);
     }
 
     public Long getId() {
