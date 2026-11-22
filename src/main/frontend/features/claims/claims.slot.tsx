@@ -25,10 +25,17 @@ const ACTIONS: [ClaimAction, string][] = [
   ['open', 'Open'],
   ['settle', 'Settle'],
   ['void', 'Void'],
+  ['approve', 'Approve'],
 ];
-const PAST: Record<ClaimAction, string> = { open: 'opened', settle: 'settled', void: 'voided' };
+const PAST: Record<ClaimAction, string> = {
+  open: 'opened',
+  settle: 'settled',
+  void: 'voided',
+  approve: 'approved',
+  reject: 'rejected',
+};
 
-/** A person's claimed: their OPEN and SETTLED claims added up. */
+/** A person's claimed: their OPEN, PENDING and SETTLED claims added up. */
 function ClaimedCell({ sheet, person }: { user: string; sheet: string; person: Person }) {
   const summary = useClaimSummary(sheet);
   return <td data-testid="person-claimed">{summary.data ? (summary.data.claimed[person.id] ?? '0.00') : ''}</td>;
@@ -48,6 +55,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   const [corrects, setCorrects] = useState('');
   const [error, setError] = useState('');
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
+  const [reasons, setReasons] = useState<Record<number, string>>({});
 
   const clearRowError = (id: number) =>
     setRowErrors((errs) => {
@@ -96,9 +104,13 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   });
 
   const changeStatus = useMutation({
-    mutationFn: (body: { id: number; action: ClaimAction }) =>
-      postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${body.id}/${body.action}`, { user }),
-    onSuccess: async () => {
+    mutationFn: (body: { id: number; action: ClaimAction; reason?: string }) =>
+      postJson<Claim>(
+        `${personClaimsPath(sheet, person.id)}/${body.id}/${body.action}`,
+        body.reason === undefined ? { user } : { user, reason: body.reason },
+      ),
+    onSuccess: async (_c, body) => {
+      if (body.action === 'reject') setReasons((r) => ({ ...r, [body.id]: '' }));
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) }),
         queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
@@ -111,6 +123,16 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   const act = (id: number, action: ClaimAction) => {
     clearRowError(id);
     changeStatus.mutate({ id, action });
+  };
+
+  const reject = (id: number) => {
+    clearRowError(id);
+    const reason = (reasons[id] ?? '').trim();
+    if (reason === '') {
+      setRowErrors((errs) => ({ ...errs, [id]: 'Type a reason to reject the claim.' }));
+      return;
+    }
+    changeStatus.mutate({ id, action: 'reject', reason });
   };
 
   const submit = (e: FormEvent) => {
@@ -201,6 +223,25 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
                 </button>{' '}
               </span>
             ))}
+            <input
+              data-testid="claim-reject-reason"
+              placeholder="Reason"
+              aria-label="Reject reason"
+              value={reasons[c.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setReasons((r) => ({ ...r, [c.id]: v }));
+                clearRowError(c.id);
+              }}
+            />{' '}
+            <button
+              type="button"
+              data-testid="claim-reject"
+              disabled={changeStatus.isPending}
+              onClick={() => reject(c.id)}
+            >
+              Reject
+            </button>{' '}
             <button type="button" data-testid="claim-edit" onClick={() => openEditor(c)}>
               Edit
             </button>

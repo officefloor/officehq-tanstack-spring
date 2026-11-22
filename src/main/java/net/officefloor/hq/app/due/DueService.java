@@ -12,7 +12,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimService;
-import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.period.Period;
 import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.person.Grade;
@@ -29,7 +28,9 @@ import org.springframework.transaction.annotation.Transactional;
  * half to even to two decimals; where no rate applies (none set, or the date is before every from-date) it is unknown (null). A settled
  * claim's due is fixed when it is settled and later rates do not change it. A claim bound by its
  * person's last statement keeps the figure it had then (a settled claim's fixed due still wins).
- * A person's due-total is the sum of the (already rounded) dues of their OPEN and SETTLED claims,
+ * A PENDING claim (a clerk's settle above the clerk limit, awaiting a steward) is handled like an
+ * OPEN one, except that no statement binds it: while PENDING it shows and totals its live figure.
+ * A person's due-total is the sum of the (already rounded) dues of their OPEN, PENDING and SETTLED claims,
  * skipping unknown ones; 0.00 with nothing that counts. When the person's grade in force on the
  * sheet's today has no rate on the sheet's today their due-total is unknown (null, shown n/a),
  * unless a counted settled or stated claim, or one priced at another grade (the one in force on its
@@ -146,18 +147,18 @@ public class DueService {
                     : dateOfNumber.getOrDefault(c.getPersonId() + "#" + c.getCorrects(), c.getDate());
             RoundingMode mode = rounding(roundsBy, policyDate);
             BigDecimal fixed = c.getSettledDue() != null ? c.getSettledDue()
-                    : c.isStated() ? c.getStatedDue() : null;
-            BigDecimal live = fixed != null || c.isStated() ? null
+                    : c.isBound() ? c.getStatedDue() : null;
+            BigDecimal live = fixed != null || c.isBound() ? null
                     : due(c.getAmount(), dated.on(personOf.get(c.getPersonId()).gradeOn(c.getDate()), c.getDate()), mode);
-            BigDecimal figure = fixed != null || c.isStated() ? fixed
+            BigDecimal figure = fixed != null || c.isBound() ? fixed
                     : c.isCorrection() ? live : floored(live, floor);
             figures.put(c.getId(), figure);
             LocalDate dueBy = c.getDate().plusDays(terms);
-            boolean late = c.getStatus() == ClaimStatus.OPEN && dueBy.isBefore(today);
+            boolean late = c.getStatus().isOpen() && dueBy.isBefore(today);
             BigDecimal due = late && !c.isCorrection() ? withLateCharge(figure, latePct, dueBy, today, mode) : figure;
             claimDue.put(c.getId(), due);
             boolean counted = c.getStatus().counts()
-                    && !(c.getStatus() == ClaimStatus.OPEN && held.contains(c.getPersonId()));
+                    && !(c.getStatus().isOpen() && held.contains(c.getPersonId()));
             overdue.put(c.getId(), new Overdue(dueBy, late));
             if (late && counted) {
                 overdueOf.merge(c.getPersonId(), OverdueTotals.NONE.plus(due), OverdueTotals::plus);

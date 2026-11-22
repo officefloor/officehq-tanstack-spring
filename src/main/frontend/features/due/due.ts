@@ -11,7 +11,7 @@ export type Dues = {
   periods: Record<string, string>;
   /** Each claim's due-by (its date plus the sheet's terms) and whether it is overdue, by claim id. */
   claimOverdue: Record<string, { dueBy: string; overdue: boolean }>;
-  /** Overdue count and overdue-total by person id: their counted OPEN claims past due-by. */
+  /** Overdue count and overdue-total by person id: their counted OPEN and PENDING claims past due-by. */
   peopleOverdue: Record<string, Overdue>;
   /** The sheet's overdue count and overdue-total. */
   overdue: Overdue;

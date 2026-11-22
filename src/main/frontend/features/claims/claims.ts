@@ -2,10 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { sheetKey } from '../session/session';
 
-/** A claim's status: DRAFT, then OPEN, then SETTLED; a DRAFT or OPEN claim can be VOID. */
-export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
+/** A claim's status: DRAFT, then OPEN, then SETTLED; a clerk's settle above the clerk limit leaves
+ *  it PENDING until a steward approves (SETTLED) or rejects (OPEN) it. A DRAFT, OPEN or PENDING claim can be VOID. */
+export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';
 /** The status changes a person can ask for, as named in the claim's path. */
-export type ClaimAction = 'open' | 'settle' | 'void';
+export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject';
 
 export type Claim = {
   id: number;

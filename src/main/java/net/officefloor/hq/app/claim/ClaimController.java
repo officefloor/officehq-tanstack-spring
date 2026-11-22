@@ -39,6 +39,11 @@ public class ClaimController {
     public record StatusRequest(@NotBlank @Size(max = 100) String user) {
     }
 
+    /** Who rejects a pending claim, and why. */
+    public record RejectRequest(@NotBlank @Size(max = 100) String user,
+            @NotBlank @Size(max = 200) @Pattern(regexp = "[^\\r\\n]+") String reason) {
+    }
+
     /** A claim; the amount is shown with two decimals. */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String openedBy, boolean stated, String corrects) {
@@ -103,7 +108,7 @@ public class ClaimController {
                 () -> service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.OPEN)));
     }
 
-    /** Settles an OPEN claim. */
+    /** Settles an OPEN claim (a clerk's above the clerk limit goes PENDING instead). */
     @PostMapping("/people/{personId}/claims/{id}/settle")
     public ClaimView settle(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
             @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
@@ -111,7 +116,23 @@ public class ClaimController {
                 () -> service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.SETTLED)));
     }
 
-    /** Voids a DRAFT or OPEN claim. */
+    /** Approves a PENDING claim: it is settled at its live due. */
+    @PostMapping("/people/{personId}/claims/{id}/approve")
+    public ClaimView approve(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
+        return ClaimView.of(rollup.change(sheet, request.user(),
+                () -> service.approve(sheet, request.user(), personId, id)));
+    }
+
+    /** Rejects a PENDING claim with a reason: it is OPEN again. */
+    @PostMapping("/people/{personId}/claims/{id}/reject")
+    public ClaimView reject(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @PathVariable Long id, @RequestBody @Valid RejectRequest request) {
+        return ClaimView.of(rollup.change(sheet, request.user(),
+                () -> service.reject(sheet, request.user(), personId, id, request.reason())));
+    }
+
+    /** Voids a DRAFT, OPEN or PENDING claim. */
     @PostMapping("/people/{personId}/claims/{id}/void")
     public ClaimView voidClaim(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
             @PathVariable Long id, @RequestBody @Valid StatusRequest request) {

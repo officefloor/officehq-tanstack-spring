@@ -146,6 +146,12 @@ public class Claim {
         this.statedDue = null;
     }
 
+    /** Whether the claim's figure is held by its statement now: stated and not PENDING (a pending
+     *  claim shows its live figure, and is bound again if it is rejected). */
+    public boolean isBound() {
+        return stated && status != ClaimStatus.PENDING;
+    }
+
     public boolean isStated() {
         return stated;
     }

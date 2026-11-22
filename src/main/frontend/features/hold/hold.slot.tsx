@@ -10,7 +10,7 @@ import { claimsRootKey } from '../claims/claims';
 
 /**
  * A person's hold: held yes/no, and the control that puts them on hold or takes them off it. While
- * held, their OPEN claims count in no live total, so the totals are re-read after a press.
+ * held, their OPEN and PENDING claims count in no live total, so the totals are re-read after a press.
  */
 function HoldCell({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
   const queryClient = useQueryClient();

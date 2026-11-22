@@ -19,7 +19,7 @@ function DueTotal({ sheet }: { user: string; sheet: string }) {
   );
 }
 
-/** A person's overdue count and overdue-total: their counted OPEN claims whose due-by has passed. */
+/** A person's overdue count and overdue-total: their counted OPEN and PENDING claims whose due-by has passed. */
 function OverdueCells({ sheet, person }: { user: string; sheet: string; person: Person }) {
   const dues = useDues(sheet);
   const o = dues.data ? (dues.data.peopleOverdue[person.id] ?? { count: 0, total: '0.00' }) : undefined;

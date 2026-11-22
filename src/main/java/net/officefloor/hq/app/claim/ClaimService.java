@@ -57,7 +57,7 @@ public class ClaimService {
     private static final List<ClaimStatus> COUNTED = Arrays.stream(ClaimStatus.values()).filter(ClaimStatus::counts)
             .toList();
 
-    /** Each person's claimed (sum of their OPEN and SETTLED claims' amounts, an OPEN claim only while they are not on hold) and everyone's claimed added up. */
+    /** Each person's claimed (sum of their OPEN, PENDING and SETTLED claims' amounts, an OPEN or PENDING claim only while they are not on hold) and everyone's claimed added up. */
     @Transactional(readOnly = true)
     public Summary summary(String sheet) {
         sheets.today(sheet);
@@ -107,11 +107,19 @@ public class ClaimService {
         return claim;
     }
 
-    /** Moves a claim to the next status, writing CLAIM_OPENED, CLAIM_SETTLED or CLAIM_VOIDED. */
+    /**
+     * Moves a claim to the next status, writing CLAIM_OPENED, CLAIM_SETTLED or CLAIM_VOIDED. Only a
+     * DRAFT is opened and only an OPEN claim is settled; a clerk's settle whose due is above the
+     * clerk limit leaves the claim PENDING instead (CLAIM_PENDING) for a steward to approve or reject.
+     */
     @Transactional
     public Claim changeStatus(String sheet, String user, Long personId, Long id, ClaimStatus next) {
-        Claim claim = claims.findByIdAndSheetIdAndPersonId(id, sheet, personId)
-                .orElseThrow(() -> new ClaimNotFoundException(sheet, personId, id));
+        Claim claim = requireClaim(sheet, personId, id);
+        if ((next == ClaimStatus.OPEN && claim.getStatus() != ClaimStatus.DRAFT)
+                || (next == ClaimStatus.SETTLED && claim.getStatus() != ClaimStatus.OPEN)
+                || next == ClaimStatus.PENDING || next == ClaimStatus.DRAFT) {
+            throw new ClaimStatusException(id, claim.getStatus(), next);
+        }
         if (next == ClaimStatus.SETTLED && claim.getOpenedBy() != null && claim.getOpenedBy().equals(user.strip())) {
             throw new ClaimFourEyesException(id, claim.getOpenedBy());
         }
@@ -119,24 +127,10 @@ public class ClaimService {
         Person person = requirePerson(sheet, personId);
         BigDecimal shownDue = null;
         if (next == ClaimStatus.SETTLED) {
-            // The claim's due as shown: a stated claim keeps its stated figure, else today's rates
-            // (floored), plus its late charge while it is overdue. Settling freezes it all in. A
-            // correction has neither floor nor late charge. Rounding follows the policy date by the
-            // claim's date (a correction's by the date of the claim it corrects).
-            LocalDate roundsBy = claim.getCorrects() == null ? claim.getDate()
-                    : claims.findBySheetIdAndPersonId(sheet, personId).stream()
-                            .filter(c -> claim.getCorrects().equals(c.getNumber())).map(Claim::getDate)
-                            .findFirst().orElse(claim.getDate());
-            RoundingMode mode = DueService.rounding(roundsBy, sheets.policyDate(sheet));
-            BigDecimal live = DueService.due(claim.getAmount(),
-                    rates.rates(sheet).on(person.gradeOn(claim.getDate()), claim.getDate()), mode);
-            BigDecimal figure = claim.isStated() ? claim.getStatedDue()
-                    : claim.isCorrection() ? live : DueService.floored(live, sheets.floor(sheet));
-            shownDue = claim.getStatus() == ClaimStatus.OPEN && !claim.isCorrection()
-                    ? DueService.withLateCharge(figure, sheets.latePct(sheet),
-                            claim.getDate().plusDays(sheets.terms(sheet)), sheets.today(sheet), mode)
-                    : figure;
-            access.requireMaySettle(sheet, user, id, shownDue);
+            shownDue = shownDue(sheet, person, claim);
+            if (!access.maySettle(sheet, user, shownDue)) {
+                next = ClaimStatus.PENDING;
+            }
         }
         claim.changeStatus(next);
         switch (next) {
@@ -161,15 +155,93 @@ public class ClaimService {
         claims.flush();
         String event = switch (next) {
             case OPEN -> "CLAIM_OPENED";
+            case PENDING -> "CLAIM_PENDING";
             case SETTLED -> "CLAIM_SETTLED";
             case VOID -> "CLAIM_VOIDED";
             case DRAFT -> throw new IllegalStateException();
         };
-        String extra = next == ClaimStatus.SETTLED
-                ? " due=" + (claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString())
-                : "";
+        String extra = next == ClaimStatus.SETTLED ? dueField(claim) : "";
         record(event, sheet, user, person, claim, claim.getNumber(), extra);
         return claim;
+    }
+
+    /**
+     * A steward other than its opener approves a PENDING claim: it becomes SETTLED with its live due
+     * (late charge included) frozen at this moment, writing CLAIM_APPROVED.
+     */
+    @Transactional
+    public Claim approve(String sheet, String user, Long personId, Long id) {
+        Claim claim = requireClaim(sheet, personId, id);
+        if (claim.getStatus() != ClaimStatus.PENDING) {
+            throw new ClaimStatusException(id, claim.getStatus(), ClaimStatus.SETTLED);
+        }
+        if (!access.isSteward(sheet, user)) {
+            throw new ClaimApprovalException("Only a steward approves a pending claim");
+        }
+        if (claim.getOpenedBy() != null && claim.getOpenedBy().equals(user.strip())) {
+            throw new ClaimApprovalException("Claim " + id + " was opened by " + user.strip()
+                    + ", who cannot approve it");
+        }
+        periods.requireOpen(sheet, claim.getDate());
+        Person person = requirePerson(sheet, personId);
+        BigDecimal due = shownDue(sheet, person, claim);
+        claim.changeStatus(ClaimStatus.SETTLED);
+        claim.settledDue(due);
+        claims.flush();
+        record("CLAIM_APPROVED", sheet, user, person, claim, claim.getNumber(), dueField(claim));
+        return claim;
+    }
+
+    /**
+     * A steward rejects a PENDING claim with a reason: it is OPEN again (bound again by its
+     * person's last statement if that included it), writing CLAIM_REJECTED.
+     */
+    @Transactional
+    public Claim reject(String sheet, String user, Long personId, Long id, String reason) {
+        Claim claim = requireClaim(sheet, personId, id);
+        if (claim.getStatus() != ClaimStatus.PENDING) {
+            throw new ClaimStatusException(id, claim.getStatus(), ClaimStatus.OPEN);
+        }
+        if (!access.isSteward(sheet, user)) {
+            throw new ClaimApprovalException("Only a steward rejects a pending claim");
+        }
+        periods.requireOpen(sheet, claim.getDate());
+        Person person = requirePerson(sheet, personId);
+        claim.changeStatus(ClaimStatus.OPEN);
+        claims.flush();
+        record("CLAIM_REJECTED", sheet, user, person, claim, claim.getNumber(), " reason=" + reason.strip());
+        return claim;
+    }
+
+    /**
+     * The claim's due as shown: an OPEN stated claim keeps its stated figure (a PENDING one is not
+     * bound, so shows its live figure), else today's rates (floored), plus its late charge while it
+     * is open and overdue. A correction has neither floor nor late charge. Rounding follows the
+     * policy date by the claim's date (a correction's by the date of the claim it corrects).
+     */
+    private BigDecimal shownDue(String sheet, Person person, Claim claim) {
+        LocalDate roundsBy = claim.getCorrects() == null ? claim.getDate()
+                : claims.findBySheetIdAndPersonId(sheet, claim.getPersonId()).stream()
+                        .filter(c -> claim.getCorrects().equals(c.getNumber())).map(Claim::getDate)
+                        .findFirst().orElse(claim.getDate());
+        RoundingMode mode = DueService.rounding(roundsBy, sheets.policyDate(sheet));
+        BigDecimal live = DueService.due(claim.getAmount(),
+                rates.rates(sheet).on(person.gradeOn(claim.getDate()), claim.getDate()), mode);
+        BigDecimal figure = claim.isBound() ? claim.getStatedDue()
+                : claim.isCorrection() ? live : DueService.floored(live, sheets.floor(sheet));
+        return claim.getStatus().isOpen() && !claim.isCorrection()
+                ? DueService.withLateCharge(figure, sheets.latePct(sheet),
+                        claim.getDate().plusDays(sheets.terms(sheet)), sheets.today(sheet), mode)
+                : figure;
+    }
+
+    private static String dueField(Claim claim) {
+        return " due=" + (claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString());
+    }
+
+    private Claim requireClaim(String sheet, Long personId, Long id) {
+        return claims.findByIdAndSheetIdAndPersonId(id, sheet, personId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheet, personId, id));
     }
 
     /** A negative amount must name, by number, a SETTLED claim of the same person; only a negative amount may name one. */
