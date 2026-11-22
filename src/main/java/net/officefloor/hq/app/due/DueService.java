@@ -137,7 +137,7 @@ public class DueService {
             Map<Long, BigDecimal> open, BigDecimal settledTotal, BigDecimal openTotal,
             Map<String, BigDecimal> tags, Map<String, BigDecimal> months,
             Map<String, BigDecimal> classicPeriods, BigDecimal classicTotal,
-            Map<Long, Map<String, BigDecimal>> peopleCarried) {
+            Map<Long, Map<String, BigDecimal>> peopleCarried, Aged agedTotal) {
     }
 
     /**
@@ -156,6 +156,11 @@ public class DueService {
                 return new Aged(upTo30, upTo60.add(due), over60);
             }
             return new Aged(upTo30, upTo60, over60.add(due));
+        }
+
+        /** Both added up, bucket by bucket. */
+        Aged plus(Aged other) {
+            return new Aged(upTo30.add(other.upTo30), upTo60.add(other.upTo60), over60.add(other.over60));
         }
     }
 
@@ -463,6 +468,7 @@ public class DueService {
         Map<Long, BigDecimal> open = new LinkedHashMap<>();
         BigDecimal settledTotal = BigDecimal.ZERO.setScale(2);
         BigDecimal openTotal = BigDecimal.ZERO.setScale(2);
+        Aged agedTotal = Aged.NONE;
         for (Person p : persons) {
             boolean known = peopleDue.get(p.getId()) != null;
             BigDecimal s = known ? settledOf.getOrDefault(p.getId(), BigDecimal.ZERO).setScale(2)
@@ -474,12 +480,13 @@ public class DueService {
             settledTotal = settledTotal.add(s);
             openTotal = openTotal.add(o);
             aged.put(p.getId(), agedOf.getOrDefault(p.getId(), Aged.NONE));
+            agedTotal = agedTotal.plus(aged.get(p.getId()));
             active.put(p.getId(), activeIds.contains(p.getId()));
             settledRecent.put(p.getId(), settledRecentOf.getOrDefault(p.getId(), BigDecimal.ZERO).setScale(2));
         }
         return new Dues(claimDue, peopleDue, total, periodDue, overdue, peopleOverdue, totalOverdue, figures, excess,
                 personPeriodDue, active, settledRecent, aged, settled, open, settledTotal, openTotal, tagDue,
-                monthDue, classicPeriodDue, classicTotal, personCarried);
+                monthDue, classicPeriodDue, classicTotal, personCarried, agedTotal);
     }
 
     /**

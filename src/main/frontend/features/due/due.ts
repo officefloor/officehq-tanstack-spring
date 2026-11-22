@@ -24,7 +24,7 @@ export type Dues = {
   /** Each person's recent settled figure, by person id: their SETTLED claims' frozen dues dated within the 90 days up to and including the sheet's today. */
   settledRecent: Record<string, string>;
   /** Each person's counted OPEN and PENDING claims' dues by age on the sheet's today (0-30 days, also future-dated; 31-60; 61+), by person id. */
-  aged: Record<string, { upTo30: string; upTo60: string; over60: string }>;
+  aged: Record<string, Aged>;
   /** Each person's settled-total (their counted SETTLED claims' frozen dues), by person id. */
   settled: Record<string, string>;
   /** Each person's open-total (their counted OPEN and PENDING claims' dues), by person id. */
@@ -43,7 +43,12 @@ export type Dues = {
   classicTotal: string;
   /** Each person's carried figure by period name, by person id: dues of claims from earlier-ending periods still OPEN or PENDING at this period's end. */
   peopleCarried: Record<string, Record<string, string>>;
+  /** The sheet's OPEN and PENDING dues by age: the people's aged buckets added up (not trimmed). */
+  agedTotal: Aged;
 };
+
+/** Counted OPEN and PENDING claims' dues by age: 0-30, 31-60 and 61+ days. */
+export type Aged = { upTo30: string; upTo60: string; over60: string };
 
 /** How many counted claims are overdue and the sum of their dues. */
 export type Overdue = { count: number; total: string };

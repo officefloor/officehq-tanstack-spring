@@ -59,6 +59,19 @@ function SettledOpenTotal({ sheet }: { user: string; sheet: string }) {
   );
 }
 
+/** The sheet's OPEN and PENDING dues by age: the people's aged buckets added up, not trimmed. */
+function AgedTotal({ sheet }: { user: string; sheet: string }) {
+  const dues = useDues(sheet);
+  const a = dues.data?.agedTotal;
+  return (
+    <p>
+      Due by age: 0–30 days <strong data-testid="rollup-aged-0-30">{a?.upTo30 ?? ''}</strong>{' '}
+      31–60 days <strong data-testid="rollup-aged-31-60">{a?.upTo60 ?? ''}</strong>{' '}
+      61+ days <strong data-testid="rollup-aged-61">{a?.over60 ?? ''}</strong>
+    </p>
+  );
+}
+
 /** The sheet's due-total: everyone's due-total added up, skipping n/a, less the highest and lowest when three or more. */
 function DueTotal({ sheet }: { user: string; sheet: string }) {
   const dues = useDues(sheet);
@@ -160,6 +173,7 @@ export const contributions = [
   }),
   PersonCells.fill({ order: 15.9, Component: SettledOpenCells }),
   SheetPanels.fill({ order: 25.5, Component: SettledOpenTotal }),
+  SheetPanels.fill({ order: 25.6, Component: AgedTotal }),
   PersonColumns.fill({
     order: 16,
     Component: () => (
