@@ -7,6 +7,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.due.DueService;
+import net.officefloor.hq.app.rate.RateService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonNotFoundException;
 import net.officefloor.hq.app.person.PersonRepository;
@@ -25,8 +27,11 @@ public class ClaimService {
     private final PersonRepository people;
     private final SheetService sheets;
     private final Audit audit;
+    private final RateService rates;
 
-    public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit) {
+    public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit,
+            RateService rates) {
+        this.rates = rates;
         this.claims = claims;
         this.people = people;
         this.sheets = sheets;
@@ -89,33 +94,39 @@ public class ClaimService {
                 .orElseThrow(() -> new ClaimNotFoundException(sheet, personId, id));
         claim.changeStatus(next);
         Integer had = claim.getNumber();
+        Person person = requirePerson(sheet, personId);
         switch (next) {
             case OPEN -> claim.number(sheets.nextClaimNumber(sheet));
             case VOID -> claim.clearNumber();
+            case SETTLED -> claim.settledDue(
+                    DueService.due(claim.getAmount(), rates.byGrade(sheet).get(person.getGrade())));
             default -> {
             }
         }
         claims.flush();
-        Person person = requirePerson(sheet, personId);
         String event = switch (next) {
             case OPEN -> "CLAIM_OPENED";
             case SETTLED -> "CLAIM_SETTLED";
             case VOID -> "CLAIM_VOIDED";
             case DRAFT -> throw new IllegalStateException();
         };
-        record(event, sheet, user, person, claim, next == ClaimStatus.VOID ? had : claim.getNumber());
+        String extra = next == ClaimStatus.SETTLED
+                ? " due=" + (claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString())
+                : "";
+        record(event, sheet, user, person, claim, next == ClaimStatus.VOID ? had : claim.getNumber(), extra);
         return claim;
     }
 
     private void record(String event, String sheet, String user, Person person, Claim claim) {
-        record(event, sheet, user, person, claim, claim.getNumber());
+        record(event, sheet, user, person, claim, claim.getNumber(), "");
     }
 
     /** Writes the claim's audit line, ending with number=<number> when the claim has (or had) one. */
-    private void record(String event, String sheet, String user, Person person, Claim claim, Integer number) {
+    private void record(String event, String sheet, String user, Person person, Claim claim, Integer number,
+            String extra) {
         audit.recordOnCommit(event + " sheet=" + sheet + " by=" + user.strip() + " person=" + person.getName()
                 + " amount=" + claim.getAmount().setScale(2).toPlainString() + " date=" + claim.getDate()
-                + (number != null ? " number=" + number : ""));
+                + (number != null ? " number=" + number : "") + extra);
     }
 
     private Person requirePerson(String sheet, Long personId) {

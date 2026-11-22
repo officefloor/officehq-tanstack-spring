@@ -19,7 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
  * divided by 100; a person's due-total is their claimed times the rate, divided by 100; both
  * rounded half up (away from zero) to two decimals. A grade with no rate leaves its claims' due
  * and its people's due-total unknown (null), and the sheet's due-total skips them. Only OPEN and
- * SETTLED claims count toward a person's claimed; every claim still shows its own due.
+ * SETTLED claims count toward a person's claimed; every claim still shows its own due. A settled
+ * claim's due is fixed when it is settled and later rates do not change it; a person's due-total
+ * stays their claimed at the current rate.
  */
 @Service
 public class DueService {
@@ -58,7 +60,8 @@ public class DueService {
         }
         Map<Long, BigDecimal> claimDue = new LinkedHashMap<>();
         for (Claim c : claims.list(sheet)) {
-            claimDue.put(c.getId(), due(c.getAmount(), personRate.get(c.getPersonId())));
+            BigDecimal fixed = c.getSettledDue();
+            claimDue.put(c.getId(), fixed != null ? fixed : due(c.getAmount(), personRate.get(c.getPersonId())));
         }
         return new Dues(claimDue, peopleDue, total);
     }
