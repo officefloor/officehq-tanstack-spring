@@ -1,0 +1,400 @@
+diff --git a/src/main/frontend/features/access/access.slot.tsx b/src/main/frontend/features/access/access.slot.tsx
+index 739d26f..7c7a7ad 100644
+--- a/src/main/frontend/features/access/access.slot.tsx
++++ b/src/main/frontend/features/access/access.slot.tsx
+@@ -4,39 +4,63 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { putJson } from '../../api/http';
+ import { useSubmitOnce } from '../../api/submitOnce';
+ import { SheetPanels } from '../../slots/defs/sheetPanels';
+-import { LIMIT, ROLES, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
++import { sheetKey } from '../session/session';
++import { FLOOR, LIMIT, ROLES, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
+ import type { RoleAssignment, Settings } from './access';
+ 
+-/** The sheet's settings: the clerk limit (the highest due a clerk may settle; blank: no limit). */
++/**
++ * The sheet's settings: the clerk limit (the highest due a clerk may settle; blank: no limit) and
++ * the floor (the least a claim's live due can be). Saving saves each field typed in; with every
++ * field blank it clears the clerk limit.
++ */
+ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+   const settings = useSettings(sheet);
+   const queryClient = useQueryClient();
+   const [limit, setLimit] = useState('');
++  const [floor, setFloor] = useState('');
+   const [error, setError] = useState('');
+ 
+   const once = useSubmitOnce();
+   const save = useMutation({
+     onSettled: once.release,
+-    mutationFn: (value: string) =>
+-      putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value }),
+-    onSuccess: async (saved) => {
+-      queryClient.setQueryData(settingsKey(sheet), saved);
+-      await queryClient.invalidateQueries({ queryKey: settingsKey(sheet) });
++    mutationFn: async (body: { limit: string | null; floor: string | null }) => {
++      let saved: Settings | undefined;
++      if (body.limit !== null) {
++        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit });
++      }
++      if (body.floor !== null) {
++        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/floor`, { user, value: body.floor });
++      }
++      return { saved, floorChanged: body.floor !== null };
++    },
++    onSuccess: async ({ saved, floorChanged }) => {
++      if (saved) queryClient.setQueryData(settingsKey(sheet), saved);
+       setLimit('');
++      setFloor('');
++      // The floor moves every live due and total, so everything on the sheet is re-read.
++      await queryClient.invalidateQueries({ queryKey: floorChanged ? sheetKey(sheet) : settingsKey(sheet) });
++    },
++    onError: async () => {
++      setError('That setting could not be saved.');
++      await queryClient.invalidateQueries({ queryKey: sheetKey(sheet) });
+     },
+-    onError: () => setError('That setting could not be saved.'),
+   });
+ 
+   const submit = (e: FormEvent) => {
+     e.preventDefault();
+     setError('');
+-    const v = limit.trim();
+-    if (!LIMIT.test(v)) {
++    const l = limit.trim();
++    const f = floor.trim();
++    if (!LIMIT.test(l)) {
+       setError('Type a clerk limit of 0.00 or more, with up to two decimals, or leave it blank for no limit.');
+       return;
+     }
++    if (f !== '' && !FLOOR.test(f)) {
++      setError('Type a floor of 0.00 or more, with up to two decimals.');
++      return;
++    }
+     if (!once.take()) return;
+-    save.mutate(v);
++    save.mutate({ limit: l !== '' || f === '' ? l : null, floor: f !== '' ? f : null });
+   };
+ 
+   return (
+@@ -55,6 +79,18 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+             }}
+           />
+         </label>{' '}
++        <label>
++          Floor{' '}
++          <input
++            data-testid="setting-floor"
++            placeholder="1.00"
++            value={floor}
++            onChange={(e) => {
++              setFloor(e.target.value);
++              setError('');
++            }}
++          />
++        </label>{' '}
+         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
+           Save settings
+         </button>
+@@ -72,6 +108,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+           {save.isPending ? '' : (settings.data?.clerkLimit ?? '')}
+         </span>
+       </p>
++      <p>
++        Floor in force:{' '}
++        <span data-testid="setting-floor-current">{save.isPending ? '' : (settings.data?.floor ?? '')}</span>
++      </p>
+     </section>
+   );
+ }
+diff --git a/src/main/frontend/features/access/access.ts b/src/main/frontend/features/access/access.ts
+index 5ed9597..3b1bf5b 100644
+--- a/src/main/frontend/features/access/access.ts
++++ b/src/main/frontend/features/access/access.ts
+@@ -5,14 +5,17 @@ import { sheetKey } from '../session/session';
+ /** A role assigned to a user name on the sheet; any other name is a clerk. */
+ export type RoleAssignment = { user: string; role: 'clerk' | 'steward' };
+ 
+-/** The sheet's settings; a blank value is unset (a blank clerk limit means no limit). */
+-export type Settings = { clerkLimit: string };
++/** The sheet's settings; a blank clerk limit means no limit. The floor is the least a live due can be. */
++export type Settings = { clerkLimit: string; floor: string };
+ 
+ export const ROLES = ['clerk', 'steward'] as const;
+ 
+ /** A clerk limit as entered: blank, or 0.00 or more with up to two decimals. */
+ export const LIMIT = /^(\d{1,12}(\.\d{1,2})?)?$/;
+ 
++/** A floor as entered: 0.00 or more with up to two decimals. */
++export const FLOOR = /^\d{1,12}(\.\d{1,2})?$/;
++
+ /** Query keys under sheetKey, so a re-load of the sheet re-reads them. */
+ export const rolesKey = (sheet: string) => [...sheetKey(sheet), 'roles'] as const;
+ export const settingsKey = (sheet: string) => [...sheetKey(sheet), 'settings'] as const;
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index 2990ce7..96ac4a7 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Pattern;
+ import jakarta.validation.constraints.Size;
+ import java.math.BigDecimal;
+ import java.util.List;
++import net.officefloor.hq.app.rollup.RollupService;
+ import org.springframework.validation.annotation.Validated;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+@@ -36,17 +37,29 @@ public class AccessController {
+             @NotNull @Pattern(regexp = "|\\d{1,12}(\\.\\d{1,2})?") String value) {
+     }
+ 
+-    /** The sheet's settings; a blank value is unset. */
+-    public record SettingsView(String clerkLimit) {
+-        static SettingsView of(BigDecimal limit) {
+-            return new SettingsView(limit == null ? "" : limit.setScale(2).toPlainString());
++    /** The floor as entered: 0.00 or more with up to two decimals. */
++    public record FloorRequest(@NotBlank @Size(max = 100) String user,
++            @NotNull @Pattern(regexp = "\\d{1,12}(\\.\\d{1,2})?") String value) {
++    }
++
++    /** The sheet's settings; a blank clerk limit is unset. */
++    public record SettingsView(String clerkLimit, String floor) {
++        static SettingsView of(BigDecimal limit, BigDecimal floor) {
++            return new SettingsView(limit == null ? "" : limit.setScale(2).toPlainString(),
++                    floor.setScale(2).toPlainString());
+         }
+     }
+ 
+     private final AccessService service;
++    private final RollupService rollup;
+ 
+-    public AccessController(AccessService service) {
++    public AccessController(AccessService service, RollupService rollup) {
+         this.service = service;
++        this.rollup = rollup;
++    }
++
++    private SettingsView settingsOf(String sheet) {
++        return SettingsView.of(service.clerkLimit(sheet), service.floor(sheet));
+     }
+ 
+     @GetMapping("/roles")
+@@ -62,13 +75,22 @@ public class AccessController {
+ 
+     @GetMapping("/settings")
+     public SettingsView settings(@PathVariable @NotBlank @Size(max = 100) String sheet) {
+-        return SettingsView.of(service.clerkLimit(sheet));
++        return settingsOf(sheet);
+     }
+ 
+     @PutMapping("/settings/clerk-limit")
+     public SettingsView setClerkLimit(@PathVariable @NotBlank @Size(max = 100) String sheet,
+             @RequestBody @Valid ClerkLimitRequest request) {
+         String v = request.value();
+-        return SettingsView.of(service.setClerkLimit(sheet, request.user(), v.isEmpty() ? null : new BigDecimal(v)));
++        service.setClerkLimit(sheet, request.user(), v.isEmpty() ? null : new BigDecimal(v));
++        return settingsOf(sheet);
++    }
++
++    /** Sets the floor; every live due moves with it, so the change is followed by its rollup. */
++    @PutMapping("/settings/floor")
++    public SettingsView setFloor(@PathVariable @NotBlank @Size(max = 100) String sheet,
++            @RequestBody @Valid FloorRequest request) {
++        rollup.change(sheet, request.user(), () -> service.setFloor(sheet, request.user(), new BigDecimal(request.value())));
++        return settingsOf(sheet);
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index d52d1d6..43d89ca 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -9,7 +9,7 @@ import net.officefloor.hq.app.sheet.SheetRepository;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ 
+-/** The sheet's roles (clerk or steward, by user name) and its clerk limit. */
++/** The sheet's roles (clerk or steward, by user name), its clerk limit and its floor. */
+ @Service
+ public class AccessService {
+ 
+@@ -70,6 +70,24 @@ public class AccessService {
+         return value;
+     }
+ 
++    /** The sheet's floor: the least a claim's live due can be. */
++    @Transactional(readOnly = true)
++    public BigDecimal floor(String sheet) {
++        return requireSheet(sheet).getFloor();
++    }
++
++    /** Sets the sheet's floor, writing SETTING_CHANGED. */
++    @Transactional
++    public BigDecimal setFloor(String sheet, String user, BigDecimal floor) {
++        Sheet s = requireSheet(sheet);
++        BigDecimal value = floor.setScale(2);
++        s.setFloor(value);
++        sheets.flush();
++        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip() + " key=floor value="
++                + value.toPlainString());
++        return value;
++    }
++
+     /**
+      * Refuses a clerk settling a claim whose due is above the clerk limit. A steward settles
+      * anything; an unknown due (n/a) is within any limit.
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 3e18f22..660e9f6 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -115,7 +115,8 @@ public class ClaimService {
+         if (next == ClaimStatus.SETTLED) {
+             // The claim's due as shown: a stated claim keeps its stated figure, else today's rates.
+             BigDecimal shownDue = claim.isStated() ? claim.getStatedDue()
+-                    : DueService.due(claim.getAmount(), rates.rates(sheet).on(person.getGrade(), claim.getDate()));
++                    : DueService.floored(DueService.due(claim.getAmount(),
++                            rates.rates(sheet).on(person.getGrade(), claim.getDate())), sheets.floor(sheet));
+             access.requireMaySettle(sheet, user, id, shownDue);
+         }
+         claim.changeStatus(next);
+@@ -124,8 +125,9 @@ public class ClaimService {
+                 claim.number(sheets.nextClaimNumber(sheet));
+                 claim.openedBy(user.strip());
+             }
+-            case SETTLED -> claim.settledDue(
+-                    DueService.due(claim.getAmount(), rates.rates(sheet).on(person.getGrade(), claim.getDate())));
++            case SETTLED -> claim.settledDue(DueService.floored(
++                    DueService.due(claim.getAmount(), rates.rates(sheet).on(person.getGrade(), claim.getDate())),
++                    sheets.floor(sheet)));
+             default -> {
+             }
+         }
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueService.java b/src/main/java/net/officefloor/hq/app/due/DueService.java
+index aea4329..13c707a 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueService.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueService.java
+@@ -17,6 +17,7 @@ import net.officefloor.hq.app.person.Grade;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonService;
+ import net.officefloor.hq.app.rate.RateService;
++import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ 
+@@ -34,7 +35,9 @@ import org.springframework.transaction.annotation.Transactional;
+  * skipping unknown ones. A period's due-total is the sum of the dues of the counted claims whose
+  * date falls in it, skipping unknown ones; 0.00 with none. A closed period's due-total is the one
+  * fixed when it was closed. While a person is on hold their OPEN claims count in none of these
+- * totals (each claim still shows its due); their SETTLED claims still count.
++ * totals (each claim still shows its due); their SETTLED claims still count. A claim's live due
++ * (not settled, not stated) is at least the sheet's floor; a known due below it shows the floor.
++ * Settled, stated and closed-period figures keep what they were fixed at.
+  */
+ @Service
+ public class DueService {
+@@ -53,8 +56,11 @@ public class DueService {
+     private final ClaimService claims;
+     private final RateService rates;
+     private final PeriodService periods;
++    private final SheetService sheets;
+ 
+-    public DueService(PersonService people, ClaimService claims, RateService rates, PeriodService periods) {
++    public DueService(PersonService people, ClaimService claims, RateService rates, PeriodService periods,
++            SheetService sheets) {
++        this.sheets = sheets;
+         this.people = people;
+         this.claims = claims;
+         this.rates = rates;
+@@ -65,6 +71,7 @@ public class DueService {
+     public Dues dues(String sheet) {
+         Map<Grade, BigDecimal> rateOf = rates.current(sheet);
+         RateService.Rates dated = rates.rates(sheet);
++        BigDecimal floor = sheets.floor(sheet);
+         Map<Long, Grade> gradeOf = new HashMap<>();
+         Set<Long> held = new HashSet<>();
+         List<Person> persons = people.list(sheet);
+@@ -85,7 +92,8 @@ public class DueService {
+         for (Claim c : claims.list(sheet)) {
+             BigDecimal fixed = c.getSettledDue() != null ? c.getSettledDue()
+                     : c.isStated() ? c.getStatedDue() : null;
+-            BigDecimal due = fixed != null || c.isStated() ? fixed : due(c.getAmount(), dated.on(gradeOf.get(c.getPersonId()), c.getDate()));
++            BigDecimal due = fixed != null || c.isStated() ? fixed
++                    : floored(due(c.getAmount(), dated.on(gradeOf.get(c.getPersonId()), c.getDate())), floor);
+             claimDue.put(c.getId(), due);
+             boolean counted = c.getStatus().counts()
+                     && !(c.getStatus() == ClaimStatus.OPEN && held.contains(c.getPersonId()));
+@@ -119,6 +127,14 @@ public class DueService {
+         return new Dues(claimDue, peopleDue, total, periodDue);
+     }
+ 
++    /** The due raised to the floor; null (unknown) stays null. */
++    public static BigDecimal floored(BigDecimal due, BigDecimal floor) {
++        if (due == null || floor == null) {
++            return due;
++        }
++        return due.max(floor.setScale(2));
++    }
++
+     /** amount * rate / 100, rounded half to even to two decimals; null when there is no rate. */
+     public static BigDecimal due(BigDecimal amount, BigDecimal rate) {
+         if (rate == null) {
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index a45bc9f..77b15a4 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -34,6 +34,10 @@ public class Sheet {
+     @Column(name = "clerk_limit", precision = 14, scale = 2)
+     private BigDecimal clerkLimit;
+ 
++    /** The least a claim's live due can be. */
++    @Column(name = "floor", nullable = false, precision = 14, scale = 2)
++    private BigDecimal floor = new BigDecimal("1.00");
++
+     protected Sheet() {
+     }
+ 
+@@ -72,6 +76,14 @@ public class Sheet {
+         this.clerkLimit = clerkLimit;
+     }
+ 
++    public BigDecimal getFloor() {
++        return floor;
++    }
++
++    public void setFloor(BigDecimal floor) {
++        this.floor = floor;
++    }
++
+     /** Gives out the sheet's next claim number. */
+     public int nextClaimNumber() {
+         return ++lastClaimNumber;
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 5f3ba28..95dcf01 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.sheet;
+ 
++import java.math.BigDecimal;
+ import java.time.LocalDate;
+ import org.springframework.dao.DataIntegrityViolationException;
+ import org.springframework.stereotype.Service;
+@@ -35,6 +36,12 @@ public class SheetService {
+         return sheets.findById(id).map(Sheet::getToday).orElseThrow(() -> new SheetNotFoundException(id));
+     }
+ 
++    /** The sheet's floor: the least a claim's live due can be. */
++    @Transactional(readOnly = true)
++    public BigDecimal floor(String id) {
++        return sheets.findById(id).map(Sheet::getFloor).orElseThrow(() -> new SheetNotFoundException(id));
++    }
++
+     /**
+      * Gives out the sheet's next claim number: 1, 2, ... with no gaps and never reused. The sheet's
+      * row stays locked until the calling transaction ends, so claims opened at once get different
+diff --git a/src/main/resources/db/migration/V19__sheet_floor.sql b/src/main/resources/db/migration/V19__sheet_floor.sql
+new file mode 100644
+index 0000000..503bc72
+--- /dev/null
++++ b/src/main/resources/db/migration/V19__sheet_floor.sql
+@@ -0,0 +1,2 @@
++-- The sheet's floor: the least a claim's live due can be. Starts at 1.00.
++ALTER TABLE sheet ADD COLUMN floor DECIMAL(14, 2) DEFAULT 1.00 NOT NULL;
