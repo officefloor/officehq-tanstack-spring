@@ -1,0 +1,186 @@
+diff --git a/src/main/frontend/features/snapshots/snapshotCompare.slot.tsx b/src/main/frontend/features/snapshots/snapshotCompare.slot.tsx
+new file mode 100644
+index 0000000..997a375
+--- /dev/null
++++ b/src/main/frontend/features/snapshots/snapshotCompare.slot.tsx
+@@ -0,0 +1,85 @@
++import { useState } from 'react';
++import type { FormEvent } from 'react';
++import { useMutation } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++import { SheetPanels } from '../../slots/defs/sheetPanels';
++
++const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
++
++/**
++ * Compares two snapshot dates: one line per person, in list order, `<name> <then> <now>` — the
++ * due-totals of the SNAPSHOTs written when the sheet's today was changed away from the from-date
++ * and the to-date (or the due-total now when the to-date is blank).
++ */
++function SnapshotCompare({ sheet }: { user: string; sheet: string }) {
++  const [from, setFrom] = useState('');
++  const [to, setTo] = useState('');
++  const [error, setError] = useState('');
++  const compare = useMutation({
++    mutationFn: ({ from, to }: { from: string; to: string }) => {
++      const q = new URLSearchParams();
++      if (from) q.set('from', from);
++      if (to) q.set('to', to);
++      return getJson<string[]>(`/api/sheets/${encodeURIComponent(sheet)}/snapshot-compare?${q}`);
++    },
++    onError: () => setError('Could not compare those dates.'),
++  });
++
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    setError('');
++    compare.reset();
++    const f = from.trim();
++    const t = to.trim();
++    if ((f && !ISO_DATE.test(f)) || (t && !ISO_DATE.test(t))) {
++      setError('Type a date as YYYY-MM-DD.');
++      return;
++    }
++    compare.mutate({ from: f, to: t });
++  };
++
++  return (
++    <section>
++      <h3>Compare snapshots</h3>
++      <form onSubmit={submit} data-testid="snapshot-compare-form">
++        From:{' '}
++        <input
++          data-testid="snapshot-from"
++          placeholder="YYYY-MM-DD"
++          value={from}
++          onChange={(e) => {
++            setFrom(e.target.value);
++            setError('');
++          }}
++        />{' '}
++        To:{' '}
++        <input
++          data-testid="snapshot-to"
++          placeholder="YYYY-MM-DD (blank: now)"
++          value={to}
++          onChange={(e) => {
++            setTo(e.target.value);
++            setError('');
++          }}
++        />{' '}
++        <button type="submit" data-testid="snapshot-compare">
++          Compare
++        </button>
++      </form>
++      {error && (
++        <p role="alert" data-testid="snapshot-compare-error">
++          {error}
++        </p>
++      )}
++      <ul>
++        {(compare.data ?? []).map((line, i) => (
++          <li key={i} data-testid="snapshot-line">
++            {line}
++          </li>
++        ))}
++      </ul>
++    </section>
++  );
++}
++
++export const contribution = SheetPanels.fill({ order: 15.2, Component: SnapshotCompare });
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 4b52317..5890e48 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -131,6 +131,18 @@ public class RollupService {
+                 + now.dueTotal() + " overdue-total=" + now.overdueTotal());
+     }
+ 
++    /** A person's name and due-total as shown now. */
++    public record DueNow(Long id, String name, String dueTotal) {
++    }
++
++    /** Everyone's due-total as it stands now, in list order. */
++    @Transactional(readOnly = true)
++    public java.util.List<DueNow> dueTotalsNow(String sheet) {
++        java.util.List<DueNow> out = new java.util.ArrayList<>();
++        snapshot(sheet).people().forEach((id, f) -> out.add(new DueNow(id, f.name(), f.dueTotal())));
++        return out;
++    }
++
+     private Snapshot snapshot(String sheet) {
+         ClaimService.Summary claimed = claims.summary(sheet);
+         DueService.Dues due = dues.dues(sheet);
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/SnapshotLineController.java b/src/main/java/net/officefloor/hq/app/rollup/SnapshotLineController.java
+index 03d79e0..3184151 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/SnapshotLineController.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/SnapshotLineController.java
+@@ -2,15 +2,20 @@ package net.officefloor.hq.app.rollup;
+ 
+ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.Size;
++import java.time.LocalDate;
+ import java.util.ArrayList;
++import java.util.HashMap;
+ import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Map;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.format.annotation.DateTimeFormat;
+ import org.springframework.transaction.annotation.Transactional;
+ import org.springframework.validation.annotation.Validated;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+ import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
+ import org.springframework.web.bind.annotation.RestController;
+ 
+ @RestController
+@@ -19,9 +24,45 @@ import org.springframework.web.bind.annotation.RestController;
+ public class SnapshotLineController {
+ 
+     private final SnapshotLineRepository lines;
++    private final RollupService rollup;
++    private final SheetService sheets;
+ 
+-    public SnapshotLineController(SnapshotLineRepository lines) {
++    public SnapshotLineController(SnapshotLineRepository lines, RollupService rollup, SheetService sheets) {
+         this.lines = lines;
++        this.sheets = sheets;
++        this.rollup = rollup;
++    }
++
++    /**
++     * Compares two snapshot dates: one line per person, in list order, {@code <name> <then> <now>}.
++     * {@code then} is the due-total of the SNAPSHOT written when the sheet's today was changed away
++     * from the from-date (empty when none); {@code now} likewise for the to-date, or the person's
++     * due-total now when the to-date is blank. Each line is trimmed. A from-date left blank is the
++     * sheet's today.
++     */
++    @GetMapping("/snapshot-compare")
++    @Transactional(readOnly = true)
++    public List<String> compare(@PathVariable @NotBlank @Size(max = 100) String sheet,
++            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
++            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
++        LocalDate fromDay = from != null ? from : sheets.today(sheet);
++        Map<Long, String> then = new HashMap<>();
++        Map<Long, String> later = new HashMap<>();
++        for (SnapshotLine l : lines.findBySheetIdOrderByIdAsc(sheet)) {
++            // The latest SNAPSHOT written for the day wins.
++            if (l.getDayLeft().equals(fromDay)) {
++                then.put(l.getPersonId(), l.getDueTotal());
++            }
++            if (to != null && l.getDayLeft().equals(to)) {
++                later.put(l.getPersonId(), l.getDueTotal());
++            }
++        }
++        List<String> out = new ArrayList<>();
++        for (RollupService.DueNow p : rollup.dueTotalsNow(sheet)) {
++            String now = to == null ? p.dueTotal() : later.getOrDefault(p.id(), "");
++            out.add((p.name() + " " + then.getOrDefault(p.id(), "") + " " + now).stripTrailing());
++        }
++        return out;
+     }
+ 
+     /** Each person's snapshot lines ({@code <the day being left> <due-total>}), oldest first, by person id. */
