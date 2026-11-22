@@ -1,0 +1,224 @@
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 3f43df0..a078f77 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -4,7 +4,7 @@ import { useSubmitOnce } from '../../api/submitOnce';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { HttpError, postJson, putJson } from '../../api/http';
+ import { SheetPanels } from '../../slots/defs/sheetPanels';
+-import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
++import { PeopleTools, PersonCells, PersonColumns } from '../../slots/defs/personRow';
+ import { GRADES, peopleKey, peoplePath, useEditingPerson, usePeople } from './people';
+ import type { Grade, Person } from './people';
+ import { dueKey } from '../due/due';
+@@ -161,6 +161,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
+           </p>
+         )}
+       </form>
++      <PeopleTools.Slot user={user} sheet={sheet} />
+       {people.isError && <p role="alert" data-testid="people-error">The people could not be loaded.</p>}
+       <table data-testid="people-list">
+         <thead>
+diff --git a/src/main/frontend/features/quickadd/quickadd.slot.tsx b/src/main/frontend/features/quickadd/quickadd.slot.tsx
+new file mode 100644
+index 0000000..5792c08
+--- /dev/null
++++ b/src/main/frontend/features/quickadd/quickadd.slot.tsx
+@@ -0,0 +1,83 @@
++import { useState } from 'react';
++import type { FormEvent } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { useSubmitOnce } from '../../api/submitOnce';
++import { HttpError, postJson } from '../../api/http';
++import { PeopleTools } from '../../slots/defs/personRow';
++import { peopleKey } from '../people/people';
++import { AMOUNT, claimsRootKey } from '../claims/claims';
++import { dueKey } from '../due/due';
++
++const quickAddPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}/quick-add`;
++
++/**
++ * The quick-add bar: a name and an amount make a DRAFT claim dated the sheet's today, adding the
++ * person (grade A) first when the name is not on the sheet. The whole quick-add is one change.
++ */
++function QuickAdd({ user, sheet }: { user: string; sheet: string }) {
++  const queryClient = useQueryClient();
++  const [name, setName] = useState('');
++  const [amount, setAmount] = useState('');
++  const [error, setError] = useState('');
++
++  const once = useSubmitOnce();
++  const add = useMutation({
++    onSettled: once.release,
++    mutationFn: (body: { name: string; amount: string }) =>
++      postJson<{ claimId: number; personId: number }>(quickAddPath(sheet), { user, ...body }),
++    onSuccess: async () => {
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: peopleKey(sheet) }),
++        queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) }),
++        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
++      ]);
++      setName('');
++      setAmount('');
++    },
++    onError: (e) =>
++      setError(
++        e instanceof HttpError && e.status === 409
++          ? 'That claim cannot be added now.'
++          : 'That quick-add could not be saved.',
++      ),
++  });
++
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    setError('');
++    const n = name.trim();
++    const a = amount.trim();
++    if (!n) {
++      setError('A name is required.');
++      return;
++    }
++    if (!AMOUNT.test(a)) {
++      setError('Type an amount of 0.00 or more, with up to two decimals.');
++      return;
++    }
++    if (!once.take()) return;
++    add.mutate({ name: n, amount: a });
++  };
++
++  const field = (set: (v: string) => void) => (e: { target: { value: string } }) => {
++    set(e.target.value);
++    setError('');
++  };
++
++  return (
++    <form onSubmit={submit} data-testid="quick-form">
++      <input data-testid="quick-name" placeholder="Name" value={name} onChange={field(setName)} />{' '}
++      <input data-testid="quick-amount" placeholder="Amount" value={amount} onChange={field(setAmount)} />{' '}
++      <button type="submit" data-testid="quick-submit" disabled={add.isPending}>
++        Quick add
++      </button>
++      {error && (
++        <p role="alert" data-testid="quick-error">
++          {error}
++        </p>
++      )}
++    </form>
++  );
++}
++
++export const contribution = PeopleTools.fill({ order: 10, Component: QuickAdd });
+diff --git a/src/main/frontend/slots/defs/personRow.ts b/src/main/frontend/slots/defs/personRow.ts
+index 254a02e..7626c14 100644
+--- a/src/main/frontend/slots/defs/personRow.ts
++++ b/src/main/frontend/slots/defs/personRow.ts
+@@ -6,3 +6,6 @@ export const PersonColumns = defineSlot<{ user: string; sheet: string }>('person
+ 
+ /** Extra cells of a person's row, one `<td>` per contribution, matching PersonColumns. */
+ export const PersonCells = defineSlot<{ user: string; sheet: string; person: Person }>('person.cells');
++
++/** Tools shown on the people list above its rows (e.g. the quick-add bar). */
++export const PeopleTools = defineSlot<{ user: string; sheet: string }>('people.tools');
+diff --git a/src/main/java/net/officefloor/hq/app/quickadd/QuickAddController.java b/src/main/java/net/officefloor/hq/app/quickadd/QuickAddController.java
+new file mode 100644
+index 0000000..b86c7cd
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/quickadd/QuickAddController.java
+@@ -0,0 +1,47 @@
++package net.officefloor.hq.app.quickadd;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.DecimalMin;
++import jakarta.validation.constraints.Digits;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Size;
++import java.math.BigDecimal;
++import net.officefloor.hq.app.claim.Claim;
++import org.springframework.http.HttpStatus;
++import org.springframework.validation.annotation.Validated;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.ResponseStatus;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/sheets/{sheet}/quick-add")
++@Validated
++public class QuickAddController {
++
++    /** A quick-add as typed: the person's name and the claim's amount, under the forms' rules. */
++    public record QuickAddRequest(@NotBlank @Size(max = 100) String user, @NotBlank @Size(max = 200) String name,
++            @NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal amount) {
++    }
++
++    /** The claim made and the person it was made for. */
++    public record QuickAddView(Long claimId, Long personId) {
++    }
++
++    private final QuickAddService service;
++
++    public QuickAddController(QuickAddService service) {
++        this.service = service;
++    }
++
++    @PostMapping
++    @ResponseStatus(HttpStatus.CREATED)
++    public QuickAddView add(@PathVariable @NotBlank @Size(max = 100) String sheet,
++            @RequestBody @Valid QuickAddRequest request) {
++        Claim claim = service.quickAdd(sheet, request.user(), request.name(), request.amount());
++        return new QuickAddView(claim.getId(), claim.getPersonId());
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/quickadd/QuickAddService.java b/src/main/java/net/officefloor/hq/app/quickadd/QuickAddService.java
+new file mode 100644
+index 0000000..cf55354
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/quickadd/QuickAddService.java
+@@ -0,0 +1,44 @@
++package net.officefloor.hq.app.quickadd;
++
++import java.math.BigDecimal;
++import net.officefloor.hq.app.claim.Claim;
++import net.officefloor.hq.app.claim.ClaimService;
++import net.officefloor.hq.app.person.Grade;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonRepository;
++import net.officefloor.hq.app.person.PersonService;
++import net.officefloor.hq.app.rollup.RollupService;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++/**
++ * Quick-add: a DRAFT claim of an amount, dated the sheet's today with an empty note, for a person
++ * named by typed text (surrounding spaces and case ignored). A name not on the sheet adds the
++ * person first, with grade A. The whole quick-add is one transaction: a refused claim leaves no new
++ * person behind and writes nothing.
++ */
++@Service
++public class QuickAddService {
++
++    private final PersonRepository peopleStore;
++    private final PersonService people;
++    private final ClaimService claims;
++    private final RollupService rollup;
++
++    public QuickAddService(PersonRepository peopleStore, PersonService people, ClaimService claims,
++            RollupService rollup) {
++        this.peopleStore = peopleStore;
++        this.people = people;
++        this.claims = claims;
++        this.rollup = rollup;
++    }
++
++    @Transactional
++    public Claim quickAdd(String sheet, String user, String name, BigDecimal amount) {
++        // Each step is its own change, followed by the figures it moved, as when made on its form.
++        Person person = rollup.change(sheet, user,
++                () -> peopleStore.findBySheetIdAndNameKey(sheet, Person.keyOf(name))
++                        .orElseGet(() -> people.add(sheet, user, name.strip(), Grade.A)));
++        return rollup.change(sheet, user, () -> claims.add(sheet, user, person.getId(), amount, null, ""));
++    }
++}
