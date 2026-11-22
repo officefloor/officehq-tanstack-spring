@@ -240,6 +240,12 @@ public class SheetService {
         return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id)).getPot();
     }
 
+    /** The sheet's alert threshold; null when blank (off). */
+    @Transactional(readOnly = true)
+    public BigDecimal alertThreshold(String id) {
+        return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id)).getAlertThreshold();
+    }
+
     /** The ids of the sheet's children: the sheets naming it as their parent. */
     @Transactional(readOnly = true)
     public List<String> children(String id) {

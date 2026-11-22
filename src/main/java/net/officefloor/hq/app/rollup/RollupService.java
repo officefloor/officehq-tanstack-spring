@@ -20,6 +20,11 @@ import org.springframework.transaction.annotation.Transactional;
  * line per person whose claimed, due-total or overdue-total changed (people by their place in the list, a new person counting as
  * changed), then {@code TOTALS claimed-total=<total> due-total=<total> overdue-total=<total>} when any sheet total
  * changed. A change that moves no figure adds nothing; a refused change writes nothing.
+ *
+ * <p>When the sheet has an alert threshold, those lines are followed by one
+ * {@code ALERT name=<name> due-total=<due-total>} line per person (in list order) whose due-total
+ * went from at or below the threshold (or no due-total) to above it. A person already above it
+ * writes no further ALERT until they have been at or below it and cross it again.
  */
 @Service
 public class RollupService {
@@ -72,7 +77,25 @@ public class RollupService {
             audit.recordOnCommit("TOTALS" + by + " claimed-total=" + after.claimedTotal() + " due-total="
                     + after.dueTotal() + " overdue-total=" + after.overdueTotal());
         }
+        BigDecimal threshold = sheets.alertThreshold(sheet);
+        if (threshold != null) {
+            after.people().forEach((id, now) -> {
+                Figures was = before.people().get(id);
+                if (above(now.dueTotal(), threshold) && (was == null || !above(was.dueTotal(), threshold))) {
+                    audit.recordOnCommit("ALERT" + by + " name=" + now.name() + " due-total=" + now.dueTotal());
+                }
+            });
+        }
         return result;
+    }
+
+    /** Whether a due-total as shown is above the threshold (no due-total never is). */
+    private static boolean above(String dueTotal, BigDecimal threshold) {
+        try {
+            return new BigDecimal(dueTotal).compareTo(threshold) > 0;
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     /**

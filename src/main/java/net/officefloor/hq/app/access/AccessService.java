@@ -292,6 +292,23 @@ public class AccessService {
         return pot;
     }
 
+    /** The sheet's alert threshold; null when blank (off). */
+    @Transactional(readOnly = true)
+    public java.math.BigDecimal alertThreshold(String sheet) {
+        return requireSheet(sheet).getAlertThreshold();
+    }
+
+    /** Sets the sheet's alert threshold (null: blank, off), writing SETTING_CHANGED. Not dated. */
+    @Transactional
+    public java.math.BigDecimal setAlertThreshold(String sheet, String user, java.math.BigDecimal threshold) {
+        Sheet s = requireSheet(sheet);
+        s.setAlertThreshold(threshold);
+        sheets.flush();
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip()
+                + " key=alert-threshold value=" + (threshold == null ? "" : threshold.toPlainString()));
+        return threshold;
+    }
+
     /** The sheet's parent sheet id; null when blank (none). */
     @Transactional(readOnly = true)
     public String parent(String sheet) {

@@ -65,6 +65,10 @@ public class Sheet {
     @Column(name = "pot", precision = 14, scale = 2)
     private java.math.BigDecimal pot;
 
+    /** The alert threshold: a person whose due-total crosses above it writes ALERT. Null (blank) means off. */
+    @Column(name = "alert_threshold", precision = 14, scale = 2)
+    private java.math.BigDecimal alertThreshold;
+
     /** The parent sheet's id: a grade with no rate in force on a date uses the parent's. Null (blank) means none. */
     @Column(name = "parent_id")
     private String parentId;
@@ -101,6 +105,7 @@ public class Sheet {
         s.fiscalStartMonth = fiscalStartMonth;
         s.entryDate = entryDate;
         s.pot = pot;
+        s.alertThreshold = alertThreshold;
         s.parentId = parentId;
         return s;
     }
@@ -174,6 +179,14 @@ public class Sheet {
 
     public void setPot(java.math.BigDecimal pot) {
         this.pot = pot;
+    }
+
+    public java.math.BigDecimal getAlertThreshold() {
+        return alertThreshold;
+    }
+
+    public void setAlertThreshold(java.math.BigDecimal alertThreshold) {
+        this.alertThreshold = alertThreshold;
     }
 
     public String getParentId() {

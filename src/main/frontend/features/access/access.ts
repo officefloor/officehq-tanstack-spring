@@ -27,6 +27,8 @@ export type Settings = { clerkLimit: string; floor: string; terms: string; lateP
   entryDate: string;
   /** The pot, shared among the members of each balanced pool by share; blank: none. Not dated. */
   pot: string;
+  /** The alert threshold: a person whose due-total crosses above it writes ALERT; blank: off. Not dated. */
+  alertThreshold: string;
   /** The parent sheet's id: a grade with no rate in force on a date uses the parent's; blank: none. Not dated. */
   parent: string;
   /** The month (1 to 12) the fiscal year starts in; 1 unless set. Not dated. */
