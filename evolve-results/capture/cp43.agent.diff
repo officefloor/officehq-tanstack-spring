@@ -1,0 +1,415 @@
+diff --git a/src/main/frontend/features/access/access.slot.tsx b/src/main/frontend/features/access/access.slot.tsx
+index 1b2512e..4d4f35c 100644
+--- a/src/main/frontend/features/access/access.slot.tsx
++++ b/src/main/frontend/features/access/access.slot.tsx
+@@ -6,7 +6,7 @@ import { useSubmitOnce } from '../../api/submitOnce';
+ import { SheetPanels } from '../../slots/defs/sheetPanels';
+ import { GRADES } from '../people/people';
+ import { sheetKey } from '../session/session';
+-import { FLOOR, LATE_PCT, LIMIT, NUMBERING_FROM, POLICY_DATE, TERMS, ROLES, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
++import { CAP, FLOOR, LATE_PCT, LIMIT, NUMBERING_FROM, POLICY_DATE, TERMS, ROLES, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
+ import type { RoleAssignment, Settings } from './access';
+ 
+ /**
+@@ -19,7 +19,9 @@ import type { RoleAssignment, Settings } from './access';
+  * blank clears it. The period numbering from-date (blank: off) is saved the same way: while it is
+  * a date and the sheet's today is on or after it, a claim opened is numbered within its period.
+  * Terms may also be set per grade; a grade without its own terms uses the sheet's terms. A claim's
+- * due-by is fixed when it is created, so terms saved later move no existing due-by.
++ * due-by is fixed when it is created, so terms saved later move no existing due-by. The cap (the
++ * most a person's due-total can be; blank: none) is saved whenever its field was typed in or
++ * entered, so saving it blank clears it.
+  */
+ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+   const settings = useSettings(sheet);
+@@ -33,12 +35,14 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+   const [policyTouched, setPolicyTouched] = useState(false);
+   const [numberingFrom, setNumberingFrom] = useState('');
+   const [numberingTouched, setNumberingTouched] = useState(false);
++  const [cap, setCap] = useState('');
++  const [capTouched, setCapTouched] = useState(false);
+   const [error, setError] = useState('');
+ 
+   const once = useSubmitOnce();
+   const save = useMutation({
+     onSettled: once.release,
+-    mutationFn: async (body: { limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null }) => {
++    mutationFn: async (body: { limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null }) => {
+       let saved: Settings | undefined;
+       if (body.limit !== null) {
+         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit });
+@@ -61,9 +65,12 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+       if (body.numberingFrom !== null) {
+         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/period-numbering-from`, { user, value: body.numberingFrom });
+       }
++      if (body.cap !== null) {
++        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/cap`, { user, value: body.cap });
++      }
+       return {
+         saved,
+-        figuresMoved: body.floor !== null || body.latePct !== null || body.policyDate !== null,
++        figuresMoved: body.floor !== null || body.latePct !== null || body.policyDate !== null || body.cap !== null,
+       };
+     },
+     onSuccess: async ({ saved, figuresMoved }) => {
+@@ -77,6 +84,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+       setPolicyTouched(false);
+       setNumberingFrom('');
+       setNumberingTouched(false);
++      setCap('');
++      setCapTouched(false);
+       // The floor moves every live due and total (terms move nothing already created), and
+       // the late percent every overdue claim's due, the policy date how every live due rounds,
+       // so everything on the sheet is re-read.
+@@ -97,6 +106,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+     const p = latePct.trim();
+     const d = policyDate.trim();
+     const n = numberingFrom.trim();
++    const k = cap.trim();
+     const g = GRADES.map((grade) => [grade, (gradeTerms[grade] ?? '').trim()] as [string, string]).filter(([, v]) => v !== '');
+     if (!LIMIT.test(l)) {
+       setError('Type a clerk limit of 0.00 or more, with up to two decimals, or leave it blank for no limit.');
+@@ -126,9 +136,14 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+       setError('Type a period numbering from-date as yyyy-mm-dd, or leave it blank for off.');
+       return;
+     }
++    if (!CAP.test(k)) {
++      setError('Type a cap of 0.00 or more, with up to two decimals, or leave it blank for no cap.');
++      return;
++    }
+     if (!once.take()) return;
+     save.mutate({
+-      limit: l !== '' || (f === '' && t === '' && g.length === 0 && p === '' && !policyTouched && !numberingTouched) ? l : null,
++      limit: l !== '' || (f === '' && t === '' && g.length === 0 && p === '' && !policyTouched && !numberingTouched && !capTouched) ? l : null,
++      cap: capTouched || k !== '' ? k : null,
+       policyDate: policyTouched ? d : null,
+       numberingFrom: numberingTouched ? n : null,
+       floor: f !== '' ? f : null,
+@@ -241,6 +256,20 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+             }}
+           />
+         </label>{' '}
++        <label>
++          Cap{' '}
++          <input
++            data-testid="setting-cap"
++            placeholder="0.00 (blank: no cap)"
++            value={cap}
++            onFocus={() => setCapTouched(true)}
++            onChange={(e) => {
++              setCap(e.target.value);
++              setCapTouched(true);
++              setError('');
++            }}
++          />
++        </label>{' '}
+         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
+           Save settings
+         </button>
+@@ -274,6 +303,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+           </span>
+         </p>
+       ))}
++      <p>
++        Cap in force:{' '}
++        <span data-testid="setting-cap-current">{save.isPending ? '' : (settings.data?.cap ?? '')}</span>
++      </p>
+       <p>
+         Late percent in force:{' '}
+         <span data-testid="setting-late-pct-current">{save.isPending ? '' : (settings.data?.latePct ?? '')}</span>
+diff --git a/src/main/frontend/features/access/access.ts b/src/main/frontend/features/access/access.ts
+index 72262e0..2bd1cd4 100644
+--- a/src/main/frontend/features/access/access.ts
++++ b/src/main/frontend/features/access/access.ts
+@@ -8,13 +8,18 @@ export type RoleAssignment = { user: string; role: 'clerk' | 'steward' };
+ /** The sheet's settings; a blank clerk limit means no limit. The floor is the least a live due can be. */
+ export type Settings = { clerkLimit: string; floor: string; terms: string; latePct: string; policyDate: string; periodNumberingFrom: string;
+   /** The terms in force for each grade (its own, else the sheet's), by grade. */
+-  gradeTerms: Record<string, string> };
++  gradeTerms: Record<string, string>;
++  /** The most a person's due-total can be; blank: no cap. */
++  cap: string };
+ 
+ export const ROLES = ['clerk', 'steward'] as const;
+ 
+ /** A clerk limit as entered: blank, or 0.00 or more with up to two decimals. */
+ export const LIMIT = /^(\d{1,12}(\.\d{1,2})?)?$/;
+ 
++/** A cap as entered: blank (no cap), or 0.00 or more with up to two decimals. */
++export const CAP = /^(\d{1,12}(\.\d{1,2})?)?$/;
++
+ /** A floor as entered: 0.00 or more with up to two decimals. */
+ export const FLOOR = /^\d{1,12}(\.\d{1,2})?$/;
+ 
+diff --git a/src/main/frontend/features/due/due.slot.tsx b/src/main/frontend/features/due/due.slot.tsx
+index 07b3ad3..5d571e3 100644
+--- a/src/main/frontend/features/due/due.slot.tsx
++++ b/src/main/frontend/features/due/due.slot.tsx
+@@ -9,6 +9,12 @@ function DueTotalCell({ sheet, person }: { user: string; sheet: string; person:
+   return <td data-testid="person-due-total">{dues.data?.people[person.id] ?? ''}</td>;
+ }
+ 
++/** A person's excess: how far the sum of their figures is above the sheet's cap (0.00 otherwise). */
++function ExcessCell({ sheet, person }: { user: string; sheet: string; person: Person }) {
++  const dues = useDues(sheet);
++  return <td data-testid="person-excess">{dues.data ? (dues.data.excess?.[person.id] ?? '0.00') : ''}</td>;
++}
++
+ /** The sheet's due-total: everyone's due-total added up, skipping n/a. */
+ function DueTotal({ sheet }: { user: string; sheet: string }) {
+   const dues = useDues(sheet);
+@@ -45,6 +51,8 @@ function OverdueTotal({ sheet }: { user: string; sheet: string }) {
+ export const contributions = [
+   PersonColumns.fill({ order: 15, Component: () => <th>Due</th> }),
+   PersonCells.fill({ order: 15, Component: DueTotalCell }),
++  PersonColumns.fill({ order: 15.5, Component: () => <th>Excess</th> }),
++  PersonCells.fill({ order: 15.5, Component: ExcessCell }),
+   SheetPanels.fill({ order: 25, Component: DueTotal }),
+   PersonColumns.fill({
+     order: 16,
+diff --git a/src/main/frontend/features/due/due.ts b/src/main/frontend/features/due/due.ts
+index 06ca081..5084364 100644
+--- a/src/main/frontend/features/due/due.ts
++++ b/src/main/frontend/features/due/due.ts
+@@ -15,6 +15,8 @@ export type Dues = {
+   peopleOverdue: Record<string, Overdue>;
+   /** The sheet's overdue count and overdue-total. */
+   overdue: Overdue;
++  /** Each person's excess over the sheet's cap (0.00 when within it or uncapped), by person id. */
++  excess: Record<string, string>;
+ };
+ 
+ /** How many counted claims are overdue and the sum of their dues. */
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index c59de7c..720506e 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -49,6 +49,11 @@ public class AccessController {
+             @NotNull @Pattern(regexp = "\\d{1,12}(\\.\\d{1,2})?") String value) {
+     }
+ 
++    /** The cap as entered: blank for no cap, else 0.00 or more with up to two decimals. */
++    public record CapRequest(@NotBlank @Size(max = 100) String user,
++            @NotNull @Pattern(regexp = "|\\d{1,12}(\\.\\d{1,2})?") String value) {
++    }
++
+     /** The terms as entered: a whole number of days, 0 to 9999. */
+     public record TermsRequest(@NotBlank @Size(max = 100) String user,
+             @NotNull @Pattern(regexp = "\\d{1,4}") String value) {
+@@ -71,15 +76,16 @@ public class AccessController {
+ 
+     /** The sheet's settings; a blank clerk limit is unset, a blank policy date is the sheet's today. Terms are in days. */
+     public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate,
+-            String periodNumberingFrom, Map<String, String> gradeTerms) {
++            String periodNumberingFrom, Map<String, String> gradeTerms, String cap) {
+         static SettingsView of(BigDecimal limit, BigDecimal floor, int terms, BigDecimal latePct,
+-                LocalDate policyDate, LocalDate periodNumberingFrom, Map<Grade, Integer> gradeTerms) {
++                LocalDate policyDate, LocalDate periodNumberingFrom, Map<Grade, Integer> gradeTerms, BigDecimal cap) {
+             Map<String, String> byGrade = new LinkedHashMap<>();
+             gradeTerms.forEach((g, t) -> byGrade.put(g.name(), Integer.toString(t)));
+             return new SettingsView(limit == null ? "" : limit.setScale(2).toPlainString(),
+                     floor.setScale(2).toPlainString(), Integer.toString(terms),
+                     latePct.setScale(2).toPlainString(), policyDate == null ? "" : policyDate.toString(),
+-                    periodNumberingFrom == null ? "" : periodNumberingFrom.toString(), byGrade);
++                    periodNumberingFrom == null ? "" : periodNumberingFrom.toString(), byGrade,
++                    cap == null ? "" : cap.setScale(2).toPlainString());
+         }
+     }
+ 
+@@ -93,7 +99,8 @@ public class AccessController {
+ 
+     private SettingsView settingsOf(String sheet) {
+         return SettingsView.of(service.clerkLimit(sheet), service.floor(sheet), service.terms(sheet),
+-                service.latePct(sheet), service.policyDate(sheet), service.periodNumberingFrom(sheet), service.termsByGrade(sheet));
++                service.latePct(sheet), service.policyDate(sheet), service.periodNumberingFrom(sheet), service.termsByGrade(sheet),
++                service.cap(sheet));
+     }
+ 
+     @GetMapping("/roles")
+@@ -128,6 +135,15 @@ public class AccessController {
+         return settingsOf(sheet);
+     }
+ 
++    /** Sets the cap (blank: none); it bounds every person's due-total, so the change is followed by its rollup. */
++    @PutMapping("/settings/cap")
++    public SettingsView setCap(@PathVariable @NotBlank @Size(max = 100) String sheet,
++            @RequestBody @Valid CapRequest request) {
++        String v = request.value();
++        rollup.change(sheet, request.user(), () -> service.setCap(sheet, request.user(), v.isEmpty() ? null : new BigDecimal(v)));
++        return settingsOf(sheet);
++    }
++
+     /** Sets the sheet's terms; they fix the due-by of claims created from now on whose grade has no terms of its own. */
+     @PutMapping("/settings/terms")
+     public SettingsView setTerms(@PathVariable @NotBlank @Size(max = 100) String sheet,
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 10a7e1d..6f88e56 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -94,6 +94,24 @@ public class AccessService {
+         return value;
+     }
+ 
++    /** The sheet's cap: the most a person's due-total can be; null when there is none. */
++    @Transactional(readOnly = true)
++    public BigDecimal cap(String sheet) {
++        return requireSheet(sheet).getCap();
++    }
++
++    /** Sets the sheet's cap (null: no cap), writing SETTING_CHANGED. */
++    @Transactional
++    public BigDecimal setCap(String sheet, String user, BigDecimal cap) {
++        Sheet s = requireSheet(sheet);
++        BigDecimal value = cap == null ? null : cap.setScale(2);
++        s.setCap(value);
++        sheets.flush();
++        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip() + " key=cap value="
++                + (value == null ? "" : value.toPlainString()));
++        return value;
++    }
++
+     /** The sheet's terms: how many days after its date a claim is due by. */
+     @Transactional(readOnly = true)
+     public int terms(String sheet) {
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueController.java b/src/main/java/net/officefloor/hq/app/due/DueController.java
+index 3284da7..6ffd119 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueController.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueController.java
+@@ -19,11 +19,11 @@ public class DueController {
+     /**
+      * Due by claim id, due-total by person id ("n/a" where the grade has no rate), the sheet's
+      * due-total, due-total by period name, each claim's due-by and overdue, and the overdue count
+-     * and overdue-total by person and for the sheet.
++     * and overdue-total by person and for the sheet, and each person's excess over the sheet's cap.
+      */
+     public record DueView(Map<Long, String> claims, Map<Long, String> people, String total,
+             Map<String, String> periods, Map<Long, ClaimOverdueView> claimOverdue,
+-            Map<Long, OverdueView> peopleOverdue, OverdueView overdue) {
++            Map<Long, OverdueView> peopleOverdue, OverdueView overdue, Map<Long, String> excess) {
+     }
+ 
+     /** A claim's due-by (YYYY-MM-DD) and whether it is overdue. */
+@@ -51,7 +51,7 @@ public class DueController {
+         Map<Long, OverdueView> peopleOverdue = new LinkedHashMap<>();
+         d.peopleOverdue().forEach((id, o) -> peopleOverdue.put(id, OverdueView.of(o)));
+         return new DueView(shown(d.claims()), shown(d.people()), d.total().toPlainString(),
+-                shown(d.periods()), claimOverdue, peopleOverdue, OverdueView.of(d.totalOverdue()));
++                shown(d.periods()), claimOverdue, peopleOverdue, OverdueView.of(d.totalOverdue()), shown(d.excess()));
+     }
+ 
+     private static <K> Map<K, String> shown(Map<K, BigDecimal> values) {
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueService.java b/src/main/java/net/officefloor/hq/app/due/DueService.java
+index 623b017..e84268d 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueService.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueService.java
+@@ -43,6 +43,10 @@ import org.springframework.transaction.annotation.Transactional;
+  * (not settled, not stated) is at least the sheet's floor; a known due below it shows the floor.
+  * Settled, stated and closed-period figures keep what they were fixed at.
+  * <p>
++ * A person's due-total is at most the sheet's cap (blank: none): when the sum of their figures is
++ * above it, their due-total is the cap and their excess the difference; otherwise their excess is
++ * 0.00. A due-total of n/a is not capped. Everything that adds up due-totals uses the capped one.
++ * <p>
+  * A claim's due-by is fixed when it is created: its date plus the terms (days) of its person's grade
+  * in force on that date (the grade's own terms, else the sheet's). Later changes to the terms or the
+  * claim's date do not move it. A claim is overdue when it is OPEN
+@@ -74,7 +78,7 @@ public class DueService {
+      */
+     public record Dues(Map<Long, BigDecimal> claims, Map<Long, BigDecimal> people, BigDecimal total,
+             Map<String, BigDecimal> periods, Map<Long, Overdue> overdue, Map<Long, OverdueTotals> peopleOverdue,
+-            OverdueTotals totalOverdue, Map<Long, BigDecimal> figures) {
++            OverdueTotals totalOverdue, Map<Long, BigDecimal> figures, Map<Long, BigDecimal> excess) {
+     }
+ 
+     /** A claim's due-by and whether it is overdue. */
+@@ -114,6 +118,7 @@ public class DueService {
+         Map<Grade, BigDecimal> rateOf = rates.current(sheet);
+         RateService.Rates dated = rates.rates(sheet);
+         BigDecimal floor = sheets.floor(sheet);
++        BigDecimal cap = sheets.cap(sheet);
+         LocalDate today = sheets.today(sheet);
+         BigDecimal latePct = sheets.latePct(sheet);
+         LocalDate policyDate = sheets.policyDate(sheet);
+@@ -179,6 +184,7 @@ public class DueService {
+             }
+         }
+         Map<Long, BigDecimal> peopleDue = new LinkedHashMap<>();
++        Map<Long, BigDecimal> excess = new LinkedHashMap<>();
+         BigDecimal total = BigDecimal.ZERO.setScale(2);
+         Map<Long, OverdueTotals> peopleOverdue = new LinkedHashMap<>();
+         OverdueTotals totalOverdue = OverdueTotals.NONE;
+@@ -189,12 +195,18 @@ public class DueService {
+             BigDecimal due = rateOf.get(p.gradeOn(today)) == null && !keepsSettled.contains(p.getId())
+                     ? null
+                     : sumOf.getOrDefault(p.getId(), BigDecimal.ZERO.setScale(2));
++            BigDecimal over = BigDecimal.ZERO.setScale(2);
++            if (due != null && cap != null && due.compareTo(cap) > 0) {
++                over = due.subtract(cap).setScale(2);
++                due = cap.setScale(2);
++            }
+             peopleDue.put(p.getId(), due);
++            excess.put(p.getId(), over);
+             if (due != null) {
+                 total = total.add(due);
+             }
+         }
+-        return new Dues(claimDue, peopleDue, total, periodDue, overdue, peopleOverdue, totalOverdue, figures);
++        return new Dues(claimDue, peopleDue, total, periodDue, overdue, peopleOverdue, totalOverdue, figures, excess);
+     }
+ 
+     /**
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 5ced994..ca64f8d 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -38,6 +38,10 @@ public class Sheet {
+     @Column(name = "floor", nullable = false, precision = 14, scale = 2)
+     private BigDecimal floor = new BigDecimal("1.00");
+ 
++    /** The most a person's due-total can be; null when there is no cap. */
++    @Column(name = "cap", precision = 14, scale = 2)
++    private BigDecimal cap;
++
+     /** The sheet's terms: how many days after its date a claim is due by. */
+     @Column(name = "terms", nullable = false)
+     private int terms = 14;
+@@ -106,6 +110,14 @@ public class Sheet {
+         this.floor = floor;
+     }
+ 
++    public BigDecimal getCap() {
++        return cap;
++    }
++
++    public void setCap(BigDecimal cap) {
++        this.cap = cap;
++    }
++
+     public int getTerms() {
+         return terms;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 29e085d..dece008 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -47,6 +47,12 @@ public class SheetService {
+         return sheets.findById(id).map(Sheet::getFloor).orElseThrow(() -> new SheetNotFoundException(id));
+     }
+ 
++    /** The sheet's cap: the most a person's due-total can be; null when there is none. */
++    @Transactional(readOnly = true)
++    public BigDecimal cap(String id) {
++        return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id)).getCap();
++    }
++
+     /** The sheet's terms: how many days after its date a claim is due by. */
+     @Transactional(readOnly = true)
+     public int terms(String id) {
+diff --git a/src/main/resources/db/migration/V33__sheet_cap.sql b/src/main/resources/db/migration/V33__sheet_cap.sql
+new file mode 100644
+index 0000000..6ba905c
+--- /dev/null
++++ b/src/main/resources/db/migration/V33__sheet_cap.sql
+@@ -0,0 +1,2 @@
++-- The sheet's cap: the most a person's due-total can be. Null (blank) means no cap.
++ALTER TABLE sheet ADD COLUMN cap DECIMAL(14, 2);
