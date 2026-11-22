@@ -78,6 +78,21 @@ public class PeriodCloseService {
     }
 
     /**
+     * Soft-closes, in order of their from-dates, every one of the given periods that is still open
+     * (neither closed nor soft-closed), each exactly as a soft close by hand, writing
+     * PERIOD_SOFT_CLOSED. Used by the rollover for the old fiscal year's periods.
+     */
+    @Transactional
+    public void softCloseOpen(String sheet, String user, List<Period> toClose) {
+        sheets.lock(sheet);
+        List<Period> open = toClose.stream().filter(p -> !p.isFixed())
+                .sorted(Comparator.comparing(Period::getFrom)).toList();
+        for (Period p : open) {
+            fix(sheet, user, p, "", true);
+        }
+    }
+
+    /**
      * Closes, in order of their to-dates, every open period whose to-date plus the sheet's grace
      * days is before the sheet's today, each exactly as a close by hand, writing PERIOD_CLOSED with
      * auto=yes at its end. Nothing when the grace days are blank.

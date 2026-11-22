@@ -13,6 +13,7 @@ import net.officefloor.hq.app.claim.ClaimService;
 import net.officefloor.hq.app.due.DueService;
 import net.officefloor.hq.app.opening.OpeningService;
 import net.officefloor.hq.app.period.Period;
+import net.officefloor.hq.app.period.PeriodCloseService;
 import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonService;
@@ -26,7 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
  * fiscal year generator does, then adds each person's open figure at the end of the old year's last
  * period (see {@link DueService#openAt}) to their carried figure for the new year's first period (when
  * the rollover generated it) as
- * an opening balance (OPENING_SET; a person with 0.00 gets none), and writes ROLLOVER. Refused when
+ * an opening balance (OPENING_SET; a person with 0.00 gets none), and writes ROLLOVER; then soft-closes
+ * every period of the old year still open, in start-date order (PERIOD_SOFT_CLOSED each). Refused when
  * the old year has no periods on the sheet. Each rollover is logged so the last one can be undone
  * (see {@link #undo}).
  */
@@ -41,10 +43,12 @@ public class RolloverService {
     private final AccessService access;
     private final ClaimService claims;
     private final RolloverLogRepository log;
+    private final PeriodCloseService closes;
     private final Audit audit;
 
     public RolloverService(PeriodService periods, DueService dues, OpeningService openings, PersonService people,
-            SheetService sheets, AccessService access, ClaimService claims, RolloverLogRepository log, Audit audit) {
+            SheetService sheets, AccessService access, ClaimService claims, RolloverLogRepository log, PeriodCloseService closes, Audit audit) {
+        this.closes = closes;
         this.claims = claims;
         this.log = log;
         this.periods = periods;
@@ -90,6 +94,7 @@ public class RolloverService {
         log.save(new RolloverLog(sheet, user.strip(), sheets.today(sheet), oldFy,
                 generated.stream().map(Period::getId).toList(), openingIds));
         audit.recordOnCommit("ROLLOVER sheet=" + sheet + " by=" + user.strip() + " fy=" + oldFy + " periods=" + made);
+        closes.softCloseOpen(sheet, user, old);
         return made;
     }
 
