@@ -4,12 +4,19 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface ClaimRepository extends JpaRepository<Claim, Long> {
 
-    /** The sheet's claims, newest first. */
-    List<Claim> findBySheetIdOrderByIdDesc(String sheetId);
+    /** The sheet's claims, newest first (a moved claim counting as new as it moves). */
+    @Query("select c from Claim c where c.sheetId = :sheetId order by c.listed desc, c.id desc")
+    List<Claim> listNewestFirst(String sheetId);
+
+    /** Lists the claim as the newest of its person's claims. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = "update claim set listed = next value for claim_listed_seq where id = :id", nativeQuery = true)
+    void listAsNewest(Long id);
 
     /** The person's claims on the sheet. */
     List<Claim> findBySheetIdAndPersonId(String sheetId, Long personId);

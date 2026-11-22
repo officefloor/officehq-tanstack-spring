@@ -44,6 +44,10 @@ public class ClaimController {
             @NotBlank @Size(max = 200) @Pattern(regexp = "[^\\r\\n]+") String reason) {
     }
 
+    /** Who moves a claim, and the person it moves to. */
+    public record ReassignRequest(@NotBlank @Size(max = 100) String user, @NotNull Long toPersonId) {
+    }
+
     /** A claim; the amount is shown with two decimals. */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String openedBy, boolean stated, String corrects) {
@@ -138,6 +142,14 @@ public class ClaimController {
             @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
         return ClaimView.of(rollup.change(sheet, request.user(),
                 () -> service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.VOID)));
+    }
+
+    /** Moves a DRAFT, OPEN or PENDING claim to another person on the sheet (a steward only). */
+    @PostMapping("/people/{personId}/claims/{id}/reassign")
+    public ClaimView reassign(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @PathVariable Long id, @RequestBody @Valid ReassignRequest request) {
+        return ClaimView.of(rollup.change(sheet, request.user(),
+                () -> service.reassign(sheet, request.user(), personId, id, request.toPersonId())));
     }
 
     private static String money(BigDecimal amount) {

@@ -50,7 +50,7 @@ public class ClaimService {
     @Transactional(readOnly = true)
     public List<Claim> list(String sheet) {
         sheets.today(sheet); // refuses an unknown sheet
-        return claims.findBySheetIdOrderByIdDesc(sheet);
+        return claims.listNewestFirst(sheet);
     }
 
     /** The statuses whose claims count toward claimed and what is due. */
@@ -210,6 +210,37 @@ public class ClaimService {
         claim.changeStatus(ClaimStatus.OPEN);
         claims.flush();
         record("CLAIM_REJECTED", sheet, user, person, claim, claim.getNumber(), " reason=" + reason.strip());
+        return claim;
+    }
+
+    /**
+     * A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet, writing
+     * CLAIM_REASSIGNED (naming the new person) ending from=<old name> to=<new name>. The claim keeps
+     * its number and date, is freed from any statement (live until its new person's next one) and is
+     * listed as its new person's newest claim. A SETTLED or VOID claim does not move.
+     */
+    @Transactional
+    public Claim reassign(String sheet, String user, Long personId, Long id, Long toPersonId) {
+        Claim claim = requireClaim(sheet, personId, id);
+        if (!access.isSteward(sheet, user)) {
+            throw new ClaimReassignException("Only a steward moves a claim");
+        }
+        ClaimStatus status = claim.getStatus();
+        if (status != ClaimStatus.DRAFT && !status.isOpen()) {
+            throw new ClaimReassignException("Claim " + id + " is " + status + " and cannot move");
+        }
+        if (toPersonId == null || toPersonId.equals(personId)) {
+            throw new ClaimReassignException("Choose another person to move the claim to");
+        }
+        Person from = requirePerson(sheet, personId);
+        Person to = requirePerson(sheet, toPersonId);
+        periods.requireOpen(sheet, claim.getDate());
+        to.requireClaimable(claim.getDate());
+        claim.reassign(to.getId());
+        claim.unbindFromStatement();
+        claims.listAsNewest(claim.getId());
+        record("CLAIM_REASSIGNED", sheet, user, to, claim, claim.getNumber(),
+                " from=" + from.getName() + " to=" + to.getName());
         return claim;
     }
 

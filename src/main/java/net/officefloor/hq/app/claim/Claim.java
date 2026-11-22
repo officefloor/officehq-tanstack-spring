@@ -76,6 +76,11 @@ public class Claim {
     @Column(name = "corrects", length = 120)
     private String corrects;
 
+    /** The claim's place in its person's list, newest (highest) first: set by the store as the claim
+     *  is added and again as it moves to another person. */
+    @Column(name = "listed", insertable = false, updatable = false)
+    private Long listed;
+
     protected Claim() {
     }
 
@@ -132,6 +137,11 @@ public class Claim {
     /** Records who opened the claim. */
     void openedBy(String user) {
         this.openedBy = user;
+    }
+
+    /** Moves the claim to another person on its sheet. */
+    void reassign(Long personId) {
+        this.personId = personId;
     }
 
     /** Binds the claim to the figure it has as a statement is taken. */

@@ -4,6 +4,7 @@ import { useSubmitOnce } from '../../api/submitOnce';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
 import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
+import { usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import { CLAIM_NUMBER, SIGNED_AMOUNT, claimsRootKey, personClaimsPath, useClaims, useClaimSummary } from './claims';
 import type { Claim, ClaimAction } from './claims';
@@ -56,6 +57,9 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   const [error, setError] = useState('');
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
   const [reasons, setReasons] = useState<Record<number, string>>({});
+  const [moveTo, setMoveTo] = useState<Record<number, string>>({});
+  const people = usePeople(sheet);
+  const others = (people.data ?? []).filter((p) => p.id !== person.id);
 
   const clearRowError = (id: number) =>
     setRowErrors((errs) => {
@@ -119,6 +123,33 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
     onError: (_e, body) =>
       setRowErrors((errs) => ({ ...errs, [body.id]: `That claim cannot be ${PAST[body.action]} now.` })),
   });
+
+  const reassign = useMutation({
+    mutationFn: (body: { id: number; toPersonId: number }) =>
+      postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${body.id}/reassign`, {
+        user,
+        toPersonId: body.toPersonId,
+      }),
+    onSuccess: async (_c, body) => {
+      setMoveTo((m) => ({ ...m, [body.id]: '' }));
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) }),
+        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
+      ]);
+    },
+    onError: (_e, body) =>
+      setRowErrors((errs) => ({ ...errs, [body.id]: 'That claim cannot be moved to that person now.' })),
+  });
+
+  const move = (id: number) => {
+    clearRowError(id);
+    const to = moveTo[id] ?? '';
+    if (to === '') {
+      setRowErrors((errs) => ({ ...errs, [id]: 'Choose the person to move the claim to.' }));
+      return;
+    }
+    reassign.mutate({ id, toPersonId: Number(to) });
+  };
 
   const act = (id: number, action: ClaimAction) => {
     clearRowError(id);
@@ -241,6 +272,31 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
               onClick={() => reject(c.id)}
             >
               Reject
+            </button>{' '}
+            <select
+              data-testid="claim-reassign-to"
+              aria-label="Move claim to"
+              value={moveTo[c.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setMoveTo((m) => ({ ...m, [c.id]: v }));
+                clearRowError(c.id);
+              }}
+            >
+              <option value="">Move to…</option>
+              {others.map((p) => (
+                <option key={p.id} value={String(p.id)}>
+                  {p.name}
+                </option>
+              ))}
+            </select>{' '}
+            <button
+              type="button"
+              data-testid="claim-reassign"
+              disabled={reassign.isPending}
+              onClick={() => move(c.id)}
+            >
+              Move
             </button>{' '}
             <button type="button" data-testid="claim-edit" onClick={() => openEditor(c)}>
               Edit
