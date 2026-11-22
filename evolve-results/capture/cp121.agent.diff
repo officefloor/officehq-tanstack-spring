@@ -1,0 +1,183 @@
+diff --git a/src/main/frontend/features/auditview/auditview.slot.tsx b/src/main/frontend/features/auditview/auditview.slot.tsx
+index 9ecfb95..9cd64c6 100644
+--- a/src/main/frontend/features/auditview/auditview.slot.tsx
++++ b/src/main/frontend/features/auditview/auditview.slot.tsx
+@@ -9,7 +9,8 @@ const auditPath = (sheet: string, name: string) =>
+ 
+ /**
+  * The audit viewer: the sheet's audit lines as the audit file holds them, newest first; with a
+- * name in the filter, only the lines about that person (name= or person=). Read on each "Show".
++ * name in the filter, only the lines about that person (name= or person=), followed — for a person
++ * transferred here — by the lines about them from the sheet they came from. Read on each "Show".
+  */
+ function AuditViewer({ sheet }: { user: string; sheet: string }) {
+   const [filter, setFilter] = useState('');
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index 0173779..66b72f8 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -5,8 +5,8 @@ import { asFlag, asString, useSearchParam } from '../../url/useSearchParam';
+ 
+ export const GRADES = ['A', 'B', 'C'] as const;
+ export type Grade = (typeof GRADES)[number];
+-/** `terms`: the person's own terms in days, null for none. `contact`: trimmed and lower-cased, null for none. `aliases`: other names the person is found by, sorted as names are compared. `clashing`: the name or an alias is already a name or alias on another sheet of the sheet's tree (its ancestors and descendants); such a person cannot be edited until renamed out of the clash. `retiredFrom` set (whatever the date) means the person is retired; `held`: has any hold; `holds`: each from a date to an optional to-date (inclusive), leaving out of the live totals the OPEN and PENDING claims dated within it that no statement binds. */
+-export type Person = { id: number; name: string; grade: Grade; version: number; retiredFrom: string | null; held: boolean; holds: Hold[]; terms: number | null; contact: string | null; aliases: string[]; clashing: boolean };
++/** `terms`: the person's own terms in days, null for none. `contact`: trimmed and lower-cased, null for none. `aliases`: other names the person is found by, sorted as names are compared. `clashing`: the name or an alias is already a name or alias on another sheet of the sheet's tree (its ancestors and descendants); such a person cannot be edited until renamed out of the clash. `origin`: the sheet a transferred person came from, null for anyone else. `retiredFrom` set (whatever the date) means the person is retired; `held`: has any hold; `holds`: each from a date to an optional to-date (inclusive), leaving out of the live totals the OPEN and PENDING claims dated within it that no statement binds. */
++export type Person = { id: number; name: string; grade: Grade; version: number; retiredFrom: string | null; held: boolean; holds: Hold[]; terms: number | null; contact: string | null; aliases: string[]; clashing: boolean; origin: string | null };
+ export type Hold = { from: string; to: string | null };
+ 
+ /** Query key for the sheet's people; under sheetKey, so a re-load re-reads it. */
+diff --git a/src/main/frontend/features/transfer/origin.slot.tsx b/src/main/frontend/features/transfer/origin.slot.tsx
+new file mode 100644
+index 0000000..6db09b9
+--- /dev/null
++++ b/src/main/frontend/features/transfer/origin.slot.tsx
+@@ -0,0 +1,16 @@
++import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
++import type { Person } from '../people/people';
++
++/** The sheet a transferred person came from; blank for anyone else. */
++function OriginCell({ person }: { user: string; sheet: string; person: Person }) {
++  return (
++    <td>
++      <span data-testid="person-origin">{person.origin ?? ''}</span>
++    </td>
++  );
++}
++
++export const contributions = [
++  PersonColumns.fill({ order: 97, Component: () => <th>Came from</th> }),
++  PersonCells.fill({ order: 97, Component: OriginCell }),
++];
+diff --git a/src/main/java/net/officefloor/hq/app/auditview/AuditViewService.java b/src/main/java/net/officefloor/hq/app/auditview/AuditViewService.java
+index 8bb0420..c735306 100644
+--- a/src/main/java/net/officefloor/hq/app/auditview/AuditViewService.java
++++ b/src/main/java/net/officefloor/hq/app/auditview/AuditViewService.java
+@@ -6,6 +6,8 @@ import java.util.Locale;
+ import java.util.regex.Matcher;
+ import java.util.regex.Pattern;
+ import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonRepository;
+ import org.springframework.stereotype.Service;
+ 
+ /**
+@@ -22,20 +24,35 @@ public class AuditViewService {
+     private static final List<String> PERSON_FIELDS = List.of(" name=", " person=");
+ 
+     private final Audit audit;
++    private final PersonRepository people;
+ 
+-    public AuditViewService(Audit audit) {
++    public AuditViewService(Audit audit, PersonRepository people) {
+         this.audit = audit;
++        this.people = people;
+     }
+ 
+     /**
+      * The sheet's audit lines, newest first, exactly as the file holds them. With a name, only the
+      * lines carrying name=&lt;name&gt; or person=&lt;name&gt;, the name compared without surrounding
+-     * spaces and ignoring case.
++     * spaces and ignoring case. When that person was transferred here, the lines about them from the
++     * sheet they came from follow, newest first, exactly as the file holds them.
+      */
+     public List<String> lines(String sheet, String name) {
+-        String sheetTag = " sheet=" + sheet + " ";
+         String wanted = name == null ? "" : normal(name);
+         List<String> all = audit.lines();
++        List<String> shown = sheetLines(all, sheet, wanted);
++        if (!wanted.isEmpty()) {
++            people.findBySheetIdAndNameKey(sheet, Person.keyOf(name))
++                    .map(Person::getOriginSheet)
++                    .filter(origin -> !origin.equals(sheet))
++                    .ifPresent(origin -> shown.addAll(sheetLines(all, origin, wanted)));
++        }
++        return shown;
++    }
++
++    /** The sheet's lines, newest first; with a wanted name, only those about that person. */
++    private static List<String> sheetLines(List<String> all, String sheet, String wanted) {
++        String sheetTag = " sheet=" + sheet + " ";
+         List<String> shown = new ArrayList<>();
+         for (int i = all.size() - 1; i >= 0; i--) {
+             String line = all.get(i);
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index 54c0c18..515c55a 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -87,6 +87,10 @@ public class Person {
+     @Column(name = "contact")
+     private String contact;
+ 
++    /** The sheet the person was transferred from (their latest transfer); null: not transferred. */
++    @Column(name = "origin_sheet")
++    private String originSheet;
++
+     /**
+      * The person's place in the sheet's list, lowest first. Only the order counts: the shown position
+      * is the place in the list, counting from 1. Moving does not make an open editor stale.
+@@ -126,6 +130,15 @@ public class Person {
+         this.position = position;
+     }
+ 
++    /** The sheet the person was transferred from; null when they were not transferred here. */
++    public String getOriginSheet() {
++        return originSheet;
++    }
++
++    public void setOriginSheet(String originSheet) {
++        this.originSheet = originSheet;
++    }
++
+     public String getSheetId() {
+         return sheetId;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index c21a001..e39cf1f 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -67,10 +67,13 @@ public class PersonController {
+     public record AliasRequest(@NotBlank @Size(max = 100) String user, @Size(max = 200) String alias) {
+     }
+ 
+-    /** {@code aliases}: the person's aliases, sorted as names are compared. */
++    /**
++     * {@code aliases}: the person's aliases, sorted as names are compared. {@code origin}: the sheet the
++     * person was transferred from; null for anyone else.
++     */
+     public record PersonView(Long id, String name, Grade grade, long version, LocalDate retiredFrom,
+             boolean held, List<HoldView> holds, Integer terms, String contact, List<String> aliases,
+-            boolean clashing) {
++            boolean clashing, String origin) {
+         /**
+          * The person as listed: with the grade in force on the sheet's today; {@code clashing} when their
+          * name or an alias is in use on another sheet of the sheet's tree.
+@@ -78,7 +81,7 @@ public class PersonController {
+         static PersonView of(Person p, LocalDate today, List<String> aliases, boolean clashing) {
+             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.getRetiredFrom(),
+                     p.isHeld(), p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(),
+-                    p.getTerms(), p.getContact(), aliases, clashing);
++                    p.getTerms(), p.getContact(), aliases, clashing, p.getOriginSheet());
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/transfer/PersonTransferService.java b/src/main/java/net/officefloor/hq/app/transfer/PersonTransferService.java
+index 9976eae..bcd1925 100644
+--- a/src/main/java/net/officefloor/hq/app/transfer/PersonTransferService.java
++++ b/src/main/java/net/officefloor/hq/app/transfer/PersonTransferService.java
+@@ -129,6 +129,7 @@ public class PersonTransferService {
+         }
+         arrived.setTerms(from.getTerms());
+         arrived.setContact(from.getContact());
++        arrived.setOriginSheet(sheet);
+         arrived.setAddedOn(sheets.today(target));
+         Integer last = people.maxPosition(target);
+         arrived.setPosition(last == null ? 1 : last + 1);
+diff --git a/src/main/resources/db/migration/V71__person_origin.sql b/src/main/resources/db/migration/V71__person_origin.sql
+new file mode 100644
+index 0000000..cf1445b
+--- /dev/null
++++ b/src/main/resources/db/migration/V71__person_origin.sql
+@@ -0,0 +1,2 @@
++-- The sheet a transferred person came from (their most recent transfer); null for anyone else.
++ALTER TABLE person ADD COLUMN origin_sheet VARCHAR(100);
