@@ -1,0 +1,307 @@
+diff --git a/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java b/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java
+index a42a152..3ac5173 100644
+--- a/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java
++++ b/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java
+@@ -74,10 +74,10 @@ public class AsOfFilter extends OncePerRequestFilter {
+             response.sendError(HttpServletResponse.SC_CONFLICT, "No change can be made while the sheet is shown as of a date.");
+             return;
+         }
+-        // the consolidated figures span the sheet's whole family as it is stored now; no as-of view
+-        // holds the other sheets, so they are read from the store whatever the date shown
+-        if (asOf != null && read && !sheet.isEmpty() && !tail.equals("/consolidated")) {
+-            view(sheet, asOf, request, response, chain);
++        // the consolidated figures span the sheet's whole tree: every sheet of it is laid out as it
++        // stood at the end of the date, with the date as its today
++        if (asOf != null && read && !sheet.isEmpty()) {
++            view(sheet, asOf, tail.equals("/consolidated"), request, response, chain);
+             return;
+         }
+ 
+@@ -89,7 +89,7 @@ public class AsOfFilter extends OncePerRequestFilter {
+     }
+ 
+     /** Answers a read from the sheet as it stood at the end of the date. */
+-    private void view(String sheet, LocalDate asOf, HttpServletRequest request, HttpServletResponse response,
++    private void view(String sheet, LocalDate asOf, boolean tree, HttpServletRequest request, HttpServletResponse response,
+             FilterChain chain) throws IOException, ServletException {
+         if (snapshots.today(sheet) == null) {
+             chain.doFilter(request, response); // a sheet never loaded: nothing to show as of any date
+@@ -100,7 +100,11 @@ public class AsOfFilter extends OncePerRequestFilter {
+             Exception failed = tx.execute(status -> {
+                 status.setRollbackOnly();
+                 try {
+-                    snapshots.enter(sheet, asOf);
++                    if (tree) {
++                        snapshots.enterTree(sheet, asOf);
++                    } else {
++                        snapshots.enter(sheet, asOf);
++                    }
+                     chain.doFilter(request, response);
+                     return null;
+                 } catch (IOException | ServletException e) {
+diff --git a/src/main/java/net/officefloor/hq/app/asof/SnapshotService.java b/src/main/java/net/officefloor/hq/app/asof/SnapshotService.java
+index 77c5bc6..e1c915b 100644
+--- a/src/main/java/net/officefloor/hq/app/asof/SnapshotService.java
++++ b/src/main/java/net/officefloor/hq/app/asof/SnapshotService.java
+@@ -82,8 +82,11 @@ public class SnapshotService {
+                         return new Rows(columns, values);
+                     }, sheetArgs(k.where(), sheet)));
+         }
+-        jdbc.update("INSERT INTO " + MAIN + "." + SNAPSHOT_TABLE + " (sheet_id, taken_on, rows_data) VALUES (?, ?, ?)",
+-                sheet, on, serialize(rows));
++        List<String> parent = jdbc.queryForList("SELECT parent_id FROM " + MAIN + ".SHEET WHERE id = ?", String.class,
++                sheet);
++        jdbc.update("INSERT INTO " + MAIN + "." + SNAPSHOT_TABLE
++                + " (sheet_id, taken_on, rows_data, parent_id) VALUES (?, ?, ?, ?)", sheet, on, serialize(rows),
++                parent.isEmpty() || parent.get(0) == null || parent.get(0).isBlank() ? null : parent.get(0).strip());
+     }
+ 
+     /** Whether anything has been kept for the sheet. */
+@@ -109,6 +112,36 @@ public class SnapshotService {
+      */
+     public void enter(String sheet, LocalDate asOf) {
+         ensureShadow();
++        layOut(sheet, asOf);
++        jdbc.execute("SET SCHEMA " + SHADOW);
++    }
++
++    /**
++     * As {@link #enter}, for the sheet and every sheet that is, or ever was, below it in the tree:
++     * each laid out as it stood at the end of the date, with the date as its today. Each laid-out
++     * sheet names the parent it had then, so the tree read from the shadow schema is the tree as it
++     * stood on the date.
++     */
++    public void enterTree(String sheet, LocalDate asOf) {
++        ensureShadow();
++        Set<String> laid = new java.util.HashSet<>();
++        java.util.Deque<String> todo = new java.util.ArrayDeque<>();
++        todo.add(sheet);
++        while (!todo.isEmpty()) {
++            String s = todo.poll();
++            if (!laid.add(s)) {
++                continue;
++            }
++            layOut(s, asOf);
++            todo.addAll(jdbc.queryForList("SELECT id FROM " + MAIN + ".SHEET WHERE parent_id = ?", String.class, s));
++            todo.addAll(jdbc.queryForList("SELECT DISTINCT sheet_id FROM " + MAIN + "." + SNAPSHOT_TABLE
++                    + " WHERE parent_id = ?", String.class, s));
++        }
++        jdbc.execute("SET SCHEMA " + SHADOW);
++    }
++
++    /** Writes the sheet's kept rows for the end of the date into the shadow schema, the date as its today. */
++    private void layOut(String sheet, LocalDate asOf) {
+         List<byte[]> found = jdbc.query("SELECT rows_data FROM " + MAIN + "." + SNAPSHOT_TABLE
+                 + " WHERE sheet_id = ? AND taken_on <= ? ORDER BY id DESC LIMIT 1",
+                 (rs, i) -> rs.getBytes(1), sheet, asOf);
+@@ -129,7 +162,6 @@ public class SnapshotService {
+             }
+             jdbc.update("UPDATE " + SHADOW + ".SHEET SET today = ? WHERE id = ?", asOf, sheet);
+         }
+-        jdbc.execute("SET SCHEMA " + SHADOW);
+     }
+ 
+     /** Points the session back at the stored sheet. */
+diff --git a/src/main/java/net/officefloor/hq/app/due/ConsolidatedService.java b/src/main/java/net/officefloor/hq/app/due/ConsolidatedService.java
+index 2355fb7..bd0158f 100644
+--- a/src/main/java/net/officefloor/hq/app/due/ConsolidatedService.java
++++ b/src/main/java/net/officefloor/hq/app/due/ConsolidatedService.java
+@@ -14,7 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
+  * Consolidated figures over a sheet and all its descendants (a sheet's children are the sheets
+  * naming it as their parent): the number of people (retired included, as the header counts them),
+  * and each sheet's due-total and overdue-total as that sheet shows them, added up. A sheet with no
+- * children has its own figures.
++ * children has its own figures. While an as-of date is shown, every sheet of the tree is read as it
++ * stood at the end of that date, with the date as its today (see the as-of filter).
+  */
+ @Service
+ public class ConsolidatedService {
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueService.java b/src/main/java/net/officefloor/hq/app/due/DueService.java
+index 895db13..37d0f54 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueService.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueService.java
+@@ -116,7 +116,9 @@ import org.springframework.transaction.annotation.Transactional;
+  * A person's carried figure for a period is the sum of the dues of their claims that belong to a
+  * period (as for the period figures) ending before this period starts and that were OPEN or
+  * PENDING at the end of this period's last day by their status log, left out by a hold or a
+- * deferral as in the period figures; 0.00 with none.
++ * deferral as in the period figures; 0.00 with none. A closed or soft-closed period shows each
++ * person's carried figure fixed when it closed (0.00 for a person with none fixed); reopening makes
++ * it live again.
+  */
+ @Service
+ public class DueService {
+@@ -380,6 +382,24 @@ public class DueService {
+             }
+         }
+         Map<Long, Map<Long, BigDecimal>> fixed = periods.fixedPersonTotals(sheetPeriods);
++        Map<Long, Map<Long, BigDecimal>> fixedCarried = periods.fixedPersonCarried(sheetPeriods);
++        for (Period p : sheetPeriods) {
++            Map<Long, BigDecimal> carriedOf = fixedCarried.get(p.getId());
++            Map<Long, BigDecimal> totalsOf = fixed.get(p.getId());
++            if (carriedOf == null) {
++                continue;
++            }
++            for (Map.Entry<Long, Map<String, BigDecimal>> e : personCarried.entrySet()) {
++                boolean hasRow = totalsOf != null && totalsOf.containsKey(e.getKey());
++                BigDecimal v = carriedOf.get(e.getKey());
++                if (v != null) {
++                    e.getValue().put(p.getName(), v.setScale(2));
++                } else if (!hasRow) {
++                    // a person with no row for a fixed period shows 0.00 for it
++                    e.getValue().put(p.getName(), BigDecimal.ZERO.setScale(2));
++                }
++            }
++        }
+         Map<String, BigDecimal> periodDue = new LinkedHashMap<>();
+         for (Period p : sheetPeriods) {
+             Map<Long, BigDecimal> fixedOf = fixed.get(p.getId());
+diff --git a/src/main/java/net/officefloor/hq/app/merge/PersonMergeService.java b/src/main/java/net/officefloor/hq/app/merge/PersonMergeService.java
+index cdf0e0e..f7adb13 100644
+--- a/src/main/java/net/officefloor/hq/app/merge/PersonMergeService.java
++++ b/src/main/java/net/officefloor/hq/app/merge/PersonMergeService.java
+@@ -139,9 +139,10 @@ public class PersonMergeService {
+             var existing = periodTotals.findByPeriodIdAndPersonId(t.getPeriodId(), into.getId());
+             if (existing.isPresent()) {
+                 existing.get().add(t.getTotal());
++                existing.get().addCarried(t.getCarried());
+                 periodTotals.delete(t);
+             } else {
+-                periodTotals.save(new PeriodPersonTotal(t.getPeriodId(), into.getId(), t.getTotal()));
++                periodTotals.save(new PeriodPersonTotal(t.getPeriodId(), into.getId(), t.getTotal(), t.getCarried()));
+                 periodTotals.delete(t);
+             }
+         }
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodCloseService.java b/src/main/java/net/officefloor/hq/app/period/PeriodCloseService.java
+index b84dff4..384357a 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodCloseService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodCloseService.java
+@@ -4,6 +4,7 @@ import java.math.BigDecimal;
+ import java.time.LocalDate;
+ import java.util.Comparator;
+ import java.util.List;
++import java.util.Map;
+ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.access.AccessService;
+ import net.officefloor.hq.app.access.Action;
+@@ -12,7 +13,10 @@ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ 
+-/** Closes a period, fixing its due-total and every person's due-total for it at that moment. */
++/**
++ * Closes a period, fixing its due-total and every person's due-total and carried figure for it at
++ * that moment; reopening makes them live again.
++ */
+ @Service
+ public class PeriodCloseService {
+ 
+@@ -106,8 +110,12 @@ public class PeriodCloseService {
+         }
+         DueService.Dues due = dues.dues(sheet);
+         BigDecimal total = due.periods().getOrDefault(name, BigDecimal.ZERO).setScale(2);
+-        due.peoplePeriods().forEach((person, byPeriod) -> personTotals.save(new PeriodPersonTotal(period.getId(),
+-                person, byPeriod.getOrDefault(name, BigDecimal.ZERO).setScale(2))));
++        due.peoplePeriods().forEach((person, byPeriod) -> {
++            Map<String, BigDecimal> carried = due.peopleCarried().get(person);
++            BigDecimal carry = carried == null ? BigDecimal.ZERO : carried.getOrDefault(name, BigDecimal.ZERO);
++            personTotals.save(new PeriodPersonTotal(period.getId(), person,
++                    byPeriod.getOrDefault(name, BigDecimal.ZERO).setScale(2), carry.setScale(2)));
++        });
+         if (soft) {
+             period.softClose(total);
+         } else {
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodPersonTotal.java b/src/main/java/net/officefloor/hq/app/period/PeriodPersonTotal.java
+index 301f2de..b35427d 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodPersonTotal.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodPersonTotal.java
+@@ -26,6 +26,10 @@ public class PeriodPersonTotal {
+     @Column(name = "total", nullable = false)
+     private BigDecimal total;
+ 
++    /** The person's carried figure for the period, fixed with the total; null: not fixed (live). */
++    @Column(name = "carried")
++    private BigDecimal carried;
++
+     protected PeriodPersonTotal() {
+     }
+ 
+@@ -35,6 +39,11 @@ public class PeriodPersonTotal {
+         this.total = total;
+     }
+ 
++    public PeriodPersonTotal(Long periodId, Long personId, BigDecimal total, BigDecimal carried) {
++        this(periodId, personId, total);
++        this.carried = carried;
++    }
++
+     public Long getPeriodId() {
+         return periodId;
+     }
+@@ -48,6 +57,17 @@ public class PeriodPersonTotal {
+         this.total = total.add(more);
+     }
+ 
++    /** Adds to the carried figure (when either is fixed). */
++    public void addCarried(BigDecimal more) {
++        if (more != null) {
++            this.carried = carried == null ? more : carried.add(more);
++        }
++    }
++
++    public BigDecimal getCarried() {
++        return carried;
++    }
++
+     public BigDecimal getTotal() {
+         return total;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodService.java b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+index 5bd403c..4424c2b 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+@@ -53,6 +53,25 @@ public class PeriodService {
+         return out;
+     }
+ 
++    /**
++     * The people's carried figures fixed when the periods were closed or soft-closed: by period id,
++     * then person id. Such a period has an entry (possibly empty); an open one has none. A row
++     * fixed before carried figures were fixed has no carried figure, and is left out.
++     */
++    @Transactional(readOnly = true)
++    public Map<Long, Map<Long, BigDecimal>> fixedPersonCarried(List<Period> sheetPeriods) {
++        Map<Long, Map<Long, BigDecimal>> out = new HashMap<>();
++        List<Long> closed = sheetPeriods.stream().filter(Period::isFixed).map(Period::getId).toList();
++        if (closed.isEmpty()) {
++            return out;
++        }
++        closed.forEach(id -> out.put(id, new HashMap<>()));
++        for (PeriodPersonTotal t : personTotals.findByPeriodIdIn(closed)) {
++            out.get(t.getPeriodId()).put(t.getPersonId(), t.getCarried());
++        }
++        return out;
++    }
++
+     /** The period whose dates contain the date, or null. */
+     public static Period of(List<Period> periods, LocalDate date) {
+         for (Period p : periods) {
+diff --git a/src/main/resources/db/migration/V90__period_person_carried.sql b/src/main/resources/db/migration/V90__period_person_carried.sql
+new file mode 100644
+index 0000000..7361d3c
+--- /dev/null
++++ b/src/main/resources/db/migration/V90__period_person_carried.sql
+@@ -0,0 +1,3 @@
++-- Each person's carried figure for a period, fixed with their due-total for it when the period was
++-- closed or soft-closed (null on rows fixed before carried figures were: those stay live).
++ALTER TABLE period_person_total ADD COLUMN carried DECIMAL(16, 2);
+diff --git a/src/main/resources/db/migration/V91__sheet_snapshot_parent.sql b/src/main/resources/db/migration/V91__sheet_snapshot_parent.sql
+new file mode 100644
+index 0000000..0c9d638
+--- /dev/null
++++ b/src/main/resources/db/migration/V91__sheet_snapshot_parent.sql
+@@ -0,0 +1,4 @@
++-- The sheet's parent when the snapshot was taken, so an as-of view of a tree finds the sheets that
++-- were its children on the date shown.
++ALTER TABLE sheet_snapshot ADD COLUMN parent_id VARCHAR(100);
++CREATE INDEX sheet_snapshot_parent ON sheet_snapshot (parent_id);
