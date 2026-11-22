@@ -1,0 +1,507 @@
+diff --git a/src/main/frontend/features/merge/merge.slot.tsx b/src/main/frontend/features/merge/merge.slot.tsx
+index 3f4a67e..87306e5 100644
+--- a/src/main/frontend/features/merge/merge.slot.tsx
++++ b/src/main/frontend/features/merge/merge.slot.tsx
+@@ -11,7 +11,9 @@ import { sheetKey } from '../session/session';
+ /**
+  * Merging a person into another: a select of the other person and the button that merges. The
+  * merged person's claims, aliases, patrons and pool memberships go to the other and they leave the
+- * list, so every figure on the sheet is re-read once it is done. Only a steward may merge.
++ * list, so every figure on the sheet is re-read once it is done. Only a steward may merge. The
++ * steward who made the last merge into this person may undo it the same sheet-today: the merged
++ * person is back at the end of the list with the claims and aliases that came from them.
+  */
+ function MergeCell({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
+   const queryClient = useQueryClient();
+@@ -30,6 +32,21 @@ function MergeCell({ user, sheet, person }: { user: string; sheet: string; perso
+     onError: () => setError('This person could not be merged.'),
+   });
+ 
++  const undo = useMutation({
++    onSettled: once.release,
++    mutationFn: () => postJson<void>(`${peoplePath(sheet)}/${person.id}/merge/undo`, { user }),
++    onSuccess: async () => {
++      await queryClient.invalidateQueries({ queryKey: sheetKey(sheet) });
++    },
++    onError: () => setError('The last merge into this person could not be undone.'),
++  });
++
++  const pressUndo = () => {
++    setError('');
++    if (!once.take()) return;
++    undo.mutate();
++  };
++
+   const press = () => {
+     setError('');
+     if (into === '') {
+@@ -59,6 +76,9 @@ function MergeCell({ user, sheet, person }: { user: string; sheet: string; perso
+       </select>{' '}
+       <button type="button" data-testid="person-merge" disabled={merge.isPending} onClick={press}>
+         Merge
++      </button>{' '}
++      <button type="button" data-testid="person-merge-undo" disabled={undo.isPending} onClick={pressUndo}>
++        Undo merge
+       </button>
+       {error && (
+         <p role="alert" data-testid="person-error">
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java b/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
+index df6557a..3e3717f 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
+@@ -22,6 +22,11 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
+     @Query(value = "update claim set listed = next value for claim_listed_seq where id = :id", nativeQuery = true)
+     void listAsNewest(Long id);
+ 
++    /** Lists the claim at a place it held before. */
++    @Modifying(flushAutomatically = true, clearAutomatically = false)
++    @Query(value = "update claim set listed = :listed where id = :id", nativeQuery = true)
++    void setListed(Long id, Long listed);
++
+     /** The person's claims on the sheet. */
+     List<Claim> findBySheetIdAndPersonId(String sheetId, Long personId);
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 98b0d5e..dedf280 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -1177,17 +1177,39 @@ public class ClaimService {
+      * added to its person.
+      */
+     @Transactional
+-    public void moveAll(String sheet, Long fromId, Long toId) {
++    public Map<Long, Long> moveAll(String sheet, Long fromId, Long toId) {
+         List<Claim> moving = new java.util.ArrayList<>(claims.findBySheetIdAndPersonId(sheet, fromId));
+         moving.sort(java.util.Comparator.comparing(Claim::getListed, java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder()))
+                 .thenComparing(Claim::getId));
++        Map<Long, Long> listedBefore = new java.util.LinkedHashMap<>();
+         for (Claim claim : moving) {
++            listedBefore.put(claim.getId(), claim.getListed());
+             claim.reassign(toId); // a figure a statement bound it to stays bound
+         }
+         claims.flush();
+         for (Claim claim : moving) {
+             claims.listAsNewest(claim.getId());
+         }
++        return listedBefore;
++    }
++
++    /**
++     * Moves claims a merge moved back to the person they came from (a merge undone): each claim still
++     * with the person merged into goes back as it is now, listed where it was before the merge.
++     */
++    @Transactional
++    public void moveBack(String sheet, Map<Long, Long> listedBefore, Long fromId, Long toId) {
++        for (Claim claim : claims.findBySheetIdAndPersonId(sheet, fromId)) {
++            if (listedBefore.containsKey(claim.getId())) {
++                claim.reassign(toId);
++            }
++        }
++        claims.flush();
++        listedBefore.forEach((id, listed) -> {
++            if (listed != null) {
++                claims.setListed(id, listed);
++            }
++        });
+     }
+ 
+     /**
+diff --git a/src/main/java/net/officefloor/hq/app/merge/PersonMerge.java b/src/main/java/net/officefloor/hq/app/merge/PersonMerge.java
+new file mode 100644
+index 0000000..8a3b63b
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/merge/PersonMerge.java
+@@ -0,0 +1,122 @@
++package net.officefloor.hq.app.merge;
++
++import jakarta.persistence.CollectionTable;
++import jakarta.persistence.Column;
++import jakarta.persistence.ElementCollection;
++import jakarta.persistence.Entity;
++import jakarta.persistence.FetchType;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.JoinColumn;
++import jakarta.persistence.MapKeyColumn;
++import jakarta.persistence.Table;
++import java.time.LocalDate;
++import java.util.HashMap;
++import java.util.HashSet;
++import java.util.Map;
++import java.util.Set;
++
++/**
++ * A merge of a person into another on the same sheet: who made it, the sheet's today it was made on,
++ * and what moved (the claims, with where each was listed before, the merged person's own aliases,
++ * and the alias their name became), so it can be undone.
++ */
++@Entity
++@Table(name = "person_merge")
++public class PersonMerge {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "from_id", nullable = false)
++    private Long fromId;
++
++    @Column(name = "into_id", nullable = false)
++    private Long intoId;
++
++    @Column(name = "merged_by", nullable = false)
++    private String mergedBy;
++
++    @Column(name = "merged_on", nullable = false)
++    private LocalDate mergedOn;
++
++    /** The alias the merged person's name became; null when none was kept. */
++    @Column(name = "name_alias_id")
++    private Long nameAliasId;
++
++    @Column(name = "undone", nullable = false)
++    private boolean undone;
++
++    /** The claims moved, each with the place it was listed at before. */
++    @ElementCollection(fetch = FetchType.EAGER)
++    @CollectionTable(name = "person_merge_claim", joinColumns = @JoinColumn(name = "merge_id"))
++    @MapKeyColumn(name = "claim_id")
++    @Column(name = "listed")
++    private Map<Long, Long> claims = new HashMap<>();
++
++    /** The merged person's own aliases moved to the other. */
++    @ElementCollection(fetch = FetchType.EAGER)
++    @CollectionTable(name = "person_merge_alias", joinColumns = @JoinColumn(name = "merge_id"))
++    @Column(name = "alias_id")
++    private Set<Long> aliases = new HashSet<>();
++
++    protected PersonMerge() {
++    }
++
++    public PersonMerge(String sheetId, Long fromId, Long intoId, String mergedBy, LocalDate mergedOn,
++            Long nameAliasId, Map<Long, Long> claims, Set<Long> aliases) {
++        this.sheetId = sheetId;
++        this.fromId = fromId;
++        this.intoId = intoId;
++        this.mergedBy = mergedBy;
++        this.mergedOn = mergedOn;
++        this.nameAliasId = nameAliasId;
++        this.claims.putAll(claims);
++        this.aliases.addAll(aliases);
++    }
++
++    public Long getId() {
++        return id;
++    }
++
++    public Long getFromId() {
++        return fromId;
++    }
++
++    public Long getIntoId() {
++        return intoId;
++    }
++
++    public String getMergedBy() {
++        return mergedBy;
++    }
++
++    public LocalDate getMergedOn() {
++        return mergedOn;
++    }
++
++    public Long getNameAliasId() {
++        return nameAliasId;
++    }
++
++    public boolean isUndone() {
++        return undone;
++    }
++
++    public void markUndone() {
++        this.undone = true;
++    }
++
++    public Map<Long, Long> getClaims() {
++        return claims;
++    }
++
++    public Set<Long> getAliases() {
++        return aliases;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/merge/PersonMergeController.java b/src/main/java/net/officefloor/hq/app/merge/PersonMergeController.java
+index e56efa2..b277205 100644
+--- a/src/main/java/net/officefloor/hq/app/merge/PersonMergeController.java
++++ b/src/main/java/net/officefloor/hq/app/merge/PersonMergeController.java
+@@ -22,6 +22,10 @@ public class PersonMergeController {
+     public record MergeRequest(@NotBlank @Size(max = 100) String user, Long into) {
+     }
+ 
++    /** An undo of a merge: who undoes it. */
++    public record UndoRequest(@NotBlank @Size(max = 100) String user) {
++    }
++
+     private final PersonMergeService service;
+     private final RollupService rollup;
+ 
+@@ -37,4 +41,12 @@ public class PersonMergeController {
+             @RequestBody @Valid MergeRequest request) {
+         rollup.change(sheet, request.user(), () -> service.merge(sheet, request.user(), id, request.into()));
+     }
++
++    /** Undoes the last merge into the person; the merged person is back on the sheet. */
++    @PostMapping("/{id}/merge/undo")
++    @ResponseStatus(HttpStatus.NO_CONTENT)
++    public void undo(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
++            @RequestBody @Valid UndoRequest request) {
++        rollup.change(sheet, request.user(), () -> service.undo(sheet, request.user(), id));
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/merge/PersonMergeRepository.java b/src/main/java/net/officefloor/hq/app/merge/PersonMergeRepository.java
+new file mode 100644
+index 0000000..28d16ac
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/merge/PersonMergeRepository.java
+@@ -0,0 +1,10 @@
++package net.officefloor.hq.app.merge;
++
++import java.util.Optional;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface PersonMergeRepository extends JpaRepository<PersonMerge, Long> {
++
++    /** The last merge into the person on the sheet, if any. */
++    Optional<PersonMerge> findFirstBySheetIdAndIntoIdOrderByIdDesc(String sheetId, Long intoId);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/merge/PersonMergeService.java b/src/main/java/net/officefloor/hq/app/merge/PersonMergeService.java
+index 9e2e903..c2ddd00 100644
+--- a/src/main/java/net/officefloor/hq/app/merge/PersonMergeService.java
++++ b/src/main/java/net/officefloor/hq/app/merge/PersonMergeService.java
+@@ -34,6 +34,11 @@ import org.springframework.transaction.annotation.Transactional;
+  * last, or, having none, becomes the merged person's). Their holds, watchers and contact are
+  * dropped, and they leave the sheet.
+  * Refused for anyone but a steward, for the same person, or when either is retired.
++ * <p>
++ * The steward who made the last merge into a person may undo it on the same sheet's today, writing
++ * PERSON_MERGE_UNDONE name=<the person restored> from=<the person merged into>: the merged person is
++ * back at the end of the list with the claims that came from them (as they are now) and their own
++ * aliases; patron, pool and other changes stay.
+  */
+ @Service
+ public class PersonMergeService {
+@@ -53,6 +58,8 @@ public class PersonMergeService {
+     private final PeriodPersonTotalRepository periodTotals;
+     private final AccessService access;
+     private final Audit audit;
++    private final PersonMergeRepository merges;
++    private final net.officefloor.hq.app.sheet.SheetService sheets;
+ 
+     public PersonMergeService(PersonRepository people, PersonAliasRepository aliases, ClaimService claims,
+             PatronRepository patrons, PoolMemberRepository poolMembers, StatementRepository statements,
+@@ -60,7 +67,10 @@ public class PersonMergeService {
+             net.officefloor.hq.app.rollup.SnapshotLineRepository snapshotLines,
+             PeriodPersonTotalRepository periodTotals, AccessService access, Audit audit,
+             StatementService statementService, net.officefloor.hq.app.crew.CrewService crews,
+-            net.officefloor.hq.app.opening.OpeningService openings) {
++            net.officefloor.hq.app.opening.OpeningService openings, PersonMergeRepository merges,
++            net.officefloor.hq.app.sheet.SheetService sheets) {
++        this.merges = merges;
++        this.sheets = sheets;
+         this.openings = openings;
+         this.crews = crews;
+         this.statementService = statementService;
+@@ -99,13 +109,15 @@ public class PersonMergeService {
+         }
+ 
+         // claims
+-        claims.moveAll(sheet, from.getId(), into.getId());
++        java.util.Map<Long, Long> movedClaims = claims.moveAll(sheet, from.getId(), into.getId());
+ 
+         // name and aliases become aliases of the other
++        java.util.Set<Long> movedAliases = new java.util.HashSet<>();
+         for (PersonAlias a : aliases.findBySheetIdAndPersonIdOrderByIdAsc(sheet, from.getId())) {
+             a.moveTo(into.getId());
++            movedAliases.add(a.getId());
+         }
+-        aliases.saveAndFlush(new PersonAlias(sheet, into.getId(), from.getName()));
++        PersonAlias nameAlias = aliases.saveAndFlush(new PersonAlias(sheet, into.getId(), from.getName()));
+ 
+         // patrons the merged person names are added to the other's
+         for (Patron p : patrons.findByPersonIdOrderByIdAsc(from.getId())) {
+@@ -169,10 +181,65 @@ public class PersonMergeService {
+         watches.flush();
+ 
+         String fromName = from.getName();
+-        people.delete(from);
++        // the merged person is kept, hidden, so the merge can be undone the same day
++        from.hideAsMergedInto(into.getId());
+         people.flush();
++        merges.save(new PersonMerge(sheet, from.getId(), into.getId(), user.strip(), sheets.today(sheet),
++                nameAlias.getId(), movedClaims, movedAliases));
+         audit.recordOnCommit("PERSON_MERGED sheet=" + sheet + " by=" + user.strip() + " from=" + fromName
+                 + " into=" + into.getName());
+         return into;
+     }
++
++    /** Undoes the last merge into person {@code intoId}; returns the person restored. */
++    @Transactional
++    public Person undo(String sheet, String user, Long intoId) {
++        Person into = people.findByIdAndSheetId(intoId, sheet)
++                .orElseThrow(() -> new PersonNotFoundException(sheet, intoId));
++        PersonMerge merge = merges.findFirstBySheetIdAndIntoIdOrderByIdDesc(sheet, into.getId())
++                .filter(m -> !m.isUndone())
++                .orElseThrow(() -> new PersonMergeRefusedException("There is no merge to undo"));
++        if (!merge.getMergedBy().equals(user.strip())) {
++            throw new PersonMergeRefusedException("Only the steward who made the merge may undo it");
++        }
++        if (access.roleOf(sheet, user) != Role.steward) {
++            throw new PersonMergeRefusedException("Only a steward may undo a merge");
++        }
++        if (!merge.getMergedOn().equals(sheets.today(sheet))) {
++            throw new PersonMergeRefusedException("A merge may only be undone on the day it was made");
++        }
++        Person from = people.findMergedByIdAndSheetId(merge.getFromId(), sheet)
++                .orElseThrow(() -> new PersonMergeRefusedException("There is no merge to undo"));
++
++        // the alias the name became goes; the name must be free on the sheet
++        if (merge.getNameAliasId() != null) {
++            aliases.findById(merge.getNameAliasId()).ifPresent(aliases::delete);
++            aliases.flush();
++        }
++        String key = Person.keyOf(from.getName());
++        if (people.findBySheetIdAndNameKey(sheet, key).isPresent() || aliases.existsBySheetIdAndAliasKey(sheet, key)) {
++            throw new PersonMergeRefusedException("The name " + from.getName() + " is taken");
++        }
++
++        Integer max = people.maxPosition(sheet);
++        from.restoreFromMerge(max == null ? 1 : max + 1);
++        people.flush();
++
++        // their own aliases leave the other's
++        for (Long aliasId : merge.getAliases()) {
++            aliases.findById(aliasId)
++                    .filter(a -> sheet.equals(a.getSheetId()) && into.getId().equals(a.getPersonId()))
++                    .ifPresent(a -> a.moveTo(from.getId()));
++        }
++        aliases.flush();
++
++        // the claims that came from them go back as they are now
++        claims.moveBack(sheet, merge.getClaims(), into.getId(), from.getId());
++
++        merge.markUndone();
++        merges.flush();
++        audit.recordOnCommit("PERSON_MERGE_UNDONE sheet=" + sheet + " by=" + user.strip() + " name="
++                + from.getName() + " from=" + into.getName());
++        return from;
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index c5d8b19..e676fa7 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -24,9 +24,13 @@ import java.util.List;
+ import java.util.Locale;
+ import java.util.Map;
+ 
+-/** A person kept on a sheet. */
++/**
++ * A person kept on a sheet. A person merged into another is kept, hidden from every query of the
++ * sheet, until the merge is undone.
++ */
+ @Entity
+ @Table(name = "person")
++@org.hibernate.annotations.SQLRestriction("merged_into is null")
+ public class Person {
+ 
+     @Id
+@@ -133,6 +137,10 @@ public class Person {
+     @OptimisticLock(excluded = true)
+     private String approver;
+ 
++    /** The person this person was merged into while the merge can be undone; null: on the sheet. */
++    @Column(name = "merged_into")
++    private Long mergedInto;
++
+     /** Raised on each save; an edit names the version it loaded. */
+     @Version
+     @Column(name = "version", nullable = false)
+@@ -219,6 +227,23 @@ public class Person {
+         this.nameKey = keyOf(name);
+     }
+ 
++    /**
++     * Hides the person as merged into another: they leave the sheet (their name and contact free for
++     * others) but are kept so the merge can be undone.
++     */
++    public void hideAsMergedInto(Long intoId) {
++        this.mergedInto = intoId;
++        this.nameKey = "\u0000merged:" + id;
++        this.contact = null;
++    }
++
++    /** Brings a person hidden by a merge back to the sheet at the position. */
++    public void restoreFromMerge(int position) {
++        this.mergedInto = null;
++        this.nameKey = keyOf(name);
++        this.position = position;
++    }
++
+     /** The form of a name compared for uniqueness: without surrounding spaces, ignoring case. */
+     public static String keyOf(String name) {
+         return name.strip().toLowerCase(Locale.ROOT);
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonRepository.java b/src/main/java/net/officefloor/hq/app/person/PersonRepository.java
+index 821e76e..5763f83 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonRepository.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonRepository.java
+@@ -22,4 +22,9 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
+     Optional<Person> findBySheetIdAndContact(String sheetId, String contact);
+ 
+     Optional<Person> findByIdAndSheetId(Long id, String sheetId);
++
++    /** A person on the sheet hidden by a merge into another, if any. */
++    @Query(value = "select * from person where id = :id and sheet_id = :sheetId and merged_into is not null",
++            nativeQuery = true)
++    Optional<Person> findMergedByIdAndSheetId(@Param("id") Long id, @Param("sheetId") String sheetId);
+ }
+diff --git a/src/main/resources/db/migration/V122__person_merge_undo.sql b/src/main/resources/db/migration/V122__person_merge_undo.sql
+new file mode 100644
+index 0000000..1776a6b
+--- /dev/null
++++ b/src/main/resources/db/migration/V122__person_merge_undo.sql
+@@ -0,0 +1,31 @@
++-- A person merged into another is kept (hidden from the sheet) so the merge can be undone: merged_into
++-- names the person they were merged into; null for everyone on the sheet.
++ALTER TABLE person ADD COLUMN merged_into BIGINT;
++
++-- Each merge of a person into another on the same sheet, with what moved, so it can be undone.
++CREATE TABLE person_merge (
++    id            BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id      VARCHAR(100) NOT NULL REFERENCES sheet (id),
++    from_id       BIGINT       NOT NULL REFERENCES person (id),
++    into_id       BIGINT       NOT NULL REFERENCES person (id),
++    merged_by     VARCHAR(100) NOT NULL,
++    merged_on     DATE         NOT NULL,
++    name_alias_id BIGINT,
++    undone        BOOLEAN      DEFAULT FALSE NOT NULL
++);
++CREATE INDEX person_merge_into_idx ON person_merge (sheet_id, into_id, id);
++
++-- The claims a merge moved, each with the place it was listed at before.
++CREATE TABLE person_merge_claim (
++    merge_id BIGINT NOT NULL REFERENCES person_merge (id),
++    claim_id BIGINT NOT NULL,
++    listed   BIGINT,
++    PRIMARY KEY (merge_id, claim_id)
++);
++
++-- The merged person's own aliases a merge moved to the other.
++CREATE TABLE person_merge_alias (
++    merge_id BIGINT NOT NULL REFERENCES person_merge (id),
++    alias_id BIGINT NOT NULL,
++    PRIMARY KEY (merge_id, alias_id)
++);
