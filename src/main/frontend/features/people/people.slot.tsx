@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
+import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import { GRADES, peopleKey, peoplePath, useEditingPerson, usePeople } from './people';
 import type { Grade, Person } from './people';
 
@@ -127,6 +128,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
             <th>Name</th>
             <th>Grade</th>
             <th />
+            <PersonColumns.Slot user={user} sheet={sheet} />
           </tr>
         </thead>
         <tbody>
@@ -141,6 +143,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
                   Edit
                 </button>
               </td>
+              <PersonCells.Slot user={user} sheet={sheet} person={p} />
             </tr>
           ))}
         </tbody>

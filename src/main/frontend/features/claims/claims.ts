@@ -1,0 +1,34 @@
+import { useQuery } from '@tanstack/react-query';
+import { getJson } from '../../api/http';
+import { sheetKey } from '../session/session';
+
+export type Claim = { id: number; personId: number; amount: string; date: string; note: string };
+export type ClaimSummary = { claimed: Record<string, string>; total: string };
+
+/** Query key for everything about the sheet's claims; under sheetKey, so a re-load re-reads it. */
+export const claimsRootKey = (sheet: string) => [...sheetKey(sheet), 'claims'] as const;
+export const claimsKey = (sheet: string) => [...claimsRootKey(sheet), 'list'] as const;
+export const claimSummaryKey = (sheet: string) => [...claimsRootKey(sheet), 'summary'] as const;
+
+const sheetPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}`;
+export const personClaimsPath = (sheet: string, personId: number) =>
+  `${sheetPath(sheet)}/people/${personId}/claims`;
+
+/** The sheet's claims, newest first. */
+export function useClaims(sheet: string) {
+  return useQuery({
+    queryKey: claimsKey(sheet),
+    queryFn: () => getJson<Claim[]>(`${sheetPath(sheet)}/claims`),
+  });
+}
+
+/** Each person's claimed and the sheet's claimed-total, as the store sums them. */
+export function useClaimSummary(sheet: string) {
+  return useQuery({
+    queryKey: claimSummaryKey(sheet),
+    queryFn: () => getJson<ClaimSummary>(`${sheetPath(sheet)}/claims/summary`),
+  });
+}
+
+/** An amount as entered: 0 or more, with up to two decimals. */
+export const AMOUNT = /^\d+(\.\d{1,2})?$/;
