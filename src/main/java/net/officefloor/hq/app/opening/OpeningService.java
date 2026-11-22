@@ -59,6 +59,14 @@ public class OpeningService {
         return lines.size();
     }
 
+    /** Adds the amount to the person's carried figure for the period, writing OPENING_SET. */
+    @Transactional
+    public void add(String sheet, String user, Person person, Period period, BigDecimal amount) {
+        openings.saveAndFlush(new OpeningBalance(sheet, period.getId(), person.getId(), amount));
+        audit.recordOnCommit("OPENING_SET sheet=" + sheet + " by=" + user.strip() + " name=" + person.getName()
+                + " period=" + period.getName() + " amount=" + amount.setScale(2).toPlainString());
+    }
+
     /** The opening balances on the sheet added up: by person id, then by period id. */
     @Transactional(readOnly = true)
     public Map<Long, Map<Long, BigDecimal>> totals(String sheet) {

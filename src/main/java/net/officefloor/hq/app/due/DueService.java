@@ -607,6 +607,38 @@ public class DueService {
      * The status a claim had at the end of the day, as its status log records it (the last line
      * written on or before that day); null when the claim had not been added by then.
      */
+    /**
+     * Each person's open figure at the end of the given day: the sum of the dues of their claims that
+     * belong to one of the given periods (by due-by), not left out by a retirement or a deferral on the
+     * sheet's today, and OPEN or PENDING at the end of that day by their status log; by person id, in
+     * the sheet's order of people, people with no such claim at 0.00.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, BigDecimal> openAt(String sheet, List<Period> within, LocalDate day) {
+        Dues d = dues(sheet);
+        LocalDate today = sheets.today(sheet);
+        Map<Long, List<ClaimLogEntry>> logs = claims.logs(sheet);
+        Map<Long, BigDecimal> out = new LinkedHashMap<>();
+        Map<Long, Person> personOf = new HashMap<>();
+        for (Person p : people.list(sheet)) {
+            personOf.put(p.getId(), p);
+            out.put(p.getId(), BigDecimal.ZERO.setScale(2));
+        }
+        for (Claim c : claims.list(sheet)) {
+            BigDecimal due = d.claims().get(c.getId());
+            Person owner = personOf.get(c.getPersonId());
+            if (due == null || owner == null || PeriodService.of(within, c.getDueBy()) == null
+                    || ClaimService.leftOutByRetirement(c, owner, today) || c.isDeferredOn(today)) {
+                continue;
+            }
+            ClaimStatus atEnd = statusOn(logs.get(c.getId()), day);
+            if (atEnd != null && atEnd.isOpen()) {
+                out.merge(c.getPersonId(), due, BigDecimal::add);
+            }
+        }
+        return out;
+    }
+
     static ClaimStatus statusOn(List<ClaimLogEntry> log, LocalDate day) {
         ClaimStatus status = null;
         if (log != null) {
