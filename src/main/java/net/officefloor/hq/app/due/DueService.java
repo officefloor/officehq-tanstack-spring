@@ -18,6 +18,7 @@ import net.officefloor.hq.app.person.Grade;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonService;
 import net.officefloor.hq.app.rate.RateService;
+import net.officefloor.hq.app.sheet.DatedSettings;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -120,10 +121,9 @@ public class DueService {
     public Dues dues(String sheet) {
         Map<Grade, BigDecimal> rateOf = rates.current(sheet);
         RateService.Rates dated = rates.rates(sheet);
-        BigDecimal floor = sheets.floor(sheet);
-        BigDecimal cap = sheets.cap(sheet);
+        DatedSettings settings = sheets.settings(sheet);
         LocalDate today = sheets.today(sheet);
-        BigDecimal latePct = sheets.latePct(sheet);
+        BigDecimal cap = settings.capOn(today);
         LocalDate policyDate = sheets.policyDate(sheet);
         List<Claim> sheetClaims = claims.list(sheet);
         Map<String, LocalDate> dateOfNumber = new HashMap<>();
@@ -161,11 +161,11 @@ public class DueService {
             BigDecimal live = fixed != null || c.isBound() ? null
                     : due(c.getAmount(), dated.on(personOf.get(c.getPersonId()).gradeOn(c.getDate()), c.getDate()), mode);
             BigDecimal figure = fixed != null || c.isBound() ? fixed
-                    : c.isCorrection() ? live : floored(live, floor);
+                    : c.isCorrection() ? live : floored(live, settings.floorOn(c.getDate()));
             figures.put(c.getId(), figure);
             LocalDate dueBy = c.getDueBy();
             boolean late = c.getStatus().isOpen() && dueBy.isBefore(today);
-            BigDecimal due = late && !c.isCorrection() ? withLateCharge(figure, latePct, dueBy, today, mode) : figure;
+            BigDecimal due = late && !c.isCorrection() ? withLateCharge(figure, settings.latePctOn(c.getDate()), dueBy, today, mode) : figure;
             claimDue.put(c.getId(), due);
             boolean counted = ClaimService.counts(c, personOf.get(c.getPersonId()));
             overdue.put(c.getId(), new Overdue(dueBy, late));

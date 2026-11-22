@@ -2,8 +2,6 @@ package net.officefloor.hq.app.sheet;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.EnumMap;
-import java.util.Map;
 import net.officefloor.hq.app.person.Grade;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -13,11 +11,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class SheetService {
 
     private final SheetRepository sheets;
-    private final GradeTermsRepository gradeTerms;
+    private final DatedSettingRepository dated;
 
-    public SheetService(SheetRepository sheets, GradeTermsRepository gradeTerms) {
+    public SheetService(SheetRepository sheets, DatedSettingRepository dated) {
         this.sheets = sheets;
-        this.gradeTerms = gradeTerms;
+        this.dated = dated;
     }
 
     /** Loads the sheet with this id, starting an empty one if it was never loaded before. */
@@ -41,63 +39,57 @@ public class SheetService {
         return sheets.findById(id).map(Sheet::getToday).orElseThrow(() -> new SheetNotFoundException(id));
     }
 
-    /** The sheet's floor: the least a claim's live due can be. */
+    /** The sheet's dated settings (clerk limit, floor, terms, grade terms, late percent, cap). */
     @Transactional(readOnly = true)
-    public BigDecimal floor(String id) {
-        return sheets.findById(id).map(Sheet::getFloor).orElseThrow(() -> new SheetNotFoundException(id));
+    public DatedSettings settings(String id) {
+        today(id); // refuses an unknown sheet
+        return new DatedSettings(dated.findBySheetIdOrderByFromAsc(id));
     }
 
-    /** The sheet's cap: the most a person's due-total can be; null when there is none. */
+    /**
+     * Records a dated setting's value (null: blank) from the date, keeping the values already
+     * recorded; a value already recorded from that date is replaced.
+     */
+    @Transactional
+    public void record(String id, String key, LocalDate from, String value) {
+        today(id);
+        DatedSetting s = dated.findBySheetIdAndKeyAndFrom(id, key, from).orElse(null);
+        if (s == null) {
+            dated.saveAndFlush(new DatedSetting(id, key, from, value));
+        } else {
+            s.setValue(value);
+            dated.flush();
+        }
+    }
+
+    /** The floor in force on the date: the least a claim of that date's live due can be. */
+    @Transactional(readOnly = true)
+    public BigDecimal floor(String id, LocalDate on) {
+        return settings(id).floorOn(on);
+    }
+
+    /** The cap in force on the sheet's today: the most a person's due-total can be; null when there is none. */
     @Transactional(readOnly = true)
     public BigDecimal cap(String id) {
-        return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id)).getCap();
+        return settings(id).capOn(today(id));
     }
 
-    /** The sheet's terms: how many days after its date a claim is due by. */
+    /** The clerk limit in force on the sheet's today; null when there is none. */
     @Transactional(readOnly = true)
-    public int terms(String id) {
-        return sheets.findById(id).map(Sheet::getTerms).orElseThrow(() -> new SheetNotFoundException(id));
+    public BigDecimal clerkLimit(String id) {
+        return settings(id).clerkLimitOn(today(id));
     }
 
-    /** The terms in force for the grade: its own terms when set, else the sheet's terms. */
+    /** The terms in force on the date for the grade: its own when in force, else the sheet's. */
     @Transactional(readOnly = true)
-    public int terms(String id, Grade grade) {
-        int sheetTerms = terms(id);
-        return grade == null ? sheetTerms
-                : gradeTerms.findBySheetIdAndGrade(id, grade).map(GradeTerms::getTerms).orElse(sheetTerms);
+    public int terms(String id, Grade grade, LocalDate on) {
+        return settings(id).termsOn(grade, on);
     }
 
-    /** The terms in force for every grade: its own terms when set, else the sheet's terms. */
+    /** The late percent in force on the date: charged on an overdue claim's figure for every full 30 days overdue. */
     @Transactional(readOnly = true)
-    public Map<Grade, Integer> termsByGrade(String id) {
-        int sheetTerms = terms(id);
-        Map<Grade, Integer> out = new EnumMap<>(Grade.class);
-        for (Grade g : Grade.values()) {
-            out.put(g, sheetTerms);
-        }
-        for (GradeTerms t : gradeTerms.findBySheetId(id)) {
-            out.put(t.getGrade(), t.getTerms());
-        }
-        return out;
-    }
-
-    /** Sets the grade's own terms on the sheet. */
-    @Transactional
-    public void setTerms(String id, Grade grade, int terms) {
-        sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id));
-        GradeTerms t = gradeTerms.findBySheetIdAndGrade(id, grade).orElse(null);
-        if (t == null) {
-            gradeTerms.saveAndFlush(new GradeTerms(id, grade, terms));
-        } else {
-            t.setTerms(terms);
-            gradeTerms.flush();
-        }
-    }
-
-    /** The sheet's late percent: charged on an overdue claim's figure for every full 30 days overdue. */
-    @Transactional(readOnly = true)
-    public BigDecimal latePct(String id) {
-        return sheets.findById(id).map(Sheet::getLatePct).orElseThrow(() -> new SheetNotFoundException(id));
+    public BigDecimal latePct(String id, LocalDate on) {
+        return settings(id).latePctOn(on);
     }
 
     /** The sheet's policy date in force: the one set, else the sheet's today. */

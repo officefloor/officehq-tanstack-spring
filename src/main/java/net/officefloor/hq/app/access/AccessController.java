@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.person.Grade;
+import net.officefloor.hq.app.sheet.DatedSettings;
 import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -41,27 +42,32 @@ public class AccessController {
 
     /** The clerk limit as entered: blank for no limit, else 0.00 or more with up to two decimals. */
     public record ClerkLimitRequest(@NotBlank @Size(max = 100) String user,
-            @NotNull @Pattern(regexp = "|\\d{1,12}(\\.\\d{1,2})?") String value) {
+            @NotNull @Pattern(regexp = "|\\d{1,12}(\\.\\d{1,2})?") String value,
+            @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String from) {
     }
 
     /** The floor as entered: 0.00 or more with up to two decimals. */
     public record FloorRequest(@NotBlank @Size(max = 100) String user,
-            @NotNull @Pattern(regexp = "\\d{1,12}(\\.\\d{1,2})?") String value) {
+            @NotNull @Pattern(regexp = "\\d{1,12}(\\.\\d{1,2})?") String value,
+            @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String from) {
     }
 
     /** The cap as entered: blank for no cap, else 0.00 or more with up to two decimals. */
     public record CapRequest(@NotBlank @Size(max = 100) String user,
-            @NotNull @Pattern(regexp = "|\\d{1,12}(\\.\\d{1,2})?") String value) {
+            @NotNull @Pattern(regexp = "|\\d{1,12}(\\.\\d{1,2})?") String value,
+            @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String from) {
     }
 
     /** The terms as entered: a whole number of days, 0 to 9999. */
     public record TermsRequest(@NotBlank @Size(max = 100) String user,
-            @NotNull @Pattern(regexp = "\\d{1,4}") String value) {
+            @NotNull @Pattern(regexp = "\\d{1,4}") String value,
+            @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String from) {
     }
 
     /** The late percent as entered: 0.00 or more with up to two decimals. */
     public record LatePctRequest(@NotBlank @Size(max = 100) String user,
-            @NotNull @Pattern(regexp = "\\d{1,10}(\\.\\d{1,2})?") String value) {
+            @NotNull @Pattern(regexp = "\\d{1,10}(\\.\\d{1,2})?") String value,
+            @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String from) {
     }
 
     /** The policy date as entered: blank for the sheet's today, else a date (yyyy-mm-dd). */
@@ -74,18 +80,25 @@ public class AccessController {
             @NotNull @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String value) {
     }
 
-    /** The sheet's settings; a blank clerk limit is unset, a blank policy date is the sheet's today. Terms are in days. */
+    /**
+     * The sheet's settings, each dated one as in force on the sheet's today; a blank clerk limit or
+     * cap is none, a blank policy date is the sheet's today. Terms are in days.
+     */
     public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate,
             String periodNumberingFrom, Map<String, String> gradeTerms, String cap) {
-        static SettingsView of(BigDecimal limit, BigDecimal floor, int terms, BigDecimal latePct,
-                LocalDate policyDate, LocalDate periodNumberingFrom, Map<Grade, Integer> gradeTerms, BigDecimal cap) {
+        static SettingsView of(DatedSettings dated, LocalDate today, LocalDate policyDate,
+                LocalDate periodNumberingFrom) {
             Map<String, String> byGrade = new LinkedHashMap<>();
-            gradeTerms.forEach((g, t) -> byGrade.put(g.name(), Integer.toString(t)));
-            return new SettingsView(limit == null ? "" : limit.setScale(2).toPlainString(),
-                    floor.setScale(2).toPlainString(), Integer.toString(terms),
-                    latePct.setScale(2).toPlainString(), policyDate == null ? "" : policyDate.toString(),
+            for (Grade g : Grade.values()) {
+                byGrade.put(g.name(), Integer.toString(dated.termsOn(g, today)));
+            }
+            BigDecimal limit = dated.clerkLimitOn(today);
+            BigDecimal cap = dated.capOn(today);
+            return new SettingsView(limit == null ? "" : limit.toPlainString(),
+                    dated.floorOn(today).toPlainString(), Integer.toString(dated.termsOn(today)),
+                    dated.latePctOn(today).toPlainString(), policyDate == null ? "" : policyDate.toString(),
                     periodNumberingFrom == null ? "" : periodNumberingFrom.toString(), byGrade,
-                    cap == null ? "" : cap.setScale(2).toPlainString());
+                    cap == null ? "" : cap.toPlainString());
         }
     }
 
@@ -98,9 +111,21 @@ public class AccessController {
     }
 
     private SettingsView settingsOf(String sheet) {
-        return SettingsView.of(service.clerkLimit(sheet), service.floor(sheet), service.terms(sheet),
-                service.latePct(sheet), service.policyDate(sheet), service.periodNumberingFrom(sheet), service.termsByGrade(sheet),
-                service.cap(sheet));
+        return SettingsView.of(service.settings(sheet), service.today(sheet), service.policyDate(sheet),
+                service.periodNumberingFrom(sheet));
+    }
+
+    /** A from-date as entered: blank or missing for none (the sheet's today), else a date. */
+    private static LocalDate fromDate(String from) {
+        return dateOrNull(from == null ? "" : from);
+    }
+
+    private static LocalDate dateOrNull(String value) {
+        try {
+            return value.isEmpty() ? null : LocalDate.parse(value);
+        } catch (DateTimeParseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a date: " + value);
+        }
     }
 
     @GetMapping("/roles")
@@ -123,7 +148,8 @@ public class AccessController {
     public SettingsView setClerkLimit(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid ClerkLimitRequest request) {
         String v = request.value();
-        service.setClerkLimit(sheet, request.user(), v.isEmpty() ? null : new BigDecimal(v));
+        LocalDate from = fromDate(request.from());
+        service.setClerkLimit(sheet, request.user(), v.isEmpty() ? null : new BigDecimal(v), from);
         return settingsOf(sheet);
     }
 
@@ -131,7 +157,8 @@ public class AccessController {
     @PutMapping("/settings/floor")
     public SettingsView setFloor(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid FloorRequest request) {
-        rollup.change(sheet, request.user(), () -> service.setFloor(sheet, request.user(), new BigDecimal(request.value())));
+        LocalDate from = fromDate(request.from());
+        rollup.change(sheet, request.user(), () -> service.setFloor(sheet, request.user(), new BigDecimal(request.value()), from));
         return settingsOf(sheet);
     }
 
@@ -140,23 +167,24 @@ public class AccessController {
     public SettingsView setCap(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid CapRequest request) {
         String v = request.value();
-        rollup.change(sheet, request.user(), () -> service.setCap(sheet, request.user(), v.isEmpty() ? null : new BigDecimal(v)));
+        LocalDate from = fromDate(request.from());
+        rollup.change(sheet, request.user(), () -> service.setCap(sheet, request.user(), v.isEmpty() ? null : new BigDecimal(v), from));
         return settingsOf(sheet);
     }
 
-    /** Sets the sheet's terms; they fix the due-by of claims created from now on whose grade has no terms of its own. */
+    /** Records the sheet's terms from a date; they fix the due-by of claims created later, dated on or after it, whose grade has no terms of its own in force. */
     @PutMapping("/settings/terms")
     public SettingsView setTerms(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid TermsRequest request) {
-        service.setTerms(sheet, request.user(), Integer.parseInt(request.value()));
+        service.setTerms(sheet, request.user(), Integer.parseInt(request.value()), fromDate(request.from()));
         return settingsOf(sheet);
     }
 
-    /** Sets a grade's own terms; they fix the due-by of the grade's claims created from now on. */
+    /** Records a grade's own terms from a date; they fix the due-by of the grade's claims created later, dated on or after it. */
     @PutMapping("/settings/terms/{grade}")
     public SettingsView setGradeTerms(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @PathVariable Grade grade, @RequestBody @Valid TermsRequest request) {
-        service.setTerms(sheet, request.user(), grade, Integer.parseInt(request.value()));
+        service.setTerms(sheet, request.user(), grade, Integer.parseInt(request.value()), fromDate(request.from()));
         return settingsOf(sheet);
     }
 
@@ -164,8 +192,9 @@ public class AccessController {
     @PutMapping("/settings/late-pct")
     public SettingsView setLatePct(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid LatePctRequest request) {
+        LocalDate from = fromDate(request.from());
         rollup.change(sheet, request.user(),
-                () -> service.setLatePct(sheet, request.user(), new BigDecimal(request.value())));
+                () -> service.setLatePct(sheet, request.user(), new BigDecimal(request.value()), from));
         return settingsOf(sheet);
     }
 

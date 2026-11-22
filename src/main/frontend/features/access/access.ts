@@ -5,7 +5,7 @@ import { sheetKey } from '../session/session';
 /** A role assigned to a user name on the sheet; any other name is a clerk. */
 export type RoleAssignment = { user: string; role: 'clerk' | 'steward' };
 
-/** The sheet's settings; a blank clerk limit means no limit. The floor is the least a live due can be. */
+/** The sheet's settings, each dated one as in force on the sheet's today; a blank clerk limit means no limit. The floor is the least a live due can be. */
 export type Settings = { clerkLimit: string; floor: string; terms: string; latePct: string; policyDate: string; periodNumberingFrom: string;
   /** The terms in force for each grade (its own, else the sheet's), by grade. */
   gradeTerms: Record<string, string>;
@@ -31,6 +31,9 @@ export const POLICY_DATE = /^(\d{4}-\d{2}-\d{2})?$/;
 
 /** A period numbering from-date as entered: blank (off) or yyyy-mm-dd. */
 export const NUMBERING_FROM = /^(\d{4}-\d{2}-\d{2})?$/;
+
+/** A setting's from-date as entered: yyyy-mm-dd (blank, the sheet's today, is not checked here). */
+export const FROM_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Terms as entered: a whole number of days. */
 export const TERMS = /^\d{1,4}$/;

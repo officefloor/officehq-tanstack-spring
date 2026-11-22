@@ -3,9 +3,9 @@ package net.officefloor.hq.app.access;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.person.Grade;
+import net.officefloor.hq.app.sheet.DatedSettings;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetNotFoundException;
 import net.officefloor.hq.app.sheet.SheetRepository;
@@ -13,7 +13,7 @@ import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The sheet's roles (clerk or steward, by user name), its clerk limit, its floor, its terms, its late percent and its policy date. */
+/** The sheet's roles (clerk or steward, by user name), its dated settings (clerk limit, floor, terms, late percent, cap) and its policy date. */
 @Service
 public class AccessService {
 
@@ -58,109 +58,81 @@ public class AccessService {
         return r;
     }
 
-    /** The sheet's clerk limit; null when there is none. */
+    /** The sheet's dated settings. */
+    @Transactional(readOnly = true)
+    public DatedSettings settings(String sheet) {
+        requireSheet(sheet);
+        return sheetService.settings(sheet);
+    }
+
+    /** The sheet's today: the date the settings shown are in force on. */
+    @Transactional(readOnly = true)
+    public LocalDate today(String sheet) {
+        return requireSheet(sheet).getToday();
+    }
+
+    /** The clerk limit in force on the sheet's today; null when there is none. */
     @Transactional(readOnly = true)
     public BigDecimal clerkLimit(String sheet) {
-        return requireSheet(sheet).getClerkLimit();
+        requireSheet(sheet);
+        return sheetService.clerkLimit(sheet);
     }
 
-    /** Sets the sheet's clerk limit (null: no limit), writing SETTING_CHANGED. */
+    /** Records the clerk limit (null: no limit) from the date (null: the sheet's today), writing SETTING_CHANGED. */
     @Transactional
-    public BigDecimal setClerkLimit(String sheet, String user, BigDecimal limit) {
-        Sheet s = requireSheet(sheet);
+    public BigDecimal setClerkLimit(String sheet, String user, BigDecimal limit, LocalDate from) {
         BigDecimal value = limit == null ? null : limit.setScale(2);
-        s.setClerkLimit(value);
-        sheets.flush();
-        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip() + " key=clerk-limit value="
-                + (value == null ? "" : value.toPlainString()));
+        record(sheet, user, DatedSettings.CLERK_LIMIT, value == null ? null : value.toPlainString(), from);
         return value;
     }
 
-    /** The sheet's floor: the least a claim's live due can be. */
-    @Transactional(readOnly = true)
-    public BigDecimal floor(String sheet) {
-        return requireSheet(sheet).getFloor();
-    }
-
-    /** Sets the sheet's floor, writing SETTING_CHANGED. */
+    /** Records the floor from the date (null: the sheet's today), writing SETTING_CHANGED. */
     @Transactional
-    public BigDecimal setFloor(String sheet, String user, BigDecimal floor) {
-        Sheet s = requireSheet(sheet);
+    public BigDecimal setFloor(String sheet, String user, BigDecimal floor, LocalDate from) {
         BigDecimal value = floor.setScale(2);
-        s.setFloor(value);
-        sheets.flush();
-        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip() + " key=floor value="
-                + value.toPlainString());
+        record(sheet, user, DatedSettings.FLOOR, value.toPlainString(), from);
         return value;
     }
 
-    /** The sheet's cap: the most a person's due-total can be; null when there is none. */
-    @Transactional(readOnly = true)
-    public BigDecimal cap(String sheet) {
-        return requireSheet(sheet).getCap();
-    }
-
-    /** Sets the sheet's cap (null: no cap), writing SETTING_CHANGED. */
+    /** Records the cap (null: no cap) from the date (null: the sheet's today), writing SETTING_CHANGED. */
     @Transactional
-    public BigDecimal setCap(String sheet, String user, BigDecimal cap) {
-        Sheet s = requireSheet(sheet);
+    public BigDecimal setCap(String sheet, String user, BigDecimal cap, LocalDate from) {
         BigDecimal value = cap == null ? null : cap.setScale(2);
-        s.setCap(value);
-        sheets.flush();
-        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip() + " key=cap value="
-                + (value == null ? "" : value.toPlainString()));
+        record(sheet, user, DatedSettings.CAP, value == null ? null : value.toPlainString(), from);
         return value;
     }
 
-    /** The sheet's terms: how many days after its date a claim is due by. */
-    @Transactional(readOnly = true)
-    public int terms(String sheet) {
-        return requireSheet(sheet).getTerms();
-    }
-
-    /** Sets the sheet's terms in days, writing SETTING_CHANGED. */
+    /** Records the sheet's terms in days from the date (null: the sheet's today), writing SETTING_CHANGED. */
     @Transactional
-    public int setTerms(String sheet, String user, int terms) {
-        Sheet s = requireSheet(sheet);
-        s.setTerms(terms);
-        sheets.flush();
-        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip() + " key=terms value=" + terms);
+    public int setTerms(String sheet, String user, int terms, LocalDate from) {
+        record(sheet, user, DatedSettings.TERMS, Integer.toString(terms), from);
         return terms;
     }
 
-    /** The terms in force for each grade: its own terms when set, else the sheet's terms. */
-    @Transactional(readOnly = true)
-    public Map<Grade, Integer> termsByGrade(String sheet) {
-        requireSheet(sheet);
-        return sheetService.termsByGrade(sheet);
-    }
-
-    /** Sets the grade's own terms in days, writing SETTING_CHANGED with key terms-<grade>. */
+    /** Records the grade's own terms in days from the date, writing SETTING_CHANGED with key terms-<grade>. */
     @Transactional
-    public int setTerms(String sheet, String user, Grade grade, int terms) {
-        requireSheet(sheet);
-        sheetService.setTerms(sheet, grade, terms);
-        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip() + " key=terms-" + grade
-                + " value=" + terms);
+    public int setTerms(String sheet, String user, Grade grade, int terms, LocalDate from) {
+        record(sheet, user, DatedSettings.termsKey(grade), Integer.toString(terms), from);
         return terms;
     }
 
-    /** The sheet's late percent. */
-    @Transactional(readOnly = true)
-    public BigDecimal latePct(String sheet) {
-        return requireSheet(sheet).getLatePct();
-    }
-
-    /** Sets the sheet's late percent, writing SETTING_CHANGED. */
+    /** Records the late percent from the date (null: the sheet's today), writing SETTING_CHANGED. */
     @Transactional
-    public BigDecimal setLatePct(String sheet, String user, BigDecimal latePct) {
-        Sheet s = requireSheet(sheet);
+    public BigDecimal setLatePct(String sheet, String user, BigDecimal latePct, LocalDate from) {
         BigDecimal value = latePct.setScale(2);
-        s.setLatePct(value);
-        sheets.flush();
-        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip() + " key=late-pct value="
-                + value.toPlainString());
+        record(sheet, user, DatedSettings.LATE_PCT, value.toPlainString(), from);
         return value;
+    }
+
+    /**
+     * Records a dated setting's value (null: blank) from the date given, else from the sheet's today,
+     * writing SETTING_CHANGED (with from=<date> at its end when a date was given).
+     */
+    private void record(String sheet, String user, String key, String value, LocalDate from) {
+        Sheet s = requireSheet(sheet);
+        sheetService.record(sheet, key, from != null ? from : s.getToday(), value);
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip() + " key=" + key + " value="
+                + (value == null ? "" : value) + (from != null ? " from=" + from : ""));
     }
 
     /** The sheet's policy date as set; null when blank (the sheet's today is used). */

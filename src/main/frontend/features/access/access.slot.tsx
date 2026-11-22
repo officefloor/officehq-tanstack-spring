@@ -6,7 +6,7 @@ import { useSubmitOnce } from '../../api/submitOnce';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { GRADES } from '../people/people';
 import { sheetKey } from '../session/session';
-import { CAP, FLOOR, LATE_PCT, LIMIT, NUMBERING_FROM, POLICY_DATE, TERMS, ROLES, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
+import { CAP, FLOOR, FROM_DATE, LATE_PCT, LIMIT, NUMBERING_FROM, POLICY_DATE, TERMS, ROLES, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
 import type { RoleAssignment, Settings } from './access';
 
 /**
@@ -22,6 +22,11 @@ import type { RoleAssignment, Settings } from './access';
  * due-by is fixed when it is created, so terms saved later move no existing due-by. The cap (the
  * most a person's due-total can be; blank: none) is saved whenever its field was typed in or
  * entered, so saving it blank clears it.
+ *
+ * The clerk limit, the floor, the terms (the sheet's and each grade's), the late percent and the cap
+ * are dated: each has a from-date field (blank: the sheet's today), and a save records the value from
+ * that date, keeping the values recorded before (a save from a date already recorded replaces it).
+ * The value shown in force is the one on the sheet's today.
  */
 function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const settings = useSettings(sheet);
@@ -37,27 +42,51 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const [numberingTouched, setNumberingTouched] = useState(false);
   const [cap, setCap] = useState('');
   const [capTouched, setCapTouched] = useState(false);
+  const [from, setFrom] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
+
+  const fromOf = (key: string) => (from[key] ?? '').trim();
+
+  /** The from-date field of a dated setting (blank: the sheet's today). */
+  const fromField = (key: string) => (
+    <label>
+      from{' '}
+      <input
+        data-testid={`setting-${key}-from`}
+        placeholder="yyyy-mm-dd (blank: today)"
+        value={from[key] ?? ''}
+        onChange={(e) => {
+          const value = e.target.value;
+          setFrom((was) => ({ ...was, [key]: value }));
+          setError('');
+        }}
+      />
+    </label>
+  );
 
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: async (body: { limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null }) => {
+    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null }) => {
       let saved: Settings | undefined;
       if (body.limit !== null) {
-        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit });
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit, from: body.from['clerk-limit'] ?? '' });
       }
       if (body.floor !== null) {
-        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/floor`, { user, value: body.floor });
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/floor`, { user, value: body.floor, from: body.from['floor'] ?? '' });
       }
       if (body.terms !== null) {
-        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/terms`, { user, value: body.terms });
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/terms`, { user, value: body.terms, from: body.from['terms'] ?? '' });
       }
       for (const [grade, value] of body.gradeTerms) {
-        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/terms/${encodeURIComponent(grade)}`, { user, value });
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/terms/${encodeURIComponent(grade)}`, {
+          user,
+          value,
+          from: body.from[`terms-${grade}`] ?? '',
+        });
       }
       if (body.latePct !== null) {
-        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/late-pct`, { user, value: body.latePct });
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/late-pct`, { user, value: body.latePct, from: body.from['late-pct'] ?? '' });
       }
       if (body.policyDate !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/policy-date`, { user, value: body.policyDate });
@@ -66,7 +95,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/period-numbering-from`, { user, value: body.numberingFrom });
       }
       if (body.cap !== null) {
-        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/cap`, { user, value: body.cap });
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/cap`, { user, value: body.cap, from: body.from['cap'] ?? '' });
       }
       return {
         saved,
@@ -86,6 +115,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setNumberingTouched(false);
       setCap('');
       setCapTouched(false);
+      setFrom({});
       // The floor moves every live due and total (terms move nothing already created), and
       // the late percent every overdue claim's due, the policy date how every live due rounds,
       // so everything on the sheet is re-read.
@@ -140,10 +170,30 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setError('Type a cap of 0.00 or more, with up to two decimals, or leave it blank for no cap.');
       return;
     }
+    const dated = ['clerk-limit', 'floor', 'terms', 'late-pct', 'cap', ...GRADES.map((grade) => `terms-${grade}`)];
+    const froms: Record<string, string> = {};
+    for (const key of dated) {
+      const d = fromOf(key);
+      if (d === '') continue;
+      if (!FROM_DATE.test(d) || Number.isNaN(Date.parse(d))) {
+        setError('Type a from-date as yyyy-mm-dd, or leave it blank for the sheet\'s today.');
+        return;
+      }
+      froms[key] = d;
+    }
+    const needsValue: [string, string][] = [['floor', f], ['terms', t], ['late-pct', p],
+      ...GRADES.map((grade) => [`terms-${grade}`, (gradeTerms[grade] ?? '').trim()] as [string, string])];
+    if (needsValue.some(([key, v]) => froms[key] !== undefined && v === '')) {
+      setError('Type the value to save from that date.');
+      return;
+    }
     if (!once.take()) return;
     save.mutate({
-      limit: l !== '' || (f === '' && t === '' && g.length === 0 && p === '' && !policyTouched && !numberingTouched && !capTouched) ? l : null,
-      cap: capTouched || k !== '' ? k : null,
+      from: froms,
+      limit: l !== '' || froms['clerk-limit'] !== undefined
+        || (f === '' && t === '' && g.length === 0 && p === '' && !policyTouched && !numberingTouched && !capTouched && froms['cap'] === undefined)
+        ? l : null,
+      cap: capTouched || k !== '' || froms['cap'] !== undefined ? k : null,
       policyDate: policyTouched ? d : null,
       numberingFrom: numberingTouched ? n : null,
       floor: f !== '' ? f : null,
@@ -169,6 +219,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
             }}
           />
         </label>{' '}
+        {fromField('clerk-limit')}{' '}
         <label>
           Floor{' '}
           <input
@@ -181,6 +232,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
             }}
           />
         </label>{' '}
+        {fromField('floor')}{' '}
         <label>
           Terms (days){' '}
           <input
@@ -193,6 +245,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
             }}
           />
         </label>{' '}
+        {fromField('terms')}{' '}
         {GRADES.map((grade) => (
           <span key={grade}>
             <label>
@@ -208,6 +261,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
                 }}
               />
             </label>{' '}
+            {fromField(`terms-${grade}`)}{' '}
           </span>
         ))}
         <label>
@@ -222,6 +276,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
             }}
           />
         </label>{' '}
+        {fromField('late-pct')}{' '}
         <label>
           Policy date{' '}
           <input
@@ -270,6 +325,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
             }}
           />
         </label>{' '}
+        {fromField('cap')}{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>

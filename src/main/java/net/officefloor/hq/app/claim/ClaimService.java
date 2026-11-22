@@ -114,7 +114,7 @@ public class ClaimService {
         person.requireClaimable(on);
         periods.requireOpen(sheet, on);
         Claim claim = claims.saveAndFlush(new Claim(sheet, personId, amount, on, note, corrects,
-                on.plusDays(sheets.terms(sheet, person.gradeOn(on)))));
+                on.plusDays(sheets.terms(sheet, person.gradeOn(on), on))));
         logStatus(sheet, user, person, claim);
         record("CLAIM_ADDED", sheet, user, person, claim);
         return claim;
@@ -320,9 +320,9 @@ public class ClaimService {
         BigDecimal live = DueService.due(claim.getAmount(),
                 rates.rates(sheet).on(person.gradeOn(claim.getDate()), claim.getDate()), mode);
         BigDecimal figure = claim.isBound() ? claim.getStatedDue()
-                : claim.isCorrection() ? live : DueService.floored(live, sheets.floor(sheet));
+                : claim.isCorrection() ? live : DueService.floored(live, sheets.floor(sheet, claim.getDate()));
         return claim.getStatus().isOpen() && !claim.isCorrection()
-                ? DueService.withLateCharge(figure, sheets.latePct(sheet),
+                ? DueService.withLateCharge(figure, sheets.latePct(sheet, claim.getDate()),
                         claim.getDueBy(), sheets.today(sheet), mode)
                 : figure;
     }
@@ -336,7 +336,7 @@ public class ClaimService {
         if (claim.isCorrection()) {
             return live;
         }
-        return DueService.withLateCharge(DueService.floored(live, sheets.floor(sheet)), sheets.latePct(sheet),
+        return DueService.withLateCharge(DueService.floored(live, sheets.floor(sheet, claim.getDate())), sheets.latePct(sheet, claim.getDate()),
                 claim.getDueBy(), sheets.today(sheet), mode);
     }
 
