@@ -40,7 +40,7 @@ public class BulkSettleController {
         return new BatchView(service.lastBatch(sheet));
     }
 
-    /** Settles each selected claim that can be settled (a PENDING one counts as settled); reports how many were settled and refused. */
+    /** Settles the selected claims all or nothing (a PENDING one counts as settled); reports how many were settled and refused. */
     @ViewerPasses
     @PostMapping("/claims/bulk-settle")
     public BulkSettleService.Result settle(@PathVariable @NotBlank @Size(max = 100) String sheet,
