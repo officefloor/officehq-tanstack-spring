@@ -128,6 +128,11 @@ public class AccessController {
             @NotNull @Pattern(regexp = "|\\d{1,4}") String value) {
     }
 
+    /** The fiscal year start month as entered: a whole number, 1 to 12. */
+    public record FiscalStartMonthRequest(@NotBlank @Size(max = 100) String user,
+            @NotNull @Pattern(regexp = "0?[1-9]|1[0-2]") String value) {
+    }
+
     /** A grade's grace days as entered: blank for none, else a whole number of days; from a date (blank: the sheet's today). */
     public record GradeGraceRequest(@NotBlank @Size(max = 100) String user,
             @NotNull @Pattern(regexp = "|\\d{1,4}") String value, @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String from) {
@@ -147,10 +152,10 @@ public class AccessController {
             String periodNumberingFrom, Map<String, String> gradeTerms, String cap,
             String proofThreshold, Map<String, String> permissions, String graceDays, String noteThreshold,
             String entryDate, Map<String, String> gradeGrace, Map<String, String> gradeProofThreshold,
-            String pot, String parent) {
+            String pot, String parent, String fiscalStartMonth) {
         static SettingsView of(DatedSettings dated, LocalDate today, LocalDate policyDate,
                 LocalDate periodNumberingFrom, Map<String, String> permissions, Integer graceDays,
-                LocalDate entryDate, BigDecimal pot, String parent) {
+                LocalDate entryDate, BigDecimal pot, String parent, int fiscalStartMonth) {
             Map<String, String> byGrade = new LinkedHashMap<>();
             for (Grade g : Grade.values()) {
                 byGrade.put(g.name(), Integer.toString(dated.termsOn(g, today)));
@@ -178,7 +183,8 @@ public class AccessController {
                     graceDays == null ? "" : graceDays.toString(),
                     noteThreshold == null ? "" : noteThreshold.toPlainString(),
                     entryDate == null ? "" : entryDate.toString(), graceByGrade, proofByGrade,
-                    pot == null ? "" : pot.setScale(2).toPlainString(), parent == null ? "" : parent);
+                    pot == null ? "" : pot.setScale(2).toPlainString(), parent == null ? "" : parent,
+                    Integer.toString(fiscalStartMonth));
         }
     }
 
@@ -193,7 +199,7 @@ public class AccessController {
     private SettingsView settingsOf(String sheet) {
         return SettingsView.of(service.settings(sheet), service.today(sheet), service.policyDate(sheet),
                 service.periodNumberingFrom(sheet), service.permissions(sheet), service.graceDays(sheet),
-                service.entryDate(sheet), service.pot(sheet), service.parent(sheet));
+                service.entryDate(sheet), service.pot(sheet), service.parent(sheet), service.fiscalStartMonth(sheet));
     }
 
     /** A from-date as entered: blank or missing for none (the sheet's today), else a date. */
@@ -397,6 +403,14 @@ public class AccessController {
             @RequestBody @Valid GraceDaysRequest request) {
         String v = request.value();
         service.setGraceDays(sheet, request.user(), v.isEmpty() ? null : Integer.parseInt(v));
+        return settingsOf(sheet);
+    }
+
+    /** Sets the fiscal year start month (1 to 12); not dated, it moves no figure, only the fiscal year each period falls in. */
+    @PutMapping("/settings/fiscal-start-month")
+    public SettingsView setFiscalStartMonth(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid FiscalStartMonthRequest request) {
+        service.setFiscalStartMonth(sheet, request.user(), Integer.parseInt(request.value()));
         return settingsOf(sheet);
     }
 

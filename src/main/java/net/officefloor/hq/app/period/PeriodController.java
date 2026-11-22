@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
+import net.officefloor.hq.app.sheet.Sheet;
 import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,10 +29,16 @@ public class PeriodController {
             @NotNull LocalDate to) {
     }
 
+    /** A period as shown; fy is the fiscal year its from-date falls in (blank where not worked out). */
     public record PeriodView(Long id, String name, LocalDate from, LocalDate to, boolean closed,
-            boolean softClosed) {
+            boolean softClosed, String fy) {
         static PeriodView of(Period p) {
-            return new PeriodView(p.getId(), p.getName(), p.getFrom(), p.getTo(), p.isClosed(), p.isSoftClosed());
+            return new PeriodView(p.getId(), p.getName(), p.getFrom(), p.getTo(), p.isClosed(), p.isSoftClosed(), "");
+        }
+
+        static PeriodView of(Period p, int fiscalStartMonth) {
+            return new PeriodView(p.getId(), p.getName(), p.getFrom(), p.getTo(), p.isClosed(), p.isSoftClosed(),
+                    Sheet.fiscalYearOf(p.getFrom(), fiscalStartMonth));
         }
     }
 
@@ -50,7 +57,8 @@ public class PeriodController {
     /** The sheet's periods, by from-date. */
     @GetMapping
     public List<PeriodView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
-        return service.list(sheet).stream().map(PeriodView::of).toList();
+        int start = service.fiscalStartMonth(sheet);
+        return service.list(sheet).stream().map(p -> PeriodView.of(p, start)).toList();
     }
 
     /** Adds a period. */
@@ -74,6 +82,18 @@ public class PeriodController {
     public GenerateView generate(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid GenerateRequest request) {
         return new GenerateView(service.generate(sheet, request.user(), request.from(), request.to()).size());
+    }
+
+    /** A fiscal year to generate: its year (FY<year> starts in that calendar year). */
+    public record GenerateFyRequest(@NotBlank @Size(max = 100) String user,
+            @NotNull @Pattern(regexp = "\\s*\\d{4}\\s*") String year) {
+    }
+
+    /** Generates the fiscal year's twelve monthly periods, exactly as the period generator does. */
+    @PostMapping("/generate-fy")
+    public GenerateView generateFy(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid GenerateFyRequest request) {
+        return new GenerateView(service.generateFiscalYear(sheet, request.user(), Integer.parseInt(request.year().strip())).size());
     }
 
     /** Closes a period, fixing its due-total. */

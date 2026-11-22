@@ -258,6 +258,23 @@ public class AccessService {
         return days;
     }
 
+    /** The month (1 to 12) the sheet's fiscal year starts in. */
+    @Transactional(readOnly = true)
+    public int fiscalStartMonth(String sheet) {
+        return requireSheet(sheet).getFiscalStartMonth();
+    }
+
+    /** Sets the month (1 to 12) the sheet's fiscal year starts in, writing SETTING_CHANGED. Not dated. */
+    @Transactional
+    public int setFiscalStartMonth(String sheet, String user, int month) {
+        Sheet s = requireSheet(sheet);
+        s.setFiscalStartMonth(month);
+        sheets.flush();
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip()
+                + " key=fiscal-start-month value=" + month);
+        return month;
+    }
+
     /** The sheet's pot; null when blank (none). */
     @Transactional(readOnly = true)
     public java.math.BigDecimal pot(String sheet) {

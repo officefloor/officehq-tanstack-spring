@@ -6,7 +6,8 @@ import { useSubmitOnce } from '../../api/submitOnce';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { GRADES } from '../people/people';
 import { sheetKey } from '../session/session';
-import { CAP, ENTRY_DATE, FLOOR, FROM_DATE, GRACE_DAYS, LATE_PCT, LIMIT, NUMBERING_FROM, PERM, PERM_ACTIONS, POLICY_DATE, TERMS, ROLES, DELEGATION_DATE, delegationsKey, useDelegations, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
+import { periodsKey } from '../periods/periods';
+import { CAP, ENTRY_DATE, FISCAL_START_MONTH, FLOOR, FROM_DATE, GRACE_DAYS, LATE_PCT, LIMIT, NUMBERING_FROM, PERM, PERM_ACTIONS, POLICY_DATE, TERMS, ROLES, DELEGATION_DATE, delegationsKey, useDelegations, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
 import type { DelegationLine, RoleAssignment, Settings } from './access';
 
 /**
@@ -86,6 +87,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const [noteTouched, setNoteTouched] = useState(false);
   const [graceDays, setGraceDays] = useState('');
   const [graceTouched, setGraceTouched] = useState(false);
+  const [fiscalStartMonth, setFiscalStartMonth] = useState('');
   const [entryDate, setEntryDate] = useState('');
   const [entryTouched, setEntryTouched] = useState(false);
   const [pot, setPot] = useState('');
@@ -119,7 +121,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; gradeGrace: [string, string][]; gradeProof: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; graceDays: string | null; entryDate: string | null; pot: string | null; parent: string | null; perms: [string, string][] }) => {
+    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; gradeGrace: [string, string][]; gradeProof: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; graceDays: string | null; fiscalStartMonth: string | null; entryDate: string | null; pot: string | null; parent: string | null; perms: [string, string][] }) => {
       let saved: Settings | undefined;
       if (body.limit !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit, from: body.from['clerk-limit'] ?? '' });
@@ -172,6 +174,9 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       if (body.graceDays !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/grace-days`, { user, value: body.graceDays });
       }
+      if (body.fiscalStartMonth !== null) {
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/fiscal-start-month`, { user, value: body.fiscalStartMonth });
+      }
       if (body.entryDate !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/entry-date`, { user, value: body.entryDate });
       }
@@ -188,9 +193,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
         saved,
         figuresMoved: body.floor !== null || body.latePct !== null || body.policyDate !== null || body.cap !== null
           || body.gradeGrace.length > 0 || body.pot !== null || body.parent !== null,
+        fiscalMoved: body.fiscalStartMonth !== null,
       };
     },
-    onSuccess: async ({ saved, figuresMoved }) => {
+    onSuccess: async ({ saved, figuresMoved, fiscalMoved }) => {
       if (saved) queryClient.setQueryData(settingsKey(sheet), saved);
       setLimit('');
       setFloor('');
@@ -213,6 +219,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setNoteTouched(false);
       setGraceDays('');
       setGraceTouched(false);
+      setFiscalStartMonth('');
       setEntryDate('');
       setEntryTouched(false);
       setPot('');
@@ -226,6 +233,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       // the late percent every overdue claim's due, the policy date how every live due rounds,
       // so everything on the sheet is re-read.
       await queryClient.invalidateQueries({ queryKey: figuresMoved ? sheetKey(sheet) : settingsKey(sheet) });
+      // The fiscal start month moves the fiscal year each period shows.
+      if (fiscalMoved && !figuresMoved) await queryClient.invalidateQueries({ queryKey: periodsKey(sheet) });
     },
     onError: async () => {
       setError('That setting could not be saved.');
@@ -248,6 +257,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     const q = proofThreshold.trim();
     const nt = noteThreshold.trim();
     const gd = graceDays.trim();
+    const fm = fiscalStartMonth.trim();
     const ed = entryDate.trim();
     const pt = pot.trim();
     const pa = parent.trim();
@@ -304,6 +314,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setError('Type grace days as a whole number of days, or leave it blank for off.');
       return;
     }
+    if (fm !== '' && !FISCAL_START_MONTH.test(fm)) {
+      setError('Type the fiscal year start month as a whole number from 1 to 12.');
+      return;
+    }
     if (!ENTRY_DATE.test(ed) || (ed !== '' && Number.isNaN(Date.parse(ed)))) {
       setError('Type an entry date as yyyy-mm-dd, or leave it blank for off.');
       return;
@@ -347,12 +361,13 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
         || (f === '' && t === '' && g.length === 0 && p === '' && !policyTouched && !numberingTouched && !capTouched && froms['cap'] === undefined
           && !proofTouched && q === '' && froms['proof-threshold'] === undefined && pm.length === 0
           && !noteTouched && nt === '' && froms['note-threshold'] === undefined
-          && !graceTouched && gd === '' && !entryTouched && ed === '' && !potTouched && pt === '' && !parentTouched && pa === '' && gg.length === 0 && gp.length === 0)
+          && !graceTouched && gd === '' && fm === '' && !entryTouched && ed === '' && !potTouched && pt === '' && !parentTouched && pa === '' && gg.length === 0 && gp.length === 0)
         ? l : null,
       cap: capTouched || k !== '' || froms['cap'] !== undefined ? k : null,
       proofThreshold: proofTouched || q !== '' || froms['proof-threshold'] !== undefined ? q : null,
       noteThreshold: noteTouched || nt !== '' || froms['note-threshold'] !== undefined ? nt : null,
       graceDays: graceTouched || gd !== '' ? gd : null,
+      fiscalStartMonth: fm !== '' ? fm : null,
       entryDate: entryTouched || ed !== '' ? ed : null,
       pot: potTouched || pt !== '' ? pt : null,
       parent: parentTouched || pa !== '' ? pa : null,
@@ -575,6 +590,18 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           />
         </label>{' '}
         <label>
+          Fiscal year start month{' '}
+          <input
+            data-testid="setting-fiscal-start-month"
+            placeholder="1 to 12"
+            value={fiscalStartMonth}
+            onChange={(e) => {
+              setFiscalStartMonth(e.target.value);
+              setError('');
+            }}
+          />
+        </label>{' '}
+        <label>
           Entry date{' '}
           <input
             data-testid="setting-entry-date"
@@ -721,6 +748,12 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       <p>
         Grace days (blank: off):{' '}
         <span data-testid="setting-grace-days-current">{save.isPending ? '' : (settings.data?.graceDays ?? '')}</span>
+      </p>
+      <p>
+        Fiscal year start month:{' '}
+        <span data-testid="setting-fiscal-start-month-current">
+          {save.isPending ? '' : (settings.data?.fiscalStartMonth ?? '')}
+        </span>
       </p>
       <p>
         Entry date (blank: off):{' '}

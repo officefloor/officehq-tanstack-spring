@@ -216,6 +216,12 @@ public class SheetService {
         return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id)).getGraceDays();
     }
 
+    /** The month (1 to 12) the sheet's fiscal year starts in. */
+    @Transactional(readOnly = true)
+    public int fiscalStartMonth(String id) {
+        return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id)).getFiscalStartMonth();
+    }
+
     /** The sheet's pot; null when blank (none). */
     @Transactional(readOnly = true)
     public BigDecimal pot(String id) {

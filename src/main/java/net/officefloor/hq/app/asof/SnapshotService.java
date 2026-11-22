@@ -80,7 +80,7 @@ public class SnapshotService {
                             values.add(row);
                         }
                         return new Rows(columns, values);
-                    }, sheet));
+                    }, sheetArgs(k.where(), sheet)));
         }
         jdbc.update("INSERT INTO " + MAIN + "." + SNAPSHOT_TABLE + " (sheet_id, taken_on, rows_data) VALUES (?, ?, ?)",
                 sheet, on, serialize(rows));
@@ -206,21 +206,51 @@ public class SnapshotService {
                     rest.add(t);
                 }
             }
+            // A table with no sheet column keeps each row that any of its foreign keys leads from to
+            // a row kept for the sheet (a pool member may name a person or another pool).
             boolean progress = true;
             while (progress && !rest.isEmpty()) {
                 progress = false;
                 for (String t : new ArrayList<>(rest)) {
+                    List<String> via = new ArrayList<>();
+                    boolean waiting = false;
                     try (ResultSet fk = md.getImportedKeys(null, MAIN, t)) {
                         while (fk.next()) {
                             String parent = fk.getString("PKTABLE_NAME");
                             if (where.containsKey(parent)) {
-                                where.put(t, "\"" + fk.getString("FKCOLUMN_NAME") + "\" IN (SELECT \""
+                                via.add("\"" + fk.getString("FKCOLUMN_NAME") + "\" IN (SELECT \""
                                         + fk.getString("PKCOLUMN_NAME") + "\" FROM " + MAIN + "." + q(parent) + " WHERE "
                                         + where.get(parent) + ")");
-                                rest.remove(t);
-                                progress = true;
-                                break;
+                            } else if (rest.contains(parent) && !parent.equals(t)) {
+                                waiting = true;
                             }
+                        }
+                    }
+                    if (!via.isEmpty() && !waiting) {
+                        where.put(t, via.size() == 1 ? via.get(0) : "(" + String.join(" OR ", via) + ")");
+                        rest.remove(t);
+                        progress = true;
+                    }
+                }
+                if (!progress) {
+                    // parents still unresolved wait no longer: keep through the keys already known
+                    for (String t : new ArrayList<>(rest)) {
+                        List<String> via = new ArrayList<>();
+                        try (ResultSet fk = md.getImportedKeys(null, MAIN, t)) {
+                            while (fk.next()) {
+                                String parent = fk.getString("PKTABLE_NAME");
+                                if (where.containsKey(parent)) {
+                                    via.add("\"" + fk.getString("FKCOLUMN_NAME") + "\" IN (SELECT \""
+                                            + fk.getString("PKCOLUMN_NAME") + "\" FROM " + MAIN + "." + q(parent)
+                                            + " WHERE " + where.get(parent) + ")");
+                                }
+                            }
+                        }
+                        if (!via.isEmpty()) {
+                            where.put(t, via.size() == 1 ? via.get(0) : "(" + String.join(" OR ", via) + ")");
+                            rest.remove(t);
+                            progress = true;
+                            break;
                         }
                     }
                 }
@@ -229,6 +259,13 @@ public class SnapshotService {
         } catch (SQLException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** The sheet id once for each parameter of the where clause. */
+    private static Object[] sheetArgs(String where, String sheet) {
+        Object[] args = new Object[(int) where.chars().filter(ch -> ch == '?').count()];
+        java.util.Arrays.fill(args, sheet);
+        return args;
     }
 
     private static boolean hasColumn(DatabaseMetaData md, String table, String column) throws SQLException {

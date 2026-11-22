@@ -28,7 +28,9 @@ export type Settings = { clerkLimit: string; floor: string; terms: string; lateP
   /** The pot, shared among the members of each balanced pool by share; blank: none. Not dated. */
   pot: string;
   /** The parent sheet's id: a grade with no rate in force on a date uses the parent's; blank: none. Not dated. */
-  parent: string };
+  parent: string;
+  /** The month (1 to 12) the fiscal year starts in; 1 unless set. Not dated. */
+  fiscalStartMonth: string };
 
 /** The steward role delegated by a steward (delegator) to a user for from to to, inclusive, by the sheet's today. */
 export type DelegationLine = { id: number; user: string; delegator: string; from: string; to: string };
@@ -77,6 +79,9 @@ export const ENTRY_DATE = /^(\d{4}-\d{2}-\d{2})?$/;
 
 /** Grace days as entered: blank (off), or a whole number of days. */
 export const GRACE_DAYS = /^(\d{1,4})?$/;
+
+/** A fiscal year start month as entered: a whole number from 1 to 12. */
+export const FISCAL_START_MONTH = /^0?([1-9]|1[0-2])$/;
 
 /** Terms as entered: a whole number of days. */
 export const TERMS = /^\d{1,4}$/;

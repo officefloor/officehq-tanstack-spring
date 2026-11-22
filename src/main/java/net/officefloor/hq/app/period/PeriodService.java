@@ -122,6 +122,19 @@ public class PeriodService {
         return made;
     }
 
+    /** The month (1 to 12) the sheet's fiscal year starts in. */
+    @Transactional(readOnly = true)
+    public int fiscalStartMonth(String sheet) {
+        return sheets.fiscalStartMonth(sheet);
+    }
+
+    /** Generates the twelve monthly periods of fiscal year FY<year>, as {@link #generate} does. */
+    @Transactional
+    public List<Period> generateFiscalYear(String sheet, String user, int year) {
+        LocalDate from = LocalDate.of(year, sheets.fiscalStartMonth(sheet), 1);
+        return generate(sheet, user, from, from.plusYears(1).minusDays(1));
+    }
+
     /** The closed period whose dates contain the date, or null. */
     @Transactional(readOnly = true)
     public Period closedOn(String sheet, LocalDate date) {

@@ -4,7 +4,9 @@ import { sheetKey } from '../session/session';
 
 /** A period of the sheet: a unique name, and a from and to date, both inclusive. A soft-closed period
  *  has its figures fixed while its claims can still change. */
-export type Period = { id: number; name: string; from: string; to: string; closed: boolean; softClosed: boolean };
+export type Period = { id: number; name: string; from: string; to: string; closed: boolean; softClosed: boolean;
+  /** The fiscal year (FY<yyyy>) the period's from-date falls in. */
+  fy: string };
 
 /** Query key for the sheet's periods; under sheetKey, so a re-load re-reads it. */
 export const periodsKey = (sheet: string) => [...sheetKey(sheet), 'periods'] as const;

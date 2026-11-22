@@ -89,6 +89,35 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
     onError: () => setGenError('The periods could not be generated: the to-date is before the from-date.'),
   });
 
+  const [fyYear, setFyYear] = useState('');
+  const fyOnce = useSubmitOnce();
+  const generateFy = useMutation({
+    onSettled: fyOnce.release,
+    mutationFn: (body: { year: string }) =>
+      postJson<{ made: number }>(`${periodsPath(sheet)}/generate-fy`, { user, ...body }),
+    onSuccess: async (r) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: periodsKey(sheet) }),
+        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
+      ]);
+      setGenerated(String(r.made));
+    },
+    onError: () => setGenError('The fiscal year\'s periods could not be generated.'),
+  });
+
+  const submitGenerateFy = (e: FormEvent) => {
+    e.preventDefault();
+    setGenError('');
+    setGenerated('');
+    const y = fyYear.trim();
+    if (!/^\d{4}$/.test(y)) {
+      setGenError('Type the fiscal year as yyyy.');
+      return;
+    }
+    if (!fyOnce.take()) return;
+    generateFy.mutate({ year: y });
+  };
+
   const submitGenerate = (e: FormEvent) => {
     e.preventDefault();
     setGenError('');
@@ -185,6 +214,20 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
           </p>
         )}
       </form>
+      <form onSubmit={submitGenerateFy} data-testid="period-generate-fy-form">
+        <label>
+          Fiscal year{' '}
+          <input
+            data-testid="period-generate-fy-year"
+            placeholder="yyyy"
+            value={fyYear}
+            onChange={genField(setFyYear)}
+          />
+        </label>{' '}
+        <button type="submit" data-testid="period-generate-fy" disabled={generateFy.isPending}>
+          Generate fiscal year
+        </button>
+      </form>
       {periods.isError && <p role="alert" data-testid="periods-error">The periods could not be loaded.</p>}
       <table data-testid="period-list">
         <thead>
@@ -194,6 +237,7 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
             <th>To</th>
             <th>Due total</th>
             <th>Closed</th>
+            <th>Fiscal year</th>
             <th></th>
           </tr>
         </thead>
@@ -205,6 +249,7 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
               <td data-testid="period-to">{p.to}</td>
               <td data-testid="period-due-total">{dues.data?.periods?.[p.name] ?? ''}</td>
               <td data-testid="period-closed">{p.closed ? 'yes' : p.softClosed ? 'soft' : 'no'}</td>
+              <td data-testid="period-fy">{p.fy}</td>
               <td>
                 <button
                   type="button"

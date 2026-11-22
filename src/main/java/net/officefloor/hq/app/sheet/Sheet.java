@@ -50,6 +50,10 @@ public class Sheet {
     @Column(name = "grace_days")
     private Integer graceDays;
 
+    /** The month (1 to 12) a fiscal year starts in; 1 unless set. Not dated. */
+    @Column(name = "fiscal_start_month", nullable = false)
+    private int fiscalStartMonth = 1;
+
     /**
      * Entry date: while set, the default date of a new claim in place of the sheet's today. Null
      * (blank) means off.
@@ -94,6 +98,7 @@ public class Sheet {
         s.policyDate = policyDate;
         s.periodNumberingFrom = periodNumberingFrom;
         s.graceDays = graceDays;
+        s.fiscalStartMonth = fiscalStartMonth;
         s.entryDate = entryDate;
         s.pot = pot;
         s.parentId = parentId;
@@ -139,6 +144,20 @@ public class Sheet {
 
     public void setGraceDays(Integer graceDays) {
         this.graceDays = graceDays;
+    }
+
+    public int getFiscalStartMonth() {
+        return fiscalStartMonth;
+    }
+
+    public void setFiscalStartMonth(int fiscalStartMonth) {
+        this.fiscalStartMonth = fiscalStartMonth;
+    }
+
+    /** The name of the fiscal year the date falls in: FY and the calendar year of that year's first day. */
+    public static String fiscalYearOf(LocalDate date, int startMonth) {
+        int year = date.getMonthValue() >= startMonth ? date.getYear() : date.getYear() - 1;
+        return "FY" + year;
     }
 
     public LocalDate getEntryDate() {
