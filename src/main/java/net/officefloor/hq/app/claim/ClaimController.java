@@ -103,7 +103,9 @@ public class ClaimController {
         static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, LocalDate today) {
             return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(), c.getOpenedBy(), c.isStated(),
-                    c.getCorrects(), log.stream().map(LogLineView::of).toList(), c.isDeferredOn(today),
+                    c.getCorrects(), log.stream().map(LogLineView::of).toList(),
+                    // shown while the deferred-until date is ahead, whatever the claim's status since
+                    c.getDeferredUntil() != null && today.isBefore(c.getDeferredUntil()),
                     c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(), c.lockHolder(today),
                     c.isLateEntry(), c.getDueBy(), c.getRemindedOn(), c.getRef(), c.getTags(),
                     c.getVoidReason(), comments.stream().map(CommentView::of).toList(),

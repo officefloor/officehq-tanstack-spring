@@ -5,9 +5,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { PeopleTools, PersonCells, PersonColumns } from '../../slots/defs/personRow';
-import { GRADES, peopleKey, peoplePath, useEditingPerson, usePeople, useShowRetired } from './people';
+import { GRADES, SORT_KEYS, peopleKey, peoplePath, sortPeople, useEditingPerson, usePeople, usePeopleSort, useShowRetired } from './people';
 import type { Grade, Person } from './people';
-import { dueKey } from '../due/due';
+import { dueKey, useDues } from '../due/due';
 
 /** A person's own terms as shown and edited: the days, or blank for none. */
 const termsText = (p: Person) => (p.terms == null ? '' : String(p.terms));
@@ -39,7 +39,11 @@ function People({ user, sheet }: { user: string; sheet: string }) {
   const [showRetired, setShowRetired] = useShowRetired();
   const all = people.data ?? [];
   // Retired people get no row at all unless retired people are shown.
-  const list = showRetired ? all : all.filter((p) => p.retiredFrom == null);
+  const listed = showRetired ? all : all.filter((p) => p.retiredFrom == null);
+  // The screen's own sort: changes only the order shown, never the positions.
+  const [sortKey, setSortKey] = usePeopleSort();
+  const dues = useDues(sheet);
+  const list = sortPeople(listed, sortKey, dues.data?.people);
   const editingPerson = all.find((p) => String(p.id) === editing);
 
   // The editor named in the URL (e.g. after a browser refresh) fills the form once it is known.
@@ -261,6 +265,20 @@ function People({ user, sheet }: { user: string; sheet: string }) {
           onChange={(e) => setShowRetired(e.target.checked ? true : undefined)}
         />{' '}
         Show retired
+      </label>{' '}
+      <label>
+        Sort by{' '}
+        <select
+          data-testid="sort-by"
+          value={sortKey}
+          onChange={(e) => setSortKey(e.target.value === 'added' ? undefined : (e.target.value as typeof sortKey))}
+        >
+          {SORT_KEYS.map((k) => (
+            <option key={k} value={k}>
+              {k}
+            </option>
+          ))}
+        </select>
       </label>
       {people.isError && <p role="alert" data-testid="people-error">The people could not be loaded.</p>}
       <table data-testid="people-list">

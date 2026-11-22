@@ -29,3 +29,39 @@ export const useEditingPerson = () => useSearchParam('person', asString);
 
 /** Whether retired people are listed (`retired` in the URL): off until turned on, kept across sheet loads. */
 export const useShowRetired = () => useSearchParam('retired', asFlag);
+
+export const SORT_KEYS = ['added', 'name', 'grade', 'due-total'] as const;
+export type SortKey = (typeof SORT_KEYS)[number];
+const asSortKey = (raw: unknown): SortKey =>
+  typeof raw === 'string' && (SORT_KEYS as readonly string[]).includes(raw) ? (raw as SortKey) : 'added';
+
+/** How this screen sorts the people list (`sort` in the URL): added (list order) until changed. Only the screen's order. */
+export const usePeopleSort = () => useSearchParam('sort', asSortKey);
+
+/** The form of a name compared: without surrounding spaces, ignoring case. */
+const nameKey = (name: string) => name.trim().toLowerCase();
+
+/**
+ * The people in the order the screen shows them: by the sort key, equal keys keeping list order.
+ * `dues`: due-total by person id ("n/a" where the grade has no rate; n/a sorts last).
+ */
+export function sortPeople(people: Person[], key: SortKey, dues: Record<string, string> | undefined): Person[] {
+  if (key === 'added') return people;
+  const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  const due = (p: Person) => {
+    const n = Number(dues?.[p.id]);
+    return dues?.[p.id] === undefined || dues[p.id] === '' || Number.isNaN(n) ? Infinity : n;
+  };
+  const by: (a: Person, b: Person) => number =
+    key === 'name'
+      ? (a, b) => cmp(nameKey(a.name), nameKey(b.name))
+      : key === 'grade'
+        ? (a, b) => cmp(a.grade, b.grade)
+        : (a, b) => {
+            const x = due(a);
+            const y = due(b);
+            return x === y ? 0 : x < y ? -1 : 1;
+          };
+  // Array.prototype.sort is stable: equal keys keep list order.
+  return [...people].sort(by);
+}
