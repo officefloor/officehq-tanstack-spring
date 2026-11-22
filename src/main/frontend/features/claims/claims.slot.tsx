@@ -242,6 +242,13 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
             <span data-testid="claim-overdue">
               {dues.data?.claimOverdue[c.id] ? (dues.data.claimOverdue[c.id].overdue ? 'yes' : 'no') : ''}
             </span>{' '}
+            <ol data-testid="claim-log">
+              {(c.log ?? []).map((l, i) => (
+                <li key={i} data-testid="claim-log-line">
+                  {`${l.status} by ${l.by} on ${l.on} due=${l.due}`}
+                </li>
+              ))}
+            </ol>{' '}
             {ACTIONS.map(([action, label]) => (
               <span key={action}>
                 <button

@@ -48,13 +48,22 @@ public class ClaimController {
     public record ReassignRequest(@NotBlank @Size(max = 100) String user, @NotNull Long toPersonId) {
     }
 
-    /** A claim; the amount is shown with two decimals. */
+    /** One line of a claim's status log: the status, who gave it, the sheet's today then and the due
+     *  computed at that moment (two decimals, or "n/a" when unknown). */
+    public record LogLineView(ClaimStatus status, String by, LocalDate on, String due) {
+        static LogLineView of(ClaimLogEntry e) {
+            return new LogLineView(e.getStatus(), e.getBy(), e.getOn(),
+                    e.getDue() == null ? "n/a" : money(e.getDue()));
+        }
+    }
+
+    /** A claim with its status log (oldest first); the amount is shown with two decimals. */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
-            String number, String openedBy, boolean stated, String corrects) {
-        static ClaimView of(Claim c) {
+            String number, String openedBy, boolean stated, String corrects, List<LogLineView> log) {
+        static ClaimView of(Claim c, List<ClaimLogEntry> log) {
             return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(), c.getOpenedBy(), c.isStated(),
-                    c.getCorrects());
+                    c.getCorrects(), log.stream().map(LogLineView::of).toList());
         }
     }
 
@@ -73,7 +82,9 @@ public class ClaimController {
     /** The sheet's claims, newest first. */
     @GetMapping("/claims")
     public List<ClaimView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
-        return service.list(sheet).stream().map(ClaimView::of).toList();
+        Map<Long, List<ClaimLogEntry>> logs = service.logs(sheet);
+        return service.list(sheet).stream().map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of())))
+                .toList();
     }
 
     /** Each person's claimed and the sheet's claimed-total. */
@@ -90,7 +101,7 @@ public class ClaimController {
     @ResponseStatus(HttpStatus.CREATED)
     public ClaimView add(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
             @RequestBody @Valid ClaimRequest request) {
-        return ClaimView.of(rollup.change(sheet, request.user(),
+        return view(rollup.change(sheet, request.user(),
                 () -> service.add(sheet, request.user(), personId, request.amount(), request.date(), request.note(),
                         request.corrects())));
     }
@@ -99,7 +110,7 @@ public class ClaimController {
     @PutMapping("/people/{personId}/claims/{id}")
     public ClaimView update(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
             @PathVariable Long id, @RequestBody @Valid ClaimRequest request) {
-        return ClaimView.of(rollup.change(sheet, request.user(),
+        return view(rollup.change(sheet, request.user(),
                 () -> service.update(sheet, request.user(), personId, id, request.amount(), request.date(), request.note(),
                         request.corrects())));
     }
@@ -108,7 +119,7 @@ public class ClaimController {
     @PostMapping("/people/{personId}/claims/{id}/open")
     public ClaimView open(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
             @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
-        return ClaimView.of(rollup.change(sheet, request.user(),
+        return view(rollup.change(sheet, request.user(),
                 () -> service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.OPEN)));
     }
 
@@ -116,7 +127,7 @@ public class ClaimController {
     @PostMapping("/people/{personId}/claims/{id}/settle")
     public ClaimView settle(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
             @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
-        return ClaimView.of(rollup.change(sheet, request.user(),
+        return view(rollup.change(sheet, request.user(),
                 () -> service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.SETTLED)));
     }
 
@@ -124,7 +135,7 @@ public class ClaimController {
     @PostMapping("/people/{personId}/claims/{id}/approve")
     public ClaimView approve(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
             @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
-        return ClaimView.of(rollup.change(sheet, request.user(),
+        return view(rollup.change(sheet, request.user(),
                 () -> service.approve(sheet, request.user(), personId, id)));
     }
 
@@ -132,7 +143,7 @@ public class ClaimController {
     @PostMapping("/people/{personId}/claims/{id}/reject")
     public ClaimView reject(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
             @PathVariable Long id, @RequestBody @Valid RejectRequest request) {
-        return ClaimView.of(rollup.change(sheet, request.user(),
+        return view(rollup.change(sheet, request.user(),
                 () -> service.reject(sheet, request.user(), personId, id, request.reason())));
     }
 
@@ -140,7 +151,7 @@ public class ClaimController {
     @PostMapping("/people/{personId}/claims/{id}/void")
     public ClaimView voidClaim(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
             @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
-        return ClaimView.of(rollup.change(sheet, request.user(),
+        return view(rollup.change(sheet, request.user(),
                 () -> service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.VOID)));
     }
 
@@ -148,8 +159,12 @@ public class ClaimController {
     @PostMapping("/people/{personId}/claims/{id}/reassign")
     public ClaimView reassign(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
             @PathVariable Long id, @RequestBody @Valid ReassignRequest request) {
-        return ClaimView.of(rollup.change(sheet, request.user(),
+        return view(rollup.change(sheet, request.user(),
                 () -> service.reassign(sheet, request.user(), personId, id, request.toPersonId())));
+    }
+
+    private ClaimView view(Claim c) {
+        return ClaimView.of(c, service.log(c.getId()));
     }
 
     private static String money(BigDecimal amount) {

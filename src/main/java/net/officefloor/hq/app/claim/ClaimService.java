@@ -7,6 +7,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.due.DueService;
@@ -34,9 +35,11 @@ public class ClaimService {
     private final RateService rates;
     private final PeriodService periods;
     private final AccessService access;
+    private final ClaimLogRepository log;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit,
-            RateService rates, PeriodService periods, AccessService access) {
+            RateService rates, PeriodService periods, AccessService access, ClaimLogRepository log) {
+        this.log = log;
         this.access = access;
         this.periods = periods;
         this.rates = rates;
@@ -51,6 +54,19 @@ public class ClaimService {
     public List<Claim> list(String sheet) {
         sheets.today(sheet); // refuses an unknown sheet
         return claims.listNewestFirst(sheet);
+    }
+
+    /** The sheet's claims' status logs by claim id, each oldest first. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<ClaimLogEntry>> logs(String sheet) {
+        return log.findBySheetIdOrderByIdAsc(sheet).stream()
+                .collect(Collectors.groupingBy(ClaimLogEntry::getClaimId, LinkedHashMap::new, Collectors.toList()));
+    }
+
+    /** The claim's status log, oldest first. */
+    @Transactional(readOnly = true)
+    public List<ClaimLogEntry> log(Long claimId) {
+        return log.findByClaimIdOrderByIdAsc(claimId);
     }
 
     /** The statuses whose claims count toward claimed and what is due. */
@@ -82,6 +98,7 @@ public class ClaimService {
         periods.requireOpen(sheet, on);
         Claim claim = claims.saveAndFlush(new Claim(sheet, personId, amount, on, note, corrects,
                 on.plusDays(sheets.terms(sheet, person.gradeOn(on)))));
+        logStatus(sheet, user, person, claim);
         record("CLAIM_ADDED", sheet, user, person, claim);
         return claim;
     }
@@ -154,6 +171,7 @@ public class ClaimService {
             }
         }
         claims.flush();
+        logStatus(sheet, user, person, claim);
         String event = switch (next) {
             case OPEN -> "CLAIM_OPENED";
             case PENDING -> "CLAIM_PENDING";
@@ -189,6 +207,7 @@ public class ClaimService {
         claim.changeStatus(ClaimStatus.SETTLED);
         claim.settledDue(due);
         claims.flush();
+        logStatus(sheet, user, person, claim);
         record("CLAIM_APPROVED", sheet, user, person, claim, claim.getNumber(), dueField(claim));
         return claim;
     }
@@ -210,6 +229,7 @@ public class ClaimService {
         Person person = requirePerson(sheet, personId);
         claim.changeStatus(ClaimStatus.OPEN);
         claims.flush();
+        logStatus(sheet, user, person, claim);
         record("CLAIM_REJECTED", sheet, user, person, claim, claim.getNumber(), " reason=" + reason.strip());
         return claim;
     }
@@ -265,6 +285,13 @@ public class ClaimService {
                 ? DueService.withLateCharge(figure, sheets.latePct(sheet),
                         claim.getDueBy(), sheets.today(sheet), mode)
                 : figure;
+    }
+
+    /** Writes the claim's current status to its log, by the user on the sheet's today, with its due
+     *  as computed now (a settled claim's fixed due). */
+    private void logStatus(String sheet, String user, Person person, Claim claim) {
+        BigDecimal due = claim.getSettledDue() != null ? claim.getSettledDue() : shownDue(sheet, person, claim);
+        log.save(new ClaimLogEntry(sheet, claim.getId(), claim.getStatus(), user.strip(), sheets.today(sheet), due));
     }
 
     private static String dueField(Claim claim) {

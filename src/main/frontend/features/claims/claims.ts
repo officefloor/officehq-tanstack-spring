@@ -23,7 +23,11 @@ export type Claim = {
   stated: boolean;
   /** The number of the settled claim this correction (a negative amount) corrects; null otherwise. */
   corrects: string | null;
+  /** The claim's status log, oldest first: each status it has had, who gave it, the sheet's today
+   *  then, and its due as computed at that moment ("n/a" when unknown). */
+  log: ClaimLogLine[];
 };
+export type ClaimLogLine = { status: ClaimStatus; by: string; on: string; due: string };
 export type ClaimSummary = { claimed: Record<string, string>; total: string };
 
 /** Query key for everything about the sheet's claims; under sheetKey, so a re-load re-reads it. */
