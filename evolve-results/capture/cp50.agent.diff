@@ -1,0 +1,369 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 578feb8..89a92a2 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -60,6 +60,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
+   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
+   const [reasons, setReasons] = useState<Record<number, string>>({});
+   const [moveTo, setMoveTo] = useState<Record<number, string>>({});
++  const [deferTo, setDeferTo] = useState<Record<number, string>>({});
+   const people = usePeople(sheet);
+   const others = (people.data ?? []).filter((p) => p.id !== person.id);
+ 
+@@ -143,6 +144,33 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
+       setRowErrors((errs) => ({ ...errs, [body.id]: 'That claim cannot be moved to that person now.' })),
+   });
+ 
++  const deferClaim = useMutation({
++    mutationFn: (body: { id: number; until: string }) =>
++      postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${body.id}/defer`, { user, until: body.until }),
++    onSuccess: async (_c, body) => {
++      setDeferTo((m) => ({ ...m, [body.id]: '' }));
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) }),
++        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
++      ]);
++    },
++    onError: (_e, body) =>
++      setRowErrors((errs) => ({
++        ...errs,
++        [body.id]: 'That claim cannot be deferred: only an open claim, outside a closed period, to a date after today.',
++      })),
++  });
++
++  const defer = (id: number) => {
++    clearRowError(id);
++    const until = (deferTo[id] ?? '').trim();
++    if (!validDate(until)) {
++      setRowErrors((errs) => ({ ...errs, [id]: 'Type the date to defer the claim until as YYYY-MM-DD.' }));
++      return;
++    }
++    deferClaim.mutate({ id, until });
++  };
++
+   const move = (id: number) => {
+     clearRowError(id);
+     const to = moveTo[id] ?? '';
+@@ -244,6 +272,8 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
+             <span data-testid="claim-overdue">
+               {dues.data?.claimOverdue[c.id] ? (dues.data.claimOverdue[c.id].overdue ? 'yes' : 'no') : ''}
+             </span>{' '}
++            <span data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</span>{' '}
++            <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
+             <ol data-testid="claim-log">
+               {(c.log ?? []).map((l, i) => (
+                 <li key={i} data-testid="claim-log-line">
+@@ -282,6 +312,25 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
+             >
+               Reject
+             </button>{' '}
++            <input
++              data-testid="claim-defer-date"
++              placeholder="Defer until YYYY-MM-DD"
++              aria-label="Defer until"
++              value={deferTo[c.id] ?? ''}
++              onChange={(e) => {
++                const v = e.target.value;
++                setDeferTo((m) => ({ ...m, [c.id]: v }));
++                clearRowError(c.id);
++              }}
++            />{' '}
++            <button
++              type="button"
++              data-testid="claim-defer"
++              disabled={deferClaim.isPending}
++              onClick={() => defer(c.id)}
++            >
++              Defer
++            </button>{' '}
+             <select
+               data-testid="claim-reassign-to"
+               aria-label="Move claim to"
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index e24da64..0aafb59 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -26,6 +26,10 @@ export type Claim = {
+   /** The claim's status log, oldest first: each status it has had, who gave it, the sheet's today
+    *  then, and its due as computed at that moment ("n/a" when unknown). */
+   log: ClaimLogLine[];
++  /** Whether the claim is deferred on the sheet's today: it counts in no total, is not overdue and cannot be settled. */
++  deferred: boolean;
++  /** The date the claim is deferred until while it is deferred; null otherwise. */
++  deferredUntil: string | null;
+ };
+ export type ClaimLogLine = { status: ClaimStatus; by: string; on: string; due: string };
+ export type ClaimSummary = { claimed: Record<string, string>; total: string };
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index dc6240a..648fa94 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -85,6 +85,10 @@ public class Claim {
+     @Column(name = "due_by", nullable = false)
+     private LocalDate dueBy;
+ 
++    /** The date the claim is deferred until; null when it was never deferred. */
++    @Column(name = "deferred_until")
++    private LocalDate deferredUntil;
++
+     protected Claim() {
+     }
+ 
+@@ -109,6 +113,21 @@ public class Claim {
+         return amount.signum() < 0;
+     }
+ 
++    /** Defers the claim until the date. */
++    void deferUntil(LocalDate until) {
++        this.deferredUntil = until;
++    }
++
++    public LocalDate getDeferredUntil() {
++        return deferredUntil;
++    }
++
++    /** Whether the claim is deferred on the day: OPEN with a deferred-until date the day has not reached.
++     *  A deferred claim counts in no total, is not overdue, cannot be settled and no statement binds it. */
++    public boolean isDeferredOn(LocalDate today) {
++        return status == ClaimStatus.OPEN && deferredUntil != null && today.isBefore(deferredUntil);
++    }
++
+     public LocalDate getDueBy() {
+         return dueBy;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 02ab124..5a6e1bb 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -44,6 +44,10 @@ public class ClaimController {
+             @NotBlank @Size(max = 200) @Pattern(regexp = "[^\\r\\n]+") String reason) {
+     }
+ 
++    /** Who defers a claim, and the date it is deferred until. */
++    public record DeferRequest(@NotBlank @Size(max = 100) String user, @NotNull LocalDate until) {
++    }
++
+     /** Who moves a claim, and the person it moves to. */
+     public record ReassignRequest(@NotBlank @Size(max = 100) String user, @NotNull Long toPersonId) {
+     }
+@@ -59,11 +63,13 @@ public class ClaimController {
+ 
+     /** A claim with its status log (oldest first); the amount is shown with two decimals. */
+     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
+-            String number, String openedBy, boolean stated, String corrects, List<LogLineView> log) {
+-        static ClaimView of(Claim c, List<ClaimLogEntry> log) {
++            String number, String openedBy, boolean stated, String corrects, List<LogLineView> log,
++            boolean deferred, LocalDate deferredUntil) {
++        static ClaimView of(Claim c, List<ClaimLogEntry> log, LocalDate today) {
+             return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
+                     c.getStatus(), c.getNumber(), c.getOpenedBy(), c.isStated(),
+-                    c.getCorrects(), log.stream().map(LogLineView::of).toList());
++                    c.getCorrects(), log.stream().map(LogLineView::of).toList(), c.isDeferredOn(today),
++                    c.isDeferredOn(today) ? c.getDeferredUntil() : null);
+         }
+     }
+ 
+@@ -83,7 +89,8 @@ public class ClaimController {
+     @GetMapping("/claims")
+     public List<ClaimView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
+         Map<Long, List<ClaimLogEntry>> logs = service.logs(sheet);
+-        return service.list(sheet).stream().map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of())))
++        LocalDate today = service.today(sheet);
++        return service.list(sheet).stream().map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of()), today))
+                 .toList();
+     }
+ 
+@@ -131,6 +138,14 @@ public class ClaimController {
+                 () -> service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.SETTLED)));
+     }
+ 
++    /** Defers an OPEN claim until a date after the sheet's today. */
++    @PostMapping("/people/{personId}/claims/{id}/defer")
++    public ClaimView defer(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
++            @PathVariable Long id, @RequestBody @Valid DeferRequest request) {
++        return view(rollup.change(sheet, request.user(),
++                () -> service.defer(sheet, request.user(), personId, id, request.until())));
++    }
++
+     /** Approves a PENDING claim: it is settled at its live due. */
+     @PostMapping("/people/{personId}/claims/{id}/approve")
+     public ClaimView approve(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+@@ -172,7 +187,7 @@ public class ClaimController {
+     }
+ 
+     private ClaimView view(Claim c) {
+-        return ClaimView.of(c, service.log(c.getId()));
++        return ClaimView.of(c, service.log(c.getId()), service.today(c.getSheetId()));
+     }
+ 
+     private static String money(BigDecimal amount) {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimDeferException.java b/src/main/java/net/officefloor/hq/app/claim/ClaimDeferException.java
+new file mode 100644
+index 0000000..c8c5bc6
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimDeferException.java
+@@ -0,0 +1,13 @@
++package net.officefloor.hq.app.claim;
++
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.ResponseStatus;
++
++/** A claim cannot be deferred (not OPEN, or the date is not after the sheet's today), or cannot be
++ *  settled while it is deferred. */
++@ResponseStatus(HttpStatus.CONFLICT)
++public class ClaimDeferException extends RuntimeException {
++    public ClaimDeferException(String message) {
++        super(message);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 0f5337e..0ec30d8 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -56,6 +56,12 @@ public class ClaimService {
+         return claims.listNewestFirst(sheet);
+     }
+ 
++    /** The sheet's today. */
++    @Transactional(readOnly = true)
++    public LocalDate today(String sheet) {
++        return sheets.today(sheet);
++    }
++
+     /** The sheet's claims' status logs by claim id, each oldest first. */
+     @Transactional(readOnly = true)
+     public Map<Long, List<ClaimLogEntry>> logs(String sheet) {
+@@ -75,7 +81,7 @@ public class ClaimService {
+      */
+     @Transactional(readOnly = true)
+     public Summary summary(String sheet) {
+-        sheets.today(sheet);
++        LocalDate today = sheets.today(sheet);
+         Map<Long, Person> personOf = new HashMap<>();
+         for (Person p : people.findBySheetIdOrderByIdAsc(sheet)) {
+             personOf.put(p.getId(), p);
+@@ -83,7 +89,7 @@ public class ClaimService {
+         Map<Long, BigDecimal> claimed = new LinkedHashMap<>();
+         BigDecimal total = BigDecimal.ZERO.setScale(2);
+         for (Claim c : claims.listNewestFirst(sheet)) {
+-            if (counts(c, personOf.get(c.getPersonId()))) {
++            if (counts(c, personOf.get(c.getPersonId()), today)) {
+                 claimed.merge(c.getPersonId(), c.getAmount().setScale(2), BigDecimal::add);
+                 total = total.add(c.getAmount().setScale(2));
+             }
+@@ -93,10 +99,11 @@ public class ClaimService {
+ 
+     /**
+      * Whether a claim counts in the live totals: OPEN, PENDING or SETTLED, except an OPEN or PENDING
+-     * claim not bound by a statement whose date one of its person's holds covers.
++     * claim not bound by a statement whose date one of its person's holds covers, and except a
++     * claim deferred on the sheet's today.
+      */
+-    public static boolean counts(Claim c, Person person) {
+-        return c.getStatus().counts() && !leftOutByHold(c, person);
++    public static boolean counts(Claim c, Person person, LocalDate today) {
++        return c.getStatus().counts() && !leftOutByHold(c, person) && !c.isDeferredOn(today);
+     }
+ 
+     /** Whether a hold leaves the claim out of the live totals (see {@link #counts}). */
+@@ -158,6 +165,10 @@ public class ClaimService {
+         if (next == ClaimStatus.SETTLED && claim.getOpenedBy() != null && claim.getOpenedBy().equals(user.strip())) {
+             throw new ClaimFourEyesException(id, claim.getOpenedBy());
+         }
++        if (next == ClaimStatus.SETTLED && claim.isDeferredOn(sheets.today(sheet))) {
++            throw new ClaimDeferException("Claim " + id + " is deferred until " + claim.getDeferredUntil()
++                    + " and cannot be settled before then");
++        }
+         periods.requireOpen(sheet, claim.getDate());
+         Person person = requirePerson(sheet, personId);
+         BigDecimal shownDue = null;
+@@ -201,6 +212,28 @@ public class ClaimService {
+         return claim;
+     }
+ 
++    /**
++     * Defers an OPEN claim (not one in a closed period) until a date after the sheet's today, writing
++     * CLAIM_DEFERRED ending until=<date>. Until today reaches that date the claim counts in no total,
++     * is not overdue, cannot be settled and is left unbound by a statement.
++     */
++    @Transactional
++    public Claim defer(String sheet, String user, Long personId, Long id, LocalDate until) {
++        Claim claim = requireClaim(sheet, personId, id);
++        if (claim.getStatus() != ClaimStatus.OPEN) {
++            throw new ClaimDeferException("Claim " + id + " is " + claim.getStatus() + "; only an OPEN claim is deferred");
++        }
++        if (!until.isAfter(sheets.today(sheet))) {
++            throw new ClaimDeferException("A claim is deferred to a date after the sheet's today");
++        }
++        periods.requireOpen(sheet, claim.getDate());
++        Person person = requirePerson(sheet, personId);
++        claim.deferUntil(until);
++        claims.flush();
++        record("CLAIM_DEFERRED", sheet, user, person, claim, claim.getNumber(), " until=" + until);
++        return claim;
++    }
++
+     /**
+      * A steward other than its opener approves a PENDING claim: it becomes SETTLED with its live due
+      * (late charge included) frozen at this moment, writing CLAIM_APPROVED.
+@@ -321,7 +354,7 @@ public class ClaimService {
+                 rates.rates(sheet).on(person.gradeOn(claim.getDate()), claim.getDate()), mode);
+         BigDecimal figure = claim.isBound() ? claim.getStatedDue()
+                 : claim.isCorrection() ? live : DueService.floored(live, sheets.floor(sheet, claim.getDate()));
+-        return claim.getStatus().isOpen() && !claim.isCorrection()
++        return claim.getStatus().isOpen() && !claim.isCorrection() && !claim.isDeferredOn(sheets.today(sheet))
+                 ? DueService.withLateCharge(figure, sheets.latePct(sheet, claim.getDate()),
+                         claim.getDueBy(), sheets.today(sheet), mode)
+                 : figure;
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueService.java b/src/main/java/net/officefloor/hq/app/due/DueService.java
+index ded0678..3767a78 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueService.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueService.java
+@@ -65,6 +65,10 @@ import org.springframework.transaction.annotation.Transactional;
+  * A correction (a claim with a negative amount) is due its amount times the rate, rounded like
+  * any claim, with no floor and no late charge; it counts in every total like any claim.
+  * <p>
++ * A claim deferred on the sheet's today (OPEN, with a deferred-until date today has not reached)
++ * counts in none of these totals and is not overdue (it still shows its live due); from that date
++ * on it is an OPEN claim like any other.
++ * <p>
+  * Rounding follows the sheet's policy date (blank: the sheet's today): a claim dated before it
+  * rounds half up, one dated on or after it half to even, in every rounding of its live figures
+  * (the rate step and the late charge). A correction rounds by the date of the claim it corrects.
+@@ -164,10 +168,10 @@ public class DueService {
+                     : c.isCorrection() ? live : floored(live, settings.floorOn(c.getDate()));
+             figures.put(c.getId(), figure);
+             LocalDate dueBy = c.getDueBy();
+-            boolean late = c.getStatus().isOpen() && dueBy.isBefore(today);
++            boolean late = c.getStatus().isOpen() && !c.isDeferredOn(today) && dueBy.isBefore(today);
+             BigDecimal due = late && !c.isCorrection() ? withLateCharge(figure, settings.latePctOn(c.getDate()), dueBy, today, mode) : figure;
+             claimDue.put(c.getId(), due);
+-            boolean counted = ClaimService.counts(c, personOf.get(c.getPersonId()));
++            boolean counted = ClaimService.counts(c, personOf.get(c.getPersonId()), today);
+             overdue.put(c.getId(), new Overdue(dueBy, late));
+             if (late && counted) {
+                 overdueOf.merge(c.getPersonId(), OverdueTotals.NONE.plus(due), OverdueTotals::plus);
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index 5d85201..f6f818c 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -69,8 +69,8 @@ public class StatementService {
+         BigDecimal dueTotal = now.people().get(personId);
+         int counted = 0;
+         for (Claim c : claims.findBySheetIdAndPersonId(sheet, personId)) {
+-            // An OPEN or PENDING claim a hold leaves out does not count, so a statement leaves it live.
+-            boolean counts = ClaimService.counts(c, person);
++            // An OPEN or PENDING claim a hold leaves out (or a deferred one) does not count, so a statement leaves it live.
++            boolean counts = ClaimService.counts(c, person, today);
+             if (counts) {
+                 // A statement binds the figure under the late charge, never the charge itself.
+                 c.bindToStatement(now.figures().get(c.getId()));
+diff --git a/src/main/resources/db/migration/V36__claim_deferred_until.sql b/src/main/resources/db/migration/V36__claim_deferred_until.sql
+new file mode 100644
+index 0000000..41440c5
+--- /dev/null
++++ b/src/main/resources/db/migration/V36__claim_deferred_until.sql
+@@ -0,0 +1,3 @@
++-- The date an OPEN claim is deferred until: before the sheet's today reaches it the claim counts in
++-- no total, is not overdue, cannot be settled and is left unbound by a statement. Null: not deferred.
++ALTER TABLE claim ADD COLUMN deferred_until DATE;
