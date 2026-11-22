@@ -17,6 +17,8 @@ import net.officefloor.hq.app.claim.SheetTagRepository;
 import net.officefloor.hq.app.sheet.SheetNotFoundException;
 import net.officefloor.hq.app.sheet.SheetRepository;
 import net.officefloor.hq.app.sheet.SheetService;
+import net.officefloor.hq.app.grade.GradeRetiredException;
+import net.officefloor.hq.app.grade.RetiredGradeRepository;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,15 +32,34 @@ public class PersonService {
     private final SheetService sheetService;
     private final Audit audit;
     private final SheetTagRepository tagsUsed;
+    private final RetiredGradeRepository retiredGrades;
 
     public PersonService(PersonRepository people, PersonAliasRepository aliases, SheetRepository sheets,
-            SheetService sheetService, Audit audit, SheetTagRepository tagsUsed) {
+            SheetService sheetService, Audit audit, SheetTagRepository tagsUsed,
+            RetiredGradeRepository retiredGrades) {
+        this.retiredGrades = retiredGrades;
         this.tagsUsed = tagsUsed;
         this.people = people;
         this.aliases = aliases;
         this.sheets = sheets;
         this.sheetService = sheetService;
         this.audit = audit;
+    }
+
+    /** Refuses a grade retired on the sheet: it may not be chosen for a person. */
+    @Transactional(readOnly = true)
+    public void requireGradeOpen(String sheet, Grade grade) {
+        if (retiredGrades.existsBySheetIdAndGrade(sheet, grade)) {
+            throw new GradeRetiredException(sheet, grade);
+        }
+    }
+
+    /**
+     * Whether an edit giving the person {@code grade} from {@code gradeFrom} (null: none) chooses the
+     * grade: it does unless it leaves the grade as the row shows it, with no from-date.
+     */
+    public static boolean choosesGrade(Person person, Grade grade, LocalDate gradeFrom, LocalDate today) {
+        return gradeFrom != null || grade != person.gradeOn(today);
     }
 
     /** The position a person added to the sheet now takes: after everyone listed. */
@@ -170,6 +191,7 @@ public class PersonService {
     public Person add(String sheet, String user, String name, Grade grade, Integer terms, LocalDate termsFrom,
             String contact, String tags) {
         requireSheet(sheet);
+        requireGradeOpen(sheet, grade);
         requireNameFree(sheet, name, null);
         String key = Person.contactOf(contact);
         requireContactFree(sheet, key, null);
@@ -261,6 +283,9 @@ public class PersonService {
         if (person.getVersion() != version) {
             throw new PersonStaleException(sheet, id);
         }
+        if (choosesGrade(person, grade, gradeFrom, sheetService.today(sheet))) {
+            requireGradeOpen(sheet, grade);
+        }
         requireNameFree(sheet, name, id);
         // a person whose aliases clash across the sheet's tree may not be edited until they no longer do
         for (PersonAlias a : aliases.findBySheetIdAndPersonIdOrderByIdAsc(sheet, id)) {
@@ -297,7 +322,7 @@ public class PersonService {
             termsChanged = false;
         }
         // a blank from-date leaving the grade as the row showed it records nothing
-        if (gradeFrom != null || grade != person.gradeOn(today)) {
+        if (choosesGrade(person, grade, gradeFrom, today)) {
             person.setGradeFrom(grade, gradeFrom != null ? gradeFrom : today);
         }
         try {

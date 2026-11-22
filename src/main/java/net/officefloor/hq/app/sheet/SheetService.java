@@ -19,9 +19,12 @@ public class SheetService {
     private final DatedSettingRepository dated;
     private final DatedSettingChangeRepository datedChanges;
     private final FiscalNumberRepository fiscalNumbers;
+    private final net.officefloor.hq.app.grade.RetiredGradeRepository retiredGrades;
 
     public SheetService(SheetRepository sheets, DatedSettingRepository dated,
-            DatedSettingChangeRepository datedChanges, FiscalNumberRepository fiscalNumbers) {
+            DatedSettingChangeRepository datedChanges, FiscalNumberRepository fiscalNumbers,
+            net.officefloor.hq.app.grade.RetiredGradeRepository retiredGrades) {
+        this.retiredGrades = retiredGrades;
         this.sheets = sheets;
         this.dated = dated;
         this.datedChanges = datedChanges;
@@ -253,11 +256,18 @@ public class SheetService {
         return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id)).getProofKinds();
     }
 
-    /** The grade a new quick-added or imported (blank grade) person takes: the sheet's default grade, A when blank. */
+    /**
+     * The grade a new quick-added or imported (blank grade) person takes: the sheet's default grade, A
+     * when blank or when the default grade is retired on the sheet.
+     */
     @Transactional(readOnly = true)
     public net.officefloor.hq.app.person.Grade defaultGrade(String id) {
         String g = sheets.findById(id).map(Sheet::getDefaultGrade).orElse(null);
-        return g == null ? net.officefloor.hq.app.person.Grade.A : net.officefloor.hq.app.person.Grade.valueOf(g);
+        if (g == null) {
+            return net.officefloor.hq.app.person.Grade.A;
+        }
+        net.officefloor.hq.app.person.Grade grade = net.officefloor.hq.app.person.Grade.valueOf(g);
+        return retiredGrades.existsBySheetIdAndGrade(id, grade) ? net.officefloor.hq.app.person.Grade.A : grade;
     }
 
     /** The sheet's grace days; null when blank (off). */

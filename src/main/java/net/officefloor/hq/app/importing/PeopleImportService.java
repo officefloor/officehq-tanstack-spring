@@ -123,6 +123,13 @@ public class PeopleImportService {
             if (personId != null && !updating.add(personId)) {
                 throw new ImportRefusedException("Line " + n + " names a person given earlier in the import");
             }
+            if (personId == null || PersonService.choosesGrade(people.get(sheet, personId), grade, null, sheets.today(sheet))) {
+                try {
+                    people.requireGradeOpen(sheet, grade);
+                } catch (RuntimeException e) {
+                    throw new ImportRefusedException("Line " + n + ": " + e.getMessage());
+                }
+            }
             try {
                 if (personId == null) {
                     people.requireAddable(sheet, name, contact);
