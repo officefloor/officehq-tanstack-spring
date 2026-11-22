@@ -48,6 +48,12 @@ public class SheetService {
         return sheets.findById(id).map(Sheet::getTerms).orElseThrow(() -> new SheetNotFoundException(id));
     }
 
+    /** The sheet's late percent: charged on an overdue claim's figure for every full 30 days overdue. */
+    @Transactional(readOnly = true)
+    public BigDecimal latePct(String id) {
+        return sheets.findById(id).map(Sheet::getLatePct).orElseThrow(() -> new SheetNotFoundException(id));
+    }
+
     /**
      * Gives out the sheet's next claim number: 1, 2, ... with no gaps and never reused. The sheet's
      * row stays locked until the calling transaction ends, so claims opened at once get different

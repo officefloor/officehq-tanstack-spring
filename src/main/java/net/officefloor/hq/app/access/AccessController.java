@@ -47,11 +47,17 @@ public class AccessController {
             @NotNull @Pattern(regexp = "\\d{1,4}") String value) {
     }
 
+    /** The late percent as entered: 0.00 or more with up to two decimals. */
+    public record LatePctRequest(@NotBlank @Size(max = 100) String user,
+            @NotNull @Pattern(regexp = "\\d{1,10}(\\.\\d{1,2})?") String value) {
+    }
+
     /** The sheet's settings; a blank clerk limit is unset. Terms are in days. */
-    public record SettingsView(String clerkLimit, String floor, String terms) {
-        static SettingsView of(BigDecimal limit, BigDecimal floor, int terms) {
+    public record SettingsView(String clerkLimit, String floor, String terms, String latePct) {
+        static SettingsView of(BigDecimal limit, BigDecimal floor, int terms, BigDecimal latePct) {
             return new SettingsView(limit == null ? "" : limit.setScale(2).toPlainString(),
-                    floor.setScale(2).toPlainString(), Integer.toString(terms));
+                    floor.setScale(2).toPlainString(), Integer.toString(terms),
+                    latePct.setScale(2).toPlainString());
         }
     }
 
@@ -64,7 +70,8 @@ public class AccessController {
     }
 
     private SettingsView settingsOf(String sheet) {
-        return SettingsView.of(service.clerkLimit(sheet), service.floor(sheet), service.terms(sheet));
+        return SettingsView.of(service.clerkLimit(sheet), service.floor(sheet), service.terms(sheet),
+                service.latePct(sheet));
     }
 
     @GetMapping("/roles")
@@ -104,6 +111,15 @@ public class AccessController {
     public SettingsView setTerms(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid TermsRequest request) {
         service.setTerms(sheet, request.user(), Integer.parseInt(request.value()));
+        return settingsOf(sheet);
+    }
+
+    /** Sets the late percent; it moves every overdue claim's due, so the change is followed by its rollup. */
+    @PutMapping("/settings/late-pct")
+    public SettingsView setLatePct(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid LatePctRequest request) {
+        rollup.change(sheet, request.user(),
+                () -> service.setLatePct(sheet, request.user(), new BigDecimal(request.value())));
         return settingsOf(sheet);
     }
 }

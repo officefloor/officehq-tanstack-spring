@@ -5,13 +5,14 @@ import { putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/submitOnce';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { sheetKey } from '../session/session';
-import { FLOOR, LIMIT, TERMS, ROLES, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
+import { FLOOR, LATE_PCT, LIMIT, TERMS, ROLES, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
 import type { RoleAssignment, Settings } from './access';
 
 /**
  * The sheet's settings: the clerk limit (the highest due a clerk may settle; blank: no limit) and
  * the floor (the least a claim's live due can be) and the terms (days from a claim's date to its
- * due-by). Saving saves each field typed in; with every
+ * due-by) and the late percent (charged on an overdue claim's figure for every full 30 days
+ * overdue). Saving saves each field typed in; with every
  * field blank it clears the clerk limit.
  */
 function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
@@ -20,12 +21,13 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const [limit, setLimit] = useState('');
   const [floor, setFloor] = useState('');
   const [terms, setTerms] = useState('');
+  const [latePct, setLatePct] = useState('');
   const [error, setError] = useState('');
 
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: async (body: { limit: string | null; floor: string | null; terms: string | null }) => {
+    mutationFn: async (body: { limit: string | null; floor: string | null; terms: string | null; latePct: string | null }) => {
       let saved: Settings | undefined;
       if (body.limit !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit });
@@ -36,14 +38,19 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       if (body.terms !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/terms`, { user, value: body.terms });
       }
-      return { saved, figuresMoved: body.floor !== null || body.terms !== null };
+      if (body.latePct !== null) {
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/late-pct`, { user, value: body.latePct });
+      }
+      return { saved, figuresMoved: body.floor !== null || body.terms !== null || body.latePct !== null };
     },
     onSuccess: async ({ saved, figuresMoved }) => {
       if (saved) queryClient.setQueryData(settingsKey(sheet), saved);
       setLimit('');
       setFloor('');
       setTerms('');
-      // The floor moves every live due and total, and the terms every due-by and overdue figure,
+      setLatePct('');
+      // The floor moves every live due and total, the terms every due-by and overdue figure, and
+      // the late percent every overdue claim's due,
       // so everything on the sheet is re-read.
       await queryClient.invalidateQueries({ queryKey: figuresMoved ? sheetKey(sheet) : settingsKey(sheet) });
     },
@@ -59,6 +66,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     const l = limit.trim();
     const f = floor.trim();
     const t = terms.trim();
+    const p = latePct.trim();
     if (!LIMIT.test(l)) {
       setError('Type a clerk limit of 0.00 or more, with up to two decimals, or leave it blank for no limit.');
       return;
@@ -71,11 +79,16 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setError('Type terms as a whole number of days.');
       return;
     }
+    if (p !== '' && !LATE_PCT.test(p)) {
+      setError('Type a late percent of 0.00 or more, with up to two decimals.');
+      return;
+    }
     if (!once.take()) return;
     save.mutate({
-      limit: l !== '' || (f === '' && t === '') ? l : null,
+      limit: l !== '' || (f === '' && t === '' && p === '') ? l : null,
       floor: f !== '' ? f : null,
       terms: t !== '' ? t : null,
+      latePct: p !== '' ? p : null,
     });
   };
 
@@ -119,6 +132,18 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
             }}
           />
         </label>{' '}
+        <label>
+          Late percent{' '}
+          <input
+            data-testid="setting-late-pct"
+            placeholder="0.00"
+            value={latePct}
+            onChange={(e) => {
+              setLatePct(e.target.value);
+              setError('');
+            }}
+          />
+        </label>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
@@ -143,6 +168,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       <p>
         Terms in force (days):{' '}
         <span data-testid="setting-terms-current">{save.isPending ? '' : (settings.data?.terms ?? '')}</span>
+      </p>
+      <p>
+        Late percent in force:{' '}
+        <span data-testid="setting-late-pct-current">{save.isPending ? '' : (settings.data?.latePct ?? '')}</span>
       </p>
     </section>
   );

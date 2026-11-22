@@ -9,7 +9,7 @@ import net.officefloor.hq.app.sheet.SheetRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The sheet's roles (clerk or steward, by user name), its clerk limit, its floor and its terms. */
+/** The sheet's roles (clerk or steward, by user name), its clerk limit, its floor, its terms and its late percent. */
 @Service
 public class AccessService {
 
@@ -102,6 +102,24 @@ public class AccessService {
         sheets.flush();
         audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip() + " key=terms value=" + terms);
         return terms;
+    }
+
+    /** The sheet's late percent. */
+    @Transactional(readOnly = true)
+    public BigDecimal latePct(String sheet) {
+        return requireSheet(sheet).getLatePct();
+    }
+
+    /** Sets the sheet's late percent, writing SETTING_CHANGED. */
+    @Transactional
+    public BigDecimal setLatePct(String sheet, String user, BigDecimal latePct) {
+        Sheet s = requireSheet(sheet);
+        BigDecimal value = latePct.setScale(2);
+        s.setLatePct(value);
+        sheets.flush();
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip() + " key=late-pct value="
+                + value.toPlainString());
+        return value;
     }
 
     /**

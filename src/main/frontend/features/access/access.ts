@@ -6,7 +6,7 @@ import { sheetKey } from '../session/session';
 export type RoleAssignment = { user: string; role: 'clerk' | 'steward' };
 
 /** The sheet's settings; a blank clerk limit means no limit. The floor is the least a live due can be. */
-export type Settings = { clerkLimit: string; floor: string; terms: string };
+export type Settings = { clerkLimit: string; floor: string; terms: string; latePct: string };
 
 export const ROLES = ['clerk', 'steward'] as const;
 
@@ -15,6 +15,9 @@ export const LIMIT = /^(\d{1,12}(\.\d{1,2})?)?$/;
 
 /** A floor as entered: 0.00 or more with up to two decimals. */
 export const FLOOR = /^\d{1,12}(\.\d{1,2})?$/;
+
+/** A late percent as entered: 0.00 or more with up to two decimals. */
+export const LATE_PCT = /^\d{1,10}(\.\d{1,2})?$/;
 
 /** Terms as entered: a whole number of days. */
 export const TERMS = /^\d{1,4}$/;

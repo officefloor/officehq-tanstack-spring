@@ -112,11 +112,17 @@ public class ClaimService {
         }
         periods.requireOpen(sheet, claim.getDate());
         Person person = requirePerson(sheet, personId);
+        BigDecimal shownDue = null;
         if (next == ClaimStatus.SETTLED) {
-            // The claim's due as shown: a stated claim keeps its stated figure, else today's rates.
-            BigDecimal shownDue = claim.isStated() ? claim.getStatedDue()
+            // The claim's due as shown: a stated claim keeps its stated figure, else today's rates
+            // (floored), plus its late charge while it is overdue. Settling freezes it all in.
+            BigDecimal figure = claim.isStated() ? claim.getStatedDue()
                     : DueService.floored(DueService.due(claim.getAmount(),
                             rates.rates(sheet).on(person.getGrade(), claim.getDate())), sheets.floor(sheet));
+            shownDue = claim.getStatus() == ClaimStatus.OPEN
+                    ? DueService.withLateCharge(figure, sheets.latePct(sheet),
+                            claim.getDate().plusDays(sheets.terms(sheet)), sheets.today(sheet))
+                    : figure;
             access.requireMaySettle(sheet, user, id, shownDue);
         }
         claim.changeStatus(next);
@@ -125,9 +131,7 @@ public class ClaimService {
                 claim.number(sheets.nextClaimNumber(sheet));
                 claim.openedBy(user.strip());
             }
-            case SETTLED -> claim.settledDue(DueService.floored(
-                    DueService.due(claim.getAmount(), rates.rates(sheet).on(person.getGrade(), claim.getDate())),
-                    sheets.floor(sheet)));
+            case SETTLED -> claim.settledDue(shownDue);
             default -> {
             }
         }

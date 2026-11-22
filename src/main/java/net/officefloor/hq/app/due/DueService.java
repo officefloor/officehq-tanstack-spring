@@ -3,6 +3,7 @@ package net.officefloor.hq.app.due;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -44,6 +45,11 @@ import org.springframework.transaction.annotation.Transactional;
  * and its due-by is before the sheet's today. A person's overdue count and overdue-total are the
  * number and the summed dues (skipping unknown ones) of their overdue claims that count (so not
  * while they are on hold); the sheet's are everyone's added up.
+ * <p>
+ * An overdue claim's due gains the sheet's late percent of its figure (the stated figure if a
+ * statement binds it, else the floored live figure) for every full 30 days past its due-by, rounded
+ * like a due and added on top. The charge is never bound by a statement (it follows the sheet's
+ * today); settling freezes it into the settled due. Overdue-totals include it.
  */
 @Service
 public class DueService {
@@ -56,7 +62,7 @@ public class DueService {
      */
     public record Dues(Map<Long, BigDecimal> claims, Map<Long, BigDecimal> people, BigDecimal total,
             Map<String, BigDecimal> periods, Map<Long, Overdue> overdue, Map<Long, OverdueTotals> peopleOverdue,
-            OverdueTotals totalOverdue) {
+            OverdueTotals totalOverdue, Map<Long, BigDecimal> figures) {
     }
 
     /** A claim's due-by and whether it is overdue. */
@@ -98,6 +104,8 @@ public class DueService {
         BigDecimal floor = sheets.floor(sheet);
         LocalDate today = sheets.today(sheet);
         int terms = sheets.terms(sheet);
+        BigDecimal latePct = sheets.latePct(sheet);
+        Map<Long, BigDecimal> figures = new LinkedHashMap<>();
         Map<Long, Overdue> overdue = new LinkedHashMap<>();
         Map<Long, OverdueTotals> overdueOf = new HashMap<>();
         Map<Long, Grade> gradeOf = new HashMap<>();
@@ -120,13 +128,15 @@ public class DueService {
         for (Claim c : claims.list(sheet)) {
             BigDecimal fixed = c.getSettledDue() != null ? c.getSettledDue()
                     : c.isStated() ? c.getStatedDue() : null;
-            BigDecimal due = fixed != null || c.isStated() ? fixed
+            BigDecimal figure = fixed != null || c.isStated() ? fixed
                     : floored(due(c.getAmount(), dated.on(gradeOf.get(c.getPersonId()), c.getDate())), floor);
+            figures.put(c.getId(), figure);
+            LocalDate dueBy = c.getDate().plusDays(terms);
+            boolean late = c.getStatus() == ClaimStatus.OPEN && dueBy.isBefore(today);
+            BigDecimal due = late ? withLateCharge(figure, latePct, dueBy, today) : figure;
             claimDue.put(c.getId(), due);
             boolean counted = c.getStatus().counts()
                     && !(c.getStatus() == ClaimStatus.OPEN && held.contains(c.getPersonId()));
-            LocalDate dueBy = c.getDate().plusDays(terms);
-            boolean late = c.getStatus() == ClaimStatus.OPEN && dueBy.isBefore(today);
             overdue.put(c.getId(), new Overdue(dueBy, late));
             if (late && counted) {
                 overdueOf.merge(c.getPersonId(), OverdueTotals.NONE.plus(due), OverdueTotals::plus);
@@ -163,7 +173,22 @@ public class DueService {
                 total = total.add(due);
             }
         }
-        return new Dues(claimDue, peopleDue, total, periodDue, overdue, peopleOverdue, totalOverdue);
+        return new Dues(claimDue, peopleDue, total, periodDue, overdue, peopleOverdue, totalOverdue, figures);
+    }
+
+    /**
+     * The figure with its late charge added: the late percent of the figure for every full 30 days
+     * from the due-by to today, rounded half to even to two decimals. Null (unknown) stays null;
+     * not yet past the due-by adds nothing.
+     */
+    public static BigDecimal withLateCharge(BigDecimal figure, BigDecimal latePct, LocalDate dueBy, LocalDate today) {
+        if (figure == null || latePct == null || !dueBy.isBefore(today)) {
+            return figure;
+        }
+        long periods = ChronoUnit.DAYS.between(dueBy, today) / 30;
+        BigDecimal charge = figure.multiply(latePct).multiply(BigDecimal.valueOf(periods)).divide(HUNDRED)
+                .setScale(2, RoundingMode.HALF_EVEN);
+        return figure.add(charge);
     }
 
     /** The due raised to the floor; null (unknown) stays null. */
