@@ -75,6 +75,18 @@ public class RollupService {
         return result;
     }
 
+    /**
+     * Writes one {@code SNAPSHOT name=<name> due-total=<due-total>} line per person, in list order,
+     * with the due-total as it stands now. Called within a change of the sheet's today, before the
+     * change takes effect, so the lines carry the figures of the day being left.
+     */
+    @Transactional
+    public void recordDueTotals(String sheet, String user) {
+        String by = " sheet=" + sheet + " by=" + user.strip();
+        snapshot(sheet).people().values().forEach(f ->
+                audit.recordOnCommit("SNAPSHOT" + by + " name=" + f.name() + " due-total=" + f.dueTotal()));
+    }
+
     private Snapshot snapshot(String sheet) {
         ClaimService.Summary claimed = claims.summary(sheet);
         DueService.Dues due = dues.dues(sheet);

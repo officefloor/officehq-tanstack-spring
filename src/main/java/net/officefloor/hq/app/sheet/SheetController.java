@@ -65,13 +65,16 @@ public class SheetController {
     }
 
     /**
-     * Changes the sheet's today, then closes every open period past its grace days (when set),
+     * Writes each person's due-total as it stood on the day being left (SNAPSHOT), changes the
+     * sheet's today, then closes every open period past its grace days (when set),
      * before the rollup of the change.
      */
     @PostMapping("/{id}/today")
     public SheetView setToday(@PathVariable @NotBlank @Size(max = 100) String id,
             @RequestBody @Valid TodayRequest request) {
         return SheetView.of(rollup.change(id, request.user(), () -> {
+            service.requireNotArchived(id);
+            rollup.recordDueTotals(id, request.user());
             Sheet sheet = service.setToday(id, request.today());
             closer.autoClose(id, request.user());
             return sheet;
