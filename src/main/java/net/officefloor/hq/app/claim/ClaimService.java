@@ -7,9 +7,11 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.holiday.HolidayService;
@@ -194,9 +196,10 @@ public class ClaimService {
         person.requireClaimable(on);
         // A claim belongs to the period containing its due-by, fixed now as the terms-th business day
         // after its date, skipping weekends and the sheet's holidays as they stand now.
-        LocalDate dueBy = holidays.businessDaysAfter(sheet, on, termsFor(sheet, person, on));
+        int terms = termsFor(sheet, person, on);
+        LocalDate dueBy = holidays.businessDaysAfter(sheet, on, terms);
         periods.requireOpen(sheet, dueBy);
-        Claim fresh = new Claim(sheet, personId, amount, on, note, corrects, dueBy);
+        Claim fresh = new Claim(sheet, personId, amount, on, note, corrects, dueBy, terms);
         fresh.ref(r);
         fresh.tags(tags);
         boolean late = periods.softClosedOn(sheet, dueBy) != null;
@@ -487,8 +490,9 @@ public class ClaimService {
         LocalDate on = claim.getDate();
         claim.reduceBy(amount);
         claim.unbindFromStatement();
+        int partTerms = termsFor(sheet, person, on);
         Claim part = new Claim(sheet, personId, amount, on, claim.getNote(), null,
-                holidays.businessDaysAfter(sheet, on, termsFor(sheet, person, on)));
+                holidays.businessDaysAfter(sheet, on, partTerms), partTerms);
         if (periods.softClosedOn(sheet, part.getDueBy()) != null) {
             // Its due-by, fixed now, falls in a soft-closed period: the period takes it as a late entry.
             part.markLateEntry();
@@ -812,6 +816,38 @@ public class ClaimService {
         audit.recordOnCommit(event + " sheet=" + sheet + " by=" + user.strip() + " person=" + person.getName()
                 + " amount=" + claim.getAmount().setScale(2).toPlainString() + " date=" + claim.getDate()
                 + (number != null ? " number=" + number : "") + extra);
+    }
+
+    /**
+     * Re-fixes the due-by of every claim on the sheet that is neither SETTLED nor VOID and whose due-by
+     * is on or after the newly added holiday: worked out again from its date, with the terms it was
+     * fixed with, over the sheet's holidays as they stand now. Called once the holiday is stored.
+     */
+    @Transactional
+    public void refixDueBys(String sheet, LocalDate holiday) {
+        Set<LocalDate> off = new HashSet<>(holidays.list(sheet));
+        for (Claim c : claims.listNewestFirst(sheet)) {
+            if (c.getStatus() == ClaimStatus.SETTLED || c.getStatus() == ClaimStatus.VOID
+                    || c.getDueBy().isBefore(holiday)) {
+                continue;
+            }
+            int terms = c.getTerms() != null ? c.getTerms() : termsBetween(c.getDate(), c.getDueBy(), off, holiday);
+            c.refixDueBy(HolidayService.businessDaysAfter(c.getDate(), terms, off), terms);
+        }
+        claims.flush();
+    }
+
+    /** The business days after {@code date} up to and including {@code dueBy}, not counting the new holiday as off. */
+    private static int termsBetween(LocalDate date, LocalDate dueBy, Set<LocalDate> off, LocalDate holiday) {
+        Set<LocalDate> before = new HashSet<>(off);
+        before.remove(holiday);
+        int terms = 0;
+        for (LocalDate d = date.plusDays(1); !d.isAfter(dueBy); d = d.plusDays(1)) {
+            if (HolidayService.isBusinessDay(d, before)) {
+                terms++;
+            }
+        }
+        return terms;
     }
 
     /**

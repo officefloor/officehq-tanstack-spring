@@ -6,6 +6,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
+import net.officefloor.hq.app.claim.ClaimService;
+import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,9 +28,13 @@ public class HolidayController {
     }
 
     private final HolidayService service;
+    private final ClaimService claims;
+    private final RollupService rollup;
 
-    public HolidayController(HolidayService service) {
+    public HolidayController(HolidayService service, ClaimService claims, RollupService rollup) {
         this.service = service;
+        this.claims = claims;
+        this.rollup = rollup;
     }
 
     /** The sheet's holidays, earliest first. */
@@ -37,12 +43,19 @@ public class HolidayController {
         return days(service.list(sheet));
     }
 
-    /** Adds a date to the sheet's holidays; the list as it now stands is returned. */
+    /**
+     * Adds a date to the sheet's holidays, re-fixing the due-by of every live claim due on or after it;
+     * any figure that moves is followed by its rollup. The list as it now stands is returned.
+     */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public List<String> add(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid HolidayRequest request) {
-        service.add(sheet, request.user(), request.date());
+        rollup.change(sheet, request.user(), () -> {
+            service.add(sheet, request.user(), request.date());
+            claims.refixDueBys(sheet, request.date());
+            return null;
+        });
         return days(service.list(sheet));
     }
 

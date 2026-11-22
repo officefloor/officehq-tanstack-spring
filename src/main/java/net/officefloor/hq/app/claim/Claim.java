@@ -92,6 +92,10 @@ public class Claim {
     @Column(name = "due_by", nullable = false)
     private LocalDate dueBy;
 
+    /** The terms (business days) the due-by was fixed with; null only for a claim from before they were kept. */
+    @Column(name = "terms")
+    private Integer terms;
+
     /** The date the claim is deferred until; null when it was never deferred. */
     @Column(name = "deferred_until")
     private LocalDate deferredUntil;
@@ -140,10 +144,11 @@ public class Claim {
     }
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note,
-            String corrects, LocalDate dueBy) {
+            String corrects, LocalDate dueBy, int terms) {
         this.sheetId = sheetId;
         this.personId = personId;
         this.dueBy = dueBy;
+        this.terms = terms;
         update(amount, date, note, corrects);
     }
 
@@ -241,6 +246,17 @@ public class Claim {
 
     public LocalDate getDueBy() {
         return dueBy;
+    }
+
+    /** The terms (business days) the due-by was fixed with; null only for a claim from before they were kept. */
+    public Integer getTerms() {
+        return terms;
+    }
+
+    /** Fixes the due-by again, as worked out from the claim's date with its terms. */
+    public void refixDueBy(LocalDate dueBy, int terms) {
+        this.dueBy = dueBy;
+        this.terms = terms;
     }
 
     public String getCorrects() {
