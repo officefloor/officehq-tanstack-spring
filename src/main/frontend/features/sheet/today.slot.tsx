@@ -47,6 +47,30 @@ function SheetToday({ user, sheet }: { user: string; sheet: string }) {
     onError: () => setError('The sheet could not be archived.'),
   });
 
+  // Clone the sheet to another, never-used id (stewards only); shows the id it was cloned to.
+  const [cloneTo, setCloneTo] = useState('');
+  const [clonedTo, setClonedTo] = useState('');
+  const cloneOnce = useSubmitOnce();
+  const clone = useMutation({
+    onSettled: cloneOnce.release,
+    mutationFn: (to: string) =>
+      postJson<{ to: string }>(`/api/sheets/${encodeURIComponent(sheet)}/clone`, { user, to }),
+    onSuccess: (made) => setClonedTo(made.to),
+    onError: () => setError('The sheet could not be cloned to that id.'),
+  });
+
+  const onClone = () => {
+    setError('');
+    setClonedTo('');
+    const to = cloneTo.trim();
+    if (!to) {
+      setError('Type a sheet id to clone to.');
+      return;
+    }
+    if (!cloneOnce.take()) return;
+    clone.mutate(to);
+  };
+
   const onArchive = () => {
     setError('');
     if (!archiveOnce.take()) return;
@@ -85,6 +109,26 @@ function SheetToday({ user, sheet }: { user: string; sheet: string }) {
       <button type="button" data-testid="sheet-archive" onClick={onArchive} disabled={archive.isPending}>
         Archive sheet
       </button>
+      {' '}
+      <input
+        data-testid="sheet-clone-to"
+        placeholder="Clone to sheet id"
+        value={cloneTo}
+        onChange={(e) => {
+          setCloneTo(e.target.value);
+          setError('');
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            onClone();
+          }
+        }}
+      />{' '}
+      <button type="button" data-testid="sheet-clone" onClick={onClone} disabled={clone.isPending}>
+        Clone sheet
+      </button>
+      {' '}Cloned to: <strong data-testid="sheet-cloned-to">{clonedTo}</strong>
       {error && (
         <p role="alert" data-testid="sheet-error">
           {error}

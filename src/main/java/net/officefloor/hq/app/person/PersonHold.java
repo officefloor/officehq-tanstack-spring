@@ -41,6 +41,11 @@ public class PersonHold {
         return from;
     }
 
+    /** The sheet's today when the hold was put on; null for one from before it was kept. */
+    public LocalDate getSetOn() {
+        return setOn;
+    }
+
     public LocalDate getTo() {
         return to;
     }

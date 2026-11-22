@@ -119,6 +119,31 @@ public class Person {
         this.grade = grade;
     }
 
+    /**
+     * A copy of the person for another sheet (a clone of their sheet): their name, every grade they
+     * were given (each with its from-date), terms, contact, origin, place in the list, the day they
+     * were added, their holds and retirements, past and present. Their aliases, patrons and claims
+     * are copied by the caller.
+     */
+    public Person copyTo(String sheet) {
+        Person p = new Person(sheet, name, grade);
+        p.gradesFrom.putAll(gradesFrom);
+        p.retiredFrom = retiredFrom;
+        p.retiredOn = retiredOn;
+        for (PersonRetirement r : pastRetirements) {
+            p.pastRetirements.add(new PersonRetirement(r.getFrom(), r.getTo(), r.getRetiredOn()));
+        }
+        p.addedOn = addedOn;
+        for (PersonHold h : holds) {
+            p.holds.add(new PersonHold(h.getFrom(), h.getTo(), h.getSetOn()));
+        }
+        p.terms = terms;
+        p.contact = contact;
+        p.originSheet = originSheet;
+        p.position = position;
+        return p;
+    }
+
     public Long getId() {
         return id;
     }

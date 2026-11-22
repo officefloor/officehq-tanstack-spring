@@ -83,6 +83,23 @@ public class Sheet {
         this.today = LocalDate.now();
     }
 
+    /**
+     * A clone of the sheet under another id, started by the user: its today and its settings (policy
+     * date, period numbering, grace days, entry date, pot, parent). Its own claim numbering and
+     * settle batches start afresh; it is not archived.
+     */
+    public Sheet cloneAs(String id, String user) {
+        Sheet s = new Sheet(id, user);
+        s.today = today;
+        s.policyDate = policyDate;
+        s.periodNumberingFrom = periodNumberingFrom;
+        s.graceDays = graceDays;
+        s.entryDate = entryDate;
+        s.pot = pot;
+        s.parentId = parentId;
+        return s;
+    }
+
     public String getId() {
         return id;
     }

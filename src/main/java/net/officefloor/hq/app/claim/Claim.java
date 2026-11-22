@@ -179,6 +179,32 @@ public class Claim {
         return c;
     }
 
+    /**
+     * A copy of the claim for the same person on a clone of its sheet: everything a transfer carries
+     * (see {@link #copyTo}), and its reference, the numbers it corrects and was split from (put in
+     * the clone's numbering by the caller). It is left without a number (given one by the caller),
+     * free of any statement, without its settle batch or any editor lock.
+     */
+    Claim cloneTo(String sheet, Long person) {
+        Claim c = copyTo(sheet, person);
+        c.corrects = corrects;
+        c.splitFrom = splitFrom;
+        c.ref = ref;
+        c.refKey = refKey;
+        return c;
+    }
+
+    /** Puts the numbers the claim corrects and was split from in its sheet's numbering, by the map
+     *  of old numbers to new; a number not in it is kept as it is. */
+    void renumberLinks(java.util.Map<String, String> numbers) {
+        if (corrects != null) {
+            corrects = numbers.getOrDefault(corrects, corrects);
+        }
+        if (splitFrom != null) {
+            splitFrom = numbers.getOrDefault(splitFrom, splitFrom);
+        }
+    }
+
     /** Changes the amount, date, note and the number it corrects. */
     public void update(BigDecimal amount, LocalDate date, String note, String corrects) {
         this.amount = amount.setScale(2, RoundingMode.UNNECESSARY);

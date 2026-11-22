@@ -32,6 +32,11 @@ public class PersonRetirement {
         return from;
     }
 
+    /** The sheet's today when the retirement was made; null for one from before it was kept. */
+    public LocalDate getRetiredOn() {
+        return retiredOn;
+    }
+
     public LocalDate getTo() {
         return to;
     }

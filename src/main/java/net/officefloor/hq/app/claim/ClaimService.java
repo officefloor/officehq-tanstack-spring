@@ -879,6 +879,64 @@ public class ClaimService {
         claims.flush();
     }
 
+    /**
+     * Copies every claim of the sheet to its clone, each to the copy of its person ({@code people}:
+     * person id on this sheet to person id on the clone, in list order). Claims are added person by
+     * person, each person's oldest first, with their status, frozen figures, dates, notes, references,
+     * tags and logs; no statement binds them. The numbered ones are numbered afresh by the clone's
+     * own numbering, in the order the originals were opened: by the sheet's today when each was
+     * opened, then by the order they were added. The clone's row is locked by the caller.
+     */
+    @Transactional
+    public void cloneAll(String fromSheet, String toSheet, Map<Long, Long> people) {
+        List<Claim> originals = new java.util.ArrayList<>();
+        List<Claim> copies = new java.util.ArrayList<>();
+        Map<Claim, LocalDate> openedOn = new java.util.IdentityHashMap<>();
+        for (Map.Entry<Long, Long> person : people.entrySet()) {
+            List<Claim> own = new java.util.ArrayList<>(claims.findBySheetIdAndPersonId(fromSheet, person.getKey()));
+            own.sort(java.util.Comparator.comparing(Claim::getListed,
+                    java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder())).thenComparing(Claim::getId));
+            for (Claim claim : own) {
+                List<ClaimLogEntry> lines = log.findByClaimIdOrderByIdAsc(claim.getId());
+                Claim copy = claims.saveAndFlush(claim.cloneTo(toSheet, person.getValue()));
+                claims.listAsNewest(copy.getId());
+                for (ClaimLogEntry line : lines) {
+                    log.save(new ClaimLogEntry(toSheet, copy.getId(), line.getStatus(), line.getBy(), line.getOn(),
+                            line.getDue()));
+                }
+                originals.add(claim);
+                copies.add(copy);
+                openedOn.put(copy, lines.stream().filter(l -> l.getStatus() == ClaimStatus.OPEN)
+                        .map(ClaimLogEntry::getOn).findFirst().orElse(claim.getDate()));
+            }
+        }
+        log.flush();
+
+        Map<String, String> numbers = new java.util.HashMap<>();
+        List<Integer> numbered = new java.util.ArrayList<>();
+        for (int i = 0; i < originals.size(); i++) {
+            if (originals.get(i).getNumber() != null) {
+                numbered.add(i);
+            }
+        }
+        numbered.sort(java.util.Comparator.comparing((Integer i) -> openedOn.get(copies.get(i)))
+                .thenComparing(i -> copies.get(i).getId()));
+        for (int i : numbered) {
+            Claim copy = copies.get(i);
+            if (sheets.numbersByPeriod(toSheet)) {
+                numberInPeriod(toSheet, copy, PeriodService.of(periods.list(toSheet), copy.getDueBy()));
+            } else {
+                copy.number(sheets.nextClaimNumber(toSheet));
+            }
+            claims.flush();
+            numbers.put(originals.get(i).getNumber(), copy.getNumber());
+        }
+        for (Claim copy : copies) {
+            copy.renumberLinks(numbers);
+        }
+        claims.flush();
+    }
+
     private void noteTagsOf(String sheet, java.util.Collection<Claim> list) {
         for (Claim c : list) {
             noteTags(sheet, c);

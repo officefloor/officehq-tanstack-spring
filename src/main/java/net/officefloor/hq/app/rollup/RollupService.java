@@ -87,6 +87,20 @@ public class RollupService {
                 audit.recordOnCommit("SNAPSHOT" + by + " name=" + f.name() + " due-total=" + f.dueTotal()));
     }
 
+    /**
+     * Writes the sheet's figures in full: one ROLLUP line for every person, in list order, then the
+     * TOTALS line (a sheet that starts already holding people and claims, as a clone does).
+     */
+    @Transactional
+    public void recordAll(String sheet, String user) {
+        String by = " sheet=" + sheet + " by=" + user.strip();
+        Snapshot now = snapshot(sheet);
+        now.people().values().forEach(f -> audit.recordOnCommit("ROLLUP" + by + " person=" + f.name()
+                + " claimed=" + f.claimed() + " due-total=" + f.dueTotal() + " overdue-total=" + f.overdueTotal()));
+        audit.recordOnCommit("TOTALS" + by + " claimed-total=" + now.claimedTotal() + " due-total="
+                + now.dueTotal() + " overdue-total=" + now.overdueTotal());
+    }
+
     private Snapshot snapshot(String sheet) {
         ClaimService.Summary claimed = claims.summary(sheet);
         DueService.Dues due = dues.dues(sheet);
