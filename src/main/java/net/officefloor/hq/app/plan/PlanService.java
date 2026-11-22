@@ -21,8 +21,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class PlanService {
 
     /** A plan with how many claims it has made so far. */
-    public record PlanCount(Plan plan, long generated) {
+    public record PlanCount(Plan plan, long generated, List<LocalDate> nextDates) {
     }
+
+    /** How many of a plan's next dates are shown. */
+    public static final int NEXT_DATES = 5;
 
     private final PlanRepository plans;
     private final PlanMadeRepository made;
@@ -46,11 +49,18 @@ public class PlanService {
     /** The sheet's plans in the order added, each with how many claims it has made. */
     @Transactional(readOnly = true)
     public List<PlanCount> list(String sheet) {
-        sheets.today(sheet); // refuses an unknown sheet
+        LocalDate today = sheets.today(sheet); // refuses an unknown sheet
         List<Plan> all = plans.findBySheetIdOrderByIdAsc(sheet);
         Map<Long, Long> counts = made.findByPlanIdIn(all.stream().map(Plan::getId).toList()).stream()
                 .collect(Collectors.groupingBy(PlanMade::getPlanId, Collectors.counting()));
-        return all.stream().map(p -> new PlanCount(p, counts.getOrDefault(p.getId(), 0L))).toList();
+        return all.stream().map(p -> new PlanCount(p, counts.getOrDefault(p.getId(), 0L),
+                p.datesAfter(today, NEXT_DATES))).toList();
+    }
+
+    /** The plan's next dates after the sheet's today. */
+    @Transactional(readOnly = true)
+    public List<LocalDate> nextDates(String sheet, Plan plan) {
+        return plan.datesAfter(sheets.today(sheet), NEXT_DATES);
     }
 
     /** Adds a plan to the person, writing PLAN_ADDED; refused when the end is before the start, the

@@ -113,4 +113,28 @@ public class Plan {
         }
         return out;
     }
+
+    /** The first {@code count} plan dates after {@code after} and on or before the end, in order. */
+    public List<LocalDate> datesAfter(LocalDate after, int count) {
+        List<LocalDate> out = new ArrayList<>();
+        if (day != null) {
+            YearMonth m = YearMonth.from(start.isAfter(after) ? start : after);
+            for (; out.size() < count && !m.atDay(1).isAfter(end); m = m.plusMonths(1)) {
+                LocalDate d = m.atDay(Math.min(day, m.lengthOfMonth()));
+                if (!d.isBefore(start) && d.isAfter(after) && !d.isAfter(end)) {
+                    out.add(d);
+                }
+            }
+            return out;
+        }
+        LocalDate d = start;
+        if (!d.isAfter(after)) {
+            long steps = java.time.temporal.ChronoUnit.DAYS.between(start, after) / every + 1;
+            d = start.plusDays(steps * every);
+        }
+        for (; out.size() < count && !d.isAfter(end); d = d.plusDays(every)) {
+            out.add(d);
+        }
+        return out;
+    }
 }

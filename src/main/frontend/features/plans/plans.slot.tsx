@@ -99,7 +99,8 @@ function PlanCell({ user, sheet, person }: { user: string; sheet: string; person
               </>
             )}{' '}
             from <span data-testid="plan-start">{p.start}</span> to <span data-testid="plan-end">{p.end}</span>; made{' '}
-            <span data-testid="plan-generated">{p.generated}</span>
+            <span data-testid="plan-generated">{p.generated}</span>; next{' '}
+            <span data-testid="plan-next-dates">{p.nextDates}</span>
           </li>
         ))}
       </ul>
