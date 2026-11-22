@@ -64,12 +64,12 @@ public class ClaimController {
     /** A claim with its status log (oldest first); the amount is shown with two decimals. */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String openedBy, boolean stated, String corrects, List<LogLineView> log,
-            boolean deferred, LocalDate deferredUntil) {
+            boolean deferred, LocalDate deferredUntil, int proofs) {
         static ClaimView of(Claim c, List<ClaimLogEntry> log, LocalDate today) {
             return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(), c.getOpenedBy(), c.isStated(),
                     c.getCorrects(), log.stream().map(LogLineView::of).toList(), c.isDeferredOn(today),
-                    c.isDeferredOn(today) ? c.getDeferredUntil() : null);
+                    c.getDeferredUntil(), c.getProofs());
         }
     }
 
@@ -144,6 +144,13 @@ public class ClaimController {
             @PathVariable Long id, @RequestBody @Valid DeferRequest request) {
         return view(rollup.change(sheet, request.user(),
                 () -> service.defer(sheet, request.user(), personId, id, request.until())));
+    }
+
+    /** Raises a claim's proofs count by one. */
+    @PostMapping("/people/{personId}/claims/{id}/proof")
+    public ClaimView addProof(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
+        return view(service.addProof(sheet, request.user(), personId, id));
     }
 
     /** Approves a PENDING claim: it is settled at its live due. */

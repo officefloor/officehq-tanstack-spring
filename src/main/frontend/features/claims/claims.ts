@@ -28,8 +28,10 @@ export type Claim = {
   log: ClaimLogLine[];
   /** Whether the claim is deferred on the sheet's today: it counts in no total, is not overdue and cannot be settled. */
   deferred: boolean;
-  /** The date the claim is deferred until while it is deferred; null otherwise. */
+  /** The date the claim was last deferred until (kept once the deferral has passed); null when never deferred. */
   deferredUntil: string | null;
+  /** The number of proofs added to the claim. */
+  proofs: number;
 };
 export type ClaimLogLine = { status: ClaimStatus; by: string; on: string; due: string };
 export type ClaimSummary = { claimed: Record<string, string>; total: string };

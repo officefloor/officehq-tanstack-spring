@@ -27,6 +27,10 @@ import type { RoleAssignment, Settings } from './access';
  * are dated: each has a from-date field (blank: the sheet's today), and a save records the value from
  * that date, keeping the values recorded before (a save from a date already recorded replaces it).
  * The value shown in force is the one on the sheet's today.
+ *
+ * The proof threshold (blank: none) is dated the same way and saved whenever its field was typed in
+ * or entered, so saving it blank clears it: a claim whose due is above the threshold in force on
+ * its date is not settled or approved while it has no proof.
  */
 function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const settings = useSettings(sheet);
@@ -42,6 +46,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const [numberingTouched, setNumberingTouched] = useState(false);
   const [cap, setCap] = useState('');
   const [capTouched, setCapTouched] = useState(false);
+  const [proofThreshold, setProofThreshold] = useState('');
+  const [proofTouched, setProofTouched] = useState(false);
   const [from, setFrom] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
 
@@ -67,7 +73,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null }) => {
+    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null }) => {
       let saved: Settings | undefined;
       if (body.limit !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit, from: body.from['clerk-limit'] ?? '' });
@@ -97,6 +103,9 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       if (body.cap !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/cap`, { user, value: body.cap, from: body.from['cap'] ?? '' });
       }
+      if (body.proofThreshold !== null) {
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/proof-threshold`, { user, value: body.proofThreshold, from: body.from['proof-threshold'] ?? '' });
+      }
       return {
         saved,
         figuresMoved: body.floor !== null || body.latePct !== null || body.policyDate !== null || body.cap !== null,
@@ -115,6 +124,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setNumberingTouched(false);
       setCap('');
       setCapTouched(false);
+      setProofThreshold('');
+      setProofTouched(false);
       setFrom({});
       // The floor moves every live due and total (terms move nothing already created), and
       // the late percent every overdue claim's due, the policy date how every live due rounds,
@@ -137,6 +148,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     const d = policyDate.trim();
     const n = numberingFrom.trim();
     const k = cap.trim();
+    const q = proofThreshold.trim();
     const g = GRADES.map((grade) => [grade, (gradeTerms[grade] ?? '').trim()] as [string, string]).filter(([, v]) => v !== '');
     if (!LIMIT.test(l)) {
       setError('Type a clerk limit of 0.00 or more, with up to two decimals, or leave it blank for no limit.');
@@ -170,7 +182,11 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setError('Type a cap of 0.00 or more, with up to two decimals, or leave it blank for no cap.');
       return;
     }
-    const dated = ['clerk-limit', 'floor', 'terms', 'late-pct', 'cap', ...GRADES.map((grade) => `terms-${grade}`)];
+    if (!CAP.test(q)) {
+      setError('Type a proof threshold of 0.00 or more, with up to two decimals, or leave it blank for none.');
+      return;
+    }
+    const dated = ['clerk-limit', 'floor', 'terms', 'late-pct', 'cap', 'proof-threshold', ...GRADES.map((grade) => `terms-${grade}`)];
     const froms: Record<string, string> = {};
     for (const key of dated) {
       const d = fromOf(key);
@@ -191,9 +207,11 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     save.mutate({
       from: froms,
       limit: l !== '' || froms['clerk-limit'] !== undefined
-        || (f === '' && t === '' && g.length === 0 && p === '' && !policyTouched && !numberingTouched && !capTouched && froms['cap'] === undefined)
+        || (f === '' && t === '' && g.length === 0 && p === '' && !policyTouched && !numberingTouched && !capTouched && froms['cap'] === undefined
+          && !proofTouched && q === '' && froms['proof-threshold'] === undefined)
         ? l : null,
       cap: capTouched || k !== '' || froms['cap'] !== undefined ? k : null,
+      proofThreshold: proofTouched || q !== '' || froms['proof-threshold'] !== undefined ? q : null,
       policyDate: policyTouched ? d : null,
       numberingFrom: numberingTouched ? n : null,
       floor: f !== '' ? f : null,
@@ -326,6 +344,21 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           />
         </label>{' '}
         {fromField('cap')}{' '}
+        <label>
+          Proof threshold{' '}
+          <input
+            data-testid="setting-proof-threshold"
+            placeholder="0.00 (blank: none)"
+            value={proofThreshold}
+            onFocus={() => setProofTouched(true)}
+            onChange={(e) => {
+              setProofThreshold(e.target.value);
+              setProofTouched(true);
+              setError('');
+            }}
+          />
+        </label>{' '}
+        {fromField('proof-threshold')}{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
@@ -362,6 +395,12 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       <p>
         Cap in force:{' '}
         <span data-testid="setting-cap-current">{save.isPending ? '' : (settings.data?.cap ?? '')}</span>
+      </p>
+      <p>
+        Proof threshold in force:{' '}
+        <span data-testid="setting-proof-threshold-current">
+          {save.isPending ? '' : (settings.data?.proofThreshold ?? '')}
+        </span>
       </p>
       <p>
         Late percent in force:{' '}

@@ -127,6 +127,23 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
       setRowErrors((errs) => ({ ...errs, [body.id]: `That claim cannot be ${PAST[body.action]} now.` })),
   });
 
+  const proof = useMutation({
+    mutationFn: (id: number) => postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${id}/proof`, { user }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) });
+    },
+    onError: (_e, id) =>
+      setRowErrors((errs) => ({
+        ...errs,
+        [id]: 'A proof cannot be added to that claim: not to a settled or void claim, nor one in a closed period.',
+      })),
+  });
+
+  const addProof = (id: number) => {
+    clearRowError(id);
+    proof.mutate(id);
+  };
+
   const reassign = useMutation({
     mutationFn: (body: { id: number; toPersonId: number }) =>
       postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${body.id}/reassign`, {
@@ -274,6 +291,10 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
             </span>{' '}
             <span data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</span>{' '}
             <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
+            <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
+            <button type="button" data-testid="claim-proof" disabled={proof.isPending} onClick={() => addProof(c.id)}>
+              Add proof
+            </button>{' '}
             <ol data-testid="claim-log">
               {(c.log ?? []).map((l, i) => (
                 <li key={i} data-testid="claim-log-line">

@@ -74,6 +74,12 @@ public class SheetService {
         return settings(id).capOn(today(id));
     }
 
+    /** The proof threshold in force on the date; null when there is none. */
+    @Transactional(readOnly = true)
+    public BigDecimal proofThreshold(String id, LocalDate on) {
+        return settings(id).proofThresholdOn(on);
+    }
+
     /** The clerk limit in force on the sheet's today; null when there is none. */
     @Transactional(readOnly = true)
     public BigDecimal clerkLimit(String id) {

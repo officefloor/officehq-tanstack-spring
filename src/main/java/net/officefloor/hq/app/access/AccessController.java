@@ -58,6 +58,12 @@ public class AccessController {
             @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String from) {
     }
 
+    /** The proof threshold as entered: blank for none, else 0.00 or more with up to two decimals. */
+    public record ProofThresholdRequest(@NotBlank @Size(max = 100) String user,
+            @NotNull @Pattern(regexp = "|\\d{1,12}(\\.\\d{1,2})?") String value,
+            @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String from) {
+    }
+
     /** The terms as entered: a whole number of days, 0 to 9999. */
     public record TermsRequest(@NotBlank @Size(max = 100) String user,
             @NotNull @Pattern(regexp = "\\d{1,4}") String value,
@@ -85,7 +91,8 @@ public class AccessController {
      * cap is none, a blank policy date is the sheet's today. Terms are in days.
      */
     public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate,
-            String periodNumberingFrom, Map<String, String> gradeTerms, String cap) {
+            String periodNumberingFrom, Map<String, String> gradeTerms, String cap,
+            String proofThreshold) {
         static SettingsView of(DatedSettings dated, LocalDate today, LocalDate policyDate,
                 LocalDate periodNumberingFrom) {
             Map<String, String> byGrade = new LinkedHashMap<>();
@@ -94,11 +101,13 @@ public class AccessController {
             }
             BigDecimal limit = dated.clerkLimitOn(today);
             BigDecimal cap = dated.capOn(today);
+            BigDecimal proofThreshold = dated.proofThresholdOn(today);
             return new SettingsView(limit == null ? "" : limit.toPlainString(),
                     dated.floorOn(today).toPlainString(), Integer.toString(dated.termsOn(today)),
                     dated.latePctOn(today).toPlainString(), policyDate == null ? "" : policyDate.toString(),
                     periodNumberingFrom == null ? "" : periodNumberingFrom.toString(), byGrade,
-                    cap == null ? "" : cap.toPlainString());
+                    cap == null ? "" : cap.toPlainString(),
+                    proofThreshold == null ? "" : proofThreshold.toPlainString());
         }
     }
 
@@ -169,6 +178,17 @@ public class AccessController {
         String v = request.value();
         LocalDate from = fromDate(request.from());
         rollup.change(sheet, request.user(), () -> service.setCap(sheet, request.user(), v.isEmpty() ? null : new BigDecimal(v), from));
+        return settingsOf(sheet);
+    }
+
+    /** Records the proof threshold (blank: none) from a date; it moves no figure, only which claims
+     *  need a proof before they are settled or approved. */
+    @PutMapping("/settings/proof-threshold")
+    public SettingsView setProofThreshold(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid ProofThresholdRequest request) {
+        String v = request.value();
+        service.setProofThreshold(sheet, request.user(), v.isEmpty() ? null : new BigDecimal(v),
+                fromDate(request.from()));
         return settingsOf(sheet);
     }
 

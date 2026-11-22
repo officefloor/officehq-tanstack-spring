@@ -10,7 +10,9 @@ export type Settings = { clerkLimit: string; floor: string; terms: string; lateP
   /** The terms in force for each grade (its own, else the sheet's), by grade. */
   gradeTerms: Record<string, string>;
   /** The most a person's due-total can be; blank: no cap. */
-  cap: string };
+  cap: string;
+  /** A claim whose due is above it (on the claim's date) needs a proof to be settled or approved; blank: none. */
+  proofThreshold: string };
 
 export const ROLES = ['clerk', 'steward'] as const;
 

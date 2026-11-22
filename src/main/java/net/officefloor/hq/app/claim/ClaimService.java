@@ -174,6 +174,7 @@ public class ClaimService {
         BigDecimal shownDue = null;
         if (next == ClaimStatus.SETTLED) {
             shownDue = shownDue(sheet, person, claim);
+            requireProof(sheet, claim, shownDue);
             if (!access.maySettle(sheet, user, shownDue)) {
                 next = ClaimStatus.PENDING;
             }
@@ -254,12 +255,41 @@ public class ClaimService {
         periods.requireOpen(sheet, claim.getDate());
         Person person = requirePerson(sheet, personId);
         BigDecimal due = shownDue(sheet, person, claim);
+        requireProof(sheet, claim, due);
         claim.changeStatus(ClaimStatus.SETTLED);
         claim.settledDue(due);
         claims.flush();
         logStatus(sheet, user, person, claim);
         record("CLAIM_APPROVED", sheet, user, person, claim, claim.getNumber(), dueField(claim));
         return claim;
+    }
+
+    /**
+     * Raises the claim's proofs count by one, writing CLAIM_PROOF_ADDED ending proofs=<count>. A
+     * SETTLED or VOID claim, or one in a closed period, takes no proof.
+     */
+    @Transactional
+    public Claim addProof(String sheet, String user, Long personId, Long id) {
+        Claim claim = requireClaim(sheet, personId, id);
+        if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID) {
+            throw new ClaimProofException("Claim " + id + " is " + claim.getStatus() + " and takes no proof");
+        }
+        periods.requireOpen(sheet, claim.getDate());
+        Person person = requirePerson(sheet, personId);
+        claim.addProof();
+        claims.flush();
+        record("CLAIM_PROOF_ADDED", sheet, user, person, claim, claim.getNumber(), " proofs=" + claim.getProofs());
+        return claim;
+    }
+
+    /** Refuses to settle or approve a claim whose due is above the proof threshold in force on its
+     *  date while it has no proof. */
+    private void requireProof(String sheet, Claim claim, BigDecimal due) {
+        BigDecimal threshold = sheets.proofThreshold(sheet, claim.getDate());
+        if (threshold != null && due != null && due.compareTo(threshold) > 0 && claim.getProofs() == 0) {
+            throw new ClaimProofException("Claim " + claim.getId() + " has a due of " + due.toPlainString()
+                    + ", above the proof threshold of " + threshold.toPlainString() + ", and needs a proof");
+        }
     }
 
     /**
