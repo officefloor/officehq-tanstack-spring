@@ -2,7 +2,11 @@ package net.officefloor.hq.app.sheet;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import net.officefloor.hq.app.person.Grade;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -145,14 +149,46 @@ public class SheetService {
     }
 
     /**
-     * Gives out the sheet's next claim number: 1, 2, ... with no gaps and never reused. The sheet's
-     * row stays locked until the calling transaction ends, so claims opened at once get different
+     * Gives out the sheet's next claim number: the next after the last given anywhere in its tree
+     * (its root sheet and every sheet below it), never reused. The tree root's and the sheet's
+     * rows stay locked until the calling transaction ends, so claims opened at once get different
      * numbers.
      */
     @Transactional
     public int nextClaimNumber(String id) {
-        Sheet sheet = sheets.findForUpdate(id).orElseThrow(() -> new SheetNotFoundException(id));
-        return sheet.nextClaimNumber();
+        Sheet sheet = sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id));
+        // The sheets of a tree share one sequence: lock the tree's root so numbers given at once
+        // anywhere in the tree differ, then go past the last number given on any of its sheets.
+        Sheet root = sheet;
+        Set<String> seen = new HashSet<>(List.of(id));
+        while (root.getParentId() != null && seen.add(root.getParentId())) {
+            Sheet up = sheets.findById(root.getParentId()).orElse(null);
+            if (up == null) {
+                break;
+            }
+            root = up;
+        }
+        sheets.findForUpdate(root.getId());
+        sheet = sheets.findForUpdate(id).orElseThrow(() -> new SheetNotFoundException(id));
+        int last = 0;
+        Deque<String> todo = new ArrayDeque<>(List.of(root.getId()));
+        Set<String> tree = new HashSet<>();
+        while (!todo.isEmpty()) {
+            String next = todo.pop();
+            if (!tree.add(next)) {
+                continue;
+            }
+            Sheet s = next.equals(id) ? sheet : sheets.findById(next).orElse(null);
+            if (s == null) {
+                continue;
+            }
+            last = Math.max(last, s.getLastClaimNumber());
+            for (Sheet child : sheets.findByParentIdOrderByIdAsc(next)) {
+                todo.push(child.getId());
+            }
+        }
+        last = Math.max(last, sheet.getLastClaimNumber());
+        return sheet.giveClaimNumberAfter(last);
     }
 
     /** Gives out the sheet's next settle batch number: 1, 2, ... The sheet's row stays locked until the calling transaction ends. */

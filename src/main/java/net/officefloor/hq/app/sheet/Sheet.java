@@ -205,4 +205,15 @@ public class Sheet {
     public int nextClaimNumber() {
         return ++lastClaimNumber;
     }
+
+    /** The last claim number given out on the sheet; 0 before the first. */
+    public int getLastClaimNumber() {
+        return lastClaimNumber;
+    }
+
+    /** Gives out the number after the one given, as the sheet's last claim number. */
+    public int giveClaimNumberAfter(int last) {
+        lastClaimNumber = Math.max(lastClaimNumber, last) + 1;
+        return lastClaimNumber;
+    }
 }
