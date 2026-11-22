@@ -1,0 +1,282 @@
+diff --git a/src/main/frontend/features/access/access.slot.tsx b/src/main/frontend/features/access/access.slot.tsx
+index 3e3e32e..569d9b3 100644
+--- a/src/main/frontend/features/access/access.slot.tsx
++++ b/src/main/frontend/features/access/access.slot.tsx
+@@ -59,7 +59,6 @@ import type { DelegationLine, RoleAssignment, Settings } from './access';
+  */
+ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+   const settings = useSettings(sheet);
+-  const roles = useRoles(sheet);
+   const queryClient = useQueryClient();
+   const [limit, setLimit] = useState('');
+   const [floor, setFloor] = useState('');
+@@ -225,11 +224,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+   const submit = (e: FormEvent) => {
+     e.preventDefault();
+     setError('');
+-    // A viewer changes nothing: refused at once (the server refuses it too).
+-    if (roles.data?.some((r) => r.user === user.trim() && r.role === 'viewer')) {
+-      setError('A viewer may not change the settings.');
+-      return;
+-    }
++    // A viewer changes nothing; the server decides, since a viewer acting under a delegation in
++    // force on the sheet's today acts as a steward, and its refusal shows as this form's error.
+     const l = limit.trim();
+     const f = floor.trim();
+     const t = terms.trim();
+diff --git a/src/main/frontend/features/patrons/patrons.slot.tsx b/src/main/frontend/features/patrons/patrons.slot.tsx
+index d13db5b..e41676f 100644
+--- a/src/main/frontend/features/patrons/patrons.slot.tsx
++++ b/src/main/frontend/features/patrons/patrons.slot.tsx
+@@ -6,12 +6,13 @@ import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
+ import { usePeople } from '../people/people';
+ import type { Person } from '../people/people';
+ import { useDues } from '../due/due';
+-import { patronPath, patronsKey, sumMoney, usePatrons } from './patrons';
++import { patronPath, patronsKey, sumShared, usePatrons } from './patrons';
+ 
+ /**
+- * A person's patrons (their names, sorted) and backing (their patrons' settled figures over
+- * their SETTLED claims dated within the 90 days up to and including the sheet's today, each at its
+- * frozen figure; 0.00 with none), and the control that names one more patron.
++ * A person's patrons (each as "<name> <share>", sorted by name) and backing (over the patrons, each
++ * patron's settled figure over their SETTLED claims dated within the 90 days up to and including the
++ * sheet's today, times their share divided by 100, rounded half to even; 0.00 with none), and the
++ * control that names one more patron.
+  */
+ function PatronCells({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
+   const queryClient = useQueryClient();
+@@ -22,19 +23,22 @@ function PatronCells({ user, sheet, person }: { user: string; sheet: string; per
+   const [error, setError] = useState('');
+   const once = useSubmitOnce();
+ 
+-  const ids = patrons.data?.[person.id] ?? [];
++  const shares = patrons.data?.[person.id] ?? [];
+   const byId = new Map((people.data ?? []).map((p) => [p.id, p]));
+-  const names = ids
+-    .map((id) => byId.get(id)?.name)
+-    .filter((n): n is string => n !== undefined)
+-    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
++  const names = shares
++    .map((s) => ({ name: byId.get(s.patronId)?.name, share: s.share }))
++    .filter((n): n is { name: string; share: string } => n.name !== undefined)
++    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
++    .map((n) => `${n.name} ${n.share}`);
+   const backing =
+-    patrons.data && dues.data ? sumMoney(ids.map((id) => dues.data.settledRecent?.[id] ?? '0.00')) : '';
++    patrons.data && dues.data
++      ? sumShared(shares.map((s) => ({ figure: dues.data.settledRecent?.[s.patronId] ?? '0.00', share: s.share })))
++      : '';
+   const others = (people.data ?? []).filter((p) => p.id !== person.id);
+ 
+   const add = useMutation({
+     onSettled: once.release,
+-    mutationFn: (patronId: number) => postJson<number[]>(patronPath(sheet, person.id), { user, patronId }),
++    mutationFn: (patronId: number) => postJson<unknown>(patronPath(sheet, person.id), { user, patronId }),
+     onSuccess: async () => {
+       setChoice('');
+       await queryClient.invalidateQueries({ queryKey: patronsKey(sheet) });
+diff --git a/src/main/frontend/features/patrons/patrons.ts b/src/main/frontend/features/patrons/patrons.ts
+index c26de3e..1a6b576 100644
+--- a/src/main/frontend/features/patrons/patrons.ts
++++ b/src/main/frontend/features/patrons/patrons.ts
+@@ -8,24 +8,50 @@ export const patronsKey = (sheet: string) => [...sheetKey(sheet), 'patrons'] as
+ const sheetPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}`;
+ export const patronPath = (sheet: string, personId: number) => `${sheetPath(sheet)}/people/${personId}/patrons`;
+ 
+-/** Each person's patrons' ids by person id; a person with none is left out. */
++/** A patron's id and their share ("33.34", out of 100.00) of the person's backing. */
++export type PatronShare = { patronId: number; share: string };
++
++/** Each person's patrons with their shares by person id, in the order named; a person with none is left out. */
+ export function usePatrons(sheet: string) {
+   return useQuery({
+     queryKey: patronsKey(sheet),
+-    queryFn: () => getJson<Record<string, number[]>>(`${sheetPath(sheet)}/patrons`),
++    queryFn: () => getJson<Record<string, PatronShare[]>>(`${sheetPath(sheet)}/patrons`),
+   });
+ }
+ 
+-/** Adds up money figures ("1.25"), skipping "n/a" and blanks, as a figure with two places. */
+-export function sumMoney(figures: string[]): string {
+-  let cents = 0n;
+-  for (const f of figures) {
+-    const m = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(f.trim());
+-    if (!m) continue;
+-    const c = BigInt(m[2]) * 100n + BigInt((m[3] ?? '').padEnd(2, '0'));
+-    cents += m[1] ? -c : c;
+-  }
++/** A two-place figure ("1.25") as hundredths; anything else ("n/a", blank) as null. */
++function toCents(f: string): bigint | null {
++  const m = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(f.trim());
++  if (!m) return null;
++  const c = BigInt(m[2]) * 100n + BigInt((m[3] ?? '').padEnd(2, '0'));
++  return m[1] ? -c : c;
++}
++
++/** Hundredths as a two-place figure. */
++function fromCents(cents: bigint): string {
+   const neg = cents < 0n;
+   const abs = neg ? -cents : cents;
+   return `${neg ? '-' : ''}${abs / 100n}.${String(abs % 100n).padStart(2, '0')}`;
+ }
++
++/**
++ * Adds up each figure times its share divided by 100, rounded half to even to two places; figures
++ * that are not money ("n/a", blanks) are skipped.
++ */
++export function sumShared(items: { figure: string; share: string }[]): string {
++  // figure (hundredths) x share (hundredths) is in units of 1/10000 of a cent once divided by 100
++  let total = 0n;
++  for (const { figure, share } of items) {
++    const f = toCents(figure);
++    const s = toCents(share);
++    if (f === null || s === null) continue;
++    total += f * s;
++  }
++  const d = 10000n;
++  const neg = total < 0n;
++  const abs = neg ? -total : total;
++  let q = abs / d;
++  const r = abs % d;
++  if (r * 2n > d || (r * 2n === d && q % 2n === 1n)) q += 1n;
++  return fromCents(neg ? -q : q);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueController.java b/src/main/java/net/officefloor/hq/app/due/DueController.java
+index de40c7f..08678cd 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueController.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueController.java
+@@ -29,7 +29,7 @@ public class DueController {
+      * each person's due-total by period name (by person id), and whether each person is active
+      * (an OPEN or PENDING claim that counts dated within the 30 days up to and including today),
+      * and each person's recent settled figure (their SETTLED claims' frozen dues dated within the
+-     * 90 days up to and including today), which their patrons' backing adds up; each person's
++     * 90 days up to and including today), which their patrons' backing weighs by share; each person's
+      * settled-total and open-total (their counted SETTLED, and OPEN and PENDING, claims' dues) and the
+      * sheet's, everyone's added up; the due-total of every tag ever used on the sheet, by tag; and
+      * the due-total of every calendar month (yyyy-mm) any claim is dated in, by month.
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueService.java b/src/main/java/net/officefloor/hq/app/due/DueService.java
+index 3b7c40d..69dded3 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueService.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueService.java
+@@ -92,7 +92,7 @@ import org.springframework.transaction.annotation.Transactional;
+  * <p>
+  * A person's recent settled figure is the sum of the frozen (settled) dues of their SETTLED claims
+  * dated within the 90 days up to and including the sheet's today; 0.00 with none. A person's
+- * backing is their patrons' recent settled figures added up.
++ * backing is the sum of each patron's recent settled figure times their share divided by 100.
+  * <p>
+  * A person's settled-total is the sum of the dues of their counted SETTLED claims (at their frozen
+  * figures, corrections included) and their open-total the sum of the dues of their counted OPEN and
+@@ -146,7 +146,7 @@ public class DueService {
+ 
+     /**
+      * How many days up to and including the sheet's today a SETTLED claim's frozen figure counts in
+-     * its person's recent settled figure (which their patrons' backing adds up).
++     * its person's recent settled figure (which their patrons' backing weighs by share).
+      */
+     static final int SETTLED_RECENT_DAYS = 90;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/patron/PatronController.java b/src/main/java/net/officefloor/hq/app/patron/PatronController.java
+index 7d66547..c94d740 100644
+--- a/src/main/java/net/officefloor/hq/app/patron/PatronController.java
++++ b/src/main/java/net/officefloor/hq/app/patron/PatronController.java
+@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.NotNull;
+ import jakarta.validation.constraints.Size;
++import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Map;
+ import net.officefloor.hq.app.rollup.RollupService;
+@@ -34,18 +35,29 @@ public class PatronController {
+         this.rollup = rollup;
+     }
+ 
+-    /** Each person's patrons' ids, by person id; a person with none is left out. */
++    /** A patron's id and share (out of 100.00, two places) of the person's backing. */
++    public record PatronShareView(Long patronId, String share) {
++    }
++
++    /** Each person's patrons with their shares, by person id, in the order named; a person with none is left out. */
+     @GetMapping("/patrons")
+-    public Map<Long, List<Long>> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
+-        return service.list(sheet);
++    public Map<Long, List<PatronShareView>> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
++        return shown(service.list(sheet));
+     }
+ 
+     /** Names a patron for the person. */
+     @PostMapping("/people/{personId}/patrons")
+     @ResponseStatus(HttpStatus.CREATED)
+-    public List<Long> add(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
++    public List<PatronShareView> add(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+             @RequestBody @Valid PatronRequest request) {
+         rollup.change(sheet, request.user(), () -> service.add(sheet, request.user(), personId, request.patronId()));
+-        return service.list(sheet).getOrDefault(personId, List.of());
++        return shown(service.list(sheet)).getOrDefault(personId, List.of());
++    }
++
++    private static Map<Long, List<PatronShareView>> shown(Map<Long, List<PatronService.PatronShare>> shares) {
++        Map<Long, List<PatronShareView>> out = new LinkedHashMap<>();
++        shares.forEach((person, list) -> out.put(person,
++                list.stream().map(s -> new PatronShareView(s.patronId(), s.share().toPlainString())).toList()));
++        return out;
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/patron/PatronService.java b/src/main/java/net/officefloor/hq/app/patron/PatronService.java
+index 5c42e88..2b6b0fe 100644
+--- a/src/main/java/net/officefloor/hq/app/patron/PatronService.java
++++ b/src/main/java/net/officefloor/hq/app/patron/PatronService.java
+@@ -1,5 +1,7 @@
+ package net.officefloor.hq.app.patron;
+ 
++import java.math.BigDecimal;
++import java.math.RoundingMode;
+ import java.util.ArrayList;
+ import java.util.LinkedHashMap;
+ import java.util.List;
+@@ -28,13 +30,39 @@ public class PatronService {
+         this.audit = audit;
+     }
+ 
+-    /** Each person's patrons' ids, by person id, in the order named; a person with none is left out. */
++    /** A patron and their share (out of 100.00) of the person's backing. */
++    public record PatronShare(Long patronId, BigDecimal share) {
++    }
++
++    private static final BigDecimal WHOLE = new BigDecimal("100.00");
++
++    /**
++     * Each person's patrons with their shares, by person id, in the order named; a person with none
++     * is left out. 100.00 is split equally in the order named, each share rounded half to even to two
++     * places, and the remainder goes to the first-named patron.
++     */
+     @Transactional(readOnly = true)
+-    public Map<Long, List<Long>> list(String sheet) {
++    public Map<Long, List<PatronShare>> list(String sheet) {
+         sheets.today(sheet); // refuses an unknown sheet
+-        Map<Long, List<Long>> out = new LinkedHashMap<>();
++        Map<Long, List<Long>> named = new LinkedHashMap<>();
+         for (Patron p : patrons.findBySheetIdOrderByIdAsc(sheet)) {
+-            out.computeIfAbsent(p.getPersonId(), k -> new ArrayList<>()).add(p.getPatronId());
++            named.computeIfAbsent(p.getPersonId(), k -> new ArrayList<>()).add(p.getPatronId());
++        }
++        Map<Long, List<PatronShare>> out = new LinkedHashMap<>();
++        named.forEach((person, ids) -> out.put(person, shares(ids)));
++        return out;
++    }
++
++    /** Splits 100.00 among the patrons named in order; the first named takes the remainder. */
++    static List<PatronShare> shares(List<Long> ids) {
++        List<PatronShare> out = new ArrayList<>();
++        if (ids.isEmpty()) {
++            return out;
++        }
++        BigDecimal each = WHOLE.divide(BigDecimal.valueOf(ids.size()), 2, RoundingMode.HALF_EVEN);
++        BigDecimal remainder = WHOLE.subtract(each.multiply(BigDecimal.valueOf(ids.size())));
++        for (int i = 0; i < ids.size(); i++) {
++            out.add(new PatronShare(ids.get(i), i == 0 ? each.add(remainder) : each));
+         }
+         return out;
+     }
