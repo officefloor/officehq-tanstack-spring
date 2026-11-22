@@ -1,0 +1,441 @@
+diff --git a/src/main/frontend/features/plans/plans.slot.tsx b/src/main/frontend/features/plans/plans.slot.tsx
+index d4cbc6e..60fee41 100644
+--- a/src/main/frontend/features/plans/plans.slot.tsx
++++ b/src/main/frontend/features/plans/plans.slot.tsx
+@@ -6,7 +6,8 @@ import { useSubmitOnce } from '../../api/submitOnce';
+ import { PeopleTools, PersonCells, PersonColumns } from '../../slots/defs/personRow';
+ import type { Person } from '../people/people';
+ import { sheetKey } from '../session/session';
+-import { generatePath, personPlansPath, plansKey, usePlans } from './plans';
++import { generatePath, personPlansPath, planPausePath, plansKey, usePlans } from './plans';
++import type { Plan } from './plans';
+ 
+ const DATE = /^\d{4}-\d{2}-\d{2}$/;
+ const AMOUNT = /^\d+(\.\d{1,2})?$/;
+@@ -101,6 +102,7 @@ function PlanCell({ user, sheet, person }: { user: string; sheet: string; person
+             from <span data-testid="plan-start">{p.start}</span> to <span data-testid="plan-end">{p.end}</span>; made{' '}
+             <span data-testid="plan-generated">{p.generated}</span>; next{' '}
+             <span data-testid="plan-next-dates">{p.nextDates}</span>
++            <PlanPause user={user} sheet={sheet} plan={p} />
+           </li>
+         ))}
+       </ul>
+@@ -123,6 +125,46 @@ function PlanCell({ user, sheet, person }: { user: string; sheet: string; person
+   );
+ }
+ 
++/** Whether the plan is paused, with the buttons that pause and resume it. */
++function PlanPause({ user, sheet, plan }: { user: string; sheet: string; plan: Plan }) {
++  const queryClient = useQueryClient();
++  const [error, setError] = useState('');
++  const once = useSubmitOnce();
++
++  const toggle = useMutation({
++    onSettled: once.release,
++    mutationFn: (on: boolean) => postJson<unknown>(planPausePath(sheet, plan.id, on), { user }),
++    onSuccess: async () => {
++      await queryClient.invalidateQueries({ queryKey: plansKey(sheet) });
++    },
++    onError: (_e, on) => setError(on ? 'This plan could not be paused.' : 'This plan could not be resumed.'),
++  });
++
++  const press = (on: boolean) => () => {
++    setError('');
++    if (!once.take()) return;
++    toggle.mutate(on);
++  };
++
++  return (
++    <>
++      ; paused <span data-testid="plan-paused">{plan.paused ? 'yes' : 'no'}</span>{' '}
++      <button type="button" data-testid="plan-pause" disabled={toggle.isPending} onClick={press(true)}>
++        Pause
++      </button>{' '}
++      <button type="button" data-testid="plan-resume" disabled={toggle.isPending} onClick={press(false)}>
++        Resume
++      </button>
++      {error && (
++        <span role="alert" data-testid="plan-error">
++          {' '}
++          {error}
++        </span>
++      )}
++    </>
++  );
++}
++
+ /** Makes the plans' DRAFT claims that are due and not made yet, and shows how many were made. */
+ function GeneratePlans({ user, sheet }: { user: string; sheet: string }) {
+   const queryClient = useQueryClient();
+diff --git a/src/main/frontend/features/plans/plans.ts b/src/main/frontend/features/plans/plans.ts
+index dfb3d8b..e799c8c 100644
+--- a/src/main/frontend/features/plans/plans.ts
++++ b/src/main/frontend/features/plans/plans.ts
+@@ -8,6 +8,8 @@ export const plansKey = (sheet: string) => [...sheetKey(sheet), 'plans'] as cons
+ export const sheetPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}`;
+ export const personPlansPath = (sheet: string, personId: number) => `${sheetPath(sheet)}/people/${personId}/plans`;
+ export const generatePath = (sheet: string) => `${sheetPath(sheet)}/plans/generate`;
++export const planPausePath = (sheet: string, planId: number, on: boolean) =>
++  `${sheetPath(sheet)}/plans/${planId}/${on ? 'pause' : 'resume'}`;
+ 
+ /** A plan with how many claims it has made so far. */
+ export type Plan = {
+@@ -23,6 +25,8 @@ export type Plan = {
+   generated: number;
+   /** The first five plan dates after the sheet's today and on or before the end, comma and space separated. */
+   nextDates: string;
++  /** Whether the plan is paused (not resumed since): its dates from the pause day on are skipped. */
++  paused: boolean;
+ };
+ 
+ /** The sheet's plans, in the order added. */
+diff --git a/src/main/java/net/officefloor/hq/app/plan/Plan.java b/src/main/java/net/officefloor/hq/app/plan/Plan.java
+index 6244f4f..f5df153 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/Plan.java
++++ b/src/main/java/net/officefloor/hq/app/plan/Plan.java
+@@ -11,6 +11,7 @@ import java.time.LocalDate;
+ import java.time.YearMonth;
+ import java.util.ArrayList;
+ import java.util.List;
++import java.util.function.Predicate;
+ 
+ /**
+  * A person's plan: a DRAFT claim of the amount on every plan date up to the end. The plan dates are
+@@ -116,12 +117,18 @@ public class Plan {
+ 
+     /** The first {@code count} plan dates after {@code after} and on or before the end, in order. */
+     public List<LocalDate> datesAfter(LocalDate after, int count) {
++        return datesAfter(after, count, d -> false);
++    }
++
++    /** The first {@code count} plan dates after {@code after} and on or before the end that are not
++     *  {@code skipped}, in order. */
++    public List<LocalDate> datesAfter(LocalDate after, int count, Predicate<LocalDate> skipped) {
+         List<LocalDate> out = new ArrayList<>();
+         if (day != null) {
+             YearMonth m = YearMonth.from(start.isAfter(after) ? start : after);
+             for (; out.size() < count && !m.atDay(1).isAfter(end); m = m.plusMonths(1)) {
+                 LocalDate d = m.atDay(Math.min(day, m.lengthOfMonth()));
+-                if (!d.isBefore(start) && d.isAfter(after) && !d.isAfter(end)) {
++                if (!d.isBefore(start) && d.isAfter(after) && !d.isAfter(end) && !skipped.test(d)) {
+                     out.add(d);
+                 }
+             }
+@@ -133,7 +140,9 @@ public class Plan {
+             d = start.plusDays(steps * every);
+         }
+         for (; out.size() < count && !d.isAfter(end); d = d.plusDays(every)) {
+-            out.add(d);
++            if (!skipped.test(d)) {
++                out.add(d);
++            }
+         }
+         return out;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanController.java b/src/main/java/net/officefloor/hq/app/plan/PlanController.java
+index 63b8ada..39adf89 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/PlanController.java
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanController.java
+@@ -31,18 +31,18 @@ public class PlanController {
+             Integer every, Integer day, @NotNull LocalDate end) {
+     }
+ 
+-    /** Who generates the plans' claims. */
++    /** Who generates the plans' claims, or pauses or resumes a plan. */
+     public record GenerateRequest(@NotBlank @Size(max = 100) String user) {
+     }
+ 
+     /** A plan as shown, with how many claims it has made so far and its next dates after the sheet's today. */
+     public record PlanView(Long id, Long personId, String amount, LocalDate start, Integer every, Integer day,
+-            LocalDate end, long generated, String nextDates) {
++            LocalDate end, long generated, String nextDates, boolean paused) {
+         static PlanView of(PlanService.PlanCount c) {
+             Plan p = c.plan();
+             return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2).toPlainString(), p.getStart(),
+                     p.getEvery(), p.getDay(), p.getEnd(), c.generated(),
+-                    String.join(", ", c.nextDates().stream().map(LocalDate::toString).toList()));
++                    String.join(", ", c.nextDates().stream().map(LocalDate::toString).toList()), c.paused());
+         }
+     }
+ 
+@@ -69,7 +69,21 @@ public class PlanController {
+             @RequestBody @Valid PlanRequest request) {
+         Plan p = service.add(sheet, request.user(), personId, request.amount(), request.start(), request.every(),
+                 request.day(), request.end());
+-        return PlanView.of(new PlanService.PlanCount(p, 0, service.nextDates(sheet, p)));
++        return PlanView.of(new PlanService.PlanCount(p, 0, service.nextDates(sheet, p), false));
++    }
++
++    /** Pauses the plan from the sheet's today; refused when it is paused already. */
++    @PostMapping("/plans/{planId}/pause")
++    public PlanView pause(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long planId,
++            @RequestBody @Valid GenerateRequest request) {
++        return PlanView.of(service.view(sheet, service.pause(sheet, request.user(), planId)));
++    }
++
++    /** Resumes the plan from the sheet's today; refused when it is not paused. */
++    @PostMapping("/plans/{planId}/resume")
++    public PlanView resume(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long planId,
++            @RequestBody @Valid GenerateRequest request) {
++        return PlanView.of(service.view(sheet, service.resume(sheet, request.user(), planId)));
+     }
+ 
+     /** Makes the plans' DRAFT claims that are due and not made yet. */
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanNotFoundException.java b/src/main/java/net/officefloor/hq/app/plan/PlanNotFoundException.java
+new file mode 100644
+index 0000000..b410012
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanNotFoundException.java
+@@ -0,0 +1,12 @@
++package net.officefloor.hq.app.plan;
++
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.ResponseStatus;
++
++/** No plan with this id on the sheet. */
++@ResponseStatus(HttpStatus.NOT_FOUND)
++public class PlanNotFoundException extends RuntimeException {
++    public PlanNotFoundException(String sheet, Long id) {
++        super("No plan " + id + " on sheet " + sheet);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanPause.java b/src/main/java/net/officefloor/hq/app/plan/PlanPause.java
+new file mode 100644
+index 0000000..cb07370
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanPause.java
+@@ -0,0 +1,62 @@
++package net.officefloor.hq.app.plan;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++import java.time.LocalDate;
++
++/** A pause of a plan: its dates on or after the pause day and before the resume day are skipped. */
++@Entity
++@Table(name = "plan_pause")
++public class PlanPause {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "plan_id", nullable = false)
++    private Long planId;
++
++    @Column(name = "paused_on", nullable = false)
++    private LocalDate pausedOn;
++
++    /** The day it was resumed; null while the plan is still paused. */
++    @Column(name = "resumed_on")
++    private LocalDate resumedOn;
++
++    protected PlanPause() {
++    }
++
++    public PlanPause(Long planId, LocalDate pausedOn) {
++        this.planId = planId;
++        this.pausedOn = pausedOn;
++    }
++
++    public Long getPlanId() {
++        return planId;
++    }
++
++    public LocalDate getPausedOn() {
++        return pausedOn;
++    }
++
++    public LocalDate getResumedOn() {
++        return resumedOn;
++    }
++
++    public boolean isOpen() {
++        return resumedOn == null;
++    }
++
++    public void resume(LocalDate on) {
++        this.resumedOn = on;
++    }
++
++    /** Whether the plan date falls in this pause, so is skipped. */
++    public boolean skips(LocalDate date) {
++        return !date.isBefore(pausedOn) && (resumedOn == null || date.isBefore(resumedOn));
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanPauseRepository.java b/src/main/java/net/officefloor/hq/app/plan/PlanPauseRepository.java
+new file mode 100644
+index 0000000..03ad84f
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanPauseRepository.java
+@@ -0,0 +1,16 @@
++package net.officefloor.hq.app.plan;
++
++import java.util.Collection;
++import java.util.List;
++import java.util.Optional;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface PlanPauseRepository extends JpaRepository<PlanPause, Long> {
++
++    List<PlanPause> findByPlanIdIn(Collection<Long> planIds);
++
++    List<PlanPause> findByPlanId(Long planId);
++
++    /** The plan's pause not resumed yet, if it is paused. */
++    Optional<PlanPause> findFirstByPlanIdAndResumedOnIsNull(Long planId);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanRepository.java b/src/main/java/net/officefloor/hq/app/plan/PlanRepository.java
+index d03b6a1..82d90f2 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/PlanRepository.java
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanRepository.java
+@@ -1,10 +1,19 @@
+ package net.officefloor.hq.app.plan;
+ 
++import jakarta.persistence.LockModeType;
+ import java.util.List;
++import java.util.Optional;
+ import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.Lock;
++import org.springframework.data.jpa.repository.Query;
+ 
+ public interface PlanRepository extends JpaRepository<Plan, Long> {
+ 
+     /** The sheet's plans, in the order they were added. */
+     List<Plan> findBySheetIdOrderByIdAsc(String sheetId);
++
++    /** The sheet's plan, locked for update until the transaction ends. */
++    @Lock(LockModeType.PESSIMISTIC_WRITE)
++    @Query("select p from Plan p where p.id = :id and p.sheetId = :sheetId")
++    Optional<Plan> findForUpdate(Long id, String sheetId);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanService.java b/src/main/java/net/officefloor/hq/app/plan/PlanService.java
+index fe29a3c..6af5822 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/PlanService.java
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanService.java
+@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
+ public class PlanService {
+ 
+     /** A plan with how many claims it has made so far. */
+-    public record PlanCount(Plan plan, long generated, List<LocalDate> nextDates) {
++    public record PlanCount(Plan plan, long generated, List<LocalDate> nextDates, boolean paused) {
+     }
+ 
+     /** How many of a plan's next dates are shown. */
+@@ -36,10 +36,12 @@ public class PlanService {
+     private final RollupService rollup;
+     private final Audit audit;
+     private final AccessService access;
++    private final PlanPauseRepository pauses;
+ 
+     public PlanService(PlanRepository plans, PlanMadeRepository made, PersonRepository people, SheetService sheets,
+-            ClaimService claims, RollupService rollup, Audit audit, AccessService access) {
++            ClaimService claims, RollupService rollup, Audit audit, AccessService access, PlanPauseRepository pauses) {
+         this.access = access;
++        this.pauses = pauses;
+         this.plans = plans;
+         this.made = made;
+         this.people = people;
+@@ -56,14 +58,66 @@ public class PlanService {
+         List<Plan> all = plans.findBySheetIdOrderByIdAsc(sheet);
+         Map<Long, Long> counts = made.findByPlanIdIn(all.stream().map(Plan::getId).toList()).stream()
+                 .collect(Collectors.groupingBy(PlanMade::getPlanId, Collectors.counting()));
+-        return all.stream().map(p -> new PlanCount(p, counts.getOrDefault(p.getId(), 0L),
+-                p.datesAfter(today, NEXT_DATES))).toList();
++        Map<Long, List<PlanPause>> paused = pauses.findByPlanIdIn(all.stream().map(Plan::getId).toList()).stream()
++                .collect(Collectors.groupingBy(PlanPause::getPlanId));
++        return all.stream().map(p -> {
++            List<PlanPause> mine = paused.getOrDefault(p.getId(), List.of());
++            return new PlanCount(p, counts.getOrDefault(p.getId(), 0L),
++                    p.datesAfter(today, NEXT_DATES, d -> skips(mine, d)), mine.stream().anyMatch(PlanPause::isOpen));
++        }).toList();
+     }
+ 
+-    /** The plan's next dates after the sheet's today. */
++    /** The plan's next dates after the sheet's today, leaving out those its pauses skip. */
+     @Transactional(readOnly = true)
+     public List<LocalDate> nextDates(String sheet, Plan plan) {
+-        return plan.datesAfter(sheets.today(sheet), NEXT_DATES);
++        List<PlanPause> mine = pauses.findByPlanId(plan.getId());
++        return plan.datesAfter(sheets.today(sheet), NEXT_DATES, d -> skips(mine, d));
++    }
++
++    /** The plan as shown: its made count, next dates and whether it is paused. */
++    @Transactional(readOnly = true)
++    public PlanCount view(String sheet, Plan plan) {
++        long generated = made.findByPlanIdIn(List.of(plan.getId())).size();
++        boolean paused = pauses.findFirstByPlanIdAndResumedOnIsNull(plan.getId()).isPresent();
++        return new PlanCount(plan, generated, nextDates(sheet, plan), paused);
++    }
++
++    private static boolean skips(List<PlanPause> pauses, LocalDate date) {
++        return pauses.stream().anyMatch(p -> p.skips(date));
++    }
++
++    /** Pauses the plan from the sheet's today, writing PLAN_PAUSED; refused when it is paused already. */
++    @Transactional
++    public Plan pause(String sheet, String user, Long planId) {
++        LocalDate today = sheets.today(sheet);
++        Plan plan = plans.findForUpdate(planId, sheet).orElseThrow(() -> new PlanNotFoundException(sheet, planId));
++        if (pauses.findFirstByPlanIdAndResumedOnIsNull(planId).isPresent()) {
++            throw new PlanRefusedException("This plan is paused already");
++        }
++        pauses.saveAndFlush(new PlanPause(planId, today));
++        audit.recordOnCommit("PLAN_PAUSED sheet=" + sheet + " by=" + user.strip() + " name=" + personName(sheet, plan)
++                + " start=" + plan.getStart());
++        return plan;
++    }
++
++    /** Resumes the paused plan from the sheet's today, writing PLAN_RESUMED; refused when it is not paused. */
++    @Transactional
++    public Plan resume(String sheet, String user, Long planId) {
++        LocalDate today = sheets.today(sheet);
++        Plan plan = plans.findForUpdate(planId, sheet).orElseThrow(() -> new PlanNotFoundException(sheet, planId));
++        PlanPause open = pauses.findFirstByPlanIdAndResumedOnIsNull(planId)
++                .orElseThrow(() -> new PlanRefusedException("This plan is not paused"));
++        // the sheet's today may have been set back before the pause day: then the pause skips nothing
++        open.resume(today.isBefore(open.getPausedOn()) ? open.getPausedOn() : today);
++        pauses.saveAndFlush(open);
++        audit.recordOnCommit("PLAN_RESUMED sheet=" + sheet + " by=" + user.strip() + " name=" + personName(sheet, plan)
++                + " start=" + plan.getStart());
++        return plan;
++    }
++
++    private String personName(String sheet, Plan plan) {
++        return people.findByIdAndSheetId(plan.getPersonId(), sheet)
++                .orElseThrow(() -> new PersonNotFoundException(sheet, plan.getPersonId())).getName();
+     }
+ 
+     /** Adds a plan to the person, writing PLAN_ADDED; refused when the end is before the start, the
+@@ -109,8 +163,9 @@ public class PlanService {
+         }
+         int count = 0;
+         for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheet)) {
++            List<PlanPause> paused = pauses.findByPlanId(plan.getId());
+             for (LocalDate on : plan.datesUpTo(today)) {
+-                if (made.existsByPlanIdAndOn(plan.getId(), on)) {
++                if (skips(paused, on) || made.existsByPlanIdAndOn(plan.getId(), on)) {
+                     continue;
+                 }
+                 try {
+diff --git a/src/main/resources/db/migration/V107__plan_pause.sql b/src/main/resources/db/migration/V107__plan_pause.sql
+new file mode 100644
+index 0000000..53b4231
+--- /dev/null
++++ b/src/main/resources/db/migration/V107__plan_pause.sql
+@@ -0,0 +1,11 @@
++-- A plan's pauses: paused on a day (the sheet's today then) and resumed on a later or the same day
++-- (null while still paused). A plan date on or after the pause day and before the resume day is
++-- skipped. A plan has at most one pause without a resume day.
++CREATE TABLE plan_pause (
++    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
++    plan_id     BIGINT NOT NULL REFERENCES plan (id),
++    paused_on   DATE   NOT NULL,
++    resumed_on  DATE,
++    CONSTRAINT plan_pause_dates_check CHECK (resumed_on IS NULL OR resumed_on >= paused_on)
++);
++CREATE INDEX plan_pause_plan_idx ON plan_pause (plan_id, id);
