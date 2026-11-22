@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useSubmitOnce } from '../../api/submitOnce';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { putJson } from '../../api/http';
+import { getJson, putJson } from '../../api/http';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { GRADES } from '../people/people';
 import type { Grade } from '../people/people';
@@ -19,6 +19,30 @@ function Rates({ user, sheet }: { user: string; sheet: string }) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [error, setError] = useState('');
+
+  const [previewGrade, setPreviewGrade] = useState<Grade>('A');
+  const [previewPct, setPreviewPct] = useState('');
+  const [previewResult, setPreviewResult] = useState<{ count: number; diff: string } | null>(null);
+  const [previewError, setPreviewError] = useState('');
+  const preview = useMutation({
+    mutationFn: (q: { grade: Grade; pct: string }) =>
+      getJson<{ count: number; diff: string }>(
+        `/api/sheets/${encodeURIComponent(sheet)}/due/preview?grade=${q.grade}&pct=${encodeURIComponent(q.pct)}`,
+      ),
+    onSuccess: (r) => setPreviewResult(r),
+    onError: () => setPreviewError('That preview could not be made.'),
+  });
+  const runPreview = (e: FormEvent) => {
+    e.preventDefault();
+    setPreviewError('');
+    setPreviewResult(null);
+    const p = previewPct.trim();
+    if (!PCT.test(p)) {
+      setPreviewError('Type a percent of 0.00 or more, with up to two decimals.');
+      return;
+    }
+    preview.mutate({ grade: previewGrade, pct: p });
+  };
 
   const list = rates.data?.rates ?? [];
   const current = rates.data?.current ?? {};
@@ -129,6 +153,51 @@ function Rates({ user, sheet }: { user: string; sheet: string }) {
         {error && (
           <p role="alert" data-testid="rate-form-error">
             {error}
+          </p>
+        )}
+      </form>
+      <form onSubmit={runPreview} data-testid="rate-preview-form">
+        <label>
+          Preview grade{' '}
+          <select
+            data-testid="rate-preview-grade"
+            value={previewGrade}
+            onChange={(e) => {
+              setPreviewGrade(e.target.value as Grade);
+              setPreviewError('');
+            }}
+          >
+            {GRADES.map((g) => (
+              <option key={g} value={g}>
+                {g}
+              </option>
+            ))}
+          </select>
+        </label>{' '}
+        <label>
+          Candidate rate %{' '}
+          <input
+            data-testid="rate-preview-pct"
+            placeholder="0.00"
+            value={previewPct}
+            onChange={(e) => {
+              setPreviewPct(e.target.value);
+              setPreviewError('');
+            }}
+          />
+        </label>{' '}
+        <button type="submit" data-testid="rate-preview" disabled={preview.isPending}>
+          Preview
+        </button>
+        {previewResult && (
+          <span>
+            {' '}Claims changed: <span data-testid="rate-preview-count">{previewResult.count}</span>, difference:{' '}
+            <span data-testid="rate-preview-diff">{previewResult.diff}</span>
+          </span>
+        )}
+        {previewError && (
+          <p role="alert" data-testid="rate-preview-error">
+            {previewError}
           </p>
         )}
       </form>

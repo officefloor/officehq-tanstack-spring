@@ -9,6 +9,12 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotNull;
+import net.officefloor.hq.app.person.Grade;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -73,6 +79,18 @@ public class DueController {
                 peoplePeriods, d.active(), shown(d.settledRecent()), aged, shown(d.settled()), shown(d.open()),
                 d.settledTotal().setScale(2).toPlainString(), d.openTotal().setScale(2).toPlainString(),
                 shown(d.tags()));
+    }
+
+    /** A rate preview: how many OPEN and PENDING claims would show a different due, and the summed difference. */
+    public record PreviewView(int count, String diff) {
+    }
+
+    /** How the grade's claims' dues would change were {@code pct} its rate on every date; nothing is saved. */
+    @GetMapping("/preview")
+    public PreviewView preview(@PathVariable @NotBlank @Size(max = 100) String sheet, @RequestParam @NotNull Grade grade,
+            @RequestParam @NotNull @DecimalMin("0.00") @DecimalMax("99999.99") @Digits(integer = 5, fraction = 2) BigDecimal pct) {
+        DueService.Preview p = service.preview(sheet, grade, pct);
+        return new PreviewView(p.count(), p.diff().setScale(2).toPlainString());
     }
 
     private static <K> Map<K, String> shown(Map<K, BigDecimal> values) {

@@ -184,8 +184,51 @@ public class DueService {
 
     @Transactional(readOnly = true)
     public Dues dues(String sheet) {
+        return dues(sheet, null, null);
+    }
+
+    /**
+     * What the rate preview reports: how many OPEN and PENDING claims of people on the grade (the
+     * one in force on the claim's date) would show a different due were {@code pct} that grade's
+     * rate on every date, and the sum of the differences (new due minus current due). A claim bound
+     * by a statement keeps its figure, so it does not change. Nothing is saved.
+     */
+    public record Preview(int count, BigDecimal diff) {
+    }
+
+    @Transactional(readOnly = true)
+    public Preview preview(String sheet, Grade grade, BigDecimal pct) {
+        Dues now = dues(sheet, null, null);
+        Dues then = dues(sheet, grade, pct);
+        Map<Long, Person> personOf = new HashMap<>();
+        for (Person p : people.list(sheet)) {
+            personOf.put(p.getId(), p);
+        }
+        int count = 0;
+        BigDecimal diff = BigDecimal.ZERO.setScale(2);
+        for (Claim c : claims.list(sheet)) {
+            Person owner = personOf.get(c.getPersonId());
+            if (!c.getStatus().isOpen() || c.isBound() || owner == null || owner.gradeOn(c.getDate()) != grade) {
+                continue;
+            }
+            BigDecimal before = now.claims().get(c.getId());
+            BigDecimal after = then.claims().get(c.getId());
+            boolean same = before == null ? after == null : after != null && before.compareTo(after) == 0;
+            if (same) {
+                continue;
+            }
+            count++;
+            diff = diff.add(after == null ? BigDecimal.ZERO : after).subtract(before == null ? BigDecimal.ZERO : before);
+        }
+        return new Preview(count, diff.setScale(2));
+    }
+
+    /** The dues, with {@code pct} standing in for the grade's rate on every date when a grade is given. */
+    private Dues dues(String sheet, Grade overGrade, BigDecimal overPct) {
         Map<Grade, BigDecimal> rateOf = rates.current(sheet);
-        RateService.Rates dated = rates.rates(sheet);
+        RateService.Rates rated = rates.rates(sheet);
+        java.util.function.BiFunction<Grade, LocalDate, BigDecimal> rateOn = (g, d) -> overGrade != null
+                && g == overGrade ? overPct : rated.on(g, d);
         DatedSettings settings = sheets.settings(sheet);
         LocalDate today = sheets.today(sheet);
         BigDecimal cap = settings.capOn(today);
@@ -236,7 +279,7 @@ public class DueService {
             BigDecimal fixed = c.getSettledDue() != null ? c.getSettledDue()
                     : c.isBound() ? c.getStatedDue() : null;
             BigDecimal live = fixed != null || c.isBound() ? null
-                    : due(c.getAmount(), dated.on(personOf.get(c.getPersonId()).gradeOn(c.getDate()), c.getDate()), mode);
+                    : due(c.getAmount(), rateOn.apply(personOf.get(c.getPersonId()).gradeOn(c.getDate()), c.getDate()), mode);
             BigDecimal figure = fixed != null || c.isBound() ? fixed : live;
             figures.put(c.getId(), figure);
             LocalDate dueBy = c.getDueBy();
