@@ -1,0 +1,104 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 703ff81..0b95350 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -67,6 +67,10 @@ public class Claim {
+     @Column(name = "opened_by", length = 100)
+     private String openedBy;
+ 
++    /** Who last edited the claim; null for a claim never edited. */
++    @Column(name = "edited_by", length = 100)
++    private String editedBy;
++
+     /** Whether the claim is bound by its person's last statement. */
+     @Column(name = "stated", nullable = false)
+     private boolean stated;
+@@ -297,6 +301,17 @@ public class Claim {
+         this.settledDue = due;
+     }
+ 
++    /** Records who last edited the claim. */
++    void editedBy(String user) {
++        this.editedBy = user;
++    }
++
++    /** Whether the user opened or last edited the claim, and so may not settle or approve it. */
++    public boolean handledBy(String user) {
++        String who = user.strip();
++        return who.equals(openedBy) || who.equals(editedBy);
++    }
++
+     /** Records who opened the claim. */
+     void openedBy(String user) {
+         this.openedBy = user;
+@@ -333,6 +348,10 @@ public class Claim {
+         return statedDue;
+     }
+ 
++    public String getEditedBy() {
++        return editedBy;
++    }
++
+     public String getOpenedBy() {
+         return openedBy;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimFourEyesException.java b/src/main/java/net/officefloor/hq/app/claim/ClaimFourEyesException.java
+index 9834637..903a14e 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimFourEyesException.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimFourEyesException.java
+@@ -3,10 +3,10 @@ package net.officefloor.hq.app.claim;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.web.bind.annotation.ResponseStatus;
+ 
+-/** The user who opened a claim cannot settle it. */
++/** The user who opened or last edited a claim cannot settle it. */
+ @ResponseStatus(HttpStatus.CONFLICT)
+ public class ClaimFourEyesException extends RuntimeException {
+     public ClaimFourEyesException(Long id, String user) {
+-        super("Claim " + id + " was opened by " + user + ", who cannot settle it");
++        super("Claim " + id + " was opened or last edited by " + user + ", who cannot settle it");
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index c215ec8..2aa5dec 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -247,6 +247,7 @@ public class ClaimService {
+             throw new ClaimRefException(r);
+         }
+         claim.update(amount, on, note, corrects);
++        claim.editedBy(user.strip());
+         claim.ref(r);
+         if (tags != null) {
+             claim.tags(tags);
+@@ -335,8 +336,8 @@ public class ClaimService {
+         if (voidsSettled) {
+             requireMayVoidSettled(sheet, user, claim);
+         }
+-        if (next == ClaimStatus.SETTLED && claim.getOpenedBy() != null && claim.getOpenedBy().equals(user.strip())) {
+-            throw new ClaimFourEyesException(id, claim.getOpenedBy());
++        if (next == ClaimStatus.SETTLED && claim.handledBy(user)) {
++            throw new ClaimFourEyesException(id, user.strip());
+         }
+         if (next == ClaimStatus.SETTLED && claim.isDeferredOn(sheets.today(sheet))) {
+             throw new ClaimDeferException("Claim " + id + " is deferred until " + claim.getDeferredUntil()
+@@ -538,8 +539,8 @@ public class ClaimService {
+         if (!access.isSteward(sheet, user)) {
+             throw new ClaimApprovalException("Only a steward approves a pending claim");
+         }
+-        if (claim.getOpenedBy() != null && claim.getOpenedBy().equals(user.strip())) {
+-            throw new ClaimApprovalException("Claim " + id + " was opened by " + user.strip()
++        if (claim.handledBy(user)) {
++            throw new ClaimApprovalException("Claim " + id + " was opened or last edited by " + user.strip()
+                     + ", who cannot approve it");
+         }
+         periods.requireOpen(sheet, claim.getDueBy());
+diff --git a/src/main/resources/db/migration/V59__claim_edited_by.sql b/src/main/resources/db/migration/V59__claim_edited_by.sql
+new file mode 100644
+index 0000000..b1ddb48
+--- /dev/null
++++ b/src/main/resources/db/migration/V59__claim_edited_by.sql
+@@ -0,0 +1,3 @@
++-- Who last edited a claim (through the claim form or the row's amount entry). Null for a claim
++-- never edited. Like its opener, the claim's last editor cannot settle or approve it (four eyes).
++ALTER TABLE claim ADD COLUMN edited_by VARCHAR(100);
