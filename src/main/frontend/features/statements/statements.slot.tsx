@@ -76,6 +76,13 @@ function StatementCell({ user, sheet, person }: { user: string; sheet: string; p
       {showcount && <span data-testid="person-statement-count">{statements.data ? (mine?.count ?? 0) : ''}</span>}{' '}
       {showstated && <span data-testid="person-stated-total">{mine?.dueTotal ?? ''}</span>}{' '}
       {showdate && <span data-testid="person-statement-date">{mine?.date ?? ''}</span>}{' '}
+      <ol data-testid="person-statement-line-lines">
+        {(mine?.lines ?? []).map((l, i) => (
+          <li key={i} data-testid="person-statement-line-line">
+            {l.date} {l.dueTotal}
+          </li>
+        ))}
+      </ol>{' '}
       <input
         type="date"
         aria-label="Statement as of"

@@ -28,8 +28,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class StatementService {
 
-    /** A person's statements: how many, and the last one's due-total (null where n/a) and date. */
-    public record Summary(int count, BigDecimal lastDueTotal, LocalDate lastDate) {
+    /**
+     * A person's statements: how many, the last one's due-total (null where n/a) and date, and each
+     * one still standing (their own and those carried to them), oldest first by date.
+     */
+    public record Summary(int count, BigDecimal lastDueTotal, LocalDate lastDate, List<Line> lines) {
+    }
+
+    /** One statement still standing: its date and due-total (null where n/a). */
+    public record Line(LocalDate date, BigDecimal dueTotal) {
     }
 
     private final StatementRepository statements;
@@ -65,7 +72,11 @@ public class StatementService {
         Map<Long, Summary> out = new LinkedHashMap<>();
         byPerson.forEach((person, taken) -> {
             Statement last = lastOf(taken);
-            out.put(person, new Summary(taken.size(), last.getDueTotal(), last.getDate()));
+            List<Line> lines = taken.stream()
+                    .sorted(java.util.Comparator.comparing(Statement::getDate).thenComparing(Statement::getId))
+                    .map(t -> new Line(t.getDate(), t.getDueTotal()))
+                    .toList();
+            out.put(person, new Summary(taken.size(), last.getDueTotal(), last.getDate(), lines));
         });
         return out;
     }

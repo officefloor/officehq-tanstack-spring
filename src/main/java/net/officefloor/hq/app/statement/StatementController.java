@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.http.HttpStatus;
@@ -27,11 +28,19 @@ public class StatementController {
     }
 
     /** A person's statements: how many, the last one's due-total ("n/a" where unknown) and its date. */
-    public record SummaryView(int count, String dueTotal, LocalDate date) {
+    public record SummaryView(int count, String dueTotal, LocalDate date, List<LineView> lines) {
         static SummaryView of(StatementService.Summary s) {
-            return new SummaryView(s.count(),
-                    s.lastDueTotal() == null ? "n/a" : s.lastDueTotal().setScale(2).toPlainString(), s.lastDate());
+            return new SummaryView(s.count(), money(s.lastDueTotal()), s.lastDate(),
+                    s.lines().stream().map(l -> new LineView(l.date(), money(l.dueTotal()))).toList());
         }
+    }
+
+    /** One statement still standing: its date and due-total ("n/a" where unknown). */
+    public record LineView(LocalDate date, String dueTotal) {
+    }
+
+    private static String money(java.math.BigDecimal v) {
+        return v == null ? "n/a" : v.setScale(2).toPlainString();
     }
 
     private final StatementService service;
@@ -65,6 +74,6 @@ public class StatementController {
             @RequestBody @Valid StatementRequest request) {
         Statement s = rollup.change(sheet, request.user(), () -> service.cancelLast(sheet, request.user(), personId));
         StatementService.Summary now = service.summaries(sheet).get(s.getPersonId());
-        return now == null ? new SummaryView(0, "", null) : SummaryView.of(now);
+        return now == null ? new SummaryView(0, "", null, List.of()) : SummaryView.of(now);
     }
 }
