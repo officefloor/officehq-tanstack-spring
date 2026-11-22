@@ -1,0 +1,364 @@
+diff --git a/src/main/frontend/features/access/access.slot.tsx b/src/main/frontend/features/access/access.slot.tsx
+index d5456a1..1ff471e 100644
+--- a/src/main/frontend/features/access/access.slot.tsx
++++ b/src/main/frontend/features/access/access.slot.tsx
+@@ -110,6 +110,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+   const [escalateTouched, setEscalateTouched] = useState(false);
+   const [reviewSla, setReviewSla] = useState('');
+   const [reviewSlaTouched, setReviewSlaTouched] = useState(false);
++  const [scoreMid, setScoreMid] = useState('');
++  const [scoreMidTouched, setScoreMidTouched] = useState(false);
++  const [scoreHigh, setScoreHigh] = useState('');
++  const [scoreHighTouched, setScoreHighTouched] = useState(false);
+   const [fiscalStartMonth, setFiscalStartMonth] = useState('');
+   const [entryDate, setEntryDate] = useState('');
+   const [entryTouched, setEntryTouched] = useState(false);
+@@ -163,6 +167,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+     setEscalateTouched(false);
+     setReviewSla('');
+     setReviewSlaTouched(false);
++    setScoreMid('');
++    setScoreMidTouched(false);
++    setScoreHigh('');
++    setScoreHighTouched(false);
+     setFiscalStartMonth('');
+     setEntryDate('');
+     setEntryTouched(false);
+@@ -201,7 +209,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+   const once = useSubmitOnce();
+   const save = useMutation({
+     onSettled: once.release,
+-    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; gradeGrace: [string, string][]; gradeProof: [string, string][]; gradeLimit: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; rounding: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; fiscalStartMonth: string | null; entryDate: string | null; pot: string | null; alertThreshold: string | null; proofKinds: string | null; defaultGrade: string | null; parent: string | null; perms: [string, string][] }) => {
++    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; gradeGrace: [string, string][]; gradeProof: [string, string][]; gradeLimit: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; rounding: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; scoreMid: string | null; scoreHigh: string | null; fiscalStartMonth: string | null; entryDate: string | null; pot: string | null; alertThreshold: string | null; proofKinds: string | null; defaultGrade: string | null; parent: string | null; perms: [string, string][] }) => {
+       let saved: Settings | undefined;
+       if (body.limit !== null) {
+         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit, from: body.from['clerk-limit'] ?? '' });
+@@ -273,6 +281,12 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+       if (body.reviewSla !== null) {
+         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/review-sla`, { user, value: body.reviewSla });
+       }
++      if (body.scoreMid !== null) {
++        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/score-mid`, { user, value: body.scoreMid });
++      }
++      if (body.scoreHigh !== null) {
++        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/score-high`, { user, value: body.scoreHigh });
++      }
+       if (body.fiscalStartMonth !== null) {
+         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/fiscal-start-month`, { user, value: body.fiscalStartMonth });
+       }
+@@ -341,6 +355,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+     const gd = graceDays.trim();
+     const ea = escalateAfter.trim();
+     const rs = reviewSla.trim();
++    const sm = scoreMid.trim();
++    const sh = scoreHigh.trim();
+     const fm = fiscalStartMonth.trim();
+     const ed = entryDate.trim();
+     const pt = pot.trim();
+@@ -485,7 +501,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+           && !noteTouched && nt === '' && froms['note-threshold'] === undefined
+           && !reviewTouched && rt === '' && froms['review-threshold'] === undefined
+           && !roundingTouched && rd === '' && froms['rounding'] === undefined
+-          && !graceTouched && gd === '' && !escalateTouched && ea === '' && !reviewSlaTouched && rs === '' && fm === '' && !entryTouched && ed === '' && !potTouched && pt === '' && !alertTouched && at === '' && !proofKindsTouched && pk === '' && !defaultGradeTouched && dg === '' && !parentTouched && pa === '' && gg.length === 0 && gp.length === 0 && gl.length === 0)
++          && !graceTouched && gd === '' && !escalateTouched && ea === '' && !reviewSlaTouched && rs === '' && !scoreMidTouched && sm === '' && !scoreHighTouched && sh === '' && fm === '' && !entryTouched && ed === '' && !potTouched && pt === '' && !alertTouched && at === '' && !proofKindsTouched && pk === '' && !defaultGradeTouched && dg === '' && !parentTouched && pa === '' && gg.length === 0 && gp.length === 0 && gl.length === 0)
+         ? l : null,
+       cap: capTouched || k !== '' || froms['cap'] !== undefined ? k : null,
+       proofThreshold: proofTouched || q !== '' || froms['proof-threshold'] !== undefined ? q : null,
+@@ -495,6 +511,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+       graceDays: graceTouched || gd !== '' ? gd : null,
+       escalateAfter: escalateTouched || ea !== '' ? ea : null,
+       reviewSla: reviewSlaTouched || rs !== '' ? rs : null,
++      scoreMid: scoreMidTouched || sm !== '' ? sm : null,
++      scoreHigh: scoreHighTouched || sh !== '' ? sh : null,
+       fiscalStartMonth: fm !== '' ? fm : null,
+       entryDate: entryTouched || ed !== '' ? ed : null,
+       pot: potTouched || pt !== '' ? pt : null,
+@@ -799,6 +817,34 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+             }}
+           />
+         </label>{' '}
++        <label>
++          Score MID from{' '}
++          <input
++            data-testid="setting-score-mid"
++            placeholder="whole number (blank: unset)"
++            value={scoreMid}
++            onFocus={() => setScoreMidTouched(true)}
++            onChange={(e) => {
++              setScoreMid(e.target.value);
++              setScoreMidTouched(true);
++              setError('');
++            }}
++          />
++        </label>{' '}
++        <label>
++          Score HIGH from{' '}
++          <input
++            data-testid="setting-score-high"
++            placeholder="whole number (blank: unset)"
++            value={scoreHigh}
++            onFocus={() => setScoreHighTouched(true)}
++            onChange={(e) => {
++              setScoreHigh(e.target.value);
++              setScoreHighTouched(true);
++              setError('');
++            }}
++          />
++        </label>{' '}
+         <label>
+           Fiscal year start month{' '}
+           <input
+@@ -1027,6 +1073,14 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+         Review SLA, days (blank: none):{' '}
+         <span data-testid="setting-review-sla-current">{save.isPending ? '' : (settings.data?.reviewSla ?? '')}</span>
+       </p>
++      <p>
++        Score MID threshold (blank: unset):{' '}
++        <span data-testid="setting-score-mid-current">{save.isPending ? '' : (settings.data?.scoreMid ?? '')}</span>
++      </p>
++      <p>
++        Score HIGH threshold (blank: unset):{' '}
++        <span data-testid="setting-score-high-current">{save.isPending ? '' : (settings.data?.scoreHigh ?? '')}</span>
++      </p>
+       <p>
+         Fiscal year start month:{' '}
+         <span data-testid="setting-fiscal-start-month-current">
+diff --git a/src/main/frontend/features/access/access.ts b/src/main/frontend/features/access/access.ts
+index 5164eca..7fa7dd2 100644
+--- a/src/main/frontend/features/access/access.ts
++++ b/src/main/frontend/features/access/access.ts
+@@ -27,6 +27,10 @@ export type Settings = { clerkLimit: string; floor: string; terms: string; lateP
+   escalateAfter: string;
+   /** The review SLA: a REVIEW claim whose review day plus these days is before today is late; blank: none. Not dated. */
+   reviewSla: string;
++  /** The MID score threshold (whole number): a score at or above it shows MID while both thresholds are set; blank: unset. Not dated. */
++  scoreMid: string;
++  /** The HIGH score threshold (whole number): a score at or above it shows HIGH while both thresholds are set; blank: unset. Not dated. */
++  scoreHigh: string;
+   /** A claim whose due is above it (on the claim's date) cannot be opened with an empty note; blank: none. */
+   noteThreshold: string;
+   /** A claim whose due is above it (on the claim's date) goes to REVIEW when opened, until a steward reviews it; blank: none. */
+diff --git a/src/main/frontend/features/due/due.slot.tsx b/src/main/frontend/features/due/due.slot.tsx
+index 582f909..3ddd897 100644
+--- a/src/main/frontend/features/due/due.slot.tsx
++++ b/src/main/frontend/features/due/due.slot.tsx
+@@ -3,6 +3,7 @@ import { SheetPanels } from '../../slots/defs/sheetPanels';
+ import type { Person } from '../people/people';
+ import { useDues } from './due';
+ import { useColumnShown } from '../columns/columns';
++import { useSettings } from '../access/access';
+ 
+ /** A person's due-total: the sum of their counted claims' dues (n/a where the grade has no rate). */
+ function DueTotalCell({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
+@@ -102,6 +103,20 @@ function ScoreCell({ sheet, person }: { user: string; sheet: string; person: Per
+   return <td data-testid="person-score">{dues.data ? (dues.data.score?.[person.id] ?? '0') : ''}</td>;
+ }
+ 
++/** A person's band while both score thresholds are set: HIGH at or above the high one, MID at or above the mid one, else LOW; blank otherwise. */
++function BandCell({ sheet, person }: { user: string; sheet: string; person: Person }) {
++  const dues = useDues(sheet);
++  const settings = useSettings(sheet);
++  let band = '';
++  const mid = settings.data?.scoreMid ?? '';
++  const high = settings.data?.scoreHigh ?? '';
++  if (dues.data && mid !== '' && high !== '') {
++    const score = Number(dues.data.score?.[person.id] ?? '0');
++    band = score >= Number(high) ? 'HIGH' : score >= Number(mid) ? 'MID' : 'LOW';
++  }
++  return <td data-testid="person-band">{band}</td>;
++}
++
+ /** The sheet's overdue count and overdue-total. */
+ function OverdueTotal({ sheet }: { user: string; sheet: string }) {
+   const dues = useDues(sheet);
+@@ -193,4 +208,6 @@ export const contributions = [
+   SheetPanels.fill({ order: 26, Component: OverdueTotal }),
+   PersonColumns.fill({ order: 16.1, Component: () => <th>Score</th> }),
+   PersonCells.fill({ order: 16.1, Component: ScoreCell }),
++  PersonColumns.fill({ order: 16.2, Component: () => <th>Band</th> }),
++  PersonCells.fill({ order: 16.2, Component: BandCell }),
+ ];
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index 15a198a..2162ae8 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -155,6 +155,11 @@ public class AccessController {
+             @NotNull @Pattern(regexp = "|\\d{1,4}") String value) {
+     }
+ 
++    /** A score threshold as entered: blank for unset, else a whole number (may be negative). */
++    public record ScoreThresholdRequest(@NotBlank @Size(max = 100) String user,
++            @NotNull @Pattern(regexp = "|-?\\d{1,6}") String value) {
++    }
++
+     /** The fiscal year start month as entered: a whole number, 1 to 12. */
+     public record FiscalStartMonthRequest(@NotBlank @Size(max = 100) String user,
+             @NotNull @Pattern(regexp = "0?[1-9]|1[0-2]") String value) {
+@@ -181,11 +186,12 @@ public class AccessController {
+             String entryDate, Map<String, String> gradeGrace, Map<String, String> gradeProofThreshold,
+             String pot, String parent, String fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold,
+             String escalateAfter, String reviewSla, String proofKinds, String defaultGrade,
+-            Map<String, String> gradeClerkLimit) {
++            Map<String, String> gradeClerkLimit, String scoreMid, String scoreHigh) {
+         static SettingsView of(DatedSettings dated, LocalDate today, LocalDate policyDate,
+                 LocalDate periodNumberingFrom, Map<String, String> permissions, Integer graceDays,
+                 LocalDate entryDate, BigDecimal pot, String parent, int fiscalStartMonth,
+-                BigDecimal alertThreshold, Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade) {
++                BigDecimal alertThreshold, Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade,
++                Integer scoreMid, Integer scoreHigh) {
+             Map<String, String> byGrade = new LinkedHashMap<>();
+             for (Grade g : Grade.values()) {
+                 byGrade.put(g.name(), Integer.toString(dated.termsOn(g, today)));
+@@ -227,7 +233,8 @@ public class AccessController {
+                     escalateAfter == null ? "" : escalateAfter.toString(),
+                     reviewSla == null ? "" : reviewSla.toString(),
+                     proofKinds == null ? "" : proofKinds, defaultGrade == null ? "" : defaultGrade,
+-                    limitByGrade);
++                    limitByGrade, scoreMid == null ? "" : scoreMid.toString(),
++                    scoreHigh == null ? "" : scoreHigh.toString());
+         }
+     }
+ 
+@@ -244,7 +251,8 @@ public class AccessController {
+                 service.periodNumberingFrom(sheet), service.permissions(sheet), service.graceDays(sheet),
+                 service.entryDate(sheet), service.pot(sheet), service.parent(sheet), service.fiscalStartMonth(sheet),
+                 service.alertThreshold(sheet), service.escalateAfter(sheet),
+-                service.reviewSla(sheet), service.proofKinds(sheet), service.defaultGrade(sheet));
++                service.reviewSla(sheet), service.proofKinds(sheet), service.defaultGrade(sheet),
++                service.scoreMid(sheet), service.scoreHigh(sheet));
+     }
+ 
+     /** A from-date as entered: blank or missing for none (the sheet's today), else a date. */
+@@ -539,6 +547,24 @@ public class AccessController {
+         return settingsOf(sheet);
+     }
+ 
++    /** Sets the MID score threshold (blank: unset); not dated, it moves no figure, only the bands shown. */
++    @PutMapping("/settings/score-mid")
++    public SettingsView setScoreMid(@PathVariable @NotBlank @Size(max = 100) String sheet,
++            @RequestBody @Valid ScoreThresholdRequest request) {
++        String v = request.value();
++        service.setScoreMid(sheet, request.user(), v.isEmpty() ? null : Integer.parseInt(v));
++        return settingsOf(sheet);
++    }
++
++    /** Sets the HIGH score threshold (blank: unset); not dated, it moves no figure, only the bands shown. */
++    @PutMapping("/settings/score-high")
++    public SettingsView setScoreHigh(@PathVariable @NotBlank @Size(max = 100) String sheet,
++            @RequestBody @Valid ScoreThresholdRequest request) {
++        String v = request.value();
++        service.setScoreHigh(sheet, request.user(), v.isEmpty() ? null : Integer.parseInt(v));
++        return settingsOf(sheet);
++    }
++
+     /** Sets the fiscal year start month (1 to 12); not dated, it moves no figure, only the fiscal year each period falls in. */
+     @PutMapping("/settings/fiscal-start-month")
+     public SettingsView setFiscalStartMonth(@PathVariable @NotBlank @Size(max = 100) String sheet,
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 0750fc1..e9fd6b7 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -299,6 +299,40 @@ public class AccessService {
+         return days;
+     }
+ 
++    /** The sheet's MID score threshold; null when blank. */
++    @Transactional(readOnly = true)
++    public Integer scoreMid(String sheet) {
++        return requireSheet(sheet).getScoreMid();
++    }
++
++    /** Sets the sheet's MID score threshold (null: blank), writing SETTING_CHANGED. Not dated. */
++    @Transactional
++    public Integer setScoreMid(String sheet, String user, Integer value) {
++        Sheet s = requireSheet(sheet);
++        s.setScoreMid(value);
++        sheets.flush();
++        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip()
++                + " key=score-mid value=" + (value == null ? "" : value.toString()));
++        return value;
++    }
++
++    /** The sheet's HIGH score threshold; null when blank. */
++    @Transactional(readOnly = true)
++    public Integer scoreHigh(String sheet) {
++        return requireSheet(sheet).getScoreHigh();
++    }
++
++    /** Sets the sheet's HIGH score threshold (null: blank), writing SETTING_CHANGED. Not dated. */
++    @Transactional
++    public Integer setScoreHigh(String sheet, String user, Integer value) {
++        Sheet s = requireSheet(sheet);
++        s.setScoreHigh(value);
++        sheets.flush();
++        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip()
++                + " key=score-high value=" + (value == null ? "" : value.toString()));
++        return value;
++    }
++
+     /** The sheet's escalation gap in days; null when blank (off). */
+     @Transactional(readOnly = true)
+     public Integer escalateAfter(String sheet) {
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 6dc70fe..7f9f705 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -89,6 +89,16 @@ public class Sheet {
+     @Column(name = "review_sla")
+     private Integer reviewSla;
+ 
++    /** The score threshold for MID: a score at or above it shows MID (while both thresholds are set).
++     *  Null (blank) means unset. Not dated. */
++    @Column(name = "score_mid")
++    private Integer scoreMid;
++
++    /** The score threshold for HIGH: a score at or above it shows HIGH (while both thresholds are set).
++     *  Null (blank) means unset. Not dated. */
++    @Column(name = "score_high")
++    private Integer scoreHigh;
++
+     /** The parent sheet's id: a grade with no rate in force on a date uses the parent's. Null (blank) means none. */
+     @Column(name = "parent_id")
+     private String parentId;
+@@ -135,6 +145,8 @@ public class Sheet {
+         s.defaultGrade = defaultGrade;
+         s.escalateAfter = escalateAfter;
+         s.reviewSla = reviewSla;
++        s.scoreMid = scoreMid;
++        s.scoreHigh = scoreHigh;
+         s.parentId = parentId;
+         s.cloneSourceId = this.id;
+         return s;
+@@ -189,6 +201,22 @@ public class Sheet {
+         this.reviewSla = reviewSla;
+     }
+ 
++    public Integer getScoreMid() {
++        return scoreMid;
++    }
++
++    public void setScoreMid(Integer scoreMid) {
++        this.scoreMid = scoreMid;
++    }
++
++    public Integer getScoreHigh() {
++        return scoreHigh;
++    }
++
++    public void setScoreHigh(Integer scoreHigh) {
++        this.scoreHigh = scoreHigh;
++    }
++
+     public Integer getGraceDays() {
+         return graceDays;
+     }
+diff --git a/src/main/resources/db/migration/V110__score_thresholds.sql b/src/main/resources/db/migration/V110__score_thresholds.sql
+new file mode 100644
+index 0000000..bbf3e0f
+--- /dev/null
++++ b/src/main/resources/db/migration/V110__score_thresholds.sql
+@@ -0,0 +1,4 @@
++-- The score thresholds (whole numbers, blank: unset), not dated: while both are set each person
++-- shows a band: HIGH at or above score_high, MID at or above score_mid, else LOW.
++ALTER TABLE sheet ADD COLUMN score_mid INT;
++ALTER TABLE sheet ADD COLUMN score_high INT;
