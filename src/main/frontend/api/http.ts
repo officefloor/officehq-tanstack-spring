@@ -54,3 +54,23 @@ export function putJson<T>(path: string, body: unknown): Promise<T> {
     body: JSON.stringify(body),
   });
 }
+
+/**
+ * Downloads a file the server builds, as a read sent with this screen's as-of date: while one is
+ * set, the file holds the sheet's figures as of that date.
+ */
+export async function downloadFile(path: string, filename: string): Promise<void> {
+  const asOf = currentAsOf();
+  const res = await fetch(path, asOf ? { headers: { 'X-As-Of': asOf } } : undefined);
+  if (!res.ok) {
+    throw new HttpError(`GET ${path} -> ${res.status}`, res.status);
+  }
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}

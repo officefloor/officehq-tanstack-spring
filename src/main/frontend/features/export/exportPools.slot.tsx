@@ -1,15 +1,11 @@
+import { downloadFile } from '../../api/http';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { poolsPath } from '../pools/pools';
 
-/** Downloads the sheet's pools as a CSV file (built by the server from what the store holds now). */
+/** Downloads the sheet's pools as a CSV file (built by the server; as of the screen's as-of date when one is set). */
 function ExportPools({ sheet }: { user: string; sheet: string }) {
   const download = () => {
-    const a = document.createElement('a');
-    a.href = `${poolsPath(sheet)}/export`;
-    a.download = 'pools.csv';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    void downloadFile(`${poolsPath(sheet)}/export`, 'pools.csv');
   };
   return (
     <p>

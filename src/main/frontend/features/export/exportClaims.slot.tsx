@@ -1,14 +1,10 @@
+import { downloadFile } from '../../api/http';
 import { PeopleTools } from '../../slots/defs/personRow';
 
-/** Downloads the sheet's claims as a CSV file (built by the server from what the store holds now). */
+/** Downloads the sheet's claims as a CSV file (built by the server; as of the screen's as-of date when one is set). */
 function ExportClaims({ sheet }: { user: string; sheet: string }) {
   const download = () => {
-    const a = document.createElement('a');
-    a.href = `/api/sheets/${encodeURIComponent(sheet)}/claims/export`;
-    a.download = 'claims.csv';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    void downloadFile(`/api/sheets/${encodeURIComponent(sheet)}/claims/export`, 'claims.csv');
   };
   return (
     <button type="button" data-testid="export-claims" onClick={download}>
