@@ -1,0 +1,146 @@
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 7497b90..c452a9f 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -21,24 +21,31 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
+ 
+   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
+ 
+-  const close = useMutation({
+-    mutationFn: (name: string) =>
+-      postJson<Period>(`${periodsPath(sheet)}/${encodeURIComponent(name)}/close`, { user }),
++  const act = useMutation({
++    mutationFn: ({ name, action }: { name: string; action: 'close' | 'reopen' }) =>
++      postJson<Period>(`${periodsPath(sheet)}/${encodeURIComponent(name)}/${action}`, { user }),
+     onSuccess: async () => {
+       await Promise.all([
+         queryClient.invalidateQueries({ queryKey: periodsKey(sheet) }),
+         queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
+       ]);
+     },
+-    onError: (_e, name) => setRowErrors((errs) => ({ ...errs, [name]: 'That period cannot be closed now.' })),
++    onError: (_e, { name, action }) =>
++      setRowErrors((errs) => ({
++        ...errs,
++        [name]:
++          action === 'close'
++            ? 'That period cannot be closed now.'
++            : 'That period cannot be reopened: it is not closed, or only a steward may reopen it.',
++      })),
+   });
+ 
+-  const closePeriod = (name: string) => {
++  const periodAction = (name: string, action: 'close' | 'reopen') => {
+     setRowErrors((errs) => {
+       const { [name]: _gone, ...rest } = errs;
+       return rest;
+     });
+-    close.mutate(name);
++    act.mutate({ name, action });
+   };
+ 
+   const once = useSubmitOnce();
+@@ -133,10 +140,18 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
+                 <button
+                   type="button"
+                   data-testid="period-close"
+-                  disabled={p.closed || (close.isPending && close.variables === p.name)}
+-                  onClick={() => closePeriod(p.name)}
++                  disabled={p.closed || (act.isPending && act.variables?.name === p.name)}
++                  onClick={() => periodAction(p.name, 'close')}
+                 >
+                   Close
++                </button>{' '}
++                <button
++                  type="button"
++                  data-testid="period-reopen"
++                  disabled={act.isPending && act.variables?.name === p.name}
++                  onClick={() => periodAction(p.name, 'reopen')}
++                >
++                  Reopen
+                 </button>
+                 {rowErrors[p.name] && (
+                   <p role="alert" data-testid="period-error">
+diff --git a/src/main/java/net/officefloor/hq/app/period/Period.java b/src/main/java/net/officefloor/hq/app/period/Period.java
+index 9a463aa..7743891 100644
+--- a/src/main/java/net/officefloor/hq/app/period/Period.java
++++ b/src/main/java/net/officefloor/hq/app/period/Period.java
+@@ -90,4 +90,10 @@ public class Period {
+         this.closed = true;
+         this.closedTotal = total;
+     }
++
++    /** Reopens the period: its due-total is live again. */
++    public void reopen() {
++        this.closed = false;
++        this.closedTotal = null;
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodCloseService.java b/src/main/java/net/officefloor/hq/app/period/PeriodCloseService.java
+index cbca434..a4f8468 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodCloseService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodCloseService.java
+@@ -2,6 +2,8 @@ package net.officefloor.hq.app.period;
+ 
+ import java.math.BigDecimal;
+ import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.access.AccessService;
++import net.officefloor.hq.app.access.Role;
+ import net.officefloor.hq.app.due.DueService;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.stereotype.Service;
+@@ -15,10 +17,12 @@ public class PeriodCloseService {
+     private final PeriodRepository repository;
+     private final DueService dues;
+     private final SheetService sheets;
++    private final AccessService access;
+     private final Audit audit;
+ 
+     public PeriodCloseService(PeriodService periods, PeriodRepository repository, DueService dues,
+-            SheetService sheets, Audit audit) {
++            SheetService sheets, AccessService access, Audit audit) {
++        this.access = access;
+         this.periods = periods;
+         this.repository = repository;
+         this.dues = dues;
+@@ -41,4 +45,24 @@ public class PeriodCloseService {
+                 + " total=" + total.toPlainString());
+         return period;
+     }
++
++    /**
++     * Reopens a closed period, making its due-total live again; refused when the user is not a
++     * steward or the period is not closed. Writes PERIOD_REOPENED.
++     */
++    @Transactional
++    public Period reopen(String sheet, String user, String name) {
++        sheets.lock(sheet);
++        Period period = periods.require(sheet, name);
++        if (access.roleOf(sheet, user) != Role.steward) {
++            throw new PeriodRefusedException("Only a steward can reopen the period " + name);
++        }
++        if (!period.isClosed()) {
++            throw new PeriodRefusedException("The period " + name + " is not closed");
++        }
++        period.reopen();
++        repository.flush();
++        audit.recordOnCommit("PERIOD_REOPENED sheet=" + sheet + " by=" + user.strip() + " period=" + name);
++        return period;
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodController.java b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+index 17466d9..5990aed 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodController.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+@@ -66,4 +66,11 @@ public class PeriodController {
+             @RequestBody @Valid ActionRequest request) {
+         return PeriodView.of(closer.close(sheet, request.user(), name));
+     }
++
++    /** Reopens a closed period (stewards only), making its due-total live again. */
++    @PostMapping("/{name}/reopen")
++    public PeriodView reopen(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable String name,
++            @RequestBody @Valid ActionRequest request) {
++        return PeriodView.of(closer.reopen(sheet, request.user(), name));
++    }
+ }
