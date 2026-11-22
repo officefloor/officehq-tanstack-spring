@@ -42,11 +42,16 @@ public class AccessController {
             @NotNull @Pattern(regexp = "\\d{1,12}(\\.\\d{1,2})?") String value) {
     }
 
-    /** The sheet's settings; a blank clerk limit is unset. */
-    public record SettingsView(String clerkLimit, String floor) {
-        static SettingsView of(BigDecimal limit, BigDecimal floor) {
+    /** The terms as entered: a whole number of days, 0 to 9999. */
+    public record TermsRequest(@NotBlank @Size(max = 100) String user,
+            @NotNull @Pattern(regexp = "\\d{1,4}") String value) {
+    }
+
+    /** The sheet's settings; a blank clerk limit is unset. Terms are in days. */
+    public record SettingsView(String clerkLimit, String floor, String terms) {
+        static SettingsView of(BigDecimal limit, BigDecimal floor, int terms) {
             return new SettingsView(limit == null ? "" : limit.setScale(2).toPlainString(),
-                    floor.setScale(2).toPlainString());
+                    floor.setScale(2).toPlainString(), Integer.toString(terms));
         }
     }
 
@@ -59,7 +64,7 @@ public class AccessController {
     }
 
     private SettingsView settingsOf(String sheet) {
-        return SettingsView.of(service.clerkLimit(sheet), service.floor(sheet));
+        return SettingsView.of(service.clerkLimit(sheet), service.floor(sheet), service.terms(sheet));
     }
 
     @GetMapping("/roles")
@@ -91,6 +96,14 @@ public class AccessController {
     public SettingsView setFloor(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid FloorRequest request) {
         rollup.change(sheet, request.user(), () -> service.setFloor(sheet, request.user(), new BigDecimal(request.value())));
+        return settingsOf(sheet);
+    }
+
+    /** Sets the terms; they move no due, only which claims are overdue. */
+    @PutMapping("/settings/terms")
+    public SettingsView setTerms(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid TermsRequest request) {
+        service.setTerms(sheet, request.user(), Integer.parseInt(request.value()));
         return settingsOf(sheet);
     }
 }

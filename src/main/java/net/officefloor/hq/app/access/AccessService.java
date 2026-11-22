@@ -9,7 +9,7 @@ import net.officefloor.hq.app.sheet.SheetRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The sheet's roles (clerk or steward, by user name), its clerk limit and its floor. */
+/** The sheet's roles (clerk or steward, by user name), its clerk limit, its floor and its terms. */
 @Service
 public class AccessService {
 
@@ -86,6 +86,22 @@ public class AccessService {
         audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip() + " key=floor value="
                 + value.toPlainString());
         return value;
+    }
+
+    /** The sheet's terms: how many days after its date a claim is due by. */
+    @Transactional(readOnly = true)
+    public int terms(String sheet) {
+        return requireSheet(sheet).getTerms();
+    }
+
+    /** Sets the sheet's terms in days, writing SETTING_CHANGED. */
+    @Transactional
+    public int setTerms(String sheet, String user, int terms) {
+        Sheet s = requireSheet(sheet);
+        s.setTerms(terms);
+        sheets.flush();
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip() + " key=terms value=" + terms);
+        return terms;
     }
 
     /**

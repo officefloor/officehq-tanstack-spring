@@ -5,12 +5,13 @@ import { putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/submitOnce';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { sheetKey } from '../session/session';
-import { FLOOR, LIMIT, ROLES, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
+import { FLOOR, LIMIT, TERMS, ROLES, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
 import type { RoleAssignment, Settings } from './access';
 
 /**
  * The sheet's settings: the clerk limit (the highest due a clerk may settle; blank: no limit) and
- * the floor (the least a claim's live due can be). Saving saves each field typed in; with every
+ * the floor (the least a claim's live due can be) and the terms (days from a claim's date to its
+ * due-by). Saving saves each field typed in; with every
  * field blank it clears the clerk limit.
  */
 function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
@@ -18,12 +19,13 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const queryClient = useQueryClient();
   const [limit, setLimit] = useState('');
   const [floor, setFloor] = useState('');
+  const [terms, setTerms] = useState('');
   const [error, setError] = useState('');
 
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: async (body: { limit: string | null; floor: string | null }) => {
+    mutationFn: async (body: { limit: string | null; floor: string | null; terms: string | null }) => {
       let saved: Settings | undefined;
       if (body.limit !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit });
@@ -31,14 +33,19 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       if (body.floor !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/floor`, { user, value: body.floor });
       }
-      return { saved, floorChanged: body.floor !== null };
+      if (body.terms !== null) {
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/terms`, { user, value: body.terms });
+      }
+      return { saved, figuresMoved: body.floor !== null || body.terms !== null };
     },
-    onSuccess: async ({ saved, floorChanged }) => {
+    onSuccess: async ({ saved, figuresMoved }) => {
       if (saved) queryClient.setQueryData(settingsKey(sheet), saved);
       setLimit('');
       setFloor('');
-      // The floor moves every live due and total, so everything on the sheet is re-read.
-      await queryClient.invalidateQueries({ queryKey: floorChanged ? sheetKey(sheet) : settingsKey(sheet) });
+      setTerms('');
+      // The floor moves every live due and total, and the terms every due-by and overdue figure,
+      // so everything on the sheet is re-read.
+      await queryClient.invalidateQueries({ queryKey: figuresMoved ? sheetKey(sheet) : settingsKey(sheet) });
     },
     onError: async () => {
       setError('That setting could not be saved.');
@@ -51,6 +58,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     setError('');
     const l = limit.trim();
     const f = floor.trim();
+    const t = terms.trim();
     if (!LIMIT.test(l)) {
       setError('Type a clerk limit of 0.00 or more, with up to two decimals, or leave it blank for no limit.');
       return;
@@ -59,8 +67,16 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setError('Type a floor of 0.00 or more, with up to two decimals.');
       return;
     }
+    if (t !== '' && !TERMS.test(t)) {
+      setError('Type terms as a whole number of days.');
+      return;
+    }
     if (!once.take()) return;
-    save.mutate({ limit: l !== '' || f === '' ? l : null, floor: f !== '' ? f : null });
+    save.mutate({
+      limit: l !== '' || (f === '' && t === '') ? l : null,
+      floor: f !== '' ? f : null,
+      terms: t !== '' ? t : null,
+    });
   };
 
   return (
@@ -91,6 +107,18 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
             }}
           />
         </label>{' '}
+        <label>
+          Terms (days){' '}
+          <input
+            data-testid="setting-terms"
+            placeholder="14"
+            value={terms}
+            onChange={(e) => {
+              setTerms(e.target.value);
+              setError('');
+            }}
+          />
+        </label>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
@@ -111,6 +139,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       <p>
         Floor in force:{' '}
         <span data-testid="setting-floor-current">{save.isPending ? '' : (settings.data?.floor ?? '')}</span>
+      </p>
+      <p>
+        Terms in force (days):{' '}
+        <span data-testid="setting-terms-current">{save.isPending ? '' : (settings.data?.terms ?? '')}</span>
       </p>
     </section>
   );

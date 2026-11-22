@@ -16,9 +16,25 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 public class DueController {
 
-    /** Due by claim id, due-total by person id ("n/a" where the grade has no rate), the sheet's due-total, and due-total by period name. */
+    /**
+     * Due by claim id, due-total by person id ("n/a" where the grade has no rate), the sheet's
+     * due-total, due-total by period name, each claim's due-by and overdue, and the overdue count
+     * and overdue-total by person and for the sheet.
+     */
     public record DueView(Map<Long, String> claims, Map<Long, String> people, String total,
-            Map<String, String> periods) {
+            Map<String, String> periods, Map<Long, ClaimOverdueView> claimOverdue,
+            Map<Long, OverdueView> peopleOverdue, OverdueView overdue) {
+    }
+
+    /** A claim's due-by (YYYY-MM-DD) and whether it is overdue. */
+    public record ClaimOverdueView(String dueBy, boolean overdue) {
+    }
+
+    /** An overdue count and overdue-total. */
+    public record OverdueView(int count, String total) {
+        static OverdueView of(DueService.OverdueTotals o) {
+            return new OverdueView(o.count(), o.total().setScale(2).toPlainString());
+        }
     }
 
     private final DueService service;
@@ -30,8 +46,12 @@ public class DueController {
     @GetMapping
     public DueView get(@PathVariable @NotBlank @Size(max = 100) String sheet) {
         DueService.Dues d = service.dues(sheet);
+        Map<Long, ClaimOverdueView> claimOverdue = new LinkedHashMap<>();
+        d.overdue().forEach((id, o) -> claimOverdue.put(id, new ClaimOverdueView(o.dueBy().toString(), o.overdue())));
+        Map<Long, OverdueView> peopleOverdue = new LinkedHashMap<>();
+        d.peopleOverdue().forEach((id, o) -> peopleOverdue.put(id, OverdueView.of(o)));
         return new DueView(shown(d.claims()), shown(d.people()), d.total().toPlainString(),
-                shown(d.periods()));
+                shown(d.periods()), claimOverdue, peopleOverdue, OverdueView.of(d.totalOverdue()));
     }
 
     private static <K> Map<K, String> shown(Map<K, BigDecimal> values) {

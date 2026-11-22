@@ -158,6 +158,10 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
             <span data-testid="claim-status">{c.status}</span>{' '}
             <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
             <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
+            <span data-testid="claim-due-by">{dues.data?.claimOverdue[c.id]?.dueBy ?? ''}</span>{' '}
+            <span data-testid="claim-overdue">
+              {dues.data?.claimOverdue[c.id] ? (dues.data.claimOverdue[c.id].overdue ? 'yes' : 'no') : ''}
+            </span>{' '}
             {ACTIONS.map(([action, label]) => (
               <span key={action}>
                 <button

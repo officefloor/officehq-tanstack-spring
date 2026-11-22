@@ -2,6 +2,7 @@ package net.officefloor.hq.app.due;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -38,6 +39,11 @@ import org.springframework.transaction.annotation.Transactional;
  * totals (each claim still shows its due); their SETTLED claims still count. A claim's live due
  * (not settled, not stated) is at least the sheet's floor; a known due below it shows the floor.
  * Settled, stated and closed-period figures keep what they were fixed at.
+ * <p>
+ * A claim's due-by is its date plus the sheet's terms (days). A claim is overdue when it is OPEN
+ * and its due-by is before the sheet's today. A person's overdue count and overdue-total are the
+ * number and the summed dues (skipping unknown ones) of their overdue claims that count (so not
+ * while they are on hold); the sheet's are everyone's added up.
  */
 @Service
 public class DueService {
@@ -49,7 +55,25 @@ public class DueService {
      * due-total, and due-total by period name (periods by from-date).
      */
     public record Dues(Map<Long, BigDecimal> claims, Map<Long, BigDecimal> people, BigDecimal total,
-            Map<String, BigDecimal> periods) {
+            Map<String, BigDecimal> periods, Map<Long, Overdue> overdue, Map<Long, OverdueTotals> peopleOverdue,
+            OverdueTotals totalOverdue) {
+    }
+
+    /** A claim's due-by and whether it is overdue. */
+    public record Overdue(LocalDate dueBy, boolean overdue) {
+    }
+
+    /** How many counted claims are overdue and the sum of their (known) dues. */
+    public record OverdueTotals(int count, BigDecimal total) {
+        static final OverdueTotals NONE = new OverdueTotals(0, BigDecimal.ZERO.setScale(2));
+
+        OverdueTotals plus(BigDecimal due) {
+            return new OverdueTotals(count + 1, due == null ? total : total.add(due));
+        }
+
+        OverdueTotals plus(OverdueTotals other) {
+            return new OverdueTotals(count + other.count, total.add(other.total));
+        }
     }
 
     private final PersonService people;
@@ -72,6 +96,10 @@ public class DueService {
         Map<Grade, BigDecimal> rateOf = rates.current(sheet);
         RateService.Rates dated = rates.rates(sheet);
         BigDecimal floor = sheets.floor(sheet);
+        LocalDate today = sheets.today(sheet);
+        int terms = sheets.terms(sheet);
+        Map<Long, Overdue> overdue = new LinkedHashMap<>();
+        Map<Long, OverdueTotals> overdueOf = new HashMap<>();
         Map<Long, Grade> gradeOf = new HashMap<>();
         Set<Long> held = new HashSet<>();
         List<Person> persons = people.list(sheet);
@@ -97,6 +125,12 @@ public class DueService {
             claimDue.put(c.getId(), due);
             boolean counted = c.getStatus().counts()
                     && !(c.getStatus() == ClaimStatus.OPEN && held.contains(c.getPersonId()));
+            LocalDate dueBy = c.getDate().plusDays(terms);
+            boolean late = c.getStatus() == ClaimStatus.OPEN && dueBy.isBefore(today);
+            overdue.put(c.getId(), new Overdue(dueBy, late));
+            if (late && counted) {
+                overdueOf.merge(c.getPersonId(), OverdueTotals.NONE.plus(due), OverdueTotals::plus);
+            }
             if (counted && due != null) {
                 sumOf.merge(c.getPersonId(), due, BigDecimal::add);
                 Period in = PeriodService.of(sheetPeriods, c.getDate());
@@ -115,7 +149,12 @@ public class DueService {
         }
         Map<Long, BigDecimal> peopleDue = new LinkedHashMap<>();
         BigDecimal total = BigDecimal.ZERO.setScale(2);
+        Map<Long, OverdueTotals> peopleOverdue = new LinkedHashMap<>();
+        OverdueTotals totalOverdue = OverdueTotals.NONE;
         for (Person p : persons) {
+            OverdueTotals o = overdueOf.getOrDefault(p.getId(), OverdueTotals.NONE);
+            peopleOverdue.put(p.getId(), o);
+            totalOverdue = totalOverdue.plus(o);
             BigDecimal due = rateOf.get(p.getGrade()) == null && !keepsSettled.contains(p.getId())
                     ? null
                     : sumOf.getOrDefault(p.getId(), BigDecimal.ZERO.setScale(2));
@@ -124,7 +163,7 @@ public class DueService {
                 total = total.add(due);
             }
         }
-        return new Dues(claimDue, peopleDue, total, periodDue);
+        return new Dues(claimDue, peopleDue, total, periodDue, overdue, peopleOverdue, totalOverdue);
     }
 
     /** The due raised to the floor; null (unknown) stays null. */

@@ -9,7 +9,16 @@ export type Dues = {
   total: string;
   /** Due-total by period name. */
   periods: Record<string, string>;
+  /** Each claim's due-by (its date plus the sheet's terms) and whether it is overdue, by claim id. */
+  claimOverdue: Record<string, { dueBy: string; overdue: boolean }>;
+  /** Overdue count and overdue-total by person id: their counted OPEN claims past due-by. */
+  peopleOverdue: Record<string, Overdue>;
+  /** The sheet's overdue count and overdue-total. */
+  overdue: Overdue;
 };
+
+/** How many counted claims are overdue and the sum of their dues. */
+export type Overdue = { count: number; total: string };
 
 /**
  * Query key for what is due; under sheetKey, so a re-load re-reads it. It depends on claims,

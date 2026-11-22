@@ -19,8 +19,42 @@ function DueTotal({ sheet }: { user: string; sheet: string }) {
   );
 }
 
+/** A person's overdue count and overdue-total: their counted OPEN claims whose due-by has passed. */
+function OverdueCells({ sheet, person }: { user: string; sheet: string; person: Person }) {
+  const dues = useDues(sheet);
+  const o = dues.data ? (dues.data.peopleOverdue[person.id] ?? { count: 0, total: '0.00' }) : undefined;
+  return (
+    <>
+      <td data-testid="person-overdue-count">{o ? String(o.count) : ''}</td>
+      <td data-testid="person-overdue-total">{o?.total ?? ''}</td>
+    </>
+  );
+}
+
+/** The sheet's overdue count and overdue-total. */
+function OverdueTotal({ sheet }: { user: string; sheet: string }) {
+  const dues = useDues(sheet);
+  return (
+    <p>
+      Overdue: <strong data-testid="rollup-overdue-count">{dues.data ? String(dues.data.overdue.count) : ''}</strong>{' '}
+      claims, totalling <strong data-testid="rollup-overdue-total">{dues.data?.overdue.total ?? ''}</strong>
+    </p>
+  );
+}
+
 export const contributions = [
   PersonColumns.fill({ order: 15, Component: () => <th>Due</th> }),
   PersonCells.fill({ order: 15, Component: DueTotalCell }),
   SheetPanels.fill({ order: 25, Component: DueTotal }),
+  PersonColumns.fill({
+    order: 16,
+    Component: () => (
+      <>
+        <th>Overdue</th>
+        <th>Overdue total</th>
+      </>
+    ),
+  }),
+  PersonCells.fill({ order: 16, Component: OverdueCells }),
+  SheetPanels.fill({ order: 26, Component: OverdueTotal }),
 ];
