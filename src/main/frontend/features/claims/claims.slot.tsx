@@ -11,6 +11,7 @@ import type { Claim, ClaimAction } from './claims';
 import { dueKey, useDues } from '../due/due';
 import { periodOf, usePeriods } from '../periods/periods';
 import { setClaimSelected, useSelectedClaims } from './selection';
+import { useVoidReasons } from '../voidreasons/voidReasons';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -61,6 +62,8 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   const [error, setError] = useState('');
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
   const [reasons, setReasons] = useState<Record<number, string>>({});
+  const [voidWith, setVoidWith] = useState<Record<number, string>>({});
+  const voidReasons = useVoidReasons(sheet);
   const [moveTo, setMoveTo] = useState<Record<number, string>>({});
   const [deferTo, setDeferTo] = useState<Record<number, string>>({});
   const [splitOff, setSplitOff] = useState<Record<number, string>>({});
@@ -148,6 +151,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
       ),
     onSuccess: async (_c, body) => {
       if (body.action === 'reject') setReasons((r) => ({ ...r, [body.id]: '' }));
+      if (body.action === 'void') setVoidWith((r) => ({ ...r, [body.id]: '' }));
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) }),
         queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
@@ -357,6 +361,16 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
 
   const act = (id: number, action: ClaimAction) => {
     clearRowError(id);
+    if (action === 'void') {
+      const listed = voidReasons.data ?? [];
+      const reason = voidWith[id] ?? '';
+      if (listed.length > 0 && !listed.includes(reason)) {
+        setRowErrors((errs) => ({ ...errs, [id]: 'Choose a reason from the list to void the claim.' }));
+        return;
+      }
+      changeStatus.mutate(reason === '' ? { id, action } : { id, action, reason });
+      return;
+    }
     changeStatus.mutate({ id, action });
   };
 
@@ -556,6 +570,23 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
                 </button>{' '}
               </span>
             ))}
+            <select
+              data-testid="claim-void-reason"
+              aria-label="Void reason"
+              value={voidWith[c.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setVoidWith((r) => ({ ...r, [c.id]: v }));
+                clearRowError(c.id);
+              }}
+            >
+              <option value="">Void reason…</option>
+              {(voidReasons.data ?? []).map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>{' '}
             <input
               data-testid="claim-reject-reason"
               placeholder="Reason"

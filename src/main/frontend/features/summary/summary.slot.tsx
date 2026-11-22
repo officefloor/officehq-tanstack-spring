@@ -3,6 +3,7 @@ import { useClaims } from '../claims/claims';
 import { useDues } from '../due/due';
 import { GRADES, usePeople } from '../people/people';
 import { usePeriods } from '../periods/periods';
+import { useVoidReasons } from '../voidreasons/voidReasons';
 
 /** The statuses the summary counts, in the order shown. */
 const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
@@ -26,13 +27,14 @@ function money(c: number): string {
 /**
  * The sheet's summary, worked out from the same figures the lists show: per grade, the people on
  * it today (retired people excluded) and their due-totals added up (n/a skipped) and how many of them are active; per period, its
- * due-total; per status, how many claims have it.
+ * due-total; per status, how many claims have it; per void reason on the list, how many VOID claims were voided with it.
  */
 function Summary({ sheet }: { user: string; sheet: string }) {
   const people = usePeople(sheet);
   const dues = useDues(sheet);
   const periods = usePeriods(sheet);
   const claims = useClaims(sheet);
+  const voidReasons = useVoidReasons(sheet);
 
   const ready = people.data && dues.data;
   const current = (people.data ?? []).filter((p) => p.retiredFrom === null);
@@ -97,6 +99,26 @@ function Summary({ sheet }: { user: string; sheet: string }) {
               <td>{s}</td>
               <td data-testid={`summary-status-${s}-count`}>
                 {claims.data ? String(claims.data.filter((c) => c.status === s).length) : ''}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table>
+        <thead>
+          <tr>
+            <th>Void reason</th>
+            <th>Claims</th>
+          </tr>
+        </thead>
+        <tbody>
+          {(voidReasons.data ?? []).map((r) => (
+            <tr key={r} data-testid={`summary-void-${r}`}>
+              <td>{r}</td>
+              <td data-testid={`summary-void-${r}-count`}>
+                {claims.data
+                  ? String(claims.data.filter((c) => c.status === 'VOID' && c.voidReason === r).length)
+                  : ''}
               </td>
             </tr>
           ))}

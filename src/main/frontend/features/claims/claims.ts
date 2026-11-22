@@ -46,6 +46,8 @@ export type Claim = {
   ref: string | null;
   /** The claim's tags: trimmed, lower case, without repeats, sorted. */
   tags: string[];
+  /** The reason the claim was voided with, from the sheet's list; null when none was given. */
+  voidReason: string | null;
 };
 export type ClaimLogLine = { status: ClaimStatus; by: string; on: string; due: string };
 export type ClaimSummary = { claimed: Record<string, string>; total: string };

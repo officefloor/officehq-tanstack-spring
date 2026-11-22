@@ -1,5 +1,7 @@
 package net.officefloor.hq.app.claim;
 
+import net.officefloor.hq.app.voidreason.VoidReasonService;
+
 import net.officefloor.hq.app.access.Action;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -43,11 +45,13 @@ public class ClaimService {
     private final RetiredNumberRepository retired;
     private final HolidayService holidays;
     private final SheetTagRepository tagsUsed;
+    private final VoidReasonService voidReasons;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit,
             RateService rates, PeriodService periods, AccessService access, ClaimLogRepository log,
             WatchService watches, RetiredNumberRepository retired, HolidayService holidays,
-            SheetTagRepository tagsUsed) {
+            SheetTagRepository tagsUsed, VoidReasonService voidReasons) {
+        this.voidReasons = voidReasons;
         this.tagsUsed = tagsUsed;
         this.holidays = holidays;
         this.retired = retired;
@@ -269,6 +273,17 @@ public class ClaimService {
      */
     @Transactional
     public Claim changeStatus(String sheet, String user, Long personId, Long id, ClaimStatus next) {
+        return changeStatus(sheet, user, personId, id, next, null);
+    }
+
+    /**
+     * As {@link #changeStatus(String, String, Long, Long, ClaimStatus)}, a void naming its reason: while
+     * the sheet's list of void reasons is not empty a void needs one from it, and CLAIM_VOIDED ends
+     * with reason=<reason> when one is given.
+     */
+    @Transactional
+    public Claim changeStatus(String sheet, String user, Long personId, Long id, ClaimStatus next,
+            String voidReason) {
         Claim claim = requireClaim(sheet, personId, id);
         if ((next == ClaimStatus.OPEN && claim.getStatus() != ClaimStatus.DRAFT)
                 || (next == ClaimStatus.SETTLED && claim.getStatus() != ClaimStatus.OPEN)
@@ -296,6 +311,7 @@ public class ClaimService {
                     + " and cannot be settled before then");
         }
         periods.requireOpen(sheet, claim.getDueBy());
+        String reason = next == ClaimStatus.VOID ? voidReasons.requireReason(sheet, voidReason) : null;
         Person person = requirePerson(sheet, personId);
         BigDecimal shownDue = null;
         if (next == ClaimStatus.OPEN) {
@@ -312,6 +328,7 @@ public class ClaimService {
         switch (next) {
             case OPEN -> giveNumber(sheet, user, claim);
             case SETTLED -> claim.settledDue(shownDue);
+            case VOID -> claim.voidReason(reason);
             default -> {
             }
         }
@@ -326,6 +343,9 @@ public class ClaimService {
         };
         String extra = next == ClaimStatus.SETTLED ? dueField(claim)
                 : voidsSettled ? " reversed=" + figure(claim.getSettledDue()) : "";
+        if (reason != null) {
+            extra += " reason=" + reason;
+        }
         record(event, sheet, user, person, claim, claim.getNumber(), extra);
         if (next == ClaimStatus.SETTLED) {
             watches.notifyWatchers(sheet, user, person, claim.getNumber());

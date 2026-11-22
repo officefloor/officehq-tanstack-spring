@@ -41,6 +41,10 @@ public class ClaimController {
     public record StatusRequest(@NotBlank @Size(max = 100) String user) {
     }
 
+    /** Who voids a claim, and the reason chosen from the sheet's list (blank or null for none). */
+    public record VoidRequest(@NotBlank @Size(max = 100) String user, @Size(max = 100) String reason) {
+    }
+
     /** Who rejects a pending claim, and why. */
     public record RejectRequest(@NotBlank @Size(max = 100) String user,
             @NotBlank @Size(max = 200) @Pattern(regexp = "[^\\r\\n]+") String reason) {
@@ -76,13 +80,15 @@ public class ClaimController {
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String openedBy, boolean stated, String corrects, List<LogLineView> log,
             boolean deferred, LocalDate deferredUntil, int proofs, String splitFrom, String lockedBy,
-            boolean lateEntry, LocalDate dueBy, LocalDate remindedOn, String ref, List<String> tags) {
+            boolean lateEntry, LocalDate dueBy, LocalDate remindedOn, String ref, List<String> tags,
+            String voidReason) {
         static ClaimView of(Claim c, List<ClaimLogEntry> log, LocalDate today) {
             return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(), c.getOpenedBy(), c.isStated(),
                     c.getCorrects(), log.stream().map(LogLineView::of).toList(), c.isDeferredOn(today),
                     c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(), c.lockHolder(today),
-                    c.isLateEntry(), c.getDueBy(), c.getRemindedOn(), c.getRef(), c.getTags());
+                    c.isLateEntry(), c.getDueBy(), c.getRemindedOn(), c.getRef(), c.getTags(),
+                    c.getVoidReason());
         }
     }
 
@@ -214,9 +220,9 @@ public class ClaimController {
     /** Voids a DRAFT, OPEN or PENDING claim, or (by a steward, within a week of its settlement) a SETTLED one. */
     @PostMapping("/people/{personId}/claims/{id}/void")
     public ClaimView voidClaim(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
-            @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
+            @PathVariable Long id, @RequestBody @Valid VoidRequest request) {
         return view(rollup.change(sheet, request.user(),
-                () -> service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.VOID)));
+                () -> service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.VOID, request.reason())));
     }
 
     /** Splits an amount off an OPEN claim into a new OPEN claim of the same person. */

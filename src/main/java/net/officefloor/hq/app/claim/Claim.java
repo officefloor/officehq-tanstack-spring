@@ -128,6 +128,10 @@ public class Claim {
     @Column(name = "tags", length = 1000)
     private String tags;
 
+    /** The reason the claim was voided with; null when voided without one, or not void. */
+    @Column(name = "void_reason", length = 100)
+    private String voidReason;
+
     protected Claim() {
     }
 
@@ -245,6 +249,15 @@ public class Claim {
             throw new ClaimStatusException(id, status, next);
         }
         this.status = next;
+    }
+
+    /** Keeps the reason the claim is voided with (null for none). */
+    void voidReason(String reason) {
+        this.voidReason = reason;
+    }
+
+    public String getVoidReason() {
+        return voidReason;
     }
 
     /** Gives the claim its number when it is opened. */
