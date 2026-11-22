@@ -6,6 +6,8 @@ import jakarta.persistence.ElementCollection;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.MapKeyColumn;
+import jakarta.persistence.OrderColumn;
+import org.hibernate.annotations.OptimisticLock;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -15,7 +17,10 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -55,9 +60,16 @@ public class Person {
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
 
-    /** Whether the person is on hold: their OPEN claims then count in no live total. */
-    @Column(name = "held", nullable = false)
-    private boolean held;
+    /**
+     * The person's holds, in the order they were put on. While a hold covers a claim's date, that
+     * claim, if OPEN or PENDING and not bound by a statement, counts in no live total. Adding one
+     * does not make an open editor of the person stale.
+     */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "person_hold", joinColumns = @JoinColumn(name = "person_id"))
+    @OrderColumn(name = "pos")
+    @OptimisticLock(excluded = true)
+    private List<PersonHold> holds = new ArrayList<>();
 
     /** Raised on each save; an edit names the version it loaded. */
     @Version
@@ -128,12 +140,23 @@ public class Person {
         this.retiredFrom = from;
     }
 
+    /** Whether the person has any hold. */
     public boolean isHeld() {
-        return held;
+        return !holds.isEmpty();
     }
 
-    public void setHeld(boolean held) {
-        this.held = held;
+    public List<PersonHold> getHolds() {
+        return Collections.unmodifiableList(holds);
+    }
+
+    /** Adds a hold. */
+    public void hold(PersonHold hold) {
+        holds.add(hold);
+    }
+
+    /** Whether one of the person's holds covers the date. */
+    public boolean isHeldOn(LocalDate date) {
+        return holds.stream().anyMatch(h -> h.covers(date));
     }
 
     /** Refuses a claim dated after the person's retirement date. */

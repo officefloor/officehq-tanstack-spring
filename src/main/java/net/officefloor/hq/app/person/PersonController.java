@@ -41,16 +41,20 @@ public class PersonController {
     public record RetireRequest(@NotBlank @Size(max = 100) String user, LocalDate from) {
     }
 
-    /** A hold or release: who presses it. */
-    public record HoldRequest(@NotBlank @Size(max = 100) String user) {
+    /** A hold: who puts it on, from when (blank: the sheet's today) and to when (blank: open-ended). */
+    public record HoldRequest(@NotBlank @Size(max = 100) String user, LocalDate from, LocalDate to) {
+    }
+
+    /** A hold as listed: its from-date and its to-date (null: open-ended). */
+    public record HoldView(LocalDate from, LocalDate to) {
     }
 
     public record PersonView(Long id, String name, Grade grade, long version, LocalDate retiredFrom,
-            boolean held) {
+            boolean held, List<HoldView> holds) {
         /** The person as listed: with the grade in force on the sheet's today. */
         static PersonView of(Person p, LocalDate today) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.getRetiredFrom(),
-                    p.isHeld());
+                    p.isHeld(), p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList());
         }
     }
 
@@ -102,11 +106,11 @@ public class PersonController {
                 () -> service.retire(sheet, request.user(), id, request.from())));
     }
 
-    /** Puts a person on hold, or takes them off hold when already held. */
+    /** Puts a person on hold over a span of dates. */
     @PostMapping("/{id}/hold")
     public PersonView hold(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @RequestBody @Valid HoldRequest request) {
         return view(sheet, rollup.change(sheet, request.user(),
-                () -> service.toggleHold(sheet, request.user(), id)));
+                () -> service.hold(sheet, request.user(), id, request.from(), request.to())));
     }
 }

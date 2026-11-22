@@ -37,8 +37,9 @@ import org.springframework.transaction.annotation.Transactional;
  * date), keeps a figure: then it is the sum of the figures there are. The sheet's due-total is everyone's due-total added up,
  * skipping unknown ones. A period's due-total is the sum of the dues of the counted claims whose
  * date falls in it, skipping unknown ones; 0.00 with none. A closed period's due-total is the one
- * fixed when it was closed. While a person is on hold their OPEN claims count in none of these
- * totals (each claim still shows its due); their SETTLED claims still count. A claim's live due
+ * fixed when it was closed. A person's OPEN and PENDING claims dated within one of their holds
+ * count in none of these totals (each claim still shows its due), unless a statement binds them;
+ * their other claims still count. A claim's live due
  * (not settled, not stated) is at least the sheet's floor; a known due below it shows the floor.
  * Settled, stated and closed-period figures keep what they were fixed at.
  * <p>
@@ -47,7 +48,7 @@ import org.springframework.transaction.annotation.Transactional;
  * claim's date do not move it. A claim is overdue when it is OPEN
  * and its due-by is before the sheet's today. A person's overdue count and overdue-total are the
  * number and the summed dues (skipping unknown ones) of their overdue claims that count (so not
- * while they are on hold); the sheet's are everyone's added up.
+ * those a hold leaves out); the sheet's are everyone's added up.
  * <p>
  * An overdue claim's due gains the sheet's late percent of its figure (the stated figure if a
  * statement binds it, else the floored live figure) for every full 30 days past its due-by, rounded
@@ -127,13 +128,9 @@ public class DueService {
         Map<Long, Overdue> overdue = new LinkedHashMap<>();
         Map<Long, OverdueTotals> overdueOf = new HashMap<>();
         Map<Long, Person> personOf = new HashMap<>();
-        Set<Long> held = new HashSet<>();
         List<Person> persons = people.list(sheet);
         for (Person p : persons) {
             personOf.put(p.getId(), p);
-            if (p.isHeld()) {
-                held.add(p.getId());
-            }
         }
         Map<Long, BigDecimal> claimDue = new LinkedHashMap<>();
         Map<Long, BigDecimal> sumOf = new HashMap<>();
@@ -158,8 +155,7 @@ public class DueService {
             boolean late = c.getStatus().isOpen() && dueBy.isBefore(today);
             BigDecimal due = late && !c.isCorrection() ? withLateCharge(figure, latePct, dueBy, today, mode) : figure;
             claimDue.put(c.getId(), due);
-            boolean counted = c.getStatus().counts()
-                    && !(c.getStatus().isOpen() && held.contains(c.getPersonId()));
+            boolean counted = ClaimService.counts(c, personOf.get(c.getPersonId()));
             overdue.put(c.getId(), new Overdue(dueBy, late));
             if (late && counted) {
                 overdueOf.merge(c.getPersonId(), OverdueTotals.NONE.plus(due), OverdueTotals::plus);

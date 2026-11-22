@@ -5,8 +5,9 @@ import { asFlag, asString, useSearchParam } from '../../url/useSearchParam';
 
 export const GRADES = ['A', 'B', 'C'] as const;
 export type Grade = (typeof GRADES)[number];
-/** `retiredFrom` set (whatever the date) means the person is retired; `held`: on hold, their OPEN and PENDING claims count in no live total. */
-export type Person = { id: number; name: string; grade: Grade; version: number; retiredFrom: string | null; held: boolean };
+/** `retiredFrom` set (whatever the date) means the person is retired; `held`: has any hold; `holds`: each from a date to an optional to-date (inclusive), leaving out of the live totals the OPEN and PENDING claims dated within it that no statement binds. */
+export type Person = { id: number; name: string; grade: Grade; version: number; retiredFrom: string | null; held: boolean; holds: Hold[] };
+export type Hold = { from: string; to: string | null };
 
 /** Query key for the sheet's people; under sheetKey, so a re-load re-reads it. */
 export const peopleKey = (sheet: string) => [...sheetKey(sheet), 'people'] as const;

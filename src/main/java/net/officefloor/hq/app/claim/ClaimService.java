@@ -3,7 +3,7 @@ package net.officefloor.hq.app.claim;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -69,22 +69,39 @@ public class ClaimService {
         return log.findByClaimIdOrderByIdAsc(claimId);
     }
 
-    /** The statuses whose claims count toward claimed and what is due. */
-    private static final List<ClaimStatus> COUNTED = Arrays.stream(ClaimStatus.values()).filter(ClaimStatus::counts)
-            .toList();
-
-    /** Each person's claimed (sum of their OPEN, PENDING and SETTLED claims' amounts, an OPEN or PENDING claim only while they are not on hold) and everyone's claimed added up. */
+    /**
+     * Each person's claimed (sum of the amounts of their claims that count: OPEN, PENDING and SETTLED,
+     * less those a hold leaves out, see {@link #counts}) and everyone's claimed added up.
+     */
     @Transactional(readOnly = true)
     public Summary summary(String sheet) {
         sheets.today(sheet);
+        Map<Long, Person> personOf = new HashMap<>();
+        for (Person p : people.findBySheetIdOrderByIdAsc(sheet)) {
+            personOf.put(p.getId(), p);
+        }
         Map<Long, BigDecimal> claimed = new LinkedHashMap<>();
         BigDecimal total = BigDecimal.ZERO.setScale(2);
-        for (Object[] row : claims.claimedByPerson(sheet, COUNTED)) {
-            BigDecimal sum = ((BigDecimal) row[1]).setScale(2);
-            claimed.put((Long) row[0], sum);
-            total = total.add(sum);
+        for (Claim c : claims.listNewestFirst(sheet)) {
+            if (counts(c, personOf.get(c.getPersonId()))) {
+                claimed.merge(c.getPersonId(), c.getAmount().setScale(2), BigDecimal::add);
+                total = total.add(c.getAmount().setScale(2));
+            }
         }
         return new Summary(claimed, total);
+    }
+
+    /**
+     * Whether a claim counts in the live totals: OPEN, PENDING or SETTLED, except an OPEN or PENDING
+     * claim not bound by a statement whose date one of its person's holds covers.
+     */
+    public static boolean counts(Claim c, Person person) {
+        return c.getStatus().counts() && !leftOutByHold(c, person);
+    }
+
+    /** Whether a hold leaves the claim out of the live totals (see {@link #counts}). */
+    public static boolean leftOutByHold(Claim c, Person person) {
+        return c.getStatus().isOpen() && !c.isBound() && person != null && person.isHeldOn(c.getDate());
     }
 
     /** Adds a claim to the person; a missing date takes the sheet's today. */

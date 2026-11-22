@@ -84,15 +84,22 @@ public class PersonService {
         return person;
     }
 
-    /** Puts a person on hold, or takes them off hold when already held. */
+    /**
+     * Puts a person on hold from a date (missing: the sheet's today) to an optional to-date, refused
+     * when the to-date is before the from-date.
+     */
     @Transactional
-    public Person toggleHold(String sheet, String user, Long id) {
+    public Person hold(String sheet, String user, Long id, LocalDate from, LocalDate to) {
         Person person = people.findByIdAndSheetId(id, sheet)
                 .orElseThrow(() -> new PersonNotFoundException(sheet, id));
-        person.setHeld(!person.isHeld());
+        LocalDate on = from != null ? from : sheetService.today(sheet);
+        if (to != null && to.isBefore(on)) {
+            throw new HoldRefusedException(person.getName(), on, to);
+        }
+        person.hold(new PersonHold(on, to));
         people.flush();
-        audit.recordOnCommit((person.isHeld() ? "PERSON_HELD" : "PERSON_RELEASED") + " sheet=" + sheet + " by="
-                + user.strip() + " name=" + person.getName());
+        audit.recordOnCommit("PERSON_HELD sheet=" + sheet + " by=" + user.strip() + " name=" + person.getName()
+                + " from=" + on);
         return person;
     }
 

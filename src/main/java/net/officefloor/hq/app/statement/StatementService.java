@@ -7,6 +7,7 @@ import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.claim.ClaimService;
 import net.officefloor.hq.app.due.DueService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonNotFoundException;
@@ -68,9 +69,8 @@ public class StatementService {
         BigDecimal dueTotal = now.people().get(personId);
         int counted = 0;
         for (Claim c : claims.findBySheetIdAndPersonId(sheet, personId)) {
-            // While the person is on hold their OPEN and PENDING claims do not count, so a statement leaves them live.
-            boolean counts = c.getStatus().counts()
-                    && !(person.isHeld() && c.getStatus().isOpen());
+            // An OPEN or PENDING claim a hold leaves out does not count, so a statement leaves it live.
+            boolean counts = ClaimService.counts(c, person);
             if (counts) {
                 // A statement binds the figure under the late charge, never the charge itself.
                 c.bindToStatement(now.figures().get(c.getId()));
