@@ -435,8 +435,22 @@ public class ClaimService {
         return changeStatus(sheet, user, personId, id, ClaimStatus.SETTLED, null, true);
     }
 
+    /**
+     * Settles an OPEN claim as the settle button does, its figure frozen at its due as of a date (as
+     * worked out from the as-of view); CLAIM_SETTLED ends with on=<date>.
+     */
+    @Transactional
+    public Claim settleAsOf(String sheet, String user, Long personId, Long id, LocalDate on, BigDecimal due) {
+        return changeStatus(sheet, user, personId, id, ClaimStatus.SETTLED, null, false, on, due);
+    }
+
     private Claim changeStatus(String sheet, String user, Long personId, Long id, ClaimStatus next,
             String voidReason, boolean judgedOnOriginal) {
+        return changeStatus(sheet, user, personId, id, next, voidReason, judgedOnOriginal, null, null);
+    }
+
+    private Claim changeStatus(String sheet, String user, Long personId, Long id, ClaimStatus next,
+            String voidReason, boolean judgedOnOriginal, LocalDate settleOn, BigDecimal dueOn) {
         Claim claim = requireClaim(sheet, personId, id);
         if ((next == ClaimStatus.OPEN && claim.getStatus() != ClaimStatus.DRAFT)
                 || (next == ClaimStatus.SETTLED && claim.getStatus() != ClaimStatus.OPEN)
@@ -480,7 +494,7 @@ public class ClaimService {
             }
         }
         if (next == ClaimStatus.SETTLED) {
-            shownDue = shownDue(sheet, person, claim);
+            shownDue = settleOn != null ? dueOn : shownDue(sheet, person, claim);
             if (!judgedOnOriginal) {
                 requireProof(sheet, person, claim, shownDue);
             }
@@ -514,6 +528,9 @@ public class ClaimService {
                 : voidsSettled ? " reversed=" + figure(claim.getSettledDue()) : "";
         if (reason != null) {
             extra += " reason=" + reason;
+        }
+        if (settleOn != null && next == ClaimStatus.SETTLED) {
+            extra += " on=" + settleOn;
         }
         record(event, sheet, user, person, claim, claim.getNumber(), extra);
         if (next == ClaimStatus.SETTLED) {

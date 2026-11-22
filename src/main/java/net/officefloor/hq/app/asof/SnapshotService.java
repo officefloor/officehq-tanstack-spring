@@ -53,10 +53,17 @@ public class SnapshotService {
     }
 
     private final JdbcTemplate jdbc;
+    /** One as-of view at a time is laid out in the shadow schema. */
+    private final java.util.concurrent.locks.ReentrantLock viewing = new java.util.concurrent.locks.ReentrantLock(true);
     private volatile List<Kept> kept;
 
     public SnapshotService(DataSource dataSource) {
         this.jdbc = new JdbcTemplate(dataSource);
+    }
+
+    /** Held while an as-of view is laid out in the shadow schema: one view at a time. */
+    public java.util.concurrent.locks.ReentrantLock viewing() {
+        return viewing;
     }
 
     /** Takes the sheet as it stands now, kept as of the date. */

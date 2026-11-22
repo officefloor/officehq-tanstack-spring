@@ -36,8 +36,6 @@ public class AsOfFilter extends OncePerRequestFilter {
 
     private final SnapshotService snapshots;
     private final TransactionTemplate tx;
-    /** One as-of view at a time is laid out in the shadow schema. */
-    private final ReentrantLock viewing = new ReentrantLock(true);
 
     public AsOfFilter(SnapshotService snapshots, PlatformTransactionManager transactions) {
         this.snapshots = snapshots;
@@ -95,6 +93,7 @@ public class AsOfFilter extends OncePerRequestFilter {
             chain.doFilter(request, response); // a sheet never loaded: nothing to show as of any date
             return;
         }
+        ReentrantLock viewing = snapshots.viewing();
         viewing.lock();
         try {
             Exception failed = tx.execute(status -> {

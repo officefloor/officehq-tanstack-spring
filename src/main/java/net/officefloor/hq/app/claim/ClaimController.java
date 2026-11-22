@@ -49,6 +49,10 @@ public class ClaimController {
     public record StatusRequest(@NotBlank @Size(max = 100) String user) {
     }
 
+    /** Who settles a claim, and the date it is settled as of (null for the sheet's today, as it stands now). */
+    public record SettleRequest(@NotBlank @Size(max = 100) String user, LocalDate on) {
+    }
+
     /** Who voids a claim, and the reason chosen from the sheet's list (blank or null for none). */
     public record VoidRequest(@NotBlank @Size(max = 100) String user, @Size(max = 100) String reason) {
     }
@@ -139,11 +143,13 @@ public class ClaimController {
     private final ClaimService service;
     private final RollupService rollup;
     private final PartSettleService partSettle;
+    private final SettleAsOfService settleAsOf;
     private final ClaimTemplateService templates;
 
     public ClaimController(ClaimService service, RollupService rollup, ClaimTemplateService templates,
-            PartSettleService partSettle) {
+            PartSettleService partSettle, SettleAsOfService settleAsOf) {
         this.partSettle = partSettle;
+        this.settleAsOf = settleAsOf;
         this.service = service;
         this.rollup = rollup;
         this.templates = templates;
@@ -224,12 +230,21 @@ public class ClaimController {
                 () -> service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.OPEN)));
     }
 
-    /** Settles an OPEN claim (a clerk's above the clerk limit goes PENDING instead). */
+    /**
+     * Settles an OPEN claim (a clerk's above the clerk limit goes PENDING instead). Given a date on or
+     * before the sheet's today, the frozen figure is the claim's due as the as-of view shows it at
+     * the end of that date.
+     */
     @PostMapping("/people/{personId}/claims/{id}/settle")
     public ClaimView settle(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
-            @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
+            @PathVariable Long id, @RequestBody @Valid SettleRequest request) {
+        if (request.on() == null) {
+            return view(rollup.change(sheet, request.user(),
+                    () -> service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.SETTLED)));
+        }
+        SettleAsOfService.Figure figure = settleAsOf.dueAsOf(sheet, personId, id, request.on());
         return view(rollup.change(sheet, request.user(),
-                () -> service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.SETTLED)));
+                () -> service.settleAsOf(sheet, request.user(), personId, id, request.on(), figure.due())));
     }
 
     /** Defers an OPEN claim until a date after the sheet's today. */

@@ -80,6 +80,8 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   const [deferTo, setDeferTo] = useState<Record<number, string>>({});
   const [splitOff, setSplitOff] = useState<Record<number, string>>({});
   const [settleOff, setSettleOff] = useState<Record<number, string>>({});
+  // The date each claim is to be settled as of; blank: the sheet's today, as it stands now.
+  const [settleOn, setSettleOn] = useState<Record<number, string>>({});
   const [redateTo, setRedateTo] = useState<Record<number, string>>({});
   const [inlineAmount, setInlineAmount] = useState<Record<number, string>>({});
   const people = usePeople(sheet);
@@ -168,12 +170,13 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   });
 
   const changeStatus = useMutation({
-    mutationFn: (body: { id: number; action: ClaimAction; reason?: string }) =>
+    mutationFn: (body: { id: number; action: ClaimAction; reason?: string; on?: string }) =>
       postJson<Claim>(
         `${personClaimsPath(sheet, person.id)}/${body.id}/${body.action}`,
-        body.reason === undefined ? { user } : { user, reason: body.reason },
+        body.on !== undefined ? { user, on: body.on } : body.reason === undefined ? { user } : { user, reason: body.reason },
       ),
     onSuccess: async (_c, body) => {
+      if (body.action === 'settle') setSettleOn((r) => ({ ...r, [body.id]: '' }));
       if (body.action === 'reject') setReasons((r) => ({ ...r, [body.id]: '' }));
       if (body.action === 'void') setVoidWith((r) => ({ ...r, [body.id]: '' }));
       await Promise.all([
@@ -535,6 +538,15 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
       changeStatus.mutate(reason === '' ? { id, action } : { id, action, reason });
       return;
     }
+    if (action === 'settle') {
+      const on = (settleOn[id] ?? '').trim();
+      if (on !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(on)) {
+        setRowErrors((errs) => ({ ...errs, [id]: 'Type the date to settle the claim as of as YYYY-MM-DD.' }));
+        return;
+      }
+      changeStatus.mutate(on === '' ? { id, action } : { id, action, on });
+      return;
+    }
     changeStatus.mutate({ id, action });
   };
 
@@ -863,6 +875,21 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
                 >
                   {label}
                 </button>{' '}
+                {action === 'settle' && (
+                  <>
+                    <input
+                      data-testid="claim-settle-date"
+                      placeholder="As of YYYY-MM-DD"
+                      aria-label="Settle as of"
+                      value={settleOn[c.id] ?? ''}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setSettleOn((m) => ({ ...m, [c.id]: v }));
+                        clearRowError(c.id);
+                      }}
+                    />{' '}
+                  </>
+                )}
               </span>
             ))}
             <select
