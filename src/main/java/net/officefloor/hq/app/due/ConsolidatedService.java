@@ -29,14 +29,14 @@ import org.springframework.transaction.annotation.Transactional;
  * sheets of the tree added up, leaving out the single highest and the single lowest when three or
  * more have one (the trim applied once over the whole tree, as a sheet applies it to its own). Per grade, the due-totals of the people on that grade on their
  * sheet's today (retired people left out, as the summary does), added up over the tree; per status,
- * the number of claims in that status over the tree. While an as-of date is shown, every sheet of the tree is read as it
+ * the number of claims in that status over the tree; the number of overdue counted claims over the tree. While an as-of date is shown, every sheet of the tree is read as it
  * stood at the end of that date, with the date as its today (see the as-of filter).
  */
 @Service
 public class ConsolidatedService {
 
     public record Consolidated(int people, BigDecimal total, BigDecimal overdueTotal,
-            Map<Grade, BigDecimal> grades, Map<ClaimStatus, Integer> statuses) {
+            Map<Grade, BigDecimal> grades, Map<ClaimStatus, Integer> statuses, int overdueCount) {
     }
 
     private final SheetService sheets;
@@ -64,6 +64,7 @@ public class ConsolidatedService {
         List<BigDecimal> dueFigures = new ArrayList<>();
         List<BigDecimal> overdueFigures = new ArrayList<>();
         List<List<String>> keysOfPeople = new ArrayList<>();
+        int overdueCount = 0;
         for (String s : family(sheet)) {
             var list = people.list(s);
             Map<Long, List<String>> aliasesOf = people.aliases(s);
@@ -76,6 +77,7 @@ public class ConsolidatedService {
                 keysOfPeople.add(keys);
             }
             DueService.Dues d = dues.dues(s);
+            overdueCount += d.totalOverdue().count();
             dueFigures.addAll(d.people().values());
             d.peopleOverdue().values().forEach(o -> overdueFigures.add(o.total()));
             LocalDate today = sheets.today(s);
@@ -95,7 +97,7 @@ public class ConsolidatedService {
         int count = distinctPeople(keysOfPeople);
         BigDecimal total = DueService.trimmed(dueFigures);
         BigDecimal overdue = DueService.trimmed(overdueFigures);
-        return new Consolidated(count, total, overdue, grades, statuses);
+        return new Consolidated(count, total, overdue, grades, statuses, overdueCount);
     }
 
     /**

@@ -19,7 +19,7 @@ public class ConsolidatedController {
 
     /** The consolidated figures over the sheet and all its descendants. */
     public record ConsolidatedView(int people, String total, String overdueTotal, Map<String, String> grades,
-            Map<String, Integer> statuses) {
+            Map<String, Integer> statuses, int overdueCount) {
     }
 
     private final ConsolidatedService service;
@@ -36,6 +36,6 @@ public class ConsolidatedController {
         Map<String, Integer> statuses = new LinkedHashMap<>();
         c.statuses().forEach((s, n) -> statuses.put(s.name(), n));
         return new ConsolidatedView(c.people(), c.total().setScale(2).toPlainString(),
-                c.overdueTotal().setScale(2).toPlainString(), grades, statuses);
+                c.overdueTotal().setScale(2).toPlainString(), grades, statuses, c.overdueCount());
     }
 }
