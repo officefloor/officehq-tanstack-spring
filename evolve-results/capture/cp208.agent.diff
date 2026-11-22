@@ -1,0 +1,122 @@
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index feea0ac..15a198a 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -441,7 +441,7 @@ public class AccessController {
+         return settingsOf(sheet);
+     }
+ 
+-    /** Sets the period numbering from-date; it moves no figure, only how claims opened later are numbered. */
++    /** Sets the period numbering from-date; it moves no figure, only how claims settled later are numbered. */
+     @PutMapping("/settings/period-numbering-from")
+     public SettingsView setPeriodNumberingFrom(@PathVariable @NotBlank @Size(max = 100) String sheet,
+             @RequestBody @Valid PeriodNumberingFromRequest request) {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 067d04e..17f83c5 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -43,7 +43,7 @@ public class Claim {
+     @Column(name = "status", nullable = false, length = 10)
+     private ClaimStatus status = ClaimStatus.DRAFT;
+ 
+-    /** The claim's number on its sheet, given when it is opened and kept (never reused) when it is voided; none for a claim never opened. */
++    /** The claim's number on its sheet, given when it is settled or approved and kept (never reused) when it is voided; none for a claim not yet settled (claims numbered on opening before this keep theirs). */
+     @Column(name = "claim_number")
+     private Integer sheetNumber;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 2854f29..22d3d1c 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -504,8 +504,11 @@ public class ClaimService {
+         }
+         claim.changeStatus(next);
+         switch (next) {
+-            case OPEN -> giveNumber(sheet, user, claim);
+-            case SETTLED -> claim.settledDue(shownDue);
++            case OPEN -> claim.openedBy(user.strip());
++            case SETTLED -> {
++                numberOnSettle(sheet, claim);
++                claim.settledDue(shownDue);
++            }
+             case VOID -> claim.voidReason(reason);
+             case REVIEW -> {
+                 claim.openedBy(user.strip());
+@@ -642,8 +645,14 @@ public class ClaimService {
+         }
+     }
+ 
+-    /** Gives a claim being opened the next number and records who opened it. */
+-    private void giveNumber(String sheet, String user, Claim claim) {
++    /**
++     * Gives a claim being settled (or approved) the next number in its sequence, by the date that
++     * places it then; a claim already numbered (before numbering moved to settlement) keeps its number.
++     */
++    private void numberOnSettle(String sheet, Claim claim) {
++        if (claim.getNumber() != null) {
++            return;
++        }
+         if (sheets.numbersByPeriod(sheet)) {
+             // Numbered within its period (or X when in none), counting from 1 in each; the
+             // sheet's row stays locked so claims opened at once get different numbers.
+@@ -652,7 +661,6 @@ public class ClaimService {
+         } else {
+             numberInFiscalYear(sheet, claim);
+         }
+-        claim.openedBy(user.strip());
+     }
+ 
+     /**
+@@ -772,9 +780,9 @@ public class ClaimService {
+      * Splits an amount (more than 0.00 and less than the claim's amount) off an OPEN claim (not a
+      * deferred one, nor one in a closed period): the claim keeps the rest and is freed from any
+      * statement; a new OPEN claim of the same person with the split-off amount, the same date and
+-     * note, the next number, opened by the user and with a due-by fixed now from the terms in force
++     * note, no number (given at settlement), opened by the user and with a due-by fixed now from the terms in force
+      * on the sheet's today, shows the original's number as split-from. A user whose role may not open a claim
+-     * cannot split one. Writes CLAIM_SPLIT (the original, ending into=<new number>) then
++     * cannot split one. Writes CLAIM_SPLIT (the original, ending into=<new number, if any>) then
+      * CLAIM_OPENED for the new claim.
+      */
+     @Transactional
+@@ -805,13 +813,13 @@ public class ClaimService {
+             part.markLateEntry();
+         }
+         part.changeStatus(ClaimStatus.OPEN);
+-        giveNumber(sheet, user, part);
++        part.openedBy(user.strip());
+         part.splitFrom(claim.getNumber());
+         part.tags(String.join(",", claim.getTags()));
+         part.markAdded(claims.nextAddedSeq());
+         part = claims.saveAndFlush(part);
+         logStatus(sheet, user, person, part);
+-        record("CLAIM_SPLIT", sheet, user, person, claim, claim.getNumber(), " into=" + part.getNumber());
++        record("CLAIM_SPLIT", sheet, user, person, claim, claim.getNumber(), " into=" + (part.getNumber() == null ? "" : part.getNumber()));
+         record("CLAIM_OPENED", sheet, user, person, part);
+         return part;
+     }
+@@ -860,6 +868,7 @@ public class ClaimService {
+         BigDecimal due = shownDue(sheet, person, claim);
+         requireProof(sheet, person, claim, due);
+         claim.changeStatus(ClaimStatus.SETTLED);
++        numberOnSettle(sheet, claim);
+         claim.settledDue(due);
+         claims.flush();
+         logStatus(sheet, user, person, claim);
+@@ -869,7 +878,7 @@ public class ClaimService {
+     }
+ 
+     /**
+-     * A steward reviews a REVIEW claim: it becomes OPEN and is given its number, writing
++     * A steward reviews a REVIEW claim: it becomes OPEN (numbered only at settlement), writing
+      * CLAIM_REVIEWED then CLAIM_OPENED. Who opened it stays the user who sent it to review.
+      */
+     @Transactional
+@@ -885,7 +894,6 @@ public class ClaimService {
+         Person person = requirePerson(sheet, personId);
+         String openedBy = claim.getOpenedBy();
+         claim.changeStatus(ClaimStatus.OPEN);
+-        giveNumber(sheet, user, claim);
+         claim.openedBy(openedBy != null ? openedBy : user.strip());
+         claims.flush();
+         logStatus(sheet, user, person, claim);
