@@ -58,12 +58,51 @@ public class StatementService {
     @Transactional(readOnly = true)
     public Map<Long, Summary> summaries(String sheet) {
         sheets.today(sheet); // refuses an unknown sheet
-        Map<Long, Summary> out = new LinkedHashMap<>();
+        Map<Long, List<Statement>> byPerson = new LinkedHashMap<>();
         for (Statement s : statements.findBySheetIdOrderByIdAsc(sheet)) {
-            int had = out.containsKey(s.getPersonId()) ? out.get(s.getPersonId()).count() : 0;
-            out.put(s.getPersonId(), new Summary(had + 1, s.getDueTotal(), s.getDate()));
+            byPerson.computeIfAbsent(s.getPersonId(), k -> new ArrayList<>()).add(s);
         }
+        Map<Long, Summary> out = new LinkedHashMap<>();
+        byPerson.forEach((person, taken) -> {
+            Statement last = lastOf(taken);
+            out.put(person, new Summary(taken.size(), last.getDueTotal(), last.getDate()));
+        });
         return out;
+    }
+
+    /**
+     * A person's last statement among theirs (in the order taken): their own last, else (having
+     * none of their own) the last carried to them by a merge or a transfer; null for none.
+     */
+    static Statement lastOf(List<Statement> taken) {
+        Statement own = null;
+        Statement carried = null;
+        for (Statement s : taken) {
+            if (s.isCarried()) {
+                carried = s;
+            } else {
+                own = s;
+            }
+        }
+        return own != null ? own : carried;
+    }
+
+    /**
+     * Carries the person's statements to the person they are merged or transferred into (on the
+     * same or another sheet): they count among that person's statements, whose own last statement
+     * stays their last. The person's own statements and bindings are dropped.
+     */
+    @Transactional
+    public void carry(String fromSheet, Long fromId, String toSheet, Long toId) {
+        List<Statement> own = statements.findBySheetIdAndPersonId(fromSheet, fromId).stream()
+                .sorted(java.util.Comparator.comparing(Statement::getId)).toList();
+        for (Statement s : own) {
+            statements.save(s.carryTo(toSheet, toId));
+        }
+        statements.deleteAll(own);
+        bindings.deleteAll(bindings.findBySheetIdAndPersonIdOrderByIdAsc(fromSheet, fromId));
+        statements.flush();
+        bindings.flush();
     }
 
     /** Takes a statement for the person, writing STATEMENT. */
@@ -180,7 +219,8 @@ public class StatementService {
         if (!access.isSteward(sheet, user)) {
             throw new StatementCancelRefusedException("Only a steward may cancel a statement");
         }
-        Statement last = statements.findFirstBySheetIdAndPersonIdOrderByIdDesc(sheet, personId)
+        Statement last = java.util.Optional.ofNullable(lastOf(statements.findBySheetIdAndPersonId(sheet, personId)
+                        .stream().sorted(java.util.Comparator.comparing(Statement::getId)).toList()))
                 .orElseThrow(() -> new StatementCancelRefusedException("The person has no statement"));
         for (Claim c : claims.findBySheetIdAndPersonId(sheet, personId)) {
             if (c.isStated()) {

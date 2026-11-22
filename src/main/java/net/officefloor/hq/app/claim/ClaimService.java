@@ -800,7 +800,7 @@ public class ClaimService {
 
     /**
      * Moves every claim of one person to another on the sheet (a merge): each keeps its number and
-     * date, is freed from any statement, and is listed after the other's claims in the order it was
+     * date, keeps the figure a statement bound it to, and is listed after the other's claims in the order it was
      * added to its person.
      */
     @Transactional
@@ -809,8 +809,7 @@ public class ClaimService {
         moving.sort(java.util.Comparator.comparing(Claim::getListed, java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder()))
                 .thenComparing(Claim::getId));
         for (Claim claim : moving) {
-            claim.reassign(toId);
-            claim.unbindFromStatement();
+            claim.reassign(toId); // a figure a statement bound it to stays bound
         }
         claims.flush();
         for (Claim claim : moving) {
@@ -820,7 +819,7 @@ public class ClaimService {
 
     /**
      * Carries every claim of a person to a person on another sheet (a transfer): each arrives as
-     * {@link Claim#copyTo} makes it, with its status log, listed in the order it was listed before.
+     * {@link Claim#copyTo} makes it, keeping the figure a statement bound it to, with its status log, listed in the order it was listed before.
      * Each claim that had a number takes the next number of the other sheet (its sheet-wide
      * sequence, or its period's when that sheet numbers by period), in the order the claims were
      * opened: by the sheet's today when each was opened, then by the order they were added. The
@@ -836,7 +835,12 @@ public class ClaimService {
         Map<Long, LocalDate> openedOn = new java.util.HashMap<>();
         for (Claim claim : moving) {
             List<ClaimLogEntry> lines = log.findByClaimIdOrderByIdAsc(claim.getId());
-            Claim copy = claims.saveAndFlush(claim.copyTo(toSheet, toId));
+            Claim moved = claim.copyTo(toSheet, toId);
+            if (claim.isStated()) {
+                // the figure a statement bound it to goes with it
+                moved.bindToStatement(claim.getStatedDue());
+            }
+            Claim copy = claims.saveAndFlush(moved);
             claims.listAsNewest(copy.getId());
             for (ClaimLogEntry line : lines) {
                 log.save(new ClaimLogEntry(toSheet, copy.getId(), line.getStatus(), line.getBy(), line.getOn(),

@@ -19,6 +19,7 @@ import net.officefloor.hq.app.pool.PoolMemberRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import net.officefloor.hq.app.statement.StatementBindingRepository;
 import net.officefloor.hq.app.statement.StatementRepository;
+import net.officefloor.hq.app.statement.StatementService;
 import net.officefloor.hq.app.watch.PersonWatchRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,9 +27,10 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * A steward transfers a person to another sheet, by its id. The person arrives there with every
  * grade they were given (each with its from-date), their terms, contact and aliases, and their
- * claims (see {@link ClaimService#transferAll}): figures a statement bound are lost and they have
- * no statements; claim references are not carried. They leave this sheet entirely: patron links
- * either way, pool memberships, statements, fixed period totals, holds and watches are dropped.
+ * claims (see {@link ClaimService#transferAll}), each keeping the figure a statement bound it to,
+ * and their statements (see {@link StatementService#carry}); claim references are not carried.
+ * They leave this sheet entirely: patron links either way, pool memberships, fixed period totals,
+ * holds and watches are dropped.
  * This sheet writes PERSON_TRANSFERRED name=<name> to=<sheet id>, the other PERSON_TRANSFERRED
  * name=<name> from=<sheet id>. When a person on the other sheet already has the person's name or
  * one of their aliases (as names are compared), the arriving person is merged into them as a merge
@@ -48,6 +50,7 @@ public class PersonTransferService {
     private final PoolMemberRepository poolMembers;
     private final StatementRepository statements;
     private final StatementBindingRepository bindings;
+    private final StatementService statementService;
     private final PersonWatchRepository watches;
     private final PeriodPersonTotalRepository periodTotals;
     private final SheetService sheets;
@@ -57,7 +60,9 @@ public class PersonTransferService {
     public PersonTransferService(PersonRepository people, PersonAliasRepository aliases, ClaimService claims,
             PatronRepository patrons, PoolMemberRepository poolMembers, StatementRepository statements,
             StatementBindingRepository bindings, PersonWatchRepository watches,
-            PeriodPersonTotalRepository periodTotals, SheetService sheets, AccessService access, Audit audit) {
+            PeriodPersonTotalRepository periodTotals, SheetService sheets, AccessService access, Audit audit,
+            StatementService statementService) {
+        this.statementService = statementService;
         this.people = people;
         this.aliases = aliases;
         this.claims = claims;
@@ -154,8 +159,7 @@ public class PersonTransferService {
         patrons.deleteAll(patrons.findByPersonIdOrderByIdAsc(from.getId()));
         patrons.deleteAll(patrons.findByPatronIdOrderByIdAsc(from.getId()));
         poolMembers.deleteAll(poolMembers.findByPersonIdOrderByIdAsc(from.getId()));
-        statements.deleteAll(statements.findBySheetIdAndPersonId(sheet, from.getId()));
-        bindings.deleteAll(bindings.findBySheetIdAndPersonIdOrderByIdAsc(sheet, from.getId()));
+        statementService.carry(sheet, from.getId(), target, arrived.getId());
         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(from.getId()));
         periodTotals.deleteAll(periodTotals.findByPersonId(from.getId()));
         aliases.flush();

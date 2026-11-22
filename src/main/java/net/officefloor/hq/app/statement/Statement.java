@@ -42,7 +42,22 @@ public class Statement {
     @Column(name = "as_of")
     private LocalDate asOf;
 
+    /** Whether the statement was carried to the person from one merged or transferred into them. */
+    @Column(name = "carried", nullable = false)
+    private boolean carried;
+
     protected Statement() {
+    }
+
+    /** A copy of the statement for a person on a sheet it is carried to by a merge or a transfer. */
+    public Statement carryTo(String sheet, Long person) {
+        Statement s = new Statement(sheet, person, dueTotal, claimCount, takenOn, takenBy, asOf);
+        s.carried = true;
+        return s;
+    }
+
+    public boolean isCarried() {
+        return carried;
     }
 
     public Statement(String sheetId, Long personId, BigDecimal dueTotal, int claimCount, LocalDate takenOn,

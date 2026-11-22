@@ -18,6 +18,7 @@ import net.officefloor.hq.app.pool.PoolMember;
 import net.officefloor.hq.app.pool.PoolMemberRepository;
 import net.officefloor.hq.app.statement.StatementBindingRepository;
 import net.officefloor.hq.app.statement.StatementRepository;
+import net.officefloor.hq.app.statement.StatementService;
 import net.officefloor.hq.app.watch.PersonWatchRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,11 +26,13 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * A steward merges a person into another on the same sheet, writing PERSON_MERGED from=<name>
  * into=<name>. The merged person's claims move to the other (numbers and dates kept, listed after the
- * other's claims in the order they were added, each freed from any statement); their name and aliases
- * become aliases of the other; their patrons are added to the other's (not the other themselves, no
+ * other's claims in the order they were added, each keeping the figure a statement bound it to);
+ * their name and aliases become aliases of the other; their patrons are added to the other's (not the other themselves, no
  * repeats); anyone naming them as patron names the other instead (no repeats); their pool memberships
  * move to the other (shares added where the other is already a member); their fixed period totals add
- * to the other's. Their statements, holds, watchers and contact are dropped, and they leave the sheet.
+ * to the other's; their statements count among the other's (whose own last statement stays their
+ * last, or, having none, becomes the merged person's). Their holds, watchers and contact are
+ * dropped, and they leave the sheet.
  * Refused for anyone but a steward, for the same person, or when either is retired.
  */
 @Service
@@ -42,6 +45,7 @@ public class PersonMergeService {
     private final PoolMemberRepository poolMembers;
     private final StatementRepository statements;
     private final StatementBindingRepository bindings;
+    private final StatementService statementService;
     private final PersonWatchRepository watches;
     private final PeriodPersonTotalRepository periodTotals;
     private final AccessService access;
@@ -50,7 +54,9 @@ public class PersonMergeService {
     public PersonMergeService(PersonRepository people, PersonAliasRepository aliases, ClaimService claims,
             PatronRepository patrons, PoolMemberRepository poolMembers, StatementRepository statements,
             StatementBindingRepository bindings, PersonWatchRepository watches,
-            PeriodPersonTotalRepository periodTotals, AccessService access, Audit audit) {
+            PeriodPersonTotalRepository periodTotals, AccessService access, Audit audit,
+            StatementService statementService) {
+        this.statementService = statementService;
         this.people = people;
         this.aliases = aliases;
         this.claims = claims;
@@ -138,9 +144,8 @@ public class PersonMergeService {
         }
         periodTotals.flush();
 
-        // dropped: statements, watchers (holds and contact go with the person)
-        statements.deleteAll(statements.findBySheetIdAndPersonId(sheet, from.getId()));
-        bindings.deleteAll(bindings.findBySheetIdAndPersonIdOrderByIdAsc(sheet, from.getId()));
+        // statements carried to the other; dropped: watchers (holds and contact go with the person)
+        statementService.carry(sheet, from.getId(), sheet, into.getId());
         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(from.getId()));
         statements.flush();
         bindings.flush();
