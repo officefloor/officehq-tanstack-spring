@@ -1,0 +1,188 @@
+diff --git a/src/main/frontend/features/search/search.slot.tsx b/src/main/frontend/features/search/search.slot.tsx
+new file mode 100644
+index 0000000..8c75d26
+--- /dev/null
++++ b/src/main/frontend/features/search/search.slot.tsx
+@@ -0,0 +1,71 @@
++import { useState } from 'react';
++import type { FormEvent } from 'react';
++import { useMutation } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++import { SheetPanels } from '../../slots/defs/sheetPanels';
++
++/** A person found: their sheet, name and due-total as shown ("n/a" where unknown). */
++type Found = { sheet: string; name: string; dueTotal: string };
++
++const searchPath = (sheet: string, text: string) =>
++  `/api/sheets/${encodeURIComponent(sheet)}/search?text=${encodeURIComponent(text)}`;
++
++/**
++ * Tree search: every person on this sheet and every other sheet of its tree (its ancestors, its
++ * descendants and theirs) whose name or an alias contains the typed text, case ignored; one line
++ * per person as "<sheet id> <name> <due-total>", this sheet's people first in list order, then the
++ * other sheets' by sheet id. Read on each "Search"; the count is cleared while it runs.
++ */
++function TreeSearch({ sheet }: { user: string; sheet: string }) {
++  const [text, setText] = useState('');
++  const [found, setFound] = useState<Found[] | null>(null);
++  const [error, setError] = useState('');
++
++  const search = useMutation({
++    mutationFn: (t: string) => getJson<Found[]>(searchPath(sheet, t)),
++    onSuccess: (read) => setFound(read),
++    onError: () => setError('The search could not be run.'),
++  });
++
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    setError('');
++    setFound(null);
++    search.mutate(text);
++  };
++
++  return (
++    <section data-testid="search-panel">
++      <h2>Search the tree</h2>
++      <form onSubmit={submit}>
++        <input
++          data-testid="search-name"
++          placeholder="Name or alias contains"
++          value={text}
++          onChange={(e) => {
++            setText(e.target.value);
++            setError('');
++          }}
++        />{' '}
++        <button type="submit" data-testid="search" disabled={search.isPending}>
++          Search
++        </button>{' '}
++        Found: <strong data-testid="search-count">{found ? String(found.length) : ''}</strong>
++        {error && (
++          <p role="alert" data-testid="search-error">
++            {error}
++          </p>
++        )}
++      </form>
++      <ul>
++        {(found ?? []).map((f, i) => (
++          <li key={i} data-testid="search-line">
++            {`${f.sheet} ${f.name} ${f.dueTotal}`}
++          </li>
++        ))}
++      </ul>
++    </section>
++  );
++}
++
++export const contribution = SheetPanels.fill({ order: 89, Component: TreeSearch });
+diff --git a/src/main/java/net/officefloor/hq/app/search/TreeSearchController.java b/src/main/java/net/officefloor/hq/app/search/TreeSearchController.java
+new file mode 100644
+index 0000000..6ba9091
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/search/TreeSearchController.java
+@@ -0,0 +1,37 @@
++package net.officefloor.hq.app.search;
++
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.Size;
++import java.util.List;
++import org.springframework.validation.annotation.Validated;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/sheets/{sheet}")
++@Validated
++public class TreeSearchController {
++
++    /** A person found: their sheet, name and due-total as shown ("n/a" where unknown). */
++    public record FoundView(String sheet, String name, String dueTotal) {
++    }
++
++    private final TreeSearchService service;
++
++    public TreeSearchController(TreeSearchService service) {
++        this.service = service;
++    }
++
++    /** The people of the sheet's tree whose name or an alias contains the text (case ignored). */
++    @GetMapping("/search")
++    public List<FoundView> search(@PathVariable @NotBlank @Size(max = 100) String sheet,
++            @RequestParam(required = false, defaultValue = "") @Size(max = 100) String text) {
++        return service.search(sheet.strip(), text).stream()
++                .map(f -> new FoundView(f.sheet(), f.name(),
++                        f.dueTotal() == null ? "n/a" : f.dueTotal().setScale(2).toPlainString()))
++                .toList();
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/search/TreeSearchService.java b/src/main/java/net/officefloor/hq/app/search/TreeSearchService.java
+new file mode 100644
+index 0000000..2537c5c
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/search/TreeSearchService.java
+@@ -0,0 +1,62 @@
++package net.officefloor.hq.app.search;
++
++import java.math.BigDecimal;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Locale;
++import java.util.Map;
++import net.officefloor.hq.app.due.DueService;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonService;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++/**
++ * Tree search: every person (retired included) on the sheet and on every other sheet of its tree
++ * (its ancestors, its descendants and theirs) whose name or an alias contains the text, case
++ * ignored; the sheet's people first in list order, then the other sheets' by sheet id, each
++ * sheet's in its list order. Each with their due-total as their sheet shows it (null: n/a).
++ */
++@Service
++public class TreeSearchService {
++
++    public record Found(String sheet, String name, BigDecimal dueTotal) {
++    }
++
++    private final PersonService people;
++    private final DueService dues;
++
++    public TreeSearchService(PersonService people, DueService dues) {
++        this.people = people;
++        this.dues = dues;
++    }
++
++    @Transactional(readOnly = true)
++    public List<Found> search(String sheet, String text) {
++        String needle = text.strip().toLowerCase(Locale.ROOT);
++        List<String> order = new ArrayList<>();
++        order.add(sheet);
++        order.addAll(people.tree(sheet).stream().sorted().toList());
++        List<Found> found = new ArrayList<>();
++        for (String s : order) {
++            List<Person> list = people.list(s);
++            Map<Long, List<String>> aliases = people.aliases(s);
++            Map<Long, BigDecimal> due = null;
++            for (Person p : list) {
++                if (!matches(p.getName(), needle)
++                        && aliases.getOrDefault(p.getId(), List.of()).stream().noneMatch(a -> matches(a, needle))) {
++                    continue;
++                }
++                if (due == null) {
++                    due = dues.dues(s).people();
++                }
++                found.add(new Found(s, p.getName(), due.get(p.getId())));
++            }
++        }
++        return found;
++    }
++
++    private static boolean matches(String name, String needle) {
++        return name.toLowerCase(Locale.ROOT).contains(needle);
++    }
++}
