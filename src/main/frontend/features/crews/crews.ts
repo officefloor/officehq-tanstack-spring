@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { sheetKey } from '../session/session';
+import { nameWithGrade } from '../people/people';
 import type { Person } from '../people/people';
 
 /** A person in a crew: their id and name (as the crew list had it). */
@@ -45,4 +46,10 @@ export function crewDueTotal(crew: Crew, dues: Record<string, string>): string {
   const sign = cents < 0 ? '-' : '';
   const a = Math.abs(cents);
   return `${sign}${Math.floor(a / 100)}.${String(a % 100).padStart(2, '0')}`;
+}
+
+/** A crew person's name with their grade in force today, when the people list has them; else as the crew had it. */
+export function crewPersonLabel(c: { personId: number | null; name: string }, people: Person[] | undefined): string {
+  const p = people?.find((x) => x.id === c.personId);
+  return p ? nameWithGrade(p.name, p.grade) : c.name;
 }

@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { PeopleTools, PersonCells, PersonColumns } from '../../slots/defs/personRow';
-import { GRADES, SORT_KEYS, peopleKey, peoplePath, sortPeople, useEditingPerson, usePeople, usePeopleSort, useShowRetired } from './people';
+import { GRADES, SORT_KEYS, nameWithGrade, peopleKey, peoplePath, sortPeople, useEditingPerson, usePeople, usePeopleSort, useShowRetired } from './people';
 import type { Grade, Person } from './people';
 import { dueKey, useDues } from '../due/due';
 import { useColumnShown } from '../columns/columns';
@@ -318,7 +318,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
           {list.map((p) => (
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>
-                {p.name}
+                {nameWithGrade(p.name, p.grade)}
               </td>
               <td data-testid="person-grade">{p.grade}</td>
               {showTerms && <td data-testid="person-terms">{termsText(p)}</td>}

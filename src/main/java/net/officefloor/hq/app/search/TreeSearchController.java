@@ -15,8 +15,11 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 public class TreeSearchController {
 
-    /** A person found: their sheet, name and due-total as shown ("n/a" where unknown). */
-    public record FoundView(String sheet, String name, String dueTotal) {
+    /**
+     * A person found: their sheet, name, grade in force on their sheet's today, and due-total as shown
+     * ("n/a" where unknown).
+     */
+    public record FoundView(String sheet, String name, String grade, String dueTotal) {
     }
 
     private final TreeSearchService service;
@@ -30,7 +33,7 @@ public class TreeSearchController {
     public List<FoundView> search(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestParam(required = false, defaultValue = "") @Size(max = 100) String text) {
         return service.search(sheet.strip(), text).stream()
-                .map(f -> new FoundView(f.sheet(), f.name(),
+                .map(f -> new FoundView(f.sheet(), f.name(), f.grade().name(),
                         f.dueTotal() == null ? "n/a" : f.dueTotal().setScale(2).toPlainString()))
                 .toList();
     }

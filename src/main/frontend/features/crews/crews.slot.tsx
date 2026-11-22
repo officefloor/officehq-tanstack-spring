@@ -7,7 +7,7 @@ import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { usePeople } from '../people/people';
 import { useDues } from '../due/due';
 import { poolsKey, usePools } from '../pools/pools';
-import { crewDueTotal, crewMembersPath, crewPersonName, crewsKey, crewsPath, useCrews } from './crews';
+import { crewDueTotal, crewMembersPath, crewPersonLabel, crewPersonName, crewsKey, crewsPath, useCrews } from './crews';
 import type { Crew } from './crews';
 
 /** One crew: its lead, its members, its due-total, and a form to add a member. */
@@ -52,7 +52,7 @@ function CrewRow({ user, sheet, crew }: { user: string; sheet: string; crew: Cre
 
   return (
     <li data-testid={`crew-row-${crew.name}`}>
-      <strong>{crew.name}</strong> — lead <span data-testid="crew-lead">{crewPersonName(crew.lead, people.data)}</span>
+      <strong>{crew.name}</strong> — lead <span data-testid="crew-lead">{crewPersonLabel(crew.lead, people.data)}</span>
       {', due total '}
       <span data-testid="crew-due-total">{dues.data ? crewDueTotal(crew, dues.data.people) : ''}</span>
       <ul>

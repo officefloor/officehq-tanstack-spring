@@ -3,9 +3,10 @@ import type { FormEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
+import { nameWithGrade } from '../people/people';
 
-/** A person found: their sheet, name and due-total as shown ("n/a" where unknown). */
-type Found = { sheet: string; name: string; dueTotal: string };
+/** A person found: their sheet, name, grade in force on their sheet's today and due-total as shown ("n/a" where unknown). */
+type Found = { sheet: string; name: string; grade: string; dueTotal: string };
 
 const searchPath = (sheet: string, text: string) =>
   `/api/sheets/${encodeURIComponent(sheet)}/search?text=${encodeURIComponent(text)}`;
@@ -13,7 +14,7 @@ const searchPath = (sheet: string, text: string) =>
 /**
  * Tree search: every person on this sheet and every other sheet of its tree (its ancestors, its
  * descendants and theirs) whose name or an alias contains the typed text, case ignored; one line
- * per person as "<sheet id> <name> <due-total>", this sheet's people first in list order, then the
+ * per person as "<sheet id> <name> (<grade>) <due-total>", this sheet's people first in list order, then the
  * other sheets' by sheet id. Read on each "Search"; the count is cleared while it runs.
  */
 function TreeSearch({ sheet }: { user: string; sheet: string }) {
@@ -60,7 +61,7 @@ function TreeSearch({ sheet }: { user: string; sheet: string }) {
       <ul>
         {(found ?? []).map((f, i) => (
           <li key={i} data-testid="search-line">
-            {`${f.sheet} ${f.name} ${f.dueTotal}`}
+            {`${f.sheet} ${nameWithGrade(f.name, f.grade)} ${f.dueTotal}`}
           </li>
         ))}
       </ul>
