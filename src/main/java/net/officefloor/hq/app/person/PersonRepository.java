@@ -22,4 +22,9 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
     Optional<Person> findBySheetIdAndContact(String sheetId, String contact);
 
     Optional<Person> findByIdAndSheetId(Long id, String sheetId);
+
+    /** A person on the sheet hidden by a merge into another, if any. */
+    @Query(value = "select * from person where id = :id and sheet_id = :sheetId and merged_into is not null",
+            nativeQuery = true)
+    Optional<Person> findMergedByIdAndSheetId(@Param("id") Long id, @Param("sheetId") String sheetId);
 }

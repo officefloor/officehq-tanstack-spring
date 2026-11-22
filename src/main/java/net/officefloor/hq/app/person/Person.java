@@ -24,9 +24,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** A person kept on a sheet. */
+/**
+ * A person kept on a sheet. A person merged into another is kept, hidden from every query of the
+ * sheet, until the merge is undone.
+ */
 @Entity
 @Table(name = "person")
+@org.hibernate.annotations.SQLRestriction("merged_into is null")
 public class Person {
 
     @Id
@@ -133,6 +137,10 @@ public class Person {
     @OptimisticLock(excluded = true)
     private String approver;
 
+    /** The person this person was merged into while the merge can be undone; null: on the sheet. */
+    @Column(name = "merged_into")
+    private Long mergedInto;
+
     /** Raised on each save; an edit names the version it loaded. */
     @Version
     @Column(name = "version", nullable = false)
@@ -217,6 +225,23 @@ public class Person {
     public void setName(String name) {
         this.name = name.strip();
         this.nameKey = keyOf(name);
+    }
+
+    /**
+     * Hides the person as merged into another: they leave the sheet (their name and contact free for
+     * others) but are kept so the merge can be undone.
+     */
+    public void hideAsMergedInto(Long intoId) {
+        this.mergedInto = intoId;
+        this.nameKey = "\u0000merged:" + id;
+        this.contact = null;
+    }
+
+    /** Brings a person hidden by a merge back to the sheet at the position. */
+    public void restoreFromMerge(int position) {
+        this.mergedInto = null;
+        this.nameKey = keyOf(name);
+        this.position = position;
     }
 
     /** The form of a name compared for uniqueness: without surrounding spaces, ignoring case. */

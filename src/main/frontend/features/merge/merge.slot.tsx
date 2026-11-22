@@ -11,7 +11,9 @@ import { sheetKey } from '../session/session';
 /**
  * Merging a person into another: a select of the other person and the button that merges. The
  * merged person's claims, aliases, patrons and pool memberships go to the other and they leave the
- * list, so every figure on the sheet is re-read once it is done. Only a steward may merge.
+ * list, so every figure on the sheet is re-read once it is done. Only a steward may merge. The
+ * steward who made the last merge into this person may undo it the same sheet-today: the merged
+ * person is back at the end of the list with the claims and aliases that came from them.
  */
 function MergeCell({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
   const queryClient = useQueryClient();
@@ -29,6 +31,21 @@ function MergeCell({ user, sheet, person }: { user: string; sheet: string; perso
     },
     onError: () => setError('This person could not be merged.'),
   });
+
+  const undo = useMutation({
+    onSettled: once.release,
+    mutationFn: () => postJson<void>(`${peoplePath(sheet)}/${person.id}/merge/undo`, { user }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: sheetKey(sheet) });
+    },
+    onError: () => setError('The last merge into this person could not be undone.'),
+  });
+
+  const pressUndo = () => {
+    setError('');
+    if (!once.take()) return;
+    undo.mutate();
+  };
 
   const press = () => {
     setError('');
@@ -59,6 +76,9 @@ function MergeCell({ user, sheet, person }: { user: string; sheet: string; perso
       </select>{' '}
       <button type="button" data-testid="person-merge" disabled={merge.isPending} onClick={press}>
         Merge
+      </button>{' '}
+      <button type="button" data-testid="person-merge-undo" disabled={undo.isPending} onClick={pressUndo}>
+        Undo merge
       </button>
       {error && (
         <p role="alert" data-testid="person-error">

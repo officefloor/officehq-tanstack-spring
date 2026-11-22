@@ -22,6 +22,11 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     @Query(value = "update claim set listed = next value for claim_listed_seq where id = :id", nativeQuery = true)
     void listAsNewest(Long id);
 
+    /** Lists the claim at a place it held before. */
+    @Modifying(flushAutomatically = true, clearAutomatically = false)
+    @Query(value = "update claim set listed = :listed where id = :id", nativeQuery = true)
+    void setListed(Long id, Long listed);
+
     /** The person's claims on the sheet. */
     List<Claim> findBySheetIdAndPersonId(String sheetId, Long personId);
 

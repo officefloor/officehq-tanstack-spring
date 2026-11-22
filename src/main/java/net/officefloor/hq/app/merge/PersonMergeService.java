@@ -34,6 +34,11 @@ import org.springframework.transaction.annotation.Transactional;
  * last, or, having none, becomes the merged person's). Their holds, watchers and contact are
  * dropped, and they leave the sheet.
  * Refused for anyone but a steward, for the same person, or when either is retired.
+ * <p>
+ * The steward who made the last merge into a person may undo it on the same sheet's today, writing
+ * PERSON_MERGE_UNDONE name=<the person restored> from=<the person merged into>: the merged person is
+ * back at the end of the list with the claims that came from them (as they are now) and their own
+ * aliases; patron, pool and other changes stay.
  */
 @Service
 public class PersonMergeService {
@@ -53,6 +58,8 @@ public class PersonMergeService {
     private final PeriodPersonTotalRepository periodTotals;
     private final AccessService access;
     private final Audit audit;
+    private final PersonMergeRepository merges;
+    private final net.officefloor.hq.app.sheet.SheetService sheets;
 
     public PersonMergeService(PersonRepository people, PersonAliasRepository aliases, ClaimService claims,
             PatronRepository patrons, PoolMemberRepository poolMembers, StatementRepository statements,
@@ -60,7 +67,10 @@ public class PersonMergeService {
             net.officefloor.hq.app.rollup.SnapshotLineRepository snapshotLines,
             PeriodPersonTotalRepository periodTotals, AccessService access, Audit audit,
             StatementService statementService, net.officefloor.hq.app.crew.CrewService crews,
-            net.officefloor.hq.app.opening.OpeningService openings) {
+            net.officefloor.hq.app.opening.OpeningService openings, PersonMergeRepository merges,
+            net.officefloor.hq.app.sheet.SheetService sheets) {
+        this.merges = merges;
+        this.sheets = sheets;
         this.openings = openings;
         this.crews = crews;
         this.statementService = statementService;
@@ -99,13 +109,15 @@ public class PersonMergeService {
         }
 
         // claims
-        claims.moveAll(sheet, from.getId(), into.getId());
+        java.util.Map<Long, Long> movedClaims = claims.moveAll(sheet, from.getId(), into.getId());
 
         // name and aliases become aliases of the other
+        java.util.Set<Long> movedAliases = new java.util.HashSet<>();
         for (PersonAlias a : aliases.findBySheetIdAndPersonIdOrderByIdAsc(sheet, from.getId())) {
             a.moveTo(into.getId());
+            movedAliases.add(a.getId());
         }
-        aliases.saveAndFlush(new PersonAlias(sheet, into.getId(), from.getName()));
+        PersonAlias nameAlias = aliases.saveAndFlush(new PersonAlias(sheet, into.getId(), from.getName()));
 
         // patrons the merged person names are added to the other's
         for (Patron p : patrons.findByPersonIdOrderByIdAsc(from.getId())) {
@@ -169,10 +181,65 @@ public class PersonMergeService {
         watches.flush();
 
         String fromName = from.getName();
-        people.delete(from);
+        // the merged person is kept, hidden, so the merge can be undone the same day
+        from.hideAsMergedInto(into.getId());
         people.flush();
+        merges.save(new PersonMerge(sheet, from.getId(), into.getId(), user.strip(), sheets.today(sheet),
+                nameAlias.getId(), movedClaims, movedAliases));
         audit.recordOnCommit("PERSON_MERGED sheet=" + sheet + " by=" + user.strip() + " from=" + fromName
                 + " into=" + into.getName());
         return into;
+    }
+
+    /** Undoes the last merge into person {@code intoId}; returns the person restored. */
+    @Transactional
+    public Person undo(String sheet, String user, Long intoId) {
+        Person into = people.findByIdAndSheetId(intoId, sheet)
+                .orElseThrow(() -> new PersonNotFoundException(sheet, intoId));
+        PersonMerge merge = merges.findFirstBySheetIdAndIntoIdOrderByIdDesc(sheet, into.getId())
+                .filter(m -> !m.isUndone())
+                .orElseThrow(() -> new PersonMergeRefusedException("There is no merge to undo"));
+        if (!merge.getMergedBy().equals(user.strip())) {
+            throw new PersonMergeRefusedException("Only the steward who made the merge may undo it");
+        }
+        if (access.roleOf(sheet, user) != Role.steward) {
+            throw new PersonMergeRefusedException("Only a steward may undo a merge");
+        }
+        if (!merge.getMergedOn().equals(sheets.today(sheet))) {
+            throw new PersonMergeRefusedException("A merge may only be undone on the day it was made");
+        }
+        Person from = people.findMergedByIdAndSheetId(merge.getFromId(), sheet)
+                .orElseThrow(() -> new PersonMergeRefusedException("There is no merge to undo"));
+
+        // the alias the name became goes; the name must be free on the sheet
+        if (merge.getNameAliasId() != null) {
+            aliases.findById(merge.getNameAliasId()).ifPresent(aliases::delete);
+            aliases.flush();
+        }
+        String key = Person.keyOf(from.getName());
+        if (people.findBySheetIdAndNameKey(sheet, key).isPresent() || aliases.existsBySheetIdAndAliasKey(sheet, key)) {
+            throw new PersonMergeRefusedException("The name " + from.getName() + " is taken");
+        }
+
+        Integer max = people.maxPosition(sheet);
+        from.restoreFromMerge(max == null ? 1 : max + 1);
+        people.flush();
+
+        // their own aliases leave the other's
+        for (Long aliasId : merge.getAliases()) {
+            aliases.findById(aliasId)
+                    .filter(a -> sheet.equals(a.getSheetId()) && into.getId().equals(a.getPersonId()))
+                    .ifPresent(a -> a.moveTo(from.getId()));
+        }
+        aliases.flush();
+
+        // the claims that came from them go back as they are now
+        claims.moveBack(sheet, merge.getClaims(), into.getId(), from.getId());
+
+        merge.markUndone();
+        merges.flush();
+        audit.recordOnCommit("PERSON_MERGE_UNDONE sheet=" + sheet + " by=" + user.strip() + " name="
+                + from.getName() + " from=" + into.getName());
+        return from;
     }
 }

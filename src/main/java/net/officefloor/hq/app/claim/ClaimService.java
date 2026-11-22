@@ -1177,17 +1177,39 @@ public class ClaimService {
      * added to its person.
      */
     @Transactional
-    public void moveAll(String sheet, Long fromId, Long toId) {
+    public Map<Long, Long> moveAll(String sheet, Long fromId, Long toId) {
         List<Claim> moving = new java.util.ArrayList<>(claims.findBySheetIdAndPersonId(sheet, fromId));
         moving.sort(java.util.Comparator.comparing(Claim::getListed, java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder()))
                 .thenComparing(Claim::getId));
+        Map<Long, Long> listedBefore = new java.util.LinkedHashMap<>();
         for (Claim claim : moving) {
+            listedBefore.put(claim.getId(), claim.getListed());
             claim.reassign(toId); // a figure a statement bound it to stays bound
         }
         claims.flush();
         for (Claim claim : moving) {
             claims.listAsNewest(claim.getId());
         }
+        return listedBefore;
+    }
+
+    /**
+     * Moves claims a merge moved back to the person they came from (a merge undone): each claim still
+     * with the person merged into goes back as it is now, listed where it was before the merge.
+     */
+    @Transactional
+    public void moveBack(String sheet, Map<Long, Long> listedBefore, Long fromId, Long toId) {
+        for (Claim claim : claims.findBySheetIdAndPersonId(sheet, fromId)) {
+            if (listedBefore.containsKey(claim.getId())) {
+                claim.reassign(toId);
+            }
+        }
+        claims.flush();
+        listedBefore.forEach((id, listed) -> {
+            if (listed != null) {
+                claims.setListed(id, listed);
+            }
+        });
     }
 
     /**
