@@ -1,8 +1,12 @@
 package net.officefloor.hq.app.sheet;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -17,7 +21,13 @@ public class SheetController {
     public record LoadRequest(@NotBlank @Size(max = 100) String user) {
     }
 
-    public record SheetView(String id) {
+    public record TodayRequest(@NotBlank @Size(max = 100) String user, @NotNull LocalDate today) {
+    }
+
+    public record SheetView(String id, LocalDate today) {
+        static SheetView of(Sheet sheet) {
+            return new SheetView(sheet.getId(), sheet.getToday());
+        }
     }
 
     private final SheetService service;
@@ -29,8 +39,20 @@ public class SheetController {
     /** Loads (or, the first time, starts) the sheet with this id. */
     @PostMapping("/{id}/load")
     public SheetView load(@PathVariable @NotBlank @Size(max = 100) String id,
-            @RequestBody @jakarta.validation.Valid LoadRequest request) {
-        Sheet sheet = service.load(id.trim(), request.user().trim());
-        return new SheetView(sheet.getId());
+            @RequestBody @Valid LoadRequest request) {
+        return SheetView.of(service.load(id.trim(), request.user().trim()));
+    }
+
+    /** The sheet as the store holds it now (its today among it). */
+    @GetMapping("/{id}")
+    public SheetView get(@PathVariable @NotBlank @Size(max = 100) String id) {
+        return new SheetView(id, service.today(id));
+    }
+
+    /** Changes the sheet's today. */
+    @PostMapping("/{id}/today")
+    public SheetView setToday(@PathVariable @NotBlank @Size(max = 100) String id,
+            @RequestBody @Valid TodayRequest request) {
+        return SheetView.of(service.setToday(id, request.today()));
     }
 }

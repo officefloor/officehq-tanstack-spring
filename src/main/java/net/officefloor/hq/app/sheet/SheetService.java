@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.sheet;
 
+import java.time.LocalDate;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,5 +24,22 @@ public class SheetService {
                 return sheets.findById(id).orElseThrow(() -> raced);
             }
         });
+    }
+
+    /**
+     * The sheet's today. Every date-dependent decision and default date in the app uses this,
+     * never the real clock.
+     */
+    @Transactional(readOnly = true)
+    public LocalDate today(String id) {
+        return sheets.findById(id).map(Sheet::getToday).orElseThrow(() -> new SheetNotFoundException(id));
+    }
+
+    /** Changes the sheet's today. */
+    @Transactional
+    public Sheet setToday(String id, LocalDate today) {
+        Sheet sheet = sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id));
+        sheet.setToday(today);
+        return sheet;
     }
 }
