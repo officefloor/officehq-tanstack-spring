@@ -1,0 +1,313 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 33a9dfc..ac982cd 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -11,6 +11,7 @@ import java.time.LocalDate;
+ import java.util.List;
+ import java.util.Map;
+ import java.util.stream.Collectors;
++import net.officefloor.hq.app.rollup.RollupService;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.validation.annotation.Validated;
+ import org.springframework.web.bind.annotation.GetMapping;
+@@ -51,9 +52,11 @@ public class ClaimController {
+     }
+ 
+     private final ClaimService service;
++    private final RollupService rollup;
+ 
+-    public ClaimController(ClaimService service) {
++    public ClaimController(ClaimService service, RollupService rollup) {
+         this.service = service;
++        this.rollup = rollup;
+     }
+ 
+     /** The sheet's claims, newest first. */
+@@ -76,35 +79,40 @@ public class ClaimController {
+     @ResponseStatus(HttpStatus.CREATED)
+     public ClaimView add(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+             @RequestBody @Valid ClaimRequest request) {
+-        return ClaimView.of(service.add(sheet, request.user(), personId, request.amount(), request.date(), request.note()));
++        return ClaimView.of(rollup.change(sheet, request.user(),
++                () -> service.add(sheet, request.user(), personId, request.amount(), request.date(), request.note())));
+     }
+ 
+     /** Edits a claim. */
+     @PutMapping("/people/{personId}/claims/{id}")
+     public ClaimView update(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+             @PathVariable Long id, @RequestBody @Valid ClaimRequest request) {
+-        return ClaimView.of(service.update(sheet, request.user(), personId, id, request.amount(), request.date(), request.note()));
++        return ClaimView.of(rollup.change(sheet, request.user(),
++                () -> service.update(sheet, request.user(), personId, id, request.amount(), request.date(), request.note())));
+     }
+ 
+     /** Opens a DRAFT claim. */
+     @PostMapping("/people/{personId}/claims/{id}/open")
+     public ClaimView open(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+             @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
+-        return ClaimView.of(service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.OPEN));
++        return ClaimView.of(rollup.change(sheet, request.user(),
++                () -> service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.OPEN)));
+     }
+ 
+     /** Settles an OPEN claim. */
+     @PostMapping("/people/{personId}/claims/{id}/settle")
+     public ClaimView settle(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+             @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
+-        return ClaimView.of(service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.SETTLED));
++        return ClaimView.of(rollup.change(sheet, request.user(),
++                () -> service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.SETTLED)));
+     }
+ 
+     /** Voids a DRAFT or OPEN claim. */
+     @PostMapping("/people/{personId}/claims/{id}/void")
+     public ClaimView voidClaim(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+             @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
+-        return ClaimView.of(service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.VOID));
++        return ClaimView.of(rollup.change(sheet, request.user(),
++                () -> service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.VOID)));
+     }
+ 
+     private static String money(BigDecimal amount) {
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index af54354..87b3f1c 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.NotNull;
+ import jakarta.validation.constraints.Size;
+ import java.util.List;
++import net.officefloor.hq.app.rollup.RollupService;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.validation.annotation.Validated;
+ import org.springframework.web.bind.annotation.GetMapping;
+@@ -37,9 +38,11 @@ public class PersonController {
+     }
+ 
+     private final PersonService service;
++    private final RollupService rollup;
+ 
+-    public PersonController(PersonService service) {
++    public PersonController(PersonService service, RollupService rollup) {
+         this.service = service;
++        this.rollup = rollup;
+     }
+ 
+     /** The sheet's people in the order they were added. */
+@@ -53,14 +56,15 @@ public class PersonController {
+     @ResponseStatus(HttpStatus.CREATED)
+     public PersonView add(@PathVariable @NotBlank @Size(max = 100) String sheet,
+             @RequestBody @Valid PersonRequest request) {
+-        return PersonView.of(service.add(sheet, request.user(), request.name(), request.grade()));
++        return PersonView.of(rollup.change(sheet, request.user(),
++                () -> service.add(sheet, request.user(), request.name(), request.grade())));
+     }
+ 
+     /** Edits a person. */
+     @PutMapping("/{id}")
+     public PersonView update(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+             @RequestBody @Valid PersonEditRequest request) {
+-        return PersonView.of(service.update(sheet, request.user(), id, request.version(), request.name(),
+-                request.grade()));
++        return PersonView.of(rollup.change(sheet, request.user(),
++                () -> service.update(sheet, request.user(), id, request.version(), request.name(), request.grade())));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateController.java b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+index 49e4092..0a4b514 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateController.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+@@ -13,6 +13,7 @@ import java.util.EnumMap;
+ import java.util.List;
+ import java.util.Map;
+ import net.officefloor.hq.app.person.Grade;
++import net.officefloor.hq.app.rollup.RollupService;
+ import org.springframework.validation.annotation.Validated;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+@@ -47,9 +48,11 @@ public class RateController {
+     }
+ 
+     private final RateService service;
++    private final RollupService rollup;
+ 
+-    public RateController(RateService service) {
++    public RateController(RateService service, RollupService rollup) {
+         this.service = service;
++        this.rollup = rollup;
+     }
+ 
+     /** The sheet's rates, and those in force on its today. */
+@@ -64,6 +67,7 @@ public class RateController {
+     @PutMapping("/{grade}")
+     public RateView set(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Grade grade,
+             @RequestBody @Valid RateRequest request) {
+-        return RateView.of(service.set(sheet, request.user(), grade, request.from(), request.pct()));
++        return RateView.of(rollup.change(sheet, request.user(),
++                () -> service.set(sheet, request.user(), grade, request.from(), request.pct())));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+new file mode 100644
+index 0000000..e86da71
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -0,0 +1,91 @@
++package net.officefloor.hq.app.rollup;
++
++import java.math.BigDecimal;
++import java.util.LinkedHashMap;
++import java.util.Map;
++import java.util.Objects;
++import java.util.function.Supplier;
++import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.claim.ClaimService;
++import net.officefloor.hq.app.due.DueService;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonService;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++/**
++ * Follows a change with the figures it moved: after the change's own audit lines, one
++ * {@code ROLLUP person=<name> claimed=<claimed> due-total=<due-total>} line per person whose
++ * claimed or due-total changed (people in the order they were added, a new person counting as
++ * changed), then {@code TOTALS claimed-total=<total> due-total=<total>} when either sheet total
++ * changed. A change that moves no figure adds nothing; a refused change writes nothing.
++ */
++@Service
++public class RollupService {
++
++    /** A person's figures as shown. */
++    private record Figures(String name, String claimed, String dueTotal) {
++    }
++
++    /** Everyone's figures (by person id, in the order they were added) and the sheet's totals. */
++    private record Snapshot(Map<Long, Figures> people, String claimedTotal, String dueTotal) {
++    }
++
++    private final SheetService sheets;
++    private final PersonService people;
++    private final ClaimService claims;
++    private final DueService dues;
++    private final Audit audit;
++
++    public RollupService(SheetService sheets, PersonService people, ClaimService claims, DueService dues,
++            Audit audit) {
++        this.sheets = sheets;
++        this.people = people;
++        this.claims = claims;
++        this.dues = dues;
++        this.audit = audit;
++    }
++
++    /**
++     * Runs a change to the sheet in one transaction, then records the figures it moved. The sheet is
++     * locked first so the figures before and after belong to this change alone.
++     */
++    @Transactional
++    public <T> T change(String sheet, String user, Supplier<T> change) {
++        sheets.lock(sheet);
++        Snapshot before = snapshot(sheet);
++        T result = change.get();
++        Snapshot after = snapshot(sheet);
++        String by = " sheet=" + sheet + " by=" + user.strip();
++        after.people().forEach((id, now) -> {
++            Figures was = before.people().get(id);
++            if (was == null || !was.claimed().equals(now.claimed()) || !was.dueTotal().equals(now.dueTotal())) {
++                audit.recordOnCommit("ROLLUP" + by + " person=" + now.name() + " claimed=" + now.claimed()
++                        + " due-total=" + now.dueTotal());
++            }
++        });
++        if (!Objects.equals(before.claimedTotal(), after.claimedTotal())
++                || !Objects.equals(before.dueTotal(), after.dueTotal())) {
++            audit.recordOnCommit("TOTALS" + by + " claimed-total=" + after.claimedTotal() + " due-total="
++                    + after.dueTotal());
++        }
++        return result;
++    }
++
++    private Snapshot snapshot(String sheet) {
++        ClaimService.Summary claimed = claims.summary(sheet);
++        DueService.Dues due = dues.dues(sheet);
++        Map<Long, Figures> out = new LinkedHashMap<>();
++        for (Person p : people.list(sheet)) {
++            out.put(p.getId(), new Figures(p.getName(),
++                    money(claimed.claimed().getOrDefault(p.getId(), BigDecimal.ZERO)),
++                    due.people().get(p.getId()) == null ? "n/a" : money(due.people().get(p.getId()))));
++        }
++        return new Snapshot(out, money(claimed.total()), money(due.total()));
++    }
++
++    private static String money(BigDecimal amount) {
++        return amount.setScale(2).toPlainString();
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index 5a49489..2cb056e 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.NotNull;
+ import jakarta.validation.constraints.Size;
+ import java.time.LocalDate;
++import net.officefloor.hq.app.rollup.RollupService;
+ import org.springframework.validation.annotation.Validated;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+@@ -31,9 +32,11 @@ public class SheetController {
+     }
+ 
+     private final SheetService service;
++    private final RollupService rollup;
+ 
+-    public SheetController(SheetService service) {
++    public SheetController(SheetService service, RollupService rollup) {
+         this.service = service;
++        this.rollup = rollup;
+     }
+ 
+     /** Loads (or, the first time, starts) the sheet with this id. */
+@@ -53,6 +56,6 @@ public class SheetController {
+     @PostMapping("/{id}/today")
+     public SheetView setToday(@PathVariable @NotBlank @Size(max = 100) String id,
+             @RequestBody @Valid TodayRequest request) {
+-        return SheetView.of(service.setToday(id, request.today()));
++        return SheetView.of(rollup.change(id, request.user(), () -> service.setToday(id, request.today())));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementController.java b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+index 7491d6e..87080ca 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementController.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Size;
+ import java.time.LocalDate;
+ import java.util.LinkedHashMap;
+ import java.util.Map;
++import net.officefloor.hq.app.rollup.RollupService;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.validation.annotation.Validated;
+ import org.springframework.web.bind.annotation.GetMapping;
+@@ -34,9 +35,11 @@ public class StatementController {
+     }
+ 
+     private final StatementService service;
++    private final RollupService rollup;
+ 
+-    public StatementController(StatementService service) {
++    public StatementController(StatementService service, RollupService rollup) {
+         this.service = service;
++        this.rollup = rollup;
+     }
+ 
+     /** Each person's statement summary, by person id; a person with none is left out. */
+@@ -52,7 +55,7 @@ public class StatementController {
+     @ResponseStatus(HttpStatus.CREATED)
+     public SummaryView take(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+             @RequestBody @Valid StatementRequest request) {
+-        Statement s = service.take(sheet, request.user(), personId);
++        Statement s = rollup.change(sheet, request.user(), () -> service.take(sheet, request.user(), personId));
+         return SummaryView.of(service.summaries(sheet).get(s.getPersonId()));
+     }
+ }
