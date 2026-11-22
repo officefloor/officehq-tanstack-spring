@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { postJson } from '../../api/http';
+import { downloadFile, postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/submitOnce';
 import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import type { Person } from '../people/people';
@@ -70,6 +70,13 @@ function StatementCell({ user, sheet, person }: { user: string; sheet: string; p
     take.mutate(asOf);
   };
 
+  const exportStatement = () => {
+    setError('');
+    downloadFile(`${statementPath(sheet, person.id)}/export`, 'statement.csv').catch(() =>
+      setError('The statement could not be exported for this person.'),
+    );
+  };
+
   const mine = statements.data?.[person.id];
   return (
     <td>
@@ -98,6 +105,9 @@ function StatementCell({ user, sheet, person }: { user: string; sheet: string; p
       </button>{' '}
       <button type="button" data-testid="person-unstate" disabled={cancel.isPending} onClick={pressCancel}>
         Cancel statement
+      </button>{' '}
+      <button type="button" data-testid="person-export-statement" onClick={exportStatement}>
+        Export statement
       </button>
       {error && (
         <p role="alert" data-testid="person-error">
