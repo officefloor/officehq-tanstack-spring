@@ -120,9 +120,9 @@ public class ClaimController {
             boolean deferred, LocalDate deferredUntil, int proofs, int proofsReceipt, int proofsPhoto, String splitFrom, String lockedBy,
             boolean lateEntry, LocalDate dueBy, LocalDate remindedOn, String ref, List<String> tags,
             String voidReason, List<CommentView> comments, Integer batch, List<LineView> lines,
-            boolean reviewLate, boolean waived, boolean held) {
+            boolean reviewLate, boolean waived, boolean held, List<ShareView> shares) {
         static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, List<ClaimLine> lines,
-                LocalDate today, Integer reviewSla) {
+                LocalDate today, Integer reviewSla, List<ClaimShareService.Holder> holders) {
             return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(), c.getOpenedBy(), c.isStated(),
                     c.getCorrects(), log.stream().map(LogLineView::of).toList(),
@@ -132,7 +132,20 @@ public class ClaimController {
                     c.isLateEntry(), c.getDueBy(), c.getRemindedOn(), c.getRef(), c.getTags(),
                     c.getVoidReason(), comments.stream().map(CommentView::of).toList(),
                     c.getSettleBatch(), lines.stream().map(LineView::of).toList(),
-                    c.isReviewLate(reviewSla, today), c.isWaived(), c.isHeld());
+                    c.isReviewLate(reviewSla, today), c.isWaived(), c.isHeld(),
+                    holders.stream().map(ShareView::of).toList());
+        }
+    }
+
+    /** Who shares a claim with another person, and that person's share (two decimals, above 0.00). */
+    public record ShareRequest(@NotBlank @Size(max = 100) String user, @NotNull Long personId,
+            @NotNull @Digits(integer = 3, fraction = 2) BigDecimal share) {
+    }
+
+    /** A holder of a share of a claim: their id, name and share (two decimals). */
+    public record ShareView(Long personId, String name, String share) {
+        static ShareView of(ClaimShareService.Holder h) {
+            return new ShareView(h.personId(), h.name(), money(h.share()));
         }
     }
 
@@ -145,9 +158,11 @@ public class ClaimController {
     private final PartSettleService partSettle;
     private final SettleAsOfService settleAsOf;
     private final ClaimTemplateService templates;
+    private final ClaimShareService shares;
 
     public ClaimController(ClaimService service, RollupService rollup, ClaimTemplateService templates,
-            PartSettleService partSettle, SettleAsOfService settleAsOf) {
+            PartSettleService partSettle, SettleAsOfService settleAsOf, ClaimShareService shares) {
+        this.shares = shares;
         this.partSettle = partSettle;
         this.settleAsOf = settleAsOf;
         this.service = service;
@@ -163,9 +178,10 @@ public class ClaimController {
         Map<Long, List<ClaimLine>> lines = service.lines(sheet);
         LocalDate today = service.today(sheet);
         Integer reviewSla = service.reviewSla(sheet);
+        Map<Long, List<ClaimShareService.Holder>> holders = shares.holders(sheet);
         return service.list(sheet).stream().map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of()),
                 comments.getOrDefault(c.getId(), List.of()), lines.getOrDefault(c.getId(), List.of()), today,
-                reviewSla))
+                reviewSla, holders.getOrDefault(c.getId(), List.of())))
                 .toList();
     }
 
@@ -245,6 +261,14 @@ public class ClaimController {
         SettleAsOfService.Figure figure = settleAsOf.dueAsOf(sheet, personId, id, request.on());
         return view(rollup.change(sheet, request.user(),
                 () -> service.settleAsOf(sheet, request.user(), personId, id, request.on(), figure.due())));
+    }
+
+    /** Shares a claim (not SETTLED, VOID or DELETED) with another person on the sheet. */
+    @PostMapping("/people/{personId}/claims/{id}/share")
+    public ClaimView share(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @PathVariable Long id, @RequestBody @Valid ShareRequest request) {
+        return view(rollup.change(sheet, request.user(),
+                () -> shares.share(sheet, request.user(), personId, id, request.personId(), request.share())));
     }
 
     /** Defers an OPEN claim until a date after the sheet's today. */
@@ -400,7 +424,8 @@ public class ClaimController {
 
     private ClaimView view(Claim c) {
         return ClaimView.of(c, service.log(c.getId()), service.comments(c.getId()), service.lines(c.getId()),
-                service.today(c.getSheetId()), service.reviewSla(c.getSheetId()));
+                service.today(c.getSheetId()), service.reviewSla(c.getSheetId()),
+                shares.holders(c.getSheetId()).getOrDefault(c.getId(), List.of()));
     }
 
     private static String money(BigDecimal amount) {

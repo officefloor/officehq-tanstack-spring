@@ -66,7 +66,11 @@ export type Claim = {
   batch: number | null;
   /** The claim's lines, in the order added; a claim with lines has them added up as its amount. */
   lines: ClaimLine[];
+  /** The claim's holders, in the order their shares were added: each one's id, name and share (two decimals). */
+  shares: ClaimShareHolder[];
 };
+/** A holder of a share of a claim: another person on the sheet holding a percent of its due. */
+export type ClaimShareHolder = { personId: number; name: string; share: string };
 /** A line of a DRAFT claim: a label, a whole quantity (at least 1) and a unit amount (two decimals). */
 export type ClaimLine = { label: string; qty: number; unit: string };
 export type ClaimComment = { by: string; on: string; text: string };

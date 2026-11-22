@@ -78,6 +78,9 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   const voidReasons = useVoidReasons(sheet);
   const [moveTo, setMoveTo] = useState<Record<number, string>>({});
   const [deferTo, setDeferTo] = useState<Record<number, string>>({});
+  // The person each claim is to be shared with (by id), and the share they are to hold.
+  const [shareWith, setShareWith] = useState<Record<number, string>>({});
+  const [sharePct, setSharePct] = useState<Record<number, string>>({});
   const [splitOff, setSplitOff] = useState<Record<number, string>>({});
   const [settleOff, setSettleOff] = useState<Record<number, string>>({});
   // The date each claim is to be settled as of; blank: the sheet's today, as it stands now.
@@ -311,6 +314,29 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
       setRowErrors((errs) => ({ ...errs, [body.id]: 'That claim cannot be moved to that person now.' })),
   });
 
+  const shareClaim = useMutation({
+    mutationFn: (body: { id: number; personId: number; share: string }) =>
+      postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${body.id}/share`, {
+        user,
+        personId: body.personId,
+        share: body.share,
+      }),
+    onSuccess: async (_c, body) => {
+      setShareWith((m) => ({ ...m, [body.id]: '' }));
+      setSharePct((m) => ({ ...m, [body.id]: '' }));
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) }),
+        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
+      ]);
+    },
+    onError: (_e, body) =>
+      setRowErrors((errs) => ({
+        ...errs,
+        [body.id]:
+          'That claim cannot be shared: not with its own person or a holder already, not above 100.00 in all, and not once settled, void or deleted.',
+      })),
+  });
+
   const deferClaim = useMutation({
     mutationFn: (body: { id: number; until: string }) =>
       postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${body.id}/defer`, { user, until: body.until }),
@@ -514,6 +540,21 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
       return;
     }
     deferClaim.mutate({ id, until });
+  };
+
+  const share = (id: number) => {
+    clearRowError(id);
+    const to = shareWith[id] ?? '';
+    const pct = (sharePct[id] ?? '').trim();
+    if (to === '') {
+      setRowErrors((errs) => ({ ...errs, [id]: 'Choose the person to share the claim with.' }));
+      return;
+    }
+    if (!AMOUNT.test(pct) || Number(pct) <= 0) {
+      setRowErrors((errs) => ({ ...errs, [id]: 'Type a share above 0.00, with up to two decimals.' }));
+      return;
+    }
+    shareClaim.mutate({ id, personId: Number(to), share: pct });
   };
 
   const move = (id: number) => {
@@ -761,6 +802,9 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
             <span data-testid="claim-overdue">
               {dues.data?.claimOverdue[c.id] ? (dues.data.claimOverdue[c.id].overdue ? 'yes' : 'no') : ''}
             </span>{' '}
+            <span data-testid="claim-shares">
+              {(c.shares ?? []).map((h) => `${h.name} ${h.share}`).join(', ')}
+            </span>{' '}
             <span data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</span>{' '}
             <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
             <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
@@ -927,6 +971,42 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
               onClick={() => reject(c.id)}
             >
               Reject
+            </button>{' '}
+            <select
+              data-testid="claim-share-select"
+              aria-label="Share claim with"
+              value={shareWith[c.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setShareWith((m) => ({ ...m, [c.id]: v }));
+                clearRowError(c.id);
+              }}
+            >
+              <option value="">Share with…</option>
+              {(people.data ?? []).map((p) => (
+                <option key={p.id} value={String(p.id)}>
+                  {p.name}
+                </option>
+              ))}
+            </select>{' '}
+            <input
+              data-testid="claim-share-pct"
+              placeholder="Share %"
+              aria-label="Share percent"
+              value={sharePct[c.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setSharePct((m) => ({ ...m, [c.id]: v }));
+                clearRowError(c.id);
+              }}
+            />{' '}
+            <button
+              type="button"
+              data-testid="claim-share-add"
+              disabled={shareClaim.isPending}
+              onClick={() => share(c.id)}
+            >
+              Share
             </button>{' '}
             <input
               data-testid="claim-defer-date"

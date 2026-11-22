@@ -18,6 +18,7 @@ import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimLogEntry;
 import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.claim.ClaimService;
+import net.officefloor.hq.app.claim.ClaimShareService;
 import net.officefloor.hq.app.period.Period;
 import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.person.Grade;
@@ -93,6 +94,11 @@ import org.springframework.transaction.annotation.Transactional;
  * A person's recent settled figure is the sum of the frozen (settled) dues of their SETTLED claims
  * dated within the 90 days up to and including the sheet's today; 0.00 with none. A person's
  * backing is the sum of each patron's recent settled figure times their share divided by 100.
+ * <p>
+ * A shared claim's counted due is split: each holder's part is the due times their share divided
+ * by 100, rounded half to even, and the claim's own person keeps the due less the holders' parts.
+ * Each person's due-total, settled-total and open-total count their part (a part keeps the holder's
+ * due-total known); the claim's other figures (overdue, aged, periods, tags, months) stay with its person.
  * <p>
  * A person's settled-total is the sum of the dues of their counted SETTLED claims (at their frozen
  * figures, corrections included) and their open-total the sum of the dues of their counted OPEN and
@@ -212,9 +218,11 @@ public class DueService {
     private final PeriodService periods;
     private final SheetService sheets;
     private final net.officefloor.hq.app.opening.OpeningService openings;
+    private final ClaimShareService shares;
 
     public DueService(PersonService people, ClaimService claims, RateService rates, PeriodService periods,
-            SheetService sheets, net.officefloor.hq.app.opening.OpeningService openings) {
+            SheetService sheets, net.officefloor.hq.app.opening.OpeningService openings, ClaimShareService shares) {
+        this.shares = shares;
         this.sheets = sheets;
         this.openings = openings;
         this.people = people;
@@ -333,6 +341,7 @@ public class DueService {
             classicPeriodDue.put(period.getName(), BigDecimal.ZERO.setScale(2));
         }
         Map<Long, List<ClaimLogEntry>> logs = claims.logs(sheet);
+        Map<Long, List<ClaimShareService.Holder>> holdersOf = shares.holders(sheet);
         Map<String, BigDecimal> tagDue = new java.util.TreeMap<>();
         for (String tag : claims.tagsUsed(sheet)) {
             tagDue.put(tag, BigDecimal.ZERO.setScale(2));
@@ -407,8 +416,21 @@ public class DueService {
                     tagDue.merge(tag, due, BigDecimal::add);
                 }
                 monthDue.merge(c.getDate().toString().substring(0, 7), due, BigDecimal::add);
-                sumOf.merge(c.getPersonId(), due, BigDecimal::add);
-                (c.getStatus() == ClaimStatus.SETTLED ? settledOf : openOf).merge(c.getPersonId(), due,
+                // each holder of a share takes their part; the claim's own person keeps the rest
+                BigDecimal own = due;
+                for (ClaimShareService.Holder h : holdersOf.getOrDefault(c.getId(), List.of())) {
+                    if (!personOf.containsKey(h.personId())) {
+                        continue;
+                    }
+                    BigDecimal part = due.multiply(h.share()).divide(HUNDRED, 2, RoundingMode.HALF_EVEN);
+                    own = own.subtract(part);
+                    sumOf.merge(h.personId(), part, BigDecimal::add);
+                    (c.getStatus() == ClaimStatus.SETTLED ? settledOf : openOf).merge(h.personId(), part,
+                            BigDecimal::add);
+                    keepsSettled.add(h.personId());
+                }
+                sumOf.merge(c.getPersonId(), own, BigDecimal::add);
+                (c.getStatus() == ClaimStatus.SETTLED ? settledOf : openOf).merge(c.getPersonId(), own,
                         BigDecimal::add);
                 if (c.getStatus() == ClaimStatus.SETTLED
                         && (c.getCorrects() == null || c.getCorrects().isBlank())) {
