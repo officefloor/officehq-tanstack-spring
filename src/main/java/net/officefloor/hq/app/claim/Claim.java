@@ -85,6 +85,10 @@ public class Claim {
     @Column(name = "due_by", nullable = false)
     private LocalDate dueBy;
 
+    /** The date the claim is deferred until; null when it was never deferred. */
+    @Column(name = "deferred_until")
+    private LocalDate deferredUntil;
+
     protected Claim() {
     }
 
@@ -107,6 +111,21 @@ public class Claim {
     /** Whether the claim is a correction: a negative amount, with no floor and no late charge. */
     public boolean isCorrection() {
         return amount.signum() < 0;
+    }
+
+    /** Defers the claim until the date. */
+    void deferUntil(LocalDate until) {
+        this.deferredUntil = until;
+    }
+
+    public LocalDate getDeferredUntil() {
+        return deferredUntil;
+    }
+
+    /** Whether the claim is deferred on the day: OPEN with a deferred-until date the day has not reached.
+     *  A deferred claim counts in no total, is not overdue, cannot be settled and no statement binds it. */
+    public boolean isDeferredOn(LocalDate today) {
+        return status == ClaimStatus.OPEN && deferredUntil != null && today.isBefore(deferredUntil);
     }
 
     public LocalDate getDueBy() {

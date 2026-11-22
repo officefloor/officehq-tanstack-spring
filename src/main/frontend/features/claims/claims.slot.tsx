@@ -60,6 +60,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
   const [reasons, setReasons] = useState<Record<number, string>>({});
   const [moveTo, setMoveTo] = useState<Record<number, string>>({});
+  const [deferTo, setDeferTo] = useState<Record<number, string>>({});
   const people = usePeople(sheet);
   const others = (people.data ?? []).filter((p) => p.id !== person.id);
 
@@ -142,6 +143,33 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
     onError: (_e, body) =>
       setRowErrors((errs) => ({ ...errs, [body.id]: 'That claim cannot be moved to that person now.' })),
   });
+
+  const deferClaim = useMutation({
+    mutationFn: (body: { id: number; until: string }) =>
+      postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${body.id}/defer`, { user, until: body.until }),
+    onSuccess: async (_c, body) => {
+      setDeferTo((m) => ({ ...m, [body.id]: '' }));
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) }),
+        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
+      ]);
+    },
+    onError: (_e, body) =>
+      setRowErrors((errs) => ({
+        ...errs,
+        [body.id]: 'That claim cannot be deferred: only an open claim, outside a closed period, to a date after today.',
+      })),
+  });
+
+  const defer = (id: number) => {
+    clearRowError(id);
+    const until = (deferTo[id] ?? '').trim();
+    if (!validDate(until)) {
+      setRowErrors((errs) => ({ ...errs, [id]: 'Type the date to defer the claim until as YYYY-MM-DD.' }));
+      return;
+    }
+    deferClaim.mutate({ id, until });
+  };
 
   const move = (id: number) => {
     clearRowError(id);
@@ -244,6 +272,8 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
             <span data-testid="claim-overdue">
               {dues.data?.claimOverdue[c.id] ? (dues.data.claimOverdue[c.id].overdue ? 'yes' : 'no') : ''}
             </span>{' '}
+            <span data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</span>{' '}
+            <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
             <ol data-testid="claim-log">
               {(c.log ?? []).map((l, i) => (
                 <li key={i} data-testid="claim-log-line">
@@ -281,6 +311,25 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
               onClick={() => reject(c.id)}
             >
               Reject
+            </button>{' '}
+            <input
+              data-testid="claim-defer-date"
+              placeholder="Defer until YYYY-MM-DD"
+              aria-label="Defer until"
+              value={deferTo[c.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setDeferTo((m) => ({ ...m, [c.id]: v }));
+                clearRowError(c.id);
+              }}
+            />{' '}
+            <button
+              type="button"
+              data-testid="claim-defer"
+              disabled={deferClaim.isPending}
+              onClick={() => defer(c.id)}
+            >
+              Defer
             </button>{' '}
             <select
               data-testid="claim-reassign-to"

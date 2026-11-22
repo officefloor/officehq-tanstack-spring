@@ -65,6 +65,10 @@ import org.springframework.transaction.annotation.Transactional;
  * A correction (a claim with a negative amount) is due its amount times the rate, rounded like
  * any claim, with no floor and no late charge; it counts in every total like any claim.
  * <p>
+ * A claim deferred on the sheet's today (OPEN, with a deferred-until date today has not reached)
+ * counts in none of these totals and is not overdue (it still shows its live due); from that date
+ * on it is an OPEN claim like any other.
+ * <p>
  * Rounding follows the sheet's policy date (blank: the sheet's today): a claim dated before it
  * rounds half up, one dated on or after it half to even, in every rounding of its live figures
  * (the rate step and the late charge). A correction rounds by the date of the claim it corrects.
@@ -164,10 +168,10 @@ public class DueService {
                     : c.isCorrection() ? live : floored(live, settings.floorOn(c.getDate()));
             figures.put(c.getId(), figure);
             LocalDate dueBy = c.getDueBy();
-            boolean late = c.getStatus().isOpen() && dueBy.isBefore(today);
+            boolean late = c.getStatus().isOpen() && !c.isDeferredOn(today) && dueBy.isBefore(today);
             BigDecimal due = late && !c.isCorrection() ? withLateCharge(figure, settings.latePctOn(c.getDate()), dueBy, today, mode) : figure;
             claimDue.put(c.getId(), due);
-            boolean counted = ClaimService.counts(c, personOf.get(c.getPersonId()));
+            boolean counted = ClaimService.counts(c, personOf.get(c.getPersonId()), today);
             overdue.put(c.getId(), new Overdue(dueBy, late));
             if (late && counted) {
                 overdueOf.merge(c.getPersonId(), OverdueTotals.NONE.plus(due), OverdueTotals::plus);

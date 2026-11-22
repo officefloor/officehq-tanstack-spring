@@ -69,8 +69,8 @@ public class StatementService {
         BigDecimal dueTotal = now.people().get(personId);
         int counted = 0;
         for (Claim c : claims.findBySheetIdAndPersonId(sheet, personId)) {
-            // An OPEN or PENDING claim a hold leaves out does not count, so a statement leaves it live.
-            boolean counts = ClaimService.counts(c, person);
+            // An OPEN or PENDING claim a hold leaves out (or a deferred one) does not count, so a statement leaves it live.
+            boolean counts = ClaimService.counts(c, person, today);
             if (counts) {
                 // A statement binds the figure under the late charge, never the charge itself.
                 c.bindToStatement(now.figures().get(c.getId()));

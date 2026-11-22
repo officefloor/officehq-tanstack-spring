@@ -44,6 +44,10 @@ public class ClaimController {
             @NotBlank @Size(max = 200) @Pattern(regexp = "[^\\r\\n]+") String reason) {
     }
 
+    /** Who defers a claim, and the date it is deferred until. */
+    public record DeferRequest(@NotBlank @Size(max = 100) String user, @NotNull LocalDate until) {
+    }
+
     /** Who moves a claim, and the person it moves to. */
     public record ReassignRequest(@NotBlank @Size(max = 100) String user, @NotNull Long toPersonId) {
     }
@@ -59,11 +63,13 @@ public class ClaimController {
 
     /** A claim with its status log (oldest first); the amount is shown with two decimals. */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
-            String number, String openedBy, boolean stated, String corrects, List<LogLineView> log) {
-        static ClaimView of(Claim c, List<ClaimLogEntry> log) {
+            String number, String openedBy, boolean stated, String corrects, List<LogLineView> log,
+            boolean deferred, LocalDate deferredUntil) {
+        static ClaimView of(Claim c, List<ClaimLogEntry> log, LocalDate today) {
             return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(), c.getOpenedBy(), c.isStated(),
-                    c.getCorrects(), log.stream().map(LogLineView::of).toList());
+                    c.getCorrects(), log.stream().map(LogLineView::of).toList(), c.isDeferredOn(today),
+                    c.isDeferredOn(today) ? c.getDeferredUntil() : null);
         }
     }
 
@@ -83,7 +89,8 @@ public class ClaimController {
     @GetMapping("/claims")
     public List<ClaimView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
         Map<Long, List<ClaimLogEntry>> logs = service.logs(sheet);
-        return service.list(sheet).stream().map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of())))
+        LocalDate today = service.today(sheet);
+        return service.list(sheet).stream().map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of()), today))
                 .toList();
     }
 
@@ -131,6 +138,14 @@ public class ClaimController {
                 () -> service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.SETTLED)));
     }
 
+    /** Defers an OPEN claim until a date after the sheet's today. */
+    @PostMapping("/people/{personId}/claims/{id}/defer")
+    public ClaimView defer(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @PathVariable Long id, @RequestBody @Valid DeferRequest request) {
+        return view(rollup.change(sheet, request.user(),
+                () -> service.defer(sheet, request.user(), personId, id, request.until())));
+    }
+
     /** Approves a PENDING claim: it is settled at its live due. */
     @PostMapping("/people/{personId}/claims/{id}/approve")
     public ClaimView approve(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
@@ -172,7 +187,7 @@ public class ClaimController {
     }
 
     private ClaimView view(Claim c) {
-        return ClaimView.of(c, service.log(c.getId()));
+        return ClaimView.of(c, service.log(c.getId()), service.today(c.getSheetId()));
     }
 
     private static String money(BigDecimal amount) {

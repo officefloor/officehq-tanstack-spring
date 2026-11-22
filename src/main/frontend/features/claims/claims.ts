@@ -26,6 +26,10 @@ export type Claim = {
   /** The claim's status log, oldest first: each status it has had, who gave it, the sheet's today
    *  then, and its due as computed at that moment ("n/a" when unknown). */
   log: ClaimLogLine[];
+  /** Whether the claim is deferred on the sheet's today: it counts in no total, is not overdue and cannot be settled. */
+  deferred: boolean;
+  /** The date the claim is deferred until while it is deferred; null otherwise. */
+  deferredUntil: string | null;
 };
 export type ClaimLogLine = { status: ClaimStatus; by: string; on: string; due: string };
 export type ClaimSummary = { claimed: Record<string, string>; total: string };

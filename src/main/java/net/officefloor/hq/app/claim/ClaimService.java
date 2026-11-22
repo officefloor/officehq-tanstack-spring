@@ -56,6 +56,12 @@ public class ClaimService {
         return claims.listNewestFirst(sheet);
     }
 
+    /** The sheet's today. */
+    @Transactional(readOnly = true)
+    public LocalDate today(String sheet) {
+        return sheets.today(sheet);
+    }
+
     /** The sheet's claims' status logs by claim id, each oldest first. */
     @Transactional(readOnly = true)
     public Map<Long, List<ClaimLogEntry>> logs(String sheet) {
@@ -75,7 +81,7 @@ public class ClaimService {
      */
     @Transactional(readOnly = true)
     public Summary summary(String sheet) {
-        sheets.today(sheet);
+        LocalDate today = sheets.today(sheet);
         Map<Long, Person> personOf = new HashMap<>();
         for (Person p : people.findBySheetIdOrderByIdAsc(sheet)) {
             personOf.put(p.getId(), p);
@@ -83,7 +89,7 @@ public class ClaimService {
         Map<Long, BigDecimal> claimed = new LinkedHashMap<>();
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         for (Claim c : claims.listNewestFirst(sheet)) {
-            if (counts(c, personOf.get(c.getPersonId()))) {
+            if (counts(c, personOf.get(c.getPersonId()), today)) {
                 claimed.merge(c.getPersonId(), c.getAmount().setScale(2), BigDecimal::add);
                 total = total.add(c.getAmount().setScale(2));
             }
@@ -93,10 +99,11 @@ public class ClaimService {
 
     /**
      * Whether a claim counts in the live totals: OPEN, PENDING or SETTLED, except an OPEN or PENDING
-     * claim not bound by a statement whose date one of its person's holds covers.
+     * claim not bound by a statement whose date one of its person's holds covers, and except a
+     * claim deferred on the sheet's today.
      */
-    public static boolean counts(Claim c, Person person) {
-        return c.getStatus().counts() && !leftOutByHold(c, person);
+    public static boolean counts(Claim c, Person person, LocalDate today) {
+        return c.getStatus().counts() && !leftOutByHold(c, person) && !c.isDeferredOn(today);
     }
 
     /** Whether a hold leaves the claim out of the live totals (see {@link #counts}). */
@@ -158,6 +165,10 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED && claim.getOpenedBy() != null && claim.getOpenedBy().equals(user.strip())) {
             throw new ClaimFourEyesException(id, claim.getOpenedBy());
         }
+        if (next == ClaimStatus.SETTLED && claim.isDeferredOn(sheets.today(sheet))) {
+            throw new ClaimDeferException("Claim " + id + " is deferred until " + claim.getDeferredUntil()
+                    + " and cannot be settled before then");
+        }
         periods.requireOpen(sheet, claim.getDate());
         Person person = requirePerson(sheet, personId);
         BigDecimal shownDue = null;
@@ -198,6 +209,28 @@ public class ClaimService {
         };
         String extra = next == ClaimStatus.SETTLED ? dueField(claim) : "";
         record(event, sheet, user, person, claim, claim.getNumber(), extra);
+        return claim;
+    }
+
+    /**
+     * Defers an OPEN claim (not one in a closed period) until a date after the sheet's today, writing
+     * CLAIM_DEFERRED ending until=<date>. Until today reaches that date the claim counts in no total,
+     * is not overdue, cannot be settled and is left unbound by a statement.
+     */
+    @Transactional
+    public Claim defer(String sheet, String user, Long personId, Long id, LocalDate until) {
+        Claim claim = requireClaim(sheet, personId, id);
+        if (claim.getStatus() != ClaimStatus.OPEN) {
+            throw new ClaimDeferException("Claim " + id + " is " + claim.getStatus() + "; only an OPEN claim is deferred");
+        }
+        if (!until.isAfter(sheets.today(sheet))) {
+            throw new ClaimDeferException("A claim is deferred to a date after the sheet's today");
+        }
+        periods.requireOpen(sheet, claim.getDate());
+        Person person = requirePerson(sheet, personId);
+        claim.deferUntil(until);
+        claims.flush();
+        record("CLAIM_DEFERRED", sheet, user, person, claim, claim.getNumber(), " until=" + until);
         return claim;
     }
 
@@ -321,7 +354,7 @@ public class ClaimService {
                 rates.rates(sheet).on(person.gradeOn(claim.getDate()), claim.getDate()), mode);
         BigDecimal figure = claim.isBound() ? claim.getStatedDue()
                 : claim.isCorrection() ? live : DueService.floored(live, sheets.floor(sheet, claim.getDate()));
-        return claim.getStatus().isOpen() && !claim.isCorrection()
+        return claim.getStatus().isOpen() && !claim.isCorrection() && !claim.isDeferredOn(sheets.today(sheet))
                 ? DueService.withLateCharge(figure, sheets.latePct(sheet, claim.getDate()),
                         claim.getDueBy(), sheets.today(sheet), mode)
                 : figure;
