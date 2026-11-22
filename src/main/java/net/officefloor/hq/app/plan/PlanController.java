@@ -1,0 +1,78 @@
+package net.officefloor.hq.app.plan;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/sheets/{sheet}")
+@Validated
+public class PlanController {
+
+    /** A plan as entered: an amount (two decimals at most), a start, every N days and an end. */
+    public record PlanRequest(@NotBlank @Size(max = 100) String user,
+            @NotNull @Digits(integer = 12, fraction = 2) BigDecimal amount, @NotNull LocalDate start,
+            @NotNull Integer every, @NotNull LocalDate end) {
+    }
+
+    /** Who generates the plans' claims. */
+    public record GenerateRequest(@NotBlank @Size(max = 100) String user) {
+    }
+
+    /** A plan as shown, with how many claims it has made so far. */
+    public record PlanView(Long id, Long personId, String amount, LocalDate start, int every, LocalDate end,
+            long generated) {
+        static PlanView of(PlanService.PlanCount c) {
+            Plan p = c.plan();
+            return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2).toPlainString(), p.getStart(),
+                    p.getEvery(), p.getEnd(), c.generated());
+        }
+    }
+
+    /** How many claims a generate made. */
+    public record GenerateView(int made) {
+    }
+
+    private final PlanService service;
+
+    public PlanController(PlanService service) {
+        this.service = service;
+    }
+
+    /** The sheet's plans, in the order added. */
+    @GetMapping("/plans")
+    public List<PlanView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
+        return service.list(sheet).stream().map(PlanView::of).toList();
+    }
+
+    /** Adds a plan to the person. */
+    @PostMapping("/people/{personId}/plans")
+    @ResponseStatus(HttpStatus.CREATED)
+    public PlanView add(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @RequestBody @Valid PlanRequest request) {
+        Plan p = service.add(sheet, request.user(), personId, request.amount(), request.start(), request.every(),
+                request.end());
+        return PlanView.of(new PlanService.PlanCount(p, 0));
+    }
+
+    /** Makes the plans' DRAFT claims that are due and not made yet. */
+    @PostMapping("/plans/generate")
+    public GenerateView generate(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid GenerateRequest request) {
+        return new GenerateView(service.generate(sheet, request.user()));
+    }
+}
