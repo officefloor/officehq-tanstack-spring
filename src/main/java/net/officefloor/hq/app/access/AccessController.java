@@ -108,6 +108,11 @@ public class AccessController {
             @NotNull @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String value) {
     }
 
+    /** The entry date as entered: blank for off, else a date (yyyy-mm-dd). */
+    public record EntryDateRequest(@NotBlank @Size(max = 100) String user,
+            @NotNull @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String value) {
+    }
+
     /** The grace days as entered: blank for off, else a whole number of days, 0 to 9999. */
     public record GraceDaysRequest(@NotBlank @Size(max = 100) String user,
             @NotNull @Pattern(regexp = "|\\d{1,4}") String value) {
@@ -125,9 +130,11 @@ public class AccessController {
      */
     public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate,
             String periodNumberingFrom, Map<String, String> gradeTerms, String cap,
-            String proofThreshold, Map<String, String> permissions, String graceDays, String noteThreshold) {
+            String proofThreshold, Map<String, String> permissions, String graceDays, String noteThreshold,
+            String entryDate) {
         static SettingsView of(DatedSettings dated, LocalDate today, LocalDate policyDate,
-                LocalDate periodNumberingFrom, Map<String, String> permissions, Integer graceDays) {
+                LocalDate periodNumberingFrom, Map<String, String> permissions, Integer graceDays,
+                LocalDate entryDate) {
             Map<String, String> byGrade = new LinkedHashMap<>();
             for (Grade g : Grade.values()) {
                 byGrade.put(g.name(), Integer.toString(dated.termsOn(g, today)));
@@ -143,7 +150,8 @@ public class AccessController {
                     cap == null ? "" : cap.toPlainString(),
                     proofThreshold == null ? "" : proofThreshold.toPlainString(), permissions,
                     graceDays == null ? "" : graceDays.toString(),
-                    noteThreshold == null ? "" : noteThreshold.toPlainString());
+                    noteThreshold == null ? "" : noteThreshold.toPlainString(),
+                    entryDate == null ? "" : entryDate.toString());
         }
     }
 
@@ -157,7 +165,8 @@ public class AccessController {
 
     private SettingsView settingsOf(String sheet) {
         return SettingsView.of(service.settings(sheet), service.today(sheet), service.policyDate(sheet),
-                service.periodNumberingFrom(sheet), service.permissions(sheet), service.graceDays(sheet));
+                service.periodNumberingFrom(sheet), service.permissions(sheet), service.graceDays(sheet),
+                service.entryDate(sheet));
     }
 
     /** A from-date as entered: blank or missing for none (the sheet's today), else a date. */
@@ -302,6 +311,14 @@ public class AccessController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a date: " + request.value());
         }
         service.setPeriodNumberingFrom(sheet, request.user(), date);
+        return settingsOf(sheet);
+    }
+
+    /** Sets the entry date (blank: off); not dated, it moves no figure, only the default date of a new claim. */
+    @PutMapping("/settings/entry-date")
+    public SettingsView setEntryDate(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid EntryDateRequest request) {
+        service.setEntryDate(sheet, request.user(), dateOrNull(request.value()));
         return settingsOf(sheet);
     }
 

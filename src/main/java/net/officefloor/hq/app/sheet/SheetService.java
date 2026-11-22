@@ -42,6 +42,12 @@ public class SheetService {
         return sheets.findById(id).map(Sheet::getToday).orElseThrow(() -> new SheetNotFoundException(id));
     }
 
+    /** The default date of a new claim: the sheet's entry date when set, else the sheet's today. */
+    @Transactional(readOnly = true)
+    public LocalDate claimDateDefault(String id) {
+        return sheets.findById(id).map(Sheet::claimDateDefault).orElseThrow(() -> new SheetNotFoundException(id));
+    }
+
     /** The sheet's dated settings (clerk limit, floor, terms, grade terms, late percent, cap). */
     @Transactional(readOnly = true)
     public DatedSettings settings(String id) {

@@ -242,6 +242,23 @@ public class AccessService {
         return days;
     }
 
+    /** The sheet's entry date; null when blank (off). */
+    @Transactional(readOnly = true)
+    public LocalDate entryDate(String sheet) {
+        return requireSheet(sheet).getEntryDate();
+    }
+
+    /** Sets the sheet's entry date (null: blank, off), writing SETTING_CHANGED. Not dated. */
+    @Transactional
+    public LocalDate setEntryDate(String sheet, String user, LocalDate date) {
+        Sheet s = requireSheet(sheet);
+        s.setEntryDate(date);
+        sheets.flush();
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip()
+                + " key=entry-date value=" + (date == null ? "" : date.toString()));
+        return date;
+    }
+
     /** The sheet's period numbering from-date; null when blank (off). */
     @Transactional(readOnly = true)
     public LocalDate periodNumberingFrom(String sheet) {

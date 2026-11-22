@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
+import net.officefloor.hq.app.access.ViewerPasses;
 import net.officefloor.hq.app.person.Grade;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -31,6 +32,7 @@ public class BulkGradeController {
     }
 
     /** Gives each selected person the grade from the date; reports how many were changed. */
+    @ViewerPasses
     @PostMapping("/people/bulk-grade")
     public BulkGradeService.Result grade(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid BulkGradeRequest request) {

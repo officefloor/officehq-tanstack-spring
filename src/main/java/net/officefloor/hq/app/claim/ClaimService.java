@@ -122,13 +122,13 @@ public class ClaimService {
                 && (person.isHeldOn(c.getDate()) || person.isRetiredOn(today));
     }
 
-    /** Adds a claim to the person; a missing date takes the sheet's today. */
+    /** Adds a claim to the person; a missing date takes the sheet's entry date when set, else its today. */
     @Transactional
     public Claim add(String sheet, String user, Long personId, BigDecimal amount, LocalDate date, String note,
             String corrects) {
         Person person = requirePerson(sheet, personId);
         requireCorrection(sheet, personId, amount, corrects);
-        LocalDate on = date != null ? date : sheets.today(sheet);
+        LocalDate on = date != null ? date : sheets.claimDateDefault(sheet);
         person.requireClaimable(on);
         periods.requireOpen(sheet, on);
         Claim fresh = new Claim(sheet, personId, amount, on, note, corrects,

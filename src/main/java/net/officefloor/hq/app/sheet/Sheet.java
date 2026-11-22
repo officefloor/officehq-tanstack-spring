@@ -50,6 +50,13 @@ public class Sheet {
     @Column(name = "grace_days")
     private Integer graceDays;
 
+    /**
+     * Entry date: while set, the default date of a new claim in place of the sheet's today. Null
+     * (blank) means off.
+     */
+    @Column(name = "entry_date")
+    private LocalDate entryDate;
+
     /** Whether the sheet is archived: everything stays visible and every change is refused. */
     @Column(name = "archived", nullable = false)
     private boolean archived;
@@ -103,6 +110,19 @@ public class Sheet {
 
     public void setGraceDays(Integer graceDays) {
         this.graceDays = graceDays;
+    }
+
+    public LocalDate getEntryDate() {
+        return entryDate;
+    }
+
+    public void setEntryDate(LocalDate entryDate) {
+        this.entryDate = entryDate;
+    }
+
+    /** The default date of a new claim: the entry date when set, else the sheet's today. */
+    public LocalDate claimDateDefault() {
+        return entryDate != null ? entryDate : today;
     }
 
     public LocalDate getPolicyDate() {

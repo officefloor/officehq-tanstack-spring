@@ -12,7 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Quick-add: a DRAFT claim of an amount, dated the sheet's today with an empty note, for a person
+ * Quick-add: a DRAFT claim of an amount, dated the sheet's entry date (when set, else its today) with an empty note, for a person
  * named by typed text (surrounding spaces and case ignored). A name not on the sheet adds the
  * person first, with grade A. The whole quick-add is one transaction: a refused claim leaves no new
  * person behind and writes nothing.

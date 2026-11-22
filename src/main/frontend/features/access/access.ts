@@ -18,7 +18,9 @@ export type Settings = { clerkLimit: string; floor: string; terms: string; lateP
   /** Grace days: a change of today closes every open period whose to-date plus these days is before it; blank: off. Not dated. */
   graceDays: string;
   /** A claim whose due is above it (on the claim's date) cannot be opened with an empty note; blank: none. */
-  noteThreshold: string };
+  noteThreshold: string;
+  /** Entry date: while set, the default date of a new claim in place of the sheet's today; blank: off. Not dated. */
+  entryDate: string };
 
 /** The steward role delegated by a steward (delegator) to a user for from to to, inclusive, by the sheet's today. */
 export type DelegationLine = { id: number; user: string; delegator: string; from: string; to: string };
@@ -61,6 +63,9 @@ export const NUMBERING_FROM = /^(\d{4}-\d{2}-\d{2})?$/;
 
 /** A setting's from-date as entered: yyyy-mm-dd (blank, the sheet's today, is not checked here). */
 export const FROM_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** An entry date as entered: blank (off) or yyyy-mm-dd. */
+export const ENTRY_DATE = /^(\d{4}-\d{2}-\d{2})?$/;
 
 /** Grace days as entered: blank (off), or a whole number of days. */
 export const GRACE_DAYS = /^(\d{1,4})?$/;

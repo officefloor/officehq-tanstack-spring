@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Paste claims: each line {@code name,amount,date,note} (the note may hold commas or be absent; a
- * blank date is the sheet's today) adds a DRAFT claim, in order, for the person of that name
+ * blank date is the sheet's entry date when set, else its today) adds a DRAFT claim, in order, for the person of that name
  * (matched as names are compared). Every line is checked under the claim form's rules and the whole
  * paste is one change: if any line is refused, nothing is added and nothing is written.
  */
