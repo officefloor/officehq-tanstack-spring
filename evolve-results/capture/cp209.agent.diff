@@ -1,0 +1,211 @@
+diff --git a/src/main/frontend/features/due/due.slot.tsx b/src/main/frontend/features/due/due.slot.tsx
+index 65e5960..582f909 100644
+--- a/src/main/frontend/features/due/due.slot.tsx
++++ b/src/main/frontend/features/due/due.slot.tsx
+@@ -96,6 +96,12 @@ function OverdueCells({ user, sheet, person }: { user: string; sheet: string; pe
+   );
+ }
+ 
++/** A person's score: settled-total / 100 minus 5 per counted overdue claim, rounded half to even to a whole number. */
++function ScoreCell({ sheet, person }: { user: string; sheet: string; person: Person }) {
++  const dues = useDues(sheet);
++  return <td data-testid="person-score">{dues.data ? (dues.data.score?.[person.id] ?? '0') : ''}</td>;
++}
++
+ /** The sheet's overdue count and overdue-total. */
+ function OverdueTotal({ sheet }: { user: string; sheet: string }) {
+   const dues = useDues(sheet);
+@@ -185,4 +191,6 @@ export const contributions = [
+   }),
+   PersonCells.fill({ order: 16, Component: OverdueCells }),
+   SheetPanels.fill({ order: 26, Component: OverdueTotal }),
++  PersonColumns.fill({ order: 16.1, Component: () => <th>Score</th> }),
++  PersonCells.fill({ order: 16.1, Component: ScoreCell }),
+ ];
+diff --git a/src/main/frontend/features/due/due.ts b/src/main/frontend/features/due/due.ts
+index 411deff..e3f2b5f 100644
+--- a/src/main/frontend/features/due/due.ts
++++ b/src/main/frontend/features/due/due.ts
+@@ -45,6 +45,8 @@ export type Dues = {
+   peopleCarried: Record<string, Record<string, string>>;
+   /** The sheet's OPEN and PENDING dues by age: the people's aged buckets added up (not trimmed). */
+   agedTotal: Aged;
++  /** Each person's score, by person id: settled-total / 100 minus 5 per counted overdue claim, rounded half to even to a whole number. */
++  score: Record<string, string>;
+ };
+ 
+ /** Counted OPEN and PENDING claims' dues by age: 0-30, 31-60 and 61+ days. */
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 8361904..b4e3786 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { HttpError, postJson, putJson } from '../../api/http';
+ import { SheetPanels } from '../../slots/defs/sheetPanels';
+ import { PeopleTools, PersonCells, PersonColumns } from '../../slots/defs/personRow';
+-import { GRADES, SORT_KEYS, nameWithGrade, peopleKey, peoplePath, sortPeople, useEditingPerson, usePeople, usePeopleSort, useShowRetired } from './people';
++import { GRADES, SORT_KEYS, nameWithGrade, noteAddedHere, useAddedHere, peopleKey, peoplePath, sortPeople, useEditingPerson, usePeople, usePeopleSort, useShowRetired } from './people';
+ import type { Grade, Person } from './people';
+ import { dueKey, useDues } from '../due/due';
+ import { useColumnShown } from '../columns/columns';
+@@ -50,7 +50,14 @@ function People({ user, sheet }: { user: string; sheet: string }) {
+   const roles = useRoles(sheet);
+   const visible = useVisiblePeople(sheet, user, people.dataUpdatedAt, roles.dataUpdatedAt);
+   const seen = visible.data;
+-  const shown = seen === undefined ? [] : seen.restricted ? all.filter((p) => seen.personIds.includes(p.id)) : all;
++  // ...and the people they have added themselves since the sheet was loaded, until it is re-loaded.
++  const addedHere = useAddedHere(sheet).data ?? [];
++  const shown =
++    seen === undefined
++      ? []
++      : seen.restricted
++        ? all.filter((p) => seen.personIds.includes(p.id) || addedHere.includes(p.id))
++        : all;
+   const listed = showRetired ? shown : shown.filter((p) => p.retiredFrom == null);
+   // The screen's own sort: changes only the order shown, never the positions.
+   const [sortKey, setSortKey] = usePeopleSort();
+@@ -119,7 +126,8 @@ function People({ user, sheet }: { user: string; sheet: string }) {
+             tags: body.tags,
+             version: body.version,
+           }),
+-    onSuccess: async () => {
++    onSuccess: async (saved, body) => {
++      if (body.id === undefined) noteAddedHere(queryClient, sheet, saved.id);
+       await Promise.all([
+         queryClient.invalidateQueries({ queryKey: peopleKey(sheet) }),
+         queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index 51c5d5f..aee297f 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -1,4 +1,5 @@
+ import { useQuery } from '@tanstack/react-query';
++import type { QueryClient } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ import { sheetKey } from '../session/session';
+ import { asFlag, asString, useSearchParam } from '../../url/useSearchParam';
+@@ -17,6 +18,28 @@ export type Hold = { from: string; to: string | null };
+ /** Query key for the sheet's people; under sheetKey, so a re-load re-reads it. */
+ export const peopleKey = (sheet: string) => [...sheetKey(sheet), 'people'] as const;
+ 
++/**
++ * The people this screen has added to the sheet since it was loaded (by person id). A restricted
++ * user still sees the people they have just added, until the sheet is re-loaded; held under
++ * sheetKey, so a (re-)load forgets it.
++ */
++export const addedHereKey = (sheet: string) => [...sheetKey(sheet), 'added-here'] as const;
++
++/** The ids of the people this screen has added since the sheet was loaded. */
++export function useAddedHere(sheet: string) {
++  return useQuery({
++    queryKey: addedHereKey(sheet),
++    queryFn: () => [] as number[],
++    staleTime: Infinity,
++    gcTime: Infinity,
++  });
++}
++
++/** Note that this screen added the person, before the people list is re-read. */
++export function noteAddedHere(queryClient: QueryClient, sheet: string, personId: number) {
++  queryClient.setQueryData<number[]>(addedHereKey(sheet), (ids) => [...(ids ?? []), personId]);
++}
++
+ export const peoplePath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}/people`;
+ 
+ /** The sheet's people, in list order (by their position). */
+diff --git a/src/main/frontend/features/quickadd/quickadd.slot.tsx b/src/main/frontend/features/quickadd/quickadd.slot.tsx
+index f7d856e..ff8a128 100644
+--- a/src/main/frontend/features/quickadd/quickadd.slot.tsx
++++ b/src/main/frontend/features/quickadd/quickadd.slot.tsx
+@@ -4,7 +4,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { useSubmitOnce } from '../../api/submitOnce';
+ import { HttpError, postJson } from '../../api/http';
+ import { PeopleTools } from '../../slots/defs/personRow';
+-import { peopleKey } from '../people/people';
++import { noteAddedHere, peopleKey } from '../people/people';
++import type { Person } from '../people/people';
+ import { AMOUNT, claimsRootKey } from '../claims/claims';
+ import { dueKey } from '../due/due';
+ 
+@@ -25,7 +26,10 @@ function QuickAdd({ user, sheet }: { user: string; sheet: string }) {
+     onSettled: once.release,
+     mutationFn: (body: { name: string; amount: string }) =>
+       postJson<{ claimId: number; personId: number }>(quickAddPath(sheet), { user, ...body }),
+-    onSuccess: async () => {
++    onSuccess: async (added) => {
++      // Only a person the quick-add made is noted, never one already on the sheet.
++      const known = queryClient.getQueryData<Person[]>(peopleKey(sheet));
++      if (known && !known.some((p) => p.id === added.personId)) noteAddedHere(queryClient, sheet, added.personId);
+       await Promise.all([
+         queryClient.invalidateQueries({ queryKey: peopleKey(sheet) }),
+         queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) }),
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueController.java b/src/main/java/net/officefloor/hq/app/due/DueController.java
+index 75784ca..02649ae 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueController.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueController.java
+@@ -35,7 +35,7 @@ public class DueController {
+      * the due-total of every calendar month (yyyy-mm) any claim is dated in, by month; and the
+      * classic summary: each period's due-total counting claims by their status now (closed periods:
+      * the figure fixed at closing) and the sheet's due-total with no trimming; and the sheet's aged
+-     * buckets: the people's added up, not trimmed.
++     * buckets: the people's added up, not trimmed; and each person's score (whole number).
+      */
+     public record DueView(Map<Long, String> claims, Map<Long, String> people, String total,
+             Map<String, String> periods, Map<Long, ClaimOverdueView> claimOverdue,
+@@ -44,7 +44,7 @@ public class DueController {
+             Map<Long, String> settledRecent, Map<Long, AgedView> aged, Map<Long, String> settled,
+             Map<Long, String> open, String settledTotal, String openTotal, Map<String, String> tags,
+             Map<String, String> months, Map<String, String> classicPeriods, String classicTotal,
+-            Map<Long, Map<String, String>> peopleCarried, AgedView agedTotal) {
++            Map<Long, Map<String, String>> peopleCarried, AgedView agedTotal, Map<Long, String> score) {
+     }
+ 
+     /** A person's counted OPEN and PENDING claims' dues by age: 0-30, 31-60 and 61+ days. */
+@@ -91,7 +91,7 @@ public class DueController {
+                 d.settledTotal().setScale(2).toPlainString(), d.openTotal().setScale(2).toPlainString(),
+                 shown(d.tags()), shown(d.months()), shown(d.classicPeriods()),
+                 d.classicTotal().setScale(2).toPlainString(), peopleCarried,
+-                AgedView.of(d.agedTotal()));
++                AgedView.of(d.agedTotal()), scores(d));
+     }
+ 
+     /** A rate preview: how many OPEN and PENDING claims would show a different due, and the summed difference. */
+@@ -106,6 +106,12 @@ public class DueController {
+         return new PreviewView(p.count(), p.diff().setScale(2).toPlainString());
+     }
+ 
++    private static Map<Long, String> scores(DueService.Dues d) {
++        Map<Long, String> out = new LinkedHashMap<>();
++        d.scores().forEach((id, v) -> out.put(id, v.toPlainString()));
++        return out;
++    }
++
+     private static <K> Map<K, String> shown(Map<K, BigDecimal> values) {
+         Map<K, String> out = new LinkedHashMap<>();
+         values.forEach((k, v) -> out.put(k, v == null ? "n/a" : v.setScale(2).toPlainString()));
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueService.java b/src/main/java/net/officefloor/hq/app/due/DueService.java
+index 6822fe9..6013514 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueService.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueService.java
+@@ -138,6 +138,21 @@ public class DueService {
+             Map<String, BigDecimal> tags, Map<String, BigDecimal> months,
+             Map<String, BigDecimal> classicPeriods, BigDecimal classicTotal,
+             Map<Long, Map<String, BigDecimal>> peopleCarried, Aged agedTotal) {
++
++        /**
++         * Each person's score, by person id: their settled figures (the dues of their counted
++         * SETTLED claims) divided by 100, minus 5 for every counted claim of theirs that is overdue,
++         * rounded half to even to a whole number.
++         */
++        public Map<Long, BigDecimal> scores() {
++            Map<Long, BigDecimal> out = new LinkedHashMap<>();
++            settled.forEach((id, s) -> {
++                OverdueTotals o = peopleOverdue.getOrDefault(id, OverdueTotals.NONE);
++                out.put(id, s.movePointLeft(2).subtract(BigDecimal.valueOf(5L * o.count()))
++                        .setScale(0, RoundingMode.HALF_EVEN));
++            });
++            return out;
++        }
+     }
+ 
+     /**
