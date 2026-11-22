@@ -49,4 +49,30 @@ public class PersonTransferController {
         // this sheet is kept as it now stands by the as-of filter; the other sheet changed too
         snapshots.take(to, snapshots.today(to));
     }
+
+    /** Who undoes a transfer. */
+    public record UndoRequest(@NotBlank @Size(max = 100) String user) {
+    }
+
+    /**
+     * Undoes the transfer that brought the person to this sheet: they are transferred back to the
+     * sheet they came from exactly as a transfer does (with its lines on both sheets), then this
+     * sheet writes PERSON_TRANSFER_UNDONE name=<name> to=<sheet id>, followed by its figures.
+     * Refused for anyone but a steward, a person who did not arrive by transfer, or on any sheet-today
+     * after the one they arrived on.
+     */
+    @PostMapping("/{id}/transfer-undo")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void undo(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @RequestBody @Valid UndoRequest request) {
+        PersonTransferService.Undo undo = service.checkUndo(sheet, request.user(), id);
+        String to = undo.to();
+        rollup.change(sheet, request.user(), () -> {
+            rollup.change(sheet, request.user(), () -> rollup.change(to, request.user(),
+                    () -> service.transfer(sheet, request.user(), id, to)));
+            service.recordUndone(sheet, request.user(), undo);
+            return null;
+        });
+        snapshots.take(to, snapshots.today(to));
+    }
 }

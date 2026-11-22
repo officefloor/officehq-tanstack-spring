@@ -113,6 +113,38 @@ public class PersonTransferService {
         return target;
     }
 
+    /** A transfer to undo: the person's name and the sheet they came from. */
+    public record Undo(String name, String to) {
+    }
+
+    /**
+     * Checks that the person's transfer here may be undone: by a steward, of a person who arrived by
+     * transfer, on the sheet-today they arrived. Returns the person's name and the sheet they came from.
+     */
+    @Transactional
+    public Undo checkUndo(String sheet, String user, Long id) {
+        Person person = people.findByIdAndSheetId(id, sheet)
+                .orElseThrow(() -> new PersonNotFoundException(sheet, id));
+        if (access.roleOf(sheet, user) != Role.steward) {
+            throw new PersonTransferRefusedException("Only a steward may undo a transfer");
+        }
+        String origin = person.getOriginSheet();
+        if (origin == null || origin.isBlank()) {
+            throw new PersonTransferRefusedException("This person did not arrive by transfer");
+        }
+        if (person.getAddedOn() == null || !person.getAddedOn().equals(sheets.today(sheet))) {
+            throw new PersonTransferRefusedException("A transfer can only be undone on the day it arrived");
+        }
+        checkTarget(sheet, user, id, origin);
+        return new Undo(person.getName(), origin);
+    }
+
+    /** Writes this sheet's PERSON_TRANSFER_UNDONE line, once the person has been transferred back. */
+    public void recordUndone(String sheet, String user, Undo undo) {
+        audit.recordOnCommit("PERSON_TRANSFER_UNDONE sheet=" + sheet + " by=" + user.strip() + " name="
+                + undo.name() + " to=" + undo.to());
+    }
+
     /** Transfers the person to sheet {@code to}; both sheets are locked by the caller. Returns the person as they arrive. */
     @Transactional
     public Person transfer(String sheet, String user, Long id, String to) {

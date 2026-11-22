@@ -33,6 +33,25 @@ function TransferCell({ user, sheet, person }: { user: string; sheet: string; pe
     onError: () => setError('This person could not be transferred.'),
   });
 
+  // undoing the transfer that brought the person here sends them back to the sheet they came from
+  const undo = useMutation({
+    onSettled: once.release,
+    mutationFn: () => postJson<void>(`${peoplePath(sheet)}/${person.id}/transfer-undo`, { user }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: sheetKey(sheet) }),
+        ...(person.origin ? [queryClient.invalidateQueries({ queryKey: sheetKey(person.origin) })] : []),
+      ]);
+    },
+    onError: () => setError('This transfer could not be undone.'),
+  });
+
+  const pressUndo = () => {
+    setError('');
+    if (!once.take()) return;
+    undo.mutate();
+  };
+
   const press = () => {
     setError('');
     const target = to.trim();
@@ -57,6 +76,14 @@ function TransferCell({ user, sheet, person }: { user: string; sheet: string; pe
       />{' '}
       <button type="button" data-testid="person-transfer" disabled={transfer.isPending} onClick={press}>
         Transfer
+      </button>{' '}
+      <button
+        type="button"
+        data-testid="person-transfer-undo"
+        disabled={transfer.isPending || undo.isPending}
+        onClick={pressUndo}
+      >
+        Undo transfer
       </button>
       {error && (
         <p role="alert" data-testid="person-error">
