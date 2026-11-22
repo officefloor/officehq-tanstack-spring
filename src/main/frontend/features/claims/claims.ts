@@ -20,6 +20,8 @@ export type Claim = {
   openedBy: string | null;
   /** Whether the claim is bound to its figure by its person's last statement. */
   stated: boolean;
+  /** The number of the settled claim this correction (a negative amount) corrects; null otherwise. */
+  corrects: number | null;
 };
 export type ClaimSummary = { claimed: Record<string, string>; total: string };
 
@@ -50,3 +52,9 @@ export function useClaimSummary(sheet: string) {
 
 /** An amount as entered: 0 or more, with up to two decimals. */
 export const AMOUNT = /^\d+(\.\d{1,2})?$/;
+
+/** An amount as entered on the claim form: may be negative (a correction), with up to two decimals. */
+export const SIGNED_AMOUNT = /^-?\d+(\.\d{1,2})?$/;
+
+/** A claim number as entered: a whole number above zero. */
+export const CLAIM_NUMBER = /^[1-9]\d*$/;

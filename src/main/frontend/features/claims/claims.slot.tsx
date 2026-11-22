@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
 import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import type { Person } from '../people/people';
-import { AMOUNT, claimsRootKey, personClaimsPath, useClaims, useClaimSummary } from './claims';
+import { CLAIM_NUMBER, SIGNED_AMOUNT, claimsRootKey, personClaimsPath, useClaims, useClaimSummary } from './claims';
 import type { Claim, ClaimAction } from './claims';
 import { dueKey, useDues } from '../due/due';
 import { periodOf, usePeriods } from '../periods/periods';
@@ -43,6 +43,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState('');
   const [note, setNote] = useState('');
+  const [corrects, setCorrects] = useState('');
   const [error, setError] = useState('');
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
 
@@ -61,14 +62,15 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
     setAmount('');
     setDate('');
     setNote('');
+    setCorrects('');
     setError('');
   };
 
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: (body: { id?: number; amount: string; date: string | null; note: string }) => {
-      const payload = { user, amount: body.amount, date: body.date, note: body.note };
+    mutationFn: (body: { id?: number; amount: string; date: string | null; note: string; corrects: number | null }) => {
+      const payload = { user, amount: body.amount, date: body.date, note: body.note, corrects: body.corrects };
       return body.id === undefined
         ? postJson<Claim>(personClaimsPath(sheet, person.id), payload)
         : putJson<Claim>(`${personClaimsPath(sheet, person.id)}/${body.id}`, payload);
@@ -115,8 +117,22 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
     if (editing !== undefined) clearRowError(editing);
     const a = amount.trim();
     const d = date.trim();
-    if (!AMOUNT.test(a)) {
-      setError('Type an amount of 0.00 or more, with up to two decimals.');
+    const k = corrects.trim();
+    if (!SIGNED_AMOUNT.test(a)) {
+      setError('Type an amount with up to two decimals.');
+      return;
+    }
+    if (k !== '' && !CLAIM_NUMBER.test(k)) {
+      setError('Type the number of the settled claim this corrects, or leave it blank.');
+      return;
+    }
+    const negative = a.startsWith('-') && Number(a) !== 0;
+    if (negative && k === '') {
+      setError('A negative amount is a correction: name the settled claim it corrects.');
+      return;
+    }
+    if (!negative && k !== '') {
+      setError('Only a negative amount corrects a claim.');
       return;
     }
     if (d !== '' && !validDate(d)) {
@@ -124,7 +140,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
       return;
     }
     if (!once.take()) return;
-    save.mutate({ id: editing, amount: a, date: d === '' ? null : d, note });
+    save.mutate({ id: editing, amount: a, date: d === '' ? null : d, note, corrects: k === '' ? null : Number(k) });
   };
 
   const openEditor = (c: Claim) => {
@@ -134,6 +150,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
     setAmount(c.amount);
     setDate(c.date);
     setNote(c.note);
+    setCorrects(c.corrects === null ? '' : String(c.corrects));
   };
 
   const field = (set: (v: string) => void) => (e: { target: { value: string } }) => {
@@ -155,6 +172,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
             </span>{' '}
             <span data-testid="claim-period">{periodOf(periods.data, c.date)?.name ?? ''}</span>{' '}
             <span data-testid="claim-due">{dues.data?.claims[c.id] ?? ''}</span>{' '}
+            <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
             <span data-testid="claim-status">{c.status}</span>{' '}
             <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
             <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
@@ -197,6 +215,12 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
         <input data-testid="claim-form-amount" placeholder="Amount" value={amount} onChange={field(setAmount)} />{' '}
         <input data-testid="claim-form-date" placeholder="YYYY-MM-DD" value={date} onChange={field(setDate)} />{' '}
         <input data-testid="claim-form-note" placeholder="Note" value={note} onChange={field(setNote)} />{' '}
+        <input
+          data-testid="claim-form-corrects"
+          placeholder="Corrects no."
+          value={corrects}
+          onChange={field(setCorrects)}
+        />{' '}
         <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
           {editing === undefined ? 'Add claim' : 'Save claim'}
         </button>

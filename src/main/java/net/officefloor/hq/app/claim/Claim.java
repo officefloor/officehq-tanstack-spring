@@ -60,20 +60,35 @@ public class Claim {
     @Column(name = "stated_due", precision = 14, scale = 2)
     private BigDecimal statedDue;
 
+    /** The number of the settled claim this one corrects; set only on a correction (a negative amount). */
+    @Column(name = "corrects")
+    private Integer corrects;
+
     protected Claim() {
     }
 
-    public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
+    public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note,
+            Integer corrects) {
         this.sheetId = sheetId;
         this.personId = personId;
-        update(amount, date, note);
+        update(amount, date, note, corrects);
     }
 
-    /** Changes the amount, date and note. */
-    public void update(BigDecimal amount, LocalDate date, String note) {
+    /** Changes the amount, date, note and the number it corrects. */
+    public void update(BigDecimal amount, LocalDate date, String note, Integer corrects) {
         this.amount = amount.setScale(2, RoundingMode.UNNECESSARY);
         this.date = date;
         this.note = note == null ? "" : note;
+        this.corrects = corrects;
+    }
+
+    /** Whether the claim is a correction: a negative amount, with no floor and no late charge. */
+    public boolean isCorrection() {
+        return amount.signum() < 0;
+    }
+
+    public Integer getCorrects() {
+        return corrects;
     }
 
     /** Moves the claim to the next status; refused when its status does not allow it. */

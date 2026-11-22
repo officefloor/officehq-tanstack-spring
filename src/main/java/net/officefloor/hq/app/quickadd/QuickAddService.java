@@ -39,6 +39,6 @@ public class QuickAddService {
         Person person = rollup.change(sheet, user,
                 () -> peopleStore.findBySheetIdAndNameKey(sheet, Person.keyOf(name))
                         .orElseGet(() -> people.add(sheet, user, name.strip(), Grade.A)));
-        return rollup.change(sheet, user, () -> claims.add(sheet, user, person.getId(), amount, null, ""));
+        return rollup.change(sheet, user, () -> claims.add(sheet, user, person.getId(), amount, null, "", null));
     }
 }

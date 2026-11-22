@@ -1,10 +1,10 @@
 package net.officefloor.hq.app.claim;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -28,10 +28,11 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 public class ClaimController {
 
-    /** A claim as entered: amount 0.00 or more with up to two decimals; a null date is today. */
+    /** A claim as entered: an amount with up to two decimals (negative only for a correction, which
+     *  names the number of the settled claim it corrects); a null date is today. */
     public record ClaimRequest(@NotBlank @Size(max = 100) String user,
-            @NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal amount,
-            LocalDate date, @Size(max = 1000) String note) {
+            @NotNull @Digits(integer = 12, fraction = 2) BigDecimal amount,
+            LocalDate date, @Size(max = 1000) String note, @Positive Integer corrects) {
     }
 
     /** Who changes a claim's status. */
@@ -40,10 +41,11 @@ public class ClaimController {
 
     /** A claim; the amount is shown with two decimals. */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
-            Integer number, String openedBy, boolean stated) {
+            Integer number, String openedBy, boolean stated, Integer corrects) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
-                    c.getStatus(), c.getNumber(), c.getOpenedBy(), c.isStated());
+                    c.getStatus(), c.getNumber(), c.getOpenedBy(), c.isStated(),
+                    c.getCorrects());
         }
     }
 
@@ -80,7 +82,8 @@ public class ClaimController {
     public ClaimView add(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
             @RequestBody @Valid ClaimRequest request) {
         return ClaimView.of(rollup.change(sheet, request.user(),
-                () -> service.add(sheet, request.user(), personId, request.amount(), request.date(), request.note())));
+                () -> service.add(sheet, request.user(), personId, request.amount(), request.date(), request.note(),
+                        request.corrects())));
     }
 
     /** Edits a claim. */
@@ -88,7 +91,8 @@ public class ClaimController {
     public ClaimView update(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
             @PathVariable Long id, @RequestBody @Valid ClaimRequest request) {
         return ClaimView.of(rollup.change(sheet, request.user(),
-                () -> service.update(sheet, request.user(), personId, id, request.amount(), request.date(), request.note())));
+                () -> service.update(sheet, request.user(), personId, id, request.amount(), request.date(), request.note(),
+                        request.corrects())));
     }
 
     /** Opens a DRAFT claim. */

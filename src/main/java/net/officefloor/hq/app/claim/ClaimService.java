@@ -71,12 +71,14 @@ public class ClaimService {
 
     /** Adds a claim to the person; a missing date takes the sheet's today. */
     @Transactional
-    public Claim add(String sheet, String user, Long personId, BigDecimal amount, LocalDate date, String note) {
+    public Claim add(String sheet, String user, Long personId, BigDecimal amount, LocalDate date, String note,
+            Integer corrects) {
         Person person = requirePerson(sheet, personId);
+        requireCorrection(sheet, personId, amount, corrects);
         LocalDate on = date != null ? date : sheets.today(sheet);
         person.requireClaimable(on);
         periods.requireOpen(sheet, on);
-        Claim claim = claims.saveAndFlush(new Claim(sheet, personId, amount, on, note));
+        Claim claim = claims.saveAndFlush(new Claim(sheet, personId, amount, on, note, corrects));
         record("CLAIM_ADDED", sheet, user, person, claim);
         return claim;
     }
@@ -85,7 +87,7 @@ public class ClaimService {
      *  claim is refused: an open claim is changed by voiding it and adding a new one. */
     @Transactional
     public Claim update(String sheet, String user, Long personId, Long id, BigDecimal amount, LocalDate date,
-            String note) {
+            String note, Integer corrects) {
         Claim claim = claims.findByIdAndSheetIdAndPersonId(id, sheet, personId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheet, personId, id));
         if (claim.getStatus() != ClaimStatus.DRAFT) {
@@ -96,7 +98,8 @@ public class ClaimService {
         periods.requireOpen(sheet, on);
         Person person = requirePerson(sheet, personId);
         person.requireClaimable(on);
-        claim.update(amount, on, note);
+        requireCorrection(sheet, personId, amount, corrects);
+        claim.update(amount, on, note, corrects);
         claims.flush();
         record("CLAIM_EDITED", sheet, user, person, claim);
         return claim;
@@ -115,11 +118,13 @@ public class ClaimService {
         BigDecimal shownDue = null;
         if (next == ClaimStatus.SETTLED) {
             // The claim's due as shown: a stated claim keeps its stated figure, else today's rates
-            // (floored), plus its late charge while it is overdue. Settling freezes it all in.
+            // (floored), plus its late charge while it is overdue. Settling freezes it all in. A
+            // correction has neither floor nor late charge.
+            BigDecimal live = DueService.due(claim.getAmount(),
+                    rates.rates(sheet).on(person.gradeOn(claim.getDate()), claim.getDate()));
             BigDecimal figure = claim.isStated() ? claim.getStatedDue()
-                    : DueService.floored(DueService.due(claim.getAmount(),
-                            rates.rates(sheet).on(person.gradeOn(claim.getDate()), claim.getDate())), sheets.floor(sheet));
-            shownDue = claim.getStatus() == ClaimStatus.OPEN
+                    : claim.isCorrection() ? live : DueService.floored(live, sheets.floor(sheet));
+            shownDue = claim.getStatus() == ClaimStatus.OPEN && !claim.isCorrection()
                     ? DueService.withLateCharge(figure, sheets.latePct(sheet),
                             claim.getDate().plusDays(sheets.terms(sheet)), sheets.today(sheet))
                     : figure;
@@ -147,6 +152,20 @@ public class ClaimService {
                 : "";
         record(event, sheet, user, person, claim, claim.getNumber(), extra);
         return claim;
+    }
+
+    /** A negative amount must name, by number, a SETTLED claim of the same person; only a negative amount may name one. */
+    private void requireCorrection(String sheet, Long personId, BigDecimal amount, Integer corrects) {
+        if (amount.signum() >= 0) {
+            if (corrects != null) {
+                throw new ClaimCorrectionException("Only a negative amount corrects a claim");
+            }
+            return;
+        }
+        if (corrects == null
+                || !claims.existsBySheetIdAndPersonIdAndNumberAndStatus(sheet, personId, corrects, ClaimStatus.SETTLED)) {
+            throw new ClaimCorrectionException("A negative amount must name a settled claim of the same person");
+        }
     }
 
     private void record(String event, String sheet, String user, Person person, Claim claim) {

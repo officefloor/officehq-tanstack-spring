@@ -50,6 +50,9 @@ import org.springframework.transaction.annotation.Transactional;
  * statement binds it, else the floored live figure) for every full 30 days past its due-by, rounded
  * like a due and added on top. The charge is never bound by a statement (it follows the sheet's
  * today); settling freezes it into the settled due. Overdue-totals include it.
+ * <p>
+ * A correction (a claim with a negative amount) is due its amount times the rate, rounded like
+ * any claim, with no floor and no late charge; it counts in every total like any claim.
  */
 @Service
 public class DueService {
@@ -128,13 +131,14 @@ public class DueService {
         for (Claim c : claims.list(sheet)) {
             BigDecimal fixed = c.getSettledDue() != null ? c.getSettledDue()
                     : c.isStated() ? c.getStatedDue() : null;
+            BigDecimal live = fixed != null || c.isStated() ? null
+                    : due(c.getAmount(), dated.on(personOf.get(c.getPersonId()).gradeOn(c.getDate()), c.getDate()));
             BigDecimal figure = fixed != null || c.isStated() ? fixed
-                    : floored(due(c.getAmount(),
-                            dated.on(personOf.get(c.getPersonId()).gradeOn(c.getDate()), c.getDate())), floor);
+                    : c.isCorrection() ? live : floored(live, floor);
             figures.put(c.getId(), figure);
             LocalDate dueBy = c.getDate().plusDays(terms);
             boolean late = c.getStatus() == ClaimStatus.OPEN && dueBy.isBefore(today);
-            BigDecimal due = late ? withLateCharge(figure, latePct, dueBy, today) : figure;
+            BigDecimal due = late && !c.isCorrection() ? withLateCharge(figure, latePct, dueBy, today) : figure;
             claimDue.put(c.getId(), due);
             boolean counted = c.getStatus().counts()
                     && !(c.getStatus() == ClaimStatus.OPEN && held.contains(c.getPersonId()));

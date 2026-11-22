@@ -14,6 +14,10 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     /** The person's claims on the sheet. */
     List<Claim> findBySheetIdAndPersonId(String sheetId, Long personId);
 
+    /** Whether the person has a claim with the number in the status. */
+    boolean existsBySheetIdAndPersonIdAndNumberAndStatus(String sheetId, Long personId, Integer number,
+            ClaimStatus status);
+
     Optional<Claim> findByIdAndSheetIdAndPersonId(Long id, String sheetId, Long personId);
 
     /** Each person's claimed on the sheet: rows of (person id, sum of amounts) over the claims in the statuses. */
