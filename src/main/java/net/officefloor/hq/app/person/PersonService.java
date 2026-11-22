@@ -115,6 +115,17 @@ public class PersonService {
     }
 
     /**
+     * Refuses a new person the person form would refuse on this sheet: a name already a name or
+     * alias on the sheet or its tree, or a contact another person has.
+     */
+    @Transactional(readOnly = true)
+    public void requireAddable(String sheet, String name, String contact) {
+        requireSheet(sheet);
+        requireNameFree(sheet, name, null);
+        requireContactFree(sheet, Person.contactOf(contact), null);
+    }
+
+    /**
      * Changes a person's name and grade, refused when the person is no longer at {@code version}
      * (someone else saved it since the editor loaded it). {@code terms} are the person's own terms
      * as the form gave them (null: none).
