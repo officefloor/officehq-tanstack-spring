@@ -489,6 +489,7 @@ public class ClaimService {
             }
             requireNote(sheet, claim, shownDue(sheet, person, claim));
             requireUnderCap(sheet, claim);
+            requireUnderMaxOpen(sheet, claim);
             if (needsReview(sheet, person, claim)) {
                 next = ClaimStatus.REVIEW;
             }
@@ -642,6 +643,24 @@ public class ClaimService {
                 .count();
         if (held >= period.getCap()) {
             throw new ClaimCapException(period.getName(), period.getCap());
+        }
+    }
+
+    /**
+     * Refuses to open a claim when the sheet has a maximum of open claims per person and its person
+     * already has that many OPEN or PENDING claims.
+     */
+    private void requireUnderMaxOpen(String sheet, Claim claim) {
+        Integer max = sheets.maxOpen(sheet);
+        if (max == null) {
+            return;
+        }
+        sheets.lock(sheet); // claims of one person opened at once are counted one after the other
+        long held = claims.findBySheetIdAndPersonId(sheet, claim.getPersonId()).stream()
+                .filter(c -> !c.getId().equals(claim.getId()) && c.getStatus().isOpen())
+                .count();
+        if (held >= max) {
+            throw new ClaimMaxOpenException(max);
         }
     }
 

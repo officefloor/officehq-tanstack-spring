@@ -229,6 +229,12 @@ public class SheetService {
         return sheets.findById(id).map(Sheet::numbersByPeriod).orElseThrow(() -> new SheetNotFoundException(id));
     }
 
+    /** The most OPEN or PENDING claims a person may hold; null when blank (none). */
+    @Transactional(readOnly = true)
+    public Integer maxOpen(String id) {
+        return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id)).getMaxOpen();
+    }
+
     /** The sheet's review SLA in days; null when blank (none). */
     @Transactional(readOnly = true)
     public Integer reviewSla(String id) {

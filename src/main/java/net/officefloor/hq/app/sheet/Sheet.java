@@ -89,6 +89,11 @@ public class Sheet {
     @Column(name = "review_sla")
     private Integer reviewSla;
 
+    /** The most OPEN or PENDING claims a person may hold: opening one more is refused.
+     *  Null (blank) means none. Not dated. */
+    @Column(name = "max_open")
+    private Integer maxOpen;
+
     /** The score threshold for MID: a score at or above it shows MID (while both thresholds are set).
      *  Null (blank) means unset. Not dated. */
     @Column(name = "score_mid")
@@ -149,6 +154,7 @@ public class Sheet {
         s.defaultGrade = defaultGrade;
         s.escalateAfter = escalateAfter;
         s.reviewSla = reviewSla;
+        s.maxOpen = maxOpen;
         s.scoreMid = scoreMid;
         s.scoreHigh = scoreHigh;
         s.scoreLog = scoreLog;
@@ -196,6 +202,14 @@ public class Sheet {
 
     public void setEscalateAfter(Integer escalateAfter) {
         this.escalateAfter = escalateAfter;
+    }
+
+    public Integer getMaxOpen() {
+        return maxOpen;
+    }
+
+    public void setMaxOpen(Integer maxOpen) {
+        this.maxOpen = maxOpen;
     }
 
     public Integer getReviewSla() {

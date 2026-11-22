@@ -282,6 +282,23 @@ public class AccessService {
         return days;
     }
 
+    /** The most OPEN or PENDING claims a person may hold; null when blank (none). */
+    @Transactional(readOnly = true)
+    public Integer maxOpen(String sheet) {
+        return requireSheet(sheet).getMaxOpen();
+    }
+
+    /** Sets the most OPEN or PENDING claims a person may hold (null: blank, none), writing SETTING_CHANGED. Not dated. */
+    @Transactional
+    public Integer setMaxOpen(String sheet, String user, Integer max) {
+        Sheet s = requireSheet(sheet);
+        s.setMaxOpen(max);
+        sheets.flush();
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip()
+                + " key=max-open value=" + (max == null ? "" : max.toString()));
+        return max;
+    }
+
     /** The sheet's review SLA in days; null when blank (none). */
     @Transactional(readOnly = true)
     public Integer reviewSla(String sheet) {
