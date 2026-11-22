@@ -26,8 +26,9 @@ const consolidatedKey = (sheet: string) => [...dueKey(sheet), 'consolidated'] as
 
 /**
  * Consolidated figures over the sheet and all its descendants (a sheet's children are the sheets
- * naming it as their parent): the number of people, and each sheet's due-total and overdue-total
- * as that sheet shows them, added up. A sheet with no children shows its own figures.
+ * naming it as their parent): the number of people, each counted once across the tree (matching
+ * names or aliases are one person), and the due-total and overdue-total trimmed once over every
+ * person of the tree (the single highest and lowest left out when three or more have a figure).
  */
 function ConsolidatedFigures({ sheet }: { user: string; sheet: string }) {
   const figures = useQuery({
