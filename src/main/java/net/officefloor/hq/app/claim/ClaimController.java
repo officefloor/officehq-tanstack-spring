@@ -53,6 +53,10 @@ public class ClaimController {
             @NotNull @Digits(integer = 12, fraction = 2) BigDecimal amount) {
     }
 
+    /** Who re-dates a claim, and its new date. */
+    public record RedateRequest(@NotBlank @Size(max = 100) String user, @NotNull LocalDate date) {
+    }
+
     /** Who moves a claim, and the person it moves to. */
     public record ReassignRequest(@NotBlank @Size(max = 100) String user, @NotNull Long toPersonId) {
     }
@@ -197,6 +201,14 @@ public class ClaimController {
             @PathVariable Long id, @RequestBody @Valid SplitRequest request) {
         return view(rollup.change(sheet, request.user(),
                 () -> service.split(sheet, request.user(), personId, id, request.amount())));
+    }
+
+    /** Re-dates an OPEN or PENDING claim (a steward only). */
+    @PostMapping("/people/{personId}/claims/{id}/redate")
+    public ClaimView redate(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @PathVariable Long id, @RequestBody @Valid RedateRequest request) {
+        return view(rollup.change(sheet, request.user(),
+                () -> service.redate(sheet, request.user(), personId, id, request.date())));
     }
 
     /** Moves a DRAFT, OPEN or PENDING claim to another person on the sheet (a steward only). */

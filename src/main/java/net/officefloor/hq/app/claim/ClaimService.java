@@ -39,10 +39,12 @@ public class ClaimService {
     private final AccessService access;
     private final ClaimLogRepository log;
     private final WatchService watches;
+    private final RetiredNumberRepository retired;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit,
             RateService rates, PeriodService periods, AccessService access, ClaimLogRepository log,
-            WatchService watches) {
+            WatchService watches, RetiredNumberRepository retired) {
+        this.retired = retired;
         this.log = log;
         this.watches = watches;
         this.access = access;
@@ -249,14 +251,69 @@ public class ClaimService {
             // Numbered within its period (or X when in none), counting from 1 in each; the
             // sheet's row stays locked so claims opened at once get different numbers.
             sheets.lock(sheet);
-            Period period = PeriodService.of(periods.list(sheet), claim.getDate());
-            String series = period == null ? "X" : "P" + period.getId();
-            Integer last = claims.lastInSeries(sheet, series);
-            claim.number(series, period == null ? "X" : period.getName(), last == null ? 1 : last + 1);
+            numberInPeriod(sheet, claim, PeriodService.of(periods.list(sheet), claim.getDate()));
         } else {
             claim.number(sheets.nextClaimNumber(sheet));
         }
         claim.openedBy(user.strip());
+    }
+
+    /** Gives the claim the next place in its period's series (or X's when in none), past every place
+     *  given out or retired; the caller holds the sheet's lock. */
+    private void numberInPeriod(String sheet, Claim claim, Period period) {
+        String series = period == null ? "X" : "P" + period.getId();
+        Integer last = claims.lastInSeries(sheet, series);
+        Integer gone = retired.lastInSeries(sheet, series);
+        int top = Math.max(last == null ? 0 : last, gone == null ? 0 : gone);
+        claim.number(series, period == null ? "X" : period.getName(), top + 1);
+    }
+
+    /**
+     * A steward re-dates an OPEN or PENDING claim (neither its date nor the new one in a closed period,
+     * nor the new one after its person's retirement), writing CLAIM_REDATED (with the new date and
+     * number) ending old=<old date> new=<new date>. Its due-by and any statement binding stay; its
+     * period follows the new date, and when per-period numbering is on and the period changes it
+     * takes the next number of its new period's series, its old number never given out again.
+     */
+    @Transactional
+    public Claim redate(String sheet, String user, Long personId, Long id, LocalDate date) {
+        Claim claim = requireClaim(sheet, personId, id);
+        if (!access.isSteward(sheet, user)) {
+            throw new ClaimRedateException("Only a steward re-dates a claim");
+        }
+        if (!claim.getStatus().isOpen()) {
+            throw new ClaimRedateException("Claim " + id + " is " + claim.getStatus()
+                    + "; only an OPEN or PENDING claim is re-dated");
+        }
+        periods.requireOpen(sheet, claim.getDate());
+        periods.requireOpen(sheet, date);
+        Person person = requirePerson(sheet, personId);
+        person.requireClaimable(date);
+        LocalDate old = claim.getDate();
+        if (sheets.numbersByPeriod(sheet)) {
+            sheets.lock(sheet);
+            List<Period> all = periods.list(sheet);
+            Period was = PeriodService.of(all, old);
+            Period now = PeriodService.of(all, date);
+            Long wasId = was == null ? null : was.getId();
+            Long nowId = now == null ? null : now.getId();
+            if (!java.util.Objects.equals(wasId, nowId)) {
+                if (claim.getNumberSeries() != null) {
+                    retired.save(new RetiredNumber(sheet, claim.getNumberSeries(), claim.getNumberSeq()));
+                }
+                claim.redate(date);
+                claim.clearSeries();
+                claims.flush();
+                numberInPeriod(sheet, claim, now);
+            } else {
+                claim.redate(date);
+            }
+        } else {
+            claim.redate(date);
+        }
+        claims.flush();
+        record("CLAIM_REDATED", sheet, user, person, claim, claim.getNumber(), " old=" + old + " new=" + date);
+        return claim;
     }
 
     /**

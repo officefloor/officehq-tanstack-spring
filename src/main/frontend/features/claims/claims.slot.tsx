@@ -62,6 +62,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   const [moveTo, setMoveTo] = useState<Record<number, string>>({});
   const [deferTo, setDeferTo] = useState<Record<number, string>>({});
   const [splitOff, setSplitOff] = useState<Record<number, string>>({});
+  const [redateTo, setRedateTo] = useState<Record<number, string>>({});
   const people = usePeople(sheet);
   const others = (people.data ?? []).filter((p) => p.id !== person.id);
 
@@ -196,6 +197,34 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
           'That claim cannot be split: only an open claim, outside a closed period, by an amount above 0.00 and below its own.',
       })),
   });
+
+  const redateClaim = useMutation({
+    mutationFn: (body: { id: number; date: string }) =>
+      postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${body.id}/redate`, { user, date: body.date }),
+    onSuccess: async (_c, body) => {
+      setRedateTo((m) => ({ ...m, [body.id]: '' }));
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) }),
+        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
+      ]);
+    },
+    onError: (_e, body) =>
+      setRowErrors((errs) => ({
+        ...errs,
+        [body.id]:
+          'That claim cannot be re-dated: only an open or pending claim, by a steward, outside a closed period and not after its person retires.',
+      })),
+  });
+
+  const redate = (id: number) => {
+    clearRowError(id);
+    const d = (redateTo[id] ?? '').trim();
+    if (!validDate(d)) {
+      setRowErrors((errs) => ({ ...errs, [id]: 'Type the new date of the claim as YYYY-MM-DD.' }));
+      return;
+    }
+    redateClaim.mutate({ id, date: d });
+  };
 
   const split = (id: number) => {
     clearRowError(id);
@@ -400,6 +429,25 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
               onClick={() => split(c.id)}
             >
               Split
+            </button>{' '}
+            <input
+              data-testid="claim-date-new"
+              placeholder="New date YYYY-MM-DD"
+              aria-label="New date"
+              value={redateTo[c.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setRedateTo((m) => ({ ...m, [c.id]: v }));
+                clearRowError(c.id);
+              }}
+            />{' '}
+            <button
+              type="button"
+              data-testid="claim-redate"
+              disabled={redateClaim.isPending}
+              onClick={() => redate(c.id)}
+            >
+              Re-date
             </button>{' '}
             <select
               data-testid="claim-reassign-to"

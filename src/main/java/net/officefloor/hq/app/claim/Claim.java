@@ -188,6 +188,25 @@ public class Claim {
         this.number = prefix + "-" + seq;
     }
 
+    /** Moves the claim to a new date; its due-by stays as it was fixed. */
+    void redate(LocalDate date) {
+        this.date = date;
+    }
+
+    /** Frees the claim's place in its series, as it is about to be numbered in another. */
+    void clearSeries() {
+        this.numberSeries = null;
+        this.numberSeq = null;
+    }
+
+    public String getNumberSeries() {
+        return numberSeries;
+    }
+
+    public Integer getNumberSeq() {
+        return numberSeq;
+    }
+
     /** Fixes the claim's due as it is settled. */
     void settledDue(BigDecimal due) {
         this.settledDue = due;
