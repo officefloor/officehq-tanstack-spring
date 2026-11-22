@@ -1,0 +1,64 @@
+{
+  "checkpoint": 227,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp227_preview-exports",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Exports taken while a preview date is set use the preview figures.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nExports taken while a preview date is set use the preview figures.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "23d4c11f534f8a831ade75154437bd4acdbe9c20",
+  "reset_sha": "",
+  "preagent_sha": "f3a3db837bd78fd98b7fbba113ceeded17aa8b29",
+  "prev_sha": "f3a3db837bd78fd98b7fbba113ceeded17aa8b29",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.33096380000000003,
+    "input_tokens": 20,
+    "output_tokens": 2722,
+    "cache_read_tokens": 267899,
+    "cache_creation_tokens": 27858,
+    "num_turns": 10,
+    "duration_ms": 281694,
+    "duration_api_ms": 29388,
+    "model": "claude-opus-5-5",
+    "session_id": "5b293df4-efd8-47ea-b4b1-54e6e655f771",
+    "stop_reason": "success",
+    "result_text": "This was already working before I touched anything: all 4 tests in `e2e/specs/acceptance.spec.ts` passed on the first `bin/e2e` run.\n\nHere's why:\n- **Front end:** both export buttons download through `downloadFile` in `api/http.ts`, which already sends the screen's preview date in the `X-Preview` header.\n- **Server:** the people and claims exports are ordinary reads, so `PreviewFilter` already answers them with the preview date standing in for the sheet's today. Nothing is saved.\n\nThe tests confirm it: with a preview date of 2026-05-01, both CSVs show a due of 11.00 instead of 10.00, and the figures go back to normal once the preview is cleared.\n\nThe only thing I changed was the doc comments on `downloadFile` and the two export buttons (`features/export/export.slot.tsx` and `exportClaims.slot.tsx`). They mentioned only the as-of date, and now they mention the preview date too. I didn't re-run `bin/e2e` after that, since only comments changed.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.33096380000000003,
+        "num_turns": 10,
+        "duration_ms": 281694,
+        "duration_api_ms": 29388,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp227.agent.jsonl",
+  "agent_diff_file": "cp227.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

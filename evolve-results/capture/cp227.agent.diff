@@ -1,0 +1,42 @@
+diff --git a/src/main/frontend/api/http.ts b/src/main/frontend/api/http.ts
+index db8c6c3..a836181 100644
+--- a/src/main/frontend/api/http.ts
++++ b/src/main/frontend/api/http.ts
+@@ -82,8 +82,9 @@ export function putJson<T>(path: string, body: unknown): Promise<T> {
+ }
+ 
+ /**
+- * Downloads a file the server builds, as a read sent with this screen's as-of date: while one is
+- * set, the file holds the sheet's figures as of that date.
++ * Downloads a file the server builds, as a read sent with this screen's as-of and preview dates:
++ * while an as-of date is set the file holds the sheet's records as of that date, and while a preview
++ * date is set its figures are worked out as if the sheet's today were that date.
+  */
+ export async function downloadFile(path: string, filename: string): Promise<void> {
+   const asOf = currentAsOf();
+diff --git a/src/main/frontend/features/export/export.slot.tsx b/src/main/frontend/features/export/export.slot.tsx
+index 508e118..7a9bbbd 100644
+--- a/src/main/frontend/features/export/export.slot.tsx
++++ b/src/main/frontend/features/export/export.slot.tsx
+@@ -2,7 +2,7 @@ import { downloadFile } from '../../api/http';
+ import { PeopleTools } from '../../slots/defs/personRow';
+ import { peoplePath } from '../people/people';
+ 
+-/** Downloads the sheet's people as a CSV file (built by the server; as of the screen's as-of date when one is set). */
++/** Downloads the sheet's people as a CSV file (built by the server; as of the screen's as-of date, and with its preview figures, when set). */
+ function ExportPeople({ sheet }: { user: string; sheet: string }) {
+   const download = () => {
+     void downloadFile(`${peoplePath(sheet)}/export`, 'people.csv');
+diff --git a/src/main/frontend/features/export/exportClaims.slot.tsx b/src/main/frontend/features/export/exportClaims.slot.tsx
+index 4398c83..a31f067 100644
+--- a/src/main/frontend/features/export/exportClaims.slot.tsx
++++ b/src/main/frontend/features/export/exportClaims.slot.tsx
+@@ -1,7 +1,7 @@
+ import { downloadFile } from '../../api/http';
+ import { PeopleTools } from '../../slots/defs/personRow';
+ 
+-/** Downloads the sheet's claims as a CSV file (built by the server; as of the screen's as-of date when one is set). */
++/** Downloads the sheet's claims as a CSV file (built by the server; as of the screen's as-of date, and with its preview figures, when set). */
+ function ExportClaims({ sheet }: { user: string; sheet: string }) {
+   const download = () => {
+     void downloadFile(`/api/sheets/${encodeURIComponent(sheet)}/claims/export`, 'claims.csv');
