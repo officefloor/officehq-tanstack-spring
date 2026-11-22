@@ -5,8 +5,22 @@ import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/submitOnce';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { usePeople } from '../people/people';
-import { cutsShown as showsCuts, hundredths, memberRetired, poolTotal, MAX_POOL_DEPTH, poolMembersPath, poolsKey, poolsPath, POOL_PREFIX, SHARE, usePools } from './pools';
-import type { Pool } from './pools';
+import { usePeriods } from '../periods/periods';
+import { useSheetToday } from '../sheet/today';
+import { cutAsOf, cutsShown as showsCuts, hundredths, usePoolsAsOf, memberRetired, poolTotal, MAX_POOL_DEPTH, poolMembersPath, poolsKey, poolsPath, POOL_PREFIX, SHARE, usePools } from './pools';
+import type { Pool, PoolMember } from './pools';
+
+/** A member's cut as it stood at the end of a period (its to-date as the sheet's today); empty when none. */
+function PeriodCut({ sheet, pool, member, period, to }: { sheet: string; pool: string; member: PoolMember; period: string; to: string }) {
+  const then = usePoolsAsOf(sheet, to);
+  const cut = then.data ? cutAsOf(then.data, pool, member) : '';
+  return (
+    <>
+      {' '}
+      ({period}: <span data-testid={`pool-cut-${period}`}>{cut}</span>)
+    </>
+  );
+}
 
 /** Hundredths of a percent from a two-decimal share. */
 const cents = hundredths;
@@ -36,6 +50,10 @@ function poolMemberRefusal(all: Pool[], pool: Pool, inner: string): string | nul
 
 function PoolRow({ user, sheet, pool, all }: { user: string; sheet: string; pool: Pool; all: Pool[] }) {
   const people = usePeople(sheet);
+  const periods = usePeriods(sheet);
+  const today = useSheetToday(sheet);
+  // the periods ended by the sheet's today: each member shows its cut as it stood at their end
+  const ended = today === undefined ? [] : (periods.data ?? []).filter((p) => p.to <= today);
   const queryClient = useQueryClient();
   const [personId, setPersonId] = useState('');
   const [share, setShare] = useState('');
@@ -56,6 +74,7 @@ function PoolRow({ user, sheet, pool, all }: { user: string; sheet: string; pool
       postJson<Pool[]>(poolMembersPath(sheet, pool.name), { user, ...body }),
     onSuccess: (saved) => {
       queryClient.setQueryData(poolsKey(sheet), saved);
+      void queryClient.invalidateQueries({ queryKey: [...poolsKey(sheet), 'asof'] });
       setPersonId('');
       setShare('');
       setFrom('');
@@ -119,6 +138,9 @@ function PoolRow({ user, sheet, pool, all }: { user: string; sheet: string; pool
             {m.from !== null || m.to !== null ? ` (${m.from ?? '…'} to ${m.to ?? '…'})` : ''}
             {m.current ? '' : ' (not current)'}{' '}
             — cut <span data-testid="pool-cut">{cutsShown && m.current ? m.cut : ''}</span>
+            {ended.map((p) => (
+              <PeriodCut key={p.id} sheet={sheet} pool={pool.name} member={m} period={p.name} to={p.to} />
+            ))}
           </li>
         ))}
       </ul>

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { getJson } from '../../api/http';
+import { getJson, getJsonAsOf } from '../../api/http';
 import { sheetKey } from '../session/session';
 import type { Person } from '../people/people';
 
@@ -48,6 +48,30 @@ export function usePools(sheet: string) {
     queryKey: poolsKey(sheet),
     queryFn: () => getJson<Pool[]>(poolsPath(sheet)),
   });
+}
+
+/** Query key for the sheet's pools as they stood at the end of a date; under poolsKey. */
+export const poolsAsOfKey = (sheet: string, date: string) => [...poolsKey(sheet), 'asof', date] as const;
+
+/** The sheet's pools as they stood at the end of the date, with the date as the sheet's today. */
+export function usePoolsAsOf(sheet: string, date: string) {
+  return useQuery({
+    queryKey: poolsAsOfKey(sheet, date),
+    queryFn: () => getJsonAsOf<Pool[]>(poolsPath(sheet), date),
+  });
+}
+
+/**
+ * A member's cut as its pool showed it at the end of a date (the pools as they stood then): '' when
+ * the pool or the member was not there, the pool showed no cuts, or the member was out of its dates.
+ */
+export function cutAsOf(pools: Pool[] | undefined, poolName: string, member: PoolMember): string {
+  const pool = pools?.find((p) => p.name === poolName);
+  if (!pool || !pool.balanced) return '';
+  const m = pool.members.find((x) =>
+    member.pool !== null ? x.pool === member.pool : x.pool === null && x.personId === member.personId,
+  );
+  return m && m.current ? m.cut : '';
 }
 
 /** Hundredths from a two-decimal figure (a share or a cut). */

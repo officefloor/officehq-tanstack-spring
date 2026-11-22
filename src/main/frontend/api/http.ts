@@ -39,6 +39,15 @@ export async function getJsonNow<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+/** A read answered from the sheet as it stood at the end of the date (YYYY-MM-DD), that date as its today. */
+export async function getJsonAsOf<T>(path: string, asOf: string): Promise<T> {
+  const res = await fetch(path, { headers: { 'X-As-Of': asOf } });
+  if (!res.ok) {
+    throw new HttpError(`GET ${path} -> ${res.status}`, res.status);
+  }
+  return (await res.json()) as T;
+}
+
 export function postJson<T>(path: string, body: unknown): Promise<T> {
   return send<T>(path, {
     method: 'POST',
