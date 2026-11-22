@@ -7,10 +7,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface PersonAliasRepository extends JpaRepository<PersonAlias, Long> {
 
     /** The sheet's aliases, sorted as names are compared. */
-    List<PersonAlias> findBySheetIdOrderByAliasKeyAsc(String sheetId);
+    List<PersonAlias> findBySheetIdOrderByAliasKeyAscIdAsc(String sheetId);
 
     /** The alias on the sheet with this key, if any. */
-    Optional<PersonAlias> findBySheetIdAndAliasKey(String sheetId, String aliasKey);
+    Optional<PersonAlias> findFirstBySheetIdAndAliasKeyOrderByIdAsc(String sheetId, String aliasKey);
 
     /** The person's aliases, in the order they were added. */
     List<PersonAlias> findBySheetIdAndPersonIdOrderByIdAsc(String sheetId, Long personId);

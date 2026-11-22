@@ -191,7 +191,7 @@ public class SheetCloneService {
         for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheet)) {
             personIds.put(p.getId(), people.saveAndFlush(p.copyTo(target)).getId());
         }
-        for (PersonAlias a : aliases.findBySheetIdOrderByAliasKeyAsc(sheet).stream()
+        for (PersonAlias a : aliases.findBySheetIdOrderByAliasKeyAscIdAsc(sheet).stream()
                 .sorted(java.util.Comparator.comparing(PersonAlias::getId)).toList()) {
             aliases.save(new PersonAlias(target, personIds.get(a.getPersonId()), a.getAlias()));
         }

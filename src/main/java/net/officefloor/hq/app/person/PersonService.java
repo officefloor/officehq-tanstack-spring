@@ -97,7 +97,7 @@ public class PersonService {
     public Optional<Person> findByNameOrAlias(String sheet, String name) {
         String key = Person.keyOf(name);
         return people.findBySheetIdAndNameKey(sheet, key)
-                .or(() -> aliases.findBySheetIdAndAliasKey(sheet, key)
+                .or(() -> aliases.findFirstBySheetIdAndAliasKeyOrderByIdAsc(sheet, key)
                         .flatMap(a -> people.findByIdAndSheetId(a.getPersonId(), sheet)));
     }
 
@@ -105,7 +105,7 @@ public class PersonService {
     @Transactional(readOnly = true)
     public Map<Long, List<String>> aliases(String sheet) {
         Map<Long, List<String>> by = new HashMap<>();
-        for (PersonAlias a : aliases.findBySheetIdOrderByAliasKeyAsc(sheet)) {
+        for (PersonAlias a : aliases.findBySheetIdOrderByAliasKeyAscIdAsc(sheet)) {
             by.computeIfAbsent(a.getPersonId(), k -> new ArrayList<>()).add(a.getAlias());
         }
         return by;
@@ -355,7 +355,7 @@ public class PersonService {
         Set<String> used = new HashSet<>();
         for (String other : tree(sheet)) {
             people.findBySheetIdOrderByPositionAscIdAsc(other).forEach(p -> used.add(Person.keyOf(p.getName())));
-            aliases.findBySheetIdOrderByAliasKeyAsc(other).forEach(a -> used.add(a.getAliasKey()));
+            aliases.findBySheetIdOrderByAliasKeyAscIdAsc(other).forEach(a -> used.add(a.getAliasKey()));
         }
         Set<Long> clashing = new HashSet<>();
         if (used.isEmpty()) {
@@ -366,7 +366,7 @@ public class PersonService {
                 clashing.add(p.getId());
             }
         });
-        aliases.findBySheetIdOrderByAliasKeyAsc(sheet).forEach(a -> {
+        aliases.findBySheetIdOrderByAliasKeyAscIdAsc(sheet).forEach(a -> {
             if (used.contains(a.getAliasKey())) {
                 clashing.add(a.getPersonId());
             }
