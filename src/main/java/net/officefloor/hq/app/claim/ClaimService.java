@@ -323,7 +323,8 @@ public class ClaimService {
         Claim claim = requireClaim(sheet, personId, id);
         if ((next == ClaimStatus.OPEN && claim.getStatus() != ClaimStatus.DRAFT)
                 || (next == ClaimStatus.SETTLED && claim.getStatus() != ClaimStatus.OPEN)
-                || next == ClaimStatus.PENDING || next == ClaimStatus.DRAFT) {
+                || next == ClaimStatus.PENDING || next == ClaimStatus.DRAFT || next == ClaimStatus.DELETED
+                || claim.getStatus() == ClaimStatus.DELETED) {
             throw new ClaimStatusException(id, claim.getStatus(), next);
         }
         Action action = switch (next) {
@@ -375,7 +376,7 @@ public class ClaimService {
             case PENDING -> "CLAIM_PENDING";
             case SETTLED -> "CLAIM_SETTLED";
             case VOID -> "CLAIM_VOIDED";
-            case DRAFT -> throw new IllegalStateException();
+            case DRAFT, DELETED -> throw new IllegalStateException();
         };
         String extra = next == ClaimStatus.SETTLED ? dueField(claim)
                 : voidsSettled ? " reversed=" + figure(claim.getSettledDue()) : "";
@@ -386,6 +387,61 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED) {
             watches.notifyWatchers(sheet, user, person, claim.getNumber());
         }
+        return claim;
+    }
+
+    /**
+     * Deletes a DRAFT claim: it becomes DELETED, counts nowhere and cannot be edited, opened or voided;
+     * its log gains a DELETED line and CLAIM_DELETED is written. Any other status, a claim due by a
+     * date in a closed period, or one whose editor another user holds open, is refused.
+     */
+    @Transactional
+    public Claim delete(String sheet, String user, Long personId, Long id) {
+        Claim claim = requireClaim(sheet, personId, id);
+        if (claim.getStatus() != ClaimStatus.DRAFT) {
+            throw new ClaimStatusException(id, claim.getStatus(), ClaimStatus.DELETED);
+        }
+        LocalDate today = sheets.today(sheet);
+        if (claim.isLockedAgainst(user.strip(), today)) {
+            throw new ClaimLockedException(id, claim.lockHolder(today));
+        }
+        periods.requireOpen(sheet, claim.getDueBy());
+        Person person = requirePerson(sheet, personId);
+        claim.changeStatus(ClaimStatus.DELETED);
+        claim.unlock();
+        claims.flush();
+        logStatus(sheet, user, person, claim);
+        record("CLAIM_DELETED", sheet, user, person, claim);
+        return claim;
+    }
+
+    /**
+     * Restores a DELETED claim to DRAFT, only on the sheet-today it was deleted (its log's last
+     * DELETED line); its log gains a DRAFT line and CLAIM_RESTORED is written. Refused on a later day,
+     * for a claim not DELETED, and for one due by a date in a closed period.
+     */
+    @Transactional
+    public Claim restore(String sheet, String user, Long personId, Long id) {
+        Claim claim = requireClaim(sheet, personId, id);
+        if (claim.getStatus() != ClaimStatus.DELETED) {
+            throw new ClaimStatusException(id, claim.getStatus(), ClaimStatus.DRAFT);
+        }
+        LocalDate today = sheets.today(sheet);
+        LocalDate deletedOn = null;
+        for (ClaimLogEntry e : log.findByClaimIdOrderByIdAsc(claim.getId())) {
+            if (e.getStatus() == ClaimStatus.DELETED) {
+                deletedOn = e.getOn();
+            }
+        }
+        if (!today.equals(deletedOn)) {
+            throw new ClaimStatusException(id, claim.getStatus(), ClaimStatus.DRAFT);
+        }
+        periods.requireOpen(sheet, claim.getDueBy());
+        Person person = requirePerson(sheet, personId);
+        claim.changeStatus(ClaimStatus.DRAFT);
+        claims.flush();
+        logStatus(sheet, user, person, claim);
+        record("CLAIM_RESTORED", sheet, user, person, claim);
         return claim;
     }
 
@@ -597,7 +653,8 @@ public class ClaimService {
     @Transactional
     public Claim addProof(String sheet, String user, Long personId, Long id) {
         Claim claim = requireClaim(sheet, personId, id);
-        if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID) {
+        if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID
+                || claim.getStatus() == ClaimStatus.DELETED) {
             throw new ClaimProofException("Claim " + id + " is " + claim.getStatus() + " and takes no proof");
         }
         periods.requireOpen(sheet, claim.getDueBy());
@@ -946,7 +1003,7 @@ public class ClaimService {
         Set<LocalDate> off = new HashSet<>(holidays.list(sheet));
         for (Claim c : claims.listNewestFirst(sheet)) {
             if (c.getStatus() == ClaimStatus.SETTLED || c.getStatus() == ClaimStatus.VOID
-                    || c.getDueBy().isBefore(holiday)) {
+                    || c.getStatus() == ClaimStatus.DELETED || c.getDueBy().isBefore(holiday)) {
                 continue;
             }
             int terms = c.getTerms() != null ? c.getTerms() : termsBetween(c.getDate(), c.getDueBy(), off, holiday);

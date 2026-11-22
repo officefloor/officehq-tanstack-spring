@@ -266,6 +266,22 @@ public class ClaimController {
                 () -> service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.VOID, request.reason())));
     }
 
+    /** Deletes a DRAFT claim: it is DELETED and counts nowhere. */
+    @PostMapping("/people/{personId}/claims/{id}/delete")
+    public ClaimView delete(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
+        return view(rollup.change(sheet, request.user(),
+                () -> service.delete(sheet, request.user(), personId, id)));
+    }
+
+    /** Restores a DELETED claim to DRAFT, on the sheet-today it was deleted only. */
+    @PostMapping("/people/{personId}/claims/{id}/restore")
+    public ClaimView restore(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
+        return view(rollup.change(sheet, request.user(),
+                () -> service.restore(sheet, request.user(), personId, id)));
+    }
+
     /** Splits an amount off an OPEN claim into a new OPEN claim of the same person. */
     @PostMapping("/people/{personId}/claims/{id}/split")
     @ResponseStatus(HttpStatus.CREATED)
