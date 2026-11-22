@@ -1,0 +1,64 @@
+{
+  "checkpoint": 42,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp42_rate-end-dates",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A rate may carry a to-date as well as a from-date (RATE_SET gains to=<date> at the end when one\nwas given; a to-date before the from-date is refused). A rate applies through its to-date; a claim\ndated after the to-date of the rate that would apply to it, with no later rate in force on the\nclaim's date, has due n/a, and everything that reads due follows (a total skips it, a statement\nbinds n/a, the late charge has nothing to add to).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA rate may carry a to-date as well as a from-date (RATE_SET gains to=<date> at the end when one\nwas given; a to-date before the from-date is refused). A rate applies through its to-date; a claim\ndated after the to-date of the rate that would apply to it, with no later rate in force on the\nclaim's date, has due n/a, and everything that reads due follows (a total skips it, a statement\nbinds n/a, the late charge has nothing to add to).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "1ee3e80689f181246a3c15fb9a8eb7fcbc03ed3e",
+  "reset_sha": "",
+  "preagent_sha": "5ca89a8daacdc1fa08cab4a330fabfdaeb97d634",
+  "prev_sha": "5ca89a8daacdc1fa08cab4a330fabfdaeb97d634",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5968742000000001,
+    "input_tokens": 26,
+    "output_tokens": 7440,
+    "cache_read_tokens": 453531,
+    "cache_creation_tokens": 44658,
+    "num_turns": 13,
+    "duration_ms": 282008,
+    "duration_api_ms": 66352,
+    "model": "claude-opus-5-5",
+    "session_id": "af2fcf80-6721-43ca-b307-2fd64e57b77c",
+    "stop_reason": "success",
+    "result_text": "Rates can now have a to-date, and all 4 tests in `bin/e2e` pass.\n\n**What changed**\n- **Stored data:** a new migration, `V32__rate_to.sql`, adds a `to_date` column to the rate table. If a rate is set again for the same grade and from-date, its to-date is replaced too.\n- **Server:**\n  - A rate's to-date is the last day it applies. To price a claim, the app still picks the rate with the latest from-date on or before the claim's date. If that rate's to-date is before the claim's date, the due is n/a. A later rate already in force on that date still applies.\n  - Totals, statements and the late charge all work from that lookup, so they skip n/a claims as the request asks. The \"Rate % today\" figure (`rate-current-*`) shows n/a once today's rate has ended.\n  - A to-date before the from-date is refused with HTTP 409. Nothing is stored and no audit line is written.\n  - `RATE_SET` gets ` to=<date>` at the end of the line when a to-date was given.\n- **Front end:** the rate form has a To field (`rate-form-to`), and the rate list has a To column (`rate-to`). The form also refuses a bad to-date itself, before sending anything.\n\n**One rule I had to extend.** Until now, a person's due total showed n/a whenever their grade had no rate today. Once a rate can end, that hid real figures: in the first test, Ada's claims from 1 and 6 March still have dues (1.00 and 2.00) after her rate ended, and the test expects her total to be 3.00. So a known due on a claim dated on or before today now keeps the person's total from going n/a. Before this change, a claim like that could only have a figure if today's rate was known, so existing behaviour is unchanged. The change is in `DueService.java`, and its doc comment is updated to match.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5968742000000001,
+        "num_turns": 13,
+        "duration_ms": 282008,
+        "duration_api_ms": 66352,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp42.agent.jsonl",
+  "agent_diff_file": "cp42.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
