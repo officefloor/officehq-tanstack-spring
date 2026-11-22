@@ -27,6 +27,10 @@ export type Settings = { clerkLimit: string; floor: string; terms: string; lateP
   escalateAfter: string;
   /** The review SLA: a REVIEW claim whose review day plus these days is before today is late; blank: none. Not dated. */
   reviewSla: string;
+  /** The MID score threshold (whole number): a score at or above it shows MID while both thresholds are set; blank: unset. Not dated. */
+  scoreMid: string;
+  /** The HIGH score threshold (whole number): a score at or above it shows HIGH while both thresholds are set; blank: unset. Not dated. */
+  scoreHigh: string;
   /** A claim whose due is above it (on the claim's date) cannot be opened with an empty note; blank: none. */
   noteThreshold: string;
   /** A claim whose due is above it (on the claim's date) goes to REVIEW when opened, until a steward reviews it; blank: none. */

@@ -299,6 +299,40 @@ public class AccessService {
         return days;
     }
 
+    /** The sheet's MID score threshold; null when blank. */
+    @Transactional(readOnly = true)
+    public Integer scoreMid(String sheet) {
+        return requireSheet(sheet).getScoreMid();
+    }
+
+    /** Sets the sheet's MID score threshold (null: blank), writing SETTING_CHANGED. Not dated. */
+    @Transactional
+    public Integer setScoreMid(String sheet, String user, Integer value) {
+        Sheet s = requireSheet(sheet);
+        s.setScoreMid(value);
+        sheets.flush();
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip()
+                + " key=score-mid value=" + (value == null ? "" : value.toString()));
+        return value;
+    }
+
+    /** The sheet's HIGH score threshold; null when blank. */
+    @Transactional(readOnly = true)
+    public Integer scoreHigh(String sheet) {
+        return requireSheet(sheet).getScoreHigh();
+    }
+
+    /** Sets the sheet's HIGH score threshold (null: blank), writing SETTING_CHANGED. Not dated. */
+    @Transactional
+    public Integer setScoreHigh(String sheet, String user, Integer value) {
+        Sheet s = requireSheet(sheet);
+        s.setScoreHigh(value);
+        sheets.flush();
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip()
+                + " key=score-high value=" + (value == null ? "" : value.toString()));
+        return value;
+    }
+
     /** The sheet's escalation gap in days; null when blank (off). */
     @Transactional(readOnly = true)
     public Integer escalateAfter(String sheet) {

@@ -110,6 +110,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const [escalateTouched, setEscalateTouched] = useState(false);
   const [reviewSla, setReviewSla] = useState('');
   const [reviewSlaTouched, setReviewSlaTouched] = useState(false);
+  const [scoreMid, setScoreMid] = useState('');
+  const [scoreMidTouched, setScoreMidTouched] = useState(false);
+  const [scoreHigh, setScoreHigh] = useState('');
+  const [scoreHighTouched, setScoreHighTouched] = useState(false);
   const [fiscalStartMonth, setFiscalStartMonth] = useState('');
   const [entryDate, setEntryDate] = useState('');
   const [entryTouched, setEntryTouched] = useState(false);
@@ -163,6 +167,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     setEscalateTouched(false);
     setReviewSla('');
     setReviewSlaTouched(false);
+    setScoreMid('');
+    setScoreMidTouched(false);
+    setScoreHigh('');
+    setScoreHighTouched(false);
     setFiscalStartMonth('');
     setEntryDate('');
     setEntryTouched(false);
@@ -201,7 +209,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; gradeGrace: [string, string][]; gradeProof: [string, string][]; gradeLimit: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; rounding: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; fiscalStartMonth: string | null; entryDate: string | null; pot: string | null; alertThreshold: string | null; proofKinds: string | null; defaultGrade: string | null; parent: string | null; perms: [string, string][] }) => {
+    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; gradeGrace: [string, string][]; gradeProof: [string, string][]; gradeLimit: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; rounding: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; scoreMid: string | null; scoreHigh: string | null; fiscalStartMonth: string | null; entryDate: string | null; pot: string | null; alertThreshold: string | null; proofKinds: string | null; defaultGrade: string | null; parent: string | null; perms: [string, string][] }) => {
       let saved: Settings | undefined;
       if (body.limit !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit, from: body.from['clerk-limit'] ?? '' });
@@ -273,6 +281,12 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       if (body.reviewSla !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/review-sla`, { user, value: body.reviewSla });
       }
+      if (body.scoreMid !== null) {
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/score-mid`, { user, value: body.scoreMid });
+      }
+      if (body.scoreHigh !== null) {
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/score-high`, { user, value: body.scoreHigh });
+      }
       if (body.fiscalStartMonth !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/fiscal-start-month`, { user, value: body.fiscalStartMonth });
       }
@@ -341,6 +355,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     const gd = graceDays.trim();
     const ea = escalateAfter.trim();
     const rs = reviewSla.trim();
+    const sm = scoreMid.trim();
+    const sh = scoreHigh.trim();
     const fm = fiscalStartMonth.trim();
     const ed = entryDate.trim();
     const pt = pot.trim();
@@ -485,7 +501,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           && !noteTouched && nt === '' && froms['note-threshold'] === undefined
           && !reviewTouched && rt === '' && froms['review-threshold'] === undefined
           && !roundingTouched && rd === '' && froms['rounding'] === undefined
-          && !graceTouched && gd === '' && !escalateTouched && ea === '' && !reviewSlaTouched && rs === '' && fm === '' && !entryTouched && ed === '' && !potTouched && pt === '' && !alertTouched && at === '' && !proofKindsTouched && pk === '' && !defaultGradeTouched && dg === '' && !parentTouched && pa === '' && gg.length === 0 && gp.length === 0 && gl.length === 0)
+          && !graceTouched && gd === '' && !escalateTouched && ea === '' && !reviewSlaTouched && rs === '' && !scoreMidTouched && sm === '' && !scoreHighTouched && sh === '' && fm === '' && !entryTouched && ed === '' && !potTouched && pt === '' && !alertTouched && at === '' && !proofKindsTouched && pk === '' && !defaultGradeTouched && dg === '' && !parentTouched && pa === '' && gg.length === 0 && gp.length === 0 && gl.length === 0)
         ? l : null,
       cap: capTouched || k !== '' || froms['cap'] !== undefined ? k : null,
       proofThreshold: proofTouched || q !== '' || froms['proof-threshold'] !== undefined ? q : null,
@@ -495,6 +511,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       graceDays: graceTouched || gd !== '' ? gd : null,
       escalateAfter: escalateTouched || ea !== '' ? ea : null,
       reviewSla: reviewSlaTouched || rs !== '' ? rs : null,
+      scoreMid: scoreMidTouched || sm !== '' ? sm : null,
+      scoreHigh: scoreHighTouched || sh !== '' ? sh : null,
       fiscalStartMonth: fm !== '' ? fm : null,
       entryDate: entryTouched || ed !== '' ? ed : null,
       pot: potTouched || pt !== '' ? pt : null,
@@ -800,6 +818,34 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           />
         </label>{' '}
         <label>
+          Score MID from{' '}
+          <input
+            data-testid="setting-score-mid"
+            placeholder="whole number (blank: unset)"
+            value={scoreMid}
+            onFocus={() => setScoreMidTouched(true)}
+            onChange={(e) => {
+              setScoreMid(e.target.value);
+              setScoreMidTouched(true);
+              setError('');
+            }}
+          />
+        </label>{' '}
+        <label>
+          Score HIGH from{' '}
+          <input
+            data-testid="setting-score-high"
+            placeholder="whole number (blank: unset)"
+            value={scoreHigh}
+            onFocus={() => setScoreHighTouched(true)}
+            onChange={(e) => {
+              setScoreHigh(e.target.value);
+              setScoreHighTouched(true);
+              setError('');
+            }}
+          />
+        </label>{' '}
+        <label>
           Fiscal year start month{' '}
           <input
             data-testid="setting-fiscal-start-month"
@@ -1026,6 +1072,14 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       <p>
         Review SLA, days (blank: none):{' '}
         <span data-testid="setting-review-sla-current">{save.isPending ? '' : (settings.data?.reviewSla ?? '')}</span>
+      </p>
+      <p>
+        Score MID threshold (blank: unset):{' '}
+        <span data-testid="setting-score-mid-current">{save.isPending ? '' : (settings.data?.scoreMid ?? '')}</span>
+      </p>
+      <p>
+        Score HIGH threshold (blank: unset):{' '}
+        <span data-testid="setting-score-high-current">{save.isPending ? '' : (settings.data?.scoreHigh ?? '')}</span>
       </p>
       <p>
         Fiscal year start month:{' '}

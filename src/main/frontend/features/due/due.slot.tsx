@@ -3,6 +3,7 @@ import { SheetPanels } from '../../slots/defs/sheetPanels';
 import type { Person } from '../people/people';
 import { useDues } from './due';
 import { useColumnShown } from '../columns/columns';
+import { useSettings } from '../access/access';
 
 /** A person's due-total: the sum of their counted claims' dues (n/a where the grade has no rate). */
 function DueTotalCell({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
@@ -102,6 +103,20 @@ function ScoreCell({ sheet, person }: { user: string; sheet: string; person: Per
   return <td data-testid="person-score">{dues.data ? (dues.data.score?.[person.id] ?? '0') : ''}</td>;
 }
 
+/** A person's band while both score thresholds are set: HIGH at or above the high one, MID at or above the mid one, else LOW; blank otherwise. */
+function BandCell({ sheet, person }: { user: string; sheet: string; person: Person }) {
+  const dues = useDues(sheet);
+  const settings = useSettings(sheet);
+  let band = '';
+  const mid = settings.data?.scoreMid ?? '';
+  const high = settings.data?.scoreHigh ?? '';
+  if (dues.data && mid !== '' && high !== '') {
+    const score = Number(dues.data.score?.[person.id] ?? '0');
+    band = score >= Number(high) ? 'HIGH' : score >= Number(mid) ? 'MID' : 'LOW';
+  }
+  return <td data-testid="person-band">{band}</td>;
+}
+
 /** The sheet's overdue count and overdue-total. */
 function OverdueTotal({ sheet }: { user: string; sheet: string }) {
   const dues = useDues(sheet);
@@ -193,4 +208,6 @@ export const contributions = [
   SheetPanels.fill({ order: 26, Component: OverdueTotal }),
   PersonColumns.fill({ order: 16.1, Component: () => <th>Score</th> }),
   PersonCells.fill({ order: 16.1, Component: ScoreCell }),
+  PersonColumns.fill({ order: 16.2, Component: () => <th>Band</th> }),
+  PersonCells.fill({ order: 16.2, Component: BandCell }),
 ];

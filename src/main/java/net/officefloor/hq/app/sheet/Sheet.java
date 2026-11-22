@@ -89,6 +89,16 @@ public class Sheet {
     @Column(name = "review_sla")
     private Integer reviewSla;
 
+    /** The score threshold for MID: a score at or above it shows MID (while both thresholds are set).
+     *  Null (blank) means unset. Not dated. */
+    @Column(name = "score_mid")
+    private Integer scoreMid;
+
+    /** The score threshold for HIGH: a score at or above it shows HIGH (while both thresholds are set).
+     *  Null (blank) means unset. Not dated. */
+    @Column(name = "score_high")
+    private Integer scoreHigh;
+
     /** The parent sheet's id: a grade with no rate in force on a date uses the parent's. Null (blank) means none. */
     @Column(name = "parent_id")
     private String parentId;
@@ -135,6 +145,8 @@ public class Sheet {
         s.defaultGrade = defaultGrade;
         s.escalateAfter = escalateAfter;
         s.reviewSla = reviewSla;
+        s.scoreMid = scoreMid;
+        s.scoreHigh = scoreHigh;
         s.parentId = parentId;
         s.cloneSourceId = this.id;
         return s;
@@ -187,6 +199,22 @@ public class Sheet {
 
     public void setReviewSla(Integer reviewSla) {
         this.reviewSla = reviewSla;
+    }
+
+    public Integer getScoreMid() {
+        return scoreMid;
+    }
+
+    public void setScoreMid(Integer scoreMid) {
+        this.scoreMid = scoreMid;
+    }
+
+    public Integer getScoreHigh() {
+        return scoreHigh;
+    }
+
+    public void setScoreHigh(Integer scoreHigh) {
+        this.scoreHigh = scoreHigh;
     }
 
     public Integer getGraceDays() {

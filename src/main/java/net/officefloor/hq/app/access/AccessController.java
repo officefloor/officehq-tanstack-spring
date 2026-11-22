@@ -155,6 +155,11 @@ public class AccessController {
             @NotNull @Pattern(regexp = "|\\d{1,4}") String value) {
     }
 
+    /** A score threshold as entered: blank for unset, else a whole number (may be negative). */
+    public record ScoreThresholdRequest(@NotBlank @Size(max = 100) String user,
+            @NotNull @Pattern(regexp = "|-?\\d{1,6}") String value) {
+    }
+
     /** The fiscal year start month as entered: a whole number, 1 to 12. */
     public record FiscalStartMonthRequest(@NotBlank @Size(max = 100) String user,
             @NotNull @Pattern(regexp = "0?[1-9]|1[0-2]") String value) {
@@ -181,11 +186,12 @@ public class AccessController {
             String entryDate, Map<String, String> gradeGrace, Map<String, String> gradeProofThreshold,
             String pot, String parent, String fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold,
             String escalateAfter, String reviewSla, String proofKinds, String defaultGrade,
-            Map<String, String> gradeClerkLimit) {
+            Map<String, String> gradeClerkLimit, String scoreMid, String scoreHigh) {
         static SettingsView of(DatedSettings dated, LocalDate today, LocalDate policyDate,
                 LocalDate periodNumberingFrom, Map<String, String> permissions, Integer graceDays,
                 LocalDate entryDate, BigDecimal pot, String parent, int fiscalStartMonth,
-                BigDecimal alertThreshold, Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade) {
+                BigDecimal alertThreshold, Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade,
+                Integer scoreMid, Integer scoreHigh) {
             Map<String, String> byGrade = new LinkedHashMap<>();
             for (Grade g : Grade.values()) {
                 byGrade.put(g.name(), Integer.toString(dated.termsOn(g, today)));
@@ -227,7 +233,8 @@ public class AccessController {
                     escalateAfter == null ? "" : escalateAfter.toString(),
                     reviewSla == null ? "" : reviewSla.toString(),
                     proofKinds == null ? "" : proofKinds, defaultGrade == null ? "" : defaultGrade,
-                    limitByGrade);
+                    limitByGrade, scoreMid == null ? "" : scoreMid.toString(),
+                    scoreHigh == null ? "" : scoreHigh.toString());
         }
     }
 
@@ -244,7 +251,8 @@ public class AccessController {
                 service.periodNumberingFrom(sheet), service.permissions(sheet), service.graceDays(sheet),
                 service.entryDate(sheet), service.pot(sheet), service.parent(sheet), service.fiscalStartMonth(sheet),
                 service.alertThreshold(sheet), service.escalateAfter(sheet),
-                service.reviewSla(sheet), service.proofKinds(sheet), service.defaultGrade(sheet));
+                service.reviewSla(sheet), service.proofKinds(sheet), service.defaultGrade(sheet),
+                service.scoreMid(sheet), service.scoreHigh(sheet));
     }
 
     /** A from-date as entered: blank or missing for none (the sheet's today), else a date. */
@@ -536,6 +544,24 @@ public class AccessController {
             @RequestBody @Valid GraceDaysRequest request) {
         String v = request.value();
         service.setReviewSla(sheet, request.user(), v.isEmpty() ? null : Integer.parseInt(v));
+        return settingsOf(sheet);
+    }
+
+    /** Sets the MID score threshold (blank: unset); not dated, it moves no figure, only the bands shown. */
+    @PutMapping("/settings/score-mid")
+    public SettingsView setScoreMid(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid ScoreThresholdRequest request) {
+        String v = request.value();
+        service.setScoreMid(sheet, request.user(), v.isEmpty() ? null : Integer.parseInt(v));
+        return settingsOf(sheet);
+    }
+
+    /** Sets the HIGH score threshold (blank: unset); not dated, it moves no figure, only the bands shown. */
+    @PutMapping("/settings/score-high")
+    public SettingsView setScoreHigh(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid ScoreThresholdRequest request) {
+        String v = request.value();
+        service.setScoreHigh(sheet, request.user(), v.isEmpty() ? null : Integer.parseInt(v));
         return settingsOf(sheet);
     }
 
