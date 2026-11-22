@@ -137,16 +137,17 @@ public class DueService {
             Map<Long, BigDecimal> open, BigDecimal settledTotal, BigDecimal openTotal,
             Map<String, BigDecimal> tags, Map<String, BigDecimal> months,
             Map<String, BigDecimal> classicPeriods, BigDecimal classicTotal,
-            Map<Long, Map<String, BigDecimal>> peopleCarried, Aged agedTotal) {
+            Map<Long, Map<String, BigDecimal>> peopleCarried, Aged agedTotal,
+            Map<Long, BigDecimal> scoreSettled) {
 
         /**
          * Each person's score, by person id: their settled figures (the dues of their counted
-         * SETTLED claims) divided by 100, minus 5 for every counted claim of theirs that is overdue,
+         * SETTLED claims that correct nothing) divided by 100, minus 5 for every counted claim of theirs that is overdue,
          * rounded half to even to a whole number.
          */
         public Map<Long, BigDecimal> scores() {
             Map<Long, BigDecimal> out = new LinkedHashMap<>();
-            settled.forEach((id, s) -> {
+            scoreSettled.forEach((id, s) -> {
                 OverdueTotals o = peopleOverdue.getOrDefault(id, OverdueTotals.NONE);
                 out.put(id, s.movePointLeft(2).subtract(BigDecimal.valueOf(5L * o.count()))
                         .setScale(0, RoundingMode.HALF_EVEN));
@@ -297,6 +298,7 @@ public class DueService {
         Map<Long, BigDecimal> settledRecentOf = new HashMap<>();
         Map<Long, Aged> agedOf = new HashMap<>();
         Map<Long, BigDecimal> settledOf = new HashMap<>();
+        Map<Long, BigDecimal> scoreSettledOf = new HashMap<>();
         Map<Long, BigDecimal> openOf = new HashMap<>();
         List<Period> sheetPeriods = periods.list(sheet);
         Map<Long, Map<String, BigDecimal>> personPeriodDue = new LinkedHashMap<>();
@@ -408,6 +410,10 @@ public class DueService {
                 sumOf.merge(c.getPersonId(), due, BigDecimal::add);
                 (c.getStatus() == ClaimStatus.SETTLED ? settledOf : openOf).merge(c.getPersonId(), due,
                         BigDecimal::add);
+                if (c.getStatus() == ClaimStatus.SETTLED
+                        && (c.getCorrects() == null || c.getCorrects().isBlank())) {
+                    scoreSettledOf.merge(c.getPersonId(), due, BigDecimal::add);
+                }
                 Person owner = personOf.get(c.getPersonId());
                 if (fixed != null || owner.gradeOn(c.getDate()) != owner.gradeOn(today)
                         || !c.getDate().isAfter(today)) {
@@ -481,6 +487,7 @@ public class DueService {
         Map<Long, BigDecimal> settledRecent = new LinkedHashMap<>();
         Map<Long, Aged> aged = new LinkedHashMap<>();
         Map<Long, BigDecimal> settled = new LinkedHashMap<>();
+        Map<Long, BigDecimal> scoreSettled = new LinkedHashMap<>();
         Map<Long, BigDecimal> open = new LinkedHashMap<>();
         BigDecimal settledTotal = BigDecimal.ZERO.setScale(2);
         BigDecimal openTotal = BigDecimal.ZERO.setScale(2);
@@ -492,6 +499,9 @@ public class DueService {
             BigDecimal o = known ? openOf.getOrDefault(p.getId(), BigDecimal.ZERO).setScale(2)
                     : BigDecimal.ZERO.setScale(2);
             settled.put(p.getId(), s);
+            scoreSettled.put(p.getId(), known
+                    ? scoreSettledOf.getOrDefault(p.getId(), BigDecimal.ZERO).setScale(2)
+                    : BigDecimal.ZERO.setScale(2));
             open.put(p.getId(), o);
             settledTotal = settledTotal.add(s);
             openTotal = openTotal.add(o);
@@ -502,7 +512,7 @@ public class DueService {
         }
         return new Dues(claimDue, peopleDue, total, periodDue, overdue, peopleOverdue, totalOverdue, figures, excess,
                 personPeriodDue, active, settledRecent, aged, settled, open, settledTotal, openTotal, tagDue,
-                monthDue, classicPeriodDue, classicTotal, personCarried, agedTotal);
+                monthDue, classicPeriodDue, classicTotal, personCarried, agedTotal, scoreSettled);
     }
 
     /**
