@@ -53,7 +53,11 @@ export type Claim = {
   comments: ClaimComment[];
   /** The number of the settle batch (bulk settle) that settled the claim; null for a claim not settled by one. */
   batch: number | null;
+  /** The claim's lines, in the order added; a claim with lines has them added up as its amount. */
+  lines: ClaimLine[];
 };
+/** A line of a DRAFT claim: a label, a whole quantity (at least 1) and a unit amount (two decimals). */
+export type ClaimLine = { label: string; qty: number; unit: string };
 export type ClaimComment = { by: string; on: string; text: string };
 export type ClaimLogLine = { status: ClaimStatus; by: string; on: string; due: string };
 export type ClaimSummary = { claimed: Record<string, string>; total: string };

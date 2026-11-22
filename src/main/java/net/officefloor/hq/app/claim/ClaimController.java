@@ -2,9 +2,11 @@ package net.officefloor.hq.app.claim;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -72,6 +74,20 @@ public class ClaimController {
         }
     }
 
+    /** Who adds a line to a claim: a label, a whole quantity (at least 1) and a unit amount (two decimals). */
+    public record LineRequest(@NotBlank @Size(max = 100) String user,
+            @NotBlank @Size(max = 200) @Pattern(regexp = "[^\\r\\n]*") String label,
+            @NotNull @Min(1) Integer qty,
+            @NotNull @PositiveOrZero @Digits(integer = 12, fraction = 2) BigDecimal unit) {
+    }
+
+    /** A line of a claim: its label, quantity and unit amount (two decimals). */
+    public record LineView(String label, int qty, String unit) {
+        static LineView of(ClaimLine l) {
+            return new LineView(l.getLabel(), l.getQty(), money(l.getUnit()));
+        }
+    }
+
     /** Who splits a claim, and the amount split off it. */
     public record SplitRequest(@NotBlank @Size(max = 100) String user,
             @NotNull @Digits(integer = 12, fraction = 2) BigDecimal amount) {
@@ -99,8 +115,9 @@ public class ClaimController {
             String number, String openedBy, boolean stated, String corrects, List<LogLineView> log,
             boolean deferred, LocalDate deferredUntil, int proofs, String splitFrom, String lockedBy,
             boolean lateEntry, LocalDate dueBy, LocalDate remindedOn, String ref, List<String> tags,
-            String voidReason, List<CommentView> comments, Integer batch) {
-        static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, LocalDate today) {
+            String voidReason, List<CommentView> comments, Integer batch, List<LineView> lines) {
+        static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, List<ClaimLine> lines,
+                LocalDate today) {
             return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(), c.getOpenedBy(), c.isStated(),
                     c.getCorrects(), log.stream().map(LogLineView::of).toList(),
@@ -109,7 +126,7 @@ public class ClaimController {
                     c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(), c.lockHolder(today),
                     c.isLateEntry(), c.getDueBy(), c.getRemindedOn(), c.getRef(), c.getTags(),
                     c.getVoidReason(), comments.stream().map(CommentView::of).toList(),
-                    c.getSettleBatch());
+                    c.getSettleBatch(), lines.stream().map(LineView::of).toList());
         }
     }
 
@@ -132,9 +149,11 @@ public class ClaimController {
     public List<ClaimView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
         Map<Long, List<ClaimLogEntry>> logs = service.logs(sheet);
         Map<Long, List<ClaimComment>> comments = service.comments(sheet);
+        Map<Long, List<ClaimLine>> lines = service.lines(sheet);
         LocalDate today = service.today(sheet);
         return service.list(sheet).stream().map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of()),
-                comments.getOrDefault(c.getId(), List.of()), today)).toList();
+                comments.getOrDefault(c.getId(), List.of()), lines.getOrDefault(c.getId(), List.of()), today))
+                .toList();
     }
 
     /** Each person's claimed and the sheet's claimed-total. */
@@ -244,6 +263,16 @@ public class ClaimController {
         return view(service.addComment(sheet, request.user(), personId, id, request.text()));
     }
 
+    /** Adds a line to a DRAFT claim: its amount becomes its lines added up. */
+    @PostMapping("/people/{personId}/claims/{id}/lines")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ClaimView addLine(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @PathVariable Long id, @RequestBody @Valid LineRequest request) {
+        return view(rollup.change(sheet, request.user(),
+                () -> service.addLine(sheet, request.user(), personId, id, request.label(), request.qty(),
+                        request.unit())));
+    }
+
     /** Re-settles a SETTLED claim at its figure today (a steward only). */
     @PostMapping("/people/{personId}/claims/{id}/resettle")
     public ClaimView resettle(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
@@ -310,7 +339,8 @@ public class ClaimController {
     }
 
     private ClaimView view(Claim c) {
-        return ClaimView.of(c, service.log(c.getId()), service.comments(c.getId()), service.today(c.getSheetId()));
+        return ClaimView.of(c, service.log(c.getId()), service.comments(c.getId()), service.lines(c.getId()),
+                service.today(c.getSheetId()));
     }
 
     private static String money(BigDecimal amount) {

@@ -49,12 +49,15 @@ public class ClaimService {
     private final SheetTagRepository tagsUsed;
     private final VoidReasonService voidReasons;
     private final ClaimCommentRepository comments;
+    private final ClaimLineRepository lines;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit,
             RateService rates, PeriodService periods, AccessService access, ClaimLogRepository log,
             WatchService watches, RetiredNumberRepository retired, HolidayService holidays,
-            SheetTagRepository tagsUsed, VoidReasonService voidReasons, ClaimCommentRepository comments) {
+            SheetTagRepository tagsUsed, VoidReasonService voidReasons, ClaimCommentRepository comments,
+            ClaimLineRepository lines) {
         this.comments = comments;
+        this.lines = lines;
         this.voidReasons = voidReasons;
         this.tagsUsed = tagsUsed;
         this.holidays = holidays;
@@ -123,6 +126,64 @@ public class ClaimService {
         Person person = requirePerson(sheet, personId);
         comments.saveAndFlush(new ClaimComment(sheet, claim.getId(), user.strip(), sheets.today(sheet), t));
         record("COMMENT_ADDED", sheet, user, person, claim, claim.getNumber(), " text=" + t);
+        return claim;
+    }
+
+    /** The sheet's claims' lines by claim id, each in the order added. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<ClaimLine>> lines(String sheet) {
+        return lines.findBySheetIdOrderByIdAsc(sheet).stream()
+                .collect(Collectors.groupingBy(ClaimLine::getClaimId, LinkedHashMap::new, Collectors.toList()));
+    }
+
+    /** The claim's lines, in the order added. */
+    @Transactional(readOnly = true)
+    public List<ClaimLine> lines(Long claimId) {
+        return lines.findByClaimIdOrderByIdAsc(claimId);
+    }
+
+    /**
+     * Adds a line to a DRAFT claim, which counts as editing it: the claim's amount becomes its lines'
+     * quantities times unit amounts, added up, writing CLAIM_LINE_ADDED (with the new amount) ending
+     * label=<label> qty=<qty> unit=<unit>. Refused for a line with no label, a quantity below 1 or a
+     * unit amount of more than two decimals, and for a claim that is not a DRAFT, is due by a date in
+     * a closed period, or whose editor another user holds open.
+     */
+    @Transactional
+    public Claim addLine(String sheet, String user, Long personId, Long id, String label, Integer qty,
+            BigDecimal unit) {
+        Claim claim = requireClaim(sheet, personId, id);
+        String l = label == null ? "" : label.strip();
+        if (l.isEmpty()) {
+            throw new ClaimLineException("A line needs a label");
+        }
+        if (qty == null || qty < 1) {
+            throw new ClaimLineException("A line's quantity must be a whole number, at least 1");
+        }
+        if (unit == null || unit.stripTrailingZeros().scale() > 2) {
+            throw new ClaimLineException("A line's unit amount must have at most two decimals");
+        }
+        if (claim.getStatus() != ClaimStatus.DRAFT) {
+            throw new ClaimNotEditableException(id, claim.getStatus());
+        }
+        if (claim.isCorrection()) {
+            throw new ClaimLineException("A correction takes no lines");
+        }
+        LocalDate today = sheets.today(sheet);
+        String who = user.strip();
+        if (claim.isLockedAgainst(who, today)) {
+            throw new ClaimLockedException(id, claim.lockHolder(today));
+        }
+        periods.requireOpen(sheet, claim.getDueBy());
+        Person person = requirePerson(sheet, personId);
+        ClaimLine line = lines.saveAndFlush(new ClaimLine(sheet, claim.getId(), l, qty, unit));
+        BigDecimal amount = lines.findByClaimIdOrderByIdAsc(claim.getId()).stream()
+                .map(ClaimLine::total).reduce(BigDecimal.ZERO, BigDecimal::add);
+        claim.update(amount, claim.getDate(), claim.getNote(), claim.getCorrects());
+        claim.editedBy(who);
+        claims.flush();
+        record("CLAIM_LINE_ADDED", sheet, user, person, claim, claim.getNumber(),
+                " label=" + l + " qty=" + qty + " unit=" + line.getUnit().toPlainString());
         return claim;
     }
 
@@ -245,6 +306,9 @@ public class ClaimService {
         Person person = requirePerson(sheet, personId);
         person.requireClaimable(on);
         requireCorrection(sheet, personId, amount, corrects);
+        if (lines.existsByClaimId(id) && amount.compareTo(claim.getAmount()) != 0) {
+            throw new ClaimLineException("A claim with lines takes its amount from them");
+        }
         String r = Claim.normalRef(ref);
         if (r != null && claims.existsBySheetIdAndRefKeyAndIdNot(sheet, Claim.refKeyOf(r), id)) {
             throw new ClaimRefException(r);

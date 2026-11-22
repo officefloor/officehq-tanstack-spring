@@ -68,6 +68,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
   const [reasons, setReasons] = useState<Record<number, string>>({});
   const [commentText, setCommentText] = useState<Record<number, string>>({});
+  const [lineDraft, setLineDraft] = useState<Record<number, { label: string; qty: string; unit: string }>>({});
   const [voidWith, setVoidWith] = useState<Record<number, string>>({});
   const voidReasons = useVoidReasons(sheet);
   const [moveTo, setMoveTo] = useState<Record<number, string>>({});
@@ -201,6 +202,55 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   const addComment = (id: number) => {
     clearRowError(id);
     commenter.mutate({ id, text: commentText[id] ?? '' });
+  };
+
+  const liner = useMutation({
+    mutationFn: (body: { id: number; label: string; qty: number; unit: string }) =>
+      postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${body.id}/lines`, {
+        user,
+        label: body.label,
+        qty: body.qty,
+        unit: body.unit,
+      }),
+    onSuccess: async (_c, body) => {
+      setLineDraft((m) => ({ ...m, [body.id]: { label: '', qty: '', unit: '' } }));
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) }),
+        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
+      ]);
+    },
+    onError: (e, body) => {
+      const why =
+        e instanceof HttpError && e.status === 423
+          ? 'Only a draft claim takes lines.'
+          : e instanceof HttpError && e.status === 403
+            ? 'You may not edit claims on this sheet.'
+            : e instanceof HttpError && e.status === 409
+              ? 'That line cannot be added now: another user is editing the claim, or it is in a closed period.'
+              : 'That line cannot be added: it needs a label, a whole quantity of at least 1 and a unit amount with up to two decimals.';
+      setRowErrors((errs) => ({ ...errs, [body.id]: why }));
+    },
+  });
+
+  const addLine = (id: number) => {
+    clearRowError(id);
+    const d = lineDraft[id] ?? { label: '', qty: '', unit: '' };
+    const label = d.label.trim();
+    const qty = d.qty.trim();
+    const unit = d.unit.trim();
+    if (label === '' || !/^\d+$/.test(qty) || Number(qty) < 1 || !AMOUNT.test(unit)) {
+      setRowErrors((errs) => ({
+        ...errs,
+        [id]: 'A line needs a label, a whole quantity of at least 1 and a unit amount with up to two decimals.',
+      }));
+      return;
+    }
+    liner.mutate({ id, label, qty: Number(qty), unit });
+  };
+
+  const setLineField = (id: number, field: 'label' | 'qty' | 'unit', v: string) => {
+    setLineDraft((m) => ({ ...m, [id]: { ...(m[id] ?? { label: '', qty: '', unit: '' }), [field]: v } }));
+    clearRowError(id);
   };
 
   const reminder = useMutation({
@@ -603,6 +653,36 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
             </button>{' '}
             <button type="button" data-testid="claim-proof" disabled={proof.isPending} onClick={() => addProof(c.id)}>
               Add proof
+            </button>{' '}
+            <ol data-testid="claim-lines">
+              {(c.lines ?? []).map((l, i) => (
+                <li key={i} data-testid="claim-lines-line">
+                  {`${l.label} ${l.qty} x ${l.unit}`}
+                </li>
+              ))}
+            </ol>{' '}
+            <input
+              data-testid="claim-line-label"
+              placeholder="Line label"
+              value={lineDraft[c.id]?.label ?? ''}
+              onChange={(e) => setLineField(c.id, 'label', e.target.value)}
+            />{' '}
+            <input
+              data-testid="claim-line-qty"
+              placeholder="Qty"
+              inputMode="numeric"
+              value={lineDraft[c.id]?.qty ?? ''}
+              onChange={(e) => setLineField(c.id, 'qty', e.target.value)}
+            />{' '}
+            <input
+              data-testid="claim-line-unit"
+              placeholder="Unit amount"
+              inputMode="decimal"
+              value={lineDraft[c.id]?.unit ?? ''}
+              onChange={(e) => setLineField(c.id, 'unit', e.target.value)}
+            />{' '}
+            <button type="button" data-testid="claim-line-add" disabled={liner.isPending} onClick={() => addLine(c.id)}>
+              Add line
             </button>{' '}
             <ol data-testid="claim-comments">
               {(c.comments ?? []).map((m, i) => (
