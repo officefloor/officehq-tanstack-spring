@@ -36,7 +36,7 @@ function AliasCell({ user, sheet, person }: { user: string; sheet: string; perso
     onError: (e) =>
       setError(
         e instanceof HttpError && e.status === 409
-          ? 'That alias is already a name or alias on this sheet.'
+          ? 'That alias is already a name or alias on this sheet or its tree.'
           : 'This alias could not be added.',
       ),
   });

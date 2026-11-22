@@ -2,10 +2,15 @@ package net.officefloor.hq.app.person;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.SheetNotFoundException;
 import net.officefloor.hq.app.sheet.SheetRepository;
@@ -70,7 +75,8 @@ public class PersonService {
             throw new PersonAliasRefusedException("An alias may not be blank");
         }
         String key = Person.keyOf(alias);
-        if (people.findBySheetIdAndNameKey(sheet, key).isPresent() || aliases.existsBySheetIdAndAliasKey(sheet, key)) {
+        if (people.findBySheetIdAndNameKey(sheet, key).isPresent() || aliases.existsBySheetIdAndAliasKey(sheet, key)
+                || usedInTree(sheet, key)) {
             throw new PersonAliasRefusedException("The name " + alias.strip() + " is already in use on sheet " + sheet);
         }
         PersonAlias saved = aliases.saveAndFlush(new PersonAlias(sheet, person.getId(), alias));
@@ -132,6 +138,12 @@ public class PersonService {
             throw new PersonStaleException(sheet, id);
         }
         requireNameFree(sheet, name, id);
+        // a person whose aliases clash across the sheet's tree may not be edited until they no longer do
+        for (PersonAlias a : aliases.findBySheetIdAndPersonIdOrderByIdAsc(sheet, id)) {
+            if (usedInTree(sheet, a.getAliasKey())) {
+                throw new PersonNameTakenException(sheet, a.getAlias());
+            }
+        }
         String key = withContact ? Person.contactOf(contact) : person.getContact();
         requireContactFree(sheet, key, id);
         boolean contactChanged = !java.util.Objects.equals(person.getContact(), key);
@@ -203,9 +215,73 @@ public class PersonService {
                 .ifPresent(other -> {
                     throw new PersonNameTakenException(sheet, name.strip());
                 });
-        if (aliases.existsBySheetIdAndAliasKey(sheet, Person.keyOf(name))) {
+        if (aliases.existsBySheetIdAndAliasKey(sheet, Person.keyOf(name)) || usedInTree(sheet, Person.keyOf(name))) {
             throw new PersonNameTakenException(sheet, name.strip());
         }
+    }
+
+    /**
+     * The other sheets of the sheet's tree that exist: its ancestors, and its descendants and theirs.
+     */
+    @Transactional(readOnly = true)
+    public Set<String> tree(String sheet) {
+        Set<String> tree = new LinkedHashSet<>();
+        Set<String> seen = new HashSet<>();
+        seen.add(sheet);
+        for (String up = sheetService.parent(sheet); up != null && seen.add(up); up = sheetService.parent(up)) {
+            if (sheets.existsById(up)) {
+                tree.add(up);
+            }
+        }
+        Set<String> down = new HashSet<>();
+        down.add(sheet);
+        Deque<String> queue = new ArrayDeque<>(List.of(sheet));
+        while (!queue.isEmpty()) {
+            for (String child : sheetService.children(queue.poll())) {
+                if (down.add(child)) {
+                    tree.add(child);
+                    queue.add(child);
+                }
+            }
+        }
+        tree.remove(sheet);
+        return tree;
+    }
+
+    /** Whether any other sheet of the sheet's tree has this name key as a name or alias. */
+    private boolean usedInTree(String sheet, String key) {
+        for (String other : tree(sheet)) {
+            if (people.findBySheetIdAndNameKey(other, key).isPresent()
+                    || aliases.existsBySheetIdAndAliasKey(other, key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The ids of the sheet's people whose name or an alias is a name or alias on another sheet of its tree. */
+    @Transactional(readOnly = true)
+    public Set<Long> clashing(String sheet) {
+        Set<String> used = new HashSet<>();
+        for (String other : tree(sheet)) {
+            people.findBySheetIdOrderByIdAsc(other).forEach(p -> used.add(Person.keyOf(p.getName())));
+            aliases.findBySheetIdOrderByAliasKeyAsc(other).forEach(a -> used.add(a.getAliasKey()));
+        }
+        Set<Long> clashing = new HashSet<>();
+        if (used.isEmpty()) {
+            return clashing;
+        }
+        people.findBySheetIdOrderByIdAsc(sheet).forEach(p -> {
+            if (used.contains(Person.keyOf(p.getName()))) {
+                clashing.add(p.getId());
+            }
+        });
+        aliases.findBySheetIdOrderByAliasKeyAsc(sheet).forEach(a -> {
+            if (used.contains(a.getAliasKey())) {
+                clashing.add(a.getPersonId());
+            }
+        });
+        return clashing;
     }
 
     /** Refuses a contact another person on the sheet (other than {@code self}) already has. */

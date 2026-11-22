@@ -106,7 +106,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
       }
       setError(
         e instanceof HttpError && e.status === 409
-          ? 'That name or contact is already in use on this sheet; nothing was saved.'
+          ? 'That name or contact is already in use on this sheet or its tree (or the person still clashes); nothing was saved.'
           : 'That person could not be saved.',
       );
     },

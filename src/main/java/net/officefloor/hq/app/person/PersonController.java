@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
@@ -63,12 +64,16 @@ public class PersonController {
 
     /** {@code aliases}: the person's aliases, sorted as names are compared. */
     public record PersonView(Long id, String name, Grade grade, long version, LocalDate retiredFrom,
-            boolean held, List<HoldView> holds, Integer terms, String contact, List<String> aliases) {
-        /** The person as listed: with the grade in force on the sheet's today. */
-        static PersonView of(Person p, LocalDate today, List<String> aliases) {
+            boolean held, List<HoldView> holds, Integer terms, String contact, List<String> aliases,
+            boolean clashing) {
+        /**
+         * The person as listed: with the grade in force on the sheet's today; {@code clashing} when their
+         * name or an alias is in use on another sheet of the sheet's tree.
+         */
+        static PersonView of(Person p, LocalDate today, List<String> aliases, boolean clashing) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.getRetiredFrom(),
                     p.isHeld(), p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(),
-                    p.getTerms(), p.getContact(), aliases);
+                    p.getTerms(), p.getContact(), aliases, clashing);
         }
     }
 
@@ -83,7 +88,8 @@ public class PersonController {
     }
 
     private PersonView view(String sheet, Person p) {
-        return PersonView.of(p, sheets.today(sheet), service.aliases(sheet).getOrDefault(p.getId(), List.of()));
+        return PersonView.of(p, sheets.today(sheet), service.aliases(sheet).getOrDefault(p.getId(), List.of()),
+                service.clashing(sheet).contains(p.getId()));
     }
 
     /** The sheet's people in the order they were added. */
@@ -92,7 +98,9 @@ public class PersonController {
         List<Person> list = service.list(sheet);
         LocalDate today = sheets.today(sheet);
         Map<Long, List<String>> aliases = service.aliases(sheet);
-        return list.stream().map(p -> PersonView.of(p, today, aliases.getOrDefault(p.getId(), List.of()))).toList();
+        Set<Long> clashing = service.clashing(sheet);
+        return list.stream().map(p -> PersonView.of(p, today, aliases.getOrDefault(p.getId(), List.of()),
+                clashing.contains(p.getId()))).toList();
     }
 
     /** Adds a person. */

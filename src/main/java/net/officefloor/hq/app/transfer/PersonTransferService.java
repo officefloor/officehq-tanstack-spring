@@ -70,9 +70,10 @@ public class PersonTransferService {
 
     /**
      * Checks what can be checked before either sheet is locked: the person, who asks, and the other
-     * sheet's id. Returns the other sheet's id as kept.
+     * sheet's id. An id never used starts an empty sheet, as loading it would. Returns the other
+     * sheet's id as kept.
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public String checkTarget(String sheet, String user, Long id, String to) {
         Person person = people.findByIdAndSheetId(id, sheet)
                 .orElseThrow(() -> new PersonNotFoundException(sheet, id));
@@ -90,7 +91,7 @@ public class PersonTransferService {
             throw new PersonTransferRefusedException("A person cannot be transferred to their own sheet");
         }
         if (!sheets.exists(target)) {
-            throw new PersonTransferRefusedException("No sheet " + target + " to transfer to");
+            sheets.load(target, user.strip());
         }
         if (sheets.archived(target)) {
             throw new PersonTransferRefusedException("Sheet " + target + " is archived");
