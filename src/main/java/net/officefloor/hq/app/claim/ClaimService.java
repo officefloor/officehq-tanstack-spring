@@ -401,6 +401,42 @@ public class ClaimService {
     @Transactional
     public Claim changeStatus(String sheet, String user, Long personId, Long id, ClaimStatus next,
             String voidReason) {
+        return changeStatus(sheet, user, personId, id, next, voidReason, false);
+    }
+
+    /**
+     * Before a part-settle splits an OPEN claim: the user must be one who may settle, and the
+     * four-eyes rule and the proof rule are judged on the original claim (its opener or last editor
+     * may not part-settle it, and its due above the proof threshold needs its proofs).
+     */
+    @Transactional(readOnly = true)
+    public void requirePartSettle(String sheet, String user, Long personId, Long id) {
+        Claim claim = requireClaim(sheet, personId, id);
+        if (claim.getStatus() != ClaimStatus.OPEN) {
+            throw new ClaimStatusException(id, claim.getStatus(), ClaimStatus.SETTLED);
+        }
+        if (!access.may(sheet, user, Action.settle)) {
+            throw new ClaimPermissionException("A " + access.roleOf(sheet, user) + " may not "
+                    + Action.settle.key() + " a claim on this sheet");
+        }
+        if (claim.handledBy(user)) {
+            throw new ClaimFourEyesException(id, user.strip());
+        }
+        Person person = requirePerson(sheet, personId);
+        requireProof(sheet, person, claim, shownDue(sheet, person, claim));
+    }
+
+    /**
+     * Settles the claim a part-settle has just split off, as the settle button does (PENDING when
+     * the clerk limit says so), save that the four-eyes and proof rules were judged on the original.
+     */
+    @Transactional
+    public Claim settleSplitPart(String sheet, String user, Long personId, Long id) {
+        return changeStatus(sheet, user, personId, id, ClaimStatus.SETTLED, null, true);
+    }
+
+    private Claim changeStatus(String sheet, String user, Long personId, Long id, ClaimStatus next,
+            String voidReason, boolean judgedOnOriginal) {
         Claim claim = requireClaim(sheet, personId, id);
         if ((next == ClaimStatus.OPEN && claim.getStatus() != ClaimStatus.DRAFT)
                 || (next == ClaimStatus.SETTLED && claim.getStatus() != ClaimStatus.OPEN)
@@ -421,7 +457,7 @@ public class ClaimService {
         if (voidsSettled) {
             requireMayVoidSettled(sheet, user, claim);
         }
-        if (next == ClaimStatus.SETTLED && claim.handledBy(user)) {
+        if (next == ClaimStatus.SETTLED && !judgedOnOriginal && claim.handledBy(user)) {
             throw new ClaimFourEyesException(id, user.strip());
         }
         if (next == ClaimStatus.SETTLED && claim.isDeferredOn(sheets.today(sheet))) {
@@ -445,7 +481,9 @@ public class ClaimService {
         }
         if (next == ClaimStatus.SETTLED) {
             shownDue = shownDue(sheet, person, claim);
-            requireProof(sheet, person, claim, shownDue);
+            if (!judgedOnOriginal) {
+                requireProof(sheet, person, claim, shownDue);
+            }
             if (!access.maySettle(sheet, user, shownDue)) {
                 next = ClaimStatus.PENDING;
             }

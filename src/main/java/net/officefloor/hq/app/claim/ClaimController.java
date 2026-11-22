@@ -138,9 +138,12 @@ public class ClaimController {
 
     private final ClaimService service;
     private final RollupService rollup;
+    private final PartSettleService partSettle;
     private final ClaimTemplateService templates;
 
-    public ClaimController(ClaimService service, RollupService rollup, ClaimTemplateService templates) {
+    public ClaimController(ClaimService service, RollupService rollup, ClaimTemplateService templates,
+            PartSettleService partSettle) {
+        this.partSettle = partSettle;
         this.service = service;
         this.rollup = rollup;
         this.templates = templates;
@@ -338,6 +341,14 @@ public class ClaimController {
             @PathVariable Long id, @RequestBody @Valid SplitRequest request) {
         return view(rollup.change(sheet, request.user(),
                 () -> service.split(sheet, request.user(), personId, id, request.amount())));
+    }
+
+    /** Part-settles an OPEN claim: splits the amount off it and settles the new claim at once. */
+    @PostMapping("/people/{personId}/claims/{id}/settle-part")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ClaimView settlePart(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @PathVariable Long id, @RequestBody @Valid SplitRequest request) {
+        return view(partSettle.settlePart(sheet, request.user(), personId, id, request.amount()));
     }
 
     /** Re-dates an OPEN or PENDING claim (a steward only). */

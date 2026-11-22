@@ -79,6 +79,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   const [moveTo, setMoveTo] = useState<Record<number, string>>({});
   const [deferTo, setDeferTo] = useState<Record<number, string>>({});
   const [splitOff, setSplitOff] = useState<Record<number, string>>({});
+  const [settleOff, setSettleOff] = useState<Record<number, string>>({});
   const [redateTo, setRedateTo] = useState<Record<number, string>>({});
   const [inlineAmount, setInlineAmount] = useState<Record<number, string>>({});
   const people = usePeople(sheet);
@@ -342,6 +343,24 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
       })),
   });
 
+  const settlePartClaim = useMutation({
+    mutationFn: (body: { id: number; amount: string }) =>
+      postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${body.id}/settle-part`, { user, amount: body.amount }),
+    onSuccess: async (_c, body) => {
+      setSettleOff((m) => ({ ...m, [body.id]: '' }));
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) }),
+        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
+      ]);
+    },
+    onError: (_e, body) =>
+      setRowErrors((errs) => ({
+        ...errs,
+        [body.id]:
+          'That part of the claim cannot be settled: it must split off as the split does and settle as the settle does.',
+      })),
+  });
+
   const redateClaim = useMutation({
     mutationFn: (body: { id: number; date: string }) =>
       postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${body.id}/redate`, { user, date: body.date }),
@@ -472,6 +491,16 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
       return;
     }
     splitClaim.mutate({ id, amount: a });
+  };
+
+  const settlePart = (id: number) => {
+    clearRowError(id);
+    const a = (settleOff[id] ?? '').trim();
+    if (!AMOUNT.test(a) || Number(a) <= 0) {
+      setRowErrors((errs) => ({ ...errs, [id]: 'Type an amount above 0.00, with up to two decimals, to settle.' }));
+      return;
+    }
+    settlePartClaim.mutate({ id, amount: a });
   };
 
   const defer = (id: number) => {
@@ -909,6 +938,25 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
               onClick={() => split(c.id)}
             >
               Split
+            </button>{' '}
+            <input
+              data-testid="claim-settle-part-amount"
+              placeholder="Part to settle"
+              aria-label="Amount to settle now"
+              value={settleOff[c.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setSettleOff((m) => ({ ...m, [c.id]: v }));
+                clearRowError(c.id);
+              }}
+            />{' '}
+            <button
+              type="button"
+              data-testid="claim-settle-part"
+              disabled={settlePartClaim.isPending}
+              onClick={() => settlePart(c.id)}
+            >
+              Settle part
             </button>{' '}
             <input
               data-testid="claim-date-new"
