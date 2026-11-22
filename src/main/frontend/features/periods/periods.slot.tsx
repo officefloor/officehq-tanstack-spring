@@ -305,6 +305,7 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
             <th>Fiscal year</th>
             <th>Claim cap</th>
             <th>Locked</th>
+            <th>Claims</th>
             <th></th>
           </tr>
         </thead>
@@ -319,6 +320,7 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
               <td data-testid="period-fy">{p.fy}</td>
               <td data-testid="period-cap">{p.cap ?? ''}</td>
               <td data-testid="period-locked">{p.locked ? 'yes' : 'no'}</td>
+              <td data-testid="period-claims-count">{dues.data?.periodClaims?.[p.name] ?? ''}</td>
               <td>
                 <button
                   type="button"

@@ -47,6 +47,8 @@ export type Dues = {
   agedTotal: Aged;
   /** Each person's score, by person id: settled-total (leaving out corrections) / 100 minus 5 per counted overdue claim, rounded half to even to a whole number. */
   score: Record<string, string>;
+  /** How many claims belong to each period (their due-by falls in it), VOID and DELETED left out, by period name. */
+  periodClaims: Record<string, number>;
 };
 
 /** Counted OPEN and PENDING claims' dues by age: 0-30, 31-60 and 61+ days. */

@@ -35,7 +35,8 @@ public class DueController {
      * the due-total of every calendar month (yyyy-mm) any claim is dated in, by month; and the
      * classic summary: each period's due-total counting claims by their status now (closed periods:
      * the figure fixed at closing) and the sheet's due-total with no trimming; and the sheet's aged
-     * buckets: the people's added up, not trimmed; and each person's score (whole number).
+     * buckets: the people's added up, not trimmed; and each person's score (whole number); and how
+     * many claims belong to each period (by due-by), VOID and DELETED left out, by period name.
      */
     public record DueView(Map<Long, String> claims, Map<Long, String> people, String total,
             Map<String, String> periods, Map<Long, ClaimOverdueView> claimOverdue,
@@ -44,7 +45,8 @@ public class DueController {
             Map<Long, String> settledRecent, Map<Long, AgedView> aged, Map<Long, String> settled,
             Map<Long, String> open, String settledTotal, String openTotal, Map<String, String> tags,
             Map<String, String> months, Map<String, String> classicPeriods, String classicTotal,
-            Map<Long, Map<String, String>> peopleCarried, AgedView agedTotal, Map<Long, String> score) {
+            Map<Long, Map<String, String>> peopleCarried, AgedView agedTotal, Map<Long, String> score,
+            Map<String, Integer> periodClaims) {
     }
 
     /** A person's counted OPEN and PENDING claims' dues by age: 0-30, 31-60 and 61+ days. */
@@ -91,7 +93,7 @@ public class DueController {
                 d.settledTotal().setScale(2).toPlainString(), d.openTotal().setScale(2).toPlainString(),
                 shown(d.tags()), shown(d.months()), shown(d.classicPeriods()),
                 d.classicTotal().setScale(2).toPlainString(), peopleCarried,
-                AgedView.of(d.agedTotal()), scores(d));
+                AgedView.of(d.agedTotal()), scores(d), service.periodClaimCounts(sheet));
     }
 
     /** A rate preview: how many OPEN and PENDING claims would show a different due, and the summed difference. */

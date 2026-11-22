@@ -241,6 +241,29 @@ public class DueService {
     }
 
     /**
+     * How many claims belong to each period, by period name (periods by from-date): the claims whose
+     * due-by falls in the period, whatever their status except VOID and DELETED; 0 with none.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Integer> periodClaimCounts(String sheet) {
+        List<Period> sheetPeriods = periods.list(sheet);
+        Map<String, Integer> out = new LinkedHashMap<>();
+        for (Period p : sheetPeriods) {
+            out.put(p.getName(), 0);
+        }
+        for (Claim c : claims.list(sheet)) {
+            if (c.getStatus() == ClaimStatus.VOID || c.getStatus() == ClaimStatus.DELETED || c.getDueBy() == null) {
+                continue;
+            }
+            Period in = PeriodService.of(sheetPeriods, c.getDueBy());
+            if (in != null) {
+                out.merge(in.getName(), 1, Integer::sum);
+            }
+        }
+        return out;
+    }
+
+    /**
      * What the rate preview reports: how many OPEN and PENDING claims of people on the grade (the
      * one in force on the claim's date) would show a different due were {@code pct} that grade's
      * rate on every date, and the sum of the differences (new due minus current due). A claim bound
