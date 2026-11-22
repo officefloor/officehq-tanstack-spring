@@ -1,0 +1,64 @@
+{
+  "checkpoint": 53,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp53_permission-matrix",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The settings gain a permission matrix: for each of open, settle, void, reassign, close and\nreopen, which roles may do it, as a comma separated list of roles (SETTING_CHANGED\nkey=perm-<action> value=<roles>; not dated). A blank entry keeps the standing rule: open, settle,\nvoid and close by clerk and steward; reassign and reopen by steward. An action a role is not\nallowed is refused with its usual error. The opener still cannot settle their own claim, the\nclerk limit and the proof threshold still apply, and approving or rejecting stays with stewards.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe settings gain a permission matrix: for each of open, settle, void, reassign, close and\nreopen, which roles may do it, as a comma separated list of roles (SETTING_CHANGED\nkey=perm-<action> value=<roles>; not dated). A blank entry keeps the standing rule: open, settle,\nvoid and close by clerk and steward; reassign and reopen by steward. An action a role is not\nallowed is refused with its usual error. The opener still cannot settle their own claim, the\nclerk limit and the proof threshold still apply, and approving or rejecting stays with stewards.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "9f7e03e445eab700a70e9b291be610c9c31680f7",
+  "reset_sha": "",
+  "preagent_sha": "f6287dc439ab621f09b7617f930b57ab361e3cb5",
+  "prev_sha": "f6287dc439ab621f09b7617f930b57ab361e3cb5",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.1167692,
+    "input_tokens": 44,
+    "output_tokens": 12732,
+    "cache_read_tokens": 1224246,
+    "cache_creation_tokens": 77138,
+    "num_turns": 23,
+    "duration_ms": 333301,
+    "duration_api_ms": 115297,
+    "model": "claude-opus-5-5",
+    "session_id": "ed50eeaf-447e-48e9-a703-efbdd96c8502",
+    "stop_reason": "success",
+    "result_text": "The settings now have a permission matrix, and `bin/e2e` passes all 4 acceptance tests.\n\n**How it behaves**\n- The Settings panel has six new fields: who may open, settle, void, reassign, close and reopen. Each takes a comma-separated list of roles (`clerk`, `steward`). Next to each is the list currently in force.\n- An entry is saved whenever its field has been typed in or clicked into, so saving it blank clears it. A blank entry keeps the standing rule: open, settle, void and close by clerk and steward; reassign and reopen by steward.\n- Each save writes `SETTING_CHANGED sheet=\u2026 by=\u2026 key=perm-<action> value=<roles>`, with no `from=` because these settings aren't dated. An entry with anything other than `clerk` or `steward` is refused (the screen shows `settings-error`) and nothing is written.\n- An action your role isn't allowed is refused with the usual error: `claim-error` for claim actions, `period-error` for close and reopen. The checks are on the server, so the bulk open and bulk settle actions follow the matrix too.\n- Unchanged: the opener still can't settle their own claim, the clerk limit and proof threshold still apply, and only stewards approve or reject.\n\n**Changes**\n- **Storage:** new migration `V38__sheet_permission.sql` adds a table with one row per sheet and action. I used a separate table rather than the dated-settings table because these entries aren't dated.\n- **Server:** a new `Action` enum holds each action's standing rule. `AccessService` gained `permissions`, `setPermission` and `may`. A new endpoint, `PUT /api/sheets/{sheet}/settings/perm/{action}`, saves an entry, and the settings view now includes the matrix.\n- **Checks:** `ClaimService.changeStatus` and `reassign` and `PeriodCloseService.close` and `reopen` now ask `may(...)` instead of hard-coding \"steward\".\n- **Front end:** the new fields and current values are in `access.slot.tsx` and `access.ts`. I also reworded the reopen error message, which said \"only a steward may reopen it\" and is no longer always true.\n\nTwo things you might not expect:\n- Saved lists have spaces and repeats removed but keep the order typed, so `steward, clerk` is shown and audited as `steward,clerk`.\n- When an entry is filled in, it replaces the standing rule entirely rather than adding to it.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.1167692,
+        "num_turns": 23,
+        "duration_ms": 333301,
+        "duration_api_ms": 115297,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp53.agent.jsonl",
+  "agent_diff_file": "cp53.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
