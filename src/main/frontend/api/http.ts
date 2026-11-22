@@ -82,8 +82,9 @@ export function putJson<T>(path: string, body: unknown): Promise<T> {
 }
 
 /**
- * Downloads a file the server builds, as a read sent with this screen's as-of date: while one is
- * set, the file holds the sheet's figures as of that date.
+ * Downloads a file the server builds, as a read sent with this screen's as-of and preview dates:
+ * while an as-of date is set the file holds the sheet's records as of that date, and while a preview
+ * date is set its figures are worked out as if the sheet's today were that date.
  */
 export async function downloadFile(path: string, filename: string): Promise<void> {
   const asOf = currentAsOf();
