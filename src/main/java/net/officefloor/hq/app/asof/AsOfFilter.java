@@ -29,6 +29,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * against the earliest date, so a date before every change shows the empty sheet.
  */
 @Component
+@org.springframework.core.annotation.Order(org.springframework.core.Ordered.LOWEST_PRECEDENCE - 1)
 public class AsOfFilter extends OncePerRequestFilter {
 
     public static final String HEADER = "X-As-Of";

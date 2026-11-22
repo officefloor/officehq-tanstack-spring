@@ -15,10 +15,22 @@ export function currentAsOf(): string {
   return new URLSearchParams(window.location.search).get('asof')?.replace(/^"|"$/g, '') ?? '';
 }
 
-async function send<T>(path: string, init?: RequestInit): Promise<T> {
+/**
+ * The preview date of this screen ('' when none). It lives in the URL (`preview`) and goes with
+ * every read, so every figure is worked out as if the sheet's today were that date; changes never
+ * carry it, so they use the sheet's real today.
+ */
+export function currentPreview(): string {
+  return new URLSearchParams(window.location.search).get('preview')?.replace(/^"|"$/g, '') ?? '';
+}
+
+async function send<T>(path: string, init?: RequestInit, previewed = true): Promise<T> {
   const asOf = currentAsOf();
   const headers = new Headers(init?.headers);
   if (asOf) headers.set('X-As-Of', asOf);
+  const preview = currentPreview();
+  const read = (init?.method ?? 'GET').toUpperCase() === 'GET';
+  if (preview && read && previewed) headers.set('X-Preview', preview);
   const res = await fetch(path, { ...init, headers });
   if (!res.ok) {
     throw new HttpError(`${init?.method ?? 'GET'} ${path} -> ${res.status}`, res.status);
@@ -28,6 +40,11 @@ async function send<T>(path: string, init?: RequestInit): Promise<T> {
 
 export function getJson<T>(path: string): Promise<T> {
   return send<T>(path);
+}
+
+/** A read with this screen's as-of date but not its preview date: the sheet's real today. */
+export function getJsonUnpreviewed<T>(path: string): Promise<T> {
+  return send<T>(path, undefined, false);
 }
 
 /** A read answered from the sheet as the store holds it now, whatever as-of date the screen shows. */
@@ -70,7 +87,11 @@ export function putJson<T>(path: string, body: unknown): Promise<T> {
  */
 export async function downloadFile(path: string, filename: string): Promise<void> {
   const asOf = currentAsOf();
-  const res = await fetch(path, asOf ? { headers: { 'X-As-Of': asOf } } : undefined);
+  const preview = currentPreview();
+  const headers: Record<string, string> = {};
+  if (asOf) headers['X-As-Of'] = asOf;
+  if (preview) headers['X-Preview'] = preview;
+  const res = await fetch(path, { headers });
   if (!res.ok) {
     throw new HttpError(`GET ${path} -> ${res.status}`, res.status);
   }

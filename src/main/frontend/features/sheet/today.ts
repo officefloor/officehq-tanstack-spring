@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { getJson, getJsonNow } from '../../api/http';
+import { currentPreview, getJsonNow, getJsonUnpreviewed } from '../../api/http';
+import { asString, useSearchParam } from '../../url/useSearchParam';
 import { sheetKey } from '../session/session';
 
 export type SheetView = { id: string; today: string; archived: boolean;
@@ -14,14 +15,17 @@ export const sheetTodayKey = (sheet: string) => [...sheetKey(sheet), 'today'] as
  * uses this, never the browser's clock.
  */
 export function useSheetToday(sheet: string): string | undefined {
-  return useSheetView(sheet)?.today;
+  // a screen previewing a date works its figures out as if that date were today
+  const [preview] = useSearchParam('preview', asString);
+  const today = useSheetView(sheet)?.today;
+  return today === undefined ? undefined : preview ? currentPreview() || today : today;
 }
 
-/** The sheet as the store holds it (its today, whether it is archived). */
+/** The sheet as the store holds it (its real today, even while a preview date is set; whether it is archived). */
 export function useSheetView(sheet: string): SheetView | undefined {
   const q = useQuery({
     queryKey: sheetTodayKey(sheet),
-    queryFn: () => getJson<SheetView>(`/api/sheets/${encodeURIComponent(sheet)}`),
+    queryFn: () => getJsonUnpreviewed<SheetView>(`/api/sheets/${encodeURIComponent(sheet)}`),
   });
   return q.data;
 }
