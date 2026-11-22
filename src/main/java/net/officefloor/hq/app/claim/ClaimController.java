@@ -115,9 +115,10 @@ public class ClaimController {
             String number, String openedBy, boolean stated, String corrects, List<LogLineView> log,
             boolean deferred, LocalDate deferredUntil, int proofs, String splitFrom, String lockedBy,
             boolean lateEntry, LocalDate dueBy, LocalDate remindedOn, String ref, List<String> tags,
-            String voidReason, List<CommentView> comments, Integer batch, List<LineView> lines) {
+            String voidReason, List<CommentView> comments, Integer batch, List<LineView> lines,
+            boolean reviewLate) {
         static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, List<ClaimLine> lines,
-                LocalDate today) {
+                LocalDate today, Integer reviewSla) {
             return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(), c.getOpenedBy(), c.isStated(),
                     c.getCorrects(), log.stream().map(LogLineView::of).toList(),
@@ -126,7 +127,8 @@ public class ClaimController {
                     c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(), c.lockHolder(today),
                     c.isLateEntry(), c.getDueBy(), c.getRemindedOn(), c.getRef(), c.getTags(),
                     c.getVoidReason(), comments.stream().map(CommentView::of).toList(),
-                    c.getSettleBatch(), lines.stream().map(LineView::of).toList());
+                    c.getSettleBatch(), lines.stream().map(LineView::of).toList(),
+                    c.isReviewLate(reviewSla, today));
         }
     }
 
@@ -151,8 +153,10 @@ public class ClaimController {
         Map<Long, List<ClaimComment>> comments = service.comments(sheet);
         Map<Long, List<ClaimLine>> lines = service.lines(sheet);
         LocalDate today = service.today(sheet);
+        Integer reviewSla = service.reviewSla(sheet);
         return service.list(sheet).stream().map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of()),
-                comments.getOrDefault(c.getId(), List.of()), lines.getOrDefault(c.getId(), List.of()), today))
+                comments.getOrDefault(c.getId(), List.of()), lines.getOrDefault(c.getId(), List.of()), today,
+                reviewSla))
                 .toList();
     }
 
@@ -348,7 +352,7 @@ public class ClaimController {
 
     private ClaimView view(Claim c) {
         return ClaimView.of(c, service.log(c.getId()), service.comments(c.getId()), service.lines(c.getId()),
-                service.today(c.getSheetId()));
+                service.today(c.getSheetId()), service.reviewSla(c.getSheetId()));
     }
 
     private static String money(BigDecimal amount) {

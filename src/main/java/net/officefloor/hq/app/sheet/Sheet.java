@@ -74,6 +74,11 @@ public class Sheet {
     @Column(name = "escalate_after")
     private Integer escalateAfter;
 
+    /** The review SLA in days: a REVIEW claim whose review day plus this is before today is late.
+     *  Null (blank) means none. Not dated. */
+    @Column(name = "review_sla")
+    private Integer reviewSla;
+
     /** The parent sheet's id: a grade with no rate in force on a date uses the parent's. Null (blank) means none. */
     @Column(name = "parent_id")
     private String parentId;
@@ -112,6 +117,7 @@ public class Sheet {
         s.pot = pot;
         s.alertThreshold = alertThreshold;
         s.escalateAfter = escalateAfter;
+        s.reviewSla = reviewSla;
         s.parentId = parentId;
         return s;
     }
@@ -155,6 +161,14 @@ public class Sheet {
 
     public void setEscalateAfter(Integer escalateAfter) {
         this.escalateAfter = escalateAfter;
+    }
+
+    public Integer getReviewSla() {
+        return reviewSla;
+    }
+
+    public void setReviewSla(Integer reviewSla) {
+        this.reviewSla = reviewSla;
     }
 
     public Integer getGraceDays() {

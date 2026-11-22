@@ -129,6 +129,10 @@ public class Claim {
     @Column(name = "reminded_on")
     private LocalDate remindedOn;
 
+    /** The sheet's today when the claim went to REVIEW; null when it never did. */
+    @Column(name = "review_on")
+    private LocalDate reviewOn;
+
     /** Whether the claim was ever escalated by a reminder; once per claim ever. */
     @Column(name = "escalated", nullable = false)
     private boolean escalated;
@@ -196,6 +200,7 @@ public class Claim {
         c.proofs = proofs;
         c.lateEntry = lateEntry;
         c.remindedOn = remindedOn;
+        c.reviewOn = reviewOn;
         c.tags = tags;
         return c;
     }
@@ -294,6 +299,21 @@ public class Claim {
     /** Records that a reminder was written for the claim on the day. */
     void remind(LocalDate today) {
         this.remindedOn = today;
+    }
+
+    /** Records the sheet's today as the day the claim went to REVIEW. */
+    void sentToReview(LocalDate today) {
+        this.reviewOn = today;
+    }
+
+    public LocalDate getReviewOn() {
+        return reviewOn;
+    }
+
+    /** Whether the claim is in REVIEW past the SLA (days; null: none): its review day plus the SLA is before today. */
+    public boolean isReviewLate(Integer sla, LocalDate today) {
+        return status == ClaimStatus.REVIEW && sla != null && reviewOn != null
+                && reviewOn.plusDays(sla).isBefore(today);
     }
 
     /** Marks the claim escalated. */

@@ -34,6 +34,8 @@ export type Claim = {
   deferredUntil: string | null;
   /** The sheet's today when a reminder was last written for the claim; null when never reminded. */
   remindedOn: string | null;
+  /** Whether the claim is in REVIEW and its review day plus the sheet's review SLA is before today. */
+  reviewLate: boolean;
   /** The number of proofs added to the claim. */
   proofs: number;
   /** The number of the claim this one was split off from; null for a claim not made by a split. */

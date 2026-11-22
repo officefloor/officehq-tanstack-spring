@@ -273,6 +273,23 @@ public class AccessService {
         return days;
     }
 
+    /** The sheet's review SLA in days; null when blank (none). */
+    @Transactional(readOnly = true)
+    public Integer reviewSla(String sheet) {
+        return requireSheet(sheet).getReviewSla();
+    }
+
+    /** Sets the sheet's review SLA in days (null: blank, none), writing SETTING_CHANGED. Not dated. */
+    @Transactional
+    public Integer setReviewSla(String sheet, String user, Integer days) {
+        Sheet s = requireSheet(sheet);
+        s.setReviewSla(days);
+        sheets.flush();
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip()
+                + " key=review-sla value=" + (days == null ? "" : days.toString()));
+        return days;
+    }
+
     /** The sheet's escalation gap in days; null when blank (off). */
     @Transactional(readOnly = true)
     public Integer escalateAfter(String sheet) {

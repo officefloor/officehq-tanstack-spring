@@ -118,6 +118,12 @@ function Summary({ sheet }: { user: string; sheet: string }) {
           ))}
         </tbody>
       </table>
+      <p>
+        Late in review:{' '}
+        <span data-testid="summary-review-late-count">
+          {claims.data ? String(claims.data.filter((c) => c.reviewLate).length) : ''}
+        </span>
+      </p>
       <table>
         <thead>
           <tr>

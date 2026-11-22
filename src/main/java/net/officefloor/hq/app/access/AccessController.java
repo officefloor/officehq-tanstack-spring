@@ -170,11 +170,11 @@ public class AccessController {
             String proofThreshold, Map<String, String> permissions, String graceDays, String noteThreshold,
             String entryDate, Map<String, String> gradeGrace, Map<String, String> gradeProofThreshold,
             String pot, String parent, String fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold,
-            String escalateAfter) {
+            String escalateAfter, String reviewSla) {
         static SettingsView of(DatedSettings dated, LocalDate today, LocalDate policyDate,
                 LocalDate periodNumberingFrom, Map<String, String> permissions, Integer graceDays,
                 LocalDate entryDate, BigDecimal pot, String parent, int fiscalStartMonth,
-                BigDecimal alertThreshold, Integer escalateAfter) {
+                BigDecimal alertThreshold, Integer escalateAfter, Integer reviewSla) {
             Map<String, String> byGrade = new LinkedHashMap<>();
             for (Grade g : Grade.values()) {
                 byGrade.put(g.name(), Integer.toString(dated.termsOn(g, today)));
@@ -208,7 +208,8 @@ public class AccessController {
                     alertThreshold == null ? "" : alertThreshold.setScale(2).toPlainString(),
                     dated.roundingOn(today) == null ? "" : dated.roundingOn(today),
                     reviewThreshold == null ? "" : reviewThreshold.toPlainString(),
-                    escalateAfter == null ? "" : escalateAfter.toString());
+                    escalateAfter == null ? "" : escalateAfter.toString(),
+                    reviewSla == null ? "" : reviewSla.toString());
         }
     }
 
@@ -224,7 +225,8 @@ public class AccessController {
         return SettingsView.of(service.settings(sheet), service.today(sheet), service.policyDate(sheet),
                 service.periodNumberingFrom(sheet), service.permissions(sheet), service.graceDays(sheet),
                 service.entryDate(sheet), service.pot(sheet), service.parent(sheet), service.fiscalStartMonth(sheet),
-                service.alertThreshold(sheet), service.escalateAfter(sheet));
+                service.alertThreshold(sheet), service.escalateAfter(sheet),
+                service.reviewSla(sheet));
     }
 
     /** A from-date as entered: blank or missing for none (the sheet's today), else a date. */
@@ -468,6 +470,15 @@ public class AccessController {
             @RequestBody @Valid GraceDaysRequest request) {
         String v = request.value();
         service.setEscalateAfter(sheet, request.user(), v.isEmpty() ? null : Integer.parseInt(v));
+        return settingsOf(sheet);
+    }
+
+    /** Sets the review SLA in days (blank: none); not dated, it moves no figure, only which REVIEW claims show late. */
+    @PutMapping("/settings/review-sla")
+    public SettingsView setReviewSla(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid GraceDaysRequest request) {
+        String v = request.value();
+        service.setReviewSla(sheet, request.user(), v.isEmpty() ? null : Integer.parseInt(v));
         return settingsOf(sheet);
     }
 

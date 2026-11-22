@@ -7,6 +7,7 @@ import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { GRADES } from '../people/people';
 import { sheetKey } from '../session/session';
 import { periodsKey } from '../periods/periods';
+import { claimsKey } from '../claims/claims';
 import { CAP, ENTRY_DATE, FISCAL_START_MONTH, FLOOR, FROM_DATE, GRACE_DAYS, ROUNDING, LATE_PCT, LIMIT, NUMBERING_FROM, PERM, PERM_ACTIONS, POLICY_DATE, TERMS, ROLES, DELEGATION_DATE, delegationsKey, useDelegations, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
 import type { DelegationLine, RoleAssignment, Settings } from './access';
 
@@ -100,6 +101,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const [graceTouched, setGraceTouched] = useState(false);
   const [escalateAfter, setEscalateAfter] = useState('');
   const [escalateTouched, setEscalateTouched] = useState(false);
+  const [reviewSla, setReviewSla] = useState('');
+  const [reviewSlaTouched, setReviewSlaTouched] = useState(false);
   const [fiscalStartMonth, setFiscalStartMonth] = useState('');
   const [entryDate, setEntryDate] = useState('');
   const [entryTouched, setEntryTouched] = useState(false);
@@ -145,6 +148,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     setGraceTouched(false);
     setEscalateAfter('');
     setEscalateTouched(false);
+    setReviewSla('');
+    setReviewSlaTouched(false);
     setFiscalStartMonth('');
     setEntryDate('');
     setEntryTouched(false);
@@ -179,7 +184,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; gradeGrace: [string, string][]; gradeProof: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; rounding: string | null; graceDays: string | null; escalateAfter: string | null; fiscalStartMonth: string | null; entryDate: string | null; pot: string | null; alertThreshold: string | null; parent: string | null; perms: [string, string][] }) => {
+    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; gradeGrace: [string, string][]; gradeProof: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; rounding: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; fiscalStartMonth: string | null; entryDate: string | null; pot: string | null; alertThreshold: string | null; parent: string | null; perms: [string, string][] }) => {
       let saved: Settings | undefined;
       if (body.limit !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit, from: body.from['clerk-limit'] ?? '' });
@@ -241,6 +246,9 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       if (body.escalateAfter !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/escalate-after`, { user, value: body.escalateAfter });
       }
+      if (body.reviewSla !== null) {
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/review-sla`, { user, value: body.reviewSla });
+      }
       if (body.fiscalStartMonth !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/fiscal-start-month`, { user, value: body.fiscalStartMonth });
       }
@@ -264,9 +272,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
         figuresMoved: body.floor !== null || body.latePct !== null || body.policyDate !== null || body.cap !== null || body.rounding !== null
           || body.gradeGrace.length > 0 || body.pot !== null || body.parent !== null,
         fiscalMoved: body.fiscalStartMonth !== null,
+        reviewSlaMoved: body.reviewSla !== null,
       };
     },
-    onSuccess: async ({ saved, figuresMoved, fiscalMoved }) => {
+    onSuccess: async ({ saved, figuresMoved, fiscalMoved, reviewSlaMoved }) => {
       if (saved) queryClient.setQueryData(settingsKey(sheet), saved);
       // The floor moves every live due and total (terms move nothing already created), and
       // the late percent every overdue claim's due, the policy date how every live due rounds,
@@ -274,6 +283,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       await queryClient.invalidateQueries({ queryKey: figuresMoved ? sheetKey(sheet) : settingsKey(sheet) });
       // The fiscal start month moves the fiscal year each period shows.
       if (fiscalMoved && !figuresMoved) await queryClient.invalidateQueries({ queryKey: periodsKey(sheet) });
+      // The review SLA moves which REVIEW claims show late.
+      if (reviewSlaMoved && !figuresMoved) await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
     },
     onError: async () => {
       setError('That setting could not be saved.');
@@ -299,6 +310,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     const rd = rounding.trim();
     const gd = graceDays.trim();
     const ea = escalateAfter.trim();
+    const rs = reviewSla.trim();
     const fm = fiscalStartMonth.trim();
     const ed = entryDate.trim();
     const pt = pot.trim();
@@ -369,6 +381,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setError('Type the escalation gap as a whole number of days, or leave it blank for off.');
       return;
     }
+    if (!GRACE_DAYS.test(rs)) {
+      setError('Type the review SLA as a whole number of days, or leave it blank for none.');
+      return;
+    }
     if (fm !== '' && !FISCAL_START_MONTH.test(fm)) {
       setError('Type the fiscal year start month as a whole number from 1 to 12.');
       return;
@@ -423,7 +439,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           && !noteTouched && nt === '' && froms['note-threshold'] === undefined
           && !reviewTouched && rt === '' && froms['review-threshold'] === undefined
           && !roundingTouched && rd === '' && froms['rounding'] === undefined
-          && !graceTouched && gd === '' && !escalateTouched && ea === '' && fm === '' && !entryTouched && ed === '' && !potTouched && pt === '' && !alertTouched && at === '' && !parentTouched && pa === '' && gg.length === 0 && gp.length === 0)
+          && !graceTouched && gd === '' && !escalateTouched && ea === '' && !reviewSlaTouched && rs === '' && fm === '' && !entryTouched && ed === '' && !potTouched && pt === '' && !alertTouched && at === '' && !parentTouched && pa === '' && gg.length === 0 && gp.length === 0)
         ? l : null,
       cap: capTouched || k !== '' || froms['cap'] !== undefined ? k : null,
       proofThreshold: proofTouched || q !== '' || froms['proof-threshold'] !== undefined ? q : null,
@@ -432,6 +448,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       rounding: roundingTouched || rd !== '' || froms['rounding'] !== undefined ? rd : null,
       graceDays: graceTouched || gd !== '' ? gd : null,
       escalateAfter: escalateTouched || ea !== '' ? ea : null,
+      reviewSla: reviewSlaTouched || rs !== '' ? rs : null,
       fiscalStartMonth: fm !== '' ? fm : null,
       entryDate: entryTouched || ed !== '' ? ed : null,
       pot: potTouched || pt !== '' ? pt : null,
@@ -700,6 +717,20 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           />
         </label>{' '}
         <label>
+          Review SLA{' '}
+          <input
+            data-testid="setting-review-sla"
+            placeholder="days (blank: none)"
+            value={reviewSla}
+            onFocus={() => setReviewSlaTouched(true)}
+            onChange={(e) => {
+              setReviewSla(e.target.value);
+              setReviewSlaTouched(true);
+              setError('');
+            }}
+          />
+        </label>{' '}
+        <label>
           Fiscal year start month{' '}
           <input
             data-testid="setting-fiscal-start-month"
@@ -886,6 +917,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       <p>
         Escalate after, days (blank: off):{' '}
         <span data-testid="setting-escalate-after-current">{save.isPending ? '' : (settings.data?.escalateAfter ?? '')}</span>
+      </p>
+      <p>
+        Review SLA, days (blank: none):{' '}
+        <span data-testid="setting-review-sla-current">{save.isPending ? '' : (settings.data?.reviewSla ?? '')}</span>
       </p>
       <p>
         Fiscal year start month:{' '}

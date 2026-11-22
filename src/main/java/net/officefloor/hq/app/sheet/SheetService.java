@@ -222,6 +222,12 @@ public class SheetService {
         return sheets.findById(id).map(Sheet::numbersByPeriod).orElseThrow(() -> new SheetNotFoundException(id));
     }
 
+    /** The sheet's review SLA in days; null when blank (none). */
+    @Transactional(readOnly = true)
+    public Integer reviewSla(String id) {
+        return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id)).getReviewSla();
+    }
+
     /** The sheet's escalation gap in days; null when blank (off). */
     @Transactional(readOnly = true)
     public Integer escalateAfter(String id) {

@@ -86,6 +86,11 @@ public class ClaimService {
         return sheets.today(sheet);
     }
 
+    /** The sheet's review SLA in days; null when none. */
+    public Integer reviewSla(String sheet) {
+        return sheets.reviewSla(sheet);
+    }
+
     /** The sheet's claims' status logs by claim id, each oldest first. */
     @Transactional(readOnly = true)
     public Map<Long, List<ClaimLogEntry>> logs(String sheet) {
@@ -436,7 +441,10 @@ public class ClaimService {
             case OPEN -> giveNumber(sheet, user, claim);
             case SETTLED -> claim.settledDue(shownDue);
             case VOID -> claim.voidReason(reason);
-            case REVIEW -> claim.openedBy(user.strip());
+            case REVIEW -> {
+                claim.openedBy(user.strip());
+                claim.sentToReview(sheets.today(sheet));
+            }
             default -> {
             }
         }

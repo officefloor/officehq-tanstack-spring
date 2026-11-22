@@ -23,6 +23,8 @@ export type Settings = { clerkLimit: string; floor: string; terms: string; lateP
   graceDays: string;
   /** The escalation gap: reminding a claim last reminded at least this many days before today writes ESCALATE, once per claim; blank: off. Not dated. */
   escalateAfter: string;
+  /** The review SLA: a REVIEW claim whose review day plus these days is before today is late; blank: none. Not dated. */
+  reviewSla: string;
   /** A claim whose due is above it (on the claim's date) cannot be opened with an empty note; blank: none. */
   noteThreshold: string;
   /** A claim whose due is above it (on the claim's date) goes to REVIEW when opened, until a steward reviews it; blank: none. */
