@@ -1,0 +1,271 @@
+diff --git a/src/main/frontend/features/crews/crews.ts b/src/main/frontend/features/crews/crews.ts
+index 0ac1501..68f10c6 100644
+--- a/src/main/frontend/features/crews/crews.ts
++++ b/src/main/frontend/features/crews/crews.ts
+@@ -5,8 +5,11 @@ import type { Person } from '../people/people';
+ 
+ /** A person in a crew: their id and name (as the crew list had it). */
+ export type CrewPerson = { personId: number; name: string };
+-/** A crew: its name, its lead and its members (in the order they were added). */
+-export type Crew = { name: string; lead: CrewPerson; members: CrewPerson[] };
++/**
++ * A crew: its name, its lead and its members (in the order they were added). A crew whose lead left
++ * the sheet has no lead: a null personId and a blank name.
++ */
++export type Crew = { name: string; lead: { personId: number | null; name: string }; members: CrewPerson[] };
+ 
+ /** Query key for the sheet's crews; under sheetKey, so a re-load re-reads it. */
+ export const crewsKey = (sheet: string) => [...sheetKey(sheet), 'crews'] as const;
+@@ -24,7 +27,7 @@ export function useCrews(sheet: string) {
+ }
+ 
+ /** A crew person's name as the people list now has it (so a rename shows at once), else as the crew had it. */
+-export function crewPersonName(c: CrewPerson, people: Person[] | undefined): string {
++export function crewPersonName(c: { personId: number | null; name: string }, people: Person[] | undefined): string {
+   return people?.find((p) => p.id === c.personId)?.name ?? c.name;
+ }
+ 
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index f8feb2e..6c1e486 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -46,6 +46,8 @@ function Rates({ user, sheet }: { user: string; sheet: string }) {
+ 
+   const list = rates.data?.rates ?? [];
+   const current = rates.data?.current ?? {};
++  const calendar = rates.data?.calendar ?? {};
++  const months = Object.keys(calendar[GRADES[0]] ?? {});
+ 
+   const once = useSubmitOnce();
+   const save = useMutation({
+@@ -220,6 +222,28 @@ function Rates({ user, sheet }: { user: string; sheet: string }) {
+           ))}
+         </tbody>
+       </table>
++      <table data-testid="rate-calendar">
++        <thead>
++          <tr>
++            <th>Grade</th>
++            {months.map((m) => (
++              <th key={m}>{m}</th>
++            ))}
++          </tr>
++        </thead>
++        <tbody>
++          {GRADES.map((g) => (
++            <tr key={g}>
++              <td>{g}</td>
++              {months.map((m) => (
++                <td key={m} data-testid={`rate-month-${g}-${m}`}>
++                  {calendar[g]?.[m] ?? 'n/a'}
++                </td>
++              ))}
++            </tr>
++          ))}
++        </tbody>
++      </table>
+       <table data-testid="rate-list">
+         <thead>
+           <tr>
+diff --git a/src/main/frontend/features/rates/rates.ts b/src/main/frontend/features/rates/rates.ts
+index 7179eaf..97e56d7 100644
+--- a/src/main/frontend/features/rates/rates.ts
++++ b/src/main/frontend/features/rates/rates.ts
+@@ -9,8 +9,16 @@ import type { Grade } from '../people/people';
+  */
+ export type Rate = { grade: Grade; from: string | null; to: string | null; pct: string; version: number };
+ 
+-/** Every rate of the sheet, and the percent of each grade in force on the sheet's today. */
+-export type Rates = { rates: Rate[]; current: Partial<Record<Grade, string>> };
++/**
++ * Every rate of the sheet, the percent of each grade in force on the sheet's today, and the rate
++ * calendar: for each grade, the percent in force on the first of each month of today's calendar
++ * year, keyed "YYYY-MM" in month order (null when none).
++ */
++export type Rates = {
++  rates: Rate[];
++  current: Partial<Record<Grade, string>>;
++  calendar: Partial<Record<Grade, Record<string, string | null>>>;
++};
+ 
+ /** Query key for the sheet's rates; under sheetKey, so a re-load re-reads it. */
+ export const ratesKey = (sheet: string) => [...sheetKey(sheet), 'rates'] as const;
+diff --git a/src/main/java/net/officefloor/hq/app/crew/Crew.java b/src/main/java/net/officefloor/hq/app/crew/Crew.java
+index b72e0b8..62eec0c 100644
+--- a/src/main/java/net/officefloor/hq/app/crew/Crew.java
++++ b/src/main/java/net/officefloor/hq/app/crew/Crew.java
+@@ -22,7 +22,7 @@ public class Crew {
+     @Column(name = "name", nullable = false, length = 100)
+     private String name;
+ 
+-    @Column(name = "lead_id", nullable = false)
++    @Column(name = "lead_id")
+     private Long leadId;
+ 
+     protected Crew() {
+@@ -50,7 +50,7 @@ public class Crew {
+         return leadId;
+     }
+ 
+-    /** The crew is led by another person (a merge carries the lead to the person merged into). */
++    /** The crew is led by another person (a merge carries the lead to the person merged into); null: no lead. */
+     public void leadBy(Long personId) {
+         this.leadId = personId;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/crew/CrewService.java b/src/main/java/net/officefloor/hq/app/crew/CrewService.java
+index b1f7cbc..74f14e1 100644
+--- a/src/main/java/net/officefloor/hq/app/crew/CrewService.java
++++ b/src/main/java/net/officefloor/hq/app/crew/CrewService.java
+@@ -128,7 +128,7 @@ public class CrewService {
+         members.flush();
+         for (CrewMember m : members.findByPersonIdOrderByIdAsc(fromId)) {
+             Crew c = crews.findById(m.getCrewId()).orElse(null);
+-            if (c == null || c.getLeadId().equals(intoId) || members.existsByCrewIdAndPersonId(c.getId(), intoId)) {
++            if (c == null || java.util.Objects.equals(c.getLeadId(), intoId) || members.existsByCrewIdAndPersonId(c.getId(), intoId)) {
+                 members.delete(m);
+             } else {
+                 m.moveTo(intoId);
+@@ -137,17 +137,15 @@ public class CrewService {
+         members.flush();
+     }
+ 
+-    /** A person leaves the sheet: their memberships are dropped, and so are the crews they lead. */
++    /**
++     * A person leaves the sheet: their memberships are dropped. A crew they lead stays with no lead:
++     * shown blank, and with only its members in its due-total and its pool.
++     */
+     @Transactional
+     public void leave(Long personId) {
+         members.deleteAll(members.findByPersonIdOrderByIdAsc(personId));
+         members.flush();
+-        List<Crew> led = crews.findByLeadIdOrderByIdAsc(personId);
+-        if (!led.isEmpty()) {
+-            members.deleteAll(members.findByCrewIdInOrderByIdAsc(led.stream().map(Crew::getId).toList()));
+-            members.flush();
+-            crews.deleteAll(led);
+-            crews.flush();
+-        }
++        crews.findByLeadIdOrderByIdAsc(personId).forEach(c -> c.leadBy(null));
++        crews.flush();
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolService.java b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+index 7af9ca4..44580da 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolService.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+@@ -42,7 +42,8 @@ import org.springframework.transaction.annotation.Transactional;
+  * the sheet's today is left out entirely: not in the total share, not in the balance, and no cut (blank).
+  * Every crew is also a pool, listed after the stored pools (crews in the order added) under the crew's
+  * name: its lead then its members, sharing 100.00 equally as patrons' shares are (the remainder on the
+- * lead), and it has cuts like any pool. A pool and a crew may not share a name.
++ * lead), and it has cuts like any pool; a crew with no lead (its lead left the sheet)
++ * is its members alone. A pool and a crew may not share a name.
+  */
+ @Service
+ public class PoolService {
+@@ -101,7 +102,7 @@ public class PoolService {
+         Map<Long, List<PoolMember>> byPool = new HashMap<>(members
+                 .findByPoolIdInOrderByIdAsc(all.stream().map(Pool::getId).toList()).stream()
+                 .collect(Collectors.groupingBy(PoolMember::getPoolId)));
+-        addCrewPools(sheet, all, byPool);
++        addCrewPools(sheet, all, byPool, byId.keySet());
+         Map<Long, Pool> poolById = all.stream().collect(Collectors.toMap(Pool::getId, Function.identity()));
+ 
+         Map<Long, boolean[]> retiredOf = new HashMap<>();
+@@ -171,7 +172,8 @@ public class PoolService {
+      * pool's): the lead then the members, 100.00 split equally as patrons' shares are, the remainder
+      * on the lead.
+      */
+-    private void addCrewPools(String sheet, List<Pool> all, Map<Long, List<PoolMember>> byPool) {
++    private void addCrewPools(String sheet, List<Pool> all, Map<Long, List<PoolMember>> byPool,
++            java.util.Set<Long> onSheet) {
+         List<Crew> cs = crews.findBySheetIdOrderByIdAsc(sheet);
+         if (cs.isEmpty()) {
+             return;
+@@ -183,8 +185,11 @@ public class PoolService {
+             Long key = -c.getId();
+             all.add(Pool.ofCrew(key, sheet, c.getName()));
+             List<Long> ids = new ArrayList<>();
+-            ids.add(c.getLeadId());
++            if (c.getLeadId() != null) {
++                ids.add(c.getLeadId());
++            }
+             byCrew.getOrDefault(c.getId(), List.of()).forEach(m -> ids.add(m.getPersonId()));
++            ids.removeIf(id -> !onSheet.contains(id));
+             List<PoolMember> ms = new ArrayList<>();
+             for (PatronService.PatronShare s : PatronService.shares(ids)) {
+                 ms.add(new PoolMember(key, s.patronId(), s.share()));
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateController.java b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+index 23ce361..2e25fb7 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateController.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+@@ -44,8 +44,13 @@ public class RateController {
+         }
+     }
+ 
+-    /** Every rate of the sheet, and the percent of each grade in force on the sheet's today. */
+-    public record RatesView(List<RateView> rates, Map<Grade, String> current) {
++    /**
++     * Every rate of the sheet, the percent of each grade in force on the sheet's today, and the
++     * calendar: for each grade, the percent in force on the first of each month of today's year
++     * ("YYYY-MM" to percent, null when none).
++     */
++    public record RatesView(List<RateView> rates, Map<Grade, String> current,
++            Map<Grade, Map<String, String>> calendar) {
+     }
+ 
+     private final RateService service;
+@@ -61,7 +66,13 @@ public class RateController {
+     public RatesView list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
+         Map<Grade, String> current = new EnumMap<>(Grade.class);
+         service.current(sheet).forEach((g, pct) -> current.put(g, pct.setScale(2).toPlainString()));
+-        return new RatesView(service.list(sheet).stream().map(RateView::of).toList(), current);
++        Map<Grade, Map<String, String>> calendar = new EnumMap<>(Grade.class);
++        service.calendar(sheet).forEach((g, months) -> {
++            Map<String, String> shown = new java.util.LinkedHashMap<>();
++            months.forEach((month, pct) -> shown.put(month, pct == null ? null : pct.setScale(2).toPlainString()));
++            calendar.put(g, shown);
++        });
++        return new RatesView(service.list(sheet).stream().map(RateView::of).toList(), current, calendar);
+     }
+ 
+     /** Sets the grade's rate from the given date, adding a new version to a rate with the same grade and date. */
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateService.java b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+index e7a3996..7c894c4 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateService.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+@@ -185,6 +185,26 @@ public class RateService {
+         return out;
+     }
+ 
++    /**
++     * For each grade, the percent in force on the first day of each month of the sheet's today's
++     * calendar year, by month ("YYYY-MM", January first); null for a month with none in force.
++     */
++    @Transactional(readOnly = true)
++    public Map<Grade, Map<String, BigDecimal>> calendar(String sheet) {
++        int year = sheets.today(sheet).getYear();
++        Rates all = rates(sheet);
++        Map<Grade, Map<String, BigDecimal>> out = new EnumMap<>(Grade.class);
++        for (Grade g : Grade.values()) {
++            Map<String, BigDecimal> months = new java.util.LinkedHashMap<>();
++            for (int m = 1; m <= 12; m++) {
++                LocalDate first = LocalDate.of(year, m, 1);
++                months.put(String.format("%04d-%02d", year, m), all.on(g, first));
++            }
++            out.put(g, months);
++        }
++        return out;
++    }
++
+     /**
+      * Sets the grade's rate from the date (null: from the beginning of time) through the to-date
+      * (null: no end). Set with a from-date on or after the sheet's today, it is forward-only: it
+diff --git a/src/main/resources/db/migration/V95__crew_lead_may_leave.sql b/src/main/resources/db/migration/V95__crew_lead_may_leave.sql
+new file mode 100644
+index 0000000..814aeeb
+--- /dev/null
++++ b/src/main/resources/db/migration/V95__crew_lead_may_leave.sql
+@@ -0,0 +1,2 @@
++-- A crew's lead may leave the sheet (a transfer): the crew stays, with no lead.
++ALTER TABLE crew ALTER COLUMN lead_id SET NULL;
