@@ -43,6 +43,7 @@ public class PersonMergeService {
     private final ClaimService claims;
     private final PatronRepository patrons;
     private final PoolMemberRepository poolMembers;
+    private final net.officefloor.hq.app.crew.CrewService crews;
     private final StatementRepository statements;
     private final StatementBindingRepository bindings;
     private final StatementService statementService;
@@ -57,7 +58,8 @@ public class PersonMergeService {
             StatementBindingRepository bindings, PersonWatchRepository watches,
             net.officefloor.hq.app.rollup.SnapshotLineRepository snapshotLines,
             PeriodPersonTotalRepository periodTotals, AccessService access, Audit audit,
-            StatementService statementService) {
+            StatementService statementService, net.officefloor.hq.app.crew.CrewService crews) {
+        this.crews = crews;
         this.statementService = statementService;
         this.people = people;
         this.aliases = aliases;
@@ -133,6 +135,9 @@ public class PersonMergeService {
             }
         }
         poolMembers.flush();
+
+        // crews: led by and joined as the other
+        crews.merge(from.getId(), into.getId());
 
         // fixed period totals
         for (PeriodPersonTotal t : periodTotals.findByPersonId(from.getId())) {

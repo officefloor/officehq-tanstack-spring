@@ -57,13 +57,15 @@ public class PersonTransferService {
     private final SheetService sheets;
     private final AccessService access;
     private final Audit audit;
+    private final net.officefloor.hq.app.crew.CrewService crews;
 
     public PersonTransferService(PersonRepository people, PersonAliasRepository aliases, ClaimService claims,
             PatronRepository patrons, PoolMemberRepository poolMembers, StatementRepository statements,
             StatementBindingRepository bindings, PersonWatchRepository watches,
             net.officefloor.hq.app.rollup.SnapshotLineRepository snapshotLines,
             PeriodPersonTotalRepository periodTotals, SheetService sheets, AccessService access, Audit audit,
-            StatementService statementService) {
+            StatementService statementService, net.officefloor.hq.app.crew.CrewService crews) {
+        this.crews = crews;
         this.statementService = statementService;
         this.people = people;
         this.aliases = aliases;
@@ -162,6 +164,7 @@ public class PersonTransferService {
         patrons.deleteAll(patrons.findByPersonIdOrderByIdAsc(from.getId()));
         patrons.deleteAll(patrons.findByPatronIdOrderByIdAsc(from.getId()));
         poolMembers.deleteAll(poolMembers.findByPersonIdOrderByIdAsc(from.getId()));
+        crews.leave(from.getId());
         statementService.carry(sheet, from.getId(), target, arrived.getId());
         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(from.getId()));
         snapshotLines.deleteAll(snapshotLines.findByPersonIdOrderByIdAsc(from.getId()));
