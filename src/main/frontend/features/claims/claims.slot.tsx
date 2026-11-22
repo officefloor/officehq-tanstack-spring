@@ -9,6 +9,7 @@ import { CLAIM_NUMBER, SIGNED_AMOUNT, claimsRootKey, personClaimsPath, useClaims
 import type { Claim, ClaimAction } from './claims';
 import { dueKey, useDues } from '../due/due';
 import { periodOf, usePeriods } from '../periods/periods';
+import { setClaimSelected, useSelectedClaims } from './selection';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -39,6 +40,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   const dues = useDues(sheet);
   const periods = usePeriods(sheet);
   const queryClient = useQueryClient();
+  const selected = useSelectedClaims();
   const [editing, setEditing] = useState<number | undefined>(undefined);
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState('');
@@ -164,6 +166,13 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
       <ul data-testid="claim-list">
         {mine.map((c) => (
           <li key={c.id} data-testid={`claim-row-${c.id}`}>
+            <input
+              type="checkbox"
+              data-testid="claim-select"
+              aria-label="Select claim"
+              checked={selected.has(c.id)}
+              onChange={(e) => setClaimSelected(c.id, e.target.checked)}
+            />{' '}
             <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
             <span data-testid="claim-amount">{c.amount}</span>{' '}
             <span data-testid="claim-date">{c.date}</span>{' '}
