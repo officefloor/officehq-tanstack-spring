@@ -92,11 +92,17 @@ public class ClaimService {
     public Claim changeStatus(String sheet, String user, Long personId, Long id, ClaimStatus next) {
         Claim claim = claims.findByIdAndSheetIdAndPersonId(id, sheet, personId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheet, personId, id));
+        if (next == ClaimStatus.SETTLED && claim.getOpenedBy() != null && claim.getOpenedBy().equals(user.strip())) {
+            throw new ClaimFourEyesException(id, claim.getOpenedBy());
+        }
         claim.changeStatus(next);
         Integer had = claim.getNumber();
         Person person = requirePerson(sheet, personId);
         switch (next) {
-            case OPEN -> claim.number(sheets.nextClaimNumber(sheet));
+            case OPEN -> {
+                claim.number(sheets.nextClaimNumber(sheet));
+                claim.openedBy(user.strip());
+            }
             case VOID -> claim.clearNumber();
             case SETTLED -> claim.settledDue(
                     DueService.due(claim.getAmount(), rates.rates(sheet).on(person.getGrade(), claim.getDate())));

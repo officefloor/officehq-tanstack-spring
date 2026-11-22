@@ -16,6 +16,8 @@ export type Claim = {
   status: ClaimStatus;
   /** The claim's number on the sheet, given when it is opened; null for a draft or a void claim. */
   number: number | null;
+  /** Who opened the claim; null for a claim never opened. */
+  openedBy: string | null;
 };
 export type ClaimSummary = { claimed: Record<string, string>; total: string };
 
