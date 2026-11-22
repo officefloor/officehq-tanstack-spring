@@ -1,0 +1,98 @@
+import { useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { postJson } from '../../api/http';
+import { useSubmitOnce } from '../../api/submitOnce';
+import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
+import { usePeople } from '../people/people';
+import type { Person } from '../people/people';
+import { useDues } from '../due/due';
+import { patronPath, patronsKey, sumMoney, usePatrons } from './patrons';
+
+/**
+ * A person's patrons (their names, sorted) and backing (their patrons' due-totals added up,
+ * skipping n/a; 0.00 with none), and the control that names one more patron.
+ */
+function PatronCells({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
+  const queryClient = useQueryClient();
+  const people = usePeople(sheet);
+  const patrons = usePatrons(sheet);
+  const dues = useDues(sheet);
+  const [choice, setChoice] = useState('');
+  const [error, setError] = useState('');
+  const once = useSubmitOnce();
+
+  const ids = patrons.data?.[person.id] ?? [];
+  const byId = new Map((people.data ?? []).map((p) => [p.id, p]));
+  const names = ids
+    .map((id) => byId.get(id)?.name)
+    .filter((n): n is string => n !== undefined)
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const backing =
+    patrons.data && dues.data ? sumMoney(ids.map((id) => dues.data.people[id] ?? 'n/a')) : '';
+  const others = (people.data ?? []).filter((p) => p.id !== person.id);
+
+  const add = useMutation({
+    onSettled: once.release,
+    mutationFn: (patronId: number) => postJson<number[]>(patronPath(sheet, person.id), { user, patronId }),
+    onSuccess: async () => {
+      setChoice('');
+      await queryClient.invalidateQueries({ queryKey: patronsKey(sheet) });
+    },
+    onError: () => setError('This patron could not be added.'),
+  });
+
+  const press = () => {
+    setError('');
+    if (choice === '') {
+      setError('Choose a person to add as a patron.');
+      return;
+    }
+    if (!once.take()) return;
+    add.mutate(Number(choice));
+  };
+
+  return (
+    <>
+      <td>
+        <span data-testid="person-patrons">{patrons.data && people.data ? names.join(', ') : ''}</span>{' '}
+        <select
+          data-testid="person-patron-select"
+          value={choice}
+          onChange={(e) => {
+            setChoice(e.target.value);
+            setError('');
+          }}
+        >
+          <option value="">Patron…</option>
+          {others.map((p) => (
+            <option key={p.id} value={String(p.id)}>
+              {p.name}
+            </option>
+          ))}
+        </select>{' '}
+        <button type="button" data-testid="person-patron-add" disabled={add.isPending} onClick={press}>
+          Add patron
+        </button>
+        {error && (
+          <p role="alert" data-testid="person-patron-error">
+            {error}
+          </p>
+        )}
+      </td>
+      <td data-testid="person-backing">{backing}</td>
+    </>
+  );
+}
+
+export const contributions = [
+  PersonColumns.fill({
+    order: 40,
+    Component: () => (
+      <>
+        <th>Patrons</th>
+        <th>Backing</th>
+      </>
+    ),
+  }),
+  PersonCells.fill({ order: 40, Component: PatronCells }),
+];
