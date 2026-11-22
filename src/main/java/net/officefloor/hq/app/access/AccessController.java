@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.util.List;
+import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -36,17 +37,29 @@ public class AccessController {
             @NotNull @Pattern(regexp = "|\\d{1,12}(\\.\\d{1,2})?") String value) {
     }
 
-    /** The sheet's settings; a blank value is unset. */
-    public record SettingsView(String clerkLimit) {
-        static SettingsView of(BigDecimal limit) {
-            return new SettingsView(limit == null ? "" : limit.setScale(2).toPlainString());
+    /** The floor as entered: 0.00 or more with up to two decimals. */
+    public record FloorRequest(@NotBlank @Size(max = 100) String user,
+            @NotNull @Pattern(regexp = "\\d{1,12}(\\.\\d{1,2})?") String value) {
+    }
+
+    /** The sheet's settings; a blank clerk limit is unset. */
+    public record SettingsView(String clerkLimit, String floor) {
+        static SettingsView of(BigDecimal limit, BigDecimal floor) {
+            return new SettingsView(limit == null ? "" : limit.setScale(2).toPlainString(),
+                    floor.setScale(2).toPlainString());
         }
     }
 
     private final AccessService service;
+    private final RollupService rollup;
 
-    public AccessController(AccessService service) {
+    public AccessController(AccessService service, RollupService rollup) {
         this.service = service;
+        this.rollup = rollup;
+    }
+
+    private SettingsView settingsOf(String sheet) {
+        return SettingsView.of(service.clerkLimit(sheet), service.floor(sheet));
     }
 
     @GetMapping("/roles")
@@ -62,13 +75,22 @@ public class AccessController {
 
     @GetMapping("/settings")
     public SettingsView settings(@PathVariable @NotBlank @Size(max = 100) String sheet) {
-        return SettingsView.of(service.clerkLimit(sheet));
+        return settingsOf(sheet);
     }
 
     @PutMapping("/settings/clerk-limit")
     public SettingsView setClerkLimit(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid ClerkLimitRequest request) {
         String v = request.value();
-        return SettingsView.of(service.setClerkLimit(sheet, request.user(), v.isEmpty() ? null : new BigDecimal(v)));
+        service.setClerkLimit(sheet, request.user(), v.isEmpty() ? null : new BigDecimal(v));
+        return settingsOf(sheet);
+    }
+
+    /** Sets the floor; every live due moves with it, so the change is followed by its rollup. */
+    @PutMapping("/settings/floor")
+    public SettingsView setFloor(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid FloorRequest request) {
+        rollup.change(sheet, request.user(), () -> service.setFloor(sheet, request.user(), new BigDecimal(request.value())));
+        return settingsOf(sheet);
     }
 }

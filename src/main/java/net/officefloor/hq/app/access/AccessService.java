@@ -9,7 +9,7 @@ import net.officefloor.hq.app.sheet.SheetRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The sheet's roles (clerk or steward, by user name) and its clerk limit. */
+/** The sheet's roles (clerk or steward, by user name), its clerk limit and its floor. */
 @Service
 public class AccessService {
 
@@ -67,6 +67,24 @@ public class AccessService {
         sheets.flush();
         audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip() + " key=clerk-limit value="
                 + (value == null ? "" : value.toPlainString()));
+        return value;
+    }
+
+    /** The sheet's floor: the least a claim's live due can be. */
+    @Transactional(readOnly = true)
+    public BigDecimal floor(String sheet) {
+        return requireSheet(sheet).getFloor();
+    }
+
+    /** Sets the sheet's floor, writing SETTING_CHANGED. */
+    @Transactional
+    public BigDecimal setFloor(String sheet, String user, BigDecimal floor) {
+        Sheet s = requireSheet(sheet);
+        BigDecimal value = floor.setScale(2);
+        s.setFloor(value);
+        sheets.flush();
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip() + " key=floor value="
+                + value.toPlainString());
         return value;
     }
 

@@ -17,6 +17,7 @@ import net.officefloor.hq.app.person.Grade;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonService;
 import net.officefloor.hq.app.rate.RateService;
+import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,7 +35,9 @@ import org.springframework.transaction.annotation.Transactional;
  * skipping unknown ones. A period's due-total is the sum of the dues of the counted claims whose
  * date falls in it, skipping unknown ones; 0.00 with none. A closed period's due-total is the one
  * fixed when it was closed. While a person is on hold their OPEN claims count in none of these
- * totals (each claim still shows its due); their SETTLED claims still count.
+ * totals (each claim still shows its due); their SETTLED claims still count. A claim's live due
+ * (not settled, not stated) is at least the sheet's floor; a known due below it shows the floor.
+ * Settled, stated and closed-period figures keep what they were fixed at.
  */
 @Service
 public class DueService {
@@ -53,8 +56,11 @@ public class DueService {
     private final ClaimService claims;
     private final RateService rates;
     private final PeriodService periods;
+    private final SheetService sheets;
 
-    public DueService(PersonService people, ClaimService claims, RateService rates, PeriodService periods) {
+    public DueService(PersonService people, ClaimService claims, RateService rates, PeriodService periods,
+            SheetService sheets) {
+        this.sheets = sheets;
         this.people = people;
         this.claims = claims;
         this.rates = rates;
@@ -65,6 +71,7 @@ public class DueService {
     public Dues dues(String sheet) {
         Map<Grade, BigDecimal> rateOf = rates.current(sheet);
         RateService.Rates dated = rates.rates(sheet);
+        BigDecimal floor = sheets.floor(sheet);
         Map<Long, Grade> gradeOf = new HashMap<>();
         Set<Long> held = new HashSet<>();
         List<Person> persons = people.list(sheet);
@@ -85,7 +92,8 @@ public class DueService {
         for (Claim c : claims.list(sheet)) {
             BigDecimal fixed = c.getSettledDue() != null ? c.getSettledDue()
                     : c.isStated() ? c.getStatedDue() : null;
-            BigDecimal due = fixed != null || c.isStated() ? fixed : due(c.getAmount(), dated.on(gradeOf.get(c.getPersonId()), c.getDate()));
+            BigDecimal due = fixed != null || c.isStated() ? fixed
+                    : floored(due(c.getAmount(), dated.on(gradeOf.get(c.getPersonId()), c.getDate())), floor);
             claimDue.put(c.getId(), due);
             boolean counted = c.getStatus().counts()
                     && !(c.getStatus() == ClaimStatus.OPEN && held.contains(c.getPersonId()));
@@ -117,6 +125,14 @@ public class DueService {
             }
         }
         return new Dues(claimDue, peopleDue, total, periodDue);
+    }
+
+    /** The due raised to the floor; null (unknown) stays null. */
+    public static BigDecimal floored(BigDecimal due, BigDecimal floor) {
+        if (due == null || floor == null) {
+            return due;
+        }
+        return due.max(floor.setScale(2));
     }
 
     /** amount * rate / 100, rounded half to even to two decimals; null when there is no rate. */

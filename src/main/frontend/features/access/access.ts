@@ -5,13 +5,16 @@ import { sheetKey } from '../session/session';
 /** A role assigned to a user name on the sheet; any other name is a clerk. */
 export type RoleAssignment = { user: string; role: 'clerk' | 'steward' };
 
-/** The sheet's settings; a blank value is unset (a blank clerk limit means no limit). */
-export type Settings = { clerkLimit: string };
+/** The sheet's settings; a blank clerk limit means no limit. The floor is the least a live due can be. */
+export type Settings = { clerkLimit: string; floor: string };
 
 export const ROLES = ['clerk', 'steward'] as const;
 
 /** A clerk limit as entered: blank, or 0.00 or more with up to two decimals. */
 export const LIMIT = /^(\d{1,12}(\.\d{1,2})?)?$/;
+
+/** A floor as entered: 0.00 or more with up to two decimals. */
+export const FLOOR = /^\d{1,12}(\.\d{1,2})?$/;
 
 /** Query keys under sheetKey, so a re-load of the sheet re-reads them. */
 export const rolesKey = (sheet: string) => [...sheetKey(sheet), 'roles'] as const;

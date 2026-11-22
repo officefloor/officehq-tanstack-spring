@@ -4,39 +4,63 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/submitOnce';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
-import { LIMIT, ROLES, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
+import { sheetKey } from '../session/session';
+import { FLOOR, LIMIT, ROLES, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
 import type { RoleAssignment, Settings } from './access';
 
-/** The sheet's settings: the clerk limit (the highest due a clerk may settle; blank: no limit). */
+/**
+ * The sheet's settings: the clerk limit (the highest due a clerk may settle; blank: no limit) and
+ * the floor (the least a claim's live due can be). Saving saves each field typed in; with every
+ * field blank it clears the clerk limit.
+ */
 function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const settings = useSettings(sheet);
   const queryClient = useQueryClient();
   const [limit, setLimit] = useState('');
+  const [floor, setFloor] = useState('');
   const [error, setError] = useState('');
 
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: (value: string) =>
-      putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value }),
-    onSuccess: async (saved) => {
-      queryClient.setQueryData(settingsKey(sheet), saved);
-      await queryClient.invalidateQueries({ queryKey: settingsKey(sheet) });
-      setLimit('');
+    mutationFn: async (body: { limit: string | null; floor: string | null }) => {
+      let saved: Settings | undefined;
+      if (body.limit !== null) {
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit });
+      }
+      if (body.floor !== null) {
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/floor`, { user, value: body.floor });
+      }
+      return { saved, floorChanged: body.floor !== null };
     },
-    onError: () => setError('That setting could not be saved.'),
+    onSuccess: async ({ saved, floorChanged }) => {
+      if (saved) queryClient.setQueryData(settingsKey(sheet), saved);
+      setLimit('');
+      setFloor('');
+      // The floor moves every live due and total, so everything on the sheet is re-read.
+      await queryClient.invalidateQueries({ queryKey: floorChanged ? sheetKey(sheet) : settingsKey(sheet) });
+    },
+    onError: async () => {
+      setError('That setting could not be saved.');
+      await queryClient.invalidateQueries({ queryKey: sheetKey(sheet) });
+    },
   });
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError('');
-    const v = limit.trim();
-    if (!LIMIT.test(v)) {
+    const l = limit.trim();
+    const f = floor.trim();
+    if (!LIMIT.test(l)) {
       setError('Type a clerk limit of 0.00 or more, with up to two decimals, or leave it blank for no limit.');
       return;
     }
+    if (f !== '' && !FLOOR.test(f)) {
+      setError('Type a floor of 0.00 or more, with up to two decimals.');
+      return;
+    }
     if (!once.take()) return;
-    save.mutate(v);
+    save.mutate({ limit: l !== '' || f === '' ? l : null, floor: f !== '' ? f : null });
   };
 
   return (
@@ -51,6 +75,18 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
             value={limit}
             onChange={(e) => {
               setLimit(e.target.value);
+              setError('');
+            }}
+          />
+        </label>{' '}
+        <label>
+          Floor{' '}
+          <input
+            data-testid="setting-floor"
+            placeholder="1.00"
+            value={floor}
+            onChange={(e) => {
+              setFloor(e.target.value);
               setError('');
             }}
           />
@@ -71,6 +107,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           {/* Blank while a save runs, so the value shown is always the one the store answered. */}
           {save.isPending ? '' : (settings.data?.clerkLimit ?? '')}
         </span>
+      </p>
+      <p>
+        Floor in force:{' '}
+        <span data-testid="setting-floor-current">{save.isPending ? '' : (settings.data?.floor ?? '')}</span>
       </p>
     </section>
   );

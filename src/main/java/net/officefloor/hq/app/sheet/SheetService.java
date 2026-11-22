@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.sheet;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -33,6 +34,12 @@ public class SheetService {
     @Transactional(readOnly = true)
     public LocalDate today(String id) {
         return sheets.findById(id).map(Sheet::getToday).orElseThrow(() -> new SheetNotFoundException(id));
+    }
+
+    /** The sheet's floor: the least a claim's live due can be. */
+    @Transactional(readOnly = true)
+    public BigDecimal floor(String id) {
+        return sheets.findById(id).map(Sheet::getFloor).orElseThrow(() -> new SheetNotFoundException(id));
     }
 
     /**

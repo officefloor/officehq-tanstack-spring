@@ -115,7 +115,8 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED) {
             // The claim's due as shown: a stated claim keeps its stated figure, else today's rates.
             BigDecimal shownDue = claim.isStated() ? claim.getStatedDue()
-                    : DueService.due(claim.getAmount(), rates.rates(sheet).on(person.getGrade(), claim.getDate()));
+                    : DueService.floored(DueService.due(claim.getAmount(),
+                            rates.rates(sheet).on(person.getGrade(), claim.getDate())), sheets.floor(sheet));
             access.requireMaySettle(sheet, user, id, shownDue);
         }
         claim.changeStatus(next);
@@ -124,8 +125,9 @@ public class ClaimService {
                 claim.number(sheets.nextClaimNumber(sheet));
                 claim.openedBy(user.strip());
             }
-            case SETTLED -> claim.settledDue(
-                    DueService.due(claim.getAmount(), rates.rates(sheet).on(person.getGrade(), claim.getDate())));
+            case SETTLED -> claim.settledDue(DueService.floored(
+                    DueService.due(claim.getAmount(), rates.rates(sheet).on(person.getGrade(), claim.getDate())),
+                    sheets.floor(sheet)));
             default -> {
             }
         }
