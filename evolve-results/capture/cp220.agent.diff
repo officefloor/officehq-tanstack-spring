@@ -1,0 +1,123 @@
+diff --git a/src/main/frontend/features/plans/plans.slot.tsx b/src/main/frontend/features/plans/plans.slot.tsx
+index c1a4308..4016993 100644
+--- a/src/main/frontend/features/plans/plans.slot.tsx
++++ b/src/main/frontend/features/plans/plans.slot.tsx
+@@ -205,7 +205,8 @@ function PlanAmount({ user, sheet, plan, setError }: ActionProps) {
+     mutationFn: (a: string) => postJson<unknown>(planAmountPath(sheet, plan.id), { user, amount: a }),
+     onSuccess: async () => {
+       setAmount('');
+-      await queryClient.invalidateQueries({ queryKey: plansKey(sheet) });
++      // the plan's DRAFT claims take the new amount: claim lists and totals move across the sheet
++      await queryClient.invalidateQueries({ queryKey: sheetKey(sheet) });
+     },
+     onError: () => setError("This plan's amount could not be changed."),
+   });
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 1ba8748..6b3b3c4 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -10,6 +10,7 @@ import java.util.HashMap;
+ import java.util.HashSet;
+ import java.util.LinkedHashMap;
+ import java.util.List;
++import java.util.Optional;
+ import java.util.Map;
+ import java.util.Set;
+ import java.util.stream.Collectors;
+@@ -296,6 +297,12 @@ public class ClaimService {
+         return claim;
+     }
+ 
++    /** The claim of the id, on whatever sheet it is. */
++    @Transactional(readOnly = true)
++    public Optional<Claim> find(Long id) {
++        return claims.findById(id);
++    }
++
+     /** Changes a DRAFT claim's amount, date and note; a missing date takes the sheet's today. Any other
+      *  claim is refused: an open claim is changed by voiding it and adding a new one. */
+     @Transactional
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanController.java b/src/main/java/net/officefloor/hq/app/plan/PlanController.java
+index 4087dfb..36f58fb 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/PlanController.java
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanController.java
+@@ -96,7 +96,9 @@ public class PlanController {
+     @PostMapping("/plans/{planId}/amount")
+     public PlanView changeAmount(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long planId,
+             @RequestBody @Valid AmountRequest request) {
+-        return PlanView.of(service.view(sheet, service.changeAmount(sheet, request.user(), planId, request.amount())));
++        service.changeAmount(sheet, request.user(), planId, request.amount());
++        service.reachDrafts(sheet, request.user(), planId);
++        return PlanView.of(service.view(sheet, service.require(sheet, planId)));
+     }
+ 
+     /** Makes the plans' DRAFT claims that are due and not made yet. */
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanMade.java b/src/main/java/net/officefloor/hq/app/plan/PlanMade.java
+index 3cbce72..adc97c0 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/PlanMade.java
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanMade.java
+@@ -42,4 +42,8 @@ public class PlanMade {
+     public LocalDate getOn() {
+         return on;
+     }
++
++    public Long getClaimId() {
++        return claimId;
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanService.java b/src/main/java/net/officefloor/hq/app/plan/PlanService.java
+index c65fd6d..c25864d 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/PlanService.java
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanService.java
+@@ -14,6 +14,7 @@ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.access.AccessService;
+ import net.officefloor.hq.app.claim.Claim;
+ import net.officefloor.hq.app.claim.ClaimService;
++import net.officefloor.hq.app.claim.ClaimStatus;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonNotFoundException;
+ import net.officefloor.hq.app.person.PersonRepository;
+@@ -149,6 +150,43 @@ public class PlanService {
+         return plan;
+     }
+ 
++    /** The sheet's plan; refused when the sheet has no such plan. */
++    @Transactional(readOnly = true)
++    public Plan require(String sheet, Long planId) {
++        return plans.findById(planId).filter(p -> p.getSheetId().equals(sheet))
++                .orElseThrow(() -> new PlanNotFoundException(sheet, planId));
++    }
++
++    /**
++     * Gives the plan's amount to the claims it generated that are still DRAFT, each edited as the
++     * claim form would (amount only; date, note, correction, reference and tags kept), writing
++     * CLAIM_EDITED, as its own change on the sheet the claim is on. A claim in any other status keeps
++     * its amount; one the claim form refuses to edit now (locked by another user, in a closed period,
++     * taking its amount from lines) is left as it is. Answers how many were edited.
++     */
++    public int reachDrafts(String sheet, String user, Long planId) {
++        BigDecimal amount = require(sheet, planId).getAmount();
++        List<PlanMade> mine = made.findByPlanIdIn(List.of(planId)).stream()
++                .sorted(java.util.Comparator.comparing(PlanMade::getOn)).toList();
++        int count = 0;
++        for (PlanMade m : mine) {
++            Optional<Claim> found = claims.find(m.getClaimId());
++            if (found.isEmpty() || found.get().getStatus() != ClaimStatus.DRAFT
++                    || found.get().getAmount().compareTo(amount) == 0) {
++                continue;
++            }
++            Claim c = found.get();
++            try {
++                rollup.change(c.getSheetId(), user, () -> claims.update(c.getSheetId(), user, c.getPersonId(),
++                        c.getId(), amount, c.getDate(), c.getNote(), c.getCorrects(), c.getRef(), null));
++                count++;
++            } catch (RuntimeException refused) {
++                // the claim form refuses this edit now: the claim keeps its amount
++            }
++        }
++        return count;
++    }
++
+     private String personName(String sheet, Plan plan) {
+         return people.findByIdAndSheetId(plan.getPersonId(), sheet)
+                 .orElseThrow(() -> new PersonNotFoundException(sheet, plan.getPersonId())).getName();
