@@ -1,0 +1,73 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 7a42e55..43530af 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -106,16 +106,20 @@ public class ClaimService {
+ 
+     /**
+      * Whether a claim counts in the live totals: OPEN, PENDING or SETTLED, except an OPEN or PENDING
+-     * claim not bound by a statement whose date one of its person's holds covers, and except a
+-     * claim deferred on the sheet's today.
++     * claim not bound by a statement whose date one of its person's holds covers or whose person's
++     * retirement date the sheet's today has reached, and except a claim deferred on the sheet's today.
+      */
+     public static boolean counts(Claim c, Person person, LocalDate today) {
+-        return c.getStatus().counts() && !leftOutByHold(c, person) && !c.isDeferredOn(today);
++        return c.getStatus().counts() && !leftOutByHold(c, person, today) && !c.isDeferredOn(today);
+     }
+ 
+-    /** Whether a hold leaves the claim out of the live totals (see {@link #counts}). */
+-    public static boolean leftOutByHold(Claim c, Person person) {
+-        return c.getStatus().isOpen() && !c.isBound() && person != null && person.isHeldOn(c.getDate());
++    /**
++     * Whether a hold, or its person's retirement reached on the sheet's today, leaves the claim out of
++     * the live totals (see {@link #counts}).
++     */
++    public static boolean leftOutByHold(Claim c, Person person, LocalDate today) {
++        return c.getStatus().isOpen() && !c.isBound() && person != null
++                && (person.isHeldOn(c.getDate()) || person.isRetiredOn(today));
+     }
+ 
+     /** Adds a claim to the person; a missing date takes the sheet's today. */
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueService.java b/src/main/java/net/officefloor/hq/app/due/DueService.java
+index fb06f81..a6ff07f 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueService.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueService.java
+@@ -52,7 +52,8 @@ import org.springframework.transaction.annotation.Transactional;
+  * figure for it; a person added later shows 0.00 for it; reopening makes them live again. A
+  * period's due-total is always the sum of the people's figures for it. A person's OPEN and PENDING claims dated within one of their holds
+  * count in none of these totals (each claim still shows its due), unless a statement binds them;
+- * their other claims still count. A claim's live due (not settled) is the greater of the floor in
++ * their other claims still count. From the day a person's retirement date is reached (the sheet's
++ * today on or after it) all their OPEN and PENDING claims are left out the same way. A claim's live due (not settled) is the greater of the floor in
+  * force on its date and its figure (the stated figure if a statement binds it, else the rate
+  * figure) plus its late charge; the floor is applied last. Settled and closed-period figures keep
+  * what they were fixed at.
+@@ -217,7 +218,7 @@ public class DueService {
+             Period in = PeriodService.of(sheetPeriods, c.getDate());
+             if (in != null && due != null) {
+                 ClaimStatus atEnd = statusOn(logs.get(c.getId()), in.getTo());
+-                if (atEnd != null && atEnd.counts() && !ClaimService.leftOutByHold(c, personOf.get(c.getPersonId()))
++                if (atEnd != null && atEnd.counts() && !ClaimService.leftOutByHold(c, personOf.get(c.getPersonId()), today)
+                         && !c.isDeferredOn(today)) {
+                     personPeriodDue.get(c.getPersonId()).merge(in.getName(), due, BigDecimal::add);
+                 }
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index 52acd31..28252bd 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -149,6 +149,14 @@ public class Person {
+         return retiredFrom != null;
+     }
+ 
++    /**
++     * Whether the person's retirement date is reached on the day: from then on their OPEN and
++     * PENDING claims not bound by a statement count in no live total.
++     */
++    public boolean isRetiredOn(LocalDate today) {
++        return retiredFrom != null && !today.isBefore(retiredFrom);
++    }
++
+     public void retire(LocalDate from) {
+         this.retiredFrom = from;
+     }
