@@ -65,12 +65,15 @@ public class RateService {
 
     private final RateRepository rates;
     private final RateChangeRepository changes;
+    private final RateVersionRepository versions;
     private final SheetService sheets;
     private final Audit audit;
 
-    public RateService(RateRepository rates, RateChangeRepository changes, SheetService sheets, Audit audit) {
+    public RateService(RateRepository rates, RateChangeRepository changes,
+            RateVersionRepository versions, SheetService sheets, Audit audit) {
         this.rates = rates;
         this.changes = changes;
+        this.versions = versions;
         this.sheets = sheets;
         this.audit = audit;
     }
@@ -143,7 +146,8 @@ public class RateService {
 
     /**
      * Sets the grade's rate from the date (null: from the beginning of time) through the to-date
-     * (null: no end), replacing any with the same from-date. A to-date before the from-date is refused.
+     * (null: no end). A rate with the same from-date keeps its value as an older version and takes the
+     * new one as its newest version, the one in force. A to-date before the from-date is refused.
      */
     @Transactional
     public Rate set(String sheet, String user, Grade grade, LocalDate from, LocalDate to, BigDecimal pct) {
@@ -156,10 +160,10 @@ public class RateService {
         if (rate == null) {
             rate = rates.saveAndFlush(new Rate(sheet, grade, from, to, pct));
         } else {
-            rate.setPct(pct);
-            rate.setTo(to);
+            rate.addVersion(pct, to);
             rates.flush();
         }
+        versions.save(new RateVersion(rate.getId(), rate.getVersion(), rate.getPct(), rate.getTo()));
         changes.save(new RateChange(sheet, grade, from, to, rate.getPct(), today));
         audit.recordOnCommit("RATE_SET sheet=" + sheet + " by=" + user.strip() + " grade=" + grade
                 + " rate=" + rate.getPct().toPlainString() + (from == null ? "" : " from=" + from)

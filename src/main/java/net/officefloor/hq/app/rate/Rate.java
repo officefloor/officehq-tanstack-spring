@@ -41,6 +41,10 @@ public class Rate {
     @Column(name = "to_date")
     private LocalDate to;
 
+    /** The number of the newest version, the one in force: also how many versions the rate has. */
+    @Column(name = "version", nullable = false)
+    private int version = 1;
+
     protected Rate() {
     }
 
@@ -50,6 +54,14 @@ public class Rate {
         this.from = from;
         this.to = to;
         setPct(pct);
+    }
+
+    /** A copy of a rate (as when a sheet is cloned) at the given version. */
+    public static Rate withVersion(String sheetId, Grade grade, LocalDate from, LocalDate to, BigDecimal pct,
+            int version) {
+        Rate r = new Rate(sheetId, grade, from, to, pct);
+        r.version = version;
+        return r;
     }
 
     public Long getId() {
@@ -76,6 +88,17 @@ public class Rate {
 
     public void setTo(LocalDate to) {
         this.to = to;
+    }
+
+    public int getVersion() {
+        return version;
+    }
+
+    /** Makes the given value the rate's newest version, the one in force. */
+    public void addVersion(BigDecimal pct, LocalDate to) {
+        setPct(pct);
+        setTo(to);
+        version++;
     }
 
     public BigDecimal getPct() {

@@ -34,6 +34,8 @@ import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateChange;
 import net.officefloor.hq.app.rate.RateChangeRepository;
 import net.officefloor.hq.app.rate.RateRepository;
+import net.officefloor.hq.app.rate.RateVersion;
+import net.officefloor.hq.app.rate.RateVersionRepository;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.DatedSetting;
 import net.officefloor.hq.app.sheet.DatedSettingChange;
@@ -68,6 +70,7 @@ public class SheetCloneService {
     private final SheetRoleRepository roles;
     private final RateRepository rates;
     private final RateChangeRepository rateChanges;
+    private final RateVersionRepository rateVersions;
     private final HolidayRepository holidays;
     private final VoidReasonRepository voidReasons;
     private final ClaimTemplateRepository templates;
@@ -87,7 +90,7 @@ public class SheetCloneService {
     public SheetCloneService(SheetRepository sheets, DatedSettingRepository dated,
             DatedSettingChangeRepository datedChanges, SheetPermissionRepository permissions,
             SheetRoleRepository roles, RateRepository rates, RateChangeRepository rateChanges,
-            HolidayRepository holidays, VoidReasonRepository voidReasons, ClaimTemplateRepository templates,
+            RateVersionRepository rateVersions, HolidayRepository holidays, VoidReasonRepository voidReasons, ClaimTemplateRepository templates,
             SheetTagRepository tags, PersonRepository people, PersonAliasRepository aliases,
             PatronRepository patrons, PoolRepository pools, PoolMemberRepository poolMembers,
             PeriodRepository periods, ClaimService claims, AccessService access, RollupService rollup,
@@ -99,6 +102,7 @@ public class SheetCloneService {
         this.roles = roles;
         this.rates = rates;
         this.rateChanges = rateChanges;
+        this.rateVersions = rateVersions;
         this.holidays = holidays;
         this.voidReasons = voidReasons;
         this.templates = templates;
@@ -163,7 +167,11 @@ public class SheetCloneService {
         }
         for (Rate r : rates.findBySheetId(sheet).stream()
                 .sorted(java.util.Comparator.comparing(Rate::getId)).toList()) {
-            rates.save(new Rate(target, r.getGrade(), r.getFrom(), r.getTo(), r.getPct()));
+            Rate copy = rates.save(Rate.withVersion(target, r.getGrade(), r.getFrom(), r.getTo(), r.getPct(),
+                    r.getVersion()));
+            for (RateVersion v : rateVersions.findByRateIdOrderByVersionAsc(r.getId())) {
+                rateVersions.save(new RateVersion(copy.getId(), v.getVersion(), v.getPct(), v.getTo()));
+            }
         }
         for (RateChange c : rateChanges.findBySheetIdOrderByIdAsc(sheet)) {
             rateChanges.save(new RateChange(target, c.getGrade(), c.getFrom(), c.getTo(), c.getPct(), c.getSetOn()));

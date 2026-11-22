@@ -36,10 +36,11 @@ public class RateController {
             LocalDate from, LocalDate to) {
     }
 
-    /** A grade's rate from a date (null: from the beginning of time), shown with two decimals. */
-    public record RateView(Grade grade, LocalDate from, LocalDate to, String pct) {
+    /** A grade's rate from a date (null: from the beginning of time), shown with two decimals, and its version count. */
+    public record RateView(Grade grade, LocalDate from, LocalDate to, String pct, int version) {
         static RateView of(Rate r) {
-            return new RateView(r.getGrade(), r.getFrom(), r.getTo(), r.getPct().setScale(2).toPlainString());
+            return new RateView(r.getGrade(), r.getFrom(), r.getTo(), r.getPct().setScale(2).toPlainString(),
+                    r.getVersion());
         }
     }
 
@@ -63,7 +64,7 @@ public class RateController {
         return new RatesView(service.list(sheet).stream().map(RateView::of).toList(), current);
     }
 
-    /** Sets the grade's rate from the given date, replacing a rate with the same grade and date. */
+    /** Sets the grade's rate from the given date, adding a new version to a rate with the same grade and date. */
     @PutMapping("/{grade}")
     public RateView set(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Grade grade,
             @RequestBody @Valid RateRequest request) {
