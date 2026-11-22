@@ -62,6 +62,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   const [error, setError] = useState('');
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
   const [reasons, setReasons] = useState<Record<number, string>>({});
+  const [commentText, setCommentText] = useState<Record<number, string>>({});
   const [voidWith, setVoidWith] = useState<Record<number, string>>({});
   const voidReasons = useVoidReasons(sheet);
   const [moveTo, setMoveTo] = useState<Record<number, string>>({});
@@ -176,6 +177,25 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   const addProof = (id: number) => {
     clearRowError(id);
     proof.mutate(id);
+  };
+
+  const commenter = useMutation({
+    mutationFn: (body: { id: number; text: string }) =>
+      postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${body.id}/comments`, { user, text: body.text }),
+    onSuccess: async (_c, body) => {
+      setCommentText((m) => ({ ...m, [body.id]: '' }));
+      await queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) });
+    },
+    onError: (_e, body) =>
+      setRowErrors((errs) => ({
+        ...errs,
+        [body.id]: 'That comment cannot be added: it must not be empty, and the sheet must be open to change.',
+      })),
+  });
+
+  const addComment = (id: number) => {
+    clearRowError(id);
+    commenter.mutate({ id, text: commentText[id] ?? '' });
   };
 
   const reminder = useMutation({
@@ -550,6 +570,31 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
             </button>{' '}
             <button type="button" data-testid="claim-proof" disabled={proof.isPending} onClick={() => addProof(c.id)}>
               Add proof
+            </button>{' '}
+            <ol data-testid="claim-comments">
+              {(c.comments ?? []).map((m, i) => (
+                <li key={i} data-testid="claim-comments-line">
+                  {`${m.by} on ${m.on}: ${m.text}`}
+                </li>
+              ))}
+            </ol>{' '}
+            <input
+              data-testid="claim-comment-text"
+              placeholder="Comment"
+              value={commentText[c.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setCommentText((m) => ({ ...m, [c.id]: v }));
+                clearRowError(c.id);
+              }}
+            />{' '}
+            <button
+              type="button"
+              data-testid="claim-comment-add"
+              disabled={commenter.isPending}
+              onClick={() => addComment(c.id)}
+            >
+              Comment
             </button>{' '}
             <ol data-testid="claim-log">
               {(c.log ?? []).map((l, i) => (

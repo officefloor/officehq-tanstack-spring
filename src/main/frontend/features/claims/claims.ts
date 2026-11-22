@@ -48,7 +48,10 @@ export type Claim = {
   tags: string[];
   /** The reason the claim was voided with, from the sheet's list; null when none was given. */
   voidReason: string | null;
+  /** The claim's comments, oldest first: who wrote each, the sheet's today then, and its text. */
+  comments: ClaimComment[];
 };
+export type ClaimComment = { by: string; on: string; text: string };
 export type ClaimLogLine = { status: ClaimStatus; by: string; on: string; due: string };
 export type ClaimSummary = { claimed: Record<string, string>; total: string };
 

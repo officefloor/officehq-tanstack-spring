@@ -54,6 +54,18 @@ public class ClaimController {
     public record DeferRequest(@NotBlank @Size(max = 100) String user, @NotNull LocalDate until) {
     }
 
+    /** Who comments on a claim, and the comment (one line). */
+    public record CommentRequest(@NotBlank @Size(max = 100) String user,
+            @Size(max = 1000) @Pattern(regexp = "[^\\r\\n]*") String text) {
+    }
+
+    /** A comment on a claim: who wrote it, the sheet's today then, and its text. */
+    public record CommentView(String by, LocalDate on, String text) {
+        static CommentView of(ClaimComment c) {
+            return new CommentView(c.getBy(), c.getOn(), c.getText());
+        }
+    }
+
     /** Who splits a claim, and the amount split off it. */
     public record SplitRequest(@NotBlank @Size(max = 100) String user,
             @NotNull @Digits(integer = 12, fraction = 2) BigDecimal amount) {
@@ -81,14 +93,14 @@ public class ClaimController {
             String number, String openedBy, boolean stated, String corrects, List<LogLineView> log,
             boolean deferred, LocalDate deferredUntil, int proofs, String splitFrom, String lockedBy,
             boolean lateEntry, LocalDate dueBy, LocalDate remindedOn, String ref, List<String> tags,
-            String voidReason) {
-        static ClaimView of(Claim c, List<ClaimLogEntry> log, LocalDate today) {
+            String voidReason, List<CommentView> comments) {
+        static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, LocalDate today) {
             return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(), c.getOpenedBy(), c.isStated(),
                     c.getCorrects(), log.stream().map(LogLineView::of).toList(), c.isDeferredOn(today),
                     c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(), c.lockHolder(today),
                     c.isLateEntry(), c.getDueBy(), c.getRemindedOn(), c.getRef(), c.getTags(),
-                    c.getVoidReason());
+                    c.getVoidReason(), comments.stream().map(CommentView::of).toList());
         }
     }
 
@@ -108,9 +120,10 @@ public class ClaimController {
     @GetMapping("/claims")
     public List<ClaimView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
         Map<Long, List<ClaimLogEntry>> logs = service.logs(sheet);
+        Map<Long, List<ClaimComment>> comments = service.comments(sheet);
         LocalDate today = service.today(sheet);
-        return service.list(sheet).stream().map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of()), today))
-                .toList();
+        return service.list(sheet).stream().map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of()),
+                comments.getOrDefault(c.getId(), List.of()), today)).toList();
     }
 
     /** Each person's claimed and the sheet's claimed-total. */
@@ -201,6 +214,14 @@ public class ClaimController {
                 () -> service.approve(sheet, request.user(), personId, id)));
     }
 
+    /** Adds a comment to a claim, kept with the user and the sheet's today. */
+    @PostMapping("/people/{personId}/claims/{id}/comments")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ClaimView comment(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @PathVariable Long id, @RequestBody @Valid CommentRequest request) {
+        return view(service.addComment(sheet, request.user(), personId, id, request.text()));
+    }
+
     /** Re-settles a SETTLED claim at its figure today (a steward only). */
     @PostMapping("/people/{personId}/claims/{id}/resettle")
     public ClaimView resettle(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
@@ -251,7 +272,7 @@ public class ClaimController {
     }
 
     private ClaimView view(Claim c) {
-        return ClaimView.of(c, service.log(c.getId()), service.today(c.getSheetId()));
+        return ClaimView.of(c, service.log(c.getId()), service.comments(c.getId()), service.today(c.getSheetId()));
     }
 
     private static String money(BigDecimal amount) {

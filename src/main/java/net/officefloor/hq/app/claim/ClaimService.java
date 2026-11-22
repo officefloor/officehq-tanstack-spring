@@ -46,11 +46,13 @@ public class ClaimService {
     private final HolidayService holidays;
     private final SheetTagRepository tagsUsed;
     private final VoidReasonService voidReasons;
+    private final ClaimCommentRepository comments;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit,
             RateService rates, PeriodService periods, AccessService access, ClaimLogRepository log,
             WatchService watches, RetiredNumberRepository retired, HolidayService holidays,
-            SheetTagRepository tagsUsed, VoidReasonService voidReasons) {
+            SheetTagRepository tagsUsed, VoidReasonService voidReasons, ClaimCommentRepository comments) {
+        this.comments = comments;
         this.voidReasons = voidReasons;
         this.tagsUsed = tagsUsed;
         this.holidays = holidays;
@@ -90,6 +92,36 @@ public class ClaimService {
     @Transactional(readOnly = true)
     public List<ClaimLogEntry> log(Long claimId) {
         return log.findByClaimIdOrderByIdAsc(claimId);
+    }
+
+    /** The sheet's claims' comments by claim id, each oldest first. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<ClaimComment>> comments(String sheet) {
+        return comments.findBySheetIdOrderByIdAsc(sheet).stream()
+                .collect(Collectors.groupingBy(ClaimComment::getClaimId, LinkedHashMap::new, Collectors.toList()));
+    }
+
+    /** The claim's comments, oldest first. */
+    @Transactional(readOnly = true)
+    public List<ClaimComment> comments(Long claimId) {
+        return comments.findByClaimIdOrderByIdAsc(claimId);
+    }
+
+    /**
+     * Adds a comment to the claim, by the user on the sheet's today, writing COMMENT_ADDED ending
+     * text=<text>. An empty comment is refused.
+     */
+    @Transactional
+    public Claim addComment(String sheet, String user, Long personId, Long id, String text) {
+        Claim claim = requireClaim(sheet, personId, id);
+        String t = text == null ? "" : text.strip();
+        if (t.isEmpty()) {
+            throw new ClaimCommentException("A comment cannot be empty");
+        }
+        Person person = requirePerson(sheet, personId);
+        comments.saveAndFlush(new ClaimComment(sheet, claim.getId(), user.strip(), sheets.today(sheet), t));
+        record("COMMENT_ADDED", sheet, user, person, claim, claim.getNumber(), " text=" + t);
+        return claim;
     }
 
     /**
