@@ -73,12 +73,12 @@ public class ClaimController {
     /** A claim with its status log (oldest first); the amount is shown with two decimals. */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String openedBy, boolean stated, String corrects, List<LogLineView> log,
-            boolean deferred, LocalDate deferredUntil, int proofs, String splitFrom) {
+            boolean deferred, LocalDate deferredUntil, int proofs, String splitFrom, String lockedBy) {
         static ClaimView of(Claim c, List<ClaimLogEntry> log, LocalDate today) {
             return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(), c.getOpenedBy(), c.isStated(),
                     c.getCorrects(), log.stream().map(LogLineView::of).toList(), c.isDeferredOn(today),
-                    c.getDeferredUntil(), c.getProofs(), c.getSplitFrom());
+                    c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(), c.lockHolder(today));
         }
     }
 
@@ -129,6 +129,20 @@ public class ClaimController {
         return view(rollup.change(sheet, request.user(),
                 () -> service.update(sheet, request.user(), personId, id, request.amount(), request.date(), request.note(),
                         request.corrects())));
+    }
+
+    /** Opens the claim's editor: locks it for the user against everyone else. */
+    @PostMapping("/people/{personId}/claims/{id}/lock")
+    public ClaimView lock(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
+        return view(service.lock(sheet, request.user(), personId, id));
+    }
+
+    /** Closes the claim's editor without saving: releases the user's lock on it. */
+    @PostMapping("/people/{personId}/claims/{id}/unlock")
+    public ClaimView unlock(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
+        return view(service.unlock(sheet, request.user(), personId, id));
     }
 
     /** Opens a DRAFT claim. */

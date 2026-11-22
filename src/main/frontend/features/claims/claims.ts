@@ -34,6 +34,8 @@ export type Claim = {
   proofs: number;
   /** The number of the claim this one was split off from; null for a claim not made by a split. */
   splitFrom: string | null;
+  /** Who holds the claim's editor open (locked against everyone else) on the sheet's today; null when no one does. */
+  lockedBy: string | null;
 };
 export type ClaimLogLine = { status: ClaimStatus; by: string; on: string; due: string };
 export type ClaimSummary = { claimed: Record<string, string>; total: string };

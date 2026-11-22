@@ -144,15 +144,60 @@ public class ClaimService {
         if (claim.getStatus() != ClaimStatus.DRAFT) {
             throw new ClaimNotEditableException(id, claim.getStatus());
         }
-        LocalDate on = date != null ? date : sheets.today(sheet);
+        LocalDate today = sheets.today(sheet);
+        if (claim.isLockedAgainst(user.strip(), today)) {
+            throw new ClaimLockedException(id, claim.lockHolder(today));
+        }
+        LocalDate on = date != null ? date : today;
         periods.requireOpen(sheet, claim.getDate());
         periods.requireOpen(sheet, on);
         Person person = requirePerson(sheet, personId);
         person.requireClaimable(on);
         requireCorrection(sheet, personId, amount, corrects);
         claim.update(amount, on, note, corrects);
+        claim.unlock();
         claims.flush();
         record("CLAIM_EDITED", sheet, user, person, claim);
+        return claim;
+    }
+
+    /**
+     * Opens the claim's editor for the user: locks the claim against every other user until the
+     * editor is saved or cancelled, or the sheet's today changes. Refused, taking no lock, for a claim
+     * that cannot be edited (not a DRAFT, or dated in a closed period) and for one another user holds.
+     * Any other lock the user holds on the same person's claims is released (one editor per person).
+     */
+    @Transactional
+    public Claim lock(String sheet, String user, Long personId, Long id) {
+        Claim claim = requireClaim(sheet, personId, id);
+        if (claim.getStatus() != ClaimStatus.DRAFT) {
+            throw new ClaimNotEditableException(id, claim.getStatus());
+        }
+        periods.requireOpen(sheet, claim.getDate());
+        LocalDate today = sheets.today(sheet);
+        String who = user.strip();
+        if (claim.isLockedAgainst(who, today)) {
+            throw new ClaimLockedException(id, claim.lockHolder(today));
+        }
+        for (Claim other : claims.findBySheetIdAndPersonId(sheet, personId)) {
+            if (!other.getId().equals(id) && who.equals(other.lockHolder(today))) {
+                other.unlock();
+            }
+        }
+        claim.lock(who, today);
+        claims.flush();
+        return claim;
+    }
+
+    /** Closes the claim's editor: releases the lock the user holds on it (nothing else changes). */
+    @Transactional
+    public Claim unlock(String sheet, String user, Long personId, Long id) {
+        Claim claim = requireClaim(sheet, personId, id);
+        LocalDate today = sheets.today(sheet);
+        if (user.strip().equals(claim.lockHolder(today))) {
+            claim.unlock();
+            claims.flush();
+        }
         return claim;
     }
 

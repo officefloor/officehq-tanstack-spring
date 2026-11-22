@@ -97,6 +97,14 @@ public class Claim {
     @Column(name = "split_from", length = 120)
     private String splitFrom;
 
+    /** Who holds the claim's editor open; null when no one does. */
+    @Column(name = "locked_by", length = 100)
+    private String lockedBy;
+
+    /** The sheet's today when the editor was opened; the lock lapses once today moves on. */
+    @Column(name = "locked_on")
+    private LocalDate lockedOn;
+
     protected Claim() {
     }
 
@@ -124,6 +132,29 @@ public class Claim {
     /** Lowers the claim's amount as part of it is split off. */
     void reduceBy(BigDecimal part) {
         this.amount = this.amount.subtract(part).setScale(2, RoundingMode.UNNECESSARY);
+    }
+
+    /** Who holds the claim's editor open on the sheet's today; null when no one does. */
+    public String lockHolder(LocalDate today) {
+        return lockedBy != null && today.equals(lockedOn) ? lockedBy : null;
+    }
+
+    /** Whether another user than {@code user} holds the claim's editor open on the sheet's today. */
+    public boolean isLockedAgainst(String user, LocalDate today) {
+        String holder = lockHolder(today);
+        return holder != null && !holder.equals(user);
+    }
+
+    /** Locks the claim's editor for the user on the sheet's today. */
+    void lock(String user, LocalDate today) {
+        this.lockedBy = user;
+        this.lockedOn = today;
+    }
+
+    /** Releases the claim's editor lock. */
+    void unlock() {
+        this.lockedBy = null;
+        this.lockedOn = null;
     }
 
     /** Records the number of the claim this one was split off from. */

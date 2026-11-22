@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useSubmitOnce } from '../../api/submitOnce';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -6,7 +6,7 @@ import { HttpError, postJson, putJson } from '../../api/http';
 import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import { usePeople } from '../people/people';
 import type { Person } from '../people/people';
-import { AMOUNT, CLAIM_NUMBER, SIGNED_AMOUNT, claimsRootKey, personClaimsPath, useClaims, useClaimSummary } from './claims';
+import { AMOUNT, CLAIM_NUMBER, SIGNED_AMOUNT, claimsKey, claimsRootKey, personClaimsPath, useClaims, useClaimSummary } from './claims';
 import type { Claim, ClaimAction } from './claims';
 import { dueKey, useDues } from '../due/due';
 import { periodOf, usePeriods } from '../periods/periods';
@@ -106,6 +106,10 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
         // Only a DRAFT can be edited: the refusal shows on the claim; the editor stays open.
         const id = body.id;
         setRowErrors((errs) => ({ ...errs, [id]: 'Only a draft claim can be edited; void it and add a new one.' }));
+      } else if (body.id !== undefined && e instanceof HttpError && e.status === 409) {
+        // Another user is editing the claim, or it is in a closed period: the editor stays open.
+        const id = body.id;
+        setRowErrors((errs) => ({ ...errs, [id]: 'That claim cannot be saved now: another user is editing it, or it is in a closed period.' }));
       } else {
         setError('That claim could not be saved.');
       }
@@ -303,15 +307,70 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
     save.mutate({ id: editing, amount: a, date: d === '' ? null : d, note, corrects: k === '' ? null : k });
   };
 
-  const openEditor = (c: Claim) => {
+  const fillEditor = (c: Claim) => {
     setError('');
-    clearRowError(c.id);
     setEditing(c.id);
     setAmount(c.amount);
     setDate(c.date);
     setNote(c.note);
     setCorrects(c.corrects ?? '');
   };
+
+  // The edit button locks the claim for this user against everyone else; a refusal (not a draft, in
+  // a closed period, locked by another user, or a viewer) shows on the claim and opens nothing.
+  const lock = useMutation({
+    mutationFn: (c: Claim) => postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${c.id}/lock`, { user }),
+    onSuccess: async (locked) => {
+      fillEditor(locked);
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
+    },
+    onError: (e, c) => {
+      const why =
+        e instanceof HttpError && e.status === 423
+          ? 'Only a draft claim can be edited; void it and add a new one.'
+          : e instanceof HttpError && e.status === 403
+            ? 'You may not edit claims on this sheet.'
+            : 'That claim cannot be edited now: it is in a closed period, or another user is editing it.';
+      setRowErrors((errs) => ({ ...errs, [c.id]: why }));
+    },
+  });
+
+  const unlock = useMutation({
+    mutationFn: (id: number) => postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${id}/unlock`, { user }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
+    },
+  });
+
+  const openEditor = (c: Claim) => {
+    clearRowError(c.id);
+    // The form targets this claim at once (so it never adds a new claim meanwhile), but fills with
+    // the claim's values only once the lock is granted; a refused one leaves it targeted and
+    // empty, so a save is refused by the store too, until the editor is cancelled.
+    setError('');
+    setEditing(c.id);
+    setAmount('');
+    setDate('');
+    setNote('');
+    setCorrects('');
+    lock.mutate(c);
+  };
+
+  const cancelEditor = (id: number) => {
+    clearRowError(id);
+    reset();
+    unlock.mutate(id);
+  };
+
+  // A claim this user still holds open (from before a re-load) comes back with its editor open.
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current || !claims.data || claims.isFetching) return;
+    restored.current = true;
+    const held = claims.data.find((c) => c.personId === person.id && c.lockedBy === user);
+    if (held && editing === undefined) fillEditor(held);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [claims.data, claims.isFetching]);
 
   const field = (set: (v: string) => void) => (e: { target: { value: string } }) => {
     set(e.target.value);
@@ -474,13 +533,13 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
             >
               Move
             </button>{' '}
-            <button type="button" data-testid="claim-edit" onClick={() => openEditor(c)}>
+            <button type="button" data-testid="claim-edit" disabled={lock.isPending} onClick={() => openEditor(c)}>
               Edit
             </button>
             {editing === c.id && (
               <>
                 {' '}
-                <button type="button" data-testid="claim-cancel" onClick={reset}>
+                <button type="button" data-testid="claim-cancel" onClick={() => cancelEditor(c.id)}>
                   Cancel
                 </button>
               </>
