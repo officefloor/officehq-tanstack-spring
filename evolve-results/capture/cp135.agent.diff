@@ -1,0 +1,115 @@
+diff --git a/src/main/frontend/features/export/exportPools.slot.tsx b/src/main/frontend/features/export/exportPools.slot.tsx
+new file mode 100644
+index 0000000..9adf631
+--- /dev/null
++++ b/src/main/frontend/features/export/exportPools.slot.tsx
+@@ -0,0 +1,23 @@
++import { SheetPanels } from '../../slots/defs/sheetPanels';
++import { poolsPath } from '../pools/pools';
++
++/** Downloads the sheet's pools as a CSV file (built by the server from what the store holds now). */
++function ExportPools({ sheet }: { user: string; sheet: string }) {
++  const download = () => {
++    const a = document.createElement('a');
++    a.href = `${poolsPath(sheet)}/export`;
++    a.download = 'pools.csv';
++    document.body.appendChild(a);
++    a.click();
++    a.remove();
++  };
++  return (
++    <p>
++      <button type="button" data-testid="export-pools" onClick={download}>
++        Export pools CSV
++      </button>
++    </p>
++  );
++}
++
++export const contribution = SheetPanels.fill({ order: 6.71, Component: ExportPools });
+diff --git a/src/main/java/net/officefloor/hq/app/export/PoolsExportController.java b/src/main/java/net/officefloor/hq/app/export/PoolsExportController.java
+new file mode 100644
+index 0000000..45a33ff
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/export/PoolsExportController.java
+@@ -0,0 +1,37 @@
++package net.officefloor.hq.app.export;
++
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.Size;
++import java.nio.charset.StandardCharsets;
++import org.springframework.http.ContentDisposition;
++import org.springframework.http.HttpHeaders;
++import org.springframework.http.MediaType;
++import org.springframework.http.ResponseEntity;
++import org.springframework.validation.annotation.Validated;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/sheets/{sheet}/pools/export")
++@Validated
++public class PoolsExportController {
++
++    private final PoolsExportService service;
++
++    public PoolsExportController(PoolsExportService service) {
++        this.service = service;
++    }
++
++    /** The sheet's pools as a CSV file download. */
++    @GetMapping
++    public ResponseEntity<byte[]> export(@PathVariable @NotBlank @Size(max = 100) String sheet) {
++        byte[] body = service.csv(sheet).getBytes(StandardCharsets.UTF_8);
++        return ResponseEntity.ok()
++                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
++                .header(HttpHeaders.CONTENT_DISPOSITION,
++                        ContentDisposition.attachment().filename("pools.csv").build().toString())
++                .body(body);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/export/PoolsExportService.java b/src/main/java/net/officefloor/hq/app/export/PoolsExportService.java
+new file mode 100644
+index 0000000..82b2073
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/export/PoolsExportService.java
+@@ -0,0 +1,37 @@
++package net.officefloor.hq.app.export;
++
++import net.officefloor.hq.app.pool.PoolService;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++/**
++ * The pools export: a header line {@code pool,member,share,cut}, then one line per member, pools in
++ * the order added and members in the order added. A member pool is written {@code pool:<name>}; the
++ * cut is as shown (empty when the pool shows none, or the member is out of its dates). Values are
++ * quoted as in the people export; every line ends with a line feed.
++ */
++@Service
++public class PoolsExportService {
++
++    private final PoolService pools;
++
++    public PoolsExportService(PoolService pools) {
++        this.pools = pools;
++    }
++
++    @Transactional(readOnly = true)
++    public String csv(String sheet) {
++        StringBuilder out = new StringBuilder("pool,member,share,cut\n");
++        for (PoolService.PoolView p : pools.list(sheet)) {
++            for (PoolService.MemberView m : p.members()) {
++                String member = m.pool() != null ? "pool:" + m.pool() : m.name();
++                String cut = p.balanced() && m.current() && m.cut() != null ? m.cut() : "";
++                out.append(PeopleExportService.field(p.name())).append(',')
++                        .append(PeopleExportService.field(member)).append(',')
++                        .append(PeopleExportService.field(m.share())).append(',')
++                        .append(PeopleExportService.field(cut)).append('\n');
++            }
++        }
++        return out.toString();
++    }
++}
