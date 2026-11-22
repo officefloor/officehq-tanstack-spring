@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.watch.WatchService;
 import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.due.DueService;
 import net.officefloor.hq.app.period.Period;
@@ -37,10 +38,13 @@ public class ClaimService {
     private final PeriodService periods;
     private final AccessService access;
     private final ClaimLogRepository log;
+    private final WatchService watches;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit,
-            RateService rates, PeriodService periods, AccessService access, ClaimLogRepository log) {
+            RateService rates, PeriodService periods, AccessService access, ClaimLogRepository log,
+            WatchService watches) {
         this.log = log;
+        this.watches = watches;
         this.access = access;
         this.periods = periods;
         this.rates = rates;
@@ -207,6 +211,9 @@ public class ClaimService {
         };
         String extra = next == ClaimStatus.SETTLED ? dueField(claim) : "";
         record(event, sheet, user, person, claim, claim.getNumber(), extra);
+        if (next == ClaimStatus.SETTLED) {
+            watches.notifyWatchers(sheet, user, person, claim.getNumber());
+        }
         return claim;
     }
 
@@ -315,6 +322,7 @@ public class ClaimService {
         claims.flush();
         logStatus(sheet, user, person, claim);
         record("CLAIM_APPROVED", sheet, user, person, claim, claim.getNumber(), dueField(claim));
+        watches.notifyWatchers(sheet, user, person, claim.getNumber());
         return claim;
     }
 
@@ -370,6 +378,7 @@ public class ClaimService {
         logStatus(sheet, user, person, claim);
         record("CLAIM_RESETTLED", sheet, user, person, claim, claim.getNumber(),
                 " old=" + figure(old) + " new=" + figure(now));
+        watches.notifyWatchers(sheet, user, person, claim.getNumber());
         return claim;
     }
 
