@@ -1,0 +1,82 @@
+diff --git a/src/main/frontend/features/due/due.ts b/src/main/frontend/features/due/due.ts
+index 6cc68ae..5950bee 100644
+--- a/src/main/frontend/features/due/due.ts
++++ b/src/main/frontend/features/due/due.ts
+@@ -9,7 +9,7 @@ export type Dues = {
+   total: string;
+   /** Due-total by period name. */
+   periods: Record<string, string>;
+-  /** Each claim's due-by (fixed when the claim was created: the terms-th business day after its date) and whether it is overdue, by claim id. */
++  /** Each claim's due-by (fixed when the claim was created: the terms in force on the sheet's today then, counted in business days after its date) and whether it is overdue, by claim id. */
+   claimOverdue: Record<string, { dueBy: string; overdue: boolean }>;
+   /** Overdue count and overdue-total by person id: their counted OPEN and PENDING claims past due-by. */
+   peopleOverdue: Record<string, Overdue>;
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index 047cff9..d0e74f4 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -366,7 +366,7 @@ public class AccessController {
+         return settingsOf(sheet);
+     }
+ 
+-    /** Records the sheet's terms from a date; they fix the due-by of claims created later, dated on or after it, whose grade has no terms of its own in force. */
++    /** Records the sheet's terms from a date; they fix the due-by of claims created while the sheet's today is on or after it, whose grade has no terms of its own in force. */
+     @PutMapping("/settings/terms")
+     public SettingsView setTerms(@PathVariable @NotBlank @Size(max = 100) String sheet,
+             @RequestBody @Valid TermsRequest request) {
+@@ -374,7 +374,7 @@ public class AccessController {
+         return settingsOf(sheet);
+     }
+ 
+-    /** Records a grade's own terms from a date; they fix the due-by of the grade's claims created later, dated on or after it. */
++    /** Records a grade's own terms from a date; they fix the due-by of the grade's claims created while the sheet's today is on or after it. */
+     @PutMapping("/settings/terms/{grade}")
+     public SettingsView setGradeTerms(@PathVariable @NotBlank @Size(max = 100) String sheet,
+             @PathVariable Grade grade, @RequestBody @Valid TermsRequest request) {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index c2fc97c..11ba242 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -264,7 +264,7 @@ public class ClaimService {
+         person.requireClaimable(on);
+         // A claim belongs to the period containing its due-by, fixed now as the terms-th business day
+         // after its date, skipping weekends and the sheet's holidays as they stand now.
+-        int terms = termsFor(sheet, person, on);
++        int terms = termsFor(sheet, person);
+         LocalDate dueBy = holidays.businessDaysAfter(sheet, on, terms);
+         periods.requireOpen(sheet, dueBy);
+         Claim fresh = new Claim(sheet, personId, amount, on, note, corrects, dueBy, terms);
+@@ -690,7 +690,7 @@ public class ClaimService {
+      * deferred one, nor one in a closed period): the claim keeps the rest and is freed from any
+      * statement; a new OPEN claim of the same person with the split-off amount, the same date and
+      * note, the next number, opened by the user and with a due-by fixed now from the terms in force
+-     * on the date, shows the original's number as split-from. A user whose role may not open a claim
++     * on the sheet's today, shows the original's number as split-from. A user whose role may not open a claim
+      * cannot split one. Writes CLAIM_SPLIT (the original, ending into=<new number>) then
+      * CLAIM_OPENED for the new claim.
+      */
+@@ -714,7 +714,7 @@ public class ClaimService {
+         LocalDate on = claim.getDate();
+         claim.reduceBy(amount);
+         claim.unbindFromStatement();
+-        int partTerms = termsFor(sheet, person, on);
++        int partTerms = termsFor(sheet, person);
+         Claim part = new Claim(sheet, personId, amount, on, claim.getNote(), null,
+                 holidays.businessDaysAfter(sheet, on, partTerms), partTerms);
+         if (periods.softClosedOn(sheet, part.getDueBy()) != null) {
+@@ -1307,10 +1307,12 @@ public class ClaimService {
+     }
+ 
+     /**
+-     * The terms (business days) fixing the due-by of the person's claim dated {@code on}: the person's own
+-     * terms in force on that date, else those of their grade in force on that date, else the sheet's.
++     * The terms (business days) fixing the due-by of a claim of the person created now: the person's own
++     * terms in force on the sheet's today, else those of the grade they have that day in force that day,
++     * else the sheet's in force that day.
+      */
+-    private int termsFor(String sheet, Person person, LocalDate on) {
++    private int termsFor(String sheet, Person person) {
++        LocalDate on = sheets.today(sheet);
+         Integer own = person.termsOn(on);
+         return own != null ? own : sheets.terms(sheet, person.gradeOn(on), on);
+     }
