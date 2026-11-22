@@ -131,3 +131,14 @@ export function useDelegations(sheet: string) {
     queryFn: () => getJson<DelegationLine[]>(`${sheetPath(sheet)}/delegations`),
   });
 }
+
+/** Query key for the role a user acts in on the sheet's today; under rolesKey, so a role change re-reads it. */
+export const roleOfKey = (sheet: string, user: string) => [...rolesKey(sheet), 'of', user] as const;
+
+/** The role the user acts in on the sheet's today (as of the screen's date, when one is set). */
+export function useRoleOf(sheet: string, user: string) {
+  return useQuery({
+    queryKey: roleOfKey(sheet, user),
+    queryFn: () => getJson<RoleAssignment>(`${sheetPath(sheet)}/role-of/${encodeURIComponent(user)}`),
+  });
+}

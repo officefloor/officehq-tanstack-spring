@@ -30,7 +30,7 @@ public class StatementService {
 
     /**
      * A person's statements: how many, the last one's due-total (null where n/a) and date, and each
-     * one still standing (their own and those carried to them), oldest first by date.
+     * one still standing (their own and those carried to them), oldest first by the day taken.
      */
     public record Summary(int count, BigDecimal lastDueTotal, LocalDate lastDate, List<Line> lines) {
     }
@@ -73,7 +73,7 @@ public class StatementService {
         byPerson.forEach((person, taken) -> {
             Statement last = lastOf(taken);
             List<Line> lines = taken.stream()
-                    .sorted(java.util.Comparator.comparing(Statement::getDate).thenComparing(Statement::getId))
+                    .sorted(java.util.Comparator.comparing(Statement::getTakenOn).thenComparing(Statement::getId))
                     .map(t -> new Line(t.getDate(), t.getDueTotal()))
                     .toList();
             out.put(person, new Summary(taken.size(), last.getDueTotal(), last.getDate(), lines));

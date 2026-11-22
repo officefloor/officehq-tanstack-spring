@@ -253,6 +253,13 @@ public class AccessController {
         return service.roles(sheet).stream().map(RoleView::of).toList();
     }
 
+    /** The role the user acts in on the sheet's today (a delegation in force makes them a steward). */
+    @GetMapping("/role-of/{name}")
+    public RoleView roleOf(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @PathVariable @NotBlank @Size(max = 100) String name) {
+        return new RoleView(name.strip(), service.roleOf(sheet, name).name());
+    }
+
     @PutMapping("/roles/{name}")
     public RoleView setRole(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @PathVariable @NotBlank @Size(max = 100) String name, @RequestBody @Valid RoleRequest request) {
