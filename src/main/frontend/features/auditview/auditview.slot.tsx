@@ -9,8 +9,9 @@ const auditPath = (sheet: string, name: string) =>
 
 /**
  * The audit viewer: the sheet's audit lines as the audit file holds them, newest first; with a
- * name in the filter, only the lines about that person (name= or person=), followed — for a person
- * transferred here — by the lines about them from the sheet they came from. Read on each "Show".
+ * name in the filter, only the lines about that person (name= or person=), then those of the
+ * sheet's descendants (sheets by id), then — for a person transferred here — the lines about them
+ * from the sheet they came from. Read on each "Show".
  */
 function AuditViewer({ sheet }: { user: string; sheet: string }) {
   const [filter, setFilter] = useState('');

@@ -1,6 +1,11 @@
 package net.officefloor.hq.app.auditview;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -8,6 +13,7 @@ import java.util.regex.Pattern;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 
 /**
@@ -25,16 +31,19 @@ public class AuditViewService {
 
     private final Audit audit;
     private final PersonRepository people;
+    private final SheetService sheets;
 
-    public AuditViewService(Audit audit, PersonRepository people) {
+    public AuditViewService(Audit audit, PersonRepository people, SheetService sheets) {
         this.audit = audit;
         this.people = people;
+        this.sheets = sheets;
     }
 
     /**
      * The sheet's audit lines, newest first, exactly as the file holds them. With a name, only the
      * lines carrying name=&lt;name&gt; or person=&lt;name&gt;, the name compared without surrounding
-     * spaces and ignoring case. When that person was transferred here, the lines about them from the
+     * spaces and ignoring case, followed by the matching lines of each of the sheet's descendants
+     * (each sheet's lines newest first, the sheets by id). When that person was transferred here, the lines about them from the
      * sheet they came from follow, newest first, exactly as the file holds them.
      */
     public List<String> lines(String sheet, String name) {
@@ -42,12 +51,30 @@ public class AuditViewService {
         List<String> all = audit.lines();
         List<String> shown = sheetLines(all, sheet, wanted);
         if (!wanted.isEmpty()) {
+            for (String descendant : descendants(sheet)) {
+                shown.addAll(sheetLines(all, descendant, wanted));
+            }
             people.findBySheetIdAndNameKey(sheet, Person.keyOf(name))
                     .map(Person::getOriginSheet)
                     .filter(origin -> !origin.equals(sheet))
                     .ifPresent(origin -> shown.addAll(sheetLines(all, origin, wanted)));
         }
         return shown;
+    }
+
+    /** The sheet's descendants (children, their children, ...), each once, by id; never the sheet itself. */
+    private Set<String> descendants(String sheet) {
+        Set<String> seen = new LinkedHashSet<>(List.of(sheet));
+        Deque<String> todo = new ArrayDeque<>(List.of(sheet));
+        while (!todo.isEmpty()) {
+            for (String child : sheets.children(todo.poll())) {
+                if (seen.add(child)) {
+                    todo.add(child);
+                }
+            }
+        }
+        seen.remove(sheet);
+        return new TreeSet<>(seen);
     }
 
     /** The sheet's lines, newest first; with a wanted name, only those about that person. */

@@ -21,7 +21,10 @@ public class AuditViewController {
         this.service = service;
     }
 
-    /** The sheet's audit lines, newest first; with a name, only the lines about that person. */
+    /**
+     * The sheet's audit lines, newest first; with a name, only the lines about that person, then
+     * the matching lines of the sheet's descendants, then those of the sheet the person came from.
+     */
     @GetMapping("/audit")
     public List<String> lines(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestParam(required = false, defaultValue = "") @Size(max = 100) String name) {
