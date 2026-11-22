@@ -36,8 +36,8 @@ final class BulkClaims {
         // the sheet's claims come newest first; keep that order within each person
         List<Claim> chosen = new ArrayList<>(claims.list(sheet).stream().filter(c -> selected.contains(c.getId()))
                 .toList());
-        chosen.sort(Comparator.comparing((Claim c) -> personOrder.getOrDefault(c.getPersonId(), Integer.MAX_VALUE))
-                .thenComparing(Claim::getId, Comparator.reverseOrder()));
+        // a stable sort by person keeps the list order (newest first, a moved claim newest) within each person
+        chosen.sort(Comparator.comparing((Claim c) -> personOrder.getOrDefault(c.getPersonId(), Integer.MAX_VALUE)));
         int done = 0;
         for (Claim c : chosen) {
             try {

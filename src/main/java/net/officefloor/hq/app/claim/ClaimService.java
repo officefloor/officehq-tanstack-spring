@@ -674,6 +674,15 @@ public class ClaimService {
      */
     @Transactional
     public Claim reassign(String sheet, String user, Long personId, Long id, Long toPersonId) {
+        return reassign(sheet, user, personId, id, toPersonId, false);
+    }
+
+    /**
+     * As {@link #reassign(String, String, Long, Long, Long)}; {@code toSame} lets a claim be moved
+     * to the person it is already on (a bulk move selects claims of any person, the target's own included).
+     */
+    @Transactional
+    public Claim reassign(String sheet, String user, Long personId, Long id, Long toPersonId, boolean toSame) {
         Claim claim = requireClaim(sheet, personId, id);
         if (!access.may(sheet, user, Action.reassign)) {
             throw new ClaimReassignException("A " + access.roleOf(sheet, user) + " may not move a claim on this sheet");
@@ -682,7 +691,7 @@ public class ClaimService {
         if (status != ClaimStatus.DRAFT && !status.isOpen()) {
             throw new ClaimReassignException("Claim " + id + " is " + status + " and cannot move");
         }
-        if (toPersonId == null || toPersonId.equals(personId)) {
+        if (toPersonId == null || (!toSame && toPersonId.equals(personId))) {
             throw new ClaimReassignException("Choose another person to move the claim to");
         }
         Person from = requirePerson(sheet, personId);
