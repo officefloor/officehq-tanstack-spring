@@ -56,10 +56,11 @@ public class PoolService {
     /**
      * A member as shown: the person (null for a pool member), the member pool's name (null for a
      * person), the name, its share, whether retired, its cut (blank: none), its from-date and to-date
-     * (null: none), and whether its dates include the sheet's today.
+     * (null: none), whether its dates include the sheet's today, and its cuts fixed when periods were
+     * closed or soft-closed (by period id; blank: none then).
      */
     public record MemberView(Long personId, String pool, String name, String share, boolean retired, String cut,
-            LocalDate from, LocalDate to, boolean current) {
+            LocalDate from, LocalDate to, boolean current, Map<Long, String> fixedCuts) {
     }
 
     /** A pool as shown, with its total share, whether it is balanced, and whether it is a crew's. */
@@ -72,11 +73,14 @@ public class PoolService {
     private final PersonRepository people;
     private final CrewRepository crews;
     private final CrewMemberRepository crewMembers;
+    private final PeriodPoolCutRepository fixed;
     private final SheetService sheets;
     private final Audit audit;
 
     public PoolService(PoolRepository pools, PoolMemberRepository members, PersonRepository people,
-            CrewRepository crews, CrewMemberRepository crewMembers, SheetService sheets, Audit audit) {
+            CrewRepository crews, CrewMemberRepository crewMembers, PeriodPoolCutRepository fixed,
+            SheetService sheets, Audit audit) {
+        this.fixed = fixed;
         this.pools = pools;
         this.members = members;
         this.crews = crews;
@@ -136,6 +140,13 @@ public class PoolService {
             totalOf.put(p.getId(), total);
         }
 
+        // the cuts fixed when periods were closed or soft-closed: by pool name, then member key, then period id
+        Map<String, Map<String, Map<Long, String>>> fixedOf = new HashMap<>();
+        for (PeriodPoolCut c : fixed.findBySheetId(sheet)) {
+            fixedOf.computeIfAbsent(c.getPoolName(), k -> new HashMap<>())
+                    .computeIfAbsent(c.getMemberKey(), k -> new HashMap<>()).put(c.getPeriodId(), c.getCut());
+        }
+
         Map<Long, BigDecimal[]> cutsOf = new HashMap<>();
         for (Pool p : all) {
             cutsFor(p.getId(), pot, byPool, retiredOf, heldOf, outOf, totalOf, membershipOf, cutsOf, 0);
@@ -152,19 +163,51 @@ public class PoolService {
                 PoolMember m = ms.get(i);
                 String cut = cuts == null || cuts[i] == null ? "" : cuts[i].toPlainString();
                 String share = m.getShare().setScale(2).toPlainString();
+                Map<String, Map<Long, String>> fixedInPool = fixedOf.getOrDefault(p.getName(), Map.of());
                 if (m.getMemberPoolId() != null) {
                     Pool inner = poolById.get(m.getMemberPoolId());
                     String n = inner == null ? "" : inner.getName();
-                    views.add(new MemberView(null, n, n, share, false, cut, m.getFromDate(), m.getToDate(), !out[i]));
+                    views.add(new MemberView(null, n, n, share, false, cut, m.getFromDate(), m.getToDate(), !out[i],
+                            fixedInPool.getOrDefault(memberKey(null, n), Map.of())));
                 } else {
                     Person person = byId.get(m.getPersonId());
                     views.add(new MemberView(m.getPersonId(), null, person == null ? "" : person.getName(), share,
-                            retired[i], cut, m.getFromDate(), m.getToDate(), !out[i]));
+                            retired[i], cut, m.getFromDate(), m.getToDate(), !out[i],
+                            fixedInPool.getOrDefault(memberKey(m.getPersonId(), null), Map.of())));
                 }
             }
             return new PoolView(p.getName(), total.toPlainString(), total.compareTo(HUNDRED) == 0, views,
                     p.getId() < 0);
         }).toList();
+    }
+
+    /** A member's key among its pool's fixed cuts: "person:<id>" for a person, "pool:<name>" for a pool. */
+    static String memberKey(Long personId, String pool) {
+        return personId != null ? "person:" + personId : "pool:" + pool;
+    }
+
+    /**
+     * Fixes (afresh) every pool member's cut for the period as it stands now: the cut each pool shows
+     * (blank when the pool shows none or the member is out of its dates), kept until the period reopens.
+     */
+    @Transactional
+    public void fixCuts(String sheet, Long periodId) {
+        fixed.deleteByPeriodId(periodId);
+        fixed.flush();
+        for (PoolView p : list(sheet)) {
+            for (MemberView m : p.members()) {
+                String cut = p.balanced() && m.current() ? m.cut() : "";
+                fixed.save(new PeriodPoolCut(sheet, periodId, p.name(), memberKey(m.personId(), m.pool()), cut));
+            }
+        }
+        fixed.flush();
+    }
+
+    /** Makes the period's pool cuts live again: drops those fixed for it. */
+    @Transactional
+    public void unfixCuts(Long periodId) {
+        fixed.deleteByPeriodId(periodId);
+        fixed.flush();
     }
 
     /**

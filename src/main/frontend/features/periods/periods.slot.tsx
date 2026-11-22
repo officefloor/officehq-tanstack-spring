@@ -6,6 +6,7 @@ import { postJson } from '../../api/http';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { dueKey, useDues } from '../due/due';
 import { validDate } from '../rates/rates';
+import { poolsKey } from '../pools/pools';
 import { periodsKey, periodsPath, usePeriods } from './periods';
 import type { Period } from './periods';
 
@@ -31,6 +32,8 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: periodsKey(sheet) }),
         queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
+        // closing fixes the pool members' cuts for the period; reopening makes them live again
+        queryClient.invalidateQueries({ queryKey: poolsKey(sheet) }),
       ]);
     },
     onError: (_e, { name, action }) =>

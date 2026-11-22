@@ -8,7 +8,9 @@ import type { Person } from '../people/people';
  *  when the pool is unbalanced or has no pot). A pool that is a member of another has its cut there
  *  as its pot; one that is a member of none has the sheet's pot. A membership may carry a from-date
  *  and a to-date (null: none); `current` is whether they include the sheet's today — a member that is
- *  not current is left out of the pool entirely (no share counted, no cut). */
+ *  not current is left out of the pool entirely (no share counted, no cut). `fixedCuts`: the member's
+ *  cut fixed when a period was closed or soft-closed, by period id ('' for none then); a period that is
+ *  open again has none. */
 export type PoolMember = {
   personId: number | null;
   pool: string | null;
@@ -19,6 +21,7 @@ export type PoolMember = {
   from: string | null;
   to: string | null;
   current: boolean;
+  fixedCuts: Record<string, string>;
 };
 /** A pool: its members, and its total share (a retired member counts as given); balanced at exactly 100.00.
  *  `crew`: the pool is a crew's (its lead and members at equal shares) — its members are the crew's, so

@@ -9,13 +9,14 @@ import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.access.Action;
 import net.officefloor.hq.app.due.DueService;
+import net.officefloor.hq.app.pool.PoolService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Closes a period, fixing its due-total and every person's due-total and carried figure for it at
- * that moment; reopening makes them live again.
+ * Closes a period, fixing its due-total, every person's due-total and carried figure, and every
+ * pool member's cut for it at that moment; reopening makes them live again.
  */
 @Service
 public class PeriodCloseService {
@@ -24,13 +25,15 @@ public class PeriodCloseService {
     private final PeriodRepository repository;
     private final PeriodPersonTotalRepository personTotals;
     private final DueService dues;
+    private final PoolService pools;
     private final SheetService sheets;
     private final AccessService access;
     private final Audit audit;
 
     public PeriodCloseService(PeriodService periods, PeriodRepository repository,
-            PeriodPersonTotalRepository personTotals, DueService dues,
+            PeriodPersonTotalRepository personTotals, DueService dues, PoolService pools,
             SheetService sheets, AccessService access, Audit audit) {
+        this.pools = pools;
         this.access = access;
         this.periods = periods;
         this.repository = repository;
@@ -104,10 +107,12 @@ public class PeriodCloseService {
         if (period.isFixed()) {
             // A soft-closed period being closed: its figures are worked out live again, then fixed.
             personTotals.deleteByPeriodId(period.getId());
+            pools.unfixCuts(period.getId());
             period.reopen();
             personTotals.flush();
             repository.flush();
         }
+        pools.fixCuts(sheet, period.getId());
         DueService.Dues due = dues.dues(sheet);
         BigDecimal total = due.periods().getOrDefault(name, BigDecimal.ZERO).setScale(2);
         due.peoplePeriods().forEach((person, byPeriod) -> {
@@ -145,6 +150,7 @@ public class PeriodCloseService {
             throw new PeriodRefusedException("The period " + name + " is not closed");
         }
         personTotals.deleteByPeriodId(period.getId());
+        pools.unfixCuts(period.getId());
         period.reopen();
         personTotals.flush();
         repository.flush();

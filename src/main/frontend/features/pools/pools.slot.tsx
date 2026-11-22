@@ -6,14 +6,28 @@ import { useSubmitOnce } from '../../api/submitOnce';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { usePeople } from '../people/people';
 import { usePeriods } from '../periods/periods';
+import type { Period } from '../periods/periods';
 import { useSheetToday } from '../sheet/today';
 import { cutAsOf, cutsShown as showsCuts, hundredths, usePoolsAsOf, memberRetired, poolTotal, MAX_POOL_DEPTH, poolMembersPath, poolsKey, poolsPath, POOL_PREFIX, SHARE, usePools } from './pools';
 import type { Pool, PoolMember } from './pools';
 
 /** A member's cut as it stood at the end of a period (its to-date as the sheet's today); empty when none. */
-function PeriodCut({ sheet, pool, member, period, to }: { sheet: string; pool: string; member: PoolMember; period: string; to: string }) {
+function LivePeriodCut({ sheet, pool, member, period, to }: { sheet: string; pool: string; member: PoolMember; period: string; to: string }) {
   const then = usePoolsAsOf(sheet, to);
   const cut = then.data ? cutAsOf(then.data, pool, member) : '';
+  return <PeriodCutCell period={period} cut={cut} />;
+}
+
+/** A member's cut for a period: as fixed when the period was closed or soft-closed, else live as it
+ *  stood at the period's end. */
+function PeriodCut({ sheet, pool, member, period }: { sheet: string; pool: string; member: PoolMember; period: Period }) {
+  if (period.closed || period.softClosed) {
+    return <PeriodCutCell period={period.name} cut={member.fixedCuts?.[String(period.id)] ?? ''} />;
+  }
+  return <LivePeriodCut sheet={sheet} pool={pool} member={member} period={period.name} to={period.to} />;
+}
+
+function PeriodCutCell({ period, cut }: { period: string; cut: string }) {
   return (
     <>
       {' '}
@@ -52,8 +66,9 @@ function PoolRow({ user, sheet, pool, all }: { user: string; sheet: string; pool
   const people = usePeople(sheet);
   const periods = usePeriods(sheet);
   const today = useSheetToday(sheet);
-  // the periods ended by the sheet's today: each member shows its cut as it stood at their end
-  const ended = today === undefined ? [] : (periods.data ?? []).filter((p) => p.to <= today);
+  // the periods ended by the sheet's today, and every closed or soft-closed one: each member shows its
+  // cut as fixed at the close, else as it stood at the period's end
+  const ended = today === undefined ? [] : (periods.data ?? []).filter((p) => p.closed || p.softClosed || p.to <= today);
   const queryClient = useQueryClient();
   const [personId, setPersonId] = useState('');
   const [share, setShare] = useState('');
@@ -139,7 +154,7 @@ function PoolRow({ user, sheet, pool, all }: { user: string; sheet: string; pool
             {m.current ? '' : ' (not current)'}{' '}
             — cut <span data-testid="pool-cut">{cutsShown && m.current ? m.cut : ''}</span>
             {ended.map((p) => (
-              <PeriodCut key={p.id} sheet={sheet} pool={pool.name} member={m} period={p.name} to={p.to} />
+              <PeriodCut key={p.id} sheet={sheet} pool={pool.name} member={m} period={p} />
             ))}
           </li>
         ))}
