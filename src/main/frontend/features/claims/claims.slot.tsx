@@ -63,6 +63,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   const [deferTo, setDeferTo] = useState<Record<number, string>>({});
   const [splitOff, setSplitOff] = useState<Record<number, string>>({});
   const [redateTo, setRedateTo] = useState<Record<number, string>>({});
+  const [inlineAmount, setInlineAmount] = useState<Record<number, string>>({});
   const people = usePeople(sheet);
   const others = (people.data ?? []).filter((p) => p.id !== person.id);
 
@@ -236,6 +237,58 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
           'That claim cannot be re-dated: only an open or pending claim, by a steward, outside a closed period and not after its person retires.',
       })),
   });
+
+  // A claim's amount changed in its row: the same store edit as the claim form's, keeping the
+  // claim's date, note and correction; a refusal shows on the claim.
+  const inlineSave = useMutation({
+    mutationFn: (body: { claim: Claim; amount: string }) =>
+      putJson<Claim>(`${personClaimsPath(sheet, person.id)}/${body.claim.id}`, {
+        user,
+        amount: body.amount,
+        date: body.claim.date,
+        note: body.claim.note,
+        corrects: body.claim.corrects ?? null,
+      }),
+    onSuccess: async (_c, body) => {
+      setInlineAmount((m) => ({ ...m, [body.claim.id]: '' }));
+      if (editing === body.claim.id) reset();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) }),
+        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
+      ]);
+    },
+    onError: (e, body) => {
+      const why =
+        e instanceof HttpError && e.status === 423
+          ? 'Only a draft claim can be edited; void it and add a new one.'
+          : e instanceof HttpError && e.status === 403
+            ? 'You may not edit claims on this sheet.'
+            : e instanceof HttpError && e.status === 409
+              ? 'That claim cannot be saved now: another user is editing it, or it is in a closed period.'
+              : 'That amount cannot be saved on this claim.';
+      setRowErrors((errs) => ({ ...errs, [body.claim.id]: why }));
+    },
+  });
+
+  const saveInline = (c: Claim) => {
+    clearRowError(c.id);
+    const a = (inlineAmount[c.id] ?? '').trim();
+    if (!SIGNED_AMOUNT.test(a)) {
+      setRowErrors((errs) => ({ ...errs, [c.id]: 'Type an amount with up to two decimals.' }));
+      return;
+    }
+    const negative = a.startsWith('-') && Number(a) !== 0;
+    const corrects = (c.corrects ?? '') !== '';
+    if (negative && !corrects) {
+      setRowErrors((errs) => ({ ...errs, [c.id]: 'A negative amount is a correction: name the settled claim it corrects.' }));
+      return;
+    }
+    if (!negative && corrects) {
+      setRowErrors((errs) => ({ ...errs, [c.id]: 'Only a negative amount corrects a claim.' }));
+      return;
+    }
+    inlineSave.mutate({ claim: c, amount: a });
+  };
 
   const redate = (id: number) => {
     clearRowError(id);
@@ -566,6 +619,25 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
             </button>{' '}
             <button type="button" data-testid="claim-edit" disabled={lock.isPending} onClick={() => openEditor(c)}>
               Edit
+            </button>{' '}
+            <input
+              data-testid="claim-inline-amount"
+              placeholder="Amount"
+              aria-label="New amount"
+              value={inlineAmount[c.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setInlineAmount((m) => ({ ...m, [c.id]: v }));
+                clearRowError(c.id);
+              }}
+            />{' '}
+            <button
+              type="button"
+              data-testid="claim-inline-save"
+              disabled={inlineSave.isPending}
+              onClick={() => saveInline(c)}
+            >
+              Save amount
             </button>
             {editing === c.id && (
               <>
