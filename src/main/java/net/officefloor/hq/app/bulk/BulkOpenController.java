@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import net.officefloor.hq.app.access.ViewerPasses;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -29,6 +30,7 @@ public class BulkOpenController {
     }
 
     /** Opens each selected claim that can be opened; reports how many were opened and refused. */
+    @ViewerPasses
     @PostMapping("/claims/bulk-open")
     public BulkOpenService.Result open(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid BulkOpenRequest request) {

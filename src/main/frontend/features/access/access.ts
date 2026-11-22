@@ -2,8 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { sheetKey } from '../session/session';
 
-/** A role assigned to a user name on the sheet; any other name is a clerk. */
-export type RoleAssignment = { user: string; role: 'clerk' | 'steward' };
+/** A role assigned to a user name on the sheet; any other name is a clerk. A viewer sees everything and changes nothing. */
+export type RoleAssignment = { user: string; role: 'clerk' | 'steward' | 'viewer' };
 
 /** The sheet's settings, each dated one as in force on the sheet's today; a blank clerk limit means no limit. The floor is the least a live due can be. */
 export type Settings = { clerkLimit: string; floor: string; terms: string; latePct: string; policyDate: string; periodNumberingFrom: string;
@@ -16,7 +16,7 @@ export type Settings = { clerkLimit: string; floor: string; terms: string; lateP
   /** The roles that may take each action (comma separated), by action; blank: the standing rule. */
   permissions: Record<string, string> };
 
-export const ROLES = ['clerk', 'steward'] as const;
+export const ROLES = ['clerk', 'steward', 'viewer'] as const;
 
 /** The actions in the permission matrix, with their standing rule (used while an entry is blank). */
 export const PERM_ACTIONS = [

@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/submitOnce';
@@ -8,6 +7,7 @@ import { claimsRootKey } from '../claims/claims';
 import { dueKey } from '../due/due';
 import { statementPath, statementsKey, useStatements } from './statements';
 import type { StatementSummary } from './statements';
+import { usePersonError } from '../people/personError';
 
 /**
  * A person's statements: how many were taken, the last one's due-total and date, and the button
@@ -16,7 +16,7 @@ import type { StatementSummary } from './statements';
 function StatementCell({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
   const statements = useStatements(sheet);
   const queryClient = useQueryClient();
-  const [error, setError] = useState('');
+  const [error, setError] = usePersonError(sheet, person.id);
   const once = useSubmitOnce();
 
   const take = useMutation({

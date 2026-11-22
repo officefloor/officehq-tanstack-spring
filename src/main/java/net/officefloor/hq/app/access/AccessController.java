@@ -29,9 +29,9 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 public class AccessController {
 
-    /** A role as entered: clerk or steward. */
+    /** A role as entered: clerk, steward or viewer. */
     public record RoleRequest(@NotBlank @Size(max = 100) String user,
-            @NotNull @Pattern(regexp = "clerk|steward") String role) {
+            @NotNull @Pattern(regexp = "clerk|steward|viewer") String role) {
     }
 
     public record RoleView(String user, String role) {

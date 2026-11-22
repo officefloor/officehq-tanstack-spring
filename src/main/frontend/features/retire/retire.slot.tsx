@@ -6,6 +6,7 @@ import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import { peopleKey, peoplePath } from '../people/people';
 import type { Person } from '../people/people';
 import { dueKey } from '../due/due';
+import { usePersonError } from '../people/personError';
 
 /**
  * A person's retirement: retired yes/no and the date retired from, and the control that retires
@@ -14,7 +15,7 @@ import { dueKey } from '../due/due';
 function RetireCell({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
   const queryClient = useQueryClient();
   const [date, setDate] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = usePersonError(sheet, person.id);
   const once = useSubmitOnce();
 
   const retire = useMutation({

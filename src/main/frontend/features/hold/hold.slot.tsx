@@ -7,6 +7,7 @@ import { peopleKey, peoplePath } from '../people/people';
 import type { Person } from '../people/people';
 import { dueKey } from '../due/due';
 import { claimsRootKey } from '../claims/claims';
+import { usePersonError } from '../people/personError';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -20,7 +21,7 @@ function HoldCell({ user, sheet, person }: { user: string; sheet: string; person
   const queryClient = useQueryClient();
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = usePersonError(sheet, person.id);
   const once = useSubmitOnce();
 
   const hold = useMutation({

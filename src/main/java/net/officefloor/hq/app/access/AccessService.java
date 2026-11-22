@@ -246,7 +246,9 @@ public class AccessService {
         for (String r : all.split(",")) {
             String role = r.strip();
             try {
-                Role.valueOf(role);
+                if (Role.valueOf(role) == Role.viewer) {
+                    throw new PermissionRefusedException("A viewer may take no action");
+                }
             } catch (IllegalArgumentException e) {
                 throw new PermissionRefusedException("Not a role: " + role);
             }
@@ -255,10 +257,13 @@ public class AccessService {
         return String.join(",", seen);
     }
 
-    /** Whether the user's role may take the action on the sheet: by its entry, else its standing rule. */
+    /** Whether the user's role may take the action on the sheet: by its entry, else its standing rule. A viewer may take none. */
     @Transactional(readOnly = true)
     public boolean may(String sheet, String user, Action action) {
         Role role = roleOf(sheet, user);
+        if (role == Role.viewer) {
+            return false;
+        }
         String roles = permissions.findBySheetIdAndAction(sheet, action.key()).map(SheetPermission::getRoles)
                 .orElse(null);
         if (roles == null || roles.isBlank()) {
@@ -270,6 +275,20 @@ public class AccessService {
             }
         }
         return false;
+    }
+
+    /** Whether the user is a viewer on the sheet: one who sees everything and may change nothing. */
+    @Transactional(readOnly = true)
+    public boolean isViewer(String sheet, String user) {
+        return user != null && roleOf(sheet, user) == Role.viewer;
+    }
+
+    /** Refuses the change when the user is a viewer on the sheet. */
+    @Transactional(readOnly = true)
+    public void requireMayChange(String sheet, String user) {
+        if (isViewer(sheet, user)) {
+            throw new ViewerRefusedException(sheet, user.strip());
+        }
     }
 
     /** Whether the user is a steward on the sheet. */

@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import net.officefloor.hq.app.access.ViewerPasses;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -29,6 +30,7 @@ public class BulkSettleController {
     }
 
     /** Settles each selected claim that can be settled (a PENDING one counts as settled); reports how many were settled and refused. */
+    @ViewerPasses
     @PostMapping("/claims/bulk-settle")
     public BulkSettleService.Result settle(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid BulkSettleRequest request) {

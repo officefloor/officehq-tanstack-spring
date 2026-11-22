@@ -501,7 +501,7 @@ function Roles({ user, sheet }: { user: string; sheet: string }) {
       return;
     }
     if (!(ROLES as readonly string[]).includes(r)) {
-      setError('Type a role: clerk or steward.');
+      setError('Type a role: clerk, steward or viewer.');
       return;
     }
     if (!once.take()) return;
@@ -527,7 +527,7 @@ function Roles({ user, sheet }: { user: string; sheet: string }) {
           Role{' '}
           <input
             data-testid="role-form-role"
-            placeholder="clerk or steward"
+            placeholder="clerk, steward or viewer"
             list="role-options"
             value={role}
             onChange={(e) => {
