@@ -10,6 +10,7 @@ import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.due.DueService;
+import net.officefloor.hq.app.period.Period;
 import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.rate.RateService;
 import net.officefloor.hq.app.person.Person;
@@ -73,7 +74,7 @@ public class ClaimService {
     /** Adds a claim to the person; a missing date takes the sheet's today. */
     @Transactional
     public Claim add(String sheet, String user, Long personId, BigDecimal amount, LocalDate date, String note,
-            Integer corrects) {
+            String corrects) {
         Person person = requirePerson(sheet, personId);
         requireCorrection(sheet, personId, amount, corrects);
         LocalDate on = date != null ? date : sheets.today(sheet);
@@ -88,7 +89,7 @@ public class ClaimService {
      *  claim is refused: an open claim is changed by voiding it and adding a new one. */
     @Transactional
     public Claim update(String sheet, String user, Long personId, Long id, BigDecimal amount, LocalDate date,
-            String note, Integer corrects) {
+            String note, String corrects) {
         Claim claim = claims.findByIdAndSheetIdAndPersonId(id, sheet, personId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheet, personId, id));
         if (claim.getStatus() != ClaimStatus.DRAFT) {
@@ -140,7 +141,17 @@ public class ClaimService {
         claim.changeStatus(next);
         switch (next) {
             case OPEN -> {
-                claim.number(sheets.nextClaimNumber(sheet));
+                if (sheets.numbersByPeriod(sheet)) {
+                    // Numbered within its period (or X when in none), counting from 1 in each; the
+                    // sheet's row stays locked so claims opened at once get different numbers.
+                    sheets.lock(sheet);
+                    Period period = PeriodService.of(periods.list(sheet), claim.getDate());
+                    String series = period == null ? "X" : "P" + period.getId();
+                    Integer last = claims.lastInSeries(sheet, series);
+                    claim.number(series, period == null ? "X" : period.getName(), last == null ? 1 : last + 1);
+                } else {
+                    claim.number(sheets.nextClaimNumber(sheet));
+                }
                 claim.openedBy(user.strip());
             }
             case SETTLED -> claim.settledDue(shownDue);
@@ -162,7 +173,7 @@ public class ClaimService {
     }
 
     /** A negative amount must name, by number, a SETTLED claim of the same person; only a negative amount may name one. */
-    private void requireCorrection(String sheet, Long personId, BigDecimal amount, Integer corrects) {
+    private void requireCorrection(String sheet, Long personId, BigDecimal amount, String corrects) {
         if (amount.signum() >= 0) {
             if (corrects != null) {
                 throw new ClaimCorrectionException("Only a negative amount corrects a claim");
@@ -180,7 +191,7 @@ public class ClaimService {
     }
 
     /** Writes the claim's audit line, ending with number=<number> when the claim has (or had) one. */
-    private void record(String event, String sheet, String user, Person person, Claim claim, Integer number,
+    private void record(String event, String sheet, String user, Person person, Claim claim, String number,
             String extra) {
         audit.recordOnCommit(event + " sheet=" + sheet + " by=" + user.strip() + " person=" + person.getName()
                 + " amount=" + claim.getAmount().setScale(2).toPlainString() + " date=" + claim.getDate()

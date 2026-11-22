@@ -71,7 +71,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: (body: { id?: number; amount: string; date: string | null; note: string; corrects: number | null }) => {
+    mutationFn: (body: { id?: number; amount: string; date: string | null; note: string; corrects: string | null }) => {
       const payload = { user, amount: body.amount, date: body.date, note: body.note, corrects: body.corrects };
       return body.id === undefined
         ? postJson<Claim>(personClaimsPath(sheet, person.id), payload)
@@ -142,7 +142,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
       return;
     }
     if (!once.take()) return;
-    save.mutate({ id: editing, amount: a, date: d === '' ? null : d, note, corrects: k === '' ? null : Number(k) });
+    save.mutate({ id: editing, amount: a, date: d === '' ? null : d, note, corrects: k === '' ? null : k });
   };
 
   const openEditor = (c: Claim) => {
@@ -152,7 +152,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
     setAmount(c.amount);
     setDate(c.date);
     setNote(c.note);
-    setCorrects(c.corrects === null ? '' : String(c.corrects));
+    setCorrects(c.corrects ?? '');
   };
 
   const field = (set: (v: string) => void) => (e: { target: { value: string } }) => {

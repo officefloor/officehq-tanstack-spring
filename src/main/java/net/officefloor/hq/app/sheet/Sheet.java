@@ -53,6 +53,13 @@ public class Sheet {
     @Column(name = "policy_date")
     private LocalDate policyDate;
 
+    /**
+     * Period numbering from this date: while the sheet's today is on or after it, a claim opened is
+     * numbered within its period. Null (blank) means off.
+     */
+    @Column(name = "period_numbering_from")
+    private LocalDate periodNumberingFrom;
+
     protected Sheet() {
     }
 
@@ -113,6 +120,19 @@ public class Sheet {
 
     public void setLatePct(BigDecimal latePct) {
         this.latePct = latePct;
+    }
+
+    public LocalDate getPeriodNumberingFrom() {
+        return periodNumberingFrom;
+    }
+
+    public void setPeriodNumberingFrom(LocalDate periodNumberingFrom) {
+        this.periodNumberingFrom = periodNumberingFrom;
+    }
+
+    /** Whether a claim opened now is numbered within its period. */
+    public boolean numbersByPeriod() {
+        return periodNumberingFrom != null && !today.isBefore(periodNumberingFrom);
     }
 
     public LocalDate getPolicyDate() {

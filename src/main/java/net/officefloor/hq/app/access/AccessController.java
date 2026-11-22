@@ -61,13 +61,20 @@ public class AccessController {
             @NotNull @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String value) {
     }
 
+    /** The period numbering from-date as entered: blank for off, else a date (yyyy-mm-dd). */
+    public record PeriodNumberingFromRequest(@NotBlank @Size(max = 100) String user,
+            @NotNull @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String value) {
+    }
+
     /** The sheet's settings; a blank clerk limit is unset, a blank policy date is the sheet's today. Terms are in days. */
-    public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate) {
+    public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate,
+            String periodNumberingFrom) {
         static SettingsView of(BigDecimal limit, BigDecimal floor, int terms, BigDecimal latePct,
-                LocalDate policyDate) {
+                LocalDate policyDate, LocalDate periodNumberingFrom) {
             return new SettingsView(limit == null ? "" : limit.setScale(2).toPlainString(),
                     floor.setScale(2).toPlainString(), Integer.toString(terms),
-                    latePct.setScale(2).toPlainString(), policyDate == null ? "" : policyDate.toString());
+                    latePct.setScale(2).toPlainString(), policyDate == null ? "" : policyDate.toString(),
+                    periodNumberingFrom == null ? "" : periodNumberingFrom.toString());
         }
     }
 
@@ -81,7 +88,7 @@ public class AccessController {
 
     private SettingsView settingsOf(String sheet) {
         return SettingsView.of(service.clerkLimit(sheet), service.floor(sheet), service.terms(sheet),
-                service.latePct(sheet), service.policyDate(sheet));
+                service.latePct(sheet), service.policyDate(sheet), service.periodNumberingFrom(sheet));
     }
 
     @GetMapping("/roles")
@@ -144,6 +151,20 @@ public class AccessController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a date: " + request.value());
         }
         rollup.change(sheet, request.user(), () -> service.setPolicyDate(sheet, request.user(), date));
+        return settingsOf(sheet);
+    }
+
+    /** Sets the period numbering from-date; it moves no figure, only how claims opened later are numbered. */
+    @PutMapping("/settings/period-numbering-from")
+    public SettingsView setPeriodNumberingFrom(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid PeriodNumberingFromRequest request) {
+        LocalDate date;
+        try {
+            date = request.value().isEmpty() ? null : LocalDate.parse(request.value());
+        } catch (DateTimeParseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a date: " + request.value());
+        }
+        service.setPeriodNumberingFrom(sheet, request.user(), date);
         return settingsOf(sheet);
     }
 }

@@ -14,14 +14,14 @@ export type Claim = {
   date: string;
   note: string;
   status: ClaimStatus;
-  /** The claim's number on the sheet, given when it is opened; null for a draft or a void claim. */
-  number: number | null;
+  /** The claim's number as shown, given when it is opened: sheet-wide (1, 2, ...) or within its period (P1-1, X-1); null for a draft. */
+  number: string | null;
   /** Who opened the claim; null for a claim never opened. */
   openedBy: string | null;
   /** Whether the claim is bound to its figure by its person's last statement. */
   stated: boolean;
   /** The number of the settled claim this correction (a negative amount) corrects; null otherwise. */
-  corrects: number | null;
+  corrects: string | null;
 };
 export type ClaimSummary = { claimed: Record<string, string>; total: string };
 
@@ -56,5 +56,5 @@ export const AMOUNT = /^\d+(\.\d{1,2})?$/;
 /** An amount as entered on the claim form: may be negative (a correction), with up to two decimals. */
 export const SIGNED_AMOUNT = /^-?\d+(\.\d{1,2})?$/;
 
-/** A claim number as entered: a whole number above zero. */
-export const CLAIM_NUMBER = /^[1-9]\d*$/;
+/** A claim number as entered: a sheet-wide number (1, 2, ...) or a number within a period (P1-1, X-1). */
+export const CLAIM_NUMBER = /^\S{1,120}$/;

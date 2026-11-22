@@ -71,6 +71,12 @@ public class SheetService {
         return sheet.nextClaimNumber();
     }
 
+    /** Whether a claim opened now is numbered within its period (the setting is a date and today is on or after it). */
+    @Transactional(readOnly = true)
+    public boolean numbersByPeriod(String id) {
+        return sheets.findById(id).map(Sheet::numbersByPeriod).orElseThrow(() -> new SheetNotFoundException(id));
+    }
+
     /** Locks the sheet's row until the calling transaction ends; refuses an unknown sheet. */
     @Transactional
     public void lock(String id) {

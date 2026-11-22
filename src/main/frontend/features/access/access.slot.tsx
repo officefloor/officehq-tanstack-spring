@@ -5,7 +5,7 @@ import { putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/submitOnce';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { sheetKey } from '../session/session';
-import { FLOOR, LATE_PCT, LIMIT, POLICY_DATE, TERMS, ROLES, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
+import { FLOOR, LATE_PCT, LIMIT, NUMBERING_FROM, POLICY_DATE, TERMS, ROLES, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
 import type { RoleAssignment, Settings } from './access';
 
 /**
@@ -15,7 +15,8 @@ import type { RoleAssignment, Settings } from './access';
  * overdue) and the policy date (a claim dated before it rounds half up, on or after it half to
  * even; blank: the sheet's today). Saving saves each field typed in; with every field blank it
  * clears the clerk limit. The policy date is saved whenever its field was typed in, so typing it
- * blank clears it.
+ * blank clears it. The period numbering from-date (blank: off) is saved the same way: while it is
+ * a date and the sheet's today is on or after it, a claim opened is numbered within its period.
  */
 function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const settings = useSettings(sheet);
@@ -26,12 +27,14 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const [latePct, setLatePct] = useState('');
   const [policyDate, setPolicyDate] = useState('');
   const [policyTouched, setPolicyTouched] = useState(false);
+  const [numberingFrom, setNumberingFrom] = useState('');
+  const [numberingTouched, setNumberingTouched] = useState(false);
   const [error, setError] = useState('');
 
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: async (body: { limit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null }) => {
+    mutationFn: async (body: { limit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; numberingFrom: string | null }) => {
       let saved: Settings | undefined;
       if (body.limit !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit });
@@ -48,6 +51,9 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       if (body.policyDate !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/policy-date`, { user, value: body.policyDate });
       }
+      if (body.numberingFrom !== null) {
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/period-numbering-from`, { user, value: body.numberingFrom });
+      }
       return {
         saved,
         figuresMoved: body.floor !== null || body.terms !== null || body.latePct !== null || body.policyDate !== null,
@@ -61,6 +67,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setLatePct('');
       setPolicyDate('');
       setPolicyTouched(false);
+      setNumberingFrom('');
+      setNumberingTouched(false);
       // The floor moves every live due and total, the terms every due-by and overdue figure, and
       // the late percent every overdue claim's due, the policy date how every live due rounds,
       // so everything on the sheet is re-read.
@@ -80,6 +88,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     const t = terms.trim();
     const p = latePct.trim();
     const d = policyDate.trim();
+    const n = numberingFrom.trim();
     if (!LIMIT.test(l)) {
       setError('Type a clerk limit of 0.00 or more, with up to two decimals, or leave it blank for no limit.');
       return;
@@ -100,10 +109,15 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setError('Type a policy date as yyyy-mm-dd, or leave it blank for the sheet\'s today.');
       return;
     }
+    if (!NUMBERING_FROM.test(n) || (n !== '' && Number.isNaN(Date.parse(n)))) {
+      setError('Type a period numbering from-date as yyyy-mm-dd, or leave it blank for off.');
+      return;
+    }
     if (!once.take()) return;
     save.mutate({
-      limit: l !== '' || (f === '' && t === '' && p === '' && !policyTouched) ? l : null,
+      limit: l !== '' || (f === '' && t === '' && p === '' && !policyTouched && !numberingTouched) ? l : null,
       policyDate: policyTouched ? d : null,
+      numberingFrom: numberingTouched ? n : null,
       floor: f !== '' ? f : null,
       terms: t !== '' ? t : null,
       latePct: p !== '' ? p : null,
@@ -179,6 +193,23 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
             }}
           />
         </label>{' '}
+        <label>
+          Period numbering from{' '}
+          <input
+            data-testid="setting-period-numbering-from"
+            placeholder="yyyy-mm-dd (blank: off)"
+            value={numberingFrom}
+            onKeyDown={(e) => {
+              // Deleting in an already blank field types it blank: that turns period numbering off.
+              if (e.key === 'Delete' || e.key === 'Backspace') setNumberingTouched(true);
+            }}
+            onChange={(e) => {
+              setNumberingFrom(e.target.value);
+              setNumberingTouched(true);
+              setError('');
+            }}
+          />
+        </label>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
@@ -212,6 +243,12 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
         Policy date in force (blank: the sheet's today):{' '}
         <span data-testid="setting-policy-date-current">
           {save.isPending ? '' : (settings.data?.policyDate ?? '')}
+        </span>
+      </p>
+      <p>
+        Period numbering from (blank: off):{' '}
+        <span data-testid="setting-period-numbering-from-current">
+          {save.isPending ? '' : (settings.data?.periodNumberingFrom ?? '')}
         </span>
       </p>
     </section>

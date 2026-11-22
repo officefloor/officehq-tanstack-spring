@@ -15,8 +15,12 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     List<Claim> findBySheetIdAndPersonId(String sheetId, Long personId);
 
     /** Whether the person has a claim with the number in the status. */
-    boolean existsBySheetIdAndPersonIdAndNumberAndStatus(String sheetId, Long personId, Integer number,
+    boolean existsBySheetIdAndPersonIdAndNumberAndStatus(String sheetId, Long personId, String number,
             ClaimStatus status);
+
+    /** The last place given out in a numbering series of the sheet; null before the first. */
+    @Query("select max(c.numberSeq) from Claim c where c.sheetId = :sheetId and c.numberSeries = :series")
+    Integer lastInSeries(String sheetId, String series);
 
     Optional<Claim> findByIdAndSheetIdAndPersonId(Long id, String sheetId, Long personId);
 

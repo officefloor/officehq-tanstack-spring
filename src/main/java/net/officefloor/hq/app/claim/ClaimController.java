@@ -4,7 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -32,7 +32,7 @@ public class ClaimController {
      *  names the number of the settled claim it corrects); a null date is today. */
     public record ClaimRequest(@NotBlank @Size(max = 100) String user,
             @NotNull @Digits(integer = 12, fraction = 2) BigDecimal amount,
-            LocalDate date, @Size(max = 1000) String note, @Positive Integer corrects) {
+            LocalDate date, @Size(max = 1000) String note, @Size(max = 120) @Pattern(regexp = "[^\\s]+") String corrects) {
     }
 
     /** Who changes a claim's status. */
@@ -41,7 +41,7 @@ public class ClaimController {
 
     /** A claim; the amount is shown with two decimals. */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
-            Integer number, String openedBy, boolean stated, Integer corrects) {
+            String number, String openedBy, boolean stated, String corrects) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(), c.getOpenedBy(), c.isStated(),

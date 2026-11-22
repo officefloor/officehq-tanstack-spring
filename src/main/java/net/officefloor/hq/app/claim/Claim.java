@@ -42,7 +42,19 @@ public class Claim {
 
     /** The claim's number on its sheet, given when it is opened and kept (never reused) when it is voided; none for a claim never opened. */
     @Column(name = "claim_number")
-    private Integer number;
+    private Integer sheetNumber;
+
+    /** The number the claim shows: its sheet-wide number, or its number in its period's series (P1-1, X-1). */
+    @Column(name = "number_label", length = 120)
+    private String number;
+
+    /** The series a period-numbered claim is numbered in (the period's id, or X); null for a sheet-wide number. */
+    @Column(name = "number_series", length = 40)
+    private String numberSeries;
+
+    /** The claim's place in its series; null for a sheet-wide number. */
+    @Column(name = "number_seq")
+    private Integer numberSeq;
 
     /** The due fixed when the claim was settled; null while it is live (or settled with no rate). */
     @Column(name = "settled_due", precision = 14, scale = 2)
@@ -61,21 +73,21 @@ public class Claim {
     private BigDecimal statedDue;
 
     /** The number of the settled claim this one corrects; set only on a correction (a negative amount). */
-    @Column(name = "corrects")
-    private Integer corrects;
+    @Column(name = "corrects", length = 120)
+    private String corrects;
 
     protected Claim() {
     }
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note,
-            Integer corrects) {
+            String corrects) {
         this.sheetId = sheetId;
         this.personId = personId;
         update(amount, date, note, corrects);
     }
 
     /** Changes the amount, date, note and the number it corrects. */
-    public void update(BigDecimal amount, LocalDate date, String note, Integer corrects) {
+    public void update(BigDecimal amount, LocalDate date, String note, String corrects) {
         this.amount = amount.setScale(2, RoundingMode.UNNECESSARY);
         this.date = date;
         this.note = note == null ? "" : note;
@@ -87,7 +99,7 @@ public class Claim {
         return amount.signum() < 0;
     }
 
-    public Integer getCorrects() {
+    public String getCorrects() {
         return corrects;
     }
 
@@ -101,7 +113,15 @@ public class Claim {
 
     /** Gives the claim its number when it is opened. */
     void number(int number) {
-        this.number = number;
+        this.sheetNumber = number;
+        this.number = Integer.toString(number);
+    }
+
+    /** Gives the claim its number in a series as it is opened: <prefix>-<seq>. */
+    void number(String series, String prefix, int seq) {
+        this.numberSeries = series;
+        this.numberSeq = seq;
+        this.number = prefix + "-" + seq;
     }
 
     /** Fixes the claim's due as it is settled. */
@@ -142,7 +162,7 @@ public class Claim {
         return settledDue;
     }
 
-    public Integer getNumber() {
+    public String getNumber() {
         return number;
     }
 

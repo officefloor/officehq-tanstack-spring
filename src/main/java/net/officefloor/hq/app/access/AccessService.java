@@ -140,6 +140,23 @@ public class AccessService {
         return policyDate;
     }
 
+    /** The sheet's period numbering from-date; null when blank (off). */
+    @Transactional(readOnly = true)
+    public LocalDate periodNumberingFrom(String sheet) {
+        return requireSheet(sheet).getPeriodNumberingFrom();
+    }
+
+    /** Sets the sheet's period numbering from-date (null: blank, off), writing SETTING_CHANGED. */
+    @Transactional
+    public LocalDate setPeriodNumberingFrom(String sheet, String user, LocalDate from) {
+        Sheet s = requireSheet(sheet);
+        s.setPeriodNumberingFrom(from);
+        sheets.flush();
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip()
+                + " key=period-numbering-from value=" + (from == null ? "" : from.toString()));
+        return from;
+    }
+
     /**
      * Refuses a clerk settling a claim whose due is above the clerk limit. A steward settles
      * anything; an unknown due (n/a) is within any limit.
