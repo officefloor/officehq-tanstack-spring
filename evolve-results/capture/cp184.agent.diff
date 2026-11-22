@@ -1,0 +1,44 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index fedcb81..6f3e6d4 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -194,9 +194,8 @@ public class ClaimService {
+     }
+ 
+     /**
+-     * Each person's claimed (sum of the amounts of their claims that count: OPEN, PENDING and SETTLED,
+-     * less those a hold leaves out, see {@link #counts}, and leaving out corrections) and everyone's claimed
+-     * added up.
++     * Each person's claimed (sum of the amounts of their claims that are claimed, see {@link #claimedCounts},
++     * leaving out corrections) and everyone's claimed added up. A hold does not take a claim out of claimed.
+      */
+     @Transactional(readOnly = true)
+     public Summary summary(String sheet) {
+@@ -208,7 +207,7 @@ public class ClaimService {
+         Map<Long, BigDecimal> claimed = new LinkedHashMap<>();
+         BigDecimal total = BigDecimal.ZERO.setScale(2);
+         for (Claim c : claims.listNewestFirst(sheet)) {
+-            if (!c.isCorrection() && counts(c, personOf.get(c.getPersonId()), today)) {
++            if (!c.isCorrection() && claimedCounts(c, personOf.get(c.getPersonId()), today)) {
+                 claimed.merge(c.getPersonId(), c.getAmount().setScale(2), BigDecimal::add);
+                 total = total.add(c.getAmount().setScale(2));
+             }
+@@ -217,7 +216,17 @@ public class ClaimService {
+     }
+ 
+     /**
+-     * Whether a claim counts in the live totals: OPEN, PENDING or SETTLED, except an OPEN or PENDING
++     * Whether a claim's amount counts in claimed: OPEN, PENDING or SETTLED, except an OPEN or PENDING
++     * claim not bound by a statement whose person's retirement date the sheet's today has reached, and
++     * except a claim deferred on the sheet's today. A hold (the person's or the claim's) leaves it in.
++     */
++    public static boolean claimedCounts(Claim c, Person person, LocalDate today) {
++        return c.getStatus().counts() && !c.isDeferredOn(today)
++                && !(c.getStatus().isOpen() && !c.isBound() && person != null && person.isRetiredOn(today));
++    }
++
++    /**
++     * Whether a claim counts in the live due totals: OPEN, PENDING or SETTLED, except an OPEN or PENDING
+      * claim not bound by a statement whose date one of its person's holds covers or whose person's
+      * retirement date the sheet's today has reached, and except a claim deferred on the sheet's today.
+      */
