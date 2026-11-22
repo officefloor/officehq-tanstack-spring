@@ -1,0 +1,203 @@
+diff --git a/src/main/frontend/features/bulkretire/bulkretire.slot.tsx b/src/main/frontend/features/bulkretire/bulkretire.slot.tsx
+new file mode 100644
+index 0000000..4e4c4c9
+--- /dev/null
++++ b/src/main/frontend/features/bulkretire/bulkretire.slot.tsx
+@@ -0,0 +1,87 @@
++import { useEffect, useState } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { useSubmitOnce } from '../../api/submitOnce';
++import { PeopleTools } from '../../slots/defs/personRow';
++import { clearSelectedPeople, useSelectedPeople } from '../people/selection';
++import { clearPersonErrors } from '../people/personError';
++import { sheetKey } from '../session/session';
++
++type Result = { retired: number };
++
++/** Retires the selected people from a date (blank: the sheet's today), and shows how many were retired. */
++function BulkRetire({ user, sheet }: { user: string; sheet: string }) {
++  const queryClient = useQueryClient();
++  const selected = useSelectedPeople();
++  const [date, setDate] = useState('');
++  const [result, setResult] = useState<Result | null>(null);
++  const [error, setError] = useState('');
++  const once = useSubmitOnce();
++
++  // a selection belongs to the sheet it was made on
++  useEffect(() => {
++    setResult(null);
++    setError('');
++  }, [sheet]);
++
++  const apply = useMutation({
++    onSettled: once.release,
++    mutationFn: (body: { ids: number[]; from: string | null }) =>
++      postJson<Result>(`/api/sheets/${encodeURIComponent(sheet)}/people/bulk-retire`, { user, ...body }),
++    onSuccess: async (r) => {
++      clearSelectedPeople();
++      setDate('');
++      // a retirement moves dues, totals and summaries across the sheet
++      await queryClient.invalidateQueries({ queryKey: sheetKey(sheet) });
++      setResult(r);
++    },
++    onError: () => setError('The selected people could not be retired.'),
++  });
++
++  const press = () => {
++    setResult(null);
++    setError('');
++    // retiring the selected people is the next action on their rows: their old row errors go
++    clearPersonErrors(sheet, selected);
++    const d = date.trim();
++    if (d !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(d)) {
++      setError('Type a date as YYYY-MM-DD, or leave it blank for today.');
++      return;
++    }
++    if (!once.take()) return;
++    apply.mutate({ ids: [...selected], from: d === '' ? null : d });
++  };
++
++  return (
++    <div>
++      <label>
++        Retire selected from{' '}
++        <input
++          data-testid="bulk-retire-date"
++          placeholder="YYYY-MM-DD"
++          value={date}
++          onChange={(e) => {
++            setDate(e.target.value);
++            setError('');
++          }}
++        />
++      </label>{' '}
++      <button type="button" data-testid="bulk-retire" disabled={apply.isPending} onClick={press}>
++        Retire
++      </button>
++      {result && (
++        <>
++          {' '}
++          Retired <span data-testid="bulk-retired">{result.retired}</span>
++        </>
++      )}
++      {error && (
++        <p role="alert" data-testid="person-error">
++          {error}
++        </p>
++      )}
++    </div>
++  );
++}
++
++export const contribution = PeopleTools.fill({ order: 42, Component: BulkRetire });
+diff --git a/src/main/java/net/officefloor/hq/app/bulk/BulkRetireController.java b/src/main/java/net/officefloor/hq/app/bulk/BulkRetireController.java
+new file mode 100644
+index 0000000..e65016c
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/bulk/BulkRetireController.java
+@@ -0,0 +1,40 @@
++package net.officefloor.hq.app.bulk;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Size;
++import java.time.LocalDate;
++import java.util.List;
++import net.officefloor.hq.app.access.ViewerPasses;
++import org.springframework.validation.annotation.Validated;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/sheets/{sheet}")
++@Validated
++public class BulkRetireController {
++
++    /** Who retires the people, from when (blank: the sheet's today), and the ids selected. */
++    public record BulkRetireRequest(@NotBlank @Size(max = 100) String user, LocalDate from,
++            @NotNull @Size(max = 10000) List<@NotNull Long> ids) {
++    }
++
++    private final BulkRetireService service;
++
++    public BulkRetireController(BulkRetireService service) {
++        this.service = service;
++    }
++
++    /** Retires each selected person from the date; reports how many were retired. */
++    @ViewerPasses
++    @PostMapping("/people/bulk-retire")
++    public BulkRetireService.Result retire(@PathVariable @NotBlank @Size(max = 100) String sheet,
++            @RequestBody @Valid BulkRetireRequest request) {
++        return service.retire(sheet, request.user(), request.from(), request.ids());
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/bulk/BulkRetireService.java b/src/main/java/net/officefloor/hq/app/bulk/BulkRetireService.java
+new file mode 100644
+index 0000000..f84ec4e
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/bulk/BulkRetireService.java
+@@ -0,0 +1,58 @@
++package net.officefloor.hq.app.bulk;
++
++import java.time.LocalDate;
++import java.util.Collection;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Set;
++import net.officefloor.hq.app.access.AccessService;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonService;
++import net.officefloor.hq.app.rollup.RollupService;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.stereotype.Service;
++
++/**
++ * Retires a selection of people together from a date. Each person is retired exactly as the row's
++ * retire would retire them, as its own change with its own audit lines and figures, in list order:
++ * people by their place in the list. A person who cannot be retired is left as they are and not
++ * counted. A viewer, or anyone on an archived sheet, retires no one: the count is 0 and nothing is
++ * written.
++ */
++@Service
++public class BulkRetireService {
++
++    /** How many of the selected people were retired. */
++    public record Result(int retired) {
++    }
++
++    private final PersonService people;
++    private final RollupService rollup;
++    private final AccessService access;
++    private final SheetService sheets;
++
++    public BulkRetireService(PersonService people, RollupService rollup, AccessService access, SheetService sheets) {
++        this.people = people;
++        this.rollup = rollup;
++        this.access = access;
++        this.sheets = sheets;
++    }
++
++    public Result retire(String sheet, String user, LocalDate from, Collection<Long> ids) {
++        if (sheets.archived(sheet) || access.isViewer(sheet, user)) {
++            return new Result(0); // a viewer retires no one; nothing changes on an archived sheet
++        }
++        Set<Long> selected = new HashSet<>(ids);
++        List<Long> chosen = people.list(sheet).stream().map(Person::getId).filter(selected::contains).toList();
++        int done = 0;
++        for (Long id : chosen) {
++            try {
++                rollup.change(sheet, user, () -> people.retire(sheet, user, id, from));
++                done++;
++            } catch (RuntimeException refused) {
++                // left as they are
++            }
++        }
++        return new Result(done);
++    }
++}
