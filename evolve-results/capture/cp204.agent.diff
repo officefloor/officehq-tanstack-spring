@@ -1,0 +1,128 @@
+diff --git a/src/main/frontend/features/consolidated/consolidated.slot.tsx b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+index 8871808..4f4f185 100644
+--- a/src/main/frontend/features/consolidated/consolidated.slot.tsx
++++ b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+@@ -26,8 +26,9 @@ const consolidatedKey = (sheet: string) => [...dueKey(sheet), 'consolidated'] as
+ 
+ /**
+  * Consolidated figures over the sheet and all its descendants (a sheet's children are the sheets
+- * naming it as their parent): the number of people, and each sheet's due-total and overdue-total
+- * as that sheet shows them, added up. A sheet with no children shows its own figures.
++ * naming it as their parent): the number of people, each counted once across the tree (matching
++ * names or aliases are one person), and the due-total and overdue-total trimmed once over every
++ * person of the tree (the single highest and lowest left out when three or more have a figure).
+  */
+ function ConsolidatedFigures({ sheet }: { user: string; sheet: string }) {
+   const figures = useQuery({
+diff --git a/src/main/java/net/officefloor/hq/app/due/ConsolidatedService.java b/src/main/java/net/officefloor/hq/app/due/ConsolidatedService.java
+index c65b0e9..d30e5fd 100644
+--- a/src/main/java/net/officefloor/hq/app/due/ConsolidatedService.java
++++ b/src/main/java/net/officefloor/hq/app/due/ConsolidatedService.java
+@@ -2,6 +2,9 @@ package net.officefloor.hq.app.due;
+ 
+ import java.math.BigDecimal;
+ import java.util.ArrayDeque;
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.List;
+ import java.time.LocalDate;
+ import java.util.Deque;
+ import java.util.EnumMap;
+@@ -21,8 +24,10 @@ import org.springframework.transaction.annotation.Transactional;
+ /**
+  * Consolidated figures over a sheet and all its descendants (a sheet's children are the sheets
+  * naming it as their parent): the number of people (retired included, as the header counts them),
+- * and each sheet's due-total and overdue-total as that sheet shows them, added up. A sheet with no
+- * children has its own figures. Per grade, the due-totals of the people on that grade on their
++ * each person counted once across the tree (people whose names or aliases match, as names are
++ * compared, are one person); the due-total and overdue-total: every person's figure over all the
++ * sheets of the tree added up, leaving out the single highest and the single lowest when three or
++ * more have one (the trim applied once over the whole tree, as a sheet applies it to its own). Per grade, the due-totals of the people on that grade on their
+  * sheet's today (retired people left out, as the summary does), added up over the tree; per status,
+  * the number of claims in that status over the tree. While an as-of date is shown, every sheet of the tree is read as it
+  * stood at the end of that date, with the date as its today (see the as-of filter).
+@@ -48,9 +53,6 @@ public class ConsolidatedService {
+ 
+     @Transactional(readOnly = true)
+     public Consolidated consolidated(String sheet) {
+-        int count = 0;
+-        BigDecimal total = BigDecimal.ZERO;
+-        BigDecimal overdue = BigDecimal.ZERO;
+         Map<Grade, BigDecimal> grades = new EnumMap<>(Grade.class);
+         for (Grade g : Grade.values()) {
+             grades.put(g, BigDecimal.ZERO);
+@@ -59,12 +61,23 @@ public class ConsolidatedService {
+         for (ClaimStatus st : ClaimStatus.values()) {
+             statuses.put(st, 0);
+         }
++        List<BigDecimal> dueFigures = new ArrayList<>();
++        List<BigDecimal> overdueFigures = new ArrayList<>();
++        List<List<String>> keysOfPeople = new ArrayList<>();
+         for (String s : family(sheet)) {
+             var list = people.list(s);
+-            count += list.size();
++            Map<Long, List<String>> aliasesOf = people.aliases(s);
++            for (Person p : list) {
++                List<String> keys = new ArrayList<>();
++                keys.add(Person.keyOf(p.getName()));
++                for (String a : aliasesOf.getOrDefault(p.getId(), List.of())) {
++                    keys.add(Person.keyOf(a));
++                }
++                keysOfPeople.add(keys);
++            }
+             DueService.Dues d = dues.dues(s);
+-            total = total.add(d.total());
+-            overdue = overdue.add(d.totalOverdue().total());
++            dueFigures.addAll(d.people().values());
++            d.peopleOverdue().values().forEach(o -> overdueFigures.add(o.total()));
+             LocalDate today = sheets.today(s);
+             for (Person p : list) {
+                 if (p.getRetiredFrom() != null) {
+@@ -79,9 +92,47 @@ public class ConsolidatedService {
+                 statuses.merge(c.getStatus(), 1, Integer::sum);
+             }
+         }
++        int count = distinctPeople(keysOfPeople);
++        BigDecimal total = DueService.trimmed(dueFigures);
++        BigDecimal overdue = DueService.trimmed(overdueFigures);
+         return new Consolidated(count, total, overdue, grades, statuses);
+     }
+ 
++    /**
++     * The number of distinct people, given each person's name and alias keys: people sharing a key
++     * (directly or through others) are one person.
++     */
++    private static int distinctPeople(List<List<String>> keysOfPeople) {
++        int[] parent = new int[keysOfPeople.size()];
++        for (int i = 0; i < parent.length; i++) {
++            parent[i] = i;
++        }
++        Map<String, Integer> firstWith = new HashMap<>();
++        int groups = parent.length;
++        for (int i = 0; i < parent.length; i++) {
++            for (String key : keysOfPeople.get(i)) {
++                Integer j = firstWith.putIfAbsent(key, i);
++                if (j != null) {
++                    int a = root(parent, i);
++                    int b = root(parent, j);
++                    if (a != b) {
++                        parent[a] = b;
++                        groups--;
++                    }
++                }
++            }
++        }
++        return groups;
++    }
++
++    private static int root(int[] parent, int i) {
++        while (parent[i] != i) {
++            parent[i] = parent[parent[i]];
++            i = parent[i];
++        }
++        return i;
++    }
++
+     /** The sheet and all its descendants, each once. */
+     private Set<String> family(String sheet) {
+         Set<String> seen = new LinkedHashSet<>();
