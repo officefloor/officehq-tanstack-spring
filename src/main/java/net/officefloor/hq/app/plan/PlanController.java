@@ -96,7 +96,9 @@ public class PlanController {
     @PostMapping("/plans/{planId}/amount")
     public PlanView changeAmount(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long planId,
             @RequestBody @Valid AmountRequest request) {
-        return PlanView.of(service.view(sheet, service.changeAmount(sheet, request.user(), planId, request.amount())));
+        service.changeAmount(sheet, request.user(), planId, request.amount());
+        service.reachDrafts(sheet, request.user(), planId);
+        return PlanView.of(service.view(sheet, service.require(sheet, planId)));
     }
 
     /** Makes the plans' DRAFT claims that are due and not made yet. */

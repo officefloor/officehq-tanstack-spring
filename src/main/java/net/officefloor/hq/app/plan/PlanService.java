@@ -14,6 +14,7 @@ import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimService;
+import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonNotFoundException;
 import net.officefloor.hq.app.person.PersonRepository;
@@ -147,6 +148,43 @@ public class PlanService {
         audit.recordOnCommit("PLAN_CHANGED sheet=" + sheet + " by=" + user.strip() + " name=" + personName(sheet, plan)
                 + " start=" + plan.getStart() + " amount=" + money.toPlainString());
         return plan;
+    }
+
+    /** The sheet's plan; refused when the sheet has no such plan. */
+    @Transactional(readOnly = true)
+    public Plan require(String sheet, Long planId) {
+        return plans.findById(planId).filter(p -> p.getSheetId().equals(sheet))
+                .orElseThrow(() -> new PlanNotFoundException(sheet, planId));
+    }
+
+    /**
+     * Gives the plan's amount to the claims it generated that are still DRAFT, each edited as the
+     * claim form would (amount only; date, note, correction, reference and tags kept), writing
+     * CLAIM_EDITED, as its own change on the sheet the claim is on. A claim in any other status keeps
+     * its amount; one the claim form refuses to edit now (locked by another user, in a closed period,
+     * taking its amount from lines) is left as it is. Answers how many were edited.
+     */
+    public int reachDrafts(String sheet, String user, Long planId) {
+        BigDecimal amount = require(sheet, planId).getAmount();
+        List<PlanMade> mine = made.findByPlanIdIn(List.of(planId)).stream()
+                .sorted(java.util.Comparator.comparing(PlanMade::getOn)).toList();
+        int count = 0;
+        for (PlanMade m : mine) {
+            Optional<Claim> found = claims.find(m.getClaimId());
+            if (found.isEmpty() || found.get().getStatus() != ClaimStatus.DRAFT
+                    || found.get().getAmount().compareTo(amount) == 0) {
+                continue;
+            }
+            Claim c = found.get();
+            try {
+                rollup.change(c.getSheetId(), user, () -> claims.update(c.getSheetId(), user, c.getPersonId(),
+                        c.getId(), amount, c.getDate(), c.getNote(), c.getCorrects(), c.getRef(), null));
+                count++;
+            } catch (RuntimeException refused) {
+                // the claim form refuses this edit now: the claim keeps its amount
+            }
+        }
+        return count;
     }
 
     private String personName(String sheet, Plan plan) {

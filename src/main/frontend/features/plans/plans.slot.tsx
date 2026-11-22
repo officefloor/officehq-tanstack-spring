@@ -205,7 +205,8 @@ function PlanAmount({ user, sheet, plan, setError }: ActionProps) {
     mutationFn: (a: string) => postJson<unknown>(planAmountPath(sheet, plan.id), { user, amount: a }),
     onSuccess: async () => {
       setAmount('');
-      await queryClient.invalidateQueries({ queryKey: plansKey(sheet) });
+      // the plan's DRAFT claims take the new amount: claim lists and totals move across the sheet
+      await queryClient.invalidateQueries({ queryKey: sheetKey(sheet) });
     },
     onError: () => setError("This plan's amount could not be changed."),
   });

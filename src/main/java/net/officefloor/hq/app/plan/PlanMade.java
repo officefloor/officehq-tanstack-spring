@@ -42,4 +42,8 @@ public class PlanMade {
     public LocalDate getOn() {
         return on;
     }
+
+    public Long getClaimId() {
+        return claimId;
+    }
 }

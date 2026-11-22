@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Optional;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -294,6 +295,12 @@ public class ClaimService {
             record("LATE_ENTRY", sheet, user, person, claim);
         }
         return claim;
+    }
+
+    /** The claim of the id, on whatever sheet it is. */
+    @Transactional(readOnly = true)
+    public Optional<Claim> find(Long id) {
+        return claims.findById(id);
     }
 
     /** Changes a DRAFT claim's amount, date and note; a missing date takes the sheet's today. Any other
