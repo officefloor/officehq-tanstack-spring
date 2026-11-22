@@ -1,0 +1,97 @@
+diff --git a/src/main/frontend/features/access/access.ts b/src/main/frontend/features/access/access.ts
+index e329716..b7fd014 100644
+--- a/src/main/frontend/features/access/access.ts
++++ b/src/main/frontend/features/access/access.ts
+@@ -131,3 +131,14 @@ export function useDelegations(sheet: string) {
+     queryFn: () => getJson<DelegationLine[]>(`${sheetPath(sheet)}/delegations`),
+   });
+ }
++
++/** Query key for the role a user acts in on the sheet's today; under rolesKey, so a role change re-reads it. */
++export const roleOfKey = (sheet: string, user: string) => [...rolesKey(sheet), 'of', user] as const;
++
++/** The role the user acts in on the sheet's today (as of the screen's date, when one is set). */
++export function useRoleOf(sheet: string, user: string) {
++  return useQuery({
++    queryKey: roleOfKey(sheet, user),
++    queryFn: () => getJson<RoleAssignment>(`${sheetPath(sheet)}/role-of/${encodeURIComponent(user)}`),
++  });
++}
+diff --git a/src/main/frontend/features/dashboard/dashboard.slot.tsx b/src/main/frontend/features/dashboard/dashboard.slot.tsx
+new file mode 100644
+index 0000000..aedca21
+--- /dev/null
++++ b/src/main/frontend/features/dashboard/dashboard.slot.tsx
+@@ -0,0 +1,32 @@
++import { SheetPanels } from '../../slots/defs/sheetPanels';
++import { useRoleOf } from '../access/access';
++import { useClaims } from '../claims/claims';
++import { useDues } from '../due/due';
++
++/**
++ * The steward's dashboard: how many of the sheet's claims are PENDING, how many in REVIEW, and how
++ * many counted claims are overdue. A user who is not a steward (on the sheet's today, or the as-of
++ * date) sees the cells empty.
++ */
++function Dashboard({ user, sheet }: { user: string; sheet: string }) {
++  const role = useRoleOf(sheet, user);
++  const claims = useClaims(sheet);
++  const dues = useDues(sheet);
++
++  const steward = role.data?.role === 'steward';
++  const count = (status: string) =>
++    steward && claims.data ? String(claims.data.filter((c) => c.status === status).length) : '';
++
++  return (
++    <section data-testid="dashboard">
++      <h2>Steward dashboard</h2>
++      <p>
++        Pending: <strong data-testid="dash-pending-count">{count('PENDING')}</strong>{' '}
++        Review: <strong data-testid="dash-review-count">{count('REVIEW')}</strong>{' '}
++        Overdue: <strong data-testid="dash-overdue-count">{steward && dues.data ? String(dues.data.overdue.count) : ''}</strong>
++      </p>
++    </section>
++  );
++}
++
++export const contribution = SheetPanels.fill({ order: 31, Component: Dashboard });
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index bd3496f..047cff9 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -253,6 +253,13 @@ public class AccessController {
+         return service.roles(sheet).stream().map(RoleView::of).toList();
+     }
+ 
++    /** The role the user acts in on the sheet's today (a delegation in force makes them a steward). */
++    @GetMapping("/role-of/{name}")
++    public RoleView roleOf(@PathVariable @NotBlank @Size(max = 100) String sheet,
++            @PathVariable @NotBlank @Size(max = 100) String name) {
++        return new RoleView(name.strip(), service.roleOf(sheet, name).name());
++    }
++
+     @PutMapping("/roles/{name}")
+     public RoleView setRole(@PathVariable @NotBlank @Size(max = 100) String sheet,
+             @PathVariable @NotBlank @Size(max = 100) String name, @RequestBody @Valid RoleRequest request) {
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index ea84c0e..f8c0c0a 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -30,7 +30,7 @@ public class StatementService {
+ 
+     /**
+      * A person's statements: how many, the last one's due-total (null where n/a) and date, and each
+-     * one still standing (their own and those carried to them), oldest first by date.
++     * one still standing (their own and those carried to them), oldest first by the day taken.
+      */
+     public record Summary(int count, BigDecimal lastDueTotal, LocalDate lastDate, List<Line> lines) {
+     }
+@@ -73,7 +73,7 @@ public class StatementService {
+         byPerson.forEach((person, taken) -> {
+             Statement last = lastOf(taken);
+             List<Line> lines = taken.stream()
+-                    .sorted(java.util.Comparator.comparing(Statement::getDate).thenComparing(Statement::getId))
++                    .sorted(java.util.Comparator.comparing(Statement::getTakenOn).thenComparing(Statement::getId))
+                     .map(t -> new Line(t.getDate(), t.getDueTotal()))
+                     .toList();
+             out.put(person, new Summary(taken.size(), last.getDueTotal(), last.getDate(), lines));
