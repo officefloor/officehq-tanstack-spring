@@ -1,0 +1,123 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 9d93b8c..527b34b 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -139,6 +139,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
+             </span>{' '}
+             <span data-testid="claim-due">{dues.data?.claims[c.id] ?? ''}</span>{' '}
+             <span data-testid="claim-status">{c.status}</span>{' '}
++            <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
+             {ACTIONS.map(([action, label]) => (
+               <span key={action}>
+                 <button
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index be8f078..772fee2 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -16,6 +16,8 @@ export type Claim = {
+   status: ClaimStatus;
+   /** The claim's number on the sheet, given when it is opened; null for a draft or a void claim. */
+   number: number | null;
++  /** Who opened the claim; null for a claim never opened. */
++  openedBy: string | null;
+ };
+ export type ClaimSummary = { claimed: Record<string, string>; total: string };
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 0363906..303d4ec 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -48,6 +48,10 @@ public class Claim {
+     @Column(name = "settled_due", precision = 14, scale = 2)
+     private BigDecimal settledDue;
+ 
++    /** Who opened the claim; null for a claim never opened. */
++    @Column(name = "opened_by", length = 100)
++    private String openedBy;
++
+     protected Claim() {
+     }
+ 
+@@ -87,6 +91,15 @@ public class Claim {
+         this.settledDue = due;
+     }
+ 
++    /** Records who opened the claim. */
++    void openedBy(String user) {
++        this.openedBy = user;
++    }
++
++    public String getOpenedBy() {
++        return openedBy;
++    }
++
+     public BigDecimal getSettledDue() {
+         return settledDue;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 5efb067..f579cfb 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -39,10 +39,10 @@ public class ClaimController {
+ 
+     /** A claim; the amount is shown with two decimals. */
+     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
+-            Integer number) {
++            Integer number, String openedBy) {
+         static ClaimView of(Claim c) {
+             return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
+-                    c.getStatus(), c.getNumber());
++                    c.getStatus(), c.getNumber(), c.getOpenedBy());
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimFourEyesException.java b/src/main/java/net/officefloor/hq/app/claim/ClaimFourEyesException.java
+new file mode 100644
+index 0000000..9834637
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimFourEyesException.java
+@@ -0,0 +1,12 @@
++package net.officefloor.hq.app.claim;
++
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.ResponseStatus;
++
++/** The user who opened a claim cannot settle it. */
++@ResponseStatus(HttpStatus.CONFLICT)
++public class ClaimFourEyesException extends RuntimeException {
++    public ClaimFourEyesException(Long id, String user) {
++        super("Claim " + id + " was opened by " + user + ", who cannot settle it");
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 9879000..3b6cac2 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -92,11 +92,17 @@ public class ClaimService {
+     public Claim changeStatus(String sheet, String user, Long personId, Long id, ClaimStatus next) {
+         Claim claim = claims.findByIdAndSheetIdAndPersonId(id, sheet, personId)
+                 .orElseThrow(() -> new ClaimNotFoundException(sheet, personId, id));
++        if (next == ClaimStatus.SETTLED && claim.getOpenedBy() != null && claim.getOpenedBy().equals(user.strip())) {
++            throw new ClaimFourEyesException(id, claim.getOpenedBy());
++        }
+         claim.changeStatus(next);
+         Integer had = claim.getNumber();
+         Person person = requirePerson(sheet, personId);
+         switch (next) {
+-            case OPEN -> claim.number(sheets.nextClaimNumber(sheet));
++            case OPEN -> {
++                claim.number(sheets.nextClaimNumber(sheet));
++                claim.openedBy(user.strip());
++            }
+             case VOID -> claim.clearNumber();
+             case SETTLED -> claim.settledDue(
+                     DueService.due(claim.getAmount(), rates.rates(sheet).on(person.getGrade(), claim.getDate())));
+diff --git a/src/main/resources/db/migration/V11__claim_opened_by.sql b/src/main/resources/db/migration/V11__claim_opened_by.sql
+new file mode 100644
+index 0000000..ae0fb06
+--- /dev/null
++++ b/src/main/resources/db/migration/V11__claim_opened_by.sql
+@@ -0,0 +1,3 @@
++-- Who opened a claim: set when it is opened. Null for a claim never opened. The user who opened a
++-- claim cannot settle it (four eyes).
++ALTER TABLE claim ADD COLUMN opened_by VARCHAR(100);
