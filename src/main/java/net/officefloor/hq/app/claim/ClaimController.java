@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import net.officefloor.hq.app.rollup.RollupService;
+import net.officefloor.hq.app.template.ClaimTemplate;
+import net.officefloor.hq.app.template.ClaimTemplateService;
 import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -35,6 +37,10 @@ public class ClaimController {
             LocalDate date, @Size(max = 1000) String note, @Size(max = 120) @Pattern(regexp = "[^\\s]+") String corrects,
             @Size(max = 120) @Pattern(regexp = "[^\\r\\n]*") String ref,
             @Size(max = 1000) @Pattern(regexp = "[^\\r\\n]*") String tags) {
+    }
+
+    /** Who adds a claim from a template, and the template's name. */
+    public record FromTemplateRequest(@NotBlank @Size(max = 100) String user, @NotBlank @Size(max = 100) String template) {
     }
 
     /** Who changes a claim's status. */
@@ -111,10 +117,12 @@ public class ClaimController {
 
     private final ClaimService service;
     private final RollupService rollup;
+    private final ClaimTemplateService templates;
 
-    public ClaimController(ClaimService service, RollupService rollup) {
+    public ClaimController(ClaimService service, RollupService rollup, ClaimTemplateService templates) {
         this.service = service;
         this.rollup = rollup;
+        this.templates = templates;
     }
 
     /** The sheet's claims, newest first. */
@@ -144,6 +152,17 @@ public class ClaimController {
         return view(rollup.change(sheet, request.user(),
                 () -> service.add(sheet, request.user(), personId, request.amount(), request.date(), request.note(),
                         request.corrects(), request.ref(), request.tags())));
+    }
+
+    /** Adds a DRAFT claim to the person with the template's amount and note as they stand now, dated
+     *  as a claim given no date, by every rule of the claim form. */
+    @PostMapping("/people/{personId}/claims/from-template")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ClaimView addFromTemplate(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @RequestBody @Valid FromTemplateRequest request) {
+        ClaimTemplate t = templates.require(sheet, request.template());
+        return view(rollup.change(sheet, request.user(),
+                () -> service.add(sheet, request.user(), personId, t.getAmount(), null, t.getNote(), null, null, null)));
     }
 
     /** Edits a claim. */

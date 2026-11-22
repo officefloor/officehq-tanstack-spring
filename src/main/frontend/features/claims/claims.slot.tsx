@@ -12,6 +12,7 @@ import { dueKey, useDues } from '../due/due';
 import { periodOf, usePeriods } from '../periods/periods';
 import { setClaimSelected, useSelectedClaims } from './selection';
 import { useVoidReasons } from '../voidreasons/voidReasons';
+import { useTemplates } from '../templates/templates';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -522,6 +523,33 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [claims.data, claims.isFetching]);
 
+  // Adding a claim from a template: a DRAFT with the template's amount and note as they stand now,
+  // dated as a claim given no date; a refusal shows on the claim form.
+  const templates = useTemplates(sheet);
+  const [template, setTemplate] = useState('');
+  const fromTemplateOnce = useSubmitOnce();
+  const fromTemplate = useMutation({
+    onSettled: fromTemplateOnce.release,
+    mutationFn: (name: string) => postJson<Claim>(`${personClaimsPath(sheet, person.id)}/from-template`, { user, template: name }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) }),
+        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
+      ]);
+    },
+    onError: () => setError('A claim could not be added from that template.'),
+  });
+  const addFromTemplate = () => {
+    setError('');
+    const name = template !== '' ? template : (templates.data?.[0]?.name ?? '');
+    if (name === '') {
+      setError('Choose a template.');
+      return;
+    }
+    if (!fromTemplateOnce.take()) return;
+    fromTemplate.mutate(name);
+  };
+
   const field = (set: (v: string) => void) => (e: { target: { value: string } }) => {
     typed.current.add(set);
     set(e.target.value);
@@ -793,6 +821,26 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
           </p>
         )}
       </form>
+      <div data-testid="claim-template">
+        <select
+          data-testid="claim-template-select"
+          value={template}
+          onChange={(e) => {
+            setTemplate(e.target.value);
+            setError('');
+          }}
+        >
+          {(templates.data ?? []).length === 0 && <option value="">No templates</option>}
+          {(templates.data ?? []).map((t) => (
+            <option key={t.name} value={t.name}>
+              {t.name}
+            </option>
+          ))}
+        </select>{' '}
+        <button type="button" data-testid="claim-template-add" disabled={fromTemplate.isPending} onClick={addFromTemplate}>
+          Add from template
+        </button>
+      </div>
     </td>
   );
 }
