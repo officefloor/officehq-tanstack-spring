@@ -10,6 +10,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimService;
+import net.officefloor.hq.app.period.Period;
+import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.person.Grade;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonService;
@@ -28,25 +30,32 @@ import org.springframework.transaction.annotation.Transactional;
  * sheet's today their due-total is unknown (null, shown n/a), unless a counted settled or stated
  * claim keeps a figure: then it is
  * the sum of the figures there are. The sheet's due-total is everyone's due-total added up,
- * skipping unknown ones.
+ * skipping unknown ones. A period's due-total is the sum of the dues of the counted claims whose
+ * date falls in it, skipping unknown ones; 0.00 with none.
  */
 @Service
 public class DueService {
 
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
-    /** Due by claim id and due-total by person id (null where the grade has no rate). */
-    public record Dues(Map<Long, BigDecimal> claims, Map<Long, BigDecimal> people, BigDecimal total) {
+    /**
+     * Due by claim id and due-total by person id (null where the grade has no rate), the sheet's
+     * due-total, and due-total by period name (periods by from-date).
+     */
+    public record Dues(Map<Long, BigDecimal> claims, Map<Long, BigDecimal> people, BigDecimal total,
+            Map<String, BigDecimal> periods) {
     }
 
     private final PersonService people;
     private final ClaimService claims;
     private final RateService rates;
+    private final PeriodService periods;
 
-    public DueService(PersonService people, ClaimService claims, RateService rates) {
+    public DueService(PersonService people, ClaimService claims, RateService rates, PeriodService periods) {
         this.people = people;
         this.claims = claims;
         this.rates = rates;
+        this.periods = periods;
     }
 
     @Transactional(readOnly = true)
@@ -61,6 +70,11 @@ public class DueService {
         Map<Long, BigDecimal> claimDue = new LinkedHashMap<>();
         Map<Long, BigDecimal> sumOf = new HashMap<>();
         Set<Long> keepsSettled = new HashSet<>();
+        List<Period> sheetPeriods = periods.list(sheet);
+        Map<String, BigDecimal> periodDue = new LinkedHashMap<>();
+        for (Period p : sheetPeriods) {
+            periodDue.put(p.getName(), BigDecimal.ZERO.setScale(2));
+        }
         for (Claim c : claims.list(sheet)) {
             BigDecimal fixed = c.getSettledDue() != null ? c.getSettledDue()
                     : c.isStated() ? c.getStatedDue() : null;
@@ -68,6 +82,10 @@ public class DueService {
             claimDue.put(c.getId(), due);
             if (c.getStatus().counts() && due != null) {
                 sumOf.merge(c.getPersonId(), due, BigDecimal::add);
+                Period in = PeriodService.of(sheetPeriods, c.getDate());
+                if (in != null) {
+                    periodDue.merge(in.getName(), due, BigDecimal::add);
+                }
                 if (fixed != null) {
                     keepsSettled.add(c.getPersonId());
                 }
@@ -84,7 +102,7 @@ public class DueService {
                 total = total.add(due);
             }
         }
-        return new Dues(claimDue, peopleDue, total);
+        return new Dues(claimDue, peopleDue, total, periodDue);
     }
 
     /** amount * rate / 100, rounded half to even to two decimals; null when there is no rate. */

@@ -1,0 +1,115 @@
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { useSubmitOnce } from '../../api/submitOnce';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { postJson } from '../../api/http';
+import { SheetPanels } from '../../slots/defs/sheetPanels';
+import { dueKey, useDues } from '../due/due';
+import { validDate } from '../rates/rates';
+import { periodsKey, periodsPath, usePeriods } from './periods';
+import type { Period } from './periods';
+
+/** The sheet's periods with each one's due-total, and a form to add one. */
+function Periods({ user, sheet }: { user: string; sheet: string }) {
+  const periods = usePeriods(sheet);
+  const dues = useDues(sheet);
+  const queryClient = useQueryClient();
+  const [name, setName] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [error, setError] = useState('');
+
+  const once = useSubmitOnce();
+  const add = useMutation({
+    onSettled: once.release,
+    mutationFn: (body: { name: string; from: string | null; to: string }) =>
+      postJson<Period>(periodsPath(sheet), { user, ...body }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: periodsKey(sheet) }),
+        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
+      ]);
+      setName('');
+      setFrom('');
+      setTo('');
+    },
+    onError: () =>
+      setError('That period could not be added: its name is taken, or it overlaps another period.'),
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    const n = name.trim();
+    if (n === '' || /\s/.test(n)) {
+      setError('Type a name for the period, with no spaces.');
+      return;
+    }
+    const f = from.trim() === '' ? undefined : from.trim();
+    const t = to.trim();
+    if ((f !== undefined && !validDate(f)) || !validDate(t)) {
+      setError('Type the dates as YYYY-MM-DD.');
+      return;
+    }
+    if (f !== undefined && t < f) {
+      setError('The to-date cannot be before the from-date.');
+      return;
+    }
+    if (!once.take()) return;
+    add.mutate({ name: n, from: f ?? null, to: t });
+  };
+
+  const field = (set: (v: string) => void) => (e: { target: { value: string } }) => {
+    set(e.target.value);
+    setError('');
+  };
+
+  return (
+    <section data-testid="periods-panel">
+      <h2>Periods</h2>
+      <form onSubmit={submit} data-testid="period-form">
+        <label>
+          Name <input data-testid="period-form-name" value={name} onChange={field(setName)} />
+        </label>{' '}
+        <label>
+          From{' '}
+          <input data-testid="period-form-from" placeholder="YYYY-MM-DD (blank: today)" value={from} onChange={field(setFrom)} />
+        </label>{' '}
+        <label>
+          To <input data-testid="period-form-to" placeholder="YYYY-MM-DD" value={to} onChange={field(setTo)} />
+        </label>{' '}
+        <button type="submit" data-testid="period-form-submit" disabled={add.isPending}>
+          Add period
+        </button>
+        {error && (
+          <p role="alert" data-testid="period-form-error">
+            {error}
+          </p>
+        )}
+      </form>
+      {periods.isError && <p role="alert" data-testid="periods-error">The periods could not be loaded.</p>}
+      <table data-testid="period-list">
+        <thead>
+          <tr>
+            <th>Period</th>
+            <th>From</th>
+            <th>To</th>
+            <th>Due total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {(periods.data ?? []).map((p) => (
+            <tr key={p.id} data-testid={`period-row-${p.name}`}>
+              <td data-testid="period-name">{p.name}</td>
+              <td data-testid="period-from">{p.from}</td>
+              <td data-testid="period-to">{p.to}</td>
+              <td data-testid="period-due-total">{dues.data?.periods?.[p.name] ?? ''}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+export const contribution = SheetPanels.fill({ order: 7, Component: Periods });

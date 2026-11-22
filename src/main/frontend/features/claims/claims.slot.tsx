@@ -8,6 +8,7 @@ import type { Person } from '../people/people';
 import { AMOUNT, claimsRootKey, personClaimsPath, useClaims, useClaimSummary } from './claims';
 import type { Claim, ClaimAction } from './claims';
 import { dueKey, useDues } from '../due/due';
+import { periodOf, usePeriods } from '../periods/periods';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -36,6 +37,7 @@ function ClaimedCell({ sheet, person }: { user: string; sheet: string; person: P
 function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
   const claims = useClaims(sheet);
   const dues = useDues(sheet);
+  const periods = usePeriods(sheet);
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<number | undefined>(undefined);
   const [amount, setAmount] = useState('');
@@ -141,6 +143,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
             <span data-testid="claim-note" style={{ whiteSpace: 'pre' }}>
               {c.note}
             </span>{' '}
+            <span data-testid="claim-period">{periodOf(periods.data, c.date)?.name ?? ''}</span>{' '}
             <span data-testid="claim-due">{dues.data?.claims[c.id] ?? ''}</span>{' '}
             <span data-testid="claim-status">{c.status}</span>{' '}
             <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}

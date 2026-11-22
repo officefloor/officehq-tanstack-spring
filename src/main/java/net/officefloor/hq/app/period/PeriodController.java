@@ -1,0 +1,56 @@
+package net.officefloor.hq.app.period;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/sheets/{sheet}/periods")
+@Validated
+public class PeriodController {
+
+    /** A period as entered: a name (no spaces) and its dates, inclusive; a null from-date is the sheet's today. */
+    public record PeriodRequest(@NotBlank @Size(max = 100) String user,
+            @NotBlank @Size(max = 100) @Pattern(regexp = "\\s*\\S+\\s*") String name, LocalDate from,
+            @NotNull LocalDate to) {
+    }
+
+    public record PeriodView(Long id, String name, LocalDate from, LocalDate to) {
+        static PeriodView of(Period p) {
+            return new PeriodView(p.getId(), p.getName(), p.getFrom(), p.getTo());
+        }
+    }
+
+    private final PeriodService service;
+
+    public PeriodController(PeriodService service) {
+        this.service = service;
+    }
+
+    /** The sheet's periods, by from-date. */
+    @GetMapping
+    public List<PeriodView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
+        return service.list(sheet).stream().map(PeriodView::of).toList();
+    }
+
+    /** Adds a period. */
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public PeriodView add(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid PeriodRequest request) {
+        return PeriodView.of(service.add(sheet, request.user(), request.name(), request.from(), request.to()));
+    }
+}

@@ -16,8 +16,9 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 public class DueController {
 
-    /** Due by claim id, due-total by person id ("n/a" where the grade has no rate), and the sheet's due-total. */
-    public record DueView(Map<Long, String> claims, Map<Long, String> people, String total) {
+    /** Due by claim id, due-total by person id ("n/a" where the grade has no rate), the sheet's due-total, and due-total by period name. */
+    public record DueView(Map<Long, String> claims, Map<Long, String> people, String total,
+            Map<String, String> periods) {
     }
 
     private final DueService service;
@@ -29,11 +30,12 @@ public class DueController {
     @GetMapping
     public DueView get(@PathVariable @NotBlank @Size(max = 100) String sheet) {
         DueService.Dues d = service.dues(sheet);
-        return new DueView(shown(d.claims()), shown(d.people()), d.total().toPlainString());
+        return new DueView(shown(d.claims()), shown(d.people()), d.total().toPlainString(),
+                shown(d.periods()));
     }
 
-    private static Map<Long, String> shown(Map<Long, BigDecimal> values) {
-        Map<Long, String> out = new LinkedHashMap<>();
+    private static <K> Map<K, String> shown(Map<K, BigDecimal> values) {
+        Map<K, String> out = new LinkedHashMap<>();
         values.forEach((k, v) -> out.put(k, v == null ? "n/a" : v.setScale(2).toPlainString()));
         return out;
     }
