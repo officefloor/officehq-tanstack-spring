@@ -87,6 +87,10 @@ public class Person {
     @Column(name = "contact")
     private String contact;
 
+    /** The sheet the person was transferred from (their latest transfer); null: not transferred. */
+    @Column(name = "origin_sheet")
+    private String originSheet;
+
     /**
      * The person's place in the sheet's list, lowest first. Only the order counts: the shown position
      * is the place in the list, counting from 1. Moving does not make an open editor stale.
@@ -124,6 +128,15 @@ public class Person {
 
     public void setPosition(int position) {
         this.position = position;
+    }
+
+    /** The sheet the person was transferred from; null when they were not transferred here. */
+    public String getOriginSheet() {
+        return originSheet;
+    }
+
+    public void setOriginSheet(String originSheet) {
+        this.originSheet = originSheet;
     }
 
     public String getSheetId() {

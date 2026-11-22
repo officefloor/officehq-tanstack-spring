@@ -6,6 +6,8 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.person.Person;
+import net.officefloor.hq.app.person.PersonRepository;
 import org.springframework.stereotype.Service;
 
 /**
@@ -22,20 +24,35 @@ public class AuditViewService {
     private static final List<String> PERSON_FIELDS = List.of(" name=", " person=");
 
     private final Audit audit;
+    private final PersonRepository people;
 
-    public AuditViewService(Audit audit) {
+    public AuditViewService(Audit audit, PersonRepository people) {
         this.audit = audit;
+        this.people = people;
     }
 
     /**
      * The sheet's audit lines, newest first, exactly as the file holds them. With a name, only the
      * lines carrying name=&lt;name&gt; or person=&lt;name&gt;, the name compared without surrounding
-     * spaces and ignoring case.
+     * spaces and ignoring case. When that person was transferred here, the lines about them from the
+     * sheet they came from follow, newest first, exactly as the file holds them.
      */
     public List<String> lines(String sheet, String name) {
-        String sheetTag = " sheet=" + sheet + " ";
         String wanted = name == null ? "" : normal(name);
         List<String> all = audit.lines();
+        List<String> shown = sheetLines(all, sheet, wanted);
+        if (!wanted.isEmpty()) {
+            people.findBySheetIdAndNameKey(sheet, Person.keyOf(name))
+                    .map(Person::getOriginSheet)
+                    .filter(origin -> !origin.equals(sheet))
+                    .ifPresent(origin -> shown.addAll(sheetLines(all, origin, wanted)));
+        }
+        return shown;
+    }
+
+    /** The sheet's lines, newest first; with a wanted name, only those about that person. */
+    private static List<String> sheetLines(List<String> all, String sheet, String wanted) {
+        String sheetTag = " sheet=" + sheet + " ";
         List<String> shown = new ArrayList<>();
         for (int i = all.size() - 1; i >= 0; i--) {
             String line = all.get(i);

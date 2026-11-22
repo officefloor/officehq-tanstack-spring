@@ -129,6 +129,7 @@ public class PersonTransferService {
         }
         arrived.setTerms(from.getTerms());
         arrived.setContact(from.getContact());
+        arrived.setOriginSheet(sheet);
         arrived.setAddedOn(sheets.today(target));
         Integer last = people.maxPosition(target);
         arrived.setPosition(last == null ? 1 : last + 1);

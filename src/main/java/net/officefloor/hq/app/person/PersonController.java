@@ -67,10 +67,13 @@ public class PersonController {
     public record AliasRequest(@NotBlank @Size(max = 100) String user, @Size(max = 200) String alias) {
     }
 
-    /** {@code aliases}: the person's aliases, sorted as names are compared. */
+    /**
+     * {@code aliases}: the person's aliases, sorted as names are compared. {@code origin}: the sheet the
+     * person was transferred from; null for anyone else.
+     */
     public record PersonView(Long id, String name, Grade grade, long version, LocalDate retiredFrom,
             boolean held, List<HoldView> holds, Integer terms, String contact, List<String> aliases,
-            boolean clashing) {
+            boolean clashing, String origin) {
         /**
          * The person as listed: with the grade in force on the sheet's today; {@code clashing} when their
          * name or an alias is in use on another sheet of the sheet's tree.
@@ -78,7 +81,7 @@ public class PersonController {
         static PersonView of(Person p, LocalDate today, List<String> aliases, boolean clashing) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.getRetiredFrom(),
                     p.isHeld(), p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(),
-                    p.getTerms(), p.getContact(), aliases, clashing);
+                    p.getTerms(), p.getContact(), aliases, clashing, p.getOriginSheet());
         }
     }
 
