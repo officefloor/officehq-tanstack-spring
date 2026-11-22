@@ -1,0 +1,218 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 0b15345..e399f24 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -79,6 +79,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
+   const [moveTo, setMoveTo] = useState<Record<number, string>>({});
+   const [deferTo, setDeferTo] = useState<Record<number, string>>({});
+   const [splitOff, setSplitOff] = useState<Record<number, string>>({});
++  const [settleOff, setSettleOff] = useState<Record<number, string>>({});
+   const [redateTo, setRedateTo] = useState<Record<number, string>>({});
+   const [inlineAmount, setInlineAmount] = useState<Record<number, string>>({});
+   const people = usePeople(sheet);
+@@ -342,6 +343,24 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
+       })),
+   });
+ 
++  const settlePartClaim = useMutation({
++    mutationFn: (body: { id: number; amount: string }) =>
++      postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${body.id}/settle-part`, { user, amount: body.amount }),
++    onSuccess: async (_c, body) => {
++      setSettleOff((m) => ({ ...m, [body.id]: '' }));
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) }),
++        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
++      ]);
++    },
++    onError: (_e, body) =>
++      setRowErrors((errs) => ({
++        ...errs,
++        [body.id]:
++          'That part of the claim cannot be settled: it must split off as the split does and settle as the settle does.',
++      })),
++  });
++
+   const redateClaim = useMutation({
+     mutationFn: (body: { id: number; date: string }) =>
+       postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${body.id}/redate`, { user, date: body.date }),
+@@ -474,6 +493,16 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
+     splitClaim.mutate({ id, amount: a });
+   };
+ 
++  const settlePart = (id: number) => {
++    clearRowError(id);
++    const a = (settleOff[id] ?? '').trim();
++    if (!AMOUNT.test(a) || Number(a) <= 0) {
++      setRowErrors((errs) => ({ ...errs, [id]: 'Type an amount above 0.00, with up to two decimals, to settle.' }));
++      return;
++    }
++    settlePartClaim.mutate({ id, amount: a });
++  };
++
+   const defer = (id: number) => {
+     clearRowError(id);
+     const until = (deferTo[id] ?? '').trim();
+@@ -910,6 +939,25 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
+             >
+               Split
+             </button>{' '}
++            <input
++              data-testid="claim-settle-part-amount"
++              placeholder="Part to settle"
++              aria-label="Amount to settle now"
++              value={settleOff[c.id] ?? ''}
++              onChange={(e) => {
++                const v = e.target.value;
++                setSettleOff((m) => ({ ...m, [c.id]: v }));
++                clearRowError(c.id);
++              }}
++            />{' '}
++            <button
++              type="button"
++              data-testid="claim-settle-part"
++              disabled={settlePartClaim.isPending}
++              onClick={() => settlePart(c.id)}
++            >
++              Settle part
++            </button>{' '}
+             <input
+               data-testid="claim-date-new"
+               placeholder="New date YYYY-MM-DD"
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index c7c841c..628ab17 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -138,9 +138,12 @@ public class ClaimController {
+ 
+     private final ClaimService service;
+     private final RollupService rollup;
++    private final PartSettleService partSettle;
+     private final ClaimTemplateService templates;
+ 
+-    public ClaimController(ClaimService service, RollupService rollup, ClaimTemplateService templates) {
++    public ClaimController(ClaimService service, RollupService rollup, ClaimTemplateService templates,
++            PartSettleService partSettle) {
++        this.partSettle = partSettle;
+         this.service = service;
+         this.rollup = rollup;
+         this.templates = templates;
+@@ -340,6 +343,14 @@ public class ClaimController {
+                 () -> service.split(sheet, request.user(), personId, id, request.amount())));
+     }
+ 
++    /** Part-settles an OPEN claim: splits the amount off it and settles the new claim at once. */
++    @PostMapping("/people/{personId}/claims/{id}/settle-part")
++    @ResponseStatus(HttpStatus.CREATED)
++    public ClaimView settlePart(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
++            @PathVariable Long id, @RequestBody @Valid SplitRequest request) {
++        return view(partSettle.settlePart(sheet, request.user(), personId, id, request.amount()));
++    }
++
+     /** Re-dates an OPEN or PENDING claim (a steward only). */
+     @PostMapping("/people/{personId}/claims/{id}/redate")
+     public ClaimView redate(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 6f3e6d4..b5d7c4f 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -401,6 +401,42 @@ public class ClaimService {
+     @Transactional
+     public Claim changeStatus(String sheet, String user, Long personId, Long id, ClaimStatus next,
+             String voidReason) {
++        return changeStatus(sheet, user, personId, id, next, voidReason, false);
++    }
++
++    /**
++     * Before a part-settle splits an OPEN claim: the user must be one who may settle, and the
++     * four-eyes rule and the proof rule are judged on the original claim (its opener or last editor
++     * may not part-settle it, and its due above the proof threshold needs its proofs).
++     */
++    @Transactional(readOnly = true)
++    public void requirePartSettle(String sheet, String user, Long personId, Long id) {
++        Claim claim = requireClaim(sheet, personId, id);
++        if (claim.getStatus() != ClaimStatus.OPEN) {
++            throw new ClaimStatusException(id, claim.getStatus(), ClaimStatus.SETTLED);
++        }
++        if (!access.may(sheet, user, Action.settle)) {
++            throw new ClaimPermissionException("A " + access.roleOf(sheet, user) + " may not "
++                    + Action.settle.key() + " a claim on this sheet");
++        }
++        if (claim.handledBy(user)) {
++            throw new ClaimFourEyesException(id, user.strip());
++        }
++        Person person = requirePerson(sheet, personId);
++        requireProof(sheet, person, claim, shownDue(sheet, person, claim));
++    }
++
++    /**
++     * Settles the claim a part-settle has just split off, as the settle button does (PENDING when
++     * the clerk limit says so), save that the four-eyes and proof rules were judged on the original.
++     */
++    @Transactional
++    public Claim settleSplitPart(String sheet, String user, Long personId, Long id) {
++        return changeStatus(sheet, user, personId, id, ClaimStatus.SETTLED, null, true);
++    }
++
++    private Claim changeStatus(String sheet, String user, Long personId, Long id, ClaimStatus next,
++            String voidReason, boolean judgedOnOriginal) {
+         Claim claim = requireClaim(sheet, personId, id);
+         if ((next == ClaimStatus.OPEN && claim.getStatus() != ClaimStatus.DRAFT)
+                 || (next == ClaimStatus.SETTLED && claim.getStatus() != ClaimStatus.OPEN)
+@@ -421,7 +457,7 @@ public class ClaimService {
+         if (voidsSettled) {
+             requireMayVoidSettled(sheet, user, claim);
+         }
+-        if (next == ClaimStatus.SETTLED && claim.handledBy(user)) {
++        if (next == ClaimStatus.SETTLED && !judgedOnOriginal && claim.handledBy(user)) {
+             throw new ClaimFourEyesException(id, user.strip());
+         }
+         if (next == ClaimStatus.SETTLED && claim.isDeferredOn(sheets.today(sheet))) {
+@@ -445,7 +481,9 @@ public class ClaimService {
+         }
+         if (next == ClaimStatus.SETTLED) {
+             shownDue = shownDue(sheet, person, claim);
+-            requireProof(sheet, person, claim, shownDue);
++            if (!judgedOnOriginal) {
++                requireProof(sheet, person, claim, shownDue);
++            }
+             if (!access.maySettle(sheet, user, shownDue)) {
+                 next = ClaimStatus.PENDING;
+             }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/PartSettleService.java b/src/main/java/net/officefloor/hq/app/claim/PartSettleService.java
+new file mode 100644
+index 0000000..4d201d2
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/PartSettleService.java
+@@ -0,0 +1,32 @@
++package net.officefloor.hq.app.claim;
++
++import java.math.BigDecimal;
++import net.officefloor.hq.app.rollup.RollupService;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++/**
++ * Part-settles an OPEN claim: splits an amount off it exactly as the split button does, then settles
++ * the new claim at once as the settle button does, all in one transaction, so a refused split or
++ * settle refuses the whole action and changes nothing (nor writes any audit line).
++ */
++@Service
++public class PartSettleService {
++
++    private final ClaimService claims;
++    private final RollupService rollup;
++
++    public PartSettleService(ClaimService claims, RollupService rollup) {
++        this.claims = claims;
++        this.rollup = rollup;
++    }
++
++    /** Returns the new, settled (or PENDING) claim. */
++    @Transactional
++    public Claim settlePart(String sheet, String user, Long personId, Long id, BigDecimal amount) {
++        claims.requirePartSettle(sheet, user, personId, id);
++        Claim part = rollup.change(sheet, user, () -> claims.split(sheet, user, personId, id, amount));
++        Long partId = part.getId();
++        return rollup.change(sheet, user, () -> claims.settleSplitPart(sheet, user, personId, partId));
++    }
++}
