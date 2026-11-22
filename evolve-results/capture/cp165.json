@@ -1,0 +1,64 @@
+{
+  "checkpoint": 165,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp165_escalate",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet gains an escalation gap (settings, a number of days, blank means off, not dated;\nSETTING_CHANGED key=escalate-after value=<days>). Reminding a claim whose previous reminder was at\nleast that many days before the sheet's today escalates it: ESCALATE naming the claim is written\nafter the REMIND line, once per claim ever.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet gains an escalation gap (settings, a number of days, blank means off, not dated;\nSETTING_CHANGED key=escalate-after value=<days>). Reminding a claim whose previous reminder was at\nleast that many days before the sheet's today escalates it: ESCALATE naming the claim is written\nafter the REMIND line, once per claim ever.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "85fa49f4e9a94a109a574444a61c7344d8a0c7bb",
+  "reset_sha": "",
+  "preagent_sha": "7393c722e075012d26feb09bb83c469923982f42",
+  "prev_sha": "7393c722e075012d26feb09bb83c469923982f42",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5802028000000001,
+    "input_tokens": 30,
+    "output_tokens": 7497,
+    "cache_read_tokens": 518474,
+    "cache_creation_tokens": 40806,
+    "num_turns": 15,
+    "duration_ms": 308620,
+    "duration_api_ms": 65575,
+    "model": "claude-opus-5-5",
+    "session_id": "ea2c02ae-6baa-4261-996d-fecffacd22f9",
+    "stop_reason": "success",
+    "result_text": "I added the escalation gap setting and the escalation on remind. `bin/e2e` passes all 4 tests in the spec.\n\n**What it does**\n- **The setting:** \"Escalate after\" in the settings form takes a whole number of days, and leaving it blank turns it off. It isn't dated. Saving it writes `SETTING_CHANGED \u2026 key=escalate-after value=<days>`, and the current value shows in `setting-escalate-after-current`.\n- **Escalating:** when you remind a claim, it escalates if three things are true: the gap is set, the claim was reminded before, and that earlier reminder was at least the gap's number of days before the sheet's today. The `ESCALATE` line is written right after the `REMIND` line, with the same fields.\n- **Once per claim ever:** a new `escalated` flag on the claim stops it escalating again. In the test, the claim escalates on 03-13 but not on 03-20, even though that gap is 7 days.\n\n**Where the changes are**\n- **Stored data:** new migration `V92__escalate_after.sql` adds `sheet.escalate_after` and `claim.escalated`.\n- **Server:**\n  - `Sheet` gets the new field and copies it when a sheet is cloned.\n  - `SheetService` and `AccessService` gain getters, plus a setter in `AccessService` that writes the audit line.\n  - `AccessController` adds `PUT /settings/escalate-after` and an `escalateAfter` field in the settings it returns. The request check is the same one grace-days uses: blank, or up to 4 digits.\n  - `ClaimService.remind` does the escalation.\n- **Front end:** `access.slot.tsx` has the new input and its current-value display, and `access.ts` has the new type field.\n\n**Choices to check**\n- A claim copied with `Claim.cloneAs` starts out not escalated, because it counts as a new claim.\n- Refused reminders (same day, or a claim that isn't OPEN or PENDING) write nothing, as before.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5802028000000001,
+        "num_turns": 15,
+        "duration_ms": 308620,
+        "duration_api_ms": 65575,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp165.agent.jsonl",
+  "agent_diff_file": "cp165.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
