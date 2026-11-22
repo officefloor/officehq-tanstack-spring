@@ -87,6 +87,10 @@ import org.springframework.transaction.annotation.Transactional;
  * rounds half up, one dated on or after it half to even, in every rounding of its live figures
  * (the rate step and the late charge). A correction rounds by the date of the claim it corrects.
  * Settled and stated figures keep what they were fixed at.
+ * <p>
+ * A person's recent settled figure is the sum of the frozen (settled) dues of their SETTLED claims
+ * dated within the 90 days up to and including the sheet's today; 0.00 with none. A person's
+ * backing is their patrons' recent settled figures added up.
  */
 @Service
 public class DueService {
@@ -100,8 +104,15 @@ public class DueService {
     public record Dues(Map<Long, BigDecimal> claims, Map<Long, BigDecimal> people, BigDecimal total,
             Map<String, BigDecimal> periods, Map<Long, Overdue> overdue, Map<Long, OverdueTotals> peopleOverdue,
             OverdueTotals totalOverdue, Map<Long, BigDecimal> figures, Map<Long, BigDecimal> excess,
-            Map<Long, Map<String, BigDecimal>> peoplePeriods, Map<Long, Boolean> active) {
+            Map<Long, Map<String, BigDecimal>> peoplePeriods, Map<Long, Boolean> active,
+            Map<Long, BigDecimal> settledRecent) {
     }
+
+    /**
+     * How many days up to and including the sheet's today a SETTLED claim's frozen figure counts in
+     * its person's recent settled figure (which their patrons' backing adds up).
+     */
+    static final int SETTLED_RECENT_DAYS = 90;
 
     /** How many days up to and including the sheet's today a claim makes its person active for. */
     static final int ACTIVE_DAYS = 30;
@@ -166,6 +177,8 @@ public class DueService {
         Set<Long> keepsSettled = new HashSet<>();
         Set<Long> activeIds = new HashSet<>();
         LocalDate activeFrom = today.minusDays(ACTIVE_DAYS - 1);
+        LocalDate settledFrom = today.minusDays(SETTLED_RECENT_DAYS - 1);
+        Map<Long, BigDecimal> settledRecentOf = new HashMap<>();
         List<Period> sheetPeriods = periods.list(sheet);
         Map<Long, Map<String, BigDecimal>> personPeriodDue = new LinkedHashMap<>();
         for (Person p : persons) {
@@ -196,6 +209,10 @@ public class DueService {
             if (counted && c.getStatus().isOpen() && !c.getDate().isBefore(activeFrom)
                     && !c.getDate().isAfter(today)) {
                 activeIds.add(c.getPersonId());
+            }
+            if (c.getStatus() == ClaimStatus.SETTLED && c.getSettledDue() != null
+                    && !c.getDate().isBefore(settledFrom) && !c.getDate().isAfter(today)) {
+                settledRecentOf.merge(c.getPersonId(), c.getSettledDue(), BigDecimal::add);
             }
             Period in = PeriodService.of(sheetPeriods, c.getDate());
             if (in != null && due != null) {
@@ -259,11 +276,13 @@ public class DueService {
         peopleOverdue.values().forEach(o -> overdueFigures.add(o.total()));
         totalOverdue = new OverdueTotals(totalOverdue.count(), trimmed(overdueFigures));
         Map<Long, Boolean> active = new LinkedHashMap<>();
+        Map<Long, BigDecimal> settledRecent = new LinkedHashMap<>();
         for (Person p : persons) {
             active.put(p.getId(), activeIds.contains(p.getId()));
+            settledRecent.put(p.getId(), settledRecentOf.getOrDefault(p.getId(), BigDecimal.ZERO).setScale(2));
         }
         return new Dues(claimDue, peopleDue, total, periodDue, overdue, peopleOverdue, totalOverdue, figures, excess,
-                personPeriodDue, active);
+                personPeriodDue, active, settledRecent);
     }
 
     /**

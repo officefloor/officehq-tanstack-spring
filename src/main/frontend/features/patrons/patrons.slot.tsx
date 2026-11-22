@@ -9,8 +9,9 @@ import { useDues } from '../due/due';
 import { patronPath, patronsKey, sumMoney, usePatrons } from './patrons';
 
 /**
- * A person's patrons (their names, sorted) and backing (their patrons' due-totals added up,
- * skipping n/a; 0.00 with none), and the control that names one more patron.
+ * A person's patrons (their names, sorted) and backing (their patrons' settled figures over
+ * their SETTLED claims dated within the 90 days up to and including the sheet's today, each at its
+ * frozen figure; 0.00 with none), and the control that names one more patron.
  */
 function PatronCells({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
   const queryClient = useQueryClient();
@@ -28,7 +29,7 @@ function PatronCells({ user, sheet, person }: { user: string; sheet: string; per
     .filter((n): n is string => n !== undefined)
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const backing =
-    patrons.data && dues.data ? sumMoney(ids.map((id) => dues.data.people[id] ?? 'n/a')) : '';
+    patrons.data && dues.data ? sumMoney(ids.map((id) => dues.data.settledRecent?.[id] ?? '0.00')) : '';
   const others = (people.data ?? []).filter((p) => p.id !== person.id);
 
   const add = useMutation({

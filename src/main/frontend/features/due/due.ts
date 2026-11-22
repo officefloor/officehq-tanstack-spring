@@ -21,6 +21,8 @@ export type Dues = {
   peoplePeriods: Record<string, Record<string, string>>;
   /** Whether each person is active, by person id: an OPEN or PENDING claim that counts, dated within the 30 days up to and including the sheet's today. */
   active: Record<string, boolean>;
+  /** Each person's recent settled figure, by person id: their SETTLED claims' frozen dues dated within the 90 days up to and including the sheet's today. */
+  settledRecent: Record<string, string>;
 };
 
 /** How many counted claims are overdue and the sum of their dues. */
