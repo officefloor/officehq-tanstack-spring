@@ -33,6 +33,11 @@ public final class DatedSettings {
         return TERMS + "-" + grade.name();
     }
 
+    /** The key of a grade's grace days. */
+    public static String graceKey(Grade grade) {
+        return "grace-" + grade.name();
+    }
+
     /** A value in force: whether any is recorded on or before the date, and what it is (null: blank). */
     private record InForce(boolean recorded, String value) {
         static final InForce NONE = new InForce(false, null);
@@ -107,5 +112,24 @@ public final class DatedSettings {
             }
         }
         return termsOn(date);
+    }
+
+    /** The grade's grace days in force on the date; null when none (blank or never recorded). */
+    public Integer graceOn(Grade grade, LocalDate date) {
+        if (grade == null) {
+            return null;
+        }
+        InForce f = on(graceKey(grade), date);
+        return f.recorded() && f.value() != null && !f.value().isEmpty() ? Integer.valueOf(f.value()) : null;
+    }
+
+    /**
+     * The date a claim's lateness counts from: its due-by plus the grace days of the grade (the
+     * person's grade in force on the claim's date) in force on the claim's date, if any. The claim
+     * is overdue once this is before today, and its late charge's 30-day boundaries count from it.
+     */
+    public LocalDate lateFrom(Grade grade, LocalDate claimDate, LocalDate dueBy) {
+        Integer grace = graceOn(grade, claimDate);
+        return grace == null ? dueBy : dueBy.plusDays(grace);
     }
 }

@@ -614,7 +614,7 @@ public class ClaimService {
         }
         BigDecimal charged = claim.getStatus().isOpen() && !claim.isDeferredOn(sheets.today(sheet))
                 ? DueService.withLateCharge(figure, sheets.settings(sheet)::latePctOn,
-                        claim.getDueBy(), sheets.today(sheet), mode)
+                        lateFrom(sheet, person, claim), sheets.today(sheet), mode)
                 : figure;
         return DueService.floored(charged, sheets.floor(sheet, claim.getDate()));
     }
@@ -629,7 +629,12 @@ public class ClaimService {
             return live;
         }
         return DueService.floored(DueService.withLateCharge(live, sheets.settings(sheet)::latePctOn,
-                claim.getDueBy(), sheets.today(sheet), mode), sheets.floor(sheet, claim.getDate()));
+                lateFrom(sheet, person, claim), sheets.today(sheet), mode), sheets.floor(sheet, claim.getDate()));
+    }
+
+    /** The date the claim's lateness counts from: its due-by plus its grade's grace days in force on its date. */
+    private LocalDate lateFrom(String sheet, Person person, Claim claim) {
+        return sheets.settings(sheet).lateFrom(person.gradeOn(claim.getDate()), claim.getDate(), claim.getDueBy());
     }
 
     /** The date a claim rounds by: its own, or for a correction the date of the claim it corrects. */

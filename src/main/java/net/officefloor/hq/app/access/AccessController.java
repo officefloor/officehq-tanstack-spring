@@ -118,6 +118,11 @@ public class AccessController {
             @NotNull @Pattern(regexp = "|\\d{1,4}") String value) {
     }
 
+    /** A grade's grace days as entered: blank for none, else a whole number of days; from a date (blank: the sheet's today). */
+    public record GradeGraceRequest(@NotBlank @Size(max = 100) String user,
+            @NotNull @Pattern(regexp = "|\\d{1,4}") String value, @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String from) {
+    }
+
     /** A permission entry as entered: a comma separated list of roles, blank for the standing rule. */
     public record PermissionRequest(@NotBlank @Size(max = 100) String user,
             @NotNull @Size(max = 100) String value) {
@@ -131,13 +136,18 @@ public class AccessController {
     public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate,
             String periodNumberingFrom, Map<String, String> gradeTerms, String cap,
             String proofThreshold, Map<String, String> permissions, String graceDays, String noteThreshold,
-            String entryDate) {
+            String entryDate, Map<String, String> gradeGrace) {
         static SettingsView of(DatedSettings dated, LocalDate today, LocalDate policyDate,
                 LocalDate periodNumberingFrom, Map<String, String> permissions, Integer graceDays,
                 LocalDate entryDate) {
             Map<String, String> byGrade = new LinkedHashMap<>();
             for (Grade g : Grade.values()) {
                 byGrade.put(g.name(), Integer.toString(dated.termsOn(g, today)));
+            }
+            Map<String, String> graceByGrade = new LinkedHashMap<>();
+            for (Grade g : Grade.values()) {
+                Integer grace = dated.graceOn(g, today);
+                graceByGrade.put(g.name(), grace == null ? "" : grace.toString());
             }
             BigDecimal limit = dated.clerkLimitOn(today);
             BigDecimal cap = dated.capOn(today);
@@ -151,7 +161,7 @@ public class AccessController {
                     proofThreshold == null ? "" : proofThreshold.toPlainString(), permissions,
                     graceDays == null ? "" : graceDays.toString(),
                     noteThreshold == null ? "" : noteThreshold.toPlainString(),
-                    entryDate == null ? "" : entryDate.toString());
+                    entryDate == null ? "" : entryDate.toString(), graceByGrade);
         }
     }
 
@@ -273,6 +283,18 @@ public class AccessController {
     public SettingsView setGradeTerms(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @PathVariable Grade grade, @RequestBody @Valid TermsRequest request) {
         service.setTerms(sheet, request.user(), grade, Integer.parseInt(request.value()), fromDate(request.from()));
+        return settingsOf(sheet);
+    }
+
+    /** Records a grade's grace days (blank: none) from a date; they move which of the grade's claims
+     *  are overdue and their late charges, so the change is followed by its rollup. */
+    @PutMapping("/settings/grace/{grade}")
+    public SettingsView setGradeGrace(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @PathVariable Grade grade, @RequestBody @Valid GradeGraceRequest request) {
+        String v = request.value();
+        LocalDate from = fromDate(request.from());
+        rollup.change(sheet, request.user(),
+                () -> service.setGrace(sheet, request.user(), grade, v.isEmpty() ? null : Integer.valueOf(v), from));
         return settingsOf(sheet);
     }
 

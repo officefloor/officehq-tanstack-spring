@@ -189,6 +189,13 @@ public class AccessService {
         return terms;
     }
 
+    /** Records the grade's grace days (null: none) from the date, writing SETTING_CHANGED with key grace-<grade>. */
+    @Transactional
+    public Integer setGrace(String sheet, String user, Grade grade, Integer days, LocalDate from) {
+        record(sheet, user, DatedSettings.graceKey(grade), days == null ? null : days.toString(), from);
+        return days;
+    }
+
     /** Records the late percent from the date (null: the sheet's today), writing SETTING_CHANGED. */
     @Transactional
     public BigDecimal setLatePct(String sheet, String user, BigDecimal latePct, LocalDate from) {

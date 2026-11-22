@@ -9,6 +9,8 @@ export type RoleAssignment = { user: string; role: 'clerk' | 'steward' | 'viewer
 export type Settings = { clerkLimit: string; floor: string; terms: string; latePct: string; policyDate: string; periodNumberingFrom: string;
   /** The terms in force for each grade (its own, else the sheet's), by grade. */
   gradeTerms: Record<string, string>;
+  /** The grace days in force for each grade, by grade; blank: none. */
+  gradeGrace: Record<string, string>;
   /** The most a person's due-total can be; blank: no cap. */
   cap: string;
   /** A claim whose due is above it (on the claim's date) needs a proof to be settled or approved; blank: none. */
