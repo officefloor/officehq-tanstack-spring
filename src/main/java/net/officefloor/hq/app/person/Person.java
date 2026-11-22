@@ -64,6 +64,12 @@ public class Person {
     @Column(name = "retired_on")
     private LocalDate retiredOn;
 
+    /** The person's past retirements, in the order they were unretired. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "person_retirement", joinColumns = @JoinColumn(name = "person_id"))
+    @OrderColumn(name = "pos")
+    private List<PersonRetirement> pastRetirements = new ArrayList<>();
+
     /** The sheet's today when the person was added; null when not kept (added before it was). */
     @Column(name = "added_on")
     private LocalDate addedOn;
@@ -237,12 +243,28 @@ public class Person {
         this.retiredOn = today;
     }
 
+    /** The person's past retirements, in the order they were unretired. */
+    public List<PersonRetirement> getPastRetirements() {
+        return Collections.unmodifiableList(pastRetirements);
+    }
+
+    /** Unretires the person on the sheet's today, keeping the retirement as a past one. */
+    public void unretire(LocalDate today) {
+        if (retiredFrom == null) {
+            throw new PersonUnretireRefusedException(name);
+        }
+        pastRetirements.add(new PersonRetirement(retiredFrom, today, retiredOn));
+        this.retiredFrom = null;
+        this.retiredOn = null;
+    }
+
     /**
      * Whether, as the person stood at the end of {@code asOf} (only a retirement made while the
      * sheet's today was on or before it counts), their retirement date is reached on that date.
      */
     public boolean isRetiredAsOf(LocalDate asOf) {
-        return isRetiredOn(asOf) && (retiredOn == null || !retiredOn.isAfter(asOf));
+        return (isRetiredOn(asOf) && (retiredOn == null || !retiredOn.isAfter(asOf)))
+                || pastRetirements.stream().anyMatch(r -> r.retiredAsOf(asOf));
     }
 
     /** Whether one of the holds put on while the sheet's today was on or before {@code asOf} covers the date. */
@@ -282,10 +304,18 @@ public class Person {
         return holds.stream().anyMatch(h -> h.covers(date));
     }
 
-    /** Refuses a claim dated after the person's retirement date. */
+    /**
+     * Refuses a claim dated after the person's retirement date, or after the from and before the to
+     * of a past retirement.
+     */
     public void requireClaimable(LocalDate date) {
         if (retiredFrom != null && date.isAfter(retiredFrom)) {
             throw new PersonRetiredException(name, retiredFrom, date);
+        }
+        for (PersonRetirement r : pastRetirements) {
+            if (r.refuses(date)) {
+                throw new PersonRetiredException(name, r.getFrom(), date);
+            }
         }
     }
 }

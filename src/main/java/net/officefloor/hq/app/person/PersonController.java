@@ -50,6 +50,14 @@ public class PersonController {
     public record RetireRequest(@NotBlank @Size(max = 100) String user, LocalDate from) {
     }
 
+    /** An unretirement: who unretires the person. */
+    public record UnretireRequest(@NotBlank @Size(max = 100) String user) {
+    }
+
+    /** A past retirement as listed: from its from-date to the day the person was unretired. */
+    public record RetirementView(LocalDate from, LocalDate to) {
+    }
+
     /** A hold: who puts it on, from when (blank: the sheet's today) and to when (blank: open-ended). */
     public record HoldRequest(@NotBlank @Size(max = 100) String user, LocalDate from, LocalDate to) {
     }
@@ -73,7 +81,7 @@ public class PersonController {
      */
     public record PersonView(Long id, String name, Grade grade, long version, LocalDate retiredFrom,
             boolean held, List<HoldView> holds, Integer terms, String contact, List<String> aliases,
-            boolean clashing, String origin) {
+            boolean clashing, String origin, List<RetirementView> pastRetirements) {
         /**
          * The person as listed: with the grade in force on the sheet's today; {@code clashing} when their
          * name or an alias is in use on another sheet of the sheet's tree.
@@ -81,7 +89,8 @@ public class PersonController {
         static PersonView of(Person p, LocalDate today, List<String> aliases, boolean clashing) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.getRetiredFrom(),
                     p.isHeld(), p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(),
-                    p.getTerms(), p.getContact(), aliases, clashing, p.getOriginSheet());
+                    p.getTerms(), p.getContact(), aliases, clashing, p.getOriginSheet(),
+                    p.getPastRetirements().stream().map(r -> new RetirementView(r.getFrom(), r.getTo())).toList());
         }
     }
 
@@ -137,6 +146,14 @@ public class PersonController {
             @RequestBody @Valid RetireRequest request) {
         return view(sheet, rollup.change(sheet, request.user(),
                 () -> service.retire(sheet, request.user(), id, request.from())));
+    }
+
+    /** Unretires a retired person on the sheet's today. */
+    @PostMapping("/{id}/unretire")
+    public PersonView unretire(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @RequestBody @Valid UnretireRequest request) {
+        return view(sheet, rollup.change(sheet, request.user(),
+                () -> service.unretire(sheet, request.user(), id)));
     }
 
     /** Puts a person on hold over a span of dates. */

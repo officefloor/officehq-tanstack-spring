@@ -261,6 +261,19 @@ public class PersonService {
         return person;
     }
 
+    /** Unretires a retired person on the sheet's today; refused for anyone not retired. */
+    @Transactional
+    public Person unretire(String sheet, String user, Long id) {
+        Person person = people.findByIdAndSheetId(id, sheet)
+                .orElseThrow(() -> new PersonNotFoundException(sheet, id));
+        LocalDate today = sheetService.today(sheet);
+        person.unretire(today);
+        people.flush();
+        audit.recordOnCommit("PERSON_UNRETIRED sheet=" + sheet + " by=" + user.strip() + " name=" + person.getName()
+                + " on=" + today);
+        return person;
+    }
+
     /**
      * Puts a person on hold from a date (missing: the sheet's today) to an optional to-date, refused
      * when the to-date is before the from-date.

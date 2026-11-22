@@ -6,12 +6,14 @@ import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import { peopleKey, peoplePath } from '../people/people';
 import type { Person } from '../people/people';
 import { dueKey } from '../due/due';
+import { claimsRootKey } from '../claims/claims';
 import { poolsKey } from '../pools/pools';
 import { usePersonError } from '../people/personError';
 
 /**
- * A person's retirement: retired yes/no and the date retired from, and the control that retires
- * them from a date (blank: the sheet's today).
+ * A person's retirement: retired yes/no and the date retired from, one line per past retirement
+ * (from to the day unretired), the control that retires them from a date (blank: the sheet's
+ * today), and the one that unretires them on the sheet's today.
  */
 function RetireCell({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
   const queryClient = useQueryClient();
@@ -35,6 +37,26 @@ function RetireCell({ user, sheet, person }: { user: string; sheet: string; pers
     onError: () => setError('This person could not be retired.'),
   });
 
+  const unretire = useMutation({
+    onSettled: once.release,
+    mutationFn: () => postJson<Person>(`${peoplePath(sheet)}/${person.id}/unretire`, { user }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: peopleKey(sheet) }),
+        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
+        queryClient.invalidateQueries({ queryKey: poolsKey(sheet) }),
+        queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) }),
+      ]);
+    },
+    onError: () => setError('This person could not be unretired.'),
+  });
+
+  const pressUnretire = () => {
+    setError('');
+    if (!once.take()) return;
+    unretire.mutate();
+  };
+
   const press = () => {
     setError('');
     const d = date.trim();
@@ -50,6 +72,15 @@ function RetireCell({ user, sheet, person }: { user: string; sheet: string; pers
     <td>
       <span data-testid="person-retired">{person.retiredFrom != null ? 'yes' : 'no'}</span>{' '}
       <span data-testid="person-retired-from">{person.retiredFrom ?? ''}</span>{' '}
+      {person.pastRetirements.length > 0 && (
+        <ul>
+          {person.pastRetirements.map((r, i) => (
+            <li key={i} data-testid="person-retirement-line">
+              {r.from} to {r.to}
+            </li>
+          ))}
+        </ul>
+      )}
       <input
         data-testid="person-retire-date"
         placeholder="YYYY-MM-DD"
@@ -61,6 +92,9 @@ function RetireCell({ user, sheet, person }: { user: string; sheet: string; pers
       />{' '}
       <button type="button" data-testid="person-retire" disabled={retire.isPending} onClick={press}>
         Retire
+      </button>{' '}
+      <button type="button" data-testid="person-unretire" disabled={unretire.isPending} onClick={pressUnretire}>
+        Unretire
       </button>
       {error && (
         <p role="alert" data-testid="person-error">
