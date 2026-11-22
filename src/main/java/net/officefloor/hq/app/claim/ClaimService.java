@@ -546,7 +546,7 @@ public class ClaimService {
             sheets.lock(sheet);
             numberInPeriod(sheet, claim, PeriodService.of(periods.list(sheet), claim.getDueBy()));
         } else {
-            claim.number(sheets.nextClaimNumber(sheet));
+            numberInFiscalYear(sheet, claim);
         }
         claim.openedBy(user.strip());
     }
@@ -569,8 +569,18 @@ public class ClaimService {
             sheets.lock(sheet);
             numberInPeriod(sheet, claim, PeriodService.of(periods.list(sheet), claim.getDueBy()));
         } else {
-            claim.number(sheets.nextClaimNumber(sheet));
+            numberInFiscalYear(sheet, claim);
         }
+    }
+
+    /**
+     * Gives the claim the next sheet-wide number: <FY>-<n>, counting from 1 within the fiscal year of
+     * the date that places it in a period (its due-by), the sequence shared across the sheet's tree.
+     */
+    private void numberInFiscalYear(String sheet, Claim claim) {
+        LocalDate placed = claim.getDueBy() != null ? claim.getDueBy() : claim.getDate();
+        String fy = net.officefloor.hq.app.sheet.Sheet.fiscalYearOf(placed, sheets.fiscalStartMonth(sheet));
+        claim.number(fy, fy, sheets.nextFiscalNumber(sheet, fy));
     }
 
     /** Gives the claim the next place in its period's series (or X's when in none), past every place
@@ -929,7 +939,7 @@ public class ClaimService {
             if (sheets.numbersByPeriod(toSheet)) {
                 numberInPeriod(toSheet, copy, PeriodService.of(periods.list(toSheet), copy.getDueBy()));
             } else {
-                copy.number(sheets.nextClaimNumber(toSheet));
+                numberInFiscalYear(toSheet, copy);
             }
             claims.flush();
         }
@@ -994,7 +1004,7 @@ public class ClaimService {
             if (sheets.numbersByPeriod(toSheet)) {
                 numberInPeriod(toSheet, copy, PeriodService.of(periods.list(toSheet), copy.getDueBy()));
             } else {
-                copy.number(sheets.nextClaimNumber(toSheet));
+                numberInFiscalYear(toSheet, copy);
             }
             claims.flush();
             numbers.put(originals.get(i).getNumber(), copy.getNumber());

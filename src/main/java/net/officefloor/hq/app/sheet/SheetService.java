@@ -18,12 +18,14 @@ public class SheetService {
     private final SheetRepository sheets;
     private final DatedSettingRepository dated;
     private final DatedSettingChangeRepository datedChanges;
+    private final FiscalNumberRepository fiscalNumbers;
 
     public SheetService(SheetRepository sheets, DatedSettingRepository dated,
-            DatedSettingChangeRepository datedChanges) {
+            DatedSettingChangeRepository datedChanges, FiscalNumberRepository fiscalNumbers) {
         this.sheets = sheets;
         this.dated = dated;
         this.datedChanges = datedChanges;
+        this.fiscalNumbers = fiscalNumbers;
     }
 
     /** Loads the sheet with this id, starting an empty one if it was never loaded before. */
@@ -149,18 +151,31 @@ public class SheetService {
     }
 
     /**
-     * Gives out the sheet's next claim number: the next after the last given anywhere in its tree
-     * (its root sheet and every sheet below it), never reused. The tree root's and the sheet's
-     * rows stay locked until the calling transaction ends, so claims opened at once get different
-     * numbers.
+     * Gives out the sheet's next place in a fiscal year's sheet-wide series: the next after the last
+     * given in that year anywhere in its tree, counting from 1 in each year, never reused. The tree
+     * root's and the sheet's rows stay locked until the calling transaction ends.
      */
     @Transactional
-    public int nextClaimNumber(String id) {
+    public int nextFiscalNumber(String id, String fiscalYear) {
         Sheet sheet = sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id));
-        // The sheets of a tree share one sequence: lock the tree's root so numbers given at once
-        // anywhere in the tree differ, then go past the last number given on any of its sheets.
+        String root = lockTree(sheet);
+        sheets.findForUpdate(id).orElseThrow(() -> new SheetNotFoundException(id));
+        int last = 0;
+        for (String s : treeBelow(root)) {
+            last = Math.max(last, fiscalNumbers.findBySheetIdAndFiscalYear(s, fiscalYear)
+                    .map(FiscalNumber::getLastNumber).orElse(0));
+        }
+        FiscalNumber mine = fiscalNumbers.findBySheetIdAndFiscalYear(id, fiscalYear)
+                .orElseGet(() -> new FiscalNumber(id, fiscalYear));
+        int next = mine.giveAfter(last);
+        fiscalNumbers.saveAndFlush(mine);
+        return next;
+    }
+
+    /** Locks the root of the sheet's tree (the sheets of a tree share their numbering) and returns its id. */
+    private String lockTree(Sheet sheet) {
         Sheet root = sheet;
-        Set<String> seen = new HashSet<>(List.of(id));
+        Set<String> seen = new HashSet<>(List.of(sheet.getId()));
         while (root.getParentId() != null && seen.add(root.getParentId())) {
             Sheet up = sheets.findById(root.getParentId()).orElse(null);
             if (up == null) {
@@ -169,26 +184,23 @@ public class SheetService {
             root = up;
         }
         sheets.findForUpdate(root.getId());
-        sheet = sheets.findForUpdate(id).orElseThrow(() -> new SheetNotFoundException(id));
-        int last = 0;
-        Deque<String> todo = new ArrayDeque<>(List.of(root.getId()));
-        Set<String> tree = new HashSet<>();
+        return root.getId();
+    }
+
+    /** The ids of the sheet and every sheet below it. */
+    private Set<String> treeBelow(String root) {
+        Deque<String> todo = new ArrayDeque<>(List.of(root));
+        Set<String> tree = new java.util.LinkedHashSet<>();
         while (!todo.isEmpty()) {
             String next = todo.pop();
             if (!tree.add(next)) {
                 continue;
             }
-            Sheet s = next.equals(id) ? sheet : sheets.findById(next).orElse(null);
-            if (s == null) {
-                continue;
-            }
-            last = Math.max(last, s.getLastClaimNumber());
             for (Sheet child : sheets.findByParentIdOrderByIdAsc(next)) {
                 todo.push(child.getId());
             }
         }
-        last = Math.max(last, sheet.getLastClaimNumber());
-        return sheet.giveClaimNumberAfter(last);
+        return tree;
     }
 
     /** Gives out the sheet's next settle batch number: 1, 2, ... The sheet's row stays locked until the calling transaction ends. */
