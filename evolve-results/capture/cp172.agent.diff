@@ -1,0 +1,150 @@
+diff --git a/src/main/java/net/officefloor/hq/app/asof/SnapshotService.java b/src/main/java/net/officefloor/hq/app/asof/SnapshotService.java
+index e1c915b..52f5c3e 100644
+--- a/src/main/java/net/officefloor/hq/app/asof/SnapshotService.java
++++ b/src/main/java/net/officefloor/hq/app/asof/SnapshotService.java
+@@ -62,6 +62,16 @@ public class SnapshotService {
+     /** Takes the sheet as it stands now, kept as of the date. */
+     @Transactional
+     public void take(String sheet, LocalDate on) {
++        Map<String, Rows> rows = rowsNow(sheet);
++        List<String> parent = jdbc.queryForList("SELECT parent_id FROM " + MAIN + ".SHEET WHERE id = ?", String.class,
++                sheet);
++        jdbc.update("INSERT INTO " + MAIN + "." + SNAPSHOT_TABLE
++                + " (sheet_id, taken_on, rows_data, parent_id) VALUES (?, ?, ?, ?)", sheet, on, serialize(rows),
++                parent.isEmpty() || parent.get(0) == null || parent.get(0).isBlank() ? null : parent.get(0).strip());
++    }
++
++    /** The sheet's rows in every kept table as the store holds them now. */
++    private Map<String, Rows> rowsNow(String sheet) {
+         Map<String, Rows> rows = new LinkedHashMap<>();
+         for (Kept k : kept()) {
+             rows.put(k.table(), jdbc.query("SELECT * FROM " + MAIN + "." + q(k.table()) + " WHERE " + k.where(),
+@@ -82,11 +92,7 @@ public class SnapshotService {
+                         return new Rows(columns, values);
+                     }, sheetArgs(k.where(), sheet)));
+         }
+-        List<String> parent = jdbc.queryForList("SELECT parent_id FROM " + MAIN + ".SHEET WHERE id = ?", String.class,
+-                sheet);
+-        jdbc.update("INSERT INTO " + MAIN + "." + SNAPSHOT_TABLE
+-                + " (sheet_id, taken_on, rows_data, parent_id) VALUES (?, ?, ?, ?)", sheet, on, serialize(rows),
+-                parent.isEmpty() || parent.get(0) == null || parent.get(0).isBlank() ? null : parent.get(0).strip());
++        return rows;
+     }
+ 
+     /** Whether anything has been kept for the sheet. */
+@@ -113,9 +119,34 @@ public class SnapshotService {
+     public void enter(String sheet, LocalDate asOf) {
+         ensureShadow();
+         layOut(sheet, asOf);
++        layOutAncestors(sheet);
+         jdbc.execute("SET SCHEMA " + SHADOW);
+     }
+ 
++    /** How many levels of parent sheets an as-of view lays out (as many as a rate is looked up through). */
++    private static final int ANCESTOR_LEVELS = 3;
++
++    /**
++     * Writes into the shadow schema the sheets above the laid-out sheet (the parent it had on the
++     * date, then that one's parent, and so on), each as the store holds it now: what the sheet
++     * falls back on from its parent (its rates, say) is read as the parent stands.
++     */
++    private void layOutAncestors(String sheet) {
++        Set<String> laid = new java.util.HashSet<>();
++        laid.add(sheet);
++        String at = sheet;
++        for (int level = 0; level < ANCESTOR_LEVELS; level++) {
++            List<String> up = jdbc.queryForList("SELECT parent_id FROM " + SHADOW + ".SHEET WHERE id = ?",
++                    String.class, at);
++            String parent = up.isEmpty() || up.get(0) == null || up.get(0).isBlank() ? null : up.get(0).strip();
++            if (parent == null || !laid.add(parent)) {
++                return;
++            }
++            write(rowsNow(parent));
++            at = parent;
++        }
++    }
++
+     /**
+      * As {@link #enter}, for the sheet and every sheet that is, or ever was, below it in the tree:
+      * each laid out as it stood at the end of the date, with the date as its today. Each laid-out
+@@ -150,20 +181,24 @@ public class SnapshotService {
+                     + " WHERE sheet_id = ? ORDER BY id ASC LIMIT 1", (rs, i) -> rs.getBytes(1), sheet);
+         }
+         if (!found.isEmpty()) {
+-            Map<String, Rows> rows = deserialize(found.get(0));
+-            for (Map.Entry<String, Rows> e : rows.entrySet()) {
+-                Rows r = e.getValue();
+-                if (r.values().isEmpty()) {
+-                    continue;
+-                }
+-                String sql = "INSERT INTO " + SHADOW + "." + q(e.getKey()) + " (" + String.join(", ", quoted(r.columns()))
+-                        + ") VALUES (" + String.join(", ", r.columns().stream().map(c -> "?").toList()) + ")";
+-                jdbc.batchUpdate(sql, r.values());
+-            }
++            write(deserialize(found.get(0)));
+             jdbc.update("UPDATE " + SHADOW + ".SHEET SET today = ? WHERE id = ?", asOf, sheet);
+         }
+     }
+ 
++    /** Writes the rows into the shadow schema. */
++    private void write(Map<String, Rows> rows) {
++        for (Map.Entry<String, Rows> e : rows.entrySet()) {
++            Rows r = e.getValue();
++            if (r.values().isEmpty()) {
++                continue;
++            }
++            String sql = "INSERT INTO " + SHADOW + "." + q(e.getKey()) + " (" + String.join(", ", quoted(r.columns()))
++                    + ") VALUES (" + String.join(", ", r.columns().stream().map(c -> "?").toList()) + ")";
++            jdbc.batchUpdate(sql, r.values());
++        }
++    }
++
+     /** Points the session back at the stored sheet. */
+     public void leave() {
+         jdbc.execute("SET SCHEMA " + MAIN);
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 71bd5d6..44d8523 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -459,10 +459,10 @@ public class Claim {
+         this.statedDue = null;
+     }
+ 
+-    /** Whether the claim's figure is held by its statement now: stated and not PENDING (a pending
+-     *  claim shows its live figure, and is bound again if it is rejected). */
++    /** Whether the claim's figure is held by its statement now: any stated claim, a PENDING one
++     *  included, shows and totals the figure its statement bound it to. */
+     public boolean isBound() {
+-        return stated && status != ClaimStatus.PENDING;
++        return stated;
+     }
+ 
+     public boolean isStated() {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 6bdafd9..14396fb 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -1107,8 +1107,8 @@ public class ClaimService {
+     }
+ 
+     /**
+-     * The claim's due as shown: an OPEN stated claim keeps its stated figure (a PENDING one is not
+-     * bound, so shows its live figure), else today's rates, plus its late charge while it is open
++     * The claim's due as shown: an OPEN or PENDING stated claim keeps its stated
++     * figure, else today's rates, plus its late charge while it is open
+      * and overdue, then raised to the floor. A correction has neither floor nor late charge. Rounding follows the
+      * policy date by the claim's date (a correction's by the date of the claim it corrects).
+      */
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueService.java b/src/main/java/net/officefloor/hq/app/due/DueService.java
+index 37d0f54..397a35b 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueService.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueService.java
+@@ -528,7 +528,7 @@ public class DueService {
+                     : dateOfNumber.getOrDefault(c.getPersonId() + "#" + c.getCorrects(), c.getDate());
+             RoundingMode mode = rounding(settings, roundsBy, policyDate);
+             BigDecimal settledDue = status == ClaimStatus.SETTLED ? last.getDue() : null;
+-            boolean isBound = bound.containsKey(c.getId()) && status != ClaimStatus.PENDING;
++            boolean isBound = bound.containsKey(c.getId());
+             BigDecimal fixed = settledDue != null ? settledDue : isBound ? bound.get(c.getId()) : null;
+             BigDecimal figure = fixed != null || isBound ? fixed
+                     : due(c.getAmount(), dated.on(person.gradeOn(c.getDate()), c.getDate(), c.getAddedSeq()), mode);
