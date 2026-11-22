@@ -76,6 +76,30 @@ public class AuditViewService {
         return shown;
     }
 
+    /**
+     * The sheet's activity: for every user (by=) and event (the line's first word) among the sheet's
+     * audit lines, one line "&lt;user&gt; &lt;EVENT&gt; &lt;count&gt;", sorted by user then event.
+     */
+    public List<String> activity(String sheet) {
+        String sheetTag = " sheet=" + sheet + " ";
+        java.util.TreeMap<String, java.util.TreeMap<String, Integer>> counts = new java.util.TreeMap<>();
+        for (String line : audit.lines()) {
+            if (!(line + " ").contains(sheetTag)) {
+                continue;
+            }
+            int space = line.indexOf(' ');
+            String user = field(line, " by=");
+            if (space <= 0 || user == null) {
+                continue;
+            }
+            counts.computeIfAbsent(user, u -> new java.util.TreeMap<>())
+                    .merge(line.substring(0, space), 1, Integer::sum);
+        }
+        List<String> shown = new ArrayList<>();
+        counts.forEach((user, events) -> events.forEach((event, n) -> shown.add(user + " " + event + " " + n)));
+        return shown;
+    }
+
     /** The value of the line's first such field (up to the next field), or null when it has none. */
     private static String field(String line, String field) {
         int at = line.indexOf(field);

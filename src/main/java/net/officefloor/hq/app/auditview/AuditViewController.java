@@ -37,4 +37,10 @@ public class AuditViewController {
             @PathVariable Long personId, @PathVariable Long id) {
         return service.claimTimeline(sheet, personId, id);
     }
+
+    /** The sheet's activity: one line "<user> <EVENT> <count>" per user and event, by user then event. */
+    @GetMapping("/activity")
+    public List<String> activity(@PathVariable @NotBlank @Size(max = 100) String sheet) {
+        return service.activity(sheet);
+    }
 }
