@@ -34,10 +34,13 @@ public class PersonService {
     private final SheetTagRepository tagsUsed;
     private final RetiredGradeRepository retiredGrades;
 
+    private final net.officefloor.hq.app.grade.GradeCatalog gradeCatalog;
+
     public PersonService(PersonRepository people, PersonAliasRepository aliases, SheetRepository sheets,
             SheetService sheetService, Audit audit, SheetTagRepository tagsUsed,
-            RetiredGradeRepository retiredGrades) {
+            RetiredGradeRepository retiredGrades, net.officefloor.hq.app.grade.GradeCatalog gradeCatalog) {
         this.retiredGrades = retiredGrades;
+        this.gradeCatalog = gradeCatalog;
         this.tagsUsed = tagsUsed;
         this.people = people;
         this.aliases = aliases;
@@ -46,9 +49,11 @@ public class PersonService {
         this.audit = audit;
     }
 
+
     /** Refuses a grade retired on the sheet: it may not be chosen for a person. */
     @Transactional(readOnly = true)
     public void requireGradeOpen(String sheet, Grade grade) {
+        gradeCatalog.require(sheet, grade);
         if (retiredGrades.existsBySheetIdAndGrade(sheet, grade)) {
             throw new GradeRetiredException(sheet, grade);
         }

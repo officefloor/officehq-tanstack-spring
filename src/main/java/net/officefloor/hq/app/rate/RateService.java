@@ -50,7 +50,7 @@ public class RateService {
             }
         }
 
-        private final Map<Grade, List<Entry>> byGrade = new EnumMap<>(Grade.class);
+        private final Map<Grade, List<Entry>> byGrade = new java.util.HashMap<>();
         private final Rates parent;
         private final Rates source;
 
@@ -118,9 +118,12 @@ public class RateService {
     private final RateVersionRepository versions;
     private final SheetService sheets;
     private final Audit audit;
+    private final net.officefloor.hq.app.grade.GradeCatalog grades;
 
     public RateService(RateRepository rates, RateChangeRepository changes,
-            RateVersionRepository versions, SheetService sheets, Audit audit) {
+            RateVersionRepository versions, SheetService sheets, Audit audit,
+            net.officefloor.hq.app.grade.GradeCatalog grades) {
+        this.grades = grades;
         this.rates = rates;
         this.changes = changes;
         this.versions = versions;
@@ -207,8 +210,8 @@ public class RateService {
     public Map<Grade, BigDecimal> current(String sheet) {
         LocalDate today = sheets.today(sheet);
         Rates all = rates(sheet);
-        Map<Grade, BigDecimal> out = new EnumMap<>(Grade.class);
-        for (Grade g : Grade.values()) {
+        Map<Grade, BigDecimal> out = new java.util.LinkedHashMap<>();
+        for (Grade g : grades.of(sheet)) {
             BigDecimal pct = all.on(g, today);
             if (pct != null) {
                 out.put(g, pct);
@@ -225,8 +228,8 @@ public class RateService {
     public Map<Grade, Map<String, BigDecimal>> calendar(String sheet) {
         int year = sheets.today(sheet).getYear();
         Rates all = rates(sheet);
-        Map<Grade, Map<String, BigDecimal>> out = new EnumMap<>(Grade.class);
-        for (Grade g : Grade.values()) {
+        Map<Grade, Map<String, BigDecimal>> out = new java.util.LinkedHashMap<>();
+        for (Grade g : grades.of(sheet)) {
             Map<String, BigDecimal> months = new java.util.LinkedHashMap<>();
             for (int m = 1; m <= 12; m++) {
                 LocalDate first = LocalDate.of(year, m, 1);
@@ -247,6 +250,7 @@ public class RateService {
     @Transactional
     public Rate set(String sheet, String user, Grade grade, LocalDate from, LocalDate to, BigDecimal pct) {
         LocalDate today = sheets.today(sheet);
+        grades.require(sheet, grade);
         if (from != null && to != null && to.isBefore(from)) {
             throw new RateRefusedException(grade, from, to);
         }

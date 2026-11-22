@@ -44,7 +44,11 @@ public class ConsolidatedService {
     private final DueService dues;
     private final ClaimService claims;
 
-    public ConsolidatedService(SheetService sheets, PersonService people, DueService dues, ClaimService claims) {
+    private final net.officefloor.hq.app.grade.GradeCatalog catalog;
+
+    public ConsolidatedService(SheetService sheets, PersonService people, DueService dues, ClaimService claims,
+            net.officefloor.hq.app.grade.GradeCatalog catalog) {
+        this.catalog = catalog;
         this.sheets = sheets;
         this.people = people;
         this.dues = dues;
@@ -53,8 +57,8 @@ public class ConsolidatedService {
 
     @Transactional(readOnly = true)
     public Consolidated consolidated(String sheet) {
-        Map<Grade, BigDecimal> grades = new EnumMap<>(Grade.class);
-        for (Grade g : Grade.values()) {
+        Map<Grade, BigDecimal> grades = new java.util.LinkedHashMap<>();
+        for (Grade g : catalog.ofAll(family(sheet))) {
             grades.put(g, BigDecimal.ZERO);
         }
         Map<ClaimStatus, Integer> statuses = new EnumMap<>(ClaimStatus.class);

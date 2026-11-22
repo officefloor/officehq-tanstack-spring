@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson, putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/submitOnce';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
-import { GRADES } from '../people/people';
+import { useSheetGrades } from '../grades/grades';
 import { sheetKey } from '../session/session';
 import { periodsKey } from '../periods/periods';
 import { claimsKey } from '../claims/claims';
@@ -77,6 +77,7 @@ import type { DelegationLine, RoleAssignment, Settings } from './access';
  * never loaded is refused.
  */
 function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+  const grades = useSheetGrades(sheet);
   const settings = useSettings(sheet);
   const queryClient = useQueryClient();
   const [limit, setLimit] = useState('');
@@ -380,9 +381,9 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     const at = alertThreshold.trim();
     const dg = defaultGrade.trim();
     const pk = proofKinds.split(',').map((kind) => kind.trim()).filter((kind) => kind !== '').join(',');
-    const g = GRADES.map((grade) => [grade, (gradeTerms[grade] ?? '').trim()] as [string, string]).filter(([, v]) => v !== '');
-    if (dg !== '' && !(GRADES as readonly string[]).includes(dg)) {
-      setError(`Type a default grade of ${GRADES.join(', ')}, or leave it blank for A.`);
+    const g = grades.map((grade) => [grade, (gradeTerms[grade] ?? '').trim()] as [string, string]).filter(([, v]) => v !== '');
+    if (dg !== '' && !grades.includes(dg)) {
+      setError(`Type a default grade of ${grades.join(', ')}, or leave it blank for A.`);
       return;
     }
     if (!LIMIT.test(l)) {
@@ -397,15 +398,15 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setError('Type terms as a whole number of days.');
       return;
     }
-    if (GRADES.some((grade) => !GRACE_DAYS.test((gradeGrace[grade] ?? '').trim()))) {
+    if (grades.some((grade) => !GRACE_DAYS.test((gradeGrace[grade] ?? '').trim()))) {
       setError('Type a grade\'s grace days as a whole number of days, or leave it blank for none.');
       return;
     }
-    if (GRADES.some((grade) => !LIMIT.test((gradeLimit[grade] ?? '').trim()))) {
+    if (grades.some((grade) => !LIMIT.test((gradeLimit[grade] ?? '').trim()))) {
       setError('Type a grade\'s clerk limit of 0.00 or more, with up to two decimals, or leave it blank for the sheet\'s.');
       return;
     }
-    if (GRADES.some((grade) => !CAP.test((gradeProof[grade] ?? '').trim()))) {
+    if (grades.some((grade) => !CAP.test((gradeProof[grade] ?? '').trim()))) {
       setError('Type a grade\'s proof threshold of 0.00 or more, with up to two decimals, or leave it blank for none.');
       return;
     }
@@ -481,7 +482,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setError('Type the proof kinds as a comma separated list of receipt and photo, or leave it blank for none.');
       return;
     }
-    const dated = ['clerk-limit', 'floor', 'terms', 'late-pct', 'cap', 'proof-threshold', 'note-threshold', 'review-threshold', 'rounding', ...GRADES.map((grade) => `terms-${grade}`), ...GRADES.map((grade) => `grace-${grade}`), ...GRADES.map((grade) => `proof-threshold-${grade}`), ...GRADES.map((grade) => `clerk-limit-${grade}`)];
+    const dated = ['clerk-limit', 'floor', 'terms', 'late-pct', 'cap', 'proof-threshold', 'note-threshold', 'review-threshold', 'rounding', ...grades.map((grade) => `terms-${grade}`), ...grades.map((grade) => `grace-${grade}`), ...grades.map((grade) => `proof-threshold-${grade}`), ...grades.map((grade) => `clerk-limit-${grade}`)];
     const froms: Record<string, string> = {};
     for (const key of dated) {
       const d = fromOf(key);
@@ -493,7 +494,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       froms[key] = d;
     }
     const needsValue: [string, string][] = [['floor', f], ['terms', t], ['late-pct', p],
-      ...GRADES.map((grade) => [`terms-${grade}`, (gradeTerms[grade] ?? '').trim()] as [string, string])];
+      ...grades.map((grade) => [`terms-${grade}`, (gradeTerms[grade] ?? '').trim()] as [string, string])];
     if (needsValue.some(([key, v]) => froms[key] !== undefined && v === '')) {
       setError('Type the value to save from that date.');
       return;
@@ -504,11 +505,11 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setError('Type the roles allowed as a comma separated list of clerk and steward, or leave it blank for the standing rule.');
       return;
     }
-    const gg = GRADES.filter((grade) => gradeGraceTouched[grade] || (gradeGrace[grade] ?? '').trim() !== ''
+    const gg = grades.filter((grade) => gradeGraceTouched[grade] || (gradeGrace[grade] ?? '').trim() !== ''
       || froms[`grace-${grade}`] !== undefined).map((grade) => [grade, (gradeGrace[grade] ?? '').trim()] as [string, string]);
-    const gp = GRADES.filter((grade) => gradeProofTouched[grade] || (gradeProof[grade] ?? '').trim() !== ''
+    const gp = grades.filter((grade) => gradeProofTouched[grade] || (gradeProof[grade] ?? '').trim() !== ''
       || froms[`proof-threshold-${grade}`] !== undefined).map((grade) => [grade, (gradeProof[grade] ?? '').trim()] as [string, string]);
-    const gl = GRADES.filter((grade) => gradeLimitTouched[grade] || (gradeLimit[grade] ?? '').trim() !== ''
+    const gl = grades.filter((grade) => gradeLimitTouched[grade] || (gradeLimit[grade] ?? '').trim() !== ''
       || froms[`clerk-limit-${grade}`] !== undefined).map((grade) => [grade, (gradeLimit[grade] ?? '').trim()] as [string, string]);
     if (!once.take()) return;
     reset();
@@ -571,7 +572,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           />
         </label>{' '}
         {fromField('clerk-limit')}{' '}
-        {GRADES.map((grade) => (
+        {grades.map((grade) => (
           <span key={`clerk-limit-${grade}`}>
             <label>
               Clerk limit for grade {grade}{' '}
@@ -617,7 +618,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           />
         </label>{' '}
         {fromField('terms')}{' '}
-        {GRADES.map((grade) => (
+        {grades.map((grade) => (
           <span key={grade}>
             <label>
               Terms for grade {grade} (days){' '}
@@ -635,7 +636,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
             {fromField(`terms-${grade}`)}{' '}
           </span>
         ))}
-        {GRADES.map((grade) => (
+        {grades.map((grade) => (
           <span key={`grace-${grade}`}>
             <label>
               Grace days for grade {grade}{' '}
@@ -732,7 +733,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           />
         </label>{' '}
         {fromField('proof-threshold')}{' '}
-        {GRADES.map((grade) => (
+        {grades.map((grade) => (
           <span key={`proof-threshold-${grade}`}>
             <label>
               Proof threshold for grade {grade}{' '}
@@ -1027,7 +1028,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           {save.isPending ? '' : (settings.data?.clerkLimit ?? '')}
         </span>
       </p>
-      {GRADES.map((grade) => (
+      {grades.map((grade) => (
         <p key={`clerk-limit-${grade}`}>
           Clerk limit in force for grade {grade}:{' '}
           <span data-testid={`setting-clerk-limit-${grade}-current`}>
@@ -1043,7 +1044,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
         Terms in force (days):{' '}
         <span data-testid="setting-terms-current">{save.isPending ? '' : (settings.data?.terms ?? '')}</span>
       </p>
-      {GRADES.map((grade) => (
+      {grades.map((grade) => (
         <p key={grade}>
           Terms in force for grade {grade} (days):{' '}
           <span data-testid={`setting-terms-${grade}-current`}>
@@ -1051,7 +1052,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           </span>
         </p>
       ))}
-      {GRADES.map((grade) => (
+      {grades.map((grade) => (
         <p key={`grace-${grade}`}>
           Grace days in force for grade {grade}:{' '}
           <span data-testid={`setting-grace-${grade}-current`}>
@@ -1069,7 +1070,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           {save.isPending ? '' : (settings.data?.proofThreshold ?? '')}
         </span>
       </p>
-      {GRADES.map((grade) => (
+      {grades.map((grade) => (
         <p key={`proof-threshold-${grade}`}>
           Proof threshold in force for grade {grade}:{' '}
           <span data-testid={`setting-proof-threshold-${grade}-current`}>

@@ -196,23 +196,23 @@ public class AccessController {
                 LocalDate periodNumberingFrom, Map<String, String> permissions, Integer graceDays,
                 LocalDate entryDate, BigDecimal pot, String parent, int fiscalStartMonth,
                 BigDecimal alertThreshold, Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade,
-                Integer scoreMid, Integer scoreHigh, boolean scoreLog, Integer maxOpen) {
+                Integer scoreMid, Integer scoreHigh, boolean scoreLog, Integer maxOpen, List<Grade> grades) {
             Map<String, String> byGrade = new LinkedHashMap<>();
-            for (Grade g : Grade.values()) {
+            for (Grade g : grades) {
                 byGrade.put(g.name(), Integer.toString(dated.termsOn(g, today)));
             }
             Map<String, String> graceByGrade = new LinkedHashMap<>();
-            for (Grade g : Grade.values()) {
+            for (Grade g : grades) {
                 Integer grace = dated.graceOn(g, today);
                 graceByGrade.put(g.name(), grace == null ? "" : grace.toString());
             }
             Map<String, String> limitByGrade = new LinkedHashMap<>();
-            for (Grade g : Grade.values()) {
+            for (Grade g : grades) {
                 BigDecimal own = dated.gradeClerkLimitOn(g, today);
                 limitByGrade.put(g.name(), own == null ? "" : own.toPlainString());
             }
             Map<String, String> proofByGrade = new LinkedHashMap<>();
-            for (Grade g : Grade.values()) {
+            for (Grade g : grades) {
                 BigDecimal own = dated.gradeProofThresholdOn(g, today);
                 proofByGrade.put(g.name(), own == null ? "" : own.toPlainString());
             }
@@ -247,7 +247,11 @@ public class AccessController {
     private final AccessService service;
     private final RollupService rollup;
 
-    public AccessController(AccessService service, RollupService rollup) {
+    private final net.officefloor.hq.app.grade.GradeCatalog catalog;
+
+    public AccessController(AccessService service, RollupService rollup,
+            net.officefloor.hq.app.grade.GradeCatalog catalog) {
+        this.catalog = catalog;
         this.service = service;
         this.rollup = rollup;
     }
@@ -259,7 +263,7 @@ public class AccessController {
                 service.alertThreshold(sheet), service.escalateAfter(sheet),
                 service.reviewSla(sheet), service.proofKinds(sheet), service.defaultGrade(sheet),
                 service.scoreMid(sheet), service.scoreHigh(sheet), service.scoreLog(sheet),
-                service.maxOpen(sheet));
+                service.maxOpen(sheet), catalog.of(sheet));
     }
 
     /** A from-date as entered: blank or missing for none (the sheet's today), else a date. */

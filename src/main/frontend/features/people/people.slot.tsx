@@ -5,7 +5,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { PeopleTools, PersonCells, PersonColumns } from '../../slots/defs/personRow';
-import { GRADES, SORT_KEYS, nameWithGrade, noteAddedHere, useAddedHere, peopleKey, peoplePath, sortPeople, useEditingPerson, usePeople, usePeopleSort, useShowRetired } from './people';
+import { SORT_KEYS, nameWithGrade, noteAddedHere, useAddedHere, peopleKey, peoplePath, sortPeople, useEditingPerson, usePeople, usePeopleSort, useShowRetired } from './people';
+import { useSheetGrades } from '../grades/grades';
 import type { Grade, Person } from './people';
 import { dueKey, useDues } from '../due/due';
 import { useColumnShown } from '../columns/columns';
@@ -20,6 +21,7 @@ const tagsText = (p: Person) => (p.tags ?? []).join(', ');
 
 /** The sheet's people: a form to add (or edit) a person, and the list in list order (by position). */
 function People({ user, sheet }: { user: string; sheet: string }) {
+  const grades = useSheetGrades(sheet);
   const people = usePeople(sheet);
   const [editing, setEditing] = useEditingPerson();
   const [name, setName] = useState('');
@@ -210,7 +212,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
               setError('');
             }}
           >
-            {GRADES.map((g) => (
+            {grades.map((g) => (
               <option key={g} value={g}>
                 {g}
               </option>

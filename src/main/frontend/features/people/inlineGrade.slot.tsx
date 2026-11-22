@@ -3,7 +3,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/submitOnce';
 import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
-import { GRADES, peoplePath } from './people';
+import { peoplePath } from './people';
+import { useSheetGrades } from '../grades/grades';
 import type { Grade, Person } from './people';
 import { usePersonError } from './personError';
 import { sheetKey } from '../session/session';
@@ -13,6 +14,7 @@ import { sheetKey } from '../session/session';
  * grade from the sheet's today, exactly as the person form would.
  */
 function InlineGradeCell({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
+  const grades = useSheetGrades(sheet);
   const queryClient = useQueryClient();
   const [grade, setGrade] = useState<Grade>(person.grade);
   const [error, setError] = usePersonError(sheet, person.id);
@@ -45,7 +47,7 @@ function InlineGradeCell({ user, sheet, person }: { user: string; sheet: string;
           setError('');
         }}
       >
-        {GRADES.map((g) => (
+        {grades.map((g) => (
           <option key={g} value={g}>
             {g}
           </option>

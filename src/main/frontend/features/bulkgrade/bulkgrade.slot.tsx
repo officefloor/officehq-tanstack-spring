@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/submitOnce';
 import { PeopleTools } from '../../slots/defs/personRow';
-import { GRADES } from '../people/people';
+import { useSheetGrades } from '../grades/grades';
 import type { Grade } from '../people/people';
 import { clearSelectedPeople, useSelectedPeople } from '../people/selection';
 import { clearPersonErrors } from '../people/personError';
@@ -13,6 +13,7 @@ type Result = { graded: number };
 
 /** Gives the selected people a grade from a date (blank: the sheet's today), and shows how many were changed. */
 function BulkGrade({ user, sheet }: { user: string; sheet: string }) {
+  const grades = useSheetGrades(sheet);
   const queryClient = useQueryClient();
   const selected = useSelectedPeople();
   const [grade, setGrade] = useState<Grade>('A');
@@ -68,7 +69,7 @@ function BulkGrade({ user, sheet }: { user: string; sheet: string }) {
             setError('');
           }}
         >
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>

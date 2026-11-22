@@ -26,7 +26,11 @@ public class SheetCompareService {
     private final PersonService people;
     private final DueService dues;
 
-    public SheetCompareService(SheetService sheets, PersonService people, DueService dues) {
+    private final net.officefloor.hq.app.grade.GradeCatalog catalog;
+
+    public SheetCompareService(SheetService sheets, PersonService people, DueService dues,
+            net.officefloor.hq.app.grade.GradeCatalog catalog) {
+        this.catalog = catalog;
         this.sheets = sheets;
         this.people = people;
         this.dues = dues;
@@ -40,7 +44,7 @@ public class SheetCompareService {
         Map<Grade, BigDecimal> mine = gradeTotals(sheet);
         Map<Grade, BigDecimal> theirs = gradeTotals(other);
         List<String> lines = new ArrayList<>();
-        for (Grade g : Grade.values()) {
+        for (Grade g : catalog.ofAll(List.of(sheet, other))) {
             lines.add(g.name() + " " + mine.get(g).setScale(2).toPlainString() + " "
                     + theirs.get(g).setScale(2).toPlainString());
         }
@@ -49,8 +53,8 @@ public class SheetCompareService {
 
     /** The summary's due-total per grade for a sheet. */
     private Map<Grade, BigDecimal> gradeTotals(String sheet) {
-        Map<Grade, BigDecimal> grades = new EnumMap<>(Grade.class);
-        for (Grade g : Grade.values()) {
+        Map<Grade, BigDecimal> grades = new java.util.LinkedHashMap<>();
+        for (Grade g : catalog.ofAll(List.of(sheet))) {
             grades.put(g, BigDecimal.ZERO);
         }
         if (!sheets.exists(sheet)) {

@@ -42,7 +42,9 @@ public class SnapshotService {
     static final String SHADOW = "ASOF_VIEW";
     private static final String MAIN = "PUBLIC";
     private static final String SNAPSHOT_TABLE = "SHEET_SNAPSHOT";
-    private static final Set<String> NOT_KEPT = Set.of(SNAPSHOT_TABLE, "FLYWAY_SCHEMA_HISTORY");
+    // A sheet's added grades are not dated: once added, a grade is a grade of the sheet on every
+    // date, as the built-in grades are, so an as-of view reads them as the store holds them now.
+    private static final Set<String> NOT_KEPT = Set.of(SNAPSHOT_TABLE, "FLYWAY_SCHEMA_HISTORY", "SHEET_GRADE");
 
     /** One kept table: its name, and the condition (one sheet-id parameter) picking a sheet's rows. */
     private record Kept(String table, String where) {

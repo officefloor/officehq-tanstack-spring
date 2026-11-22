@@ -3,18 +3,19 @@ import type { FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/submitOnce';
-import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { GRADES } from '../people/people';
+import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { sheetKey } from '../session/session';
-import { gradesKey, gradesPath, useGrades } from './grades';
+import { gradesKey, gradesPath, useGrades, useSheetGrades } from './grades';
 import type { GradeState } from './grades';
 
 /**
- * The sheet's grades and a form to retire one. A retired grade may no longer be chosen for a person
+ * The sheet's grades, a form to add one (one to three capital letters, not yet a grade) and a form to retire one. A retired grade may no longer be chosen for a person
  * (by the person form, the quick-add bar or an import); people already on it keep it.
  */
 function Grades({ user, sheet }: { user: string; sheet: string }) {
-  const grades = useGrades(sheet);
+  const states = useGrades(sheet);
+  const grades = useSheetGrades(sheet);
   const queryClient = useQueryClient();
   const [grade, setGrade] = useState<string>(GRADES[0]);
   const [error, setError] = useState('');
@@ -27,6 +28,35 @@ function Grades({ user, sheet }: { user: string; sheet: string }) {
     onSuccess: (saved) => queryClient.setQueryData(gradesKey(sheet), saved),
     onError: () => setError('That grade could not be retired; it may already be retired.'),
   });
+
+  const [code, setCode] = useState('');
+  const add = useMutation({
+    onSettled: once.release,
+    mutationFn: (g: string) => postJson<GradeState[]>(gradesPath(sheet), { user, grade: g }),
+    onSuccess: async (saved) => {
+      queryClient.setQueryData(gradesKey(sheet), saved);
+      setCode('');
+      // a new grade shows in every grade list of the sheet: its rates, settings and figures
+      await queryClient.invalidateQueries({ queryKey: sheetKey(sheet) });
+    },
+    onError: () => setError('That grade could not be added; it may already be a grade.'),
+  });
+
+  const submitAdd = (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    const c = code.trim();
+    if (!/^[A-Z]{1,3}$/.test(c)) {
+      setError('A grade is one to three capital letters.');
+      return;
+    }
+    if (grades.includes(c)) {
+      setError(`Grade ${c} is already a grade.`);
+      return;
+    }
+    if (!once.take()) return;
+    add.mutate(c);
+  };
 
   const [mergeFrom, setMergeFrom] = useState<string>(GRADES[0]);
   const [mergeInto, setMergeInto] = useState<string>(GRADES[1] ?? GRADES[0]);
@@ -61,7 +91,7 @@ function Grades({ user, sheet }: { user: string; sheet: string }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError('');
-    if ((grades.data ?? []).some((g) => g.grade === grade && g.retired)) {
+    if ((states.data ?? []).some((g) => g.grade === grade && g.retired)) {
       setError(`Grade ${grade} is already retired.`);
       return;
     }
@@ -73,12 +103,26 @@ function Grades({ user, sheet }: { user: string; sheet: string }) {
     <section data-testid="grades-panel">
       <h2>Grades</h2>
       <ul>
-        {(grades.data ?? []).map((g) => (
+        {(states.data ?? []).map((g) => (
           <li key={g.grade} data-testid={`grade-row-${g.grade}`}>
             {g.grade} — retired: <span data-testid="grade-retired">{g.retired ? 'yes' : 'no'}</span>
           </li>
         ))}
       </ul>
+      <form onSubmit={submitAdd}>
+        <input
+          data-testid="grade-add-code"
+          placeholder="Grade code"
+          value={code}
+          onChange={(e) => {
+            setCode(e.target.value);
+            setError('');
+          }}
+        />{' '}
+        <button type="submit" data-testid="grade-add" disabled={add.isPending}>
+          Add grade
+        </button>
+      </form>
       <form onSubmit={submit}>
         <select
           data-testid="grade-retire-select"
@@ -88,7 +132,7 @@ function Grades({ user, sheet }: { user: string; sheet: string }) {
             setError('');
           }}
         >
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>
@@ -108,7 +152,7 @@ function Grades({ user, sheet }: { user: string; sheet: string }) {
             setError('');
           }}
         >
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>
@@ -123,7 +167,7 @@ function Grades({ user, sheet }: { user: string; sheet: string }) {
             setError('');
           }}
         >
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>

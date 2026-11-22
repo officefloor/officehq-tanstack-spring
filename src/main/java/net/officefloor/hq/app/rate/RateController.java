@@ -64,9 +64,9 @@ public class RateController {
     /** The sheet's rates, and those in force on its today. */
     @GetMapping
     public RatesView list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
-        Map<Grade, String> current = new EnumMap<>(Grade.class);
+        Map<Grade, String> current = new java.util.LinkedHashMap<>();
         service.current(sheet).forEach((g, pct) -> current.put(g, pct.setScale(2).toPlainString()));
-        Map<Grade, Map<String, String>> calendar = new EnumMap<>(Grade.class);
+        Map<Grade, Map<String, String>> calendar = new java.util.LinkedHashMap<>();
         service.calendar(sheet).forEach((g, months) -> {
             Map<String, String> shown = new java.util.LinkedHashMap<>();
             months.forEach((month, pct) -> shown.put(month, pct == null ? null : pct.setScale(2).toPlainString()));

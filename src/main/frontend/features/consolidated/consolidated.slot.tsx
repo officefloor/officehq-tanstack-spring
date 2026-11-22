@@ -29,7 +29,7 @@ function ConsolidatedFigures({ sheet }: { user: string; sheet: string }) {
         Consolidated overdue total:{' '}
         <strong data-testid="consolidated-overdue-total">{d?.overdueTotal ?? ''}</strong>
       </span>
-      {GRADES.map((g) => (
+      {(d ? Object.keys(d.grades) : [...GRADES]).map((g) => (
         <span key={g}>
           {' '}
           Grade {g} due total:{' '}

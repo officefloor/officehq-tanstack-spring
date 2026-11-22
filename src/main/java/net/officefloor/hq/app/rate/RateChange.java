@@ -24,7 +24,6 @@ public class RateChange {
     @Column(name = "sheet_id", nullable = false)
     private String sheetId;
 
-    @Enumerated(EnumType.STRING)
     @Column(name = "grade", nullable = false)
     private Grade grade;
 

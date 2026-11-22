@@ -99,7 +99,7 @@ public class PeopleImportService {
                 String g = f[1].strip();
                 grade = g.isEmpty() ? defaultGrade : Grade.valueOf(g);
             } catch (IllegalArgumentException e) {
-                throw new ImportRefusedException("Line " + n + " has no grade A, B or C");
+                throw new ImportRefusedException("Line " + n + " has no grade of the sheet");
             }
             Integer terms = null;
             String t = f.length > 2 ? f[2].strip() : "";

@@ -44,7 +44,6 @@ public class Person {
     private String nameKey;
 
     /** The first grade the person was given: in force from the beginning of time. */
-    @Enumerated(EnumType.STRING)
     @Column(name = "grade", nullable = false)
     private Grade grade;
 
@@ -52,7 +51,6 @@ public class Person {
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "person_grade", joinColumns = @JoinColumn(name = "person_id"))
     @MapKeyColumn(name = "from_date")
-    @Enumerated(EnumType.STRING)
     @Column(name = "grade", nullable = false)
     private Map<LocalDate, Grade> gradesFrom = new HashMap<>();
 

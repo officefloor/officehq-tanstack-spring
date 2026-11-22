@@ -32,9 +32,11 @@ public class GradeMergeService {
     private final AccessService access;
     private final SheetService sheets;
     private final Audit audit;
+    private final GradeCatalog catalog;
 
     public GradeMergeService(PersonService people, RollupService rollup, AccessService access, SheetService sheets,
-            Audit audit) {
+            Audit audit, GradeCatalog catalog) {
+        this.catalog = catalog;
         this.people = people;
         this.rollup = rollup;
         this.access = access;
@@ -57,6 +59,7 @@ public class GradeMergeService {
 
     private Result mergeAll(String sheet, String user, Grade from, Grade into) {
         people.requireGradeOpen(sheet, into);
+        catalog.require(sheet, from);
         LocalDate today = sheets.today(sheet);
         audit.recordOnCommit("GRADE_MERGED sheet=" + sheet + " by=" + user.strip() + " from=" + from + " into=" + into);
         List<Long> chosen = people.list(sheet).stream().filter(p -> p.gradeOn(today) == from).map(Person::getId)

@@ -4,8 +4,10 @@ import { getJson } from '../../api/http';
 import { sheetKey } from '../session/session';
 import { asFlag, asString, useSearchParam } from '../../url/useSearchParam';
 
+/** The built-in grades every sheet has; a sheet may add more (see useSheetGrades in grades). */
 export const GRADES = ['A', 'B', 'C'] as const;
-export type Grade = (typeof GRADES)[number];
+/** A grade code: one to three capital letters. */
+export type Grade = string;
 /** `terms`: the person's own terms in days in force on the sheet's today, null for none. `contact`: trimmed and lower-cased, null for none. `tags`: trimmed, lower-cased, without repeats, sorted. `aliases`: other names the person is found by, sorted as names are compared. `clashing`: the name or an alias is already a name or alias on another sheet of the sheet's tree (its ancestors and descendants); such a person cannot be edited until renamed out of the clash. `origin`: the sheet a transferred person came from, null for anyone else. `retiredFrom` set (whatever the date) means the person is retired; `held`: has any hold; `holds`: each from a date to an optional to-date (inclusive), its claims still count in every total; held on the sheet's today, the person gets no pool cut. `flag`: the reason the person is flagged while the flag is in force on the sheet's today, else blank. `approver`: the user who may approve or reject the person's PENDING claims as a steward may, blank for none. */
 export type Person = { id: number; name: string; grade: Grade; version: number; retiredFrom: string | null; held: boolean; holds: Hold[]; terms: number | null; contact: string | null; aliases: string[]; clashing: boolean; origin: string | null; pastRetirements: Retirement[]; tags: string[]; flag: string; approver: string };
 /** A past retirement: from its from-date to the day the person was unretired. */

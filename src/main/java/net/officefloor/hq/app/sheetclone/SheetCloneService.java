@@ -86,6 +86,7 @@ public class SheetCloneService {
     private final RollupService rollup;
     private final SnapshotService snapshots;
     private final Audit audit;
+    private final net.officefloor.hq.app.grade.SheetGradeRepository grades;
 
     public SheetCloneService(SheetRepository sheets, DatedSettingRepository dated,
             DatedSettingChangeRepository datedChanges, SheetPermissionRepository permissions,
@@ -94,7 +95,8 @@ public class SheetCloneService {
             SheetTagRepository tags, PersonRepository people, PersonAliasRepository aliases,
             PatronRepository patrons, PoolRepository pools, PoolMemberRepository poolMembers,
             PeriodRepository periods, ClaimService claims, AccessService access, RollupService rollup,
-            SnapshotService snapshots, Audit audit) {
+            SnapshotService snapshots, Audit audit, net.officefloor.hq.app.grade.SheetGradeRepository grades) {
+        this.grades = grades;
         this.sheets = sheets;
         this.dated = dated;
         this.datedChanges = datedChanges;
@@ -164,6 +166,9 @@ public class SheetCloneService {
         }
         for (SheetRole r : roles.findBySheetIdOrderByUserName(sheet)) {
             roles.save(new SheetRole(target, r.getUserName(), r.getRole()));
+        }
+        for (net.officefloor.hq.app.grade.SheetGrade g : grades.findBySheetIdOrderByIdAsc(sheet)) {
+            grades.save(new net.officefloor.hq.app.grade.SheetGrade(target, g.getGrade()));
         }
         for (Rate r : rates.findBySheetId(sheet).stream()
                 .sorted(java.util.Comparator.comparing(Rate::getId)).toList()) {

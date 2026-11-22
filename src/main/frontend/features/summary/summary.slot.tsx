@@ -1,7 +1,8 @@
 import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { useClaims } from '../claims/claims';
 import { useDues } from '../due/due';
-import { GRADES, usePeople } from '../people/people';
+import { useSheetGrades } from '../grades/grades';
+import { usePeople } from '../people/people';
 import { type Period, usePeriods } from '../periods/periods';
 import { useVoidReasons } from '../voidreasons/voidReasons';
 
@@ -41,6 +42,7 @@ function Summary({ sheet }: { user: string; sheet: string }) {
   const periods = usePeriods(sheet);
   const claims = useClaims(sheet);
   const voidReasons = useVoidReasons(sheet);
+  const grades = useSheetGrades(sheet);
 
   const ready = people.data && dues.data;
   const current = (people.data ?? []).filter((p) => p.retiredFrom === null);
@@ -58,7 +60,7 @@ function Summary({ sheet }: { user: string; sheet: string }) {
           </tr>
         </thead>
         <tbody>
-          {GRADES.map((g) => {
+          {grades.map((g) => {
             const onGrade = current.filter((p) => p.grade === g);
             const total = onGrade.reduce((sum, p) => sum + cents(dues.data?.people[p.id]), 0);
             return (

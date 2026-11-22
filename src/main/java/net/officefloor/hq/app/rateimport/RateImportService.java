@@ -38,7 +38,10 @@ public class RateImportService {
     private final RateService rates;
     private final RollupService rollup;
 
-    public RateImportService(RateService rates, RollupService rollup) {
+    private final net.officefloor.hq.app.grade.GradeCatalog grades;
+
+    public RateImportService(RateService rates, RollupService rollup, net.officefloor.hq.app.grade.GradeCatalog grades) {
+        this.grades = grades;
         this.rates = rates;
         this.rollup = rollup;
     }
@@ -46,14 +49,14 @@ public class RateImportService {
     /** Sets a rate per imported line, in order, or none when any line is refused. */
     @Transactional
     public Result importRates(String sheet, String user, String text) {
-        List<Line> lines = parse(text);
+        List<Line> lines = parse(sheet, text);
         for (Line l : lines) {
             rollup.change(sheet, user, () -> rates.set(sheet, user, l.grade(), l.from(), l.to(), l.pct()));
         }
         return new Result(lines.size());
     }
 
-    private List<Line> parse(String text) {
+    private List<Line> parse(String sheet, String text) {
         List<Line> lines = new ArrayList<>();
         String[] all = (text == null ? "" : text).split("\\r?\\n");
         for (int i = 0; i < all.length; i++) {
@@ -70,7 +73,10 @@ public class RateImportService {
             try {
                 grade = Grade.valueOf(f[0].strip());
             } catch (IllegalArgumentException e) {
-                throw new RateImportRefusedException("Line " + n + " has no grade A, B or C");
+                throw new RateImportRefusedException("Line " + n + " has no grade of the sheet");
+            }
+            if (!grades.has(sheet, grade)) {
+                throw new RateImportRefusedException("Line " + n + " has no grade of the sheet");
             }
             String p = f[1].strip();
             if (!PCT.matcher(p).matches()) {

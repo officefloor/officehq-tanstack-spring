@@ -21,10 +21,14 @@ public class SheetService {
     private final FiscalNumberRepository fiscalNumbers;
     private final net.officefloor.hq.app.grade.RetiredGradeRepository retiredGrades;
 
+    private final net.officefloor.hq.app.grade.GradeCatalog gradeCatalog;
+
     public SheetService(SheetRepository sheets, DatedSettingRepository dated,
             DatedSettingChangeRepository datedChanges, FiscalNumberRepository fiscalNumbers,
-            net.officefloor.hq.app.grade.RetiredGradeRepository retiredGrades) {
+            net.officefloor.hq.app.grade.RetiredGradeRepository retiredGrades,
+            net.officefloor.hq.app.grade.GradeCatalog gradeCatalog) {
         this.retiredGrades = retiredGrades;
+        this.gradeCatalog = gradeCatalog;
         this.sheets = sheets;
         this.dated = dated;
         this.datedChanges = datedChanges;
@@ -266,8 +270,12 @@ public class SheetService {
         if (g == null) {
             return net.officefloor.hq.app.person.Grade.A;
         }
+        if (!net.officefloor.hq.app.person.Grade.isCode(g)) {
+            return net.officefloor.hq.app.person.Grade.A;
+        }
         net.officefloor.hq.app.person.Grade grade = net.officefloor.hq.app.person.Grade.valueOf(g);
-        return retiredGrades.existsBySheetIdAndGrade(id, grade) ? net.officefloor.hq.app.person.Grade.A : grade;
+        return retiredGrades.existsBySheetIdAndGrade(id, grade) || !gradeCatalog.has(id, grade)
+                ? net.officefloor.hq.app.person.Grade.A : grade;
     }
 
     /** The sheet's grace days; null when blank (off). */

@@ -22,7 +22,6 @@ public class RetiredGrade {
     @Column(name = "sheet_id", nullable = false)
     private String sheetId;
 
-    @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private Grade grade;
 
