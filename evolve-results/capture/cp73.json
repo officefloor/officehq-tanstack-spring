@@ -1,0 +1,64 @@
+{
+  "checkpoint": 73,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp73_statement-as-of",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A statement can be taken as of a date on or before the sheet's today (a date entry beside the\nstatement button; blank takes the statement now). It binds the person's claims that counted at the\nend of that date to their figures as they stood then: every change made while the sheet's today\nwas on or before that date counts, every later change does not, and that date stands in for the\nsheet's today in every figure (the grade and rate in force, the floor, late charges, holds,\nretirements, closed periods). Every other claim of theirs is unstated, as a statement does. The\nrow shows that date as the statement date and that day's due-total as the stated total; STATEMENT\ngains asof=<date> at its end when a date was given. A date after the sheet's today is refused with\nan error on the person.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA statement can be taken as of a date on or before the sheet's today (a date entry beside the\nstatement button; blank takes the statement now). It binds the person's claims that counted at the\nend of that date to their figures as they stood then: every change made while the sheet's today\nwas on or before that date counts, every later change does not, and that date stands in for the\nsheet's today in every figure (the grade and rate in force, the floor, late charges, holds,\nretirements, closed periods). Every other claim of theirs is unstated, as a statement does. The\nrow shows that date as the statement date and that day's due-total as the stated total; STATEMENT\ngains asof=<date> at its end when a date was given. A date after the sheet's today is refused with\nan error on the person.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "553ba694830a66cef79c5516ecf32d7a6b8f2ff2",
+  "reset_sha": "",
+  "preagent_sha": "cd126d70c16b7a72718f7b93bcabf1868c89fe4d",
+  "prev_sha": "cd126d70c16b7a72718f7b93bcabf1868c89fe4d",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.8990868000000003,
+    "input_tokens": 50,
+    "output_tokens": 31813,
+    "cache_read_tokens": 1915134,
+    "cache_creation_tokens": 109950,
+    "num_turns": 27,
+    "duration_ms": 438769,
+    "duration_api_ms": 291869,
+    "model": "claude-opus-5-5",
+    "session_id": "ef240835-2456-4796-86d5-95a7a00d8a9f",
+    "stop_reason": "success",
+    "result_text": "Statements can now be taken as of a date, and `bin/e2e` passes all 4 tests (the main one and scenarios 1\u20133).\n\n**How it works**\n- **Recording when changes happen.** The app overwrote several things in place, which lost their history. For example, setting grade A to 20% replaced the 10% rate. So I added migration `V49__statement_as_of.sql`, which records the sheet's today for:\n  - every rate set (`rate_change`) and every dated setting such as floor, late %, terms or cap (`dated_setting_change`);\n  - each hold, each retirement, and when each person was added;\n  - each time a person's claims are bound by a statement or freed by a cancel (`statement_binding`).\n\n  Rates and settings already on the sheet are copied in as if they had always been set, so they count for any date.\n- **Working out the figures.** `DueService.asOf` rebuilds the person's claims at the end of the chosen date. It uses only changes made while the sheet's today was on or before that date, and it uses that date in place of the sheet's today throughout. The claim's own log gives its status and settled due. Holds, retirement, late charges and the floor follow the as-of date. A claim added later is left unstated.\n- **Taking the statement.** `StatementService.take(..., asOf)` binds the claims that counted to their figures on that date and frees the rest. The row shows the as-of date and that day's due-total, and the audit line ends with `asof=<date>`. A blank date runs the existing statement exactly as before.\n- **Front end.** There is a date box (`person-statement-asof`) beside the Statement button. Editing it clears the row's error. It empties after every attempt, whether it worked or was refused, so the next plain statement isn't taken as of an old date.\n\n**Decisions you may want to check**\n- **Extra refusal.** Besides a date after the sheet's today, I also refuse a date before the person was added. The request doesn't say this, but the spec refuses three as-of statements whose dates are before the sheet's today. The only explanation that fits all three is that the person was added after that date. Another rule would also fit: refusing any date earlier than every today the sheet has had. If you meant that one, it's a small change.\n- **Not replayed.** These use their current state rather than their state on the as-of date:\n  - edits to a claim's amount or date, moving a claim to another person, and deferrals;\n  - grade changes (they still apply by their own from-date);\n  - the policy date and when periods were closed. Closing a period doesn't change any claim's due, so it can't change a statement.\n- **Cancels count as changes.** A statement cancelled on or before the as-of date leaves no claims bound. The spec's last as-of statement depends on this.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.8990868000000003,
+        "num_turns": 27,
+        "duration_ms": 438769,
+        "duration_api_ms": 291869,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp73.agent.jsonl",
+  "agent_diff_file": "cp73.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
