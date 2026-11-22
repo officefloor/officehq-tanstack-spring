@@ -459,10 +459,10 @@ public class Claim {
         this.statedDue = null;
     }
 
-    /** Whether the claim's figure is held by its statement now: stated and not PENDING (a pending
-     *  claim shows its live figure, and is bound again if it is rejected). */
+    /** Whether the claim's figure is held by its statement now: any stated claim, a PENDING one
+     *  included, shows and totals the figure its statement bound it to. */
     public boolean isBound() {
-        return stated && status != ClaimStatus.PENDING;
+        return stated;
     }
 
     public boolean isStated() {

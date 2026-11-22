@@ -62,6 +62,16 @@ public class SnapshotService {
     /** Takes the sheet as it stands now, kept as of the date. */
     @Transactional
     public void take(String sheet, LocalDate on) {
+        Map<String, Rows> rows = rowsNow(sheet);
+        List<String> parent = jdbc.queryForList("SELECT parent_id FROM " + MAIN + ".SHEET WHERE id = ?", String.class,
+                sheet);
+        jdbc.update("INSERT INTO " + MAIN + "." + SNAPSHOT_TABLE
+                + " (sheet_id, taken_on, rows_data, parent_id) VALUES (?, ?, ?, ?)", sheet, on, serialize(rows),
+                parent.isEmpty() || parent.get(0) == null || parent.get(0).isBlank() ? null : parent.get(0).strip());
+    }
+
+    /** The sheet's rows in every kept table as the store holds them now. */
+    private Map<String, Rows> rowsNow(String sheet) {
         Map<String, Rows> rows = new LinkedHashMap<>();
         for (Kept k : kept()) {
             rows.put(k.table(), jdbc.query("SELECT * FROM " + MAIN + "." + q(k.table()) + " WHERE " + k.where(),
@@ -82,11 +92,7 @@ public class SnapshotService {
                         return new Rows(columns, values);
                     }, sheetArgs(k.where(), sheet)));
         }
-        List<String> parent = jdbc.queryForList("SELECT parent_id FROM " + MAIN + ".SHEET WHERE id = ?", String.class,
-                sheet);
-        jdbc.update("INSERT INTO " + MAIN + "." + SNAPSHOT_TABLE
-                + " (sheet_id, taken_on, rows_data, parent_id) VALUES (?, ?, ?, ?)", sheet, on, serialize(rows),
-                parent.isEmpty() || parent.get(0) == null || parent.get(0).isBlank() ? null : parent.get(0).strip());
+        return rows;
     }
 
     /** Whether anything has been kept for the sheet. */
@@ -113,7 +119,32 @@ public class SnapshotService {
     public void enter(String sheet, LocalDate asOf) {
         ensureShadow();
         layOut(sheet, asOf);
+        layOutAncestors(sheet);
         jdbc.execute("SET SCHEMA " + SHADOW);
+    }
+
+    /** How many levels of parent sheets an as-of view lays out (as many as a rate is looked up through). */
+    private static final int ANCESTOR_LEVELS = 3;
+
+    /**
+     * Writes into the shadow schema the sheets above the laid-out sheet (the parent it had on the
+     * date, then that one's parent, and so on), each as the store holds it now: what the sheet
+     * falls back on from its parent (its rates, say) is read as the parent stands.
+     */
+    private void layOutAncestors(String sheet) {
+        Set<String> laid = new java.util.HashSet<>();
+        laid.add(sheet);
+        String at = sheet;
+        for (int level = 0; level < ANCESTOR_LEVELS; level++) {
+            List<String> up = jdbc.queryForList("SELECT parent_id FROM " + SHADOW + ".SHEET WHERE id = ?",
+                    String.class, at);
+            String parent = up.isEmpty() || up.get(0) == null || up.get(0).isBlank() ? null : up.get(0).strip();
+            if (parent == null || !laid.add(parent)) {
+                return;
+            }
+            write(rowsNow(parent));
+            at = parent;
+        }
     }
 
     /**
@@ -150,17 +181,21 @@ public class SnapshotService {
                     + " WHERE sheet_id = ? ORDER BY id ASC LIMIT 1", (rs, i) -> rs.getBytes(1), sheet);
         }
         if (!found.isEmpty()) {
-            Map<String, Rows> rows = deserialize(found.get(0));
-            for (Map.Entry<String, Rows> e : rows.entrySet()) {
-                Rows r = e.getValue();
-                if (r.values().isEmpty()) {
-                    continue;
-                }
-                String sql = "INSERT INTO " + SHADOW + "." + q(e.getKey()) + " (" + String.join(", ", quoted(r.columns()))
-                        + ") VALUES (" + String.join(", ", r.columns().stream().map(c -> "?").toList()) + ")";
-                jdbc.batchUpdate(sql, r.values());
-            }
+            write(deserialize(found.get(0)));
             jdbc.update("UPDATE " + SHADOW + ".SHEET SET today = ? WHERE id = ?", asOf, sheet);
+        }
+    }
+
+    /** Writes the rows into the shadow schema. */
+    private void write(Map<String, Rows> rows) {
+        for (Map.Entry<String, Rows> e : rows.entrySet()) {
+            Rows r = e.getValue();
+            if (r.values().isEmpty()) {
+                continue;
+            }
+            String sql = "INSERT INTO " + SHADOW + "." + q(e.getKey()) + " (" + String.join(", ", quoted(r.columns()))
+                    + ") VALUES (" + String.join(", ", r.columns().stream().map(c -> "?").toList()) + ")";
+            jdbc.batchUpdate(sql, r.values());
         }
     }
 

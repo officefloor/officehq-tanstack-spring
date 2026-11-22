@@ -528,7 +528,7 @@ public class DueService {
                     : dateOfNumber.getOrDefault(c.getPersonId() + "#" + c.getCorrects(), c.getDate());
             RoundingMode mode = rounding(settings, roundsBy, policyDate);
             BigDecimal settledDue = status == ClaimStatus.SETTLED ? last.getDue() : null;
-            boolean isBound = bound.containsKey(c.getId()) && status != ClaimStatus.PENDING;
+            boolean isBound = bound.containsKey(c.getId());
             BigDecimal fixed = settledDue != null ? settledDue : isBound ? bound.get(c.getId()) : null;
             BigDecimal figure = fixed != null || isBound ? fixed
                     : due(c.getAmount(), dated.on(person.gradeOn(c.getDate()), c.getDate(), c.getAddedSeq()), mode);

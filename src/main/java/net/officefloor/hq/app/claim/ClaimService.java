@@ -1107,8 +1107,8 @@ public class ClaimService {
     }
 
     /**
-     * The claim's due as shown: an OPEN stated claim keeps its stated figure (a PENDING one is not
-     * bound, so shows its live figure), else today's rates, plus its late charge while it is open
+     * The claim's due as shown: an OPEN or PENDING stated claim keeps its stated
+     * figure, else today's rates, plus its late charge while it is open
      * and overdue, then raised to the floor. A correction has neither floor nor late charge. Rounding follows the
      * policy date by the claim's date (a correction's by the date of the claim it corrects).
      */
