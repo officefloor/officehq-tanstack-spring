@@ -35,6 +35,17 @@ public class SheetService {
         return sheets.findById(id).map(Sheet::getToday).orElseThrow(() -> new SheetNotFoundException(id));
     }
 
+    /**
+     * Gives out the sheet's next claim number: 1, 2, ... with no gaps and never reused. The sheet's
+     * row stays locked until the calling transaction ends, so claims opened at once get different
+     * numbers.
+     */
+    @Transactional
+    public int nextClaimNumber(String id) {
+        Sheet sheet = sheets.findForUpdate(id).orElseThrow(() -> new SheetNotFoundException(id));
+        return sheet.nextClaimNumber();
+    }
+
     /** Changes the sheet's today. */
     @Transactional
     public Sheet setToday(String id, LocalDate today) {

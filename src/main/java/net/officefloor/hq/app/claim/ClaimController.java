@@ -38,10 +38,11 @@ public class ClaimController {
     }
 
     /** A claim; the amount is shown with two decimals. */
-    public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status) {
+    public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
+            Integer number) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
-                    c.getStatus());
+                    c.getStatus(), c.getNumber());
         }
     }
 

@@ -88,6 +88,13 @@ public class ClaimService {
         Claim claim = claims.findByIdAndSheetIdAndPersonId(id, sheet, personId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheet, personId, id));
         claim.changeStatus(next);
+        Integer had = claim.getNumber();
+        switch (next) {
+            case OPEN -> claim.number(sheets.nextClaimNumber(sheet));
+            case VOID -> claim.clearNumber();
+            default -> {
+            }
+        }
         claims.flush();
         Person person = requirePerson(sheet, personId);
         String event = switch (next) {
@@ -96,13 +103,19 @@ public class ClaimService {
             case VOID -> "CLAIM_VOIDED";
             case DRAFT -> throw new IllegalStateException();
         };
-        record(event, sheet, user, person, claim);
+        record(event, sheet, user, person, claim, next == ClaimStatus.VOID ? had : claim.getNumber());
         return claim;
     }
 
     private void record(String event, String sheet, String user, Person person, Claim claim) {
+        record(event, sheet, user, person, claim, claim.getNumber());
+    }
+
+    /** Writes the claim's audit line, ending with number=<number> when the claim has (or had) one. */
+    private void record(String event, String sheet, String user, Person person, Claim claim, Integer number) {
         audit.recordOnCommit(event + " sheet=" + sheet + " by=" + user.strip() + " person=" + person.getName()
-                + " amount=" + claim.getAmount().setScale(2).toPlainString() + " date=" + claim.getDate());
+                + " amount=" + claim.getAmount().setScale(2).toPlainString() + " date=" + claim.getDate()
+                + (number != null ? " number=" + number : ""));
     }
 
     private Person requirePerson(String sheet, Long personId) {
