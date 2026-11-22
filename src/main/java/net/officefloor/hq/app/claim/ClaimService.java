@@ -1,6 +1,7 @@
 package net.officefloor.hq.app.claim;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -119,14 +120,20 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED) {
             // The claim's due as shown: a stated claim keeps its stated figure, else today's rates
             // (floored), plus its late charge while it is overdue. Settling freezes it all in. A
-            // correction has neither floor nor late charge.
+            // correction has neither floor nor late charge. Rounding follows the policy date by the
+            // claim's date (a correction's by the date of the claim it corrects).
+            LocalDate roundsBy = claim.getCorrects() == null ? claim.getDate()
+                    : claims.findBySheetIdAndPersonId(sheet, personId).stream()
+                            .filter(c -> claim.getCorrects().equals(c.getNumber())).map(Claim::getDate)
+                            .findFirst().orElse(claim.getDate());
+            RoundingMode mode = DueService.rounding(roundsBy, sheets.policyDate(sheet));
             BigDecimal live = DueService.due(claim.getAmount(),
-                    rates.rates(sheet).on(person.gradeOn(claim.getDate()), claim.getDate()));
+                    rates.rates(sheet).on(person.gradeOn(claim.getDate()), claim.getDate()), mode);
             BigDecimal figure = claim.isStated() ? claim.getStatedDue()
                     : claim.isCorrection() ? live : DueService.floored(live, sheets.floor(sheet));
             shownDue = claim.getStatus() == ClaimStatus.OPEN && !claim.isCorrection()
                     ? DueService.withLateCharge(figure, sheets.latePct(sheet),
-                            claim.getDate().plusDays(sheets.terms(sheet)), sheets.today(sheet))
+                            claim.getDate().plusDays(sheets.terms(sheet)), sheets.today(sheet), mode)
                     : figure;
             access.requireMaySettle(sheet, user, id, shownDue);
         }

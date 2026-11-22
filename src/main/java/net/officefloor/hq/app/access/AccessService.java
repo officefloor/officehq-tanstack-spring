@@ -1,6 +1,7 @@
 package net.officefloor.hq.app.access;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.Sheet;
@@ -9,7 +10,7 @@ import net.officefloor.hq.app.sheet.SheetRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The sheet's roles (clerk or steward, by user name), its clerk limit, its floor, its terms and its late percent. */
+/** The sheet's roles (clerk or steward, by user name), its clerk limit, its floor, its terms, its late percent and its policy date. */
 @Service
 public class AccessService {
 
@@ -120,6 +121,23 @@ public class AccessService {
         audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip() + " key=late-pct value="
                 + value.toPlainString());
         return value;
+    }
+
+    /** The sheet's policy date as set; null when blank (the sheet's today is used). */
+    @Transactional(readOnly = true)
+    public LocalDate policyDate(String sheet) {
+        return requireSheet(sheet).getPolicyDate();
+    }
+
+    /** Sets the sheet's policy date (null: blank, the sheet's today), writing SETTING_CHANGED. */
+    @Transactional
+    public LocalDate setPolicyDate(String sheet, String user, LocalDate policyDate) {
+        Sheet s = requireSheet(sheet);
+        s.setPolicyDate(policyDate);
+        sheets.flush();
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip() + " key=policy-date value="
+                + (policyDate == null ? "" : policyDate.toString()));
+        return policyDate;
     }
 
     /**

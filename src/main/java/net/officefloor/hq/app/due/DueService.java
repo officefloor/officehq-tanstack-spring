@@ -53,6 +53,11 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>
  * A correction (a claim with a negative amount) is due its amount times the rate, rounded like
  * any claim, with no floor and no late charge; it counts in every total like any claim.
+ * <p>
+ * Rounding follows the sheet's policy date (blank: the sheet's today): a claim dated before it
+ * rounds half up, one dated on or after it half to even, in every rounding of its live figures
+ * (the rate step and the late charge). A correction rounds by the date of the claim it corrects.
+ * Settled and stated figures keep what they were fixed at.
  */
 @Service
 public class DueService {
@@ -108,6 +113,14 @@ public class DueService {
         LocalDate today = sheets.today(sheet);
         int terms = sheets.terms(sheet);
         BigDecimal latePct = sheets.latePct(sheet);
+        LocalDate policyDate = sheets.policyDate(sheet);
+        List<Claim> sheetClaims = claims.list(sheet);
+        Map<String, LocalDate> dateOfNumber = new HashMap<>();
+        for (Claim c : sheetClaims) {
+            if (c.getNumber() != null) {
+                dateOfNumber.putIfAbsent(c.getPersonId() + "#" + c.getNumber(), c.getDate());
+            }
+        }
         Map<Long, BigDecimal> figures = new LinkedHashMap<>();
         Map<Long, Overdue> overdue = new LinkedHashMap<>();
         Map<Long, OverdueTotals> overdueOf = new HashMap<>();
@@ -128,17 +141,20 @@ public class DueService {
         for (Period p : sheetPeriods) {
             periodDue.put(p.getName(), BigDecimal.ZERO.setScale(2));
         }
-        for (Claim c : claims.list(sheet)) {
+        for (Claim c : sheetClaims) {
+            LocalDate roundsBy = c.getCorrects() == null ? c.getDate()
+                    : dateOfNumber.getOrDefault(c.getPersonId() + "#" + c.getCorrects(), c.getDate());
+            RoundingMode mode = rounding(roundsBy, policyDate);
             BigDecimal fixed = c.getSettledDue() != null ? c.getSettledDue()
                     : c.isStated() ? c.getStatedDue() : null;
             BigDecimal live = fixed != null || c.isStated() ? null
-                    : due(c.getAmount(), dated.on(personOf.get(c.getPersonId()).gradeOn(c.getDate()), c.getDate()));
+                    : due(c.getAmount(), dated.on(personOf.get(c.getPersonId()).gradeOn(c.getDate()), c.getDate()), mode);
             BigDecimal figure = fixed != null || c.isStated() ? fixed
                     : c.isCorrection() ? live : floored(live, floor);
             figures.put(c.getId(), figure);
             LocalDate dueBy = c.getDate().plusDays(terms);
             boolean late = c.getStatus() == ClaimStatus.OPEN && dueBy.isBefore(today);
-            BigDecimal due = late && !c.isCorrection() ? withLateCharge(figure, latePct, dueBy, today) : figure;
+            BigDecimal due = late && !c.isCorrection() ? withLateCharge(figure, latePct, dueBy, today, mode) : figure;
             claimDue.put(c.getId(), due);
             boolean counted = c.getStatus().counts()
                     && !(c.getStatus() == ClaimStatus.OPEN && held.contains(c.getPersonId()));
@@ -184,16 +200,17 @@ public class DueService {
 
     /**
      * The figure with its late charge added: the late percent of the figure for every full 30 days
-     * from the due-by to today, rounded half to even to two decimals. Null (unknown) stays null;
-     * not yet past the due-by adds nothing.
+     * from the due-by to today, rounded to two decimals in the claim's rounding mode. Null (unknown)
+     * stays null; not yet past the due-by adds nothing.
      */
-    public static BigDecimal withLateCharge(BigDecimal figure, BigDecimal latePct, LocalDate dueBy, LocalDate today) {
+    public static BigDecimal withLateCharge(BigDecimal figure, BigDecimal latePct, LocalDate dueBy, LocalDate today,
+            RoundingMode mode) {
         if (figure == null || latePct == null || !dueBy.isBefore(today)) {
             return figure;
         }
         long periods = ChronoUnit.DAYS.between(dueBy, today) / 30;
         BigDecimal charge = figure.multiply(latePct).multiply(BigDecimal.valueOf(periods)).divide(HUNDRED)
-                .setScale(2, RoundingMode.HALF_EVEN);
+                .setScale(2, mode);
         return figure.add(charge);
     }
 
@@ -205,11 +222,19 @@ public class DueService {
         return due.max(floor.setScale(2));
     }
 
-    /** amount * rate / 100, rounded half to even to two decimals; null when there is no rate. */
-    public static BigDecimal due(BigDecimal amount, BigDecimal rate) {
+    /** amount * rate / 100, rounded to two decimals in the claim's rounding mode; null when there is no rate. */
+    public static BigDecimal due(BigDecimal amount, BigDecimal rate, RoundingMode mode) {
         if (rate == null) {
             return null;
         }
-        return amount.multiply(rate).divide(HUNDRED).setScale(2, RoundingMode.HALF_EVEN);
+        return amount.multiply(rate).divide(HUNDRED).setScale(2, mode);
+    }
+
+    /**
+     * How a claim rounds: half up when the date it rounds by (its own, or for a correction the date
+     * of the claim it corrects) is before the policy date in force, else half to even.
+     */
+    public static RoundingMode rounding(LocalDate roundsBy, LocalDate policyDate) {
+        return roundsBy.isBefore(policyDate) ? RoundingMode.HALF_UP : RoundingMode.HALF_EVEN;
     }
 }

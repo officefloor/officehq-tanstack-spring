@@ -6,6 +6,10 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.validation.annotation.Validated;
@@ -52,12 +56,18 @@ public class AccessController {
             @NotNull @Pattern(regexp = "\\d{1,10}(\\.\\d{1,2})?") String value) {
     }
 
-    /** The sheet's settings; a blank clerk limit is unset. Terms are in days. */
-    public record SettingsView(String clerkLimit, String floor, String terms, String latePct) {
-        static SettingsView of(BigDecimal limit, BigDecimal floor, int terms, BigDecimal latePct) {
+    /** The policy date as entered: blank for the sheet's today, else a date (yyyy-mm-dd). */
+    public record PolicyDateRequest(@NotBlank @Size(max = 100) String user,
+            @NotNull @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String value) {
+    }
+
+    /** The sheet's settings; a blank clerk limit is unset, a blank policy date is the sheet's today. Terms are in days. */
+    public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate) {
+        static SettingsView of(BigDecimal limit, BigDecimal floor, int terms, BigDecimal latePct,
+                LocalDate policyDate) {
             return new SettingsView(limit == null ? "" : limit.setScale(2).toPlainString(),
                     floor.setScale(2).toPlainString(), Integer.toString(terms),
-                    latePct.setScale(2).toPlainString());
+                    latePct.setScale(2).toPlainString(), policyDate == null ? "" : policyDate.toString());
         }
     }
 
@@ -71,7 +81,7 @@ public class AccessController {
 
     private SettingsView settingsOf(String sheet) {
         return SettingsView.of(service.clerkLimit(sheet), service.floor(sheet), service.terms(sheet),
-                service.latePct(sheet));
+                service.latePct(sheet), service.policyDate(sheet));
     }
 
     @GetMapping("/roles")
@@ -120,6 +130,20 @@ public class AccessController {
             @RequestBody @Valid LatePctRequest request) {
         rollup.change(sheet, request.user(),
                 () -> service.setLatePct(sheet, request.user(), new BigDecimal(request.value())));
+        return settingsOf(sheet);
+    }
+
+    /** Sets the policy date; it decides how every live due is rounded, so the change is followed by its rollup. */
+    @PutMapping("/settings/policy-date")
+    public SettingsView setPolicyDate(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid PolicyDateRequest request) {
+        LocalDate date;
+        try {
+            date = request.value().isEmpty() ? null : LocalDate.parse(request.value());
+        } catch (DateTimeParseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a date: " + request.value());
+        }
+        rollup.change(sheet, request.user(), () -> service.setPolicyDate(sheet, request.user(), date));
         return settingsOf(sheet);
     }
 }

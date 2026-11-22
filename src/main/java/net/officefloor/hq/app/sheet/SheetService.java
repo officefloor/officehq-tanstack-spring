@@ -54,6 +54,12 @@ public class SheetService {
         return sheets.findById(id).map(Sheet::getLatePct).orElseThrow(() -> new SheetNotFoundException(id));
     }
 
+    /** The sheet's policy date in force: the one set, else the sheet's today. */
+    @Transactional(readOnly = true)
+    public LocalDate policyDate(String id) {
+        return sheets.findById(id).map(Sheet::policyDateInForce).orElseThrow(() -> new SheetNotFoundException(id));
+    }
+
     /**
      * Gives out the sheet's next claim number: 1, 2, ... with no gaps and never reused. The sheet's
      * row stays locked until the calling transaction ends, so claims opened at once get different
