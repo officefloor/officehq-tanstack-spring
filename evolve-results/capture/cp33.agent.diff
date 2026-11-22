@@ -1,0 +1,131 @@
+diff --git a/src/main/frontend/features/export/export.slot.tsx b/src/main/frontend/features/export/export.slot.tsx
+new file mode 100644
+index 0000000..79cb08b
+--- /dev/null
++++ b/src/main/frontend/features/export/export.slot.tsx
+@@ -0,0 +1,21 @@
++import { PeopleTools } from '../../slots/defs/personRow';
++import { peoplePath } from '../people/people';
++
++/** Downloads the sheet's people as a CSV file (built by the server from what the store holds now). */
++function ExportPeople({ sheet }: { user: string; sheet: string }) {
++  const download = () => {
++    const a = document.createElement('a');
++    a.href = `${peoplePath(sheet)}/export`;
++    a.download = 'people.csv';
++    document.body.appendChild(a);
++    a.click();
++    a.remove();
++  };
++  return (
++    <button type="button" data-testid="export-people" onClick={download}>
++      Export CSV
++    </button>
++  );
++}
++
++export const contribution = PeopleTools.fill({ order: 20, Component: ExportPeople });
+diff --git a/src/main/java/net/officefloor/hq/app/export/PeopleExportController.java b/src/main/java/net/officefloor/hq/app/export/PeopleExportController.java
+new file mode 100644
+index 0000000..c97e91d
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/export/PeopleExportController.java
+@@ -0,0 +1,37 @@
++package net.officefloor.hq.app.export;
++
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.Size;
++import java.nio.charset.StandardCharsets;
++import org.springframework.http.ContentDisposition;
++import org.springframework.http.HttpHeaders;
++import org.springframework.http.MediaType;
++import org.springframework.http.ResponseEntity;
++import org.springframework.validation.annotation.Validated;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/sheets/{sheet}/people/export")
++@Validated
++public class PeopleExportController {
++
++    private final PeopleExportService service;
++
++    public PeopleExportController(PeopleExportService service) {
++        this.service = service;
++    }
++
++    /** The sheet's people as a CSV file download. */
++    @GetMapping
++    public ResponseEntity<byte[]> export(@PathVariable @NotBlank @Size(max = 100) String sheet) {
++        byte[] body = service.csv(sheet).getBytes(StandardCharsets.UTF_8);
++        return ResponseEntity.ok()
++                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
++                .header(HttpHeaders.CONTENT_DISPOSITION,
++                        ContentDisposition.attachment().filename("people.csv").build().toString())
++                .body(body);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/export/PeopleExportService.java b/src/main/java/net/officefloor/hq/app/export/PeopleExportService.java
+new file mode 100644
+index 0000000..9419f45
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/export/PeopleExportService.java
+@@ -0,0 +1,55 @@
++package net.officefloor.hq.app.export;
++
++import java.math.BigDecimal;
++import java.time.LocalDate;
++import java.util.List;
++import net.officefloor.hq.app.due.DueService;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonService;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++/**
++ * The people export: a header line {@code name,grade,retired-from,due-total}, then one line per
++ * person in list order (retired people included) with the grade in force on the sheet's today, the
++ * retired-from date or nothing, and the due-total as shown ("n/a" where unknown). A value holding a
++ * comma, a quote or a line break is wrapped in double quotes with inner quotes doubled; every line
++ * ends with a line feed.
++ */
++@Service
++public class PeopleExportService {
++
++    private final PersonService people;
++    private final DueService dues;
++    private final SheetService sheets;
++
++    public PeopleExportService(PersonService people, DueService dues, SheetService sheets) {
++        this.people = people;
++        this.dues = dues;
++        this.sheets = sheets;
++    }
++
++    @Transactional(readOnly = true)
++    public String csv(String sheet) {
++        LocalDate today = sheets.today(sheet);
++        DueService.Dues d = dues.dues(sheet);
++        List<Person> list = people.list(sheet);
++        StringBuilder out = new StringBuilder("name,grade,retired-from,due-total\n");
++        for (Person p : list) {
++            BigDecimal due = d.people().get(p.getId());
++            out.append(field(p.getName())).append(',')
++                    .append(field(p.gradeOn(today).name())).append(',')
++                    .append(p.getRetiredFrom() == null ? "" : field(p.getRetiredFrom().toString())).append(',')
++                    .append(field(due == null ? "n/a" : due.setScale(2).toPlainString())).append('\n');
++        }
++        return out.toString();
++    }
++
++    static String field(String value) {
++        if (value.contains(",") || value.contains("\"") || value.contains("\n") || value.contains("\r")) {
++            return '"' + value.replace("\"", "\"\"") + '"';
++        }
++        return value;
++    }
++}
