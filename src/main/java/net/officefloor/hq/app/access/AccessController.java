@@ -118,6 +118,11 @@ public class AccessController {
             @NotNull @Pattern(regexp = "|\\d{1,12}(\\.\\d{1,2})?") String value) {
     }
 
+    /** The parent sheet as entered: blank for none, else a sheet id. */
+    public record ParentRequest(@NotBlank @Size(max = 100) String user,
+            @NotNull @Size(max = 100) String value) {
+    }
+
     /** The grace days as entered: blank for off, else a whole number of days, 0 to 9999. */
     public record GraceDaysRequest(@NotBlank @Size(max = 100) String user,
             @NotNull @Pattern(regexp = "|\\d{1,4}") String value) {
@@ -142,10 +147,10 @@ public class AccessController {
             String periodNumberingFrom, Map<String, String> gradeTerms, String cap,
             String proofThreshold, Map<String, String> permissions, String graceDays, String noteThreshold,
             String entryDate, Map<String, String> gradeGrace, Map<String, String> gradeProofThreshold,
-            String pot) {
+            String pot, String parent) {
         static SettingsView of(DatedSettings dated, LocalDate today, LocalDate policyDate,
                 LocalDate periodNumberingFrom, Map<String, String> permissions, Integer graceDays,
-                LocalDate entryDate, BigDecimal pot) {
+                LocalDate entryDate, BigDecimal pot, String parent) {
             Map<String, String> byGrade = new LinkedHashMap<>();
             for (Grade g : Grade.values()) {
                 byGrade.put(g.name(), Integer.toString(dated.termsOn(g, today)));
@@ -173,7 +178,7 @@ public class AccessController {
                     graceDays == null ? "" : graceDays.toString(),
                     noteThreshold == null ? "" : noteThreshold.toPlainString(),
                     entryDate == null ? "" : entryDate.toString(), graceByGrade, proofByGrade,
-                    pot == null ? "" : pot.setScale(2).toPlainString());
+                    pot == null ? "" : pot.setScale(2).toPlainString(), parent == null ? "" : parent);
         }
     }
 
@@ -188,7 +193,7 @@ public class AccessController {
     private SettingsView settingsOf(String sheet) {
         return SettingsView.of(service.settings(sheet), service.today(sheet), service.policyDate(sheet),
                 service.periodNumberingFrom(sheet), service.permissions(sheet), service.graceDays(sheet),
-                service.entryDate(sheet), service.pot(sheet));
+                service.entryDate(sheet), service.pot(sheet), service.parent(sheet));
     }
 
     /** A from-date as entered: blank or missing for none (the sheet's today), else a date. */
@@ -373,6 +378,16 @@ public class AccessController {
             @RequestBody @Valid PotRequest request) {
         String v = request.value();
         service.setPot(sheet, request.user(), v.isEmpty() ? null : new BigDecimal(v).setScale(2));
+        return settingsOf(sheet);
+    }
+
+    /** Sets the parent sheet (blank: none); not dated, it moves the rate of every grade with none of its
+     *  own in force on a date, so the change is followed by its rollup. */
+    @PutMapping("/settings/parent")
+    public SettingsView setParent(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid ParentRequest request) {
+        String v = request.value().trim();
+        rollup.change(sheet, request.user(), () -> service.setParent(sheet, request.user(), v.isEmpty() ? null : v));
         return settingsOf(sheet);
     }
 

@@ -275,6 +275,40 @@ public class AccessService {
         return pot;
     }
 
+    /** The sheet's parent sheet id; null when blank (none). */
+    @Transactional(readOnly = true)
+    public String parent(String sheet) {
+        return requireSheet(sheet).getParentId();
+    }
+
+    /**
+     * Sets the sheet's parent sheet (null: blank, none), writing SETTING_CHANGED. Not dated. Refused
+     * when it is the sheet itself, a sheet that has this sheet as an ancestor, or a sheet never loaded.
+     */
+    @Transactional
+    public String setParent(String sheet, String user, String parent) {
+        Sheet s = requireSheet(sheet);
+        if (parent != null) {
+            if (parent.equals(sheet)) {
+                throw new ParentRefusedException("A sheet cannot be its own parent");
+            }
+            Sheet p = sheets.findById(parent)
+                    .orElseThrow(() -> new ParentRefusedException("No such sheet: " + parent));
+            Set<String> seen = new LinkedHashSet<>();
+            for (String up = p.getParentId(); up != null && seen.add(up);
+                    up = sheets.findById(up).map(Sheet::getParentId).orElse(null)) {
+                if (up.equals(sheet)) {
+                    throw new ParentRefusedException("Sheet " + parent + " has this sheet as an ancestor");
+                }
+            }
+        }
+        s.setParentId(parent);
+        sheets.flush();
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip()
+                + " key=parent value=" + (parent == null ? "" : parent));
+        return parent;
+    }
+
     /** The sheet's entry date; null when blank (off). */
     @Transactional(readOnly = true)
     public LocalDate entryDate(String sheet) {

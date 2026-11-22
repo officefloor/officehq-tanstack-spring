@@ -56,6 +56,11 @@ import type { DelegationLine, RoleAssignment, Settings } from './access';
  * The entry date (a date; blank: off) is not dated and is saved whenever its field was typed in or
  * entered, so saving it blank turns it off: while set, it is a new claim's default date in place of
  * the sheet's today (the claim form, the quick-add bar, a pasted line with a blank date, a correction).
+ *
+ * The parent sheet (a sheet id; blank: none) is not dated and is saved whenever its field was typed
+ * in or entered: a grade with no rate in force on a date uses the parent's, then the parent's parent,
+ * up to three levels up. The sheet itself, a sheet that has this sheet as an ancestor, or a sheet
+ * never loaded is refused.
  */
 function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const settings = useSettings(sheet);
@@ -85,6 +90,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const [entryTouched, setEntryTouched] = useState(false);
   const [pot, setPot] = useState('');
   const [potTouched, setPotTouched] = useState(false);
+  const [parent, setParent] = useState('');
+  const [parentTouched, setParentTouched] = useState(false);
   const [from, setFrom] = useState<Record<string, string>>({});
   const [perms, setPerms] = useState<Record<string, string>>({});
   const [permTouched, setPermTouched] = useState<Record<string, boolean>>({});
@@ -112,7 +119,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; gradeGrace: [string, string][]; gradeProof: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; graceDays: string | null; entryDate: string | null; pot: string | null; perms: [string, string][] }) => {
+    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; gradeGrace: [string, string][]; gradeProof: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; graceDays: string | null; entryDate: string | null; pot: string | null; parent: string | null; perms: [string, string][] }) => {
       let saved: Settings | undefined;
       if (body.limit !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit, from: body.from['clerk-limit'] ?? '' });
@@ -171,13 +178,16 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       if (body.pot !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/pot`, { user, value: body.pot });
       }
+      if (body.parent !== null) {
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/parent`, { user, value: body.parent });
+      }
       for (const [action, value] of body.perms) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/perm/${encodeURIComponent(action)}`, { user, value });
       }
       return {
         saved,
         figuresMoved: body.floor !== null || body.latePct !== null || body.policyDate !== null || body.cap !== null
-          || body.gradeGrace.length > 0 || body.pot !== null,
+          || body.gradeGrace.length > 0 || body.pot !== null || body.parent !== null,
       };
     },
     onSuccess: async ({ saved, figuresMoved }) => {
@@ -207,6 +217,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setEntryTouched(false);
       setPot('');
       setPotTouched(false);
+      setParent('');
+      setParentTouched(false);
       setFrom({});
       setPerms({});
       setPermTouched({});
@@ -238,6 +250,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     const gd = graceDays.trim();
     const ed = entryDate.trim();
     const pt = pot.trim();
+    const pa = parent.trim();
     const g = GRADES.map((grade) => [grade, (gradeTerms[grade] ?? '').trim()] as [string, string]).filter(([, v]) => v !== '');
     if (!LIMIT.test(l)) {
       setError('Type a clerk limit of 0.00 or more, with up to two decimals, or leave it blank for no limit.');
@@ -334,7 +347,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
         || (f === '' && t === '' && g.length === 0 && p === '' && !policyTouched && !numberingTouched && !capTouched && froms['cap'] === undefined
           && !proofTouched && q === '' && froms['proof-threshold'] === undefined && pm.length === 0
           && !noteTouched && nt === '' && froms['note-threshold'] === undefined
-          && !graceTouched && gd === '' && !entryTouched && ed === '' && !potTouched && pt === '' && gg.length === 0 && gp.length === 0)
+          && !graceTouched && gd === '' && !entryTouched && ed === '' && !potTouched && pt === '' && !parentTouched && pa === '' && gg.length === 0 && gp.length === 0)
         ? l : null,
       cap: capTouched || k !== '' || froms['cap'] !== undefined ? k : null,
       proofThreshold: proofTouched || q !== '' || froms['proof-threshold'] !== undefined ? q : null,
@@ -342,6 +355,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       graceDays: graceTouched || gd !== '' ? gd : null,
       entryDate: entryTouched || ed !== '' ? ed : null,
       pot: potTouched || pt !== '' ? pt : null,
+      parent: parentTouched || pa !== '' ? pa : null,
       policyDate: policyTouched ? d : null,
       numberingFrom: numberingTouched ? n : null,
       floor: f !== '' ? f : null,
@@ -588,6 +602,20 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
             }}
           />
         </label>{' '}
+        <label>
+          Parent sheet{' '}
+          <input
+            data-testid="setting-parent"
+            placeholder="sheet id (blank: none)"
+            value={parent}
+            onFocus={() => setParentTouched(true)}
+            onChange={(e) => {
+              setParent(e.target.value);
+              setParentTouched(true);
+              setError('');
+            }}
+          />
+        </label>{' '}
         {PERM_ACTIONS.map(([action, standing]) => (
           <span key={action}>
             <label>
@@ -701,6 +729,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       <p>
         Pot (blank: none):{' '}
         <span data-testid="setting-pot-current">{save.isPending ? '' : (settings.data?.pot ?? '')}</span>
+      </p>
+      <p>
+        Parent sheet (blank: none):{' '}
+        <span data-testid="setting-parent-current">{save.isPending ? '' : (settings.data?.parent ?? '')}</span>
       </p>
       <p>
         Period numbering from (blank: off):{' '}

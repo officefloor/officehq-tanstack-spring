@@ -29,15 +29,27 @@ public class RateService {
     public static final class Rates {
 
         private final Map<Grade, List<Rate>> byGrade = new EnumMap<>(Grade.class);
+        private final Rates parent;
 
         Rates(List<Rate> sorted) {
+            this(sorted, null);
+        }
+
+        /** The rates, falling back on the parent's (null: none) for a grade with none in force on a date. */
+        Rates(List<Rate> sorted, Rates parent) {
+            this.parent = parent;
             for (Rate r : sorted) {
                 byGrade.computeIfAbsent(r.getGrade(), g -> new ArrayList<>()).add(r);
             }
         }
 
-        /** The grade's percent in force on the date; null when no rate applies yet. */
+        /** The grade's percent in force on the date, else the parent sheet's; null when none applies. */
         public BigDecimal on(Grade grade, LocalDate date) {
+            BigDecimal own = ownOn(grade, date);
+            return own != null || parent == null ? own : parent.on(grade, date);
+        }
+
+        private BigDecimal ownOn(Grade grade, LocalDate date) {
             Rate applies = null;
             for (Rate r : byGrade.getOrDefault(grade, List.of())) {
                 if (r.getFrom() == null || !r.getFrom().isAfter(date)) {
@@ -70,10 +82,27 @@ public class RateService {
         return rates.findBySheetId(sheet).stream().sorted(ORDER).toList();
     }
 
-    /** The sheet's rates, to look up the one in force on a date. */
+    /** How many levels of parent sheets a rate is looked up through. */
+    private static final int PARENT_LEVELS = 3;
+
+    /**
+     * The sheet's rates, to look up the one in force on a date; a grade with none in force on a date
+     * uses the parent sheet's, then the parent's parent, up to three levels up.
+     */
     @Transactional(readOnly = true)
     public Rates rates(String sheet) {
-        return new Rates(list(sheet));
+        return new Rates(list(sheet), parentRates(sheet, PARENT_LEVELS, null));
+    }
+
+    /** The rates of the sheet's parent chain, up to the levels given; null when there is none. */
+    private Rates parentRates(String sheet, int levels, LocalDate asOf) {
+        String parent = levels > 0 ? sheets.parent(sheet) : null;
+        if (parent == null || !sheets.exists(parent)) {
+            return null;
+        }
+        Rates up = parentRates(parent, levels - 1, asOf);
+        List<Rate> own = asOf == null ? list(parent) : ratesAsOfList(parent, asOf);
+        return new Rates(own, up);
     }
 
     /**
@@ -82,6 +111,10 @@ public class RateService {
      */
     @Transactional(readOnly = true)
     public Rates ratesAsOf(String sheet, LocalDate asOf) {
+        return new Rates(ratesAsOfList(sheet, asOf), parentRates(sheet, PARENT_LEVELS, asOf));
+    }
+
+    private List<Rate> ratesAsOfList(String sheet, LocalDate asOf) {
         sheets.today(sheet);
         Map<String, Rate> byKey = new java.util.LinkedHashMap<>();
         for (RateChange c : changes.findBySheetIdOrderByIdAsc(sheet)) {
@@ -90,7 +123,7 @@ public class RateService {
                         new Rate(sheet, c.getGrade(), c.getFrom(), c.getTo(), c.getPct()));
             }
         }
-        return new Rates(byKey.values().stream().sorted(ORDER).toList());
+        return byKey.values().stream().sorted(ORDER).toList();
     }
 
     /** The percent of each grade in force on the sheet's today (grades with none are left out). */

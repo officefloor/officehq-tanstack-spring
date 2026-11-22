@@ -30,6 +30,15 @@ export function getJson<T>(path: string): Promise<T> {
   return send<T>(path);
 }
 
+/** A read answered from the sheet as the store holds it now, whatever as-of date the screen shows. */
+export async function getJsonNow<T>(path: string): Promise<T> {
+  const res = await fetch(path);
+  if (!res.ok) {
+    throw new HttpError(`GET ${path} -> ${res.status}`, res.status);
+  }
+  return (await res.json()) as T;
+}
+
 export function postJson<T>(path: string, body: unknown): Promise<T> {
   return send<T>(path, {
     method: 'POST',

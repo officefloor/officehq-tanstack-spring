@@ -4,7 +4,7 @@ import { useSubmitOnce } from '../../api/submitOnce';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
-import { sheetTodayKey, useSheetView } from './today';
+import { sheetTodayKey, useSheetParent, useSheetView } from './today';
 import type { SheetView } from './today';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -20,6 +20,7 @@ function validDate(s: string): boolean {
 function SheetToday({ user, sheet }: { user: string; sheet: string }) {
   const view = useSheetView(sheet);
   const today = view?.today;
+  const parent = useSheetParent(sheet);
   const [input, setInput] = useState('');
   const [error, setError] = useState('');
   const queryClient = useQueryClient();
@@ -80,6 +81,7 @@ function SheetToday({ user, sheet }: { user: string; sheet: string }) {
         Set today
       </button>
       {' '}Archived: <strong data-testid="sheet-archived">{view ? (view.archived ? 'yes' : 'no') : ''}</strong>{' '}
+      Parent sheet: <strong data-testid="sheet-parent">{parent ?? ''}</strong>{' '}
       <button type="button" data-testid="sheet-archive" onClick={onArchive} disabled={archive.isPending}>
         Archive sheet
       </button>

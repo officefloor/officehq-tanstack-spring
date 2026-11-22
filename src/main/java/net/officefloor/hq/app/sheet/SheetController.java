@@ -31,9 +31,11 @@ public class SheetController {
     public record ArchiveRequest(@NotBlank @Size(max = 100) String user) {
     }
 
-    public record SheetView(String id, LocalDate today, boolean archived) {
+    /** The sheet: its today, whether it is archived, and its parent sheet's id ('' when none). */
+    public record SheetView(String id, LocalDate today, boolean archived, String parent) {
         static SheetView of(Sheet sheet) {
-            return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived());
+            return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived(),
+                    sheet.getParentId() == null ? "" : sheet.getParentId());
         }
     }
 
@@ -61,7 +63,8 @@ public class SheetController {
     /** The sheet as the store holds it now (its today among it). */
     @GetMapping("/{id}")
     public SheetView get(@PathVariable @NotBlank @Size(max = 100) String id) {
-        return new SheetView(id, service.today(id), service.archived(id));
+        String parent = service.parent(id);
+        return new SheetView(id, service.today(id), service.archived(id), parent == null ? "" : parent);
     }
 
     /**

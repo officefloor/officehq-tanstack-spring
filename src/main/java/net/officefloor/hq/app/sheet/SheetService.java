@@ -185,6 +185,18 @@ public class SheetService {
         return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id)).getPot();
     }
 
+    /** The sheet's parent sheet id; null when none (or the sheet is unknown). */
+    @Transactional(readOnly = true)
+    public String parent(String id) {
+        return sheets.findById(id).map(Sheet::getParentId).orElse(null);
+    }
+
+    /** Whether a sheet with this id exists (has been loaded). */
+    @Transactional(readOnly = true)
+    public boolean exists(String id) {
+        return sheets.existsById(id);
+    }
+
     /** Locks the sheet's row until the calling transaction ends; refuses an unknown sheet. */
     @Transactional
     public void lock(String id) {

@@ -61,11 +61,15 @@ public class Sheet {
     @Column(name = "pot", precision = 14, scale = 2)
     private java.math.BigDecimal pot;
 
-    /** Whether the sheet is archived: everything stays visible and every change is refused. */
+    /** The parent sheet's id: a grade with no rate in force on a date uses the parent's. Null (blank) means none. */
+    @Column(name = "parent_id")
+    private String parentId;
+
     /** The number of the sheet's last settle batch (a bulk settle that settled a claim); 0 before the first. */
     @Column(name = "last_settle_batch", nullable = false)
     private int lastSettleBatch;
 
+    /** Whether the sheet is archived: everything stays visible and every change is refused. */
     @Column(name = "archived", nullable = false)
     private boolean archived;
 
@@ -134,6 +138,14 @@ public class Sheet {
 
     public void setPot(java.math.BigDecimal pot) {
         this.pot = pot;
+    }
+
+    public String getParentId() {
+        return parentId;
+    }
+
+    public void setParentId(String parentId) {
+        this.parentId = parentId;
     }
 
     /** The default date of a new claim: the entry date when set, else the sheet's today. */

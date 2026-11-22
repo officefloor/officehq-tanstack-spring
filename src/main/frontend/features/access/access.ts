@@ -26,7 +26,9 @@ export type Settings = { clerkLimit: string; floor: string; terms: string; lateP
   /** Entry date: while set, the default date of a new claim in place of the sheet's today; blank: off. Not dated. */
   entryDate: string;
   /** The pot, shared among the members of each balanced pool by share; blank: none. Not dated. */
-  pot: string };
+  pot: string;
+  /** The parent sheet's id: a grade with no rate in force on a date uses the parent's; blank: none. Not dated. */
+  parent: string };
 
 /** The steward role delegated by a steward (delegator) to a user for from to to, inclusive, by the sheet's today. */
 export type DelegationLine = { id: number; user: string; delegator: string; from: string; to: string };
