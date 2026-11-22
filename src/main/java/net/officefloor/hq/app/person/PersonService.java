@@ -280,7 +280,6 @@ public class PersonService {
         // terms with a from-date are recorded from it; without one, terms changed from what the row
         // showed are recorded from the beginning of time; left as they were (or cleared when there
         // were none), they add nothing
-        Integer beforeBase = person.getTerms();
         java.util.List<PersonTerms> beforeDated = java.util.List.copyOf(person.getTermsFrom());
         boolean termsChanged;
         if (termsFrom != null) {
@@ -291,7 +290,8 @@ public class PersonService {
                 person.setTermsFrom(terms, termsFrom);
             }
         } else if (!java.util.Objects.equals(person.termsOn(today), terms)) {
-            termsChanged = !java.util.Objects.equals(beforeBase, terms);
+            // changed from what the row showed: recorded, even when the base terms already were these
+            termsChanged = true;
             person.setTerms(terms);
         } else {
             termsChanged = false;
@@ -336,6 +336,29 @@ public class PersonService {
         people.flush();
         audit.recordOnCommit("PERSON_UNRETIRED sheet=" + sheet + " by=" + user.strip() + " name=" + person.getName()
                 + " on=" + today);
+        return person;
+    }
+
+    /**
+     * Flags a person with a reason until a date (missing: the sheet's today), writing PERSON_FLAGGED.
+     * Refused for anyone but a steward, or a blank reason.
+     */
+    @Transactional
+    public Person flag(String sheet, String user, Long id, String reason, LocalDate until, boolean steward) {
+        Person person = people.findByIdAndSheetId(id, sheet)
+                .orElseThrow(() -> new PersonNotFoundException(sheet, id));
+        if (!steward) {
+            throw new FlagRefusedException("Only a steward may flag a person");
+        }
+        if (reason == null || reason.isBlank()) {
+            throw new FlagRefusedException("A flag needs a reason");
+        }
+        String why = reason.strip();
+        LocalDate to = until != null ? until : sheetService.today(sheet);
+        person.flag(why, to);
+        people.flush();
+        audit.recordOnCommit("PERSON_FLAGGED sheet=" + sheet + " by=" + user.strip() + " name=" + person.getName()
+                + " reason=" + why + " until=" + to);
         return person;
     }
 

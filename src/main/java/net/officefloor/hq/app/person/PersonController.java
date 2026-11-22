@@ -9,6 +9,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
@@ -69,6 +70,11 @@ public class PersonController {
     public record HoldRequest(@NotBlank @Size(max = 100) String user, LocalDate from, LocalDate to) {
     }
 
+    /** A flag: who sets it, its reason and the last day it is in force (blank: the sheet's today). */
+    public record FlagRequest(@NotBlank @Size(max = 100) String user, @Size(max = 200) String reason,
+            LocalDate until) {
+    }
+
     /** A hold as listed: its from-date and its to-date (null: open-ended). */
     public record HoldView(LocalDate from, LocalDate to) {
     }
@@ -88,7 +94,8 @@ public class PersonController {
      */
     public record PersonView(Long id, String name, Grade grade, long version, LocalDate retiredFrom,
             boolean held, List<HoldView> holds, Integer terms, String contact, List<String> aliases,
-            boolean clashing, String origin, List<RetirementView> pastRetirements, List<String> tags) {
+            boolean clashing, String origin, List<RetirementView> pastRetirements, List<String> tags,
+            String flag) {
         /**
          * The person as listed: with the grade in force on the sheet's today; {@code clashing} when their
          * name or an alias is in use on another sheet of the sheet's tree.
@@ -98,15 +105,17 @@ public class PersonController {
                     p.isHeld(), p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(),
                     p.termsOn(today), p.getContact(), aliases, clashing, p.getOriginSheet(),
                     p.getPastRetirements().stream().map(r -> new RetirementView(r.getFrom(), r.getTo())).toList(),
-                    p.getTags());
+                    p.getTags(), p.flagOn(today) == null ? "" : p.flagOn(today));
         }
     }
 
     private final PersonService service;
     private final RollupService rollup;
     private final SheetService sheets;
+    private final AccessService access;
 
-    public PersonController(PersonService service, RollupService rollup, SheetService sheets) {
+    public PersonController(PersonService service, RollupService rollup, SheetService sheets, AccessService access) {
+        this.access = access;
         this.service = service;
         this.rollup = rollup;
         this.sheets = sheets;
@@ -184,6 +193,14 @@ public class PersonController {
             @RequestBody @Valid HoldRequest request) {
         return view(sheet, rollup.change(sheet, request.user(),
                 () -> service.hold(sheet, request.user(), id, request.from(), request.to())));
+    }
+
+    /** Flags a person with a reason until a date (stewards only). */
+    @PostMapping("/{id}/flag")
+    public PersonView flag(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @RequestBody @Valid FlagRequest request) {
+        boolean steward = access.isSteward(sheet, request.user());
+        return view(sheet, service.flag(sheet, request.user(), id, request.reason(), request.until(), steward));
     }
 
     /** Swaps a person with the one above or below them in the list. */

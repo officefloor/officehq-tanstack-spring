@@ -117,6 +117,16 @@ public class Person {
     @OptimisticLock(excluded = true)
     private int position;
 
+    /** The reason the person is flagged; null: never flagged. Setting a flag does not make an open editor stale. */
+    @Column(name = "flag_reason", length = 200)
+    @OptimisticLock(excluded = true)
+    private String flagReason;
+
+    /** The last day of the sheet's today the flag is in force. */
+    @Column(name = "flag_until")
+    @OptimisticLock(excluded = true)
+    private LocalDate flagUntil;
+
     /** Raised on each save; an edit names the version it loaded. */
     @Version
     @Column(name = "version", nullable = false)
@@ -157,6 +167,8 @@ public class Person {
         p.tags = tags;
         p.originSheet = originSheet;
         p.position = position;
+        p.flagReason = flagReason;
+        p.flagUntil = flagUntil;
         return p;
     }
 
@@ -395,5 +407,20 @@ public class Person {
                 throw new PersonRetiredException(name, r.getFrom(), date);
             }
         }
+    }
+
+    /** Flags the person with a reason until a date (inclusive), replacing any flag before. */
+    public void flag(String reason, LocalDate until) {
+        this.flagReason = reason;
+        this.flagUntil = until;
+    }
+
+    /** The flag's reason when the flag is in force on the date (on or before its until-date); else null. */
+    public String flagOn(LocalDate today) {
+        return flagReason != null && flagUntil != null && !today.isAfter(flagUntil) ? flagReason : null;
+    }
+
+    public LocalDate getFlagUntil() {
+        return flagUntil;
     }
 }

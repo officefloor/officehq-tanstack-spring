@@ -17,6 +17,7 @@ import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.holiday.HolidayService;
 import net.officefloor.hq.app.watch.WatchService;
 import net.officefloor.hq.app.access.AccessService;
+import net.officefloor.hq.app.person.PersonFlaggedException;
 import net.officefloor.hq.app.due.DueService;
 import net.officefloor.hq.app.period.Period;
 import net.officefloor.hq.app.period.PeriodService;
@@ -423,6 +424,10 @@ public class ClaimService {
         Person person = requirePerson(sheet, personId);
         BigDecimal shownDue = null;
         if (next == ClaimStatus.OPEN) {
+            String flag = person.flagOn(sheets.today(sheet));
+            if (flag != null && !access.isSteward(sheet, user)) {
+                throw new PersonFlaggedException(person.getName(), flag, person.getFlagUntil());
+            }
             requireNote(sheet, claim, shownDue(sheet, person, claim));
             requireUnderCap(sheet, claim);
             if (needsReview(sheet, person, claim)) {
