@@ -37,6 +37,10 @@ export type Dues = {
   tags: Record<string, string>;
   /** The due-total of every calendar month (yyyy-mm) any claim is dated in, by month: the dues of the counted claims dated in it. */
   months: Record<string, string>;
+  /** The classic due-total by period name: claims counted by their status now (closed periods: the figure fixed at closing). */
+  classicPeriods: Record<string, string>;
+  /** The sheet's classic due-total: everyone's due-total added up (not trimmed). */
+  classicTotal: string;
 };
 
 /** How many counted claims are overdue and the sum of their dues. */

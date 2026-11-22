@@ -32,7 +32,9 @@ public class DueController {
      * 90 days up to and including today), which their patrons' backing weighs by share; each person's
      * settled-total and open-total (their counted SETTLED, and OPEN and PENDING, claims' dues) and the
      * sheet's, everyone's added up; the due-total of every tag ever used on the sheet, by tag; and
-     * the due-total of every calendar month (yyyy-mm) any claim is dated in, by month.
+     * the due-total of every calendar month (yyyy-mm) any claim is dated in, by month; and the
+     * classic summary: each period's due-total counting claims by their status now (closed periods:
+     * the figure fixed at closing) and the sheet's due-total with no trimming.
      */
     public record DueView(Map<Long, String> claims, Map<Long, String> people, String total,
             Map<String, String> periods, Map<Long, ClaimOverdueView> claimOverdue,
@@ -40,7 +42,7 @@ public class DueController {
             Map<Long, Map<String, String>> peoplePeriods, Map<Long, Boolean> active,
             Map<Long, String> settledRecent, Map<Long, AgedView> aged, Map<Long, String> settled,
             Map<Long, String> open, String settledTotal, String openTotal, Map<String, String> tags,
-            Map<String, String> months) {
+            Map<String, String> months, Map<String, String> classicPeriods, String classicTotal) {
     }
 
     /** A person's counted OPEN and PENDING claims' dues by age: 0-30, 31-60 and 61+ days. */
@@ -80,7 +82,8 @@ public class DueController {
                 shown(d.periods()), claimOverdue, peopleOverdue, OverdueView.of(d.totalOverdue()), shown(d.excess()),
                 peoplePeriods, d.active(), shown(d.settledRecent()), aged, shown(d.settled()), shown(d.open()),
                 d.settledTotal().setScale(2).toPlainString(), d.openTotal().setScale(2).toPlainString(),
-                shown(d.tags()), shown(d.months()));
+                shown(d.tags()), shown(d.months()), shown(d.classicPeriods()),
+                d.classicTotal().setScale(2).toPlainString());
     }
 
     /** A rate preview: how many OPEN and PENDING claims would show a different due, and the summed difference. */

@@ -106,6 +106,12 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>
  * For every calendar month (yyyy-mm) that any claim on the sheet is dated in, its due-total is the
  * sum of the dues of the counted claims dated in it, skipping unknown ones; 0.00 with none.
+ * <p>
+ * The classic summary: a period's classic due-total is worked out like its due-total (claims by the
+ * period their due-by falls in, a claim deferred on the sheet's today or left out by a hold left out),
+ * except that each claim counts by its status now (OPEN, PENDING and SETTLED count); a closed period
+ * shows the figure fixed when it closed. The sheet's classic due-total is everyone's due-total added
+ * up, skipping unknown ones, with no trimming.
  */
 @Service
 public class DueService {
@@ -122,7 +128,8 @@ public class DueService {
             Map<Long, Map<String, BigDecimal>> peoplePeriods, Map<Long, Boolean> active,
             Map<Long, BigDecimal> settledRecent, Map<Long, Aged> aged, Map<Long, BigDecimal> settled,
             Map<Long, BigDecimal> open, BigDecimal settledTotal, BigDecimal openTotal,
-            Map<String, BigDecimal> tags, Map<String, BigDecimal> months) {
+            Map<String, BigDecimal> tags, Map<String, BigDecimal> months,
+            Map<String, BigDecimal> classicPeriods, BigDecimal classicTotal) {
     }
 
     /**
@@ -270,6 +277,10 @@ public class DueService {
             }
             personPeriodDue.put(p.getId(), byPeriod);
         }
+        Map<String, BigDecimal> classicPeriodDue = new LinkedHashMap<>();
+        for (Period period : sheetPeriods) {
+            classicPeriodDue.put(period.getName(), BigDecimal.ZERO.setScale(2));
+        }
         Map<Long, List<ClaimLogEntry>> logs = claims.logs(sheet);
         Map<String, BigDecimal> tagDue = new java.util.TreeMap<>();
         for (String tag : claims.tagsUsed(sheet)) {
@@ -310,6 +321,10 @@ public class DueService {
                 settledRecentOf.merge(c.getPersonId(), c.getSettledDue(), BigDecimal::add);
             }
             Period in = PeriodService.of(sheetPeriods, c.getDueBy());
+            if (in != null && due != null && c.getStatus().counts()
+                    && !ClaimService.leftOutByHold(c, personOf.get(c.getPersonId()), today) && !c.isDeferredOn(today)) {
+                classicPeriodDue.merge(in.getName(), due, BigDecimal::add);
+            }
             if (in != null && due != null) {
                 ClaimStatus atEnd = statusOn(logs.get(c.getId()), in.getTo());
                 if (atEnd != null && atEnd.counts() && !ClaimService.leftOutByHold(c, personOf.get(c.getPersonId()), today)
@@ -350,6 +365,9 @@ public class DueService {
                 sum = sum.add(v);
             }
             periodDue.put(p.getName(), sum);
+            if (fixedOf != null) {
+                classicPeriodDue.put(p.getName(), sum);
+            }
         }
         Map<Long, BigDecimal> peopleDue = new LinkedHashMap<>();
         Map<Long, BigDecimal> excess = new LinkedHashMap<>();
@@ -374,6 +392,7 @@ public class DueService {
                 total = total.add(due);
             }
         }
+        BigDecimal classicTotal = total;
         total = trimmed(peopleDue.values());
         List<BigDecimal> overdueFigures = new ArrayList<>();
         peopleOverdue.values().forEach(o -> overdueFigures.add(o.total()));
@@ -401,7 +420,7 @@ public class DueService {
         }
         return new Dues(claimDue, peopleDue, total, periodDue, overdue, peopleOverdue, totalOverdue, figures, excess,
                 personPeriodDue, active, settledRecent, aged, settled, open, settledTotal, openTotal, tagDue,
-                monthDue);
+                monthDue, classicPeriodDue, classicTotal);
     }
 
     /**
