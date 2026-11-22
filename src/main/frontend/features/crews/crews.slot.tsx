@@ -5,7 +5,7 @@ import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/submitOnce';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { usePeople } from '../people/people';
-import { useDues } from '../due/due';
+import { dueKey, useDues } from '../due/due';
 import { poolsKey, usePools } from '../pools/pools';
 import { crewDueTotal, crewMembersPath, crewPersonLabel, crewPersonName, crewsKey, crewsPath, useCrews } from './crews';
 import type { Crew } from './crews';
@@ -24,6 +24,8 @@ function CrewRow({ user, sheet, crew }: { user: string; sheet: string; crew: Cre
     mutationFn: (id: number) => postJson<Crew[]>(crewMembersPath(sheet, crew.name), { user, personId: id }),
     onSuccess: (saved) => {
       queryClient.setQueryData(crewsKey(sheet), saved);
+      // cuts count against the cap, so the due figures move with them
+      void queryClient.invalidateQueries({ queryKey: dueKey(sheet) });
       void queryClient.invalidateQueries({ queryKey: poolsKey(sheet) });
       setPersonId('');
     },
@@ -107,6 +109,8 @@ function Crews({ user, sheet }: { user: string; sheet: string }) {
     mutationFn: (body: { name: string; leadId: number }) => postJson<Crew[]>(crewsPath(sheet), { user, ...body }),
     onSuccess: (saved) => {
       queryClient.setQueryData(crewsKey(sheet), saved);
+      // cuts count against the cap, so the due figures move with them
+      void queryClient.invalidateQueries({ queryKey: dueKey(sheet) });
       void queryClient.invalidateQueries({ queryKey: poolsKey(sheet) });
       setName('');
       setLeadId('');

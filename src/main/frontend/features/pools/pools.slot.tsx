@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/submitOnce';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
+import { dueKey } from '../due/due';
 import { usePeople } from '../people/people';
 import { usePeriods } from '../periods/periods';
 import type { Period } from '../periods/periods';
@@ -89,6 +90,8 @@ function PoolRow({ user, sheet, pool, all }: { user: string; sheet: string; pool
       postJson<Pool[]>(poolMembersPath(sheet, pool.name), { user, ...body }),
     onSuccess: (saved) => {
       queryClient.setQueryData(poolsKey(sheet), saved);
+      // cuts count against the cap, so the due figures move with them
+      void queryClient.invalidateQueries({ queryKey: dueKey(sheet) });
       void queryClient.invalidateQueries({ queryKey: [...poolsKey(sheet), 'asof'] });
       setPersonId('');
       setShare('');
@@ -237,6 +240,8 @@ function Pools({ user, sheet }: { user: string; sheet: string }) {
     mutationFn: (n: string) => postJson<Pool[]>(poolsPath(sheet), { user, name: n }),
     onSuccess: (saved) => {
       queryClient.setQueryData(poolsKey(sheet), saved);
+      // cuts count against the cap, so the due figures move with them
+      void queryClient.invalidateQueries({ queryKey: dueKey(sheet) });
       setName('');
     },
     onError: () => setError('That pool could not be added; the name may already be taken.'),

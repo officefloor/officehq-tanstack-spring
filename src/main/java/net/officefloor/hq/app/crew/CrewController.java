@@ -29,9 +29,12 @@ public class CrewController {
 
     private final CrewService service;
     private final CrewVisibilityService visibility;
+    private final net.officefloor.hq.app.rollup.RollupService rollup;
 
-    public CrewController(CrewService service, CrewVisibilityService visibility) {
+    public CrewController(CrewService service, CrewVisibilityService visibility,
+            net.officefloor.hq.app.rollup.RollupService rollup) {
         this.service = service;
+        this.rollup = rollup;
         this.visibility = visibility;
     }
 
@@ -53,7 +56,10 @@ public class CrewController {
     @ResponseStatus(HttpStatus.CREATED)
     public List<CrewService.CrewView> add(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid CrewRequest request) {
-        service.add(sheet, request.user(), request.name(), request.leadId());
+        rollup.change(sheet, request.user(), () -> {
+            service.add(sheet, request.user(), request.name(), request.leadId());
+            return null;
+        });
         return service.list(sheet);
     }
 
@@ -62,7 +68,10 @@ public class CrewController {
     @ResponseStatus(HttpStatus.CREATED)
     public List<CrewService.CrewView> addMember(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @PathVariable @NotBlank @Size(max = 100) String crew, @RequestBody @Valid CrewMemberRequest request) {
-        service.addMember(sheet, request.user(), crew, request.personId());
+        rollup.change(sheet, request.user(), () -> {
+            service.addMember(sheet, request.user(), crew, request.personId());
+            return null;
+        });
         return service.list(sheet);
     }
 }

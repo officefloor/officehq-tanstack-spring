@@ -478,12 +478,15 @@ public class AccessController {
         return settingsOf(sheet);
     }
 
-    /** Sets the pot (blank: none); not dated, it moves only the cuts shown in the pools. */
+    /** Sets the pot (blank: none); not dated, it moves the cuts, which count against the cap, so the change is followed by its rollup. */
     @PutMapping("/settings/pot")
     public SettingsView setPot(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid PotRequest request) {
         String v = request.value();
-        service.setPot(sheet, request.user(), v.isEmpty() ? null : new BigDecimal(v).setScale(2));
+        rollup.change(sheet, request.user(), () -> {
+            service.setPot(sheet, request.user(), v.isEmpty() ? null : new BigDecimal(v).setScale(2));
+            return null;
+        });
         return settingsOf(sheet);
     }
 

@@ -60,9 +60,10 @@ import org.springframework.transaction.annotation.Transactional;
  * late charge worked out on that floored figure; the floor is applied first. A bound claim's due is the due it showed when its statement was taken.
  * Settled and closed-period figures keep what they were fixed at.
  * <p>
- * A person's due-total is at most the sheet's cap (blank: none): when the sum of their figures is
- * above it, their due-total is the cap and their excess the difference; otherwise their excess is
- * 0.00. A due-total of n/a is not capped. Everything that adds up due-totals uses the capped one.
+ * A person's due-total plus their cut total (their cuts across the balanced pools, as shown) is
+ * at most the sheet's cap (blank: none): their due-total is held to the cap less their cut total
+ * (not below 0.00); when the sum of their figures is above that, their due-total is that and their
+ * excess the difference; otherwise their excess is 0.00. A due-total of n/a is not capped. Everything that adds up due-totals uses the capped one.
  * <p>
  * A claim's due-by is fixed when it is created: its date plus the terms (days) in force on that
  * date (the person's own terms, else their grade's, else the sheet's). Later changes to the terms or the
@@ -219,9 +220,12 @@ public class DueService {
     private final SheetService sheets;
     private final net.officefloor.hq.app.opening.OpeningService openings;
     private final ClaimShareService shares;
+    private final net.officefloor.hq.app.pool.PoolService pools;
 
     public DueService(PersonService people, ClaimService claims, RateService rates, PeriodService periods,
-            SheetService sheets, net.officefloor.hq.app.opening.OpeningService openings, ClaimShareService shares) {
+            SheetService sheets, net.officefloor.hq.app.opening.OpeningService openings, ClaimShareService shares,
+            net.officefloor.hq.app.pool.PoolService pools) {
+        this.pools = pools;
         this.shares = shares;
         this.sheets = sheets;
         this.openings = openings;
@@ -479,6 +483,7 @@ public class DueService {
         }
         Map<Long, BigDecimal> peopleDue = new LinkedHashMap<>();
         Map<Long, BigDecimal> excess = new LinkedHashMap<>();
+        Map<Long, BigDecimal> cutOf = cap == null ? Map.of() : cutTotals(sheet);
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         Map<Long, OverdueTotals> peopleOverdue = new LinkedHashMap<>();
         OverdueTotals totalOverdue = OverdueTotals.NONE;
@@ -490,9 +495,11 @@ public class DueService {
                     ? null
                     : sumOf.getOrDefault(p.getId(), BigDecimal.ZERO.setScale(2));
             BigDecimal over = BigDecimal.ZERO.setScale(2);
-            if (due != null && cap != null && due.compareTo(cap) > 0) {
-                over = due.subtract(cap).setScale(2);
-                due = cap.setScale(2);
+            BigDecimal limit = cap == null ? null
+                    : cap.subtract(cutOf.getOrDefault(p.getId(), BigDecimal.ZERO)).max(BigDecimal.ZERO).setScale(2);
+            if (due != null && limit != null && due.compareTo(limit) > 0) {
+                over = due.subtract(limit).setScale(2);
+                due = limit;
             }
             peopleDue.put(p.getId(), due);
             excess.put(p.getId(), over);
@@ -627,6 +634,25 @@ public class DueService {
             total = cap.setScale(2);
         }
         return new AsOf(figures, dues, counted, total);
+    }
+
+    /**
+     * Each person's cut total: their cuts across every balanced pool they are a member of (as the
+     * pools now show them), added up; a person with no cut is left out.
+     */
+    private Map<Long, BigDecimal> cutTotals(String sheet) {
+        Map<Long, BigDecimal> out = new HashMap<>();
+        for (net.officefloor.hq.app.pool.PoolService.PoolView pool : pools.list(sheet)) {
+            if (!pool.balanced()) {
+                continue;
+            }
+            for (net.officefloor.hq.app.pool.PoolService.MemberView m : pool.members()) {
+                if (m.personId() != null && !m.cut().isEmpty()) {
+                    out.merge(m.personId(), new BigDecimal(m.cut()), BigDecimal::add);
+                }
+            }
+        }
+        return out;
     }
 
     /**

@@ -33,9 +33,11 @@ public class PoolController {
     }
 
     private final PoolService service;
+    private final net.officefloor.hq.app.rollup.RollupService rollup;
 
-    public PoolController(PoolService service) {
+    public PoolController(PoolService service, net.officefloor.hq.app.rollup.RollupService rollup) {
         this.service = service;
+        this.rollup = rollup;
     }
 
     /** The sheet's pools with their members, total share and whether balanced. */
@@ -49,7 +51,10 @@ public class PoolController {
     @ResponseStatus(HttpStatus.CREATED)
     public List<PoolService.PoolView> add(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid PoolRequest request) {
-        service.add(sheet, request.user(), request.name());
+        rollup.change(sheet, request.user(), () -> {
+            service.add(sheet, request.user(), request.name());
+            return null;
+        });
         return service.list(sheet);
     }
 
@@ -58,8 +63,11 @@ public class PoolController {
     @ResponseStatus(HttpStatus.CREATED)
     public List<PoolService.PoolView> addMember(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @PathVariable @NotBlank @Size(max = 100) String pool, @RequestBody @Valid PoolMemberRequest request) {
-        service.addMember(sheet, request.user(), pool, request.personId(), request.memberPool(),
-                request.share(), request.from(), request.to());
+        rollup.change(sheet, request.user(), () -> {
+            service.addMember(sheet, request.user(), pool, request.personId(), request.memberPool(),
+                    request.share(), request.from(), request.to());
+            return null;
+        });
         return service.list(sheet);
     }
 }
