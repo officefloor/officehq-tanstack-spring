@@ -57,6 +57,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   const [note, setNote] = useState('');
   const [corrects, setCorrects] = useState('');
   const [ref, setRef] = useState('');
+  const [tags, setTags] = useState('');
   const [error, setError] = useState('');
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
   const [reasons, setReasons] = useState<Record<number, string>>({});
@@ -85,6 +86,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
     setNote('');
     setCorrects('');
     setRef('');
+    setTags('');
     setError('');
   };
 
@@ -98,8 +100,17 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
       note: string;
       corrects: string | null;
       ref: string | null;
+      tags: string;
     }) => {
-      const payload = { user, amount: body.amount, date: body.date, note: body.note, corrects: body.corrects, ref: body.ref };
+      const payload = {
+        user,
+        amount: body.amount,
+        date: body.date,
+        note: body.note,
+        corrects: body.corrects,
+        ref: body.ref,
+        tags: body.tags,
+      };
       return body.id === undefined
         ? postJson<Claim>(personClaimsPath(sheet, person.id), payload)
         : putJson<Claim>(`${personClaimsPath(sheet, person.id)}/${body.id}`, payload);
@@ -261,6 +272,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
         note: body.claim.note,
         corrects: body.claim.corrects ?? null,
         ref: body.claim.ref ?? null,
+        tags: (body.claim.tags ?? []).join(','),
       }),
     onSuccess: async (_c, body) => {
       setInlineAmount((m) => ({ ...m, [body.claim.id]: '' }));
@@ -395,6 +407,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
       note,
       corrects: k === '' ? null : k,
       ref: r === '' ? null : r,
+      tags,
     });
   };
 
@@ -413,6 +426,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
     put(setNote, c.note);
     put(setCorrects, c.corrects ?? '');
     put(setRef, c.ref ?? '');
+    put(setTags, (c.tags ?? []).join(', '));
   };
 
   // The edit button locks the claim for this user against everyone else; a refusal (not a draft, in
@@ -454,6 +468,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
     setNote('');
     setCorrects('');
     setRef('');
+    setTags('');
     lock.mutate(c);
   };
 
@@ -502,6 +517,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
             <span data-testid="claim-due">{dues.data?.claims[c.id] ?? ''}</span>{' '}
             <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
             <span data-testid="claim-ref">{c.ref ?? ''}</span>{' '}
+            <span data-testid="claim-tags">{(c.tags ?? []).join(', ')}</span>{' '}
             <span data-testid="claim-status">{c.status}</span>{' '}
             <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
             <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
@@ -690,6 +706,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
           onChange={field(setCorrects)}
         />{' '}
         <input data-testid="claim-form-ref" placeholder="Reference" value={ref} onChange={field(setRef)} />{' '}
+        <input data-testid="claim-form-tags" placeholder="Tags, comma separated" value={tags} onChange={field(setTags)} />{' '}
         <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
           {editing === undefined ? 'Add claim' : 'Save claim'}
         </button>

@@ -89,7 +89,25 @@ function OverdueTotal({ sheet }: { user: string; sheet: string }) {
   );
 }
 
+/** For every tag ever used on the sheet, the due of the counted claims carrying it. */
+function TagTotals({ sheet }: { user: string; sheet: string }) {
+  const dues = useDues(sheet);
+  const tags = Object.entries(dues.data?.tags ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  if (tags.length === 0) return null;
+  return (
+    <p data-testid="tag-totals">
+      Due by tag:{' '}
+      {tags.map(([tag, total]) => (
+        <span key={tag}>
+          {tag}: <strong data-testid={`tag-${tag}-due-total`}>{total}</strong>{' '}
+        </span>
+      ))}
+    </p>
+  );
+}
+
 export const contributions = [
+  SheetPanels.fill({ order: 26.5, Component: TagTotals }),
   PersonColumns.fill({ order: 15, Component: () => <th>Due</th> }),
   PersonCells.fill({ order: 15, Component: DueTotalCell }),
   PersonColumns.fill({ order: 15.5, Component: () => <th>Excess</th> }),

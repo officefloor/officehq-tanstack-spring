@@ -33,6 +33,8 @@ export type Dues = {
   settledTotal: string;
   /** The sheet's open-total: everyone's added up (not trimmed). */
   openTotal: string;
+  /** The due-total of every tag ever used on the sheet, by tag: the dues of the counted claims carrying it. */
+  tags: Record<string, string>;
 };
 
 /** How many counted claims are overdue and the sum of their dues. */

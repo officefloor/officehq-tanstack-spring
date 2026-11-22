@@ -11,6 +11,9 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.TreeSet;
 
 /** A claim made by a person on a sheet. */
 @Entity
@@ -120,6 +123,10 @@ public class Claim {
     /** The reference's key (lower case), unique on the sheet; null for none. */
     @Column(name = "ref_key", length = 120)
     private String refKey;
+
+    /** The claim's tags: trimmed, lower case, without repeats, sorted and comma separated; null for none. */
+    @Column(name = "tags", length = 1000)
+    private String tags;
 
     protected Claim() {
     }
@@ -351,6 +358,32 @@ public class Claim {
     public static String refKeyOf(String ref) {
         String r = normalRef(ref);
         return r == null ? null : r.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** Sets the claim's tags from a comma separated text (blank: none). */
+    void tags(String text) {
+        List<String> t = normalTags(text);
+        this.tags = t.isEmpty() ? null : String.join(",", t);
+    }
+
+    /** The claim's tags, sorted; empty for none. */
+    public List<String> getTags() {
+        return tags == null ? List.of() : List.of(tags.split(","));
+    }
+
+    /** Tags as kept: each trimmed and lower-cased, blanks and repeats dropped, sorted. */
+    public static List<String> normalTags(String text) {
+        if (text == null || text.isBlank()) {
+            return List.of();
+        }
+        TreeSet<String> out = new TreeSet<>();
+        for (String t : text.split(",")) {
+            String tag = t.strip().toLowerCase(java.util.Locale.ROOT);
+            if (!tag.isEmpty()) {
+                out.add(tag);
+            }
+        }
+        return new ArrayList<>(out);
     }
 
     public Long getId() {

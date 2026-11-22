@@ -42,10 +42,13 @@ public class ClaimService {
     private final WatchService watches;
     private final RetiredNumberRepository retired;
     private final HolidayService holidays;
+    private final SheetTagRepository tagsUsed;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit,
             RateService rates, PeriodService periods, AccessService access, ClaimLogRepository log,
-            WatchService watches, RetiredNumberRepository retired, HolidayService holidays) {
+            WatchService watches, RetiredNumberRepository retired, HolidayService holidays,
+            SheetTagRepository tagsUsed) {
+        this.tagsUsed = tagsUsed;
         this.holidays = holidays;
         this.retired = retired;
         this.log = log;
@@ -137,6 +140,14 @@ public class ClaimService {
     @Transactional
     public Claim add(String sheet, String user, Long personId, BigDecimal amount, LocalDate date, String note,
             String corrects, String ref) {
+        return add(sheet, user, personId, amount, date, note, corrects, ref, null);
+    }
+
+    /** Adds a claim to the person carrying the external reference and the tags (comma separated;
+     *  blank for none); CLAIM_ADDED ends tags=<sorted, comma separated> when there are any. */
+    @Transactional
+    public Claim add(String sheet, String user, Long personId, BigDecimal amount, LocalDate date, String note,
+            String corrects, String ref, String tags) {
         String r = Claim.normalRef(ref);
         if (r != null && claims.existsBySheetIdAndRefKey(sheet, Claim.refKeyOf(r))) {
             throw new ClaimRefException(r);
@@ -151,14 +162,17 @@ public class ClaimService {
         periods.requireOpen(sheet, dueBy);
         Claim fresh = new Claim(sheet, personId, amount, on, note, corrects, dueBy);
         fresh.ref(r);
+        fresh.tags(tags);
         boolean late = periods.softClosedOn(sheet, dueBy) != null;
         if (late) {
             fresh.markLateEntry();
         }
         Claim claim = claims.saveAndFlush(fresh);
         logStatus(sheet, user, person, claim);
+        noteTags(sheet, claim);
         record("CLAIM_ADDED", sheet, user, person, claim, claim.getNumber(),
-                r != null ? " ref=" + r : "");
+                (r != null ? " ref=" + r : "")
+                        + (claim.getTags().isEmpty() ? "" : " tags=" + String.join(",", claim.getTags())));
         if (late) {
             record("LATE_ENTRY", sheet, user, person, claim);
         }
@@ -170,6 +184,14 @@ public class ClaimService {
     @Transactional
     public Claim update(String sheet, String user, Long personId, Long id, BigDecimal amount, LocalDate date,
             String note, String corrects, String ref) {
+        return update(sheet, user, personId, id, amount, date, note, corrects, ref, null);
+    }
+
+    /** Changes a DRAFT claim's amount, date, note, reference and tags (comma separated; blank for none;
+     *  null keeps the claim's tags). */
+    @Transactional
+    public Claim update(String sheet, String user, Long personId, Long id, BigDecimal amount, LocalDate date,
+            String note, String corrects, String ref, String tags) {
         Claim claim = claims.findByIdAndSheetIdAndPersonId(id, sheet, personId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheet, personId, id));
         if (claim.getStatus() != ClaimStatus.DRAFT) {
@@ -190,8 +212,12 @@ public class ClaimService {
         }
         claim.update(amount, on, note, corrects);
         claim.ref(r);
+        if (tags != null) {
+            claim.tags(tags);
+        }
         claim.unlock();
         claims.flush();
+        noteTags(sheet, claim);
         record("CLAIM_EDITED", sheet, user, person, claim);
         return claim;
     }
@@ -417,6 +443,7 @@ public class ClaimService {
         part.changeStatus(ClaimStatus.OPEN);
         giveNumber(sheet, user, part);
         part.splitFrom(claim.getNumber());
+        part.tags(String.join(",", claim.getTags()));
         part = claims.saveAndFlush(part);
         logStatus(sheet, user, person, part);
         record("CLAIM_SPLIT", sheet, user, person, claim, claim.getNumber(), " into=" + part.getNumber());
@@ -700,6 +727,21 @@ public class ClaimService {
 
     private void record(String event, String sheet, String user, Person person, Claim claim) {
         record(event, sheet, user, person, claim, claim.getNumber(), "");
+    }
+
+    /** Every tag ever used on the sheet's claims, in order. */
+    @Transactional(readOnly = true)
+    public List<String> tagsUsed(String sheet) {
+        return tagsUsed.findBySheetIdOrderByTagAsc(sheet).stream().map(SheetTag::getTag).toList();
+    }
+
+    /** Keeps the claim's tags among the tags ever used on the sheet. */
+    private void noteTags(String sheet, Claim claim) {
+        for (String tag : claim.getTags()) {
+            if (!tagsUsed.existsBySheetIdAndTag(sheet, tag)) {
+                tagsUsed.saveAndFlush(new SheetTag(sheet, tag));
+            }
+        }
     }
 
     /** Writes the claim's audit line, ending with number=<number> when the claim has (or had) one. */

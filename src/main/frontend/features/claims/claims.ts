@@ -44,6 +44,8 @@ export type Claim = {
   dueBy: string;
   /** The claim's external reference (spaces around it removed), unique on its sheet regardless of case; null for none. */
   ref: string | null;
+  /** The claim's tags: trimmed, lower case, without repeats, sorted. */
+  tags: string[];
 };
 export type ClaimLogLine = { status: ClaimStatus; by: string; on: string; due: string };
 export type ClaimSummary = { claimed: Record<string, string>; total: string };
