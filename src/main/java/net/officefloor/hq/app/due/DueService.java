@@ -103,6 +103,9 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>
  * For every tag ever used on the sheet's claims, its due-total is the sum of the dues of the counted
  * claims carrying it (a claim with two tags counts in both), skipping unknown ones; 0.00 with none.
+ * <p>
+ * For every calendar month (yyyy-mm) that any claim on the sheet is dated in, its due-total is the
+ * sum of the dues of the counted claims dated in it, skipping unknown ones; 0.00 with none.
  */
 @Service
 public class DueService {
@@ -119,7 +122,7 @@ public class DueService {
             Map<Long, Map<String, BigDecimal>> peoplePeriods, Map<Long, Boolean> active,
             Map<Long, BigDecimal> settledRecent, Map<Long, Aged> aged, Map<Long, BigDecimal> settled,
             Map<Long, BigDecimal> open, BigDecimal settledTotal, BigDecimal openTotal,
-            Map<String, BigDecimal> tags) {
+            Map<String, BigDecimal> tags, Map<String, BigDecimal> months) {
     }
 
     /**
@@ -272,6 +275,10 @@ public class DueService {
         for (String tag : claims.tagsUsed(sheet)) {
             tagDue.put(tag, BigDecimal.ZERO.setScale(2));
         }
+        Map<String, BigDecimal> monthDue = new java.util.TreeMap<>();
+        for (Claim c : sheetClaims) {
+            monthDue.putIfAbsent(c.getDate().toString().substring(0, 7), BigDecimal.ZERO.setScale(2));
+        }
         for (Claim c : sheetClaims) {
             LocalDate roundsBy = c.getCorrects() == null ? c.getDate()
                     : dateOfNumber.getOrDefault(c.getPersonId() + "#" + c.getCorrects(), c.getDate());
@@ -318,6 +325,7 @@ public class DueService {
                 for (String tag : c.getTags()) {
                     tagDue.merge(tag, due, BigDecimal::add);
                 }
+                monthDue.merge(c.getDate().toString().substring(0, 7), due, BigDecimal::add);
                 sumOf.merge(c.getPersonId(), due, BigDecimal::add);
                 (c.getStatus() == ClaimStatus.SETTLED ? settledOf : openOf).merge(c.getPersonId(), due,
                         BigDecimal::add);
@@ -390,7 +398,8 @@ public class DueService {
             settledRecent.put(p.getId(), settledRecentOf.getOrDefault(p.getId(), BigDecimal.ZERO).setScale(2));
         }
         return new Dues(claimDue, peopleDue, total, periodDue, overdue, peopleOverdue, totalOverdue, figures, excess,
-                personPeriodDue, active, settledRecent, aged, settled, open, settledTotal, openTotal, tagDue);
+                personPeriodDue, active, settledRecent, aged, settled, open, settledTotal, openTotal, tagDue,
+                monthDue);
     }
 
     /**

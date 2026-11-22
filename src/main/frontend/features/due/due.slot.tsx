@@ -106,7 +106,25 @@ function TagTotals({ sheet }: { user: string; sheet: string }) {
   );
 }
 
+/** For every calendar month (yyyy-mm) any claim is dated in, the due of the counted claims dated in it. */
+function MonthTotals({ sheet }: { user: string; sheet: string }) {
+  const dues = useDues(sheet);
+  const months = Object.entries(dues.data?.months ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  if (months.length === 0) return null;
+  return (
+    <p data-testid="month-totals">
+      Due by month:{' '}
+      {months.map(([month, total]) => (
+        <span key={month}>
+          {month}: <strong data-testid={`month-${month}-due-total`}>{total}</strong>{' '}
+        </span>
+      ))}
+    </p>
+  );
+}
+
 export const contributions = [
+  SheetPanels.fill({ order: 26.6, Component: MonthTotals }),
   SheetPanels.fill({ order: 26.5, Component: TagTotals }),
   PersonColumns.fill({ order: 15, Component: () => <th>Due</th> }),
   PersonCells.fill({ order: 15, Component: DueTotalCell }),

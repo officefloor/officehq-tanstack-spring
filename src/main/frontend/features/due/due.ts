@@ -35,6 +35,8 @@ export type Dues = {
   openTotal: string;
   /** The due-total of every tag ever used on the sheet, by tag: the dues of the counted claims carrying it. */
   tags: Record<string, string>;
+  /** The due-total of every calendar month (yyyy-mm) any claim is dated in, by month: the dues of the counted claims dated in it. */
+  months: Record<string, string>;
 };
 
 /** How many counted claims are overdue and the sum of their dues. */
