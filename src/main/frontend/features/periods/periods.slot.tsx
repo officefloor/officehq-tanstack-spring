@@ -124,6 +124,35 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
     generateFy.mutate({ year: y });
   };
 
+  const [qYear, setQYear] = useState('');
+  const qOnce = useSubmitOnce();
+  const generateQuarters = useMutation({
+    onSettled: qOnce.release,
+    mutationFn: (body: { year: string }) =>
+      postJson<{ made: number }>(`${periodsPath(sheet)}/generate-quarters`, { user, ...body }),
+    onSuccess: async (r) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: periodsKey(sheet) }),
+        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
+      ]);
+      setGenerated(String(r.made));
+    },
+    onError: () => setGenError('The year\'s quarters could not be generated.'),
+  });
+
+  const submitGenerateQuarters = (e: FormEvent) => {
+    e.preventDefault();
+    setGenError('');
+    setGenerated('');
+    const y = qYear.trim();
+    if (!/^\d{4}$/.test(y)) {
+      setGenError('Type the year as yyyy.');
+      return;
+    }
+    if (!qOnce.take()) return;
+    generateQuarters.mutate({ year: y });
+  };
+
   const submitGenerate = (e: FormEvent) => {
     e.preventDefault();
     setGenError('');
@@ -245,6 +274,20 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
         </label>{' '}
         <button type="submit" data-testid="period-generate-fy" disabled={generateFy.isPending}>
           Generate fiscal year
+        </button>
+      </form>
+      <form onSubmit={submitGenerateQuarters} data-testid="period-generate-quarters-form">
+        <label>
+          Year{' '}
+          <input
+            data-testid="period-generate-quarters-year"
+            placeholder="yyyy"
+            value={qYear}
+            onChange={genField(setQYear)}
+          />
+        </label>{' '}
+        <button type="submit" data-testid="period-generate-quarters" disabled={generateQuarters.isPending}>
+          Generate quarters
         </button>
       </form>
       {periods.isError && <p role="alert" data-testid="periods-error">The periods could not be loaded.</p>}

@@ -153,6 +153,33 @@ public class PeriodService {
         return made;
     }
 
+    /**
+     * Generates the four calendar quarters of the year, named <yyyy>-Q1 to <yyyy>-Q4, each as
+     * {@link #add} would add it: a quarter whose name is taken or whose days overlap a period is
+     * left out. Writes PERIOD_ADDED for each one made.
+     */
+    @Transactional
+    public List<Period> generateQuarters(String sheet, String user, int year) {
+        sheets.lock(sheet);
+        List<Period> existing = new ArrayList<>(periods.findBySheetIdOrderByFromAsc(sheet));
+        List<Period> made = new ArrayList<>();
+        for (int q = 1; q <= 4; q++) {
+            String name = year + "-Q" + q;
+            LocalDate start = LocalDate.of(year, (q - 1) * 3 + 1, 1);
+            LocalDate end = start.plusMonths(3).minusDays(1);
+            boolean clash = existing.stream().anyMatch(p -> p.getName().equals(name) || p.overlaps(start, end));
+            if (clash) {
+                continue;
+            }
+            Period period = periods.saveAndFlush(new Period(sheet, name, start, end));
+            existing.add(period);
+            made.add(period);
+            audit.recordOnCommit("PERIOD_ADDED sheet=" + sheet + " by=" + user.strip() + " period=" + name
+                    + " from=" + start + " to=" + end);
+        }
+        return made;
+    }
+
     /** The month (1 to 12) the sheet's fiscal year starts in. */
     @Transactional(readOnly = true)
     public int fiscalStartMonth(String sheet) {

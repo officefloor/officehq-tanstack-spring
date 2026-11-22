@@ -99,6 +99,18 @@ public class PeriodController {
         return new GenerateView(service.generateFiscalYear(sheet, request.user(), Integer.parseInt(request.year().strip())).size());
     }
 
+    /** A calendar year whose quarters to generate. */
+    public record GenerateQuartersRequest(@NotBlank @Size(max = 100) String user,
+            @NotNull @Pattern(regexp = "\\s*\\d{4}\\s*") String year) {
+    }
+
+    /** Generates the year's four calendar quarters, leaving out those that clash. */
+    @PostMapping("/generate-quarters")
+    public GenerateView generateQuarters(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid GenerateQuartersRequest request) {
+        return new GenerateView(service.generateQuarters(sheet, request.user(), Integer.parseInt(request.year().strip())).size());
+    }
+
     /** Closes a period, fixing its due-total. */
     @PostMapping("/{name}/close")
     public PeriodView close(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable String name,
