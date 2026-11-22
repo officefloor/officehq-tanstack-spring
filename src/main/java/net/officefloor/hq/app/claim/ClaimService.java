@@ -437,24 +437,27 @@ public class ClaimService {
 
     /**
      * The claim's due as shown: an OPEN stated claim keeps its stated figure (a PENDING one is not
-     * bound, so shows its live figure), else today's rates (floored), plus its late charge while it
-     * is open and overdue. A correction has neither floor nor late charge. Rounding follows the
+     * bound, so shows its live figure), else today's rates, plus its late charge while it is open
+     * and overdue, then raised to the floor. A correction has neither floor nor late charge. Rounding follows the
      * policy date by the claim's date (a correction's by the date of the claim it corrects).
      */
     private BigDecimal shownDue(String sheet, Person person, Claim claim) {
         RoundingMode mode = DueService.rounding(roundsBy(sheet, claim), sheets.policyDate(sheet));
         BigDecimal live = DueService.due(claim.getAmount(),
                 rates.rates(sheet).on(person.gradeOn(claim.getDate()), claim.getDate()), mode);
-        BigDecimal figure = claim.isBound() ? claim.getStatedDue()
-                : claim.isCorrection() ? live : DueService.floored(live, sheets.floor(sheet, claim.getDate()));
-        return claim.getStatus().isOpen() && !claim.isCorrection() && !claim.isDeferredOn(sheets.today(sheet))
+        BigDecimal figure = claim.isBound() ? claim.getStatedDue() : live;
+        if (claim.isCorrection()) {
+            return figure;
+        }
+        BigDecimal charged = claim.getStatus().isOpen() && !claim.isDeferredOn(sheets.today(sheet))
                 ? DueService.withLateCharge(figure, sheets.settings(sheet)::latePctOn,
                         claim.getDueBy(), sheets.today(sheet), mode)
                 : figure;
+        return DueService.floored(charged, sheets.floor(sheet, claim.getDate()));
     }
 
-    /** The claim's due as if it were OPEN and bound by no statement: today's rates (floored), plus
-     *  its late charge when overdue today. A correction has neither floor nor late charge. */
+    /** The claim's due as if it were OPEN and bound by no statement: today's rates plus its late
+     *  charge when overdue today, then raised to the floor. A correction has neither floor nor late charge. */
     private BigDecimal openUnboundDue(String sheet, Person person, Claim claim) {
         RoundingMode mode = DueService.rounding(roundsBy(sheet, claim), sheets.policyDate(sheet));
         BigDecimal live = DueService.due(claim.getAmount(),
@@ -462,8 +465,8 @@ public class ClaimService {
         if (claim.isCorrection()) {
             return live;
         }
-        return DueService.withLateCharge(DueService.floored(live, sheets.floor(sheet, claim.getDate())), sheets.settings(sheet)::latePctOn,
-                claim.getDueBy(), sheets.today(sheet), mode);
+        return DueService.floored(DueService.withLateCharge(live, sheets.settings(sheet)::latePctOn,
+                claim.getDueBy(), sheets.today(sheet), mode), sheets.floor(sheet, claim.getDate()));
     }
 
     /** The date a claim rounds by: its own, or for a correction the date of the claim it corrects. */

@@ -52,9 +52,10 @@ import org.springframework.transaction.annotation.Transactional;
  * figure for it; a person added later shows 0.00 for it; reopening makes them live again. A
  * period's due-total is always the sum of the people's figures for it. A person's OPEN and PENDING claims dated within one of their holds
  * count in none of these totals (each claim still shows its due), unless a statement binds them;
- * their other claims still count. A claim's live due
- * (not settled, not stated) is at least the sheet's floor; a known due below it shows the floor.
- * Settled, stated and closed-period figures keep what they were fixed at.
+ * their other claims still count. A claim's live due (not settled) is the greater of the floor in
+ * force on its date and its figure (the stated figure if a statement binds it, else the rate
+ * figure) plus its late charge; the floor is applied last. Settled and closed-period figures keep
+ * what they were fixed at.
  * <p>
  * A person's due-total is at most the sheet's cap (blank: none): when the sum of their figures is
  * above it, their due-total is the cap and their excess the difference; otherwise their excess is
@@ -71,7 +72,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>
  * An overdue claim's due gains, for each full 30 days past its due-by, the late percent in force on
  * that boundary date (the due-by plus 30, 60, 90 ... days) of its figure (the stated figure if a
- * statement binds it, else the floored live figure), each rounded like a due and added on top; a
+ * statement binds it, else the rate figure, never the floor), each rounded like a due and added on top; a
  * boundary whose percent is 0.00 adds nothing. The charge is never bound by a statement (it follows the sheet's
  * today); settling freezes it into the settled due. Overdue-totals include it.
  * <p>
@@ -178,12 +179,13 @@ public class DueService {
                     : c.isBound() ? c.getStatedDue() : null;
             BigDecimal live = fixed != null || c.isBound() ? null
                     : due(c.getAmount(), dated.on(personOf.get(c.getPersonId()).gradeOn(c.getDate()), c.getDate()), mode);
-            BigDecimal figure = fixed != null || c.isBound() ? fixed
-                    : c.isCorrection() ? live : floored(live, settings.floorOn(c.getDate()));
+            BigDecimal figure = fixed != null || c.isBound() ? fixed : live;
             figures.put(c.getId(), figure);
             LocalDate dueBy = c.getDueBy();
             boolean late = c.getStatus().isOpen() && !c.isDeferredOn(today) && dueBy.isBefore(today);
-            BigDecimal due = late && !c.isCorrection() ? withLateCharge(figure, settings::latePctOn, dueBy, today, mode) : figure;
+            BigDecimal due = c.getSettledDue() != null || c.isCorrection() ? figure
+                    : floored(late ? withLateCharge(figure, settings::latePctOn, dueBy, today, mode) : figure,
+                            settings.floorOn(c.getDate()));
             claimDue.put(c.getId(), due);
             boolean counted = ClaimService.counts(c, personOf.get(c.getPersonId()), today);
             Period in = PeriodService.of(sheetPeriods, c.getDate());

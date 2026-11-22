@@ -72,7 +72,7 @@ public class StatementService {
             // An OPEN or PENDING claim a hold leaves out (or a deferred one) does not count, so a statement leaves it live.
             boolean counts = ClaimService.counts(c, person, today);
             if (counts) {
-                // A statement binds the figure under the late charge, never the charge itself.
+                // A statement binds the rate figure: never the late charge, nor the floor.
                 c.bindToStatement(now.figures().get(c.getId()));
                 counted++;
             } else {
