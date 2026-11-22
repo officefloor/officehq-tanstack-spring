@@ -105,6 +105,10 @@ public class Claim {
     @Column(name = "deferred_until")
     private LocalDate deferredUntil;
 
+    /** The sheet's today when a steward waived the claim's late charge; null when it is not waived. */
+    @Column(name = "waived_on")
+    private LocalDate waivedOn;
+
     /** The number of proofs added to the claim. */
     @Column(name = "proofs", nullable = false)
     private int proofs;
@@ -197,6 +201,7 @@ public class Claim {
         c.editedBy = editedBy;
         c.voidReason = voidReason;
         c.deferredUntil = deferredUntil;
+        c.waivedOn = waivedOn;
         c.proofs = proofs;
         c.lateEntry = lateEntry;
         c.remindedOn = remindedOn;
@@ -292,6 +297,25 @@ public class Claim {
     }
 
     /** Defers the claim until the date. */
+    void waive(LocalDate on) {
+        this.waivedOn = on;
+    }
+
+    /** The date the claim's late charge was waived; null when it is not waived. */
+    public LocalDate getWaivedOn() {
+        return waivedOn;
+    }
+
+    /** Whether the claim's late charge is waived: it then bears no late charge, whatever its overdue state. */
+    public boolean isWaived() {
+        return waivedOn != null;
+    }
+
+    /** Whether the claim's late charge was waived on or before the day. */
+    public boolean isWaivedAsOf(LocalDate day) {
+        return waivedOn != null && !waivedOn.isAfter(day);
+    }
+
     void deferUntil(LocalDate until) {
         this.deferredUntil = until;
     }

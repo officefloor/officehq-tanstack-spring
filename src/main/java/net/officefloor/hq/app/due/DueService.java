@@ -333,7 +333,7 @@ public class DueService {
             LocalDate lateFrom = settings.lateFrom(personOf.get(c.getPersonId()).gradeOn(c.getDate()), c.getDate(), dueBy);
             boolean late = c.getStatus().isOpen() && !c.isDeferredOn(today) && lateFrom.isBefore(today);
             BigDecimal due = c.getSettledDue() != null || c.isCorrection() ? figure
-                    : floored(late ? withLateCharge(figure, settings::latePctOn, lateFrom, today, mode) : figure,
+                    : floored(late && !c.isWaived() ? withLateCharge(figure, settings::latePctOn, lateFrom, today, mode) : figure,
                             settings.floorOn(c.getDate()));
             claimDue.put(c.getId(), due);
             boolean counted = ClaimService.counts(c, personOf.get(c.getPersonId()), today);
@@ -551,7 +551,7 @@ public class DueService {
             LocalDate lateFrom = settings.lateFrom(person.gradeOn(c.getDate()), c.getDate(), c.getDueBy());
             boolean late = status.isOpen() && !deferred && lateFrom.isBefore(asOf);
             BigDecimal due = settledDue != null || c.isCorrection() ? figure
-                    : floored(late ? withLateCharge(figure, settings::latePctOn, lateFrom, asOf, mode) : figure,
+                    : floored(late && !c.isWaivedAsOf(asOf) ? withLateCharge(figure, settings::latePctOn, lateFrom, asOf, mode) : figure,
                             settings.floorOn(c.getDate()));
             dues.put(c.getId(), due);
             boolean leftOut = status.isOpen() && !isBound

@@ -657,6 +657,30 @@ public class ClaimService {
     }
 
     /**
+     * A steward waives the late charge of an OPEN or PENDING claim not already waived, writing
+     * CLAIM_WAIVED. The claim bears no late charge from then on, whatever its overdue state.
+     */
+    @Transactional
+    public Claim waive(String sheet, String user, Long personId, Long id) {
+        Claim claim = requireClaim(sheet, personId, id);
+        if (!access.isSteward(sheet, user)) {
+            throw new ClaimWaiveException("Only a steward waives a claim's late charge");
+        }
+        if (!claim.getStatus().isOpen()) {
+            throw new ClaimWaiveException("Claim " + id + " is " + claim.getStatus()
+                    + "; only an OPEN or PENDING claim's late charge is waived");
+        }
+        if (claim.isWaived()) {
+            throw new ClaimWaiveException("Claim " + id + "'s late charge is already waived");
+        }
+        Person person = requirePerson(sheet, personId);
+        claim.waive(sheets.today(sheet));
+        claims.flush();
+        record("CLAIM_WAIVED", sheet, user, person, claim);
+        return claim;
+    }
+
+    /**
      * Splits an amount (more than 0.00 and less than the claim's amount) off an OPEN claim (not a
      * deferred one, nor one in a closed period): the claim keeps the rest and is freed from any
      * statement; a new OPEN claim of the same person with the split-off amount, the same date and
@@ -1120,7 +1144,7 @@ public class ClaimService {
         if (claim.isCorrection()) {
             return figure;
         }
-        BigDecimal charged = claim.getStatus().isOpen() && !claim.isDeferredOn(sheets.today(sheet))
+        BigDecimal charged = claim.getStatus().isOpen() && !claim.isDeferredOn(sheets.today(sheet)) && !claim.isWaived()
                 ? DueService.withLateCharge(figure, sheets.settings(sheet)::latePctOn,
                         lateFrom(sheet, person, claim), sheets.today(sheet), mode)
                 : figure;
@@ -1136,8 +1160,9 @@ public class ClaimService {
         if (claim.isCorrection()) {
             return live;
         }
-        return DueService.floored(DueService.withLateCharge(live, sheets.settings(sheet)::latePctOn,
-                lateFrom(sheet, person, claim), sheets.today(sheet), mode), sheets.floor(sheet, claim.getDate()));
+        BigDecimal charged = claim.isWaived() ? live : DueService.withLateCharge(live, sheets.settings(sheet)::latePctOn,
+                lateFrom(sheet, person, claim), sheets.today(sheet), mode);
+        return DueService.floored(charged, sheets.floor(sheet, claim.getDate()));
     }
 
     /** The date the claim's lateness counts from: its due-by plus its grade's grace days in force on its date. */

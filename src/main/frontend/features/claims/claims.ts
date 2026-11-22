@@ -36,6 +36,8 @@ export type Claim = {
   remindedOn: string | null;
   /** Whether the claim is in REVIEW and its review day plus the sheet's review SLA is before today. */
   reviewLate: boolean;
+  /** Whether a steward waived the claim's late charge: it bears none from then on. */
+  waived: boolean;
   /** The number of proofs added to the claim. */
   proofs: number;
   /** The number of the claim this one was split off from; null for a claim not made by a split. */

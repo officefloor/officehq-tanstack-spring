@@ -356,6 +356,26 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
       })),
   });
 
+  const waiveClaim = useMutation({
+    mutationFn: (id: number) => postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${id}/waive`, { user }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) }),
+        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
+      ]);
+    },
+    onError: (_e, id) =>
+      setRowErrors((errs) => ({
+        ...errs,
+        [id]: "That claim's late charge cannot be waived: only by a steward, on an open or pending claim not already waived.",
+      })),
+  });
+
+  const waive = (id: number) => {
+    clearRowError(id);
+    waiveClaim.mutate(id);
+  };
+
   // A claim's amount changed in its row: the same store edit as the claim form's, keeping the
   // claim's date, note and correction; a refusal shows on the claim.
   const inlineSave = useMutation({
@@ -681,6 +701,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
             <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
             <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
             <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
+            <span data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</span>{' '}
             <span data-testid="claim-review-late">{c.reviewLate ? 'yes' : 'no'}</span>{' '}
             <span data-testid="claim-reminded">{c.remindedOn ?? ''}</span>{' '}
             <span data-testid="claim-batch">{c.batch ?? ''}</span>{' '}
@@ -866,6 +887,9 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
               onClick={() => redate(c.id)}
             >
               Re-date
+            </button>{' '}
+            <button type="button" data-testid="claim-waive" disabled={waiveClaim.isPending} onClick={() => waive(c.id)}>
+              Waive late charge
             </button>{' '}
             <select
               data-testid="claim-reassign-to"

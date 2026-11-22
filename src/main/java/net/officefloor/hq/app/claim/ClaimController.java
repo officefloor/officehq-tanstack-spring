@@ -116,7 +116,7 @@ public class ClaimController {
             boolean deferred, LocalDate deferredUntil, int proofs, String splitFrom, String lockedBy,
             boolean lateEntry, LocalDate dueBy, LocalDate remindedOn, String ref, List<String> tags,
             String voidReason, List<CommentView> comments, Integer batch, List<LineView> lines,
-            boolean reviewLate) {
+            boolean reviewLate, boolean waived) {
         static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, List<ClaimLine> lines,
                 LocalDate today, Integer reviewSla) {
             return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
@@ -128,7 +128,7 @@ public class ClaimController {
                     c.isLateEntry(), c.getDueBy(), c.getRemindedOn(), c.getRef(), c.getTags(),
                     c.getVoidReason(), comments.stream().map(CommentView::of).toList(),
                     c.getSettleBatch(), lines.stream().map(LineView::of).toList(),
-                    c.isReviewLate(reviewSla, today));
+                    c.isReviewLate(reviewSla, today), c.isWaived());
         }
     }
 
@@ -340,6 +340,14 @@ public class ClaimController {
             @PathVariable Long id, @RequestBody @Valid RedateRequest request) {
         return view(rollup.change(sheet, request.user(),
                 () -> service.redate(sheet, request.user(), personId, id, request.date())));
+    }
+
+    /** Waives the late charge of an OPEN or PENDING claim (a steward only). */
+    @PostMapping("/people/{personId}/claims/{id}/waive")
+    public ClaimView waive(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
+        return view(rollup.change(sheet, request.user(),
+                () -> service.waive(sheet, request.user(), personId, id)));
     }
 
     /** Moves a DRAFT, OPEN or PENDING claim to another person on the sheet (a steward only). */
