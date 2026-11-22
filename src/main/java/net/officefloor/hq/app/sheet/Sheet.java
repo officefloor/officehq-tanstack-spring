@@ -74,6 +74,11 @@ public class Sheet {
     @Column(name = "proof_kinds", length = 100)
     private String proofKinds;
 
+    /** The default grade a quick-added person, or an imported line with a blank grade, takes. Null
+     *  (blank) means A. Not dated. */
+    @Column(name = "default_grade", length = 1)
+    private String defaultGrade;
+
     /** The escalation gap in days: reminding a claim last reminded at least this many days before
      *  today escalates it. Null (blank) means off. Not dated. */
     @Column(name = "escalate_after")
@@ -127,6 +132,7 @@ public class Sheet {
         s.pot = pot;
         s.alertThreshold = alertThreshold;
         s.proofKinds = proofKinds;
+        s.defaultGrade = defaultGrade;
         s.escalateAfter = escalateAfter;
         s.reviewSla = reviewSla;
         s.parentId = parentId;
@@ -235,6 +241,14 @@ public class Sheet {
 
     public void setProofKinds(String proofKinds) {
         this.proofKinds = proofKinds;
+    }
+
+    public String getDefaultGrade() {
+        return defaultGrade;
+    }
+
+    public void setDefaultGrade(String defaultGrade) {
+        this.defaultGrade = defaultGrade;
     }
 
     public String getParentId() {

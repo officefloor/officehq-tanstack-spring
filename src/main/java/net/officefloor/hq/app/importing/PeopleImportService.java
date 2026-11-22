@@ -14,8 +14,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Import people: each line {@code name,grade,terms,contact} (terms and contact may be absent or
- * blank; blank lines are skipped) adds a person, or updates the person whose name or alias it
+ * Import people: each line {@code name,grade,terms,contact} (a blank grade is the sheet's default
+ * grade; terms and contact may be absent or blank; blank lines are skipped) adds a person, or updates the person whose name or alias it
  * matches, in order, exactly as the person form would, each change followed by its own rollup. Every line is checked first under the person
  * form's rules, and a name or contact repeated within the import is refused too: if any line is
  * refused, nothing is added and nothing is written.
@@ -75,6 +75,7 @@ public class PeopleImportService {
 
     private List<Line> parse(String sheet, String text) {
         List<Line> lines = new ArrayList<>();
+        Grade defaultGrade = sheets.defaultGrade(sheet);
         Set<String> names = new HashSet<>();
         Set<String> contacts = new HashSet<>();
         Set<Long> updating = new HashSet<>();
@@ -95,7 +96,8 @@ public class PeopleImportService {
             }
             Grade grade;
             try {
-                grade = Grade.valueOf(f[1].strip());
+                String g = f[1].strip();
+                grade = g.isEmpty() ? defaultGrade : Grade.valueOf(g);
             } catch (IllegalArgumentException e) {
                 throw new ImportRefusedException("Line " + n + " has no grade A, B or C");
             }

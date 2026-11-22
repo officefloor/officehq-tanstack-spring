@@ -12,7 +12,7 @@ const quickAddPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)
 
 /**
  * The quick-add bar: a name and an amount make a DRAFT claim dated the sheet's today, adding the
- * person (grade A) first when the name is not on the sheet. The whole quick-add is one change.
+ * person (the sheet's default grade) first when the name is not on the sheet. The whole quick-add is one change.
  */
 function QuickAdd({ user, sheet }: { user: string; sheet: string }) {
   const queryClient = useQueryClient();

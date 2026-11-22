@@ -240,6 +240,13 @@ public class SheetService {
         return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id)).getProofKinds();
     }
 
+    /** The grade a new quick-added or imported (blank grade) person takes: the sheet's default grade, A when blank. */
+    @Transactional(readOnly = true)
+    public net.officefloor.hq.app.person.Grade defaultGrade(String id) {
+        String g = sheets.findById(id).map(Sheet::getDefaultGrade).orElse(null);
+        return g == null ? net.officefloor.hq.app.person.Grade.A : net.officefloor.hq.app.person.Grade.valueOf(g);
+    }
+
     /** The sheet's grace days; null when blank (off). */
     @Transactional(readOnly = true)
     public Integer graceDays(String id) {

@@ -117,6 +117,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const [alertTouched, setAlertTouched] = useState(false);
   const [proofKinds, setProofKinds] = useState('');
   const [proofKindsTouched, setProofKindsTouched] = useState(false);
+  const [defaultGrade, setDefaultGrade] = useState('');
+  const [defaultGradeTouched, setDefaultGradeTouched] = useState(false);
   const [parent, setParent] = useState('');
   const [parentTouched, setParentTouched] = useState(false);
   const [from, setFrom] = useState<Record<string, string>>({});
@@ -166,6 +168,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     setAlertTouched(false);
     setProofKinds('');
     setProofKindsTouched(false);
+    setDefaultGrade('');
+    setDefaultGradeTouched(false);
     setParent('');
     setParentTouched(false);
     setFrom({});
@@ -193,7 +197,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; gradeGrace: [string, string][]; gradeProof: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; rounding: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; fiscalStartMonth: string | null; entryDate: string | null; pot: string | null; alertThreshold: string | null; proofKinds: string | null; parent: string | null; perms: [string, string][] }) => {
+    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; gradeGrace: [string, string][]; gradeProof: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; rounding: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; fiscalStartMonth: string | null; entryDate: string | null; pot: string | null; alertThreshold: string | null; proofKinds: string | null; defaultGrade: string | null; parent: string | null; perms: [string, string][] }) => {
       let saved: Settings | undefined;
       if (body.limit !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit, from: body.from['clerk-limit'] ?? '' });
@@ -273,6 +277,9 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       if (body.proofKinds !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/proof-kinds`, { user, value: body.proofKinds });
       }
+      if (body.defaultGrade !== null) {
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/default-grade`, { user, value: body.defaultGrade });
+      }
       if (body.parent !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/parent`, { user, value: body.parent });
       }
@@ -328,8 +335,13 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     const pt = pot.trim();
     const pa = parent.trim();
     const at = alertThreshold.trim();
+    const dg = defaultGrade.trim();
     const pk = proofKinds.split(',').map((kind) => kind.trim()).filter((kind) => kind !== '').join(',');
     const g = GRADES.map((grade) => [grade, (gradeTerms[grade] ?? '').trim()] as [string, string]).filter(([, v]) => v !== '');
+    if (dg !== '' && !(GRADES as readonly string[]).includes(dg)) {
+      setError(`Type a default grade of ${GRADES.join(', ')}, or leave it blank for A.`);
+      return;
+    }
     if (!LIMIT.test(l)) {
       setError('Type a clerk limit of 0.00 or more, with up to two decimals, or leave it blank for no limit.');
       return;
@@ -456,7 +468,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           && !noteTouched && nt === '' && froms['note-threshold'] === undefined
           && !reviewTouched && rt === '' && froms['review-threshold'] === undefined
           && !roundingTouched && rd === '' && froms['rounding'] === undefined
-          && !graceTouched && gd === '' && !escalateTouched && ea === '' && !reviewSlaTouched && rs === '' && fm === '' && !entryTouched && ed === '' && !potTouched && pt === '' && !alertTouched && at === '' && !proofKindsTouched && pk === '' && !parentTouched && pa === '' && gg.length === 0 && gp.length === 0)
+          && !graceTouched && gd === '' && !escalateTouched && ea === '' && !reviewSlaTouched && rs === '' && fm === '' && !entryTouched && ed === '' && !potTouched && pt === '' && !alertTouched && at === '' && !proofKindsTouched && pk === '' && !defaultGradeTouched && dg === '' && !parentTouched && pa === '' && gg.length === 0 && gp.length === 0)
         ? l : null,
       cap: capTouched || k !== '' || froms['cap'] !== undefined ? k : null,
       proofThreshold: proofTouched || q !== '' || froms['proof-threshold'] !== undefined ? q : null,
@@ -471,6 +483,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       pot: potTouched || pt !== '' ? pt : null,
       alertThreshold: alertTouched || at !== '' ? at : null,
       proofKinds: proofKindsTouched || pk !== '' ? pk : null,
+      defaultGrade: defaultGradeTouched || dg !== '' ? dg : null,
       parent: parentTouched || pa !== '' ? pa : null,
       policyDate: policyTouched ? d : null,
       numberingFrom: numberingTouched ? n : null,
@@ -817,6 +830,20 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           />
         </label>{' '}
         <label>
+          Default grade{' '}
+          <input
+            data-testid="setting-default-grade"
+            placeholder="A, B or C (blank: A)"
+            value={defaultGrade}
+            onFocus={() => setDefaultGradeTouched(true)}
+            onChange={(e) => {
+              setDefaultGrade(e.target.value);
+              setDefaultGradeTouched(true);
+              setError('');
+            }}
+          />
+        </label>{' '}
+        <label>
           Parent sheet{' '}
           <input
             data-testid="setting-parent"
@@ -975,6 +1002,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       <p>
         Proof kinds (blank: none):{' '}
         <span data-testid="setting-proof-kinds-current">{save.isPending ? '' : (settings.data?.proofKinds ?? '')}</span>
+      </p>
+      <p>
+        Default grade (blank: A):{' '}
+        <span data-testid="setting-default-grade-current">{save.isPending ? '' : (settings.data?.defaultGrade ?? '')}</span>
       </p>
       <p>
         Parent sheet (blank: none):{' '}

@@ -140,6 +140,11 @@ public class AccessController {
             @NotNull @Pattern(regexp = "\\s*|\\s*(receipt|photo)\\s*(,\\s*(receipt|photo)\\s*)*") String value) {
     }
 
+    /** The default grade as entered: blank for A, else one of the grades. */
+    public record DefaultGradeRequest(@NotBlank @Size(max = 100) String user,
+            @NotNull @Pattern(regexp = "\\s*(A|B|C)?\\s*") String value) {
+    }
+
     /** The parent sheet as entered: blank for none, else a sheet id. */
     public record ParentRequest(@NotBlank @Size(max = 100) String user,
             @NotNull @Size(max = 100) String value) {
@@ -175,11 +180,11 @@ public class AccessController {
             String proofThreshold, Map<String, String> permissions, String graceDays, String noteThreshold,
             String entryDate, Map<String, String> gradeGrace, Map<String, String> gradeProofThreshold,
             String pot, String parent, String fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold,
-            String escalateAfter, String reviewSla, String proofKinds) {
+            String escalateAfter, String reviewSla, String proofKinds, String defaultGrade) {
         static SettingsView of(DatedSettings dated, LocalDate today, LocalDate policyDate,
                 LocalDate periodNumberingFrom, Map<String, String> permissions, Integer graceDays,
                 LocalDate entryDate, BigDecimal pot, String parent, int fiscalStartMonth,
-                BigDecimal alertThreshold, Integer escalateAfter, Integer reviewSla, String proofKinds) {
+                BigDecimal alertThreshold, Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade) {
             Map<String, String> byGrade = new LinkedHashMap<>();
             for (Grade g : Grade.values()) {
                 byGrade.put(g.name(), Integer.toString(dated.termsOn(g, today)));
@@ -215,7 +220,7 @@ public class AccessController {
                     reviewThreshold == null ? "" : reviewThreshold.toPlainString(),
                     escalateAfter == null ? "" : escalateAfter.toString(),
                     reviewSla == null ? "" : reviewSla.toString(),
-                    proofKinds == null ? "" : proofKinds);
+                    proofKinds == null ? "" : proofKinds, defaultGrade == null ? "" : defaultGrade);
         }
     }
 
@@ -232,7 +237,7 @@ public class AccessController {
                 service.periodNumberingFrom(sheet), service.permissions(sheet), service.graceDays(sheet),
                 service.entryDate(sheet), service.pot(sheet), service.parent(sheet), service.fiscalStartMonth(sheet),
                 service.alertThreshold(sheet), service.escalateAfter(sheet),
-                service.reviewSla(sheet), service.proofKinds(sheet));
+                service.reviewSla(sheet), service.proofKinds(sheet), service.defaultGrade(sheet));
     }
 
     /** A from-date as entered: blank or missing for none (the sheet's today), else a date. */
@@ -466,6 +471,16 @@ public class AccessController {
         String v = String.join(",", java.util.Arrays.stream(request.value().split(","))
                 .map(String::trim).filter(k -> !k.isEmpty()).distinct().toList());
         service.setProofKinds(sheet, request.user(), v.isEmpty() ? null : v);
+        return settingsOf(sheet);
+    }
+
+    /** Sets the default grade (blank: A); not dated, it changes no one, only the grade a quick-added
+     *  person, or an imported line with a blank grade, takes. */
+    @PutMapping("/settings/default-grade")
+    public SettingsView setDefaultGrade(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid DefaultGradeRequest request) {
+        String v = request.value().strip();
+        service.setDefaultGrade(sheet, request.user(), v.isEmpty() ? null : v);
         return settingsOf(sheet);
     }
 

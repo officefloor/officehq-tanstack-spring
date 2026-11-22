@@ -40,6 +40,8 @@ export type Settings = { clerkLimit: string; floor: string; terms: string; lateP
   /** The proof kinds, a comma separated list: a claim above the proof threshold needs a proof of
    *  each before it is settled or approved; blank: none. Not dated. */
   proofKinds: string;
+  /** The default grade a quick-added person, or an imported line with a blank grade, takes; blank: A. Not dated. */
+  defaultGrade: string;
   /** The parent sheet's id: a grade with no rate in force on a date uses the parent's; blank: none. Not dated. */
   parent: string;
   /** The month (1 to 12) the fiscal year starts in; 1 unless set. Not dated. */

@@ -7,7 +7,8 @@ import { PeopleTools } from '../../slots/defs/personRow';
 import { sheetKey } from '../session/session';
 
 /**
- * The import box: lines of name,grade,terms,contact (terms and contact may be absent or blank)
+ * The import box: lines of name,grade,terms,contact (a blank grade is the sheet's default grade;
+ * terms and contact may be absent or blank)
  * each add a person, or update the person whose name or alias they match (grade from the sheet's
  * today; terms and contact when given), as the person form would. Every line is checked first, and
  * a name or contact repeated within the import is refused: if any line is refused, nothing is
@@ -35,7 +36,7 @@ function ImportPeople({ user, sheet }: { user: string; sheet: string }) {
     },
     onError: () =>
       setError(
-        'Those people could not be imported: every line needs a name that is free or matches one person, a grade A, B or C, terms of 0 to 9999 days or blank, and a free contact.',
+        'Those people could not be imported: every line needs a name that is free or matches one person, a grade A, B or C (or blank for the default grade), terms of 0 to 9999 days or blank, and a free contact.',
       ),
   });
 

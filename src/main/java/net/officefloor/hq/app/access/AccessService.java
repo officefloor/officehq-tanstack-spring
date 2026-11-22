@@ -375,6 +375,23 @@ public class AccessService {
         return kinds;
     }
 
+    /** The sheet's default grade; null when blank (A). */
+    @Transactional(readOnly = true)
+    public String defaultGrade(String sheet) {
+        return requireSheet(sheet).getDefaultGrade();
+    }
+
+    /** Sets the sheet's default grade (null: blank, A), writing SETTING_CHANGED. Not dated; changes no one. */
+    @Transactional
+    public String setDefaultGrade(String sheet, String user, String grade) {
+        Sheet s = requireSheet(sheet);
+        s.setDefaultGrade(grade);
+        sheets.flush();
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip()
+                + " key=default-grade value=" + (grade == null ? "" : grade));
+        return grade;
+    }
+
     /** The sheet's parent sheet id; null when blank (none). */
     @Transactional(readOnly = true)
     public String parent(String sheet) {
