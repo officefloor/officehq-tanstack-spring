@@ -43,6 +43,11 @@ public class PeriodPersonTotal {
         return personId;
     }
 
+    /** Adds to the total. */
+    public void add(BigDecimal more) {
+        this.total = total.add(more);
+    }
+
     public BigDecimal getTotal() {
         return total;
     }

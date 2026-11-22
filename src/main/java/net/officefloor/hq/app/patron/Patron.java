@@ -49,4 +49,9 @@ public class Patron {
     public Long getPatronId() {
         return patronId;
     }
+
+    /** Names another person as the patron instead. */
+    public void namePatron(Long patronId) {
+        this.patronId = patronId;
+    }
 }

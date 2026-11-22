@@ -337,6 +337,11 @@ public class Claim {
         this.openedBy = user;
     }
 
+    /** The claim's place in its person's list, newest (highest) first. */
+    public Long getListed() {
+        return listed;
+    }
+
     /** Moves the claim to another person on its sheet. */
     void reassign(Long personId) {
         this.personId = personId;

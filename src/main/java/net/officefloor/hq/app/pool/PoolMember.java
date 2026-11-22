@@ -50,4 +50,14 @@ public class PoolMember {
     public BigDecimal getShare() {
         return share;
     }
+
+    /** Makes the membership another person's. */
+    public void moveTo(Long personId) {
+        this.personId = personId;
+    }
+
+    /** Adds to the share. */
+    public void addShare(BigDecimal more) {
+        this.share = share.add(more);
+    }
 }

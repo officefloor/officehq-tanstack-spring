@@ -742,6 +742,26 @@ public class ClaimService {
     }
 
     /**
+     * Moves every claim of one person to another on the sheet (a merge): each keeps its number and
+     * date, is freed from any statement, and is listed after the other's claims in the order it was
+     * added to its person.
+     */
+    @Transactional
+    public void moveAll(String sheet, Long fromId, Long toId) {
+        List<Claim> moving = new java.util.ArrayList<>(claims.findBySheetIdAndPersonId(sheet, fromId));
+        moving.sort(java.util.Comparator.comparing(Claim::getListed, java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder()))
+                .thenComparing(Claim::getId));
+        for (Claim claim : moving) {
+            claim.reassign(toId);
+            claim.unbindFromStatement();
+        }
+        claims.flush();
+        for (Claim claim : moving) {
+            claims.listAsNewest(claim.getId());
+        }
+    }
+
+    /**
      * The claim's due as shown: an OPEN stated claim keeps its stated figure (a PENDING one is not
      * bound, so shows its live figure), else today's rates, plus its late charge while it is open
      * and overdue, then raised to the floor. A correction has neither floor nor late charge. Rounding follows the

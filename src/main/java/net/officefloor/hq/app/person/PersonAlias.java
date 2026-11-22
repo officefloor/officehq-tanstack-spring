@@ -52,6 +52,11 @@ public class PersonAlias {
         return personId;
     }
 
+    /** Makes the alias another person's. */
+    public void moveTo(Long personId) {
+        this.personId = personId;
+    }
+
     public String getAlias() {
         return alias;
     }

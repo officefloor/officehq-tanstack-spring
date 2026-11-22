@@ -8,5 +8,10 @@ public interface PeriodPersonTotalRepository extends JpaRepository<PeriodPersonT
 
     List<PeriodPersonTotal> findByPeriodIdIn(Collection<Long> periodIds);
 
+    /** The person's totals. */
+    List<PeriodPersonTotal> findByPersonId(Long personId);
+
+    java.util.Optional<PeriodPersonTotal> findByPeriodIdAndPersonId(Long periodId, Long personId);
+
     void deleteByPeriodId(Long periodId);
 }
