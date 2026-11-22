@@ -1,0 +1,136 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 8850e68..0363906 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -44,6 +44,10 @@ public class Claim {
+     @Column(name = "claim_number")
+     private Integer number;
+ 
++    /** The due fixed when the claim was settled; null while it is live (or settled with no rate). */
++    @Column(name = "settled_due", precision = 14, scale = 2)
++    private BigDecimal settledDue;
++
+     protected Claim() {
+     }
+ 
+@@ -78,6 +82,15 @@ public class Claim {
+         this.number = null;
+     }
+ 
++    /** Fixes the claim's due as it is settled. */
++    void settledDue(BigDecimal due) {
++        this.settledDue = due;
++    }
++
++    public BigDecimal getSettledDue() {
++        return settledDue;
++    }
++
+     public Integer getNumber() {
+         return number;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 6ecac49..7277b01 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -7,6 +7,8 @@ import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Map;
+ import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.due.DueService;
++import net.officefloor.hq.app.rate.RateService;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonNotFoundException;
+ import net.officefloor.hq.app.person.PersonRepository;
+@@ -25,8 +27,11 @@ public class ClaimService {
+     private final PersonRepository people;
+     private final SheetService sheets;
+     private final Audit audit;
++    private final RateService rates;
+ 
+-    public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit) {
++    public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit,
++            RateService rates) {
++        this.rates = rates;
+         this.claims = claims;
+         this.people = people;
+         this.sheets = sheets;
+@@ -89,33 +94,39 @@ public class ClaimService {
+                 .orElseThrow(() -> new ClaimNotFoundException(sheet, personId, id));
+         claim.changeStatus(next);
+         Integer had = claim.getNumber();
++        Person person = requirePerson(sheet, personId);
+         switch (next) {
+             case OPEN -> claim.number(sheets.nextClaimNumber(sheet));
+             case VOID -> claim.clearNumber();
++            case SETTLED -> claim.settledDue(
++                    DueService.due(claim.getAmount(), rates.byGrade(sheet).get(person.getGrade())));
+             default -> {
+             }
+         }
+         claims.flush();
+-        Person person = requirePerson(sheet, personId);
+         String event = switch (next) {
+             case OPEN -> "CLAIM_OPENED";
+             case SETTLED -> "CLAIM_SETTLED";
+             case VOID -> "CLAIM_VOIDED";
+             case DRAFT -> throw new IllegalStateException();
+         };
+-        record(event, sheet, user, person, claim, next == ClaimStatus.VOID ? had : claim.getNumber());
++        String extra = next == ClaimStatus.SETTLED
++                ? " due=" + (claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString())
++                : "";
++        record(event, sheet, user, person, claim, next == ClaimStatus.VOID ? had : claim.getNumber(), extra);
+         return claim;
+     }
+ 
+     private void record(String event, String sheet, String user, Person person, Claim claim) {
+-        record(event, sheet, user, person, claim, claim.getNumber());
++        record(event, sheet, user, person, claim, claim.getNumber(), "");
+     }
+ 
+     /** Writes the claim's audit line, ending with number=<number> when the claim has (or had) one. */
+-    private void record(String event, String sheet, String user, Person person, Claim claim, Integer number) {
++    private void record(String event, String sheet, String user, Person person, Claim claim, Integer number,
++            String extra) {
+         audit.recordOnCommit(event + " sheet=" + sheet + " by=" + user.strip() + " person=" + person.getName()
+                 + " amount=" + claim.getAmount().setScale(2).toPlainString() + " date=" + claim.getDate()
+-                + (number != null ? " number=" + number : ""));
++                + (number != null ? " number=" + number : "") + extra);
+     }
+ 
+     private Person requirePerson(String sheet, Long personId) {
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueService.java b/src/main/java/net/officefloor/hq/app/due/DueService.java
+index e6e9da4..992b35f 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueService.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueService.java
+@@ -19,7 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
+  * divided by 100; a person's due-total is their claimed times the rate, divided by 100; both
+  * rounded half up (away from zero) to two decimals. A grade with no rate leaves its claims' due
+  * and its people's due-total unknown (null), and the sheet's due-total skips them. Only OPEN and
+- * SETTLED claims count toward a person's claimed; every claim still shows its own due.
++ * SETTLED claims count toward a person's claimed; every claim still shows its own due. A settled
++ * claim's due is fixed when it is settled and later rates do not change it; a person's due-total
++ * stays their claimed at the current rate.
+  */
+ @Service
+ public class DueService {
+@@ -58,7 +60,8 @@ public class DueService {
+         }
+         Map<Long, BigDecimal> claimDue = new LinkedHashMap<>();
+         for (Claim c : claims.list(sheet)) {
+-            claimDue.put(c.getId(), due(c.getAmount(), personRate.get(c.getPersonId())));
++            BigDecimal fixed = c.getSettledDue();
++            claimDue.put(c.getId(), fixed != null ? fixed : due(c.getAmount(), personRate.get(c.getPersonId())));
+         }
+         return new Dues(claimDue, peopleDue, total);
+     }
+diff --git a/src/main/resources/db/migration/V9__claim_settled_due.sql b/src/main/resources/db/migration/V9__claim_settled_due.sql
+new file mode 100644
+index 0000000..57915f6
+--- /dev/null
++++ b/src/main/resources/db/migration/V9__claim_settled_due.sql
+@@ -0,0 +1,3 @@
++-- A claim's due fixed when it is settled: the figure it had at that moment, kept whatever rates
++-- do later. Null for a claim that is not settled (its due stays live), or settled with no rate.
++ALTER TABLE claim ADD COLUMN settled_due NUMERIC(14, 2);
