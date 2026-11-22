@@ -1,0 +1,45 @@
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index b64bd35..f5b03cc 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -75,6 +75,18 @@ public class RollupService {
+         return result;
+     }
+ 
++    /**
++     * Writes one {@code SNAPSHOT name=<name> due-total=<due-total>} line per person, in list order,
++     * with the due-total as it stands now. Called within a change of the sheet's today, before the
++     * change takes effect, so the lines carry the figures of the day being left.
++     */
++    @Transactional
++    public void recordDueTotals(String sheet, String user) {
++        String by = " sheet=" + sheet + " by=" + user.strip();
++        snapshot(sheet).people().values().forEach(f ->
++                audit.recordOnCommit("SNAPSHOT" + by + " name=" + f.name() + " due-total=" + f.dueTotal()));
++    }
++
+     private Snapshot snapshot(String sheet) {
+         ClaimService.Summary claimed = claims.summary(sheet);
+         DueService.Dues due = dues.dues(sheet);
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index d2f5b47..d52d166 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -65,13 +65,16 @@ public class SheetController {
+     }
+ 
+     /**
+-     * Changes the sheet's today, then closes every open period past its grace days (when set),
++     * Writes each person's due-total as it stood on the day being left (SNAPSHOT), changes the
++     * sheet's today, then closes every open period past its grace days (when set),
+      * before the rollup of the change.
+      */
+     @PostMapping("/{id}/today")
+     public SheetView setToday(@PathVariable @NotBlank @Size(max = 100) String id,
+             @RequestBody @Valid TodayRequest request) {
+         return SheetView.of(rollup.change(id, request.user(), () -> {
++            service.requireNotArchived(id);
++            rollup.recordDueTotals(id, request.user());
+             Sheet sheet = service.setToday(id, request.today());
+             closer.autoClose(id, request.user());
+             return sheet;
