@@ -1,0 +1,119 @@
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index 4001ef3..4ec9eba 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -76,6 +76,13 @@ function StatementCell({ user, sheet, person }: { user: string; sheet: string; p
+       {showcount && <span data-testid="person-statement-count">{statements.data ? (mine?.count ?? 0) : ''}</span>}{' '}
+       {showstated && <span data-testid="person-stated-total">{mine?.dueTotal ?? ''}</span>}{' '}
+       {showdate && <span data-testid="person-statement-date">{mine?.date ?? ''}</span>}{' '}
++      <ol data-testid="person-statement-line-lines">
++        {(mine?.lines ?? []).map((l, i) => (
++          <li key={i} data-testid="person-statement-line-line">
++            {l.date} {l.dueTotal}
++          </li>
++        ))}
++      </ol>{' '}
+       <input
+         type="date"
+         aria-label="Statement as of"
+diff --git a/src/main/frontend/features/statements/statements.ts b/src/main/frontend/features/statements/statements.ts
+index 92a9404..dce0bbc 100644
+--- a/src/main/frontend/features/statements/statements.ts
++++ b/src/main/frontend/features/statements/statements.ts
+@@ -2,8 +2,14 @@ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ import { sheetKey } from '../session/session';
+ 
+-/** A person's statements: how many, the last one's due-total ("n/a" where unknown) and its date. */
+-export type StatementSummary = { count: number; dueTotal: string; date: string };
++/** One statement still standing: its date and due-total ("n/a" where unknown). */
++export type StatementLine = { date: string; dueTotal: string };
++
++/**
++ * A person's statements: how many, the last one's due-total ("n/a" where unknown) and its date,
++ * and each one still standing (carried ones among them), oldest first by date.
++ */
++export type StatementSummary = { count: number; dueTotal: string; date: string; lines: StatementLine[] };
+ 
+ /** Query key for the sheet's statements; under sheetKey, so a re-load re-reads it. */
+ export const statementsKey = (sheet: string) => [...sheetKey(sheet), 'statements'] as const;
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementController.java b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+index 7a375ac..9db3976 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementController.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.Size;
+ import java.time.LocalDate;
+ import java.util.LinkedHashMap;
++import java.util.List;
+ import java.util.Map;
+ import net.officefloor.hq.app.rollup.RollupService;
+ import org.springframework.http.HttpStatus;
+@@ -27,13 +28,21 @@ public class StatementController {
+     }
+ 
+     /** A person's statements: how many, the last one's due-total ("n/a" where unknown) and its date. */
+-    public record SummaryView(int count, String dueTotal, LocalDate date) {
++    public record SummaryView(int count, String dueTotal, LocalDate date, List<LineView> lines) {
+         static SummaryView of(StatementService.Summary s) {
+-            return new SummaryView(s.count(),
+-                    s.lastDueTotal() == null ? "n/a" : s.lastDueTotal().setScale(2).toPlainString(), s.lastDate());
++            return new SummaryView(s.count(), money(s.lastDueTotal()), s.lastDate(),
++                    s.lines().stream().map(l -> new LineView(l.date(), money(l.dueTotal()))).toList());
+         }
+     }
+ 
++    /** One statement still standing: its date and due-total ("n/a" where unknown). */
++    public record LineView(LocalDate date, String dueTotal) {
++    }
++
++    private static String money(java.math.BigDecimal v) {
++        return v == null ? "n/a" : v.setScale(2).toPlainString();
++    }
++
+     private final StatementService service;
+     private final RollupService rollup;
+ 
+@@ -65,6 +74,6 @@ public class StatementController {
+             @RequestBody @Valid StatementRequest request) {
+         Statement s = rollup.change(sheet, request.user(), () -> service.cancelLast(sheet, request.user(), personId));
+         StatementService.Summary now = service.summaries(sheet).get(s.getPersonId());
+-        return now == null ? new SummaryView(0, "", null) : SummaryView.of(now);
++        return now == null ? new SummaryView(0, "", null, List.of()) : SummaryView.of(now);
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index 33cd733..eb6e5a0 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -28,8 +28,15 @@ import org.springframework.transaction.annotation.Transactional;
+ @Service
+ public class StatementService {
+ 
+-    /** A person's statements: how many, and the last one's due-total (null where n/a) and date. */
+-    public record Summary(int count, BigDecimal lastDueTotal, LocalDate lastDate) {
++    /**
++     * A person's statements: how many, the last one's due-total (null where n/a) and date, and each
++     * one still standing (their own and those carried to them), oldest first by date.
++     */
++    public record Summary(int count, BigDecimal lastDueTotal, LocalDate lastDate, List<Line> lines) {
++    }
++
++    /** One statement still standing: its date and due-total (null where n/a). */
++    public record Line(LocalDate date, BigDecimal dueTotal) {
+     }
+ 
+     private final StatementRepository statements;
+@@ -65,7 +72,11 @@ public class StatementService {
+         Map<Long, Summary> out = new LinkedHashMap<>();
+         byPerson.forEach((person, taken) -> {
+             Statement last = lastOf(taken);
+-            out.put(person, new Summary(taken.size(), last.getDueTotal(), last.getDate()));
++            List<Line> lines = taken.stream()
++                    .sorted(java.util.Comparator.comparing(Statement::getDate).thenComparing(Statement::getId))
++                    .map(t -> new Line(t.getDate(), t.getDueTotal()))
++                    .toList();
++            out.put(person, new Summary(taken.size(), last.getDueTotal(), last.getDate(), lines));
+         });
+         return out;
+     }
