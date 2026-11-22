@@ -1,0 +1,111 @@
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+new file mode 100644
+index 0000000..3e47a39
+--- /dev/null
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -0,0 +1,105 @@
++import { SheetPanels } from '../../slots/defs/sheetPanels';
++import { useClaims } from '../claims/claims';
++import { useDues } from '../due/due';
++import { GRADES, usePeople } from '../people/people';
++import { usePeriods } from '../periods/periods';
++
++/** The statuses the summary counts, in the order shown. */
++const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
++
++/** A money figure as shown ("12.34", possibly negative) in cents; "n/a" or blank counts as nothing. */
++function cents(value: string | undefined): number {
++  if (!value || !/^-?\d+(\.\d{1,2})?$/.test(value)) return 0;
++  const negative = value.startsWith('-');
++  const [whole, frac = ''] = value.replace('-', '').split('.');
++  const c = Number(whole) * 100 + Number(frac.padEnd(2, '0'));
++  return negative ? -c : c;
++}
++
++/** Cents as a money figure with two decimals. */
++function money(c: number): string {
++  const sign = c < 0 ? '-' : '';
++  const a = Math.abs(c);
++  return `${sign}${Math.floor(a / 100)}.${String(a % 100).padStart(2, '0')}`;
++}
++
++/**
++ * The sheet's summary, worked out from the same figures the lists show: per grade, the people on
++ * it today (retired people excluded) and their due-totals added up (n/a skipped); per period, its
++ * due-total; per status, how many claims have it.
++ */
++function Summary({ sheet }: { user: string; sheet: string }) {
++  const people = usePeople(sheet);
++  const dues = useDues(sheet);
++  const periods = usePeriods(sheet);
++  const claims = useClaims(sheet);
++
++  const ready = people.data && dues.data;
++  const active = (people.data ?? []).filter((p) => p.retiredFrom === null);
++
++  return (
++    <section data-testid="summary">
++      <h2>Summary</h2>
++      <table>
++        <thead>
++          <tr>
++            <th>Grade</th>
++            <th>People</th>
++            <th>Due total</th>
++          </tr>
++        </thead>
++        <tbody>
++          {GRADES.map((g) => {
++            const onGrade = active.filter((p) => p.grade === g);
++            const total = onGrade.reduce((sum, p) => sum + cents(dues.data?.people[p.id]), 0);
++            return (
++              <tr key={g} data-testid={`summary-grade-${g}`}>
++                <td>{g}</td>
++                <td data-testid={`summary-grade-${g}-count`}>{ready ? String(onGrade.length) : ''}</td>
++                <td data-testid={`summary-grade-${g}-due-total`}>{ready ? money(total) : ''}</td>
++              </tr>
++            );
++          })}
++        </tbody>
++      </table>
++      <table>
++        <thead>
++          <tr>
++            <th>Period</th>
++            <th>Due total</th>
++          </tr>
++        </thead>
++        <tbody>
++          {(periods.data ?? []).map((p) => (
++            <tr key={p.id} data-testid={`summary-period-${p.name}`}>
++              <td>{p.name}</td>
++              <td data-testid={`summary-period-${p.name}-due-total`}>
++                {dues.data ? (dues.data.periods?.[p.name] ?? '0.00') : ''}
++              </td>
++            </tr>
++          ))}
++        </tbody>
++      </table>
++      <table>
++        <thead>
++          <tr>
++            <th>Status</th>
++            <th>Claims</th>
++          </tr>
++        </thead>
++        <tbody>
++          {STATUSES.map((s) => (
++            <tr key={s} data-testid={`summary-status-${s}`}>
++              <td>{s}</td>
++              <td data-testid={`summary-status-${s}-count`}>
++                {claims.data ? String(claims.data.filter((c) => c.status === s).length) : ''}
++              </td>
++            </tr>
++          ))}
++        </tbody>
++      </table>
++    </section>
++  );
++}
++
++export const contribution = SheetPanels.fill({ order: 30, Component: Summary });
