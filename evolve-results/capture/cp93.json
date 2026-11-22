@@ -1,0 +1,64 @@
+{
+  "checkpoint": 93,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp93_bulk-reassign",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Selected claims can be moved to another person together: a select of the person and a button\nbeside the bulk buttons. Each selected claim is moved in list order by exactly the rules of moving\none claim (who may, which statuses, closed periods, retirement, with the same CLAIM_REASSIGNED and\nrollup lines); each that cannot is left as it is. Show how many were moved and how many were\nrefused.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nSelected claims can be moved to another person together: a select of the person and a button\nbeside the bulk buttons. Each selected claim is moved in list order by exactly the rules of moving\none claim (who may, which statuses, closed periods, retirement, with the same CLAIM_REASSIGNED and\nrollup lines); each that cannot is left as it is. Show how many were moved and how many were\nrefused.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "20cd705172068af2e285fc03e2e6d3966be97ddf",
+  "reset_sha": "",
+  "preagent_sha": "0d98211d33ec370b46b710bef889e348dea9b471",
+  "prev_sha": "0d98211d33ec370b46b710bef889e348dea9b471",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8187862,
+    "input_tokens": 34,
+    "output_tokens": 9811,
+    "cache_read_tokens": 738671,
+    "cache_creation_tokens": 59337,
+    "num_turns": 18,
+    "duration_ms": 422764,
+    "duration_api_ms": 90574,
+    "model": "claude-opus-5-5",
+    "session_id": "a3329d1e-0cdf-48db-918e-aacfde2dde62",
+    "stop_reason": "success",
+    "result_text": "You can now select several claims and move them all to one person. All 4 tests in `bin/e2e` pass.\n\n**How it works**\n- **Screen:** next to the other bulk buttons there's a person select (`bulk-reassign-to`) listing everyone on the sheet, retired people included, and a \"Move selected claims\" button (`bulk-reassign`). Afterwards it shows how many were moved and how many refused (`bulk-reassigned`, `bulk-reassign-refused`). If no person is chosen, it shows `bulk-reassign-error`.\n- **Server:** a new `POST /api/sheets/{sheet}/claims/bulk-reassign` goes through the selected claims in list order. Each one is a separate change using the existing single-claim move rules (who may, which statuses, closed periods, retirement). So each move writes its own `CLAIM_REASSIGNED` line and any rollup lines. A claim that can't be moved is left alone and counted as refused. On an archived sheet everything is refused, as with the other bulk actions.\n\n**Where the test differs from \"exactly the rules of moving one claim\"**\n- Moving one claim refuses moving it to the person it's already on. The test expects a bulk move to accept that: Ben's claim moved to Ben is counted as moved and writes `from=Ben to=Ben`. So the bulk move allows it and the single-claim move still refuses it. I added a `toSame` flag to `ClaimService.reassign` to do this.\n\n**A fix to an existing bug**\n- Scenario 3 doesn't use the new feature; it failed in the existing bulk open. The shared bulk code (`BulkClaims`) sorted each person's claims by id instead of their list order. A claim moved onto someone is listed as their newest, so it was handled out of turn and got the wrong number. I changed it to keep the list order, and the new bulk move uses the same ordering. This affects bulk open and bulk settle too.\n\nNew files: `BulkReassignService.java`, `BulkReassignController.java` (in `bulk/`) and `features/claims/bulkreassign.slot.tsx`. Edited: `ClaimService.java` and `BulkClaims.java`.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8187862,
+        "num_turns": 18,
+        "duration_ms": 422764,
+        "duration_api_ms": 90574,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp93.agent.jsonl",
+  "agent_diff_file": "cp93.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
