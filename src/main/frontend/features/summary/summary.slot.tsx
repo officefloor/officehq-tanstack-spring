@@ -25,7 +25,7 @@ function money(c: number): string {
 
 /**
  * The sheet's summary, worked out from the same figures the lists show: per grade, the people on
- * it today (retired people excluded) and their due-totals added up (n/a skipped); per period, its
+ * it today (retired people excluded) and their due-totals added up (n/a skipped) and how many of them are active; per period, its
  * due-total; per status, how many claims have it.
  */
 function Summary({ sheet }: { user: string; sheet: string }) {
@@ -35,7 +35,7 @@ function Summary({ sheet }: { user: string; sheet: string }) {
   const claims = useClaims(sheet);
 
   const ready = people.data && dues.data;
-  const active = (people.data ?? []).filter((p) => p.retiredFrom === null);
+  const current = (people.data ?? []).filter((p) => p.retiredFrom === null);
 
   return (
     <section data-testid="summary">
@@ -46,17 +46,21 @@ function Summary({ sheet }: { user: string; sheet: string }) {
             <th>Grade</th>
             <th>People</th>
             <th>Due total</th>
+            <th>Active</th>
           </tr>
         </thead>
         <tbody>
           {GRADES.map((g) => {
-            const onGrade = active.filter((p) => p.grade === g);
+            const onGrade = current.filter((p) => p.grade === g);
             const total = onGrade.reduce((sum, p) => sum + cents(dues.data?.people[p.id]), 0);
             return (
               <tr key={g} data-testid={`summary-grade-${g}`}>
                 <td>{g}</td>
                 <td data-testid={`summary-grade-${g}-count`}>{ready ? String(onGrade.length) : ''}</td>
                 <td data-testid={`summary-grade-${g}-due-total`}>{ready ? money(total) : ''}</td>
+                <td data-testid={`summary-grade-${g}-active`}>
+                  {ready ? String(onGrade.filter((p) => dues.data?.active?.[p.id]).length) : ''}
+                </td>
               </tr>
             );
           })}

@@ -100,8 +100,11 @@ public class DueService {
     public record Dues(Map<Long, BigDecimal> claims, Map<Long, BigDecimal> people, BigDecimal total,
             Map<String, BigDecimal> periods, Map<Long, Overdue> overdue, Map<Long, OverdueTotals> peopleOverdue,
             OverdueTotals totalOverdue, Map<Long, BigDecimal> figures, Map<Long, BigDecimal> excess,
-            Map<Long, Map<String, BigDecimal>> peoplePeriods) {
+            Map<Long, Map<String, BigDecimal>> peoplePeriods, Map<Long, Boolean> active) {
     }
+
+    /** How many days up to and including the sheet's today a claim makes its person active for. */
+    static final int ACTIVE_DAYS = 30;
 
     /** A claim's due-by and whether it is overdue. */
     public record Overdue(LocalDate dueBy, boolean overdue) {
@@ -161,6 +164,8 @@ public class DueService {
         Map<Long, BigDecimal> claimDue = new LinkedHashMap<>();
         Map<Long, BigDecimal> sumOf = new HashMap<>();
         Set<Long> keepsSettled = new HashSet<>();
+        Set<Long> activeIds = new HashSet<>();
+        LocalDate activeFrom = today.minusDays(ACTIVE_DAYS - 1);
         List<Period> sheetPeriods = periods.list(sheet);
         Map<Long, Map<String, BigDecimal>> personPeriodDue = new LinkedHashMap<>();
         for (Person p : persons) {
@@ -188,6 +193,10 @@ public class DueService {
                             settings.floorOn(c.getDate()));
             claimDue.put(c.getId(), due);
             boolean counted = ClaimService.counts(c, personOf.get(c.getPersonId()), today);
+            if (counted && c.getStatus().isOpen() && !c.getDate().isBefore(activeFrom)
+                    && !c.getDate().isAfter(today)) {
+                activeIds.add(c.getPersonId());
+            }
             Period in = PeriodService.of(sheetPeriods, c.getDate());
             if (in != null && due != null) {
                 ClaimStatus atEnd = statusOn(logs.get(c.getId()), in.getTo());
@@ -249,8 +258,12 @@ public class DueService {
         List<BigDecimal> overdueFigures = new ArrayList<>();
         peopleOverdue.values().forEach(o -> overdueFigures.add(o.total()));
         totalOverdue = new OverdueTotals(totalOverdue.count(), trimmed(overdueFigures));
+        Map<Long, Boolean> active = new LinkedHashMap<>();
+        for (Person p : persons) {
+            active.put(p.getId(), activeIds.contains(p.getId()));
+        }
         return new Dues(claimDue, peopleDue, total, periodDue, overdue, peopleOverdue, totalOverdue, figures, excess,
-                personPeriodDue);
+                personPeriodDue, active);
     }
 
     /**

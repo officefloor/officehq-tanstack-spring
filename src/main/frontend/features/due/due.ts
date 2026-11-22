@@ -19,6 +19,8 @@ export type Dues = {
   excess: Record<string, string>;
   /** Each person's due-total by period name, by person id (closed periods: the figure fixed at closing). */
   peoplePeriods: Record<string, Record<string, string>>;
+  /** Whether each person is active, by person id: an OPEN or PENDING claim that counts, dated within the 30 days up to and including the sheet's today. */
+  active: Record<string, boolean>;
 };
 
 /** How many counted claims are overdue and the sum of their dues. */

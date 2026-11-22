@@ -15,6 +15,12 @@ function ExcessCell({ sheet, person }: { user: string; sheet: string; person: Pe
   return <td data-testid="person-excess">{dues.data ? (dues.data.excess?.[person.id] ?? '0.00') : ''}</td>;
 }
 
+/** Whether the person is active (yes/no): an OPEN or PENDING claim that counts, dated within the 30 days up to and including the sheet's today. */
+function ActiveCell({ sheet, person }: { user: string; sheet: string; person: Person }) {
+  const dues = useDues(sheet);
+  return <td data-testid="person-active">{dues.data ? (dues.data.active?.[person.id] ? 'yes' : 'no') : ''}</td>;
+}
+
 /** The sheet's due-total: everyone's due-total added up, skipping n/a, less the highest and lowest when three or more. */
 function DueTotal({ sheet }: { user: string; sheet: string }) {
   const dues = useDues(sheet);
@@ -53,6 +59,8 @@ export const contributions = [
   PersonCells.fill({ order: 15, Component: DueTotalCell }),
   PersonColumns.fill({ order: 15.5, Component: () => <th>Excess</th> }),
   PersonCells.fill({ order: 15.5, Component: ExcessCell }),
+  PersonColumns.fill({ order: 15.7, Component: () => <th>Active</th> }),
+  PersonCells.fill({ order: 15.7, Component: ActiveCell }),
   SheetPanels.fill({ order: 25, Component: DueTotal }),
   PersonColumns.fill({
     order: 16,

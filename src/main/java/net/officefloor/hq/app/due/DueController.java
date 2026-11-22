@@ -20,12 +20,13 @@ public class DueController {
      * Due by claim id, due-total by person id ("n/a" where the grade has no rate), the sheet's
      * due-total, due-total by period name, each claim's due-by and overdue, and the overdue count
      * and overdue-total by person and for the sheet, each person's excess over the sheet's cap,
-     * and each person's due-total by period name (by person id).
+     * each person's due-total by period name (by person id), and whether each person is active
+     * (an OPEN or PENDING claim that counts dated within the 30 days up to and including today).
      */
     public record DueView(Map<Long, String> claims, Map<Long, String> people, String total,
             Map<String, String> periods, Map<Long, ClaimOverdueView> claimOverdue,
             Map<Long, OverdueView> peopleOverdue, OverdueView overdue, Map<Long, String> excess,
-            Map<Long, Map<String, String>> peoplePeriods) {
+            Map<Long, Map<String, String>> peoplePeriods, Map<Long, Boolean> active) {
     }
 
     /** A claim's due-by (YYYY-MM-DD) and whether it is overdue. */
@@ -56,7 +57,7 @@ public class DueController {
         d.peoplePeriods().forEach((id, byPeriod) -> peoplePeriods.put(id, shown(byPeriod)));
         return new DueView(shown(d.claims()), shown(d.people()), d.total().toPlainString(),
                 shown(d.periods()), claimOverdue, peopleOverdue, OverdueView.of(d.totalOverdue()), shown(d.excess()),
-                peoplePeriods);
+                peoplePeriods, d.active());
     }
 
     private static <K> Map<K, String> shown(Map<K, BigDecimal> values) {
