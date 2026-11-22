@@ -28,9 +28,18 @@ public class CrewController {
     }
 
     private final CrewService service;
+    private final CrewVisibilityService visibility;
 
-    public CrewController(CrewService service) {
+    public CrewController(CrewService service, CrewVisibilityService visibility) {
         this.service = service;
+        this.visibility = visibility;
+    }
+
+    /** The people the user sees on the people list: everyone, unless the user is restricted. */
+    @GetMapping("/visible-to/{name}")
+    public CrewVisibilityService.VisibleView visibleTo(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @PathVariable @NotBlank @Size(max = 100) String name) {
+        return visibility.visibleTo(sheet, name);
     }
 
     /** The sheet's crews with their leads and members. */

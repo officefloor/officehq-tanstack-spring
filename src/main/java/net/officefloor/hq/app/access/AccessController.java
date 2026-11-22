@@ -30,9 +30,9 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 public class AccessController {
 
-    /** A role as entered: clerk, steward or viewer. */
+    /** A role as entered: clerk, steward, viewer or restricted. */
     public record RoleRequest(@NotBlank @Size(max = 100) String user,
-            @NotNull @Pattern(regexp = "clerk|steward|viewer") String role) {
+            @NotNull @Pattern(regexp = "clerk|steward|viewer|restricted") String role) {
     }
 
     /** A delegation as entered: the user name, a from-date (blank: the sheet's today) and a to-date (blank: the from-date). */

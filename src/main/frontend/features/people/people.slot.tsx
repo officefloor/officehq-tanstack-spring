@@ -9,6 +9,8 @@ import { GRADES, SORT_KEYS, nameWithGrade, peopleKey, peoplePath, sortPeople, us
 import type { Grade, Person } from './people';
 import { dueKey, useDues } from '../due/due';
 import { useColumnShown } from '../columns/columns';
+import { useVisiblePeople } from '../crews/crews';
+import { useRoles } from '../access/access';
 
 /** A person's own terms in force on the sheet's today as shown and edited: the days, or blank for none. */
 const termsText = (p: Person) => (p.terms == null ? '' : String(p.terms));
@@ -44,7 +46,12 @@ function People({ user, sheet }: { user: string; sheet: string }) {
   const showContact = useColumnShown(user, sheet, 'contact');
   const all = people.data ?? [];
   // Retired people get no row at all unless retired people are shown.
-  const listed = showRetired ? all : all.filter((p) => p.retiredFrom == null);
+  // A restricted user sees only the people of their crews and themselves; until that is known, no one.
+  const roles = useRoles(sheet);
+  const visible = useVisiblePeople(sheet, user, people.dataUpdatedAt, roles.dataUpdatedAt);
+  const seen = visible.data;
+  const shown = seen === undefined ? [] : seen.restricted ? all.filter((p) => seen.personIds.includes(p.id)) : all;
+  const listed = showRetired ? shown : shown.filter((p) => p.retiredFrom == null);
   // The screen's own sort: changes only the order shown, never the positions.
   const [sortKey, setSortKey] = usePeopleSort();
   const dues = useDues(sheet);

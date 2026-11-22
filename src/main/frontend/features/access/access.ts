@@ -2,8 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { sheetKey } from '../session/session';
 
-/** A role assigned to a user name on the sheet; any other name is a clerk. A viewer sees everything and changes nothing. */
-export type RoleAssignment = { user: string; role: 'clerk' | 'steward' | 'viewer' };
+/** A role assigned to a user name on the sheet; any other name is a clerk. A viewer sees everything and changes nothing. A restricted user acts as a clerk but sees on the people list only their crews' people and themselves. */
+export type RoleAssignment = { user: string; role: 'clerk' | 'steward' | 'viewer' | 'restricted' };
 
 /** The sheet's settings, each dated one as in force on the sheet's today; a blank clerk limit means no limit. The floor is the least a live due can be. */
 export type Settings = { clerkLimit: string; floor: string; terms: string; latePct: string; policyDate: string; periodNumberingFrom: string;
@@ -55,7 +55,7 @@ export type DelegationLine = { id: number; user: string; delegator: string; from
 /** A delegation's date as entered: blank (from: the sheet's today; to: the from-date) or yyyy-mm-dd. */
 export const DELEGATION_DATE = /^(\d{4}-\d{2}-\d{2})?$/;
 
-export const ROLES = ['clerk', 'steward', 'viewer'] as const;
+export const ROLES = ['clerk', 'steward', 'viewer', 'restricted'] as const;
 
 /** The actions in the permission matrix, with their standing rule (used while an entry is blank). */
 export const PERM_ACTIONS = [

@@ -551,6 +551,9 @@ public class AccessService {
         if (role == Role.viewer) {
             return false;
         }
+        if (role == Role.restricted) {
+            role = Role.clerk; // a restricted user acts as a clerk in every rule
+        }
         String roles = permissions.findBySheetIdAndAction(sheet, action.key()).map(SheetPermission::getRoles)
                 .orElse(null);
         if (roles == null || roles.isBlank()) {

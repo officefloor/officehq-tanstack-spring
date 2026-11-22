@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { sheetKey } from '../session/session';
 import { nameWithGrade } from '../people/people';
@@ -52,4 +52,19 @@ export function crewDueTotal(crew: Crew, dues: Record<string, string>): string {
 export function crewPersonLabel(c: { personId: number | null; name: string }, people: Person[] | undefined): string {
   const p = people?.find((x) => x.id === c.personId);
   return p ? nameWithGrade(p.name, p.grade) : c.name;
+}
+
+/** Which people a user sees on the people list: everyone unless restricted, else only these ids. */
+export type Visible = { restricted: boolean; personIds: number[] };
+
+/**
+ * The people the user sees on the people list. Keyed under crewsKey (a crew change re-reads it) and
+ * by when the people and roles were last read (a new person or a role change re-reads it).
+ */
+export function useVisiblePeople(sheet: string, user: string, peopleAt: number, rolesAt: number) {
+  return useQuery({
+    queryKey: [...crewsKey(sheet), 'visible-to', user, peopleAt, rolesAt] as const,
+    queryFn: () => getJson<Visible>(`${crewsPath(sheet)}/visible-to/${encodeURIComponent(user)}`),
+    placeholderData: keepPreviousData,
+  });
 }
