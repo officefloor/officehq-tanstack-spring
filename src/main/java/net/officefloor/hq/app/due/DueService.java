@@ -118,7 +118,7 @@ import org.springframework.transaction.annotation.Transactional;
  * PENDING at the end of this period's last day by their status log, left out by a hold or a
  * deferral as in the period figures; 0.00 with none. A closed or soft-closed period shows each
  * person's carried figure fixed when it closed (0.00 for a person with none fixed); reopening makes
- * it live again.
+ * it live again. Opening balances pasted for a person and period add to the live carried figure.
  */
 @Service
 public class DueService {
@@ -190,10 +190,12 @@ public class DueService {
     private final RateService rates;
     private final PeriodService periods;
     private final SheetService sheets;
+    private final net.officefloor.hq.app.opening.OpeningService openings;
 
     public DueService(PersonService people, ClaimService claims, RateService rates, PeriodService periods,
-            SheetService sheets) {
+            SheetService sheets, net.officefloor.hq.app.opening.OpeningService openings) {
         this.sheets = sheets;
+        this.openings = openings;
         this.people = people;
         this.claims = claims;
         this.rates = rates;
@@ -292,6 +294,17 @@ public class DueService {
                 byPeriod.put(period.getName(), BigDecimal.ZERO.setScale(2));
             }
             personCarried.put(p.getId(), byPeriod);
+        }
+        // opening balances add to the live carried figures
+        Map<Long, Map<Long, BigDecimal>> openingOf = openings.totals(sheet);
+        for (Period period : sheetPeriods) {
+            for (Map.Entry<Long, Map<String, BigDecimal>> e : personCarried.entrySet()) {
+                Map<Long, BigDecimal> mine = openingOf.get(e.getKey());
+                BigDecimal amount = mine == null ? null : mine.get(period.getId());
+                if (amount != null) {
+                    e.getValue().merge(period.getName(), amount, BigDecimal::add);
+                }
+            }
         }
         Map<String, BigDecimal> classicPeriodDue = new LinkedHashMap<>();
         for (Period period : sheetPeriods) {

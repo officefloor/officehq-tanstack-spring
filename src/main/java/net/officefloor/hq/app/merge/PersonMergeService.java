@@ -44,6 +44,7 @@ public class PersonMergeService {
     private final PatronRepository patrons;
     private final PoolMemberRepository poolMembers;
     private final net.officefloor.hq.app.crew.CrewService crews;
+    private final net.officefloor.hq.app.opening.OpeningService openings;
     private final StatementRepository statements;
     private final StatementBindingRepository bindings;
     private final StatementService statementService;
@@ -58,7 +59,9 @@ public class PersonMergeService {
             StatementBindingRepository bindings, PersonWatchRepository watches,
             net.officefloor.hq.app.rollup.SnapshotLineRepository snapshotLines,
             PeriodPersonTotalRepository periodTotals, AccessService access, Audit audit,
-            StatementService statementService, net.officefloor.hq.app.crew.CrewService crews) {
+            StatementService statementService, net.officefloor.hq.app.crew.CrewService crews,
+            net.officefloor.hq.app.opening.OpeningService openings) {
+        this.openings = openings;
         this.crews = crews;
         this.statementService = statementService;
         this.people = people;
@@ -138,6 +141,9 @@ public class PersonMergeService {
 
         // crews: led by and joined as the other
         crews.merge(from.getId(), into.getId());
+
+        // opening balances go to the other
+        openings.move(sheet, from.getId(), into.getId());
 
         // fixed period totals
         for (PeriodPersonTotal t : periodTotals.findByPersonId(from.getId())) {
