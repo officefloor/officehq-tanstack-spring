@@ -1,0 +1,165 @@
+diff --git a/src/main/frontend/features/due/due.slot.tsx b/src/main/frontend/features/due/due.slot.tsx
+index 91208ff..aff13dd 100644
+--- a/src/main/frontend/features/due/due.slot.tsx
++++ b/src/main/frontend/features/due/due.slot.tsx
+@@ -15,6 +15,12 @@ function ExcessCell({ sheet, person }: { user: string; sheet: string; person: Pe
+   return <td data-testid="person-excess">{dues.data ? (dues.data.excess?.[person.id] ?? '0.00') : ''}</td>;
+ }
+ 
++/** Whether the person is active (yes/no): an OPEN or PENDING claim that counts, dated within the 30 days up to and including the sheet's today. */
++function ActiveCell({ sheet, person }: { user: string; sheet: string; person: Person }) {
++  const dues = useDues(sheet);
++  return <td data-testid="person-active">{dues.data ? (dues.data.active?.[person.id] ? 'yes' : 'no') : ''}</td>;
++}
++
+ /** The sheet's due-total: everyone's due-total added up, skipping n/a, less the highest and lowest when three or more. */
+ function DueTotal({ sheet }: { user: string; sheet: string }) {
+   const dues = useDues(sheet);
+@@ -53,6 +59,8 @@ export const contributions = [
+   PersonCells.fill({ order: 15, Component: DueTotalCell }),
+   PersonColumns.fill({ order: 15.5, Component: () => <th>Excess</th> }),
+   PersonCells.fill({ order: 15.5, Component: ExcessCell }),
++  PersonColumns.fill({ order: 15.7, Component: () => <th>Active</th> }),
++  PersonCells.fill({ order: 15.7, Component: ActiveCell }),
+   SheetPanels.fill({ order: 25, Component: DueTotal }),
+   PersonColumns.fill({
+     order: 16,
+diff --git a/src/main/frontend/features/due/due.ts b/src/main/frontend/features/due/due.ts
+index b4e31d8..f49255a 100644
+--- a/src/main/frontend/features/due/due.ts
++++ b/src/main/frontend/features/due/due.ts
+@@ -19,6 +19,8 @@ export type Dues = {
+   excess: Record<string, string>;
+   /** Each person's due-total by period name, by person id (closed periods: the figure fixed at closing). */
+   peoplePeriods: Record<string, Record<string, string>>;
++  /** Whether each person is active, by person id: an OPEN or PENDING claim that counts, dated within the 30 days up to and including the sheet's today. */
++  active: Record<string, boolean>;
+ };
+ 
+ /** How many counted claims are overdue and the sum of their dues. */
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index 3e47a39..1cb6167 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -25,7 +25,7 @@ function money(c: number): string {
+ 
+ /**
+  * The sheet's summary, worked out from the same figures the lists show: per grade, the people on
+- * it today (retired people excluded) and their due-totals added up (n/a skipped); per period, its
++ * it today (retired people excluded) and their due-totals added up (n/a skipped) and how many of them are active; per period, its
+  * due-total; per status, how many claims have it.
+  */
+ function Summary({ sheet }: { user: string; sheet: string }) {
+@@ -35,7 +35,7 @@ function Summary({ sheet }: { user: string; sheet: string }) {
+   const claims = useClaims(sheet);
+ 
+   const ready = people.data && dues.data;
+-  const active = (people.data ?? []).filter((p) => p.retiredFrom === null);
++  const current = (people.data ?? []).filter((p) => p.retiredFrom === null);
+ 
+   return (
+     <section data-testid="summary">
+@@ -46,17 +46,21 @@ function Summary({ sheet }: { user: string; sheet: string }) {
+             <th>Grade</th>
+             <th>People</th>
+             <th>Due total</th>
++            <th>Active</th>
+           </tr>
+         </thead>
+         <tbody>
+           {GRADES.map((g) => {
+-            const onGrade = active.filter((p) => p.grade === g);
++            const onGrade = current.filter((p) => p.grade === g);
+             const total = onGrade.reduce((sum, p) => sum + cents(dues.data?.people[p.id]), 0);
+             return (
+               <tr key={g} data-testid={`summary-grade-${g}`}>
+                 <td>{g}</td>
+                 <td data-testid={`summary-grade-${g}-count`}>{ready ? String(onGrade.length) : ''}</td>
+                 <td data-testid={`summary-grade-${g}-due-total`}>{ready ? money(total) : ''}</td>
++                <td data-testid={`summary-grade-${g}-active`}>
++                  {ready ? String(onGrade.filter((p) => dues.data?.active?.[p.id]).length) : ''}
++                </td>
+               </tr>
+             );
+           })}
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueController.java b/src/main/java/net/officefloor/hq/app/due/DueController.java
+index 7252af3..c44af13 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueController.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueController.java
+@@ -20,12 +20,13 @@ public class DueController {
+      * Due by claim id, due-total by person id ("n/a" where the grade has no rate), the sheet's
+      * due-total, due-total by period name, each claim's due-by and overdue, and the overdue count
+      * and overdue-total by person and for the sheet, each person's excess over the sheet's cap,
+-     * and each person's due-total by period name (by person id).
++     * each person's due-total by period name (by person id), and whether each person is active
++     * (an OPEN or PENDING claim that counts dated within the 30 days up to and including today).
+      */
+     public record DueView(Map<Long, String> claims, Map<Long, String> people, String total,
+             Map<String, String> periods, Map<Long, ClaimOverdueView> claimOverdue,
+             Map<Long, OverdueView> peopleOverdue, OverdueView overdue, Map<Long, String> excess,
+-            Map<Long, Map<String, String>> peoplePeriods) {
++            Map<Long, Map<String, String>> peoplePeriods, Map<Long, Boolean> active) {
+     }
+ 
+     /** A claim's due-by (YYYY-MM-DD) and whether it is overdue. */
+@@ -56,7 +57,7 @@ public class DueController {
+         d.peoplePeriods().forEach((id, byPeriod) -> peoplePeriods.put(id, shown(byPeriod)));
+         return new DueView(shown(d.claims()), shown(d.people()), d.total().toPlainString(),
+                 shown(d.periods()), claimOverdue, peopleOverdue, OverdueView.of(d.totalOverdue()), shown(d.excess()),
+-                peoplePeriods);
++                peoplePeriods, d.active());
+     }
+ 
+     private static <K> Map<K, String> shown(Map<K, BigDecimal> values) {
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueService.java b/src/main/java/net/officefloor/hq/app/due/DueService.java
+index 39aa4b7..621960a 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueService.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueService.java
+@@ -100,9 +100,12 @@ public class DueService {
+     public record Dues(Map<Long, BigDecimal> claims, Map<Long, BigDecimal> people, BigDecimal total,
+             Map<String, BigDecimal> periods, Map<Long, Overdue> overdue, Map<Long, OverdueTotals> peopleOverdue,
+             OverdueTotals totalOverdue, Map<Long, BigDecimal> figures, Map<Long, BigDecimal> excess,
+-            Map<Long, Map<String, BigDecimal>> peoplePeriods) {
++            Map<Long, Map<String, BigDecimal>> peoplePeriods, Map<Long, Boolean> active) {
+     }
+ 
++    /** How many days up to and including the sheet's today a claim makes its person active for. */
++    static final int ACTIVE_DAYS = 30;
++
+     /** A claim's due-by and whether it is overdue. */
+     public record Overdue(LocalDate dueBy, boolean overdue) {
+     }
+@@ -161,6 +164,8 @@ public class DueService {
+         Map<Long, BigDecimal> claimDue = new LinkedHashMap<>();
+         Map<Long, BigDecimal> sumOf = new HashMap<>();
+         Set<Long> keepsSettled = new HashSet<>();
++        Set<Long> activeIds = new HashSet<>();
++        LocalDate activeFrom = today.minusDays(ACTIVE_DAYS - 1);
+         List<Period> sheetPeriods = periods.list(sheet);
+         Map<Long, Map<String, BigDecimal>> personPeriodDue = new LinkedHashMap<>();
+         for (Person p : persons) {
+@@ -188,6 +193,10 @@ public class DueService {
+                             settings.floorOn(c.getDate()));
+             claimDue.put(c.getId(), due);
+             boolean counted = ClaimService.counts(c, personOf.get(c.getPersonId()), today);
++            if (counted && c.getStatus().isOpen() && !c.getDate().isBefore(activeFrom)
++                    && !c.getDate().isAfter(today)) {
++                activeIds.add(c.getPersonId());
++            }
+             Period in = PeriodService.of(sheetPeriods, c.getDate());
+             if (in != null && due != null) {
+                 ClaimStatus atEnd = statusOn(logs.get(c.getId()), in.getTo());
+@@ -249,8 +258,12 @@ public class DueService {
+         List<BigDecimal> overdueFigures = new ArrayList<>();
+         peopleOverdue.values().forEach(o -> overdueFigures.add(o.total()));
+         totalOverdue = new OverdueTotals(totalOverdue.count(), trimmed(overdueFigures));
++        Map<Long, Boolean> active = new LinkedHashMap<>();
++        for (Person p : persons) {
++            active.put(p.getId(), activeIds.contains(p.getId()));
++        }
+         return new Dues(claimDue, peopleDue, total, periodDue, overdue, peopleOverdue, totalOverdue, figures, excess,
+-                personPeriodDue);
++                personPeriodDue, active);
+     }
+ 
+     /**
