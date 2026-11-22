@@ -69,6 +69,11 @@ public class Sheet {
     @Column(name = "alert_threshold", precision = 14, scale = 2)
     private java.math.BigDecimal alertThreshold;
 
+    /** The escalation gap in days: reminding a claim last reminded at least this many days before
+     *  today escalates it. Null (blank) means off. Not dated. */
+    @Column(name = "escalate_after")
+    private Integer escalateAfter;
+
     /** The parent sheet's id: a grade with no rate in force on a date uses the parent's. Null (blank) means none. */
     @Column(name = "parent_id")
     private String parentId;
@@ -106,6 +111,7 @@ public class Sheet {
         s.entryDate = entryDate;
         s.pot = pot;
         s.alertThreshold = alertThreshold;
+        s.escalateAfter = escalateAfter;
         s.parentId = parentId;
         return s;
     }
@@ -141,6 +147,14 @@ public class Sheet {
     /** Whether a claim opened now is numbered within its period. */
     public boolean numbersByPeriod() {
         return periodNumberingFrom != null && !today.isBefore(periodNumberingFrom);
+    }
+
+    public Integer getEscalateAfter() {
+        return escalateAfter;
+    }
+
+    public void setEscalateAfter(Integer escalateAfter) {
+        this.escalateAfter = escalateAfter;
     }
 
     public Integer getGraceDays() {

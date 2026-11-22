@@ -21,6 +21,8 @@ export type Settings = { clerkLimit: string; floor: string; terms: string; lateP
   permissions: Record<string, string>;
   /** Grace days: a change of today closes every open period whose to-date plus these days is before it; blank: off. Not dated. */
   graceDays: string;
+  /** The escalation gap: reminding a claim last reminded at least this many days before today writes ESCALATE, once per claim; blank: off. Not dated. */
+  escalateAfter: string;
   /** A claim whose due is above it (on the claim's date) cannot be opened with an empty note; blank: none. */
   noteThreshold: string;
   /** A claim whose due is above it (on the claim's date) goes to REVIEW when opened, until a steward reviews it; blank: none. */

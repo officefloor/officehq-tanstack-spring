@@ -169,11 +169,12 @@ public class AccessController {
             String periodNumberingFrom, Map<String, String> gradeTerms, String cap,
             String proofThreshold, Map<String, String> permissions, String graceDays, String noteThreshold,
             String entryDate, Map<String, String> gradeGrace, Map<String, String> gradeProofThreshold,
-            String pot, String parent, String fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold) {
+            String pot, String parent, String fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold,
+            String escalateAfter) {
         static SettingsView of(DatedSettings dated, LocalDate today, LocalDate policyDate,
                 LocalDate periodNumberingFrom, Map<String, String> permissions, Integer graceDays,
                 LocalDate entryDate, BigDecimal pot, String parent, int fiscalStartMonth,
-                BigDecimal alertThreshold) {
+                BigDecimal alertThreshold, Integer escalateAfter) {
             Map<String, String> byGrade = new LinkedHashMap<>();
             for (Grade g : Grade.values()) {
                 byGrade.put(g.name(), Integer.toString(dated.termsOn(g, today)));
@@ -206,7 +207,8 @@ public class AccessController {
                     Integer.toString(fiscalStartMonth),
                     alertThreshold == null ? "" : alertThreshold.setScale(2).toPlainString(),
                     dated.roundingOn(today) == null ? "" : dated.roundingOn(today),
-                    reviewThreshold == null ? "" : reviewThreshold.toPlainString());
+                    reviewThreshold == null ? "" : reviewThreshold.toPlainString(),
+                    escalateAfter == null ? "" : escalateAfter.toString());
         }
     }
 
@@ -222,7 +224,7 @@ public class AccessController {
         return SettingsView.of(service.settings(sheet), service.today(sheet), service.policyDate(sheet),
                 service.periodNumberingFrom(sheet), service.permissions(sheet), service.graceDays(sheet),
                 service.entryDate(sheet), service.pot(sheet), service.parent(sheet), service.fiscalStartMonth(sheet),
-                service.alertThreshold(sheet));
+                service.alertThreshold(sheet), service.escalateAfter(sheet));
     }
 
     /** A from-date as entered: blank or missing for none (the sheet's today), else a date. */
@@ -457,6 +459,15 @@ public class AccessController {
             @RequestBody @Valid GraceDaysRequest request) {
         String v = request.value();
         service.setGraceDays(sheet, request.user(), v.isEmpty() ? null : Integer.parseInt(v));
+        return settingsOf(sheet);
+    }
+
+    /** Sets the escalation gap in days (blank: off); not dated, it moves no figure, only which reminders escalate. */
+    @PutMapping("/settings/escalate-after")
+    public SettingsView setEscalateAfter(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid GraceDaysRequest request) {
+        String v = request.value();
+        service.setEscalateAfter(sheet, request.user(), v.isEmpty() ? null : Integer.parseInt(v));
         return settingsOf(sheet);
     }
 

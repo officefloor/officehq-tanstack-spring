@@ -273,6 +273,23 @@ public class AccessService {
         return days;
     }
 
+    /** The sheet's escalation gap in days; null when blank (off). */
+    @Transactional(readOnly = true)
+    public Integer escalateAfter(String sheet) {
+        return requireSheet(sheet).getEscalateAfter();
+    }
+
+    /** Sets the sheet's escalation gap in days (null: blank, off), writing SETTING_CHANGED. Not dated. */
+    @Transactional
+    public Integer setEscalateAfter(String sheet, String user, Integer days) {
+        Sheet s = requireSheet(sheet);
+        s.setEscalateAfter(days);
+        sheets.flush();
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip()
+                + " key=escalate-after value=" + (days == null ? "" : days.toString()));
+        return days;
+    }
+
     /** The month (1 to 12) the sheet's fiscal year starts in. */
     @Transactional(readOnly = true)
     public int fiscalStartMonth(String sheet) {

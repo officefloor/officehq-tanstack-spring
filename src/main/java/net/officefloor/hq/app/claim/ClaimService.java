@@ -818,9 +818,19 @@ public class ClaimService {
             throw new ClaimRemindException("Claim " + id + " was already reminded on " + today);
         }
         Person person = requirePerson(sheet, personId);
+        LocalDate previous = claim.getRemindedOn();
+        Integer gap = sheets.escalateAfter(sheet);
+        boolean escalate = gap != null && previous != null && !claim.isEscalated()
+                && !previous.plusDays(gap).isAfter(today);
         claim.remind(today);
+        if (escalate) {
+            claim.escalate();
+        }
         claims.flush();
         record("REMIND", sheet, user, person, claim);
+        if (escalate) {
+            record("ESCALATE", sheet, user, person, claim);
+        }
         return claim;
     }
 

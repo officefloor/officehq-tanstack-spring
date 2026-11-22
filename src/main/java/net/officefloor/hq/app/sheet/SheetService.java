@@ -222,6 +222,12 @@ public class SheetService {
         return sheets.findById(id).map(Sheet::numbersByPeriod).orElseThrow(() -> new SheetNotFoundException(id));
     }
 
+    /** The sheet's escalation gap in days; null when blank (off). */
+    @Transactional(readOnly = true)
+    public Integer escalateAfter(String id) {
+        return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id)).getEscalateAfter();
+    }
+
     /** The sheet's grace days; null when blank (off). */
     @Transactional(readOnly = true)
     public Integer graceDays(String id) {

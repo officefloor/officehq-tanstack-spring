@@ -129,6 +129,10 @@ public class Claim {
     @Column(name = "reminded_on")
     private LocalDate remindedOn;
 
+    /** Whether the claim was ever escalated by a reminder; once per claim ever. */
+    @Column(name = "escalated", nullable = false)
+    private boolean escalated;
+
     /** The claim's external reference, spaces around it removed; null for none. */
     @Column(name = "ext_ref", length = 120)
     private String ref;
@@ -290,6 +294,15 @@ public class Claim {
     /** Records that a reminder was written for the claim on the day. */
     void remind(LocalDate today) {
         this.remindedOn = today;
+    }
+
+    /** Marks the claim escalated. */
+    void escalate() {
+        this.escalated = true;
+    }
+
+    public boolean isEscalated() {
+        return escalated;
     }
 
     public LocalDate getRemindedOn() {

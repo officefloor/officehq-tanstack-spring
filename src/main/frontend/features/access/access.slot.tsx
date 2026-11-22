@@ -98,6 +98,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const [roundingTouched, setRoundingTouched] = useState(false);
   const [graceDays, setGraceDays] = useState('');
   const [graceTouched, setGraceTouched] = useState(false);
+  const [escalateAfter, setEscalateAfter] = useState('');
+  const [escalateTouched, setEscalateTouched] = useState(false);
   const [fiscalStartMonth, setFiscalStartMonth] = useState('');
   const [entryDate, setEntryDate] = useState('');
   const [entryTouched, setEntryTouched] = useState(false);
@@ -141,6 +143,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     setRoundingTouched(false);
     setGraceDays('');
     setGraceTouched(false);
+    setEscalateAfter('');
+    setEscalateTouched(false);
     setFiscalStartMonth('');
     setEntryDate('');
     setEntryTouched(false);
@@ -175,7 +179,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; gradeGrace: [string, string][]; gradeProof: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; rounding: string | null; graceDays: string | null; fiscalStartMonth: string | null; entryDate: string | null; pot: string | null; alertThreshold: string | null; parent: string | null; perms: [string, string][] }) => {
+    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; gradeGrace: [string, string][]; gradeProof: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; rounding: string | null; graceDays: string | null; escalateAfter: string | null; fiscalStartMonth: string | null; entryDate: string | null; pot: string | null; alertThreshold: string | null; parent: string | null; perms: [string, string][] }) => {
       let saved: Settings | undefined;
       if (body.limit !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit, from: body.from['clerk-limit'] ?? '' });
@@ -234,6 +238,9 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       if (body.graceDays !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/grace-days`, { user, value: body.graceDays });
       }
+      if (body.escalateAfter !== null) {
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/escalate-after`, { user, value: body.escalateAfter });
+      }
       if (body.fiscalStartMonth !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/fiscal-start-month`, { user, value: body.fiscalStartMonth });
       }
@@ -291,6 +298,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     const rt = reviewThreshold.trim();
     const rd = rounding.trim();
     const gd = graceDays.trim();
+    const ea = escalateAfter.trim();
     const fm = fiscalStartMonth.trim();
     const ed = entryDate.trim();
     const pt = pot.trim();
@@ -357,6 +365,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setError('Type grace days as a whole number of days, or leave it blank for off.');
       return;
     }
+    if (!GRACE_DAYS.test(ea)) {
+      setError('Type the escalation gap as a whole number of days, or leave it blank for off.');
+      return;
+    }
     if (fm !== '' && !FISCAL_START_MONTH.test(fm)) {
       setError('Type the fiscal year start month as a whole number from 1 to 12.');
       return;
@@ -411,7 +423,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           && !noteTouched && nt === '' && froms['note-threshold'] === undefined
           && !reviewTouched && rt === '' && froms['review-threshold'] === undefined
           && !roundingTouched && rd === '' && froms['rounding'] === undefined
-          && !graceTouched && gd === '' && fm === '' && !entryTouched && ed === '' && !potTouched && pt === '' && !alertTouched && at === '' && !parentTouched && pa === '' && gg.length === 0 && gp.length === 0)
+          && !graceTouched && gd === '' && !escalateTouched && ea === '' && fm === '' && !entryTouched && ed === '' && !potTouched && pt === '' && !alertTouched && at === '' && !parentTouched && pa === '' && gg.length === 0 && gp.length === 0)
         ? l : null,
       cap: capTouched || k !== '' || froms['cap'] !== undefined ? k : null,
       proofThreshold: proofTouched || q !== '' || froms['proof-threshold'] !== undefined ? q : null,
@@ -419,6 +431,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       reviewThreshold: reviewTouched || rt !== '' || froms['review-threshold'] !== undefined ? rt : null,
       rounding: roundingTouched || rd !== '' || froms['rounding'] !== undefined ? rd : null,
       graceDays: graceTouched || gd !== '' ? gd : null,
+      escalateAfter: escalateTouched || ea !== '' ? ea : null,
       fiscalStartMonth: fm !== '' ? fm : null,
       entryDate: entryTouched || ed !== '' ? ed : null,
       pot: potTouched || pt !== '' ? pt : null,
@@ -673,6 +686,20 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           />
         </label>{' '}
         <label>
+          Escalate after{' '}
+          <input
+            data-testid="setting-escalate-after"
+            placeholder="days (blank: off)"
+            value={escalateAfter}
+            onFocus={() => setEscalateTouched(true)}
+            onChange={(e) => {
+              setEscalateAfter(e.target.value);
+              setEscalateTouched(true);
+              setError('');
+            }}
+          />
+        </label>{' '}
+        <label>
           Fiscal year start month{' '}
           <input
             data-testid="setting-fiscal-start-month"
@@ -855,6 +882,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       <p>
         Grace days (blank: off):{' '}
         <span data-testid="setting-grace-days-current">{save.isPending ? '' : (settings.data?.graceDays ?? '')}</span>
+      </p>
+      <p>
+        Escalate after, days (blank: off):{' '}
+        <span data-testid="setting-escalate-after-current">{save.isPending ? '' : (settings.data?.escalateAfter ?? '')}</span>
       </p>
       <p>
         Fiscal year start month:{' '}
