@@ -1,0 +1,64 @@
+{
+  "checkpoint": 181,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp181_sheet-notes",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet has notes: a text and an add button (NOTE_ADDED text=<text>; a blank note is refused with\nan error beside the entry). Show the notes newest first as <sheet's today when added> <user>:\n<text>. Under an as-of date the list shows the notes added while the sheet's today was on or before\nthat date.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet has notes: a text and an add button (NOTE_ADDED text=<text>; a blank note is refused with\nan error beside the entry). Show the notes newest first as <sheet's today when added> <user>:\n<text>. Under an as-of date the list shows the notes added while the sheet's today was on or before\nthat date.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "aed3c5c5ca05000c7048dd9dcb9bd43f3d517028",
+  "reset_sha": "",
+  "preagent_sha": "23257b8dc618e719044935e5496da0650ef7593f",
+  "prev_sha": "23257b8dc618e719044935e5496da0650ef7593f",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7497341999999999,
+    "input_tokens": 6,
+    "output_tokens": 744,
+    "cache_read_tokens": 119614,
+    "cache_creation_tokens": 1342,
+    "num_turns": 2,
+    "duration_ms": 8419,
+    "duration_api_ms": 90165,
+    "model": "claude-opus-5-5",
+    "session_id": "e40e6d1a-fb7b-491f-8724-f2b6af5d5616",
+    "stop_reason": "success",
+    "result_text": "Sheet notes are in, and all 4 acceptance tests pass with `bin/e2e`.\n\n**What it does**\n- The sheet has a new Notes panel with a text field and an Add button. Notes are listed newest first as `<sheet's today when added> <user>: <text>`, for example `2026-03-11 uma: third`.\n- Adding a note writes `NOTE_ADDED sheet=\u2026 by=\u2026 text=\u2026` to the audit file. When the user is acting for someone under a delegation, the existing audit code adds ` for=<delegator>` to the end of the line.\n- A blank note shows an error beside the entry and nothing is saved. Viewers and archived sheets are refused by the app's existing checks, so I didn't add new ones.\n- Under an as-of date, the list shows only notes added while the sheet's today was on or before that date.\n\n**One design choice:** in the as-of view, notes are read from the live data, filtered by the date stored on each note. The rest of the app reads from saved copies of the sheet. A copy saved for a date can miss notes added after the sheet's today was moved back to an earlier date, which the live data plus the stored date catches. The catch is that this query names the main database schema directly, so it bypasses the as-of view's usual mechanism. No test moves today backwards, so that case is unverified.\n\n**Files added**\n- `src/main/resources/db/migration/V101__sheet_note.sql` (new `sheet_note` table)\n- `src/main/java/net/officefloor/hq/app/note/` (the data model, storage, service, `/api/sheets/{sheet}/notes` endpoint, and the error for a refused note)\n- `src/main/frontend/features/notes/notes.ts` and `notes.slot.tsx`",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7497341999999999,
+        "num_turns": 2,
+        "duration_ms": 8419,
+        "duration_api_ms": 90165,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp181.agent.jsonl",
+  "agent_diff_file": "cp181.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
