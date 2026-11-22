@@ -1,0 +1,85 @@
+{
+  "checkpoint": 32,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp32_rounding-policy-date",
+  "phase": "early",
+  "type": "mutative",
+  "mutates": [
+    7,
+    12,
+    15,
+    16,
+    20,
+    21,
+    23,
+    26,
+    27
+  ],
+  "replaced_tests": [
+    "cp07_rates-and-due.spec.ts::rates and due",
+    "cp12_half-even.spec.ts::half even",
+    "cp15_statements.spec.ts::statements",
+    "cp16_rollup-audit.spec.ts::rollup audit scenario 3",
+    "cp20_open-claims-immutable.spec.ts::open claims immutable scenario 1",
+    "cp21_retire.spec.ts::retire scenario 2",
+    "cp23_roles-and-clerk-limit.spec.ts::roles and clerk limit",
+    "cp26_late-charge.spec.ts::late charge",
+    "cp26_late-charge.spec.ts::late charge scenario 2",
+    "cp27_patrons-and-backing.spec.ts::patrons and backing scenario 2"
+  ],
+  "request": {
+    "spec": "The sheet has a policy date (settings, SETTING_CHANGED key=policy-date value=<date>); when it is\nblank the policy date is the sheet's today. A claim dated before the policy date rounds half up;\na claim dated on or after it rounds half to even. This decides every rounding of that claim's live\nfigures (the rate step and the late charge). A correction rounds by the date of the claim it\ncorrects, not its own. Settled figures stay frozen and figures bound by a statement stay bound.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet has a policy date (settings, SETTING_CHANGED key=policy-date value=<date>); when it is\nblank the policy date is the sheet's today. A claim dated before the policy date rounds half up;\na claim dated on or after it rounds half to even. This decides every rounding of that claim's live\nfigures (the rate step and the late charge). A correction rounds by the date of the claim it\ncorrects, not its own. Settled figures stay frozen and figures bound by a statement stay bound.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "fad657b0543df3f4c6d746cb743997c145bc24e9",
+  "reset_sha": "",
+  "preagent_sha": "d51686f49e5a566e50f4ad11e58f9c9a91aa1e24",
+  "prev_sha": "d51686f49e5a566e50f4ad11e58f9c9a91aa1e24",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8882878000000001,
+    "input_tokens": 34,
+    "output_tokens": 12881,
+    "cache_read_tokens": 760499,
+    "cache_creation_tokens": 59804,
+    "num_turns": 17,
+    "duration_ms": 312294,
+    "duration_api_ms": 112816,
+    "model": "claude-opus-5-5",
+    "session_id": "db1d3be9-6bf4-4b08-bfcc-f01a3a9e84b1",
+    "stop_reason": "success",
+    "result_text": "The policy-date rounding rule is in place, and all 4 acceptance tests pass with `bin/e2e`.\n\n**What changed**\n- **Stored data:** a new migration, `V25__sheet_policy_date.sql`, adds a `policy_date` column to the sheet; it is empty when the setting is blank. When it's blank, the sheet's today is used.\n- **Server:**\n  - A new endpoint, `PUT /settings/policy-date`, saves the date and writes `SETTING_CHANGED ... key=policy-date value=<date or blank>`. The date now also comes back with the other settings.\n  - Saving the date also writes the usual rollup lines, because it can change live dues. If no figure moves (for example, every claim is already settled or on a statement), only the setting line is written, which is what the test expects.\n- **Rounding** (`DueService`): each claim now gets a rounding mode. It rounds half up if it's dated before the policy date, and half to even if dated on or after it. That mode is used for both the rate step and the late charge. A correction rounds by the date of the claim it corrects. Settled and statement-bound figures are not recalculated, so they stay as they were.\n- **Settling** (`ClaimService.changeStatus`): the due that gets frozen at settlement, and the one checked against the clerk limit, use the same rounding.\n- **Front end:** the settings form has a new Policy date field (`setting-policy-date`) and shows the saved value (`setting-policy-date-current`).\n\n**One behaviour to know about:** leaving every settings field blank and saving still clears the clerk limit, as before. The policy date is sent whenever its field has been edited, so typing it blank clears it, and this no longer clears the clerk limit too. The test clears it by pressing Delete in a field that is already empty, which doesn't count as a change, so a Delete or Backspace keypress there also counts as editing it. Other keys, like Tab, don't, so moving through the field won't clear a saved date.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8882878000000001,
+        "num_turns": 17,
+        "duration_ms": 312294,
+        "duration_api_ms": 112816,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp32.agent.jsonl",
+  "agent_diff_file": "cp32.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
