@@ -9,6 +9,8 @@ import { validDate } from '../rates/rates';
 import { periodsKey, periodsPath, usePeriods } from './periods';
 import type { Period } from './periods';
 
+type PeriodAction = 'close' | 'soft-close' | 'reopen';
+
 /** The sheet's periods with each one's due-total, and a form to add one. */
 function Periods({ user, sheet }: { user: string; sheet: string }) {
   const periods = usePeriods(sheet);
@@ -22,7 +24,7 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
 
   const act = useMutation({
-    mutationFn: ({ name, action }: { name: string; action: 'close' | 'reopen' }) =>
+    mutationFn: ({ name, action }: { name: string; action: PeriodAction }) =>
       postJson<Period>(`${periodsPath(sheet)}/${encodeURIComponent(name)}/${action}`, { user }),
     onSuccess: async () => {
       await Promise.all([
@@ -36,11 +38,13 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
         [name]:
           action === 'close'
             ? 'That period cannot be closed now.'
-            : 'That period cannot be reopened: it is not closed, or your role may not reopen it.',
+            : action === 'soft-close'
+              ? 'That period cannot be soft-closed: it is already closed, or your role may not close it.'
+              : 'That period cannot be reopened: it is not closed, or your role may not reopen it.',
       })),
   });
 
-  const periodAction = (name: string, action: 'close' | 'reopen') => {
+  const periodAction = (name: string, action: PeriodAction) => {
     setRowErrors((errs) => {
       const { [name]: _gone, ...rest } = errs;
       return rest;
@@ -200,7 +204,7 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
               <td data-testid="period-from">{p.from}</td>
               <td data-testid="period-to">{p.to}</td>
               <td data-testid="period-due-total">{dues.data?.periods?.[p.name] ?? ''}</td>
-              <td data-testid="period-closed">{p.closed ? 'yes' : 'no'}</td>
+              <td data-testid="period-closed">{p.closed ? 'yes' : p.softClosed ? 'soft' : 'no'}</td>
               <td>
                 <button
                   type="button"
@@ -209,6 +213,14 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
                   onClick={() => periodAction(p.name, 'close')}
                 >
                   Close
+                </button>{' '}
+                <button
+                  type="button"
+                  data-testid="period-soft-close"
+                  disabled={act.isPending && act.variables?.name === p.name}
+                  onClick={() => periodAction(p.name, 'soft-close')}
+                >
+                  Soft-close
                 </button>{' '}
                 <button
                   type="button"

@@ -28,9 +28,10 @@ public class PeriodController {
             @NotNull LocalDate to) {
     }
 
-    public record PeriodView(Long id, String name, LocalDate from, LocalDate to, boolean closed) {
+    public record PeriodView(Long id, String name, LocalDate from, LocalDate to, boolean closed,
+            boolean softClosed) {
         static PeriodView of(Period p) {
-            return new PeriodView(p.getId(), p.getName(), p.getFrom(), p.getTo(), p.isClosed());
+            return new PeriodView(p.getId(), p.getName(), p.getFrom(), p.getTo(), p.isClosed(), p.isSoftClosed());
         }
     }
 
@@ -82,7 +83,14 @@ public class PeriodController {
         return PeriodView.of(closer.close(sheet, request.user(), name));
     }
 
-    /** Reopens a closed period (stewards only), making its due-total live again. */
+    /** Soft-closes a period, fixing its figures while its claims can still change. */
+    @PostMapping("/{name}/soft-close")
+    public PeriodView softClose(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable String name,
+            @RequestBody @Valid ActionRequest request) {
+        return PeriodView.of(closer.softClose(sheet, request.user(), name));
+    }
+
+    /** Reopens a closed or soft-closed period (stewards only), making its due-total live again. */
     @PostMapping("/{name}/reopen")
     public PeriodView reopen(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable String name,
             @RequestBody @Valid ActionRequest request) {

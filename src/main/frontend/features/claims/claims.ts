@@ -36,6 +36,8 @@ export type Claim = {
   splitFrom: string | null;
   /** Who holds the claim's editor open (locked against everyone else) on the sheet's today; null when no one does. */
   lockedBy: string | null;
+  /** Whether the claim was added while its period was soft-closed. */
+  lateEntry: boolean;
 };
 export type ClaimLogLine = { status: ClaimStatus; by: string; on: string; due: string };
 export type ClaimSummary = { claimed: Record<string, string>; total: string };

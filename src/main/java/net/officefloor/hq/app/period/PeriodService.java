@@ -36,13 +36,13 @@ public class PeriodService {
     }
 
     /**
-     * The people's due-totals fixed when the periods were closed: by period id, then person id. A
-     * closed period has an entry (possibly empty); an open one has none.
+     * The people's due-totals fixed when the periods were closed or soft-closed: by period id, then
+     * person id. Such a period has an entry (possibly empty); an open one has none.
      */
     @Transactional(readOnly = true)
     public Map<Long, Map<Long, BigDecimal>> fixedPersonTotals(List<Period> sheetPeriods) {
         Map<Long, Map<Long, BigDecimal>> out = new HashMap<>();
-        List<Long> closed = sheetPeriods.stream().filter(Period::isClosed).map(Period::getId).toList();
+        List<Long> closed = sheetPeriods.stream().filter(Period::isFixed).map(Period::getId).toList();
         if (closed.isEmpty()) {
             return out;
         }
@@ -127,6 +127,13 @@ public class PeriodService {
     public Period closedOn(String sheet, LocalDate date) {
         Period p = of(periods.findBySheetIdOrderByFromAsc(sheet), date);
         return p != null && p.isClosed() ? p : null;
+    }
+
+    /** The soft-closed period whose dates contain the date, or null. */
+    @Transactional(readOnly = true)
+    public Period softClosedOn(String sheet, LocalDate date) {
+        Period p = of(periods.findBySheetIdOrderByFromAsc(sheet), date);
+        return p != null && p.isSoftClosed() ? p : null;
     }
 
     /** Refuses a change to a claim dated inside a closed period. */

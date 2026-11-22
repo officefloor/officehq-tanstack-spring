@@ -97,6 +97,10 @@ public class Claim {
     @Column(name = "split_from", length = 120)
     private String splitFrom;
 
+    /** Whether the claim was added while its period was soft-closed. */
+    @Column(name = "late_entry", nullable = false)
+    private boolean lateEntry;
+
     /** Who holds the claim's editor open; null when no one does. */
     @Column(name = "locked_by", length = 100)
     private String lockedBy;
@@ -164,6 +168,15 @@ public class Claim {
 
     public String getSplitFrom() {
         return splitFrom;
+    }
+
+    /** Marks the claim as added while its period was soft-closed. */
+    void markLateEntry() {
+        this.lateEntry = true;
+    }
+
+    public boolean isLateEntry() {
+        return lateEntry;
     }
 
     /** Defers the claim until the date. */

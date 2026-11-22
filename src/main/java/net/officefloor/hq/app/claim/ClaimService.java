@@ -127,10 +127,18 @@ public class ClaimService {
         LocalDate on = date != null ? date : sheets.today(sheet);
         person.requireClaimable(on);
         periods.requireOpen(sheet, on);
-        Claim claim = claims.saveAndFlush(new Claim(sheet, personId, amount, on, note, corrects,
-                on.plusDays(termsFor(sheet, person, on))));
+        Claim fresh = new Claim(sheet, personId, amount, on, note, corrects,
+                on.plusDays(termsFor(sheet, person, on)));
+        boolean late = periods.softClosedOn(sheet, on) != null;
+        if (late) {
+            fresh.markLateEntry();
+        }
+        Claim claim = claims.saveAndFlush(fresh);
         logStatus(sheet, user, person, claim);
         record("CLAIM_ADDED", sheet, user, person, claim);
+        if (late) {
+            record("LATE_ENTRY", sheet, user, person, claim);
+        }
         return claim;
     }
 

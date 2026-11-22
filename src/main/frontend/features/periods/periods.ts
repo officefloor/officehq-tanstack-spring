@@ -2,8 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { sheetKey } from '../session/session';
 
-/** A period of the sheet: a unique name, and a from and to date, both inclusive. */
-export type Period = { id: number; name: string; from: string; to: string; closed: boolean };
+/** A period of the sheet: a unique name, and a from and to date, both inclusive. A soft-closed period
+ *  has its figures fixed while its claims can still change. */
+export type Period = { id: number; name: string; from: string; to: string; closed: boolean; softClosed: boolean };
 
 /** Query key for the sheet's periods; under sheetKey, so a re-load re-reads it. */
 export const periodsKey = (sheet: string) => [...sheetKey(sheet), 'periods'] as const;

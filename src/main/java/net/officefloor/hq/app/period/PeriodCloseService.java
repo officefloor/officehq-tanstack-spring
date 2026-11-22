@@ -47,7 +47,26 @@ public class PeriodCloseService {
         if (period.isClosed()) {
             throw new PeriodRefusedException("The period " + name + " is already closed");
         }
-        fix(sheet, user, period, "");
+        fix(sheet, user, period, "", false);
+        return period;
+    }
+
+    /**
+     * Soft-closes the period, fixing its due-total and every person's for it while its claims can
+     * still change; refused when the user's role may not close or it is already closed or
+     * soft-closed. Writes PERIOD_SOFT_CLOSED.
+     */
+    @Transactional
+    public Period softClose(String sheet, String user, String name) {
+        sheets.lock(sheet);
+        Period period = periods.require(sheet, name);
+        if (!access.may(sheet, user, Action.close)) {
+            throw new PeriodRefusedException("A " + access.roleOf(sheet, user) + " may not close the period " + name);
+        }
+        if (period.isFixed()) {
+            throw new PeriodRefusedException("The period " + name + " is already closed");
+        }
+        fix(sheet, user, period, "", true);
         return period;
     }
 
@@ -68,21 +87,35 @@ public class PeriodCloseService {
                 .filter(p -> !p.isClosed() && p.getTo().plusDays(grace).isBefore(today))
                 .sorted(Comparator.comparing(Period::getTo)).toList();
         for (Period p : due) {
-            fix(sheet, user, p, " auto=yes");
+            fix(sheet, user, p, " auto=yes", false);
         }
     }
 
-    /** Fixes the period's due-total and every person's for it, closing it; writes PERIOD_CLOSED. */
-    private void fix(String sheet, String user, Period period, String suffix) {
+    /**
+     * Fixes (afresh) the period's due-total and every person's for it, closing or soft-closing it;
+     * writes PERIOD_CLOSED or PERIOD_SOFT_CLOSED.
+     */
+    private void fix(String sheet, String user, Period period, String suffix, boolean soft) {
         String name = period.getName();
+        if (period.isFixed()) {
+            // A soft-closed period being closed: its figures are worked out live again, then fixed.
+            personTotals.deleteByPeriodId(period.getId());
+            period.reopen();
+            personTotals.flush();
+            repository.flush();
+        }
         DueService.Dues due = dues.dues(sheet);
         BigDecimal total = due.periods().getOrDefault(name, BigDecimal.ZERO).setScale(2);
         due.peoplePeriods().forEach((person, byPeriod) -> personTotals.save(new PeriodPersonTotal(period.getId(),
                 person, byPeriod.getOrDefault(name, BigDecimal.ZERO).setScale(2))));
-        period.close(total);
+        if (soft) {
+            period.softClose(total);
+        } else {
+            period.close(total);
+        }
         personTotals.flush();
         repository.flush();
-        audit.recordOnCommit("PERIOD_CLOSED sheet=" + sheet + " by=" + user.strip() + " period=" + name
+        audit.recordOnCommit((soft ? "PERIOD_SOFT_CLOSED" : "PERIOD_CLOSED") + " sheet=" + sheet + " by=" + user.strip() + " period=" + name
                 + " total=" + total.toPlainString() + suffix);
     }
 
@@ -97,7 +130,7 @@ public class PeriodCloseService {
         if (!access.may(sheet, user, Action.reopen)) {
             throw new PeriodRefusedException("A " + access.roleOf(sheet, user) + " may not reopen the period " + name);
         }
-        if (!period.isClosed()) {
+        if (!period.isFixed()) {
             throw new PeriodRefusedException("The period " + name + " is not closed");
         }
         personTotals.deleteByPeriodId(period.getId());
