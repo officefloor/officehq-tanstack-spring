@@ -34,11 +34,23 @@ public class BulkSettleService {
         this.rollup = rollup;
     }
 
+    /** The number of the sheet's last settle batch; null when there has been none. */
+    public Integer lastBatch(String sheet) {
+        return sheets.lastSettleBatch(sheet);
+    }
+
     public Result settle(String sheet, String user, Collection<Long> ids) {
         if (sheets.archived(sheet)) {
             return new Result(0, new HashSet<>(ids).size()); // nothing changes on an archived sheet
         }
-        int settled = BulkClaims.apply(claims, people, rollup, sheet, user, ids, ClaimStatus.SETTLED);
+        // the first claim to go through opens the sheet's next batch; each one that does is marked with it
+        int[] batch = {0};
+        int settled = BulkClaims.apply(claims, people, rollup, sheet, user, ids, ClaimStatus.SETTLED, c -> {
+            if (batch[0] == 0) {
+                batch[0] = sheets.nextSettleBatch(sheet);
+            }
+            claims.markSettleBatch(c, batch[0]);
+        });
         return new Result(settled, new HashSet<>(ids).size() - settled);
     }
 }

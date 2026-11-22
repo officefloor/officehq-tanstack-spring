@@ -58,6 +58,10 @@ public class Sheet {
     private LocalDate entryDate;
 
     /** Whether the sheet is archived: everything stays visible and every change is refused. */
+    /** The number of the sheet's last settle batch (a bulk settle that settled a claim); 0 before the first. */
+    @Column(name = "last_settle_batch", nullable = false)
+    private int lastSettleBatch;
+
     @Column(name = "archived", nullable = false)
     private boolean archived;
 
@@ -144,6 +148,16 @@ public class Sheet {
 
     public void archive() {
         this.archived = true;
+    }
+
+    /** Gives out the sheet's next settle batch number. */
+    public int nextSettleBatch() {
+        return ++lastSettleBatch;
+    }
+
+    /** The number of the sheet's last settle batch; 0 when there has been none. */
+    public int getLastSettleBatch() {
+        return lastSettleBatch;
     }
 
     /** Gives out the sheet's next claim number. */

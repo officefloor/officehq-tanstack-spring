@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/submitOnce';
 import { PeopleTools } from '../../slots/defs/personRow';
-import { claimsRootKey } from './claims';
+import { claimsRootKey, useLastSettleBatch } from './claims';
 import { dueKey } from '../due/due';
 import { peopleKey } from '../people/people';
 import { clearSelectedClaims, useSelectedClaims } from './selection';
@@ -17,6 +17,7 @@ function BulkSettle({ user, sheet }: { user: string; sheet: string }) {
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState('');
   const once = useSubmitOnce();
+  const lastBatch = useLastSettleBatch(sheet);
 
   // a selection belongs to the sheet it was made on
   useEffect(() => {
@@ -52,7 +53,8 @@ function BulkSettle({ user, sheet }: { user: string; sheet: string }) {
     <div>
       <button type="button" data-testid="bulk-settle" disabled={settle.isPending} onClick={press}>
         Settle selected claims
-      </button>
+      </button>{' '}
+      Last batch: <span data-testid="bulk-settle-batch">{lastBatch.data?.batch ?? ''}</span>
       {result && (
         <>
           {' '}

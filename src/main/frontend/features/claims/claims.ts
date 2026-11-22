@@ -50,6 +50,8 @@ export type Claim = {
   voidReason: string | null;
   /** The claim's comments, oldest first: who wrote each, the sheet's today then, and its text. */
   comments: ClaimComment[];
+  /** The number of the settle batch (bulk settle) that settled the claim; null for a claim not settled by one. */
+  batch: number | null;
 };
 export type ClaimComment = { by: string; on: string; text: string };
 export type ClaimLogLine = { status: ClaimStatus; by: string; on: string; due: string };
@@ -58,6 +60,7 @@ export type ClaimSummary = { claimed: Record<string, string>; total: string };
 /** Query key for everything about the sheet's claims; under sheetKey, so a re-load re-reads it. */
 export const claimsRootKey = (sheet: string) => [...sheetKey(sheet), 'claims'] as const;
 export const claimsKey = (sheet: string) => [...claimsRootKey(sheet), 'list'] as const;
+export const settleBatchKey = (sheet: string) => [...claimsRootKey(sheet), 'settle-batch'] as const;
 export const claimSummaryKey = (sheet: string) => [...claimsRootKey(sheet), 'summary'] as const;
 
 const sheetPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}`;
@@ -69,6 +72,14 @@ export function useClaims(sheet: string) {
   return useQuery({
     queryKey: claimsKey(sheet),
     queryFn: () => getJson<Claim[]>(`${sheetPath(sheet)}/claims`),
+  });
+}
+
+/** The number of the sheet's last settle batch; null when there has been none. */
+export function useLastSettleBatch(sheet: string) {
+  return useQuery({
+    queryKey: settleBatchKey(sheet),
+    queryFn: () => getJson<{ batch: number | null }>(`${sheetPath(sheet)}/claims/bulk-settle/batch`),
   });
 }
 

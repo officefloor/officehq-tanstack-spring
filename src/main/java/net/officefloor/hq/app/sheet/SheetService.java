@@ -154,6 +154,19 @@ public class SheetService {
         return sheet.nextClaimNumber();
     }
 
+    /** Gives out the sheet's next settle batch number: 1, 2, ... The sheet's row stays locked until the calling transaction ends. */
+    @Transactional
+    public int nextSettleBatch(String id) {
+        Sheet sheet = sheets.findForUpdate(id).orElseThrow(() -> new SheetNotFoundException(id));
+        return sheet.nextSettleBatch();
+    }
+
+    /** The number of the sheet's last settle batch; null when there has been none (or the sheet is unknown). */
+    @Transactional(readOnly = true)
+    public Integer lastSettleBatch(String id) {
+        return sheets.findById(id).map(Sheet::getLastSettleBatch).filter(n -> n > 0).orElse(null);
+    }
+
     /** Whether a claim opened now is numbered within its period (the setting is a date and today is on or after it). */
     @Transactional(readOnly = true)
     public boolean numbersByPeriod(String id) {

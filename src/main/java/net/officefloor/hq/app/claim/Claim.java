@@ -140,6 +140,10 @@ public class Claim {
     @Column(name = "void_reason", length = 100)
     private String voidReason;
 
+    /** The number of the settle batch (bulk settle) that settled the claim; null for a claim not settled by one. */
+    @Column(name = "settle_batch")
+    private Integer settleBatch;
+
     protected Claim() {
     }
 
@@ -432,6 +436,15 @@ public class Claim {
             }
         }
         return new ArrayList<>(out);
+    }
+
+    /** Records the settle batch that settled the claim. */
+    void settleBatch(int batch) {
+        this.settleBatch = batch;
+    }
+
+    public Integer getSettleBatch() {
+        return settleBatch;
     }
 
     public Long getId() {

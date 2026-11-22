@@ -389,6 +389,14 @@ public class ClaimService {
         return claim;
     }
 
+    /** Marks a claim just settled (or left PENDING) by a bulk settle with the batch's number. */
+    @Transactional
+    public void markSettleBatch(Claim claim, int batch) {
+        Claim c = claims.findById(claim.getId()).orElseThrow();
+        c.settleBatch(batch);
+        claims.flush();
+    }
+
     /** Days after its settlement (the status log's first SETTLED date) a steward may still void a SETTLED claim. */
     static final int VOID_SETTLED_DAYS = 7;
 
