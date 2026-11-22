@@ -6,6 +6,7 @@ import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import { peopleKey, peoplePath } from '../people/people';
 import type { Person } from '../people/people';
 import { dueKey } from '../due/due';
+import { poolsKey } from '../pools/pools';
 import { usePersonError } from '../people/personError';
 
 /**
@@ -27,6 +28,8 @@ function RetireCell({ user, sheet, person }: { user: string; sheet: string; pers
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: peopleKey(sheet) }),
         queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
+        // a retired member's share is spread over the others, so the pools' cuts change
+        queryClient.invalidateQueries({ queryKey: poolsKey(sheet) }),
       ]);
     },
     onError: () => setError('This person could not be retired.'),

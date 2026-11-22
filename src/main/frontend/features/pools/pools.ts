@@ -20,7 +20,7 @@ export type PoolMember = {
   to: string | null;
   current: boolean;
 };
-/** A pool: its members, and its total share (a retired member counts 0.00); balanced at exactly 100.00. */
+/** A pool: its members, and its total share (a retired member counts as given); balanced at exactly 100.00. */
 export type Pool = { name: string; totalShare: string; balanced: boolean; members: PoolMember[] };
 
 /** Query key for the sheet's pools; under sheetKey, so a re-load re-reads it. */
@@ -58,9 +58,10 @@ export function memberRetired(m: PoolMember, people: Person[] | undefined): bool
   return p ? p.retiredFrom !== null : m.retired;
 }
 
-/** A pool's total share in hundredths of a percent, a retired member or one out of its dates counting nothing. */
-export function poolTotal(pool: Pool, people: Person[] | undefined): number {
-  return pool.members.reduce((t, m) => t + (!m.current || memberRetired(m, people) ? 0 : hundredths(m.share)), 0);
+/** A pool's total share in hundredths of a percent, a member out of its dates counting nothing (a retired
+ *  member's share counts as given). */
+export function poolTotal(pool: Pool, _people?: Person[] | undefined): number {
+  return pool.members.reduce((t, m) => t + (!m.current ? 0 : hundredths(m.share)), 0);
 }
 
 /** Whether a pool shows its cuts: the server's cuts, only while the pool is still balanced here too. */
