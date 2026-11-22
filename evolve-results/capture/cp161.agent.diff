@@ -1,0 +1,96 @@
+diff --git a/src/main/frontend/api/http.ts b/src/main/frontend/api/http.ts
+index 734f4fb..c1cf06b 100644
+--- a/src/main/frontend/api/http.ts
++++ b/src/main/frontend/api/http.ts
+@@ -54,3 +54,23 @@ export function putJson<T>(path: string, body: unknown): Promise<T> {
+     body: JSON.stringify(body),
+   });
+ }
++
++/**
++ * Downloads a file the server builds, as a read sent with this screen's as-of date: while one is
++ * set, the file holds the sheet's figures as of that date.
++ */
++export async function downloadFile(path: string, filename: string): Promise<void> {
++  const asOf = currentAsOf();
++  const res = await fetch(path, asOf ? { headers: { 'X-As-Of': asOf } } : undefined);
++  if (!res.ok) {
++    throw new HttpError(`GET ${path} -> ${res.status}`, res.status);
++  }
++  const url = URL.createObjectURL(await res.blob());
++  const a = document.createElement('a');
++  a.href = url;
++  a.download = filename;
++  document.body.appendChild(a);
++  a.click();
++  a.remove();
++  setTimeout(() => URL.revokeObjectURL(url), 0);
++}
+diff --git a/src/main/frontend/features/export/export.slot.tsx b/src/main/frontend/features/export/export.slot.tsx
+index 79cb08b..508e118 100644
+--- a/src/main/frontend/features/export/export.slot.tsx
++++ b/src/main/frontend/features/export/export.slot.tsx
+@@ -1,15 +1,11 @@
++import { downloadFile } from '../../api/http';
+ import { PeopleTools } from '../../slots/defs/personRow';
+ import { peoplePath } from '../people/people';
+ 
+-/** Downloads the sheet's people as a CSV file (built by the server from what the store holds now). */
++/** Downloads the sheet's people as a CSV file (built by the server; as of the screen's as-of date when one is set). */
+ function ExportPeople({ sheet }: { user: string; sheet: string }) {
+   const download = () => {
+-    const a = document.createElement('a');
+-    a.href = `${peoplePath(sheet)}/export`;
+-    a.download = 'people.csv';
+-    document.body.appendChild(a);
+-    a.click();
+-    a.remove();
++    void downloadFile(`${peoplePath(sheet)}/export`, 'people.csv');
+   };
+   return (
+     <button type="button" data-testid="export-people" onClick={download}>
+diff --git a/src/main/frontend/features/export/exportClaims.slot.tsx b/src/main/frontend/features/export/exportClaims.slot.tsx
+index c31d270..4398c83 100644
+--- a/src/main/frontend/features/export/exportClaims.slot.tsx
++++ b/src/main/frontend/features/export/exportClaims.slot.tsx
+@@ -1,14 +1,10 @@
++import { downloadFile } from '../../api/http';
+ import { PeopleTools } from '../../slots/defs/personRow';
+ 
+-/** Downloads the sheet's claims as a CSV file (built by the server from what the store holds now). */
++/** Downloads the sheet's claims as a CSV file (built by the server; as of the screen's as-of date when one is set). */
+ function ExportClaims({ sheet }: { user: string; sheet: string }) {
+   const download = () => {
+-    const a = document.createElement('a');
+-    a.href = `/api/sheets/${encodeURIComponent(sheet)}/claims/export`;
+-    a.download = 'claims.csv';
+-    document.body.appendChild(a);
+-    a.click();
+-    a.remove();
++    void downloadFile(`/api/sheets/${encodeURIComponent(sheet)}/claims/export`, 'claims.csv');
+   };
+   return (
+     <button type="button" data-testid="export-claims" onClick={download}>
+diff --git a/src/main/frontend/features/export/exportPools.slot.tsx b/src/main/frontend/features/export/exportPools.slot.tsx
+index 9adf631..505dded 100644
+--- a/src/main/frontend/features/export/exportPools.slot.tsx
++++ b/src/main/frontend/features/export/exportPools.slot.tsx
+@@ -1,15 +1,11 @@
++import { downloadFile } from '../../api/http';
+ import { SheetPanels } from '../../slots/defs/sheetPanels';
+ import { poolsPath } from '../pools/pools';
+ 
+-/** Downloads the sheet's pools as a CSV file (built by the server from what the store holds now). */
++/** Downloads the sheet's pools as a CSV file (built by the server; as of the screen's as-of date when one is set). */
+ function ExportPools({ sheet }: { user: string; sheet: string }) {
+   const download = () => {
+-    const a = document.createElement('a');
+-    a.href = `${poolsPath(sheet)}/export`;
+-    a.download = 'pools.csv';
+-    document.body.appendChild(a);
+-    a.click();
+-    a.remove();
++    void downloadFile(`${poolsPath(sheet)}/export`, 'pools.csv');
+   };
+   return (
+     <p>
