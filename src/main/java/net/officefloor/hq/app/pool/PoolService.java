@@ -21,12 +21,13 @@ import org.springframework.transaction.annotation.Transactional;
  * (retirement date set, whatever the date) counting as given; it is balanced when that is exactly 100.00.
  * When the sheet has a pot, each member of a balanced pool has a cut: the pot times their share
  * divided by 100, rounded half to even to two decimals; the remainder,
- * the pot minus the cuts added up, goes to the member with the largest share (the earliest added on a
- * tie), so the cuts total exactly the pot. An unbalanced pool, or no pot, has no cuts (blank).
+ * the pot minus the cuts added up, goes to the member with the smallest non-zero cut (the latest added
+ * on a tie; a pool with no non-zero cut gives it to the last member with a share in the cuts), so the
+ * cuts total exactly the pot. An unbalanced pool, or no pot, has no cuts (blank).
  * A person with a hold in force on the sheet's today (a hold whose dates include today) has no cut
  * (0.00): their share is spread over the members with a cut, each member's cut then being the pot
  * times their share divided by the shares of the members with a cut added up, rounded half to even,
- * the remainder to the largest share among them (every cut 0.00 when no member has a cut). The
+ * the remainder as above among them (every cut 0.00 when no member has a cut). The
  * pool's total share and balance are unchanged by a hold.
  * A retired member is left out of the cuts the same way (cut 0.00, their share spread over the members
  * with a cut); a pool whose every member (in its dates) is retired has no cuts (blank).
@@ -185,8 +186,8 @@ public class PoolService {
     /**
      * The cuts of a balanced pool's members (in the order added): the pot times each share divided by
      * the shares of the members with a cut added up (100 when none is held), rounded half to even to
-     * two decimals; a retired or held member's is 0.00. The remainder goes to the member with a cut
-     * with the largest share, the earliest added on a tie. No member with a cut: every cut is 0.00.
+     * two decimals; a retired or held member's is 0.00. The remainder goes to the member with the
+     * smallest non-zero cut, the latest added on a tie; with no non-zero cut, to the last member with a cut. No member with a cut: every cut is 0.00.
      * A member out of its dates is left out and has no cut at all (null). Every member (in its dates)
      * retired: no cuts at all (null).
      */
@@ -209,7 +210,8 @@ public class PoolService {
             }
         }
         BigDecimal sum = BigDecimal.ZERO.setScale(2);
-        int largest = -1;
+        int smallest = -1;
+        int lastWithCut = -1;
         for (int i = 0; i < ms.size(); i++) {
             BigDecimal share = ms.get(i).getShare();
             if (out[i]) {
@@ -220,12 +222,16 @@ public class PoolService {
             cuts[i] = !hasCut ? BigDecimal.ZERO.setScale(2)
                     : pot.multiply(share).divide(denominator, 2, RoundingMode.HALF_EVEN);
             sum = sum.add(cuts[i]);
-            if (hasCut && (largest < 0 || share.compareTo(ms.get(largest).getShare()) > 0)) {
-                largest = i;
+            if (hasCut) {
+                lastWithCut = i;
+                if (cuts[i].signum() != 0 && (smallest < 0 || cuts[i].compareTo(cuts[smallest]) <= 0)) {
+                    smallest = i;
+                }
             }
         }
-        if (largest >= 0) {
-            cuts[largest] = cuts[largest].add(pot.setScale(2).subtract(sum));
+        int to = smallest >= 0 ? smallest : lastWithCut;
+        if (to >= 0) {
+            cuts[to] = cuts[to].add(pot.setScale(2).subtract(sum));
         }
         return cuts;
     }
