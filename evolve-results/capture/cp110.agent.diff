@@ -1,0 +1,203 @@
+diff --git a/src/main/frontend/features/consolidated/consolidated.slot.tsx b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+new file mode 100644
+index 0000000..2a1d50f
+--- /dev/null
++++ b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+@@ -0,0 +1,45 @@
++import { useQuery } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++import { SheetPanels } from '../../slots/defs/sheetPanels';
++import { dueKey } from '../due/due';
++
++/** The consolidated figures over the sheet and all its descendants. */
++type Consolidated = { people: number; total: string; overdueTotal: string };
++
++/**
++ * Query key for the consolidated figures; under dueKey (so under sheetKey), so whatever
++ * invalidates what is due, and every re-load, re-reads it.
++ */
++const consolidatedKey = (sheet: string) => [...dueKey(sheet), 'consolidated'] as const;
++
++/**
++ * Consolidated figures over the sheet and all its descendants (a sheet's children are the sheets
++ * naming it as their parent): the number of people, and each sheet's due-total and overdue-total
++ * as that sheet shows them, added up. A sheet with no children shows its own figures.
++ */
++function ConsolidatedFigures({ sheet }: { user: string; sheet: string }) {
++  const figures = useQuery({
++    queryKey: consolidatedKey(sheet),
++    queryFn: () => getJson<Consolidated>(`/api/sheets/${encodeURIComponent(sheet)}/consolidated`),
++  });
++  const d = figures.data;
++
++  return (
++    <section data-testid="consolidated">
++      <span>
++        Consolidated people: <strong data-testid="consolidated-people-count">{d ? String(d.people) : ''}</strong>
++      </span>
++      <span>
++        {' '}
++        Consolidated due total: <strong data-testid="consolidated-due-total">{d?.total ?? ''}</strong>
++      </span>
++      <span>
++        {' '}
++        Consolidated overdue total:{' '}
++        <strong data-testid="consolidated-overdue-total">{d?.overdueTotal ?? ''}</strong>
++      </span>
++    </section>
++  );
++}
++
++export const contribution = SheetPanels.fill({ order: -9, Component: ConsolidatedFigures });
+diff --git a/src/main/java/net/officefloor/hq/app/due/ConsolidatedController.java b/src/main/java/net/officefloor/hq/app/due/ConsolidatedController.java
+new file mode 100644
+index 0000000..aa3137a
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/due/ConsolidatedController.java
+@@ -0,0 +1,33 @@
++package net.officefloor.hq.app.due;
++
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.Size;
++import net.officefloor.hq.app.due.ConsolidatedService.Consolidated;
++import org.springframework.validation.annotation.Validated;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/sheets/{sheet}/consolidated")
++@Validated
++public class ConsolidatedController {
++
++    /** The consolidated figures over the sheet and all its descendants. */
++    public record ConsolidatedView(int people, String total, String overdueTotal) {
++    }
++
++    private final ConsolidatedService service;
++
++    public ConsolidatedController(ConsolidatedService service) {
++        this.service = service;
++    }
++
++    @GetMapping
++    public ConsolidatedView get(@PathVariable @NotBlank @Size(max = 100) String sheet) {
++        Consolidated c = service.consolidated(sheet.strip());
++        return new ConsolidatedView(c.people(), c.total().setScale(2).toPlainString(),
++                c.overdueTotal().setScale(2).toPlainString());
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/due/ConsolidatedService.java b/src/main/java/net/officefloor/hq/app/due/ConsolidatedService.java
+new file mode 100644
+index 0000000..2355fb7
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/due/ConsolidatedService.java
+@@ -0,0 +1,62 @@
++package net.officefloor.hq.app.due;
++
++import java.math.BigDecimal;
++import java.util.ArrayDeque;
++import java.util.Deque;
++import java.util.LinkedHashSet;
++import java.util.Set;
++import net.officefloor.hq.app.person.PersonService;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++/**
++ * Consolidated figures over a sheet and all its descendants (a sheet's children are the sheets
++ * naming it as their parent): the number of people (retired included, as the header counts them),
++ * and each sheet's due-total and overdue-total as that sheet shows them, added up. A sheet with no
++ * children has its own figures.
++ */
++@Service
++public class ConsolidatedService {
++
++    public record Consolidated(int people, BigDecimal total, BigDecimal overdueTotal) {
++    }
++
++    private final SheetService sheets;
++    private final PersonService people;
++    private final DueService dues;
++
++    public ConsolidatedService(SheetService sheets, PersonService people, DueService dues) {
++        this.sheets = sheets;
++        this.people = people;
++        this.dues = dues;
++    }
++
++    @Transactional(readOnly = true)
++    public Consolidated consolidated(String sheet) {
++        int count = 0;
++        BigDecimal total = BigDecimal.ZERO;
++        BigDecimal overdue = BigDecimal.ZERO;
++        for (String s : family(sheet)) {
++            count += people.list(s).size();
++            DueService.Dues d = dues.dues(s);
++            total = total.add(d.total());
++            overdue = overdue.add(d.totalOverdue().total());
++        }
++        return new Consolidated(count, total, overdue);
++    }
++
++    /** The sheet and all its descendants, each once. */
++    private Set<String> family(String sheet) {
++        Set<String> seen = new LinkedHashSet<>();
++        Deque<String> todo = new ArrayDeque<>();
++        todo.add(sheet);
++        while (!todo.isEmpty()) {
++            String s = todo.poll();
++            if (seen.add(s)) {
++                todo.addAll(sheets.children(s));
++            }
++        }
++        return seen;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java b/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
+index 308f9d8..b622f70 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
+@@ -1,6 +1,7 @@
+ package net.officefloor.hq.app.sheet;
+ 
+ import jakarta.persistence.LockModeType;
++import java.util.List;
+ import java.util.Optional;
+ import org.springframework.data.jpa.repository.JpaRepository;
+ import org.springframework.data.jpa.repository.Lock;
+@@ -12,4 +13,7 @@ public interface SheetRepository extends JpaRepository<Sheet, String> {
+     @Lock(LockModeType.PESSIMISTIC_WRITE)
+     @Query("select s from Sheet s where s.id = :id")
+     Optional<Sheet> findForUpdate(String id);
++
++    /** The sheet's children: the sheets naming it as their parent, by id. */
++    List<Sheet> findByParentIdOrderByIdAsc(String parentId);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 1283c3b..4a0f11d 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -2,6 +2,7 @@ package net.officefloor.hq.app.sheet;
+ 
+ import java.math.BigDecimal;
+ import java.time.LocalDate;
++import java.util.List;
+ import net.officefloor.hq.app.person.Grade;
+ import org.springframework.dao.DataIntegrityViolationException;
+ import org.springframework.stereotype.Service;
+@@ -185,6 +186,12 @@ public class SheetService {
+         return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id)).getPot();
+     }
+ 
++    /** The ids of the sheet's children: the sheets naming it as their parent. */
++    @Transactional(readOnly = true)
++    public List<String> children(String id) {
++        return sheets.findByParentIdOrderByIdAsc(id).stream().map(Sheet::getId).toList();
++    }
++
+     /** The sheet's parent sheet id; null when none (or the sheet is unknown). */
+     @Transactional(readOnly = true)
+     public String parent(String id) {
