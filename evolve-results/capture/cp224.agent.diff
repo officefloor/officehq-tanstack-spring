@@ -1,0 +1,249 @@
+diff --git a/src/main/frontend/features/crews/crews.slot.tsx b/src/main/frontend/features/crews/crews.slot.tsx
+index 5fe9eff..38c5ebd 100644
+--- a/src/main/frontend/features/crews/crews.slot.tsx
++++ b/src/main/frontend/features/crews/crews.slot.tsx
+@@ -5,7 +5,7 @@ import { postJson } from '../../api/http';
+ import { useSubmitOnce } from '../../api/submitOnce';
+ import { SheetPanels } from '../../slots/defs/sheetPanels';
+ import { usePeople } from '../people/people';
+-import { useDues } from '../due/due';
++import { dueKey, useDues } from '../due/due';
+ import { poolsKey, usePools } from '../pools/pools';
+ import { crewDueTotal, crewMembersPath, crewPersonLabel, crewPersonName, crewsKey, crewsPath, useCrews } from './crews';
+ import type { Crew } from './crews';
+@@ -24,6 +24,8 @@ function CrewRow({ user, sheet, crew }: { user: string; sheet: string; crew: Cre
+     mutationFn: (id: number) => postJson<Crew[]>(crewMembersPath(sheet, crew.name), { user, personId: id }),
+     onSuccess: (saved) => {
+       queryClient.setQueryData(crewsKey(sheet), saved);
++      // cuts count against the cap, so the due figures move with them
++      void queryClient.invalidateQueries({ queryKey: dueKey(sheet) });
+       void queryClient.invalidateQueries({ queryKey: poolsKey(sheet) });
+       setPersonId('');
+     },
+@@ -107,6 +109,8 @@ function Crews({ user, sheet }: { user: string; sheet: string }) {
+     mutationFn: (body: { name: string; leadId: number }) => postJson<Crew[]>(crewsPath(sheet), { user, ...body }),
+     onSuccess: (saved) => {
+       queryClient.setQueryData(crewsKey(sheet), saved);
++      // cuts count against the cap, so the due figures move with them
++      void queryClient.invalidateQueries({ queryKey: dueKey(sheet) });
+       void queryClient.invalidateQueries({ queryKey: poolsKey(sheet) });
+       setName('');
+       setLeadId('');
+diff --git a/src/main/frontend/features/pools/pools.slot.tsx b/src/main/frontend/features/pools/pools.slot.tsx
+index f3a22a2..a7f17e4 100644
+--- a/src/main/frontend/features/pools/pools.slot.tsx
++++ b/src/main/frontend/features/pools/pools.slot.tsx
+@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { postJson } from '../../api/http';
+ import { useSubmitOnce } from '../../api/submitOnce';
+ import { SheetPanels } from '../../slots/defs/sheetPanels';
++import { dueKey } from '../due/due';
+ import { usePeople } from '../people/people';
+ import { usePeriods } from '../periods/periods';
+ import type { Period } from '../periods/periods';
+@@ -89,6 +90,8 @@ function PoolRow({ user, sheet, pool, all }: { user: string; sheet: string; pool
+       postJson<Pool[]>(poolMembersPath(sheet, pool.name), { user, ...body }),
+     onSuccess: (saved) => {
+       queryClient.setQueryData(poolsKey(sheet), saved);
++      // cuts count against the cap, so the due figures move with them
++      void queryClient.invalidateQueries({ queryKey: dueKey(sheet) });
+       void queryClient.invalidateQueries({ queryKey: [...poolsKey(sheet), 'asof'] });
+       setPersonId('');
+       setShare('');
+@@ -237,6 +240,8 @@ function Pools({ user, sheet }: { user: string; sheet: string }) {
+     mutationFn: (n: string) => postJson<Pool[]>(poolsPath(sheet), { user, name: n }),
+     onSuccess: (saved) => {
+       queryClient.setQueryData(poolsKey(sheet), saved);
++      // cuts count against the cap, so the due figures move with them
++      void queryClient.invalidateQueries({ queryKey: dueKey(sheet) });
+       setName('');
+     },
+     onError: () => setError('That pool could not be added; the name may already be taken.'),
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index ec3d410..0e87144 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -478,12 +478,15 @@ public class AccessController {
+         return settingsOf(sheet);
+     }
+ 
+-    /** Sets the pot (blank: none); not dated, it moves only the cuts shown in the pools. */
++    /** Sets the pot (blank: none); not dated, it moves the cuts, which count against the cap, so the change is followed by its rollup. */
+     @PutMapping("/settings/pot")
+     public SettingsView setPot(@PathVariable @NotBlank @Size(max = 100) String sheet,
+             @RequestBody @Valid PotRequest request) {
+         String v = request.value();
+-        service.setPot(sheet, request.user(), v.isEmpty() ? null : new BigDecimal(v).setScale(2));
++        rollup.change(sheet, request.user(), () -> {
++            service.setPot(sheet, request.user(), v.isEmpty() ? null : new BigDecimal(v).setScale(2));
++            return null;
++        });
+         return settingsOf(sheet);
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/crew/CrewController.java b/src/main/java/net/officefloor/hq/app/crew/CrewController.java
+index 9b155df..9dd5522 100644
+--- a/src/main/java/net/officefloor/hq/app/crew/CrewController.java
++++ b/src/main/java/net/officefloor/hq/app/crew/CrewController.java
+@@ -29,9 +29,12 @@ public class CrewController {
+ 
+     private final CrewService service;
+     private final CrewVisibilityService visibility;
++    private final net.officefloor.hq.app.rollup.RollupService rollup;
+ 
+-    public CrewController(CrewService service, CrewVisibilityService visibility) {
++    public CrewController(CrewService service, CrewVisibilityService visibility,
++            net.officefloor.hq.app.rollup.RollupService rollup) {
+         this.service = service;
++        this.rollup = rollup;
+         this.visibility = visibility;
+     }
+ 
+@@ -53,7 +56,10 @@ public class CrewController {
+     @ResponseStatus(HttpStatus.CREATED)
+     public List<CrewService.CrewView> add(@PathVariable @NotBlank @Size(max = 100) String sheet,
+             @RequestBody @Valid CrewRequest request) {
+-        service.add(sheet, request.user(), request.name(), request.leadId());
++        rollup.change(sheet, request.user(), () -> {
++            service.add(sheet, request.user(), request.name(), request.leadId());
++            return null;
++        });
+         return service.list(sheet);
+     }
+ 
+@@ -62,7 +68,10 @@ public class CrewController {
+     @ResponseStatus(HttpStatus.CREATED)
+     public List<CrewService.CrewView> addMember(@PathVariable @NotBlank @Size(max = 100) String sheet,
+             @PathVariable @NotBlank @Size(max = 100) String crew, @RequestBody @Valid CrewMemberRequest request) {
+-        service.addMember(sheet, request.user(), crew, request.personId());
++        rollup.change(sheet, request.user(), () -> {
++            service.addMember(sheet, request.user(), crew, request.personId());
++            return null;
++        });
+         return service.list(sheet);
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueService.java b/src/main/java/net/officefloor/hq/app/due/DueService.java
+index 7e17321..fe3b7d6 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueService.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueService.java
+@@ -60,9 +60,10 @@ import org.springframework.transaction.annotation.Transactional;
+  * late charge worked out on that floored figure; the floor is applied first. A bound claim's due is the due it showed when its statement was taken.
+  * Settled and closed-period figures keep what they were fixed at.
+  * <p>
+- * A person's due-total is at most the sheet's cap (blank: none): when the sum of their figures is
+- * above it, their due-total is the cap and their excess the difference; otherwise their excess is
+- * 0.00. A due-total of n/a is not capped. Everything that adds up due-totals uses the capped one.
++ * A person's due-total plus their cut total (their cuts across the balanced pools, as shown) is
++ * at most the sheet's cap (blank: none): their due-total is held to the cap less their cut total
++ * (not below 0.00); when the sum of their figures is above that, their due-total is that and their
++ * excess the difference; otherwise their excess is 0.00. A due-total of n/a is not capped. Everything that adds up due-totals uses the capped one.
+  * <p>
+  * A claim's due-by is fixed when it is created: its date plus the terms (days) in force on that
+  * date (the person's own terms, else their grade's, else the sheet's). Later changes to the terms or the
+@@ -219,9 +220,12 @@ public class DueService {
+     private final SheetService sheets;
+     private final net.officefloor.hq.app.opening.OpeningService openings;
+     private final ClaimShareService shares;
++    private final net.officefloor.hq.app.pool.PoolService pools;
+ 
+     public DueService(PersonService people, ClaimService claims, RateService rates, PeriodService periods,
+-            SheetService sheets, net.officefloor.hq.app.opening.OpeningService openings, ClaimShareService shares) {
++            SheetService sheets, net.officefloor.hq.app.opening.OpeningService openings, ClaimShareService shares,
++            net.officefloor.hq.app.pool.PoolService pools) {
++        this.pools = pools;
+         this.shares = shares;
+         this.sheets = sheets;
+         this.openings = openings;
+@@ -479,6 +483,7 @@ public class DueService {
+         }
+         Map<Long, BigDecimal> peopleDue = new LinkedHashMap<>();
+         Map<Long, BigDecimal> excess = new LinkedHashMap<>();
++        Map<Long, BigDecimal> cutOf = cap == null ? Map.of() : cutTotals(sheet);
+         BigDecimal total = BigDecimal.ZERO.setScale(2);
+         Map<Long, OverdueTotals> peopleOverdue = new LinkedHashMap<>();
+         OverdueTotals totalOverdue = OverdueTotals.NONE;
+@@ -490,9 +495,11 @@ public class DueService {
+                     ? null
+                     : sumOf.getOrDefault(p.getId(), BigDecimal.ZERO.setScale(2));
+             BigDecimal over = BigDecimal.ZERO.setScale(2);
+-            if (due != null && cap != null && due.compareTo(cap) > 0) {
+-                over = due.subtract(cap).setScale(2);
+-                due = cap.setScale(2);
++            BigDecimal limit = cap == null ? null
++                    : cap.subtract(cutOf.getOrDefault(p.getId(), BigDecimal.ZERO)).max(BigDecimal.ZERO).setScale(2);
++            if (due != null && limit != null && due.compareTo(limit) > 0) {
++                over = due.subtract(limit).setScale(2);
++                due = limit;
+             }
+             peopleDue.put(p.getId(), due);
+             excess.put(p.getId(), over);
+@@ -629,6 +636,25 @@ public class DueService {
+         return new AsOf(figures, dues, counted, total);
+     }
+ 
++    /**
++     * Each person's cut total: their cuts across every balanced pool they are a member of (as the
++     * pools now show them), added up; a person with no cut is left out.
++     */
++    private Map<Long, BigDecimal> cutTotals(String sheet) {
++        Map<Long, BigDecimal> out = new HashMap<>();
++        for (net.officefloor.hq.app.pool.PoolService.PoolView pool : pools.list(sheet)) {
++            if (!pool.balanced()) {
++                continue;
++            }
++            for (net.officefloor.hq.app.pool.PoolService.MemberView m : pool.members()) {
++                if (m.personId() != null && !m.cut().isEmpty()) {
++                    out.merge(m.personId(), new BigDecimal(m.cut()), BigDecimal::add);
++                }
++            }
++        }
++        return out;
++    }
++
+     /**
+      * A sheet total: the figures added up (unknown ones skipped), leaving out the single highest and
+      * the single lowest when there are three or more figures; 0.00 with none.
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolController.java b/src/main/java/net/officefloor/hq/app/pool/PoolController.java
+index 156e3d2..8e7e895 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolController.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolController.java
+@@ -33,9 +33,11 @@ public class PoolController {
+     }
+ 
+     private final PoolService service;
++    private final net.officefloor.hq.app.rollup.RollupService rollup;
+ 
+-    public PoolController(PoolService service) {
++    public PoolController(PoolService service, net.officefloor.hq.app.rollup.RollupService rollup) {
+         this.service = service;
++        this.rollup = rollup;
+     }
+ 
+     /** The sheet's pools with their members, total share and whether balanced. */
+@@ -49,7 +51,10 @@ public class PoolController {
+     @ResponseStatus(HttpStatus.CREATED)
+     public List<PoolService.PoolView> add(@PathVariable @NotBlank @Size(max = 100) String sheet,
+             @RequestBody @Valid PoolRequest request) {
+-        service.add(sheet, request.user(), request.name());
++        rollup.change(sheet, request.user(), () -> {
++            service.add(sheet, request.user(), request.name());
++            return null;
++        });
+         return service.list(sheet);
+     }
+ 
+@@ -58,8 +63,11 @@ public class PoolController {
+     @ResponseStatus(HttpStatus.CREATED)
+     public List<PoolService.PoolView> addMember(@PathVariable @NotBlank @Size(max = 100) String sheet,
+             @PathVariable @NotBlank @Size(max = 100) String pool, @RequestBody @Valid PoolMemberRequest request) {
+-        service.addMember(sheet, request.user(), pool, request.personId(), request.memberPool(),
+-                request.share(), request.from(), request.to());
++        rollup.change(sheet, request.user(), () -> {
++            service.addMember(sheet, request.user(), pool, request.personId(), request.memberPool(),
++                    request.share(), request.from(), request.to());
++            return null;
++        });
+         return service.list(sheet);
+     }
+ }
