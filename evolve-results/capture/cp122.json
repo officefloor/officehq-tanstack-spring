@@ -1,0 +1,64 @@
+{
+  "checkpoint": 122,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp122_pool-membership-dated",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A pool membership may carry a from-date and a to-date (optional; a to-date before the from-date\nis refused; POOL_MEMBER_ADDED gains from=<date> and to=<date> at the end when given). A member whose\ndates do not include the sheet's today is left out entirely: not in the total share, not in the\nbalance, no cut.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA pool membership may carry a from-date and a to-date (optional; a to-date before the from-date\nis refused; POOL_MEMBER_ADDED gains from=<date> and to=<date> at the end when given). A member whose\ndates do not include the sheet's today is left out entirely: not in the total share, not in the\nbalance, no cut.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "42ceec9bef97d9a9272a977a18aa8a3c7853a9f5",
+  "reset_sha": "",
+  "preagent_sha": "c7c4401df504da8f155c3565fb92c51b330b089c",
+  "prev_sha": "c7c4401df504da8f155c3565fb92c51b330b089c",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.797097,
+    "input_tokens": 36,
+    "output_tokens": 11304,
+    "cache_read_tokens": 712925,
+    "cache_creation_tokens": 53536,
+    "num_turns": 19,
+    "duration_ms": 344371,
+    "duration_api_ms": 99634,
+    "model": "claude-opus-5-5",
+    "session_id": "8ffd2129-1971-4342-a03e-f66ede8cf5ca",
+    "stop_reason": "success",
+    "result_text": "Pool memberships can now carry a from-date and a to-date, and all 4 tests in `bin/e2e` pass.\n\n**What the change does:**\n- **Stored data:** a new migration, `V72__pool_member_dates.sql`, adds two optional date columns to `pool_member`. A blank date means no limit on that side.\n- **Server (`PoolService`, `PoolController`):**\n  - Adding a member accepts `from` and `to`, and refuses a to-date before the from-date. A refusal writes nothing to the store or the audit file.\n  - `POOL_MEMBER_ADDED` gets ` from=<date>` and/or ` to=<date>` added at the end, only when they're given.\n  - When the sheet's today falls outside a member's dates, that member is left out of the pool's total share, the balance check and the cut calculation, and their cut is blank. This also works when the member is another pool: that pool has no pot that day, so its members get no cuts either.\n- **Front end:**\n  - Each pool's add-member form has two new date fields, `pool-member-from` and `pool-member-to`.\n  - The form refuses a to-date before the from-date without calling the server.\n  - Each member shows its dates and is marked \"(not current)\" when today is outside them.\n  - The total share shown on screen leaves these members out, so a person's cut total doesn't count them either.\n\n**One change outside pools:** \"scenario 1\" failed in `ui.ratePreview`. When two previews in a row gave the same result (0 claims, 0.00), the old result stayed on screen and the test couldn't tell the second preview had finished. In `rates.slot.tsx`, changing the preview's grade or percent now clears the old result, since it no longer matches the form. That fixed it. Nothing about pools caused this failure.\n\n**A choice you may want to revisit:** a blank from-date is stored as \"no start\", not as the sheet's today. I did this because the expected audit line for a member added without a from-date has no `from=` field. For the same reason, a to-date is only checked against a from-date when both are entered.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.797097,
+        "num_turns": 19,
+        "duration_ms": 344371,
+        "duration_api_ms": 99634,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp122.agent.jsonl",
+  "agent_diff_file": "cp122.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
