@@ -358,6 +358,23 @@ public class AccessService {
         return threshold;
     }
 
+    /** The sheet's proof kinds, a comma separated list; null when blank (none). */
+    @Transactional(readOnly = true)
+    public String proofKinds(String sheet) {
+        return requireSheet(sheet).getProofKinds();
+    }
+
+    /** Sets the sheet's proof kinds (null: blank, none), writing SETTING_CHANGED. Not dated. */
+    @Transactional
+    public String setProofKinds(String sheet, String user, String kinds) {
+        Sheet s = requireSheet(sheet);
+        s.setProofKinds(kinds);
+        sheets.flush();
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip()
+                + " key=proof-kinds value=" + (kinds == null ? "" : kinds));
+        return kinds;
+    }
+
     /** The sheet's parent sheet id; null when blank (none). */
     @Transactional(readOnly = true)
     public String parent(String sheet) {

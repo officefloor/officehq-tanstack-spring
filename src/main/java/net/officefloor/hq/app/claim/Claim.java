@@ -113,6 +113,14 @@ public class Claim {
     @Column(name = "proofs", nullable = false)
     private int proofs;
 
+    /** The number of receipt proofs added to the claim. */
+    @Column(name = "proofs_receipt", nullable = false)
+    private int proofsReceipt;
+
+    /** The number of photo proofs added to the claim. */
+    @Column(name = "proofs_photo", nullable = false)
+    private int proofsPhoto;
+
     /** The number of the claim this one was split off from; null for a claim not made by a split. */
     @Column(name = "split_from", length = 120)
     private String splitFrom;
@@ -203,6 +211,8 @@ public class Claim {
         c.deferredUntil = deferredUntil;
         c.waivedOn = waivedOn;
         c.proofs = proofs;
+        c.proofsReceipt = proofsReceipt;
+        c.proofsPhoto = proofsPhoto;
         c.lateEntry = lateEntry;
         c.remindedOn = remindedOn;
         c.reviewOn = reviewOn;
@@ -353,9 +363,19 @@ public class Claim {
         return remindedOn;
     }
 
-    /** Raises the claim's proofs count by one. */
-    void addProof() {
+    /** Raises the claim's proofs count, and its count of the kind, by one. */
+    void addProof(ProofKind kind) {
         this.proofs++;
+        if (kind == ProofKind.PHOTO) {
+            this.proofsPhoto++;
+        } else {
+            this.proofsReceipt++;
+        }
+    }
+
+    /** The number of proofs of the kind added to the claim. */
+    public int getProofs(ProofKind kind) {
+        return kind == ProofKind.PHOTO ? proofsPhoto : proofsReceipt;
     }
 
     public int getProofs() {

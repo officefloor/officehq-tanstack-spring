@@ -40,6 +40,10 @@ export type Claim = {
   waived: boolean;
   /** The number of proofs added to the claim. */
   proofs: number;
+  /** The number of receipt proofs added to the claim (a proof added with no kind chosen is a receipt). */
+  proofsReceipt: number;
+  /** The number of photo proofs added to the claim. */
+  proofsPhoto: number;
   /** The number of the claim this one was split off from; null for a claim not made by a split. */
   splitFrom: string | null;
   /** Who holds the claim's editor open (locked against everyone else) on the sheet's today; null when no one does. */

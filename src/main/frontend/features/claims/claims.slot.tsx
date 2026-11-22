@@ -184,9 +184,13 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
       setRowErrors((errs) => ({ ...errs, [body.id]: `That claim cannot be ${PAST[body.action]} now.` })),
   });
 
+  // The kind chosen for each claim's next proof; blank: none chosen (a receipt).
+  const [proofKinds, setProofKinds] = useState<Record<number, string>>({});
   const proof = useMutation({
-    mutationFn: (id: number) => postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${id}/proof`, { user }),
-    onSuccess: async () => {
+    mutationFn: (id: number) =>
+      postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${id}/proof`, { user, kind: proofKinds[id] ?? '' }),
+    onSuccess: async (_c, id) => {
+      setProofKinds((was) => ({ ...was, [id]: '' }));
       await queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) });
     },
     onError: (_e, id) =>
@@ -699,6 +703,8 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
             <span data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</span>{' '}
             <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
             <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
+            (receipts <span data-testid="claim-proofs-receipt">{c.proofsReceipt ?? 0}</span>, photos{' '}
+            <span data-testid="claim-proofs-photo">{c.proofsPhoto ?? 0}</span>){' '}
             <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
             <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
             <span data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</span>{' '}
@@ -708,6 +714,20 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
             <button type="button" data-testid="claim-remind" disabled={reminder.isPending} onClick={() => remind(c.id)}>
               Remind
             </button>{' '}
+            <select
+              data-testid="claim-proof-kind"
+              aria-label="Proof kind"
+              value={proofKinds[c.id] ?? ''}
+              onChange={(e) => {
+                const kind = e.target.value;
+                clearRowError(c.id);
+                setProofKinds((was) => ({ ...was, [c.id]: kind }));
+              }}
+            >
+              <option value="">(receipt)</option>
+              <option value="receipt">receipt</option>
+              <option value="photo">photo</option>
+            </select>{' '}
             <button type="button" data-testid="claim-proof" disabled={proof.isPending} onClick={() => addProof(c.id)}>
               Add proof
             </button>{' '}

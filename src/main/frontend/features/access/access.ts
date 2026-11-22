@@ -37,6 +37,9 @@ export type Settings = { clerkLimit: string; floor: string; terms: string; lateP
   pot: string;
   /** The alert threshold: a person whose due-total crosses above it writes ALERT; blank: off. Not dated. */
   alertThreshold: string;
+  /** The proof kinds, a comma separated list: a claim above the proof threshold needs a proof of
+   *  each before it is settled or approved; blank: none. Not dated. */
+  proofKinds: string;
   /** The parent sheet's id: a grade with no rate in force on a date uses the parent's; blank: none. Not dated. */
   parent: string;
   /** The month (1 to 12) the fiscal year starts in; 1 unless set. Not dated. */
@@ -62,6 +65,9 @@ export const PERM_ACTIONS = [
 
 /** A permission entry as entered: blank (the standing rule), or a comma separated list of roles. */
 export const PERM = /^\s*((clerk|steward)\s*(,\s*(clerk|steward)\s*)*)?$/;
+
+/** The proof kinds as entered (trimmed): blank (none), or a comma separated list of receipt and photo. */
+export const PROOF_KINDS = /^((receipt|photo)(,(receipt|photo))*)?$/;
 
 /** A clerk limit as entered: blank, or 0.00 or more with up to two decimals. */
 export const LIMIT = /^(\d{1,12}(\.\d{1,2})?)?$/;

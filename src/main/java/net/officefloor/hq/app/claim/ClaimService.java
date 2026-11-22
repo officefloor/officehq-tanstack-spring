@@ -817,11 +817,12 @@ public class ClaimService {
     }
 
     /**
-     * Raises the claim's proofs count by one, writing CLAIM_PROOF_ADDED ending proofs=<count>. A
+     * Raises the claim's proofs count, and its count of the kind (null: none chosen, a receipt), by
+     * one, writing CLAIM_PROOF_ADDED ending proofs=<count>, then kind=<kind> when one was chosen. A
      * SETTLED or VOID claim, or one in a closed period, takes no proof.
      */
     @Transactional
-    public Claim addProof(String sheet, String user, Long personId, Long id) {
+    public Claim addProof(String sheet, String user, Long personId, Long id, ProofKind kind) {
         Claim claim = requireClaim(sheet, personId, id);
         if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID
                 || claim.getStatus() == ClaimStatus.DELETED) {
@@ -829,9 +830,10 @@ public class ClaimService {
         }
         periods.requireOpen(sheet, claim.getDueBy());
         Person person = requirePerson(sheet, personId);
-        claim.addProof();
+        claim.addProof(kind == null ? ProofKind.RECEIPT : kind);
         claims.flush();
-        record("CLAIM_PROOF_ADDED", sheet, user, person, claim, claim.getNumber(), " proofs=" + claim.getProofs());
+        record("CLAIM_PROOF_ADDED", sheet, user, person, claim, claim.getNumber(), " proofs=" + claim.getProofs()
+                + (kind == null ? "" : " kind=" + kind.code()));
         return claim;
     }
 
@@ -878,12 +880,24 @@ public class ClaimService {
     }
 
     /** Refuses to settle or approve a claim whose due is above the proof threshold in force on its
-     *  date (its person's grade's own when one is in force, else the sheet's) while it has no proof. */
+     *  date (its person's grade's own when one is in force, else the sheet's) while it has no proof,
+     *  or, while the sheet's proof kinds are set, no proof of one of the listed kinds. */
     private void requireProof(String sheet, Person person, Claim claim, BigDecimal due) {
         BigDecimal threshold = sheets.settings(sheet).proofThresholdOn(person.gradeOn(claim.getDate()), claim.getDate());
-        if (threshold != null && due != null && due.compareTo(threshold) > 0 && claim.getProofs() == 0) {
+        if (threshold == null || due == null || due.compareTo(threshold) <= 0) {
+            return;
+        }
+        if (claim.getProofs() == 0) {
             throw new ClaimProofException("Claim " + claim.getId() + " has a due of " + due.toPlainString()
                     + ", above the proof threshold of " + threshold.toPlainString() + ", and needs a proof");
+        }
+        List<ProofKind> kinds = ProofKind.listOf(sheets.proofKinds(sheet));
+        for (ProofKind kind : kinds == null ? List.<ProofKind>of() : kinds) {
+            if (claim.getProofs(kind) == 0) {
+                throw new ClaimProofException("Claim " + claim.getId() + " has a due of " + due.toPlainString()
+                        + ", above the proof threshold of " + threshold.toPlainString() + ", and needs a "
+                        + kind.code() + " proof");
+            }
         }
     }
 

@@ -8,7 +8,7 @@ import { GRADES } from '../people/people';
 import { sheetKey } from '../session/session';
 import { periodsKey } from '../periods/periods';
 import { claimsKey } from '../claims/claims';
-import { CAP, ENTRY_DATE, FISCAL_START_MONTH, FLOOR, FROM_DATE, GRACE_DAYS, ROUNDING, LATE_PCT, LIMIT, NUMBERING_FROM, PERM, PERM_ACTIONS, POLICY_DATE, TERMS, ROLES, DELEGATION_DATE, delegationsKey, useDelegations, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
+import { CAP, ENTRY_DATE, FISCAL_START_MONTH, FLOOR, FROM_DATE, GRACE_DAYS, ROUNDING, LATE_PCT, LIMIT, NUMBERING_FROM, PERM, PERM_ACTIONS, PROOF_KINDS, POLICY_DATE, TERMS, ROLES, DELEGATION_DATE, delegationsKey, useDelegations, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
 import type { DelegationLine, RoleAssignment, Settings } from './access';
 
 /**
@@ -66,6 +66,11 @@ import type { DelegationLine, RoleAssignment, Settings } from './access';
  * typed in or entered, so saving it blank turns it off: after a change's rollup, each person whose
  * due-total went from at or below it to above it writes ALERT.
  *
+ * The proof kinds (a comma separated list of receipt and photo; blank: none) are not dated and are
+ * saved whenever their field was typed in or entered, so saving it blank turns them off: while set,
+ * a claim above the proof threshold needs at least one proof of each listed kind before it is
+ * settled or approved.
+ *
  * The parent sheet (a sheet id; blank: none) is not dated and is saved whenever its field was typed
  * in or entered: a grade with no rate in force on a date uses the parent's, then the parent's parent,
  * up to three levels up. The sheet itself, a sheet that has this sheet as an ancestor, or a sheet
@@ -110,6 +115,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const [potTouched, setPotTouched] = useState(false);
   const [alertThreshold, setAlertThreshold] = useState('');
   const [alertTouched, setAlertTouched] = useState(false);
+  const [proofKinds, setProofKinds] = useState('');
+  const [proofKindsTouched, setProofKindsTouched] = useState(false);
   const [parent, setParent] = useState('');
   const [parentTouched, setParentTouched] = useState(false);
   const [from, setFrom] = useState<Record<string, string>>({});
@@ -157,6 +164,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     setPotTouched(false);
     setAlertThreshold('');
     setAlertTouched(false);
+    setProofKinds('');
+    setProofKindsTouched(false);
     setParent('');
     setParentTouched(false);
     setFrom({});
@@ -184,7 +193,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; gradeGrace: [string, string][]; gradeProof: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; rounding: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; fiscalStartMonth: string | null; entryDate: string | null; pot: string | null; alertThreshold: string | null; parent: string | null; perms: [string, string][] }) => {
+    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; gradeGrace: [string, string][]; gradeProof: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; rounding: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; fiscalStartMonth: string | null; entryDate: string | null; pot: string | null; alertThreshold: string | null; proofKinds: string | null; parent: string | null; perms: [string, string][] }) => {
       let saved: Settings | undefined;
       if (body.limit !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit, from: body.from['clerk-limit'] ?? '' });
@@ -261,6 +270,9 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       if (body.alertThreshold !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/alert-threshold`, { user, value: body.alertThreshold });
       }
+      if (body.proofKinds !== null) {
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/proof-kinds`, { user, value: body.proofKinds });
+      }
       if (body.parent !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/parent`, { user, value: body.parent });
       }
@@ -316,6 +328,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     const pt = pot.trim();
     const pa = parent.trim();
     const at = alertThreshold.trim();
+    const pk = proofKinds.split(',').map((kind) => kind.trim()).filter((kind) => kind !== '').join(',');
     const g = GRADES.map((grade) => [grade, (gradeTerms[grade] ?? '').trim()] as [string, string]).filter(([, v]) => v !== '');
     if (!LIMIT.test(l)) {
       setError('Type a clerk limit of 0.00 or more, with up to two decimals, or leave it blank for no limit.');
@@ -401,6 +414,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setError('Type an alert threshold of 0.00 or more, with up to two decimals, or leave it blank for off.');
       return;
     }
+    if (!PROOF_KINDS.test(pk)) {
+      setError('Type the proof kinds as a comma separated list of receipt and photo, or leave it blank for none.');
+      return;
+    }
     const dated = ['clerk-limit', 'floor', 'terms', 'late-pct', 'cap', 'proof-threshold', 'note-threshold', 'review-threshold', 'rounding', ...GRADES.map((grade) => `terms-${grade}`), ...GRADES.map((grade) => `grace-${grade}`), ...GRADES.map((grade) => `proof-threshold-${grade}`)];
     const froms: Record<string, string> = {};
     for (const key of dated) {
@@ -439,7 +456,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           && !noteTouched && nt === '' && froms['note-threshold'] === undefined
           && !reviewTouched && rt === '' && froms['review-threshold'] === undefined
           && !roundingTouched && rd === '' && froms['rounding'] === undefined
-          && !graceTouched && gd === '' && !escalateTouched && ea === '' && !reviewSlaTouched && rs === '' && fm === '' && !entryTouched && ed === '' && !potTouched && pt === '' && !alertTouched && at === '' && !parentTouched && pa === '' && gg.length === 0 && gp.length === 0)
+          && !graceTouched && gd === '' && !escalateTouched && ea === '' && !reviewSlaTouched && rs === '' && fm === '' && !entryTouched && ed === '' && !potTouched && pt === '' && !alertTouched && at === '' && !proofKindsTouched && pk === '' && !parentTouched && pa === '' && gg.length === 0 && gp.length === 0)
         ? l : null,
       cap: capTouched || k !== '' || froms['cap'] !== undefined ? k : null,
       proofThreshold: proofTouched || q !== '' || froms['proof-threshold'] !== undefined ? q : null,
@@ -453,6 +470,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       entryDate: entryTouched || ed !== '' ? ed : null,
       pot: potTouched || pt !== '' ? pt : null,
       alertThreshold: alertTouched || at !== '' ? at : null,
+      proofKinds: proofKindsTouched || pk !== '' ? pk : null,
       parent: parentTouched || pa !== '' ? pa : null,
       policyDate: policyTouched ? d : null,
       numberingFrom: numberingTouched ? n : null,
@@ -785,6 +803,20 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           />
         </label>{' '}
         <label>
+          Proof kinds{' '}
+          <input
+            data-testid="setting-proof-kinds"
+            placeholder="receipt,photo (blank: none)"
+            value={proofKinds}
+            onFocus={() => setProofKindsTouched(true)}
+            onChange={(e) => {
+              setProofKinds(e.target.value);
+              setProofKindsTouched(true);
+              setError('');
+            }}
+          />
+        </label>{' '}
+        <label>
           Parent sheet{' '}
           <input
             data-testid="setting-parent"
@@ -939,6 +971,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       <p>
         Alert threshold (blank: off):{' '}
         <span data-testid="setting-alert-threshold-current">{save.isPending ? '' : (settings.data?.alertThreshold ?? '')}</span>
+      </p>
+      <p>
+        Proof kinds (blank: none):{' '}
+        <span data-testid="setting-proof-kinds-current">{save.isPending ? '' : (settings.data?.proofKinds ?? '')}</span>
       </p>
       <p>
         Parent sheet (blank: none):{' '}

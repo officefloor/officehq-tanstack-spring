@@ -113,7 +113,7 @@ public class ClaimController {
     /** A claim with its status log (oldest first); the amount is shown with two decimals. */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String openedBy, boolean stated, String corrects, List<LogLineView> log,
-            boolean deferred, LocalDate deferredUntil, int proofs, String splitFrom, String lockedBy,
+            boolean deferred, LocalDate deferredUntil, int proofs, int proofsReceipt, int proofsPhoto, String splitFrom, String lockedBy,
             boolean lateEntry, LocalDate dueBy, LocalDate remindedOn, String ref, List<String> tags,
             String voidReason, List<CommentView> comments, Integer batch, List<LineView> lines,
             boolean reviewLate, boolean waived) {
@@ -124,7 +124,7 @@ public class ClaimController {
                     c.getCorrects(), log.stream().map(LogLineView::of).toList(),
                     // shown while the deferred-until date is ahead, whatever the claim's status since
                     c.getDeferredUntil() != null && today.isBefore(c.getDeferredUntil()),
-                    c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(), c.lockHolder(today),
+                    c.getDeferredUntil(), c.getProofs(), c.getProofs(ProofKind.RECEIPT), c.getProofs(ProofKind.PHOTO), c.getSplitFrom(), c.lockHolder(today),
                     c.isLateEntry(), c.getDueBy(), c.getRemindedOn(), c.getRef(), c.getTags(),
                     c.getVoidReason(), comments.stream().map(CommentView::of).toList(),
                     c.getSettleBatch(), lines.stream().map(LineView::of).toList(),
@@ -237,11 +237,17 @@ public class ClaimController {
                 () -> service.defer(sheet, request.user(), personId, id, request.until())));
     }
 
-    /** Raises a claim's proofs count by one. */
+    /** A proof as added: its kind, receipt or photo (blank or missing: none chosen, a receipt). */
+    public record ProofRequest(@NotBlank @Size(max = 100) String user,
+            @Pattern(regexp = "|receipt|photo") String kind) {
+    }
+
+    /** Raises a claim's proofs count, and its count of the proof's kind, by one. */
     @PostMapping("/people/{personId}/claims/{id}/proof")
     public ClaimView addProof(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
-            @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
-        return view(service.addProof(sheet, request.user(), personId, id));
+            @PathVariable Long id, @RequestBody @Valid ProofRequest request) {
+        String kind = request.kind() == null ? "" : request.kind();
+        return view(service.addProof(sheet, request.user(), personId, id, kind.isEmpty() ? null : ProofKind.of(kind)));
     }
 
     /** Reminds an OPEN or PENDING claim, once per sheet-today. */

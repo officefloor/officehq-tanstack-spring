@@ -69,6 +69,11 @@ public class Sheet {
     @Column(name = "alert_threshold", precision = 14, scale = 2)
     private java.math.BigDecimal alertThreshold;
 
+    /** The proof kinds: a comma separated list of kinds a claim above the proof threshold needs a
+     *  proof of each before it is settled or approved. Null (blank) means none. Not dated. */
+    @Column(name = "proof_kinds", length = 100)
+    private String proofKinds;
+
     /** The escalation gap in days: reminding a claim last reminded at least this many days before
      *  today escalates it. Null (blank) means off. Not dated. */
     @Column(name = "escalate_after")
@@ -116,6 +121,7 @@ public class Sheet {
         s.entryDate = entryDate;
         s.pot = pot;
         s.alertThreshold = alertThreshold;
+        s.proofKinds = proofKinds;
         s.escalateAfter = escalateAfter;
         s.reviewSla = reviewSla;
         s.parentId = parentId;
@@ -215,6 +221,14 @@ public class Sheet {
 
     public void setAlertThreshold(java.math.BigDecimal alertThreshold) {
         this.alertThreshold = alertThreshold;
+    }
+
+    public String getProofKinds() {
+        return proofKinds;
+    }
+
+    public void setProofKinds(String proofKinds) {
+        this.proofKinds = proofKinds;
     }
 
     public String getParentId() {

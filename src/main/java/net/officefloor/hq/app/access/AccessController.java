@@ -135,6 +135,11 @@ public class AccessController {
             @NotNull @Pattern(regexp = "|\\d{1,12}(\\.\\d{1,2})?") String value) {
     }
 
+    /** The proof kinds as entered: blank for none, else a comma separated list of receipt and photo. */
+    public record ProofKindsRequest(@NotBlank @Size(max = 100) String user,
+            @NotNull @Pattern(regexp = "\\s*|\\s*(receipt|photo)\\s*(,\\s*(receipt|photo)\\s*)*") String value) {
+    }
+
     /** The parent sheet as entered: blank for none, else a sheet id. */
     public record ParentRequest(@NotBlank @Size(max = 100) String user,
             @NotNull @Size(max = 100) String value) {
@@ -170,11 +175,11 @@ public class AccessController {
             String proofThreshold, Map<String, String> permissions, String graceDays, String noteThreshold,
             String entryDate, Map<String, String> gradeGrace, Map<String, String> gradeProofThreshold,
             String pot, String parent, String fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold,
-            String escalateAfter, String reviewSla) {
+            String escalateAfter, String reviewSla, String proofKinds) {
         static SettingsView of(DatedSettings dated, LocalDate today, LocalDate policyDate,
                 LocalDate periodNumberingFrom, Map<String, String> permissions, Integer graceDays,
                 LocalDate entryDate, BigDecimal pot, String parent, int fiscalStartMonth,
-                BigDecimal alertThreshold, Integer escalateAfter, Integer reviewSla) {
+                BigDecimal alertThreshold, Integer escalateAfter, Integer reviewSla, String proofKinds) {
             Map<String, String> byGrade = new LinkedHashMap<>();
             for (Grade g : Grade.values()) {
                 byGrade.put(g.name(), Integer.toString(dated.termsOn(g, today)));
@@ -209,7 +214,8 @@ public class AccessController {
                     dated.roundingOn(today) == null ? "" : dated.roundingOn(today),
                     reviewThreshold == null ? "" : reviewThreshold.toPlainString(),
                     escalateAfter == null ? "" : escalateAfter.toString(),
-                    reviewSla == null ? "" : reviewSla.toString());
+                    reviewSla == null ? "" : reviewSla.toString(),
+                    proofKinds == null ? "" : proofKinds);
         }
     }
 
@@ -226,7 +232,7 @@ public class AccessController {
                 service.periodNumberingFrom(sheet), service.permissions(sheet), service.graceDays(sheet),
                 service.entryDate(sheet), service.pot(sheet), service.parent(sheet), service.fiscalStartMonth(sheet),
                 service.alertThreshold(sheet), service.escalateAfter(sheet),
-                service.reviewSla(sheet));
+                service.reviewSla(sheet), service.proofKinds(sheet));
     }
 
     /** A from-date as entered: blank or missing for none (the sheet's today), else a date. */
@@ -442,6 +448,17 @@ public class AccessController {
             @RequestBody @Valid AlertThresholdRequest request) {
         String v = request.value();
         service.setAlertThreshold(sheet, request.user(), v.isEmpty() ? null : new BigDecimal(v).setScale(2));
+        return settingsOf(sheet);
+    }
+
+    /** Sets the proof kinds (blank: none); not dated, it moves no figure, only which claims above the
+     *  proof threshold need a proof of each listed kind before they are settled or approved. */
+    @PutMapping("/settings/proof-kinds")
+    public SettingsView setProofKinds(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid ProofKindsRequest request) {
+        String v = String.join(",", java.util.Arrays.stream(request.value().split(","))
+                .map(String::trim).filter(k -> !k.isEmpty()).distinct().toList());
+        service.setProofKinds(sheet, request.user(), v.isEmpty() ? null : v);
         return settingsOf(sheet);
     }
 

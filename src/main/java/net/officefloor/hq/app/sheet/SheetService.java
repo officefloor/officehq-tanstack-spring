@@ -234,6 +234,12 @@ public class SheetService {
         return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id)).getEscalateAfter();
     }
 
+    /** The sheet's proof kinds, a comma separated list; null when blank (none). */
+    @Transactional(readOnly = true)
+    public String proofKinds(String id) {
+        return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id)).getProofKinds();
+    }
+
     /** The sheet's grace days; null when blank (off). */
     @Transactional(readOnly = true)
     public Integer graceDays(String id) {
