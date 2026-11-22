@@ -10,6 +10,11 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.crew.Crew;
+import net.officefloor.hq.app.crew.CrewMember;
+import net.officefloor.hq.app.crew.CrewMemberRepository;
+import net.officefloor.hq.app.crew.CrewRepository;
+import net.officefloor.hq.app.patron.PatronService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -35,6 +40,9 @@ import org.springframework.transaction.annotation.Transactional;
  * as its pot; the sheet's pot is the pot of a pool that is a member of none.
  * A membership may carry a from-date and a to-date (each optional); a member whose dates do not include
  * the sheet's today is left out entirely: not in the total share, not in the balance, and no cut (blank).
+ * Every crew is also a pool, listed after the stored pools (crews in the order added) under the crew's
+ * name: its lead then its members, sharing 100.00 equally as patrons' shares are (the remainder on the
+ * lead), and it has cuts like any pool. A pool and a crew may not share a name.
  */
 @Service
 public class PoolService {
@@ -53,20 +61,25 @@ public class PoolService {
             LocalDate from, LocalDate to, boolean current) {
     }
 
-    /** A pool as shown, with its total share and whether it is balanced. */
-    public record PoolView(String name, String totalShare, boolean balanced, List<MemberView> members) {
+    /** A pool as shown, with its total share, whether it is balanced, and whether it is a crew's. */
+    public record PoolView(String name, String totalShare, boolean balanced, List<MemberView> members,
+            boolean crew) {
     }
 
     private final PoolRepository pools;
     private final PoolMemberRepository members;
     private final PersonRepository people;
+    private final CrewRepository crews;
+    private final CrewMemberRepository crewMembers;
     private final SheetService sheets;
     private final Audit audit;
 
     public PoolService(PoolRepository pools, PoolMemberRepository members, PersonRepository people,
-            SheetService sheets, Audit audit) {
+            CrewRepository crews, CrewMemberRepository crewMembers, SheetService sheets, Audit audit) {
         this.pools = pools;
         this.members = members;
+        this.crews = crews;
+        this.crewMembers = crewMembers;
         this.people = people;
         this.sheets = sheets;
         this.audit = audit;
@@ -82,13 +95,14 @@ public class PoolService {
         sheets.today(sheet); // refuses an unknown sheet
         BigDecimal pot = sheets.pot(sheet);
         LocalDate today = sheets.today(sheet);
-        List<Pool> all = pools.findBySheetIdOrderByIdAsc(sheet);
-        Map<Long, Pool> poolById = all.stream().collect(Collectors.toMap(Pool::getId, Function.identity()));
+        List<Pool> all = new ArrayList<>(pools.findBySheetIdOrderByIdAsc(sheet));
         Map<Long, Person> byId = people.findBySheetIdOrderByPositionAscIdAsc(sheet).stream()
                 .collect(Collectors.toMap(Person::getId, Function.identity()));
-        Map<Long, List<PoolMember>> byPool = members
+        Map<Long, List<PoolMember>> byPool = new HashMap<>(members
                 .findByPoolIdInOrderByIdAsc(all.stream().map(Pool::getId).toList()).stream()
-                .collect(Collectors.groupingBy(PoolMember::getPoolId));
+                .collect(Collectors.groupingBy(PoolMember::getPoolId)));
+        addCrewPools(sheet, all, byPool);
+        Map<Long, Pool> poolById = all.stream().collect(Collectors.toMap(Pool::getId, Function.identity()));
 
         Map<Long, boolean[]> retiredOf = new HashMap<>();
         Map<Long, boolean[]> heldOf = new HashMap<>();
@@ -147,8 +161,36 @@ public class PoolService {
                             retired[i], cut, m.getFromDate(), m.getToDate(), !out[i]));
                 }
             }
-            return new PoolView(p.getName(), total.toPlainString(), total.compareTo(HUNDRED) == 0, views);
+            return new PoolView(p.getName(), total.toPlainString(), total.compareTo(HUNDRED) == 0, views,
+                    p.getId() < 0);
         }).toList();
+    }
+
+    /**
+     * Adds each crew as a pool (not stored, keyed by the crew's id negated so it never meets a stored
+     * pool's): the lead then the members, 100.00 split equally as patrons' shares are, the remainder
+     * on the lead.
+     */
+    private void addCrewPools(String sheet, List<Pool> all, Map<Long, List<PoolMember>> byPool) {
+        List<Crew> cs = crews.findBySheetIdOrderByIdAsc(sheet);
+        if (cs.isEmpty()) {
+            return;
+        }
+        Map<Long, List<CrewMember>> byCrew = crewMembers
+                .findByCrewIdInOrderByIdAsc(cs.stream().map(Crew::getId).toList()).stream()
+                .collect(Collectors.groupingBy(CrewMember::getCrewId));
+        for (Crew c : cs) {
+            Long key = -c.getId();
+            all.add(Pool.ofCrew(key, sheet, c.getName()));
+            List<Long> ids = new ArrayList<>();
+            ids.add(c.getLeadId());
+            byCrew.getOrDefault(c.getId(), List.of()).forEach(m -> ids.add(m.getPersonId()));
+            List<PoolMember> ms = new ArrayList<>();
+            for (PatronService.PatronShare s : PatronService.shares(ids)) {
+                ms.add(new PoolMember(key, s.patronId(), s.share()));
+            }
+            byPool.put(key, ms);
+        }
     }
 
     /** The cuts of a pool (null: none), worked out once its pot is known from the pool above, if any. */
@@ -246,6 +288,9 @@ public class PoolService {
         }
         if (pools.existsBySheetIdAndName(sheet, n)) {
             throw new PoolRefusedException(n + " is already a pool");
+        }
+        if (crews.existsBySheetIdAndName(sheet, n)) {
+            throw new PoolRefusedException(n + " is already a crew");
         }
         Pool saved = pools.saveAndFlush(new Pool(sheet, n));
         audit.recordOnCommit("POOL_ADDED sheet=" + sheet + " by=" + user.strip() + " name=" + n);

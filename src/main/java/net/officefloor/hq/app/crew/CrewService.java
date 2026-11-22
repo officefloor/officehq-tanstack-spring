@@ -7,6 +7,7 @@ import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.pool.PoolRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
  * The sheet's crews: each has a name (unique on the sheet, not blank), a lead chosen from the people,
  * and members (people other than the lead, each at most once). A crew's due-total is the lead's and
  * the members' due-totals added up, n/a skipped; the screen adds them from the people's due-totals.
+ * A crew is also shown as a pool (see PoolService), so a crew may not take a pool's name.
  */
 @Service
 public class CrewService {
@@ -30,11 +32,13 @@ public class CrewService {
     private final CrewRepository crews;
     private final CrewMemberRepository members;
     private final PersonRepository people;
+    private final PoolRepository pools;
     private final SheetService sheets;
     private final Audit audit;
 
     public CrewService(CrewRepository crews, CrewMemberRepository members, PersonRepository people,
-            SheetService sheets, Audit audit) {
+            PoolRepository pools, SheetService sheets, Audit audit) {
+        this.pools = pools;
         this.crews = crews;
         this.members = members;
         this.people = people;
@@ -71,6 +75,9 @@ public class CrewService {
         }
         if (crews.existsBySheetIdAndName(sheet, n)) {
             throw new CrewRefusedException(n + " is already a crew");
+        }
+        if (pools.existsBySheetIdAndName(sheet, n)) {
+            throw new CrewRefusedException(n + " is already a pool");
         }
         if (leadId == null) {
             throw new CrewRefusedException("Choose a lead");

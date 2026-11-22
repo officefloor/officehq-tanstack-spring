@@ -20,8 +20,10 @@ export type PoolMember = {
   to: string | null;
   current: boolean;
 };
-/** A pool: its members, and its total share (a retired member counts as given); balanced at exactly 100.00. */
-export type Pool = { name: string; totalShare: string; balanced: boolean; members: PoolMember[] };
+/** A pool: its members, and its total share (a retired member counts as given); balanced at exactly 100.00.
+ *  `crew`: the pool is a crew's (its lead and members at equal shares) — its members are the crew's, so
+ *  none is added here, and it is not a member of another pool. */
+export type Pool = { name: string; totalShare: string; balanced: boolean; members: PoolMember[]; crew: boolean };
 
 /** Query key for the sheet's pools; under sheetKey, so a re-load re-reads it. */
 export const poolsKey = (sheet: string) => [...sheetKey(sheet), 'pools'] as const;

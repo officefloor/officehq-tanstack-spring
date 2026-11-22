@@ -30,6 +30,13 @@ public class Pool {
         this.name = name;
     }
 
+    /** A pool not stored but shown for a crew, keyed by an id of its own (never a stored pool's). */
+    public static Pool ofCrew(Long key, String sheetId, String name) {
+        Pool p = new Pool(sheetId, name);
+        p.id = key;
+        return p;
+    }
+
     public Long getId() {
         return id;
     }

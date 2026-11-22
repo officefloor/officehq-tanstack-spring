@@ -18,6 +18,7 @@ function poolMemberRefusal(all: Pool[], pool: Pool, inner: string): string | nul
   const parentOf = new Map<string, string>();
   for (const p of all) for (const m of p.members) if (m.pool !== null) parentOf.set(m.pool, p.name);
   if (!byName.has(inner)) return 'There is no such pool.';
+  if (byName.get(inner)!.crew) return `${inner} is a crew; it cannot be a member of a pool.`;
   if (inner === pool.name) return 'A pool cannot contain itself.';
   if (parentOf.has(inner)) return `${inner} is already a member of a pool.`;
   let above = 0;
@@ -121,6 +122,7 @@ function PoolRow({ user, sheet, pool, all }: { user: string; sheet: string; pool
           </li>
         ))}
       </ul>
+      {!pool.crew && (
       <form onSubmit={submit}>
         <select
           data-testid="pool-member-select"
@@ -136,7 +138,7 @@ function PoolRow({ user, sheet, pool, all }: { user: string; sheet: string; pool
               {p.name}
             </option>
           ))}
-          {all.map((p) => (
+          {all.filter((p) => !p.crew).map((p) => (
             <option key={`pool-${p.name}`} value={POOL_PREFIX + p.name}>
               {POOL_PREFIX + p.name}
             </option>
@@ -180,6 +182,7 @@ function PoolRow({ user, sheet, pool, all }: { user: string; sheet: string; pool
           </p>
         )}
       </form>
+      )}
     </li>
   );
 }

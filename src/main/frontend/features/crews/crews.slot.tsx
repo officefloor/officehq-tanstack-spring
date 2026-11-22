@@ -6,6 +6,7 @@ import { useSubmitOnce } from '../../api/submitOnce';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { usePeople } from '../people/people';
 import { useDues } from '../due/due';
+import { poolsKey, usePools } from '../pools/pools';
 import { crewDueTotal, crewMembersPath, crewPersonName, crewsKey, crewsPath, useCrews } from './crews';
 import type { Crew } from './crews';
 
@@ -23,6 +24,7 @@ function CrewRow({ user, sheet, crew }: { user: string; sheet: string; crew: Cre
     mutationFn: (id: number) => postJson<Crew[]>(crewMembersPath(sheet, crew.name), { user, personId: id }),
     onSuccess: (saved) => {
       queryClient.setQueryData(crewsKey(sheet), saved);
+      void queryClient.invalidateQueries({ queryKey: poolsKey(sheet) });
       setPersonId('');
     },
     onError: () => setError('That member could not be added; they may lead the crew or already be in it.'),
@@ -92,6 +94,7 @@ function CrewRow({ user, sheet, crew }: { user: string; sheet: string; crew: Cre
 /** The sheet's crews and a form to add one. */
 function Crews({ user, sheet }: { user: string; sheet: string }) {
   const crews = useCrews(sheet);
+  const pools = usePools(sheet);
   const people = usePeople(sheet);
   const queryClient = useQueryClient();
   const [name, setName] = useState('');
@@ -104,6 +107,7 @@ function Crews({ user, sheet }: { user: string; sheet: string }) {
     mutationFn: (body: { name: string; leadId: number }) => postJson<Crew[]>(crewsPath(sheet), { user, ...body }),
     onSuccess: (saved) => {
       queryClient.setQueryData(crewsKey(sheet), saved);
+      void queryClient.invalidateQueries({ queryKey: poolsKey(sheet) });
       setName('');
       setLeadId('');
     },
@@ -120,6 +124,10 @@ function Crews({ user, sheet }: { user: string; sheet: string }) {
     }
     if ((crews.data ?? []).some((c) => c.name === n)) {
       setError(`${n} is already a crew.`);
+      return;
+    }
+    if ((pools.data ?? []).some((p) => !p.crew && p.name === n)) {
+      setError(`${n} is already a pool.`);
       return;
     }
     if (leadId === '') {

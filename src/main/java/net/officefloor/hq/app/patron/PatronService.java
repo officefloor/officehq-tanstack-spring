@@ -54,7 +54,7 @@ public class PatronService {
     }
 
     /** Splits 100.00 among the patrons named in order; the first named takes the remainder. */
-    static List<PatronShare> shares(List<Long> ids) {
+    public static List<PatronShare> shares(List<Long> ids) {
         List<PatronShare> out = new ArrayList<>();
         if (ids.isEmpty()) {
             return out;
