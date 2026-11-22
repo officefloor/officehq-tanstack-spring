@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useSubmitOnce } from '../../api/submitOnce';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { postJson, putJson } from '../../api/http';
+import { HttpError, postJson, putJson } from '../../api/http';
 import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import type { Person } from '../people/people';
 import { AMOUNT, claimsRootKey, personClaimsPath, useClaims, useClaimSummary } from './claims';
@@ -80,7 +80,15 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
       ]);
       reset();
     },
-    onError: () => setError('That claim could not be saved.'),
+    onError: (e, body) => {
+      if (body.id !== undefined && e instanceof HttpError && e.status === 423) {
+        // Only a DRAFT can be edited: the refusal shows on the claim; the editor stays open.
+        const id = body.id;
+        setRowErrors((errs) => ({ ...errs, [id]: 'Only a draft claim can be edited; void it and add a new one.' }));
+      } else {
+        setError('That claim could not be saved.');
+      }
+    },
   });
 
   const changeStatus = useMutation({
@@ -104,6 +112,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError('');
+    if (editing !== undefined) clearRowError(editing);
     const a = amount.trim();
     const d = date.trim();
     if (!AMOUNT.test(a)) {
@@ -130,6 +139,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   const field = (set: (v: string) => void) => (e: { target: { value: string } }) => {
     set(e.target.value);
     setError('');
+    if (editing !== undefined) clearRowError(editing);
   };
 
   return (

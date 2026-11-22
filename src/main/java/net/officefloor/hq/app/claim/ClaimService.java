@@ -77,12 +77,16 @@ public class ClaimService {
         return claim;
     }
 
-    /** Changes a claim's amount, date and note; a missing date takes the sheet's today. */
+    /** Changes a DRAFT claim's amount, date and note; a missing date takes the sheet's today. Any other
+     *  claim is refused: an open claim is changed by voiding it and adding a new one. */
     @Transactional
     public Claim update(String sheet, String user, Long personId, Long id, BigDecimal amount, LocalDate date,
             String note) {
         Claim claim = claims.findByIdAndSheetIdAndPersonId(id, sheet, personId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheet, personId, id));
+        if (claim.getStatus() != ClaimStatus.DRAFT) {
+            throw new ClaimNotEditableException(id, claim.getStatus());
+        }
         LocalDate on = date != null ? date : sheets.today(sheet);
         periods.requireOpen(sheet, claim.getDate());
         periods.requireOpen(sheet, on);
@@ -103,14 +107,12 @@ public class ClaimService {
         }
         periods.requireOpen(sheet, claim.getDate());
         claim.changeStatus(next);
-        Integer had = claim.getNumber();
         Person person = requirePerson(sheet, personId);
         switch (next) {
             case OPEN -> {
                 claim.number(sheets.nextClaimNumber(sheet));
                 claim.openedBy(user.strip());
             }
-            case VOID -> claim.clearNumber();
             case SETTLED -> claim.settledDue(
                     DueService.due(claim.getAmount(), rates.rates(sheet).on(person.getGrade(), claim.getDate())));
             default -> {
@@ -126,7 +128,7 @@ public class ClaimService {
         String extra = next == ClaimStatus.SETTLED
                 ? " due=" + (claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString())
                 : "";
-        record(event, sheet, user, person, claim, next == ClaimStatus.VOID ? had : claim.getNumber(), extra);
+        record(event, sheet, user, person, claim, claim.getNumber(), extra);
         return claim;
     }
 

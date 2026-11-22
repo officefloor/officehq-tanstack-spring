@@ -40,7 +40,7 @@ public class Claim {
     @Column(name = "status", nullable = false, length = 10)
     private ClaimStatus status = ClaimStatus.DRAFT;
 
-    /** The claim's number on its sheet, given when it is opened; none for a draft or a void claim. */
+    /** The claim's number on its sheet, given when it is opened and kept (never reused) when it is voided; none for a claim never opened. */
     @Column(name = "claim_number")
     private Integer number;
 
@@ -87,11 +87,6 @@ public class Claim {
     /** Gives the claim its number when it is opened. */
     void number(int number) {
         this.number = number;
-    }
-
-    /** Clears the claim's number, as when it is voided. */
-    void clearNumber() {
-        this.number = null;
     }
 
     /** Fixes the claim's due as it is settled. */
