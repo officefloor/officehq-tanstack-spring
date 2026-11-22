@@ -167,6 +167,18 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
         // Another user is editing the claim, or it is in a closed period: the editor stays open.
         const id = body.id;
         setRowErrors((errs) => ({ ...errs, [id]: 'That claim cannot be saved now: another user is editing it, or it is in a closed period.' }));
+      } else if (
+        body.id !== undefined &&
+        e instanceof HttpError &&
+        e.status === 400 &&
+        (claims.data ?? []).some((c) => c.id === body.id && c.lines.length > 0)
+      ) {
+        // A claim with lines takes its amount from them: no typed amount can ever be saved, so the
+        // editor is closed (and the claim released) while the refusal shows on the form.
+        const id = body.id;
+        reset();
+        unlock.mutate(id);
+        setError('A claim with lines takes its amount from them; add a line instead.');
       } else {
         setError('That claim could not be saved.');
       }

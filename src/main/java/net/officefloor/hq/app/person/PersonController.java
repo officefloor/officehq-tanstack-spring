@@ -79,6 +79,10 @@ public class PersonController {
     public record ApproverRequest(@NotBlank @Size(max = 100) String user, @Size(max = 100) String approver) {
     }
 
+    /** A grade recorded since the first, as listed: the date it is in force from, and the grade. */
+    public record GradeFromView(LocalDate from, Grade grade) {
+    }
+
     /** A hold as listed: its from-date and its to-date (null: open-ended). */
     public record HoldView(LocalDate from, LocalDate to) {
     }
@@ -99,7 +103,7 @@ public class PersonController {
     public record PersonView(Long id, String name, Grade grade, long version, LocalDate retiredFrom,
             boolean held, List<HoldView> holds, Integer terms, String contact, List<String> aliases,
             boolean clashing, String origin, List<RetirementView> pastRetirements, List<String> tags,
-            String flag, String approver) {
+            String flag, String approver, List<GradeFromView> grades) {
         /**
          * The person as listed: with the grade in force on the sheet's today; {@code clashing} when their
          * name or an alias is in use on another sheet of the sheet's tree.
@@ -110,7 +114,9 @@ public class PersonController {
                     p.termsOn(today), p.getContact(), aliases, clashing, p.getOriginSheet(),
                     p.getPastRetirements().stream().map(r -> new RetirementView(r.getFrom(), r.getTo())).toList(),
                     p.getTags(), p.flagOn(today) == null ? "" : p.flagOn(today),
-                    p.getApprover() == null ? "" : p.getApprover());
+                    p.getApprover() == null ? "" : p.getApprover(),
+                    p.getGradesFrom().entrySet().stream().sorted(Map.Entry.comparingByKey())
+                            .map(e -> new GradeFromView(e.getKey(), e.getValue())).toList());
         }
     }
 
