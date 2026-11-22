@@ -128,7 +128,7 @@ public class CrewService {
         members.flush();
         for (CrewMember m : members.findByPersonIdOrderByIdAsc(fromId)) {
             Crew c = crews.findById(m.getCrewId()).orElse(null);
-            if (c == null || c.getLeadId().equals(intoId) || members.existsByCrewIdAndPersonId(c.getId(), intoId)) {
+            if (c == null || java.util.Objects.equals(c.getLeadId(), intoId) || members.existsByCrewIdAndPersonId(c.getId(), intoId)) {
                 members.delete(m);
             } else {
                 m.moveTo(intoId);
@@ -137,17 +137,15 @@ public class CrewService {
         members.flush();
     }
 
-    /** A person leaves the sheet: their memberships are dropped, and so are the crews they lead. */
+    /**
+     * A person leaves the sheet: their memberships are dropped. A crew they lead stays with no lead:
+     * shown blank, and with only its members in its due-total and its pool.
+     */
     @Transactional
     public void leave(Long personId) {
         members.deleteAll(members.findByPersonIdOrderByIdAsc(personId));
         members.flush();
-        List<Crew> led = crews.findByLeadIdOrderByIdAsc(personId);
-        if (!led.isEmpty()) {
-            members.deleteAll(members.findByCrewIdInOrderByIdAsc(led.stream().map(Crew::getId).toList()));
-            members.flush();
-            crews.deleteAll(led);
-            crews.flush();
-        }
+        crews.findByLeadIdOrderByIdAsc(personId).forEach(c -> c.leadBy(null));
+        crews.flush();
     }
 }

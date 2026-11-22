@@ -186,6 +186,26 @@ public class RateService {
     }
 
     /**
+     * For each grade, the percent in force on the first day of each month of the sheet's today's
+     * calendar year, by month ("YYYY-MM", January first); null for a month with none in force.
+     */
+    @Transactional(readOnly = true)
+    public Map<Grade, Map<String, BigDecimal>> calendar(String sheet) {
+        int year = sheets.today(sheet).getYear();
+        Rates all = rates(sheet);
+        Map<Grade, Map<String, BigDecimal>> out = new EnumMap<>(Grade.class);
+        for (Grade g : Grade.values()) {
+            Map<String, BigDecimal> months = new java.util.LinkedHashMap<>();
+            for (int m = 1; m <= 12; m++) {
+                LocalDate first = LocalDate.of(year, m, 1);
+                months.put(String.format("%04d-%02d", year, m), all.on(g, first));
+            }
+            out.put(g, months);
+        }
+        return out;
+    }
+
+    /**
      * Sets the grade's rate from the date (null: from the beginning of time) through the to-date
      * (null: no end). Set with a from-date on or after the sheet's today, it is forward-only: it
      * applies only to the claims added after it, the claims already there keeping the rates that

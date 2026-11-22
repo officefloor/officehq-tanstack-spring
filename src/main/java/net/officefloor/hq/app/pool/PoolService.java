@@ -42,7 +42,8 @@ import org.springframework.transaction.annotation.Transactional;
  * the sheet's today is left out entirely: not in the total share, not in the balance, and no cut (blank).
  * Every crew is also a pool, listed after the stored pools (crews in the order added) under the crew's
  * name: its lead then its members, sharing 100.00 equally as patrons' shares are (the remainder on the
- * lead), and it has cuts like any pool. A pool and a crew may not share a name.
+ * lead), and it has cuts like any pool; a crew with no lead (its lead left the sheet)
+ * is its members alone. A pool and a crew may not share a name.
  */
 @Service
 public class PoolService {
@@ -101,7 +102,7 @@ public class PoolService {
         Map<Long, List<PoolMember>> byPool = new HashMap<>(members
                 .findByPoolIdInOrderByIdAsc(all.stream().map(Pool::getId).toList()).stream()
                 .collect(Collectors.groupingBy(PoolMember::getPoolId)));
-        addCrewPools(sheet, all, byPool);
+        addCrewPools(sheet, all, byPool, byId.keySet());
         Map<Long, Pool> poolById = all.stream().collect(Collectors.toMap(Pool::getId, Function.identity()));
 
         Map<Long, boolean[]> retiredOf = new HashMap<>();
@@ -171,7 +172,8 @@ public class PoolService {
      * pool's): the lead then the members, 100.00 split equally as patrons' shares are, the remainder
      * on the lead.
      */
-    private void addCrewPools(String sheet, List<Pool> all, Map<Long, List<PoolMember>> byPool) {
+    private void addCrewPools(String sheet, List<Pool> all, Map<Long, List<PoolMember>> byPool,
+            java.util.Set<Long> onSheet) {
         List<Crew> cs = crews.findBySheetIdOrderByIdAsc(sheet);
         if (cs.isEmpty()) {
             return;
@@ -183,8 +185,11 @@ public class PoolService {
             Long key = -c.getId();
             all.add(Pool.ofCrew(key, sheet, c.getName()));
             List<Long> ids = new ArrayList<>();
-            ids.add(c.getLeadId());
+            if (c.getLeadId() != null) {
+                ids.add(c.getLeadId());
+            }
             byCrew.getOrDefault(c.getId(), List.of()).forEach(m -> ids.add(m.getPersonId()));
+            ids.removeIf(id -> !onSheet.contains(id));
             List<PoolMember> ms = new ArrayList<>();
             for (PatronService.PatronShare s : PatronService.shares(ids)) {
                 ms.add(new PoolMember(key, s.patronId(), s.share()));

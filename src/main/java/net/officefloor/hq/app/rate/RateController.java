@@ -44,8 +44,13 @@ public class RateController {
         }
     }
 
-    /** Every rate of the sheet, and the percent of each grade in force on the sheet's today. */
-    public record RatesView(List<RateView> rates, Map<Grade, String> current) {
+    /**
+     * Every rate of the sheet, the percent of each grade in force on the sheet's today, and the
+     * calendar: for each grade, the percent in force on the first of each month of today's year
+     * ("YYYY-MM" to percent, null when none).
+     */
+    public record RatesView(List<RateView> rates, Map<Grade, String> current,
+            Map<Grade, Map<String, String>> calendar) {
     }
 
     private final RateService service;
@@ -61,7 +66,13 @@ public class RateController {
     public RatesView list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
         Map<Grade, String> current = new EnumMap<>(Grade.class);
         service.current(sheet).forEach((g, pct) -> current.put(g, pct.setScale(2).toPlainString()));
-        return new RatesView(service.list(sheet).stream().map(RateView::of).toList(), current);
+        Map<Grade, Map<String, String>> calendar = new EnumMap<>(Grade.class);
+        service.calendar(sheet).forEach((g, months) -> {
+            Map<String, String> shown = new java.util.LinkedHashMap<>();
+            months.forEach((month, pct) -> shown.put(month, pct == null ? null : pct.setScale(2).toPlainString()));
+            calendar.put(g, shown);
+        });
+        return new RatesView(service.list(sheet).stream().map(RateView::of).toList(), current, calendar);
     }
 
     /** Sets the grade's rate from the given date, adding a new version to a rate with the same grade and date. */

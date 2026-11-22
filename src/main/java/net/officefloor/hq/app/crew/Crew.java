@@ -22,7 +22,7 @@ public class Crew {
     @Column(name = "name", nullable = false, length = 100)
     private String name;
 
-    @Column(name = "lead_id", nullable = false)
+    @Column(name = "lead_id")
     private Long leadId;
 
     protected Crew() {
@@ -50,7 +50,7 @@ public class Crew {
         return leadId;
     }
 
-    /** The crew is led by another person (a merge carries the lead to the person merged into). */
+    /** The crew is led by another person (a merge carries the lead to the person merged into); null: no lead. */
     public void leadBy(Long personId) {
         this.leadId = personId;
     }

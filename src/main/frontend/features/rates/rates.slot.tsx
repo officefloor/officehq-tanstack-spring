@@ -46,6 +46,8 @@ function Rates({ user, sheet }: { user: string; sheet: string }) {
 
   const list = rates.data?.rates ?? [];
   const current = rates.data?.current ?? {};
+  const calendar = rates.data?.calendar ?? {};
+  const months = Object.keys(calendar[GRADES[0]] ?? {});
 
   const once = useSubmitOnce();
   const save = useMutation({
@@ -216,6 +218,28 @@ function Rates({ user, sheet }: { user: string; sheet: string }) {
             <tr key={g}>
               <td>{g}</td>
               <td data-testid={`rate-current-${g}`}>{rates.data ? (current[g] ?? 'n/a') : ''}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table data-testid="rate-calendar">
+        <thead>
+          <tr>
+            <th>Grade</th>
+            {months.map((m) => (
+              <th key={m}>{m}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {GRADES.map((g) => (
+            <tr key={g}>
+              <td>{g}</td>
+              {months.map((m) => (
+                <td key={m} data-testid={`rate-month-${g}-${m}`}>
+                  {calendar[g]?.[m] ?? 'n/a'}
+                </td>
+              ))}
             </tr>
           ))}
         </tbody>

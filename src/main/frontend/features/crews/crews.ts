@@ -5,8 +5,11 @@ import type { Person } from '../people/people';
 
 /** A person in a crew: their id and name (as the crew list had it). */
 export type CrewPerson = { personId: number; name: string };
-/** A crew: its name, its lead and its members (in the order they were added). */
-export type Crew = { name: string; lead: CrewPerson; members: CrewPerson[] };
+/**
+ * A crew: its name, its lead and its members (in the order they were added). A crew whose lead left
+ * the sheet has no lead: a null personId and a blank name.
+ */
+export type Crew = { name: string; lead: { personId: number | null; name: string }; members: CrewPerson[] };
 
 /** Query key for the sheet's crews; under sheetKey, so a re-load re-reads it. */
 export const crewsKey = (sheet: string) => [...sheetKey(sheet), 'crews'] as const;
@@ -24,7 +27,7 @@ export function useCrews(sheet: string) {
 }
 
 /** A crew person's name as the people list now has it (so a rename shows at once), else as the crew had it. */
-export function crewPersonName(c: CrewPerson, people: Person[] | undefined): string {
+export function crewPersonName(c: { personId: number | null; name: string }, people: Person[] | undefined): string {
   return people?.find((p) => p.id === c.personId)?.name ?? c.name;
 }
 

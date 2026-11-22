@@ -9,8 +9,16 @@ import type { Grade } from '../people/people';
  */
 export type Rate = { grade: Grade; from: string | null; to: string | null; pct: string; version: number };
 
-/** Every rate of the sheet, and the percent of each grade in force on the sheet's today. */
-export type Rates = { rates: Rate[]; current: Partial<Record<Grade, string>> };
+/**
+ * Every rate of the sheet, the percent of each grade in force on the sheet's today, and the rate
+ * calendar: for each grade, the percent in force on the first of each month of today's calendar
+ * year, keyed "YYYY-MM" in month order (null when none).
+ */
+export type Rates = {
+  rates: Rate[];
+  current: Partial<Record<Grade, string>>;
+  calendar: Partial<Record<Grade, Record<string, string | null>>>;
+};
 
 /** Query key for the sheet's rates; under sheetKey, so a re-load re-reads it. */
 export const ratesKey = (sheet: string) => [...sheetKey(sheet), 'rates'] as const;
