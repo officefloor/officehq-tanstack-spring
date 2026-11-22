@@ -1,0 +1,134 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 10efdd6..a443675 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -167,6 +167,18 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
+         // Another user is editing the claim, or it is in a closed period: the editor stays open.
+         const id = body.id;
+         setRowErrors((errs) => ({ ...errs, [id]: 'That claim cannot be saved now: another user is editing it, or it is in a closed period.' }));
++      } else if (
++        body.id !== undefined &&
++        e instanceof HttpError &&
++        e.status === 400 &&
++        (claims.data ?? []).some((c) => c.id === body.id && c.lines.length > 0)
++      ) {
++        // A claim with lines takes its amount from them: no typed amount can ever be saved, so the
++        // editor is closed (and the claim released) while the refusal shows on the form.
++        const id = body.id;
++        reset();
++        unlock.mutate(id);
++        setError('A claim with lines takes its amount from them; add a line instead.');
+       } else {
+         setError('That claim could not be saved.');
+       }
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index 0370aa4..242822d 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -8,8 +8,10 @@ import { asFlag, asString, useSearchParam } from '../../url/useSearchParam';
+ export const GRADES = ['A', 'B', 'C'] as const;
+ /** A grade code: one to three capital letters. */
+ export type Grade = string;
+-/** `terms`: the person's own terms in days in force on the sheet's today, null for none. `contact`: trimmed and lower-cased, null for none. `tags`: trimmed, lower-cased, without repeats, sorted. `aliases`: other names the person is found by, sorted as names are compared. `clashing`: the name or an alias is already a name or alias on another sheet of the sheet's tree (its ancestors and descendants); such a person cannot be edited until renamed out of the clash. `origin`: the sheet a transferred person came from, null for anyone else. `retiredFrom` set (whatever the date) means the person is retired; `held`: has any hold; `holds`: each from a date to an optional to-date (inclusive), its claims still count in every total; held on the sheet's today, the person gets no pool cut. `flag`: the reason the person is flagged while the flag is in force on the sheet's today, else blank. `approver`: the user who may approve or reject the person's PENDING claims as a steward may, blank for none. */
+-export type Person = { id: number; name: string; grade: Grade; version: number; retiredFrom: string | null; held: boolean; holds: Hold[]; terms: number | null; contact: string | null; aliases: string[]; clashing: boolean; origin: string | null; pastRetirements: Retirement[]; tags: string[]; flag: string; approver: string };
++/** `terms`: the person's own terms in days in force on the sheet's today, null for none. `contact`: trimmed and lower-cased, null for none. `tags`: trimmed, lower-cased, without repeats, sorted. `aliases`: other names the person is found by, sorted as names are compared. `clashing`: the name or an alias is already a name or alias on another sheet of the sheet's tree (its ancestors and descendants); such a person cannot be edited until renamed out of the clash. `origin`: the sheet a transferred person came from, null for anyone else. `retiredFrom` set (whatever the date) means the person is retired; `held`: has any hold; `holds`: each from a date to an optional to-date (inclusive), its claims still count in every total; held on the sheet's today, the person gets no pool cut. `flag`: the reason the person is flagged while the flag is in force on the sheet's today, else blank. `approver`: the user who may approve or reject the person's PENDING claims as a steward may, blank for none. `grades`: the grades given since the first, each with its from-date. */
++export type Person = { id: number; name: string; grade: Grade; version: number; retiredFrom: string | null; held: boolean; holds: Hold[]; terms: number | null; contact: string | null; aliases: string[]; clashing: boolean; origin: string | null; pastRetirements: Retirement[]; tags: string[]; flag: string; approver: string; grades: GradeFrom[] };
++/** A grade recorded since the person's first: the date it is in force from, and the grade (oldest first). */
++export type GradeFrom = { from: string; grade: Grade };
+ /** A past retirement: from its from-date to the day the person was unretired. */
+ /** A person's name as the screen shows it: "<name> (<grade in force on the sheet's today>)". */
+ export const nameWithGrade = (name: string, grade: string) => `${name} (${grade})`;
+diff --git a/src/main/frontend/features/timeline/timeline.slot.tsx b/src/main/frontend/features/timeline/timeline.slot.tsx
+new file mode 100644
+index 0000000..0432eb1
+--- /dev/null
++++ b/src/main/frontend/features/timeline/timeline.slot.tsx
+@@ -0,0 +1,53 @@
++import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
++import type { Person } from '../people/people';
++import { useClaims } from '../claims/claims';
++import type { Claim } from '../claims/claims';
++
++/** Within one date: grade changes, then claims, then holds, then retirements, then unretirements. */
++type Entry = { date: string; rank: number; text: string };
++
++/**
++ * A person's timeline: one line per dated thing about them, in date order, as
++ * "<date> grade <grade>", "<date> claim <amount> <status>", "<date> hold [to <date>]",
++ * "<date> retired" and "<date> unretired". Lines of the same date and kind are in the order of
++ * their text.
++ */
++export function timelineOf(person: Person, claims: Claim[]): string[] {
++  const entries: Entry[] = [];
++  for (const g of person.grades ?? []) entries.push({ date: g.from, rank: 0, text: `grade ${g.grade}` });
++  for (const c of claims) {
++    if (c.personId === person.id) entries.push({ date: c.date, rank: 1, text: `claim ${c.amount} ${c.status}` });
++  }
++  for (const h of person.holds) entries.push({ date: h.from, rank: 2, text: h.to ? `hold to ${h.to}` : 'hold' });
++  for (const r of person.pastRetirements) {
++    entries.push({ date: r.from, rank: 3, text: 'retired' });
++    entries.push({ date: r.to, rank: 4, text: 'unretired' });
++  }
++  if (person.retiredFrom) entries.push({ date: person.retiredFrom, rank: 3, text: 'retired' });
++  const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
++  entries.sort((a, b) => cmp(a.date, b.date) || a.rank - b.rank || cmp(a.text, b.text));
++  return entries.map((e) => `${e.date} ${e.text}`);
++}
++
++function TimelineCell({ sheet, person }: { user: string; sheet: string; person: Person }) {
++  const claims = useClaims(sheet);
++  const lines = timelineOf(person, claims.data ?? []);
++  return (
++    <td>
++      {lines.length > 0 && (
++        <ol>
++          {lines.map((line, i) => (
++            <li key={i} data-testid="person-timeline-line">
++              {line}
++            </li>
++          ))}
++        </ol>
++      )}
++    </td>
++  );
++}
++
++export const contributions = [
++  PersonColumns.fill({ order: 98, Component: () => <th>Timeline</th> }),
++  PersonCells.fill({ order: 98, Component: TimelineCell }),
++];
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index bff74cd..01eb030 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -79,6 +79,10 @@ public class PersonController {
+     public record ApproverRequest(@NotBlank @Size(max = 100) String user, @Size(max = 100) String approver) {
+     }
+ 
++    /** A grade recorded since the first, as listed: the date it is in force from, and the grade. */
++    public record GradeFromView(LocalDate from, Grade grade) {
++    }
++
+     /** A hold as listed: its from-date and its to-date (null: open-ended). */
+     public record HoldView(LocalDate from, LocalDate to) {
+     }
+@@ -99,7 +103,7 @@ public class PersonController {
+     public record PersonView(Long id, String name, Grade grade, long version, LocalDate retiredFrom,
+             boolean held, List<HoldView> holds, Integer terms, String contact, List<String> aliases,
+             boolean clashing, String origin, List<RetirementView> pastRetirements, List<String> tags,
+-            String flag, String approver) {
++            String flag, String approver, List<GradeFromView> grades) {
+         /**
+          * The person as listed: with the grade in force on the sheet's today; {@code clashing} when their
+          * name or an alias is in use on another sheet of the sheet's tree.
+@@ -110,7 +114,9 @@ public class PersonController {
+                     p.termsOn(today), p.getContact(), aliases, clashing, p.getOriginSheet(),
+                     p.getPastRetirements().stream().map(r -> new RetirementView(r.getFrom(), r.getTo())).toList(),
+                     p.getTags(), p.flagOn(today) == null ? "" : p.flagOn(today),
+-                    p.getApprover() == null ? "" : p.getApprover());
++                    p.getApprover() == null ? "" : p.getApprover(),
++                    p.getGradesFrom().entrySet().stream().sorted(Map.Entry.comparingByKey())
++                            .map(e -> new GradeFromView(e.getKey(), e.getValue())).toList());
+         }
+     }
+ 
