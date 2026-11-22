@@ -1,0 +1,423 @@
+diff --git a/src/main/frontend/features/access/access.slot.tsx b/src/main/frontend/features/access/access.slot.tsx
+index 5e77bd6..437445e 100644
+--- a/src/main/frontend/features/access/access.slot.tsx
++++ b/src/main/frontend/features/access/access.slot.tsx
+@@ -6,7 +6,7 @@ import { useSubmitOnce } from '../../api/submitOnce';
+ import { SheetPanels } from '../../slots/defs/sheetPanels';
+ import { GRADES } from '../people/people';
+ import { sheetKey } from '../session/session';
+-import { CAP, FLOOR, FROM_DATE, GRACE_DAYS, LATE_PCT, LIMIT, NUMBERING_FROM, PERM, PERM_ACTIONS, POLICY_DATE, TERMS, ROLES, DELEGATION_DATE, delegationsKey, useDelegations, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
++import { CAP, ENTRY_DATE, FLOOR, FROM_DATE, GRACE_DAYS, LATE_PCT, LIMIT, NUMBERING_FROM, PERM, PERM_ACTIONS, POLICY_DATE, TERMS, ROLES, DELEGATION_DATE, delegationsKey, useDelegations, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
+ import type { DelegationLine, RoleAssignment, Settings } from './access';
+ 
+ /**
+@@ -42,6 +42,10 @@ import type { DelegationLine, RoleAssignment, Settings } from './access';
+  * The grace days (a whole number; blank: off) are not dated and are saved whenever their field was
+  * typed in or entered, so saving them blank turns them off: when the sheet's today is changed, every
+  * open period whose to-date plus the grace days is before the new today is closed.
++ *
++ * The entry date (a date; blank: off) is not dated and is saved whenever its field was typed in or
++ * entered, so saving it blank turns it off: while set, it is a new claim's default date in place of
++ * the sheet's today (the claim form, the quick-add bar, a pasted line with a blank date, a correction).
+  */
+ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+   const settings = useSettings(sheet);
+@@ -64,6 +68,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+   const [noteTouched, setNoteTouched] = useState(false);
+   const [graceDays, setGraceDays] = useState('');
+   const [graceTouched, setGraceTouched] = useState(false);
++  const [entryDate, setEntryDate] = useState('');
++  const [entryTouched, setEntryTouched] = useState(false);
+   const [from, setFrom] = useState<Record<string, string>>({});
+   const [perms, setPerms] = useState<Record<string, string>>({});
+   const [permTouched, setPermTouched] = useState<Record<string, boolean>>({});
+@@ -91,7 +97,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+   const once = useSubmitOnce();
+   const save = useMutation({
+     onSettled: once.release,
+-    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; graceDays: string | null; perms: [string, string][] }) => {
++    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; graceDays: string | null; entryDate: string | null; perms: [string, string][] }) => {
+       let saved: Settings | undefined;
+       if (body.limit !== null) {
+         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit, from: body.from['clerk-limit'] ?? '' });
+@@ -130,6 +136,9 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+       if (body.graceDays !== null) {
+         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/grace-days`, { user, value: body.graceDays });
+       }
++      if (body.entryDate !== null) {
++        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/entry-date`, { user, value: body.entryDate });
++      }
+       for (const [action, value] of body.perms) {
+         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/perm/${encodeURIComponent(action)}`, { user, value });
+       }
+@@ -157,6 +166,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+       setNoteTouched(false);
+       setGraceDays('');
+       setGraceTouched(false);
++      setEntryDate('');
++      setEntryTouched(false);
+       setFrom({});
+       setPerms({});
+       setPermTouched({});
+@@ -189,6 +200,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+     const q = proofThreshold.trim();
+     const nt = noteThreshold.trim();
+     const gd = graceDays.trim();
++    const ed = entryDate.trim();
+     const g = GRADES.map((grade) => [grade, (gradeTerms[grade] ?? '').trim()] as [string, string]).filter(([, v]) => v !== '');
+     if (!LIMIT.test(l)) {
+       setError('Type a clerk limit of 0.00 or more, with up to two decimals, or leave it blank for no limit.');
+@@ -234,6 +246,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+       setError('Type grace days as a whole number of days, or leave it blank for off.');
+       return;
+     }
++    if (!ENTRY_DATE.test(ed) || (ed !== '' && Number.isNaN(Date.parse(ed)))) {
++      setError('Type an entry date as yyyy-mm-dd, or leave it blank for off.');
++      return;
++    }
+     const dated = ['clerk-limit', 'floor', 'terms', 'late-pct', 'cap', 'proof-threshold', 'note-threshold', ...GRADES.map((grade) => `terms-${grade}`)];
+     const froms: Record<string, string> = {};
+     for (const key of dated) {
+@@ -265,12 +281,13 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+         || (f === '' && t === '' && g.length === 0 && p === '' && !policyTouched && !numberingTouched && !capTouched && froms['cap'] === undefined
+           && !proofTouched && q === '' && froms['proof-threshold'] === undefined && pm.length === 0
+           && !noteTouched && nt === '' && froms['note-threshold'] === undefined
+-          && !graceTouched && gd === '')
++          && !graceTouched && gd === '' && !entryTouched && ed === '')
+         ? l : null,
+       cap: capTouched || k !== '' || froms['cap'] !== undefined ? k : null,
+       proofThreshold: proofTouched || q !== '' || froms['proof-threshold'] !== undefined ? q : null,
+       noteThreshold: noteTouched || nt !== '' || froms['note-threshold'] !== undefined ? nt : null,
+       graceDays: graceTouched || gd !== '' ? gd : null,
++      entryDate: entryTouched || ed !== '' ? ed : null,
+       policyDate: policyTouched ? d : null,
+       numberingFrom: numberingTouched ? n : null,
+       floor: f !== '' ? f : null,
+@@ -447,6 +464,20 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+             }}
+           />
+         </label>{' '}
++        <label>
++          Entry date{' '}
++          <input
++            data-testid="setting-entry-date"
++            placeholder="yyyy-mm-dd (blank: off)"
++            value={entryDate}
++            onFocus={() => setEntryTouched(true)}
++            onChange={(e) => {
++              setEntryDate(e.target.value);
++              setEntryTouched(true);
++              setError('');
++            }}
++          />
++        </label>{' '}
+         {PERM_ACTIONS.map(([action, standing]) => (
+           <span key={action}>
+             <label>
+@@ -537,6 +568,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+         Grace days (blank: off):{' '}
+         <span data-testid="setting-grace-days-current">{save.isPending ? '' : (settings.data?.graceDays ?? '')}</span>
+       </p>
++      <p>
++        Entry date (blank: off):{' '}
++        <span data-testid="setting-entry-date-current">{save.isPending ? '' : (settings.data?.entryDate ?? '')}</span>
++      </p>
+       <p>
+         Period numbering from (blank: off):{' '}
+         <span data-testid="setting-period-numbering-from-current">
+diff --git a/src/main/frontend/features/access/access.ts b/src/main/frontend/features/access/access.ts
+index 8b59b74..20fca2c 100644
+--- a/src/main/frontend/features/access/access.ts
++++ b/src/main/frontend/features/access/access.ts
+@@ -18,7 +18,9 @@ export type Settings = { clerkLimit: string; floor: string; terms: string; lateP
+   /** Grace days: a change of today closes every open period whose to-date plus these days is before it; blank: off. Not dated. */
+   graceDays: string;
+   /** A claim whose due is above it (on the claim's date) cannot be opened with an empty note; blank: none. */
+-  noteThreshold: string };
++  noteThreshold: string;
++  /** Entry date: while set, the default date of a new claim in place of the sheet's today; blank: off. Not dated. */
++  entryDate: string };
+ 
+ /** The steward role delegated by a steward (delegator) to a user for from to to, inclusive, by the sheet's today. */
+ export type DelegationLine = { id: number; user: string; delegator: string; from: string; to: string };
+@@ -62,6 +64,9 @@ export const NUMBERING_FROM = /^(\d{4}-\d{2}-\d{2})?$/;
+ /** A setting's from-date as entered: yyyy-mm-dd (blank, the sheet's today, is not checked here). */
+ export const FROM_DATE = /^\d{4}-\d{2}-\d{2}$/;
+ 
++/** An entry date as entered: blank (off) or yyyy-mm-dd. */
++export const ENTRY_DATE = /^(\d{4}-\d{2}-\d{2})?$/;
++
+ /** Grace days as entered: blank (off), or a whole number of days. */
+ export const GRACE_DAYS = /^(\d{1,4})?$/;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index db3bfc0..5550e44 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -108,6 +108,11 @@ public class AccessController {
+             @NotNull @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String value) {
+     }
+ 
++    /** The entry date as entered: blank for off, else a date (yyyy-mm-dd). */
++    public record EntryDateRequest(@NotBlank @Size(max = 100) String user,
++            @NotNull @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String value) {
++    }
++
+     /** The grace days as entered: blank for off, else a whole number of days, 0 to 9999. */
+     public record GraceDaysRequest(@NotBlank @Size(max = 100) String user,
+             @NotNull @Pattern(regexp = "|\\d{1,4}") String value) {
+@@ -125,9 +130,11 @@ public class AccessController {
+      */
+     public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate,
+             String periodNumberingFrom, Map<String, String> gradeTerms, String cap,
+-            String proofThreshold, Map<String, String> permissions, String graceDays, String noteThreshold) {
++            String proofThreshold, Map<String, String> permissions, String graceDays, String noteThreshold,
++            String entryDate) {
+         static SettingsView of(DatedSettings dated, LocalDate today, LocalDate policyDate,
+-                LocalDate periodNumberingFrom, Map<String, String> permissions, Integer graceDays) {
++                LocalDate periodNumberingFrom, Map<String, String> permissions, Integer graceDays,
++                LocalDate entryDate) {
+             Map<String, String> byGrade = new LinkedHashMap<>();
+             for (Grade g : Grade.values()) {
+                 byGrade.put(g.name(), Integer.toString(dated.termsOn(g, today)));
+@@ -143,7 +150,8 @@ public class AccessController {
+                     cap == null ? "" : cap.toPlainString(),
+                     proofThreshold == null ? "" : proofThreshold.toPlainString(), permissions,
+                     graceDays == null ? "" : graceDays.toString(),
+-                    noteThreshold == null ? "" : noteThreshold.toPlainString());
++                    noteThreshold == null ? "" : noteThreshold.toPlainString(),
++                    entryDate == null ? "" : entryDate.toString());
+         }
+     }
+ 
+@@ -157,7 +165,8 @@ public class AccessController {
+ 
+     private SettingsView settingsOf(String sheet) {
+         return SettingsView.of(service.settings(sheet), service.today(sheet), service.policyDate(sheet),
+-                service.periodNumberingFrom(sheet), service.permissions(sheet), service.graceDays(sheet));
++                service.periodNumberingFrom(sheet), service.permissions(sheet), service.graceDays(sheet),
++                service.entryDate(sheet));
+     }
+ 
+     /** A from-date as entered: blank or missing for none (the sheet's today), else a date. */
+@@ -305,6 +314,14 @@ public class AccessController {
+         return settingsOf(sheet);
+     }
+ 
++    /** Sets the entry date (blank: off); not dated, it moves no figure, only the default date of a new claim. */
++    @PutMapping("/settings/entry-date")
++    public SettingsView setEntryDate(@PathVariable @NotBlank @Size(max = 100) String sheet,
++            @RequestBody @Valid EntryDateRequest request) {
++        service.setEntryDate(sheet, request.user(), dateOrNull(request.value()));
++        return settingsOf(sheet);
++    }
++
+     /** Sets the grace days (blank: off); not dated, it moves no figure, only which periods a change of today closes. */
+     @PutMapping("/settings/grace-days")
+     public SettingsView setGraceDays(@PathVariable @NotBlank @Size(max = 100) String sheet,
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 922b5fb..82d5e30 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -242,6 +242,23 @@ public class AccessService {
+         return days;
+     }
+ 
++    /** The sheet's entry date; null when blank (off). */
++    @Transactional(readOnly = true)
++    public LocalDate entryDate(String sheet) {
++        return requireSheet(sheet).getEntryDate();
++    }
++
++    /** Sets the sheet's entry date (null: blank, off), writing SETTING_CHANGED. Not dated. */
++    @Transactional
++    public LocalDate setEntryDate(String sheet, String user, LocalDate date) {
++        Sheet s = requireSheet(sheet);
++        s.setEntryDate(date);
++        sheets.flush();
++        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip()
++                + " key=entry-date value=" + (date == null ? "" : date.toString()));
++        return date;
++    }
++
+     /** The sheet's period numbering from-date; null when blank (off). */
+     @Transactional(readOnly = true)
+     public LocalDate periodNumberingFrom(String sheet) {
+diff --git a/src/main/java/net/officefloor/hq/app/bulk/BulkGradeController.java b/src/main/java/net/officefloor/hq/app/bulk/BulkGradeController.java
+index 8ddf86d..3447921 100644
+--- a/src/main/java/net/officefloor/hq/app/bulk/BulkGradeController.java
++++ b/src/main/java/net/officefloor/hq/app/bulk/BulkGradeController.java
+@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
+ import jakarta.validation.constraints.Size;
+ import java.time.LocalDate;
+ import java.util.List;
++import net.officefloor.hq.app.access.ViewerPasses;
+ import net.officefloor.hq.app.person.Grade;
+ import org.springframework.validation.annotation.Validated;
+ import org.springframework.web.bind.annotation.PathVariable;
+@@ -31,6 +32,7 @@ public class BulkGradeController {
+     }
+ 
+     /** Gives each selected person the grade from the date; reports how many were changed. */
++    @ViewerPasses
+     @PostMapping("/people/bulk-grade")
+     public BulkGradeService.Result grade(@PathVariable @NotBlank @Size(max = 100) String sheet,
+             @RequestBody @Valid BulkGradeRequest request) {
+diff --git a/src/main/java/net/officefloor/hq/app/bulk/BulkGradeService.java b/src/main/java/net/officefloor/hq/app/bulk/BulkGradeService.java
+index 3d0e6f7..0fa76bb 100644
+--- a/src/main/java/net/officefloor/hq/app/bulk/BulkGradeService.java
++++ b/src/main/java/net/officefloor/hq/app/bulk/BulkGradeService.java
+@@ -5,17 +5,20 @@ import java.util.Collection;
+ import java.util.HashSet;
+ import java.util.List;
+ import java.util.Set;
++import net.officefloor.hq.app.access.AccessService;
+ import net.officefloor.hq.app.person.Grade;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonService;
+ import net.officefloor.hq.app.rollup.RollupService;
++import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.stereotype.Service;
+ 
+ /**
+  * Gives a selection of people a grade together. Each person is changed exactly as the person form
+  * would change them (keeping their name and terms), as its own change with its own audit lines and
+  * figures, in list order: people in the order they were added. A person who cannot be changed is
+- * left as they are and not counted.
++ * left as they are and not counted. A viewer, or anyone on an archived sheet, changes no one: the
++ * count is 0 and nothing is written.
+  */
+ @Service
+ public class BulkGradeService {
+@@ -26,13 +29,20 @@ public class BulkGradeService {
+ 
+     private final PersonService people;
+     private final RollupService rollup;
++    private final AccessService access;
++    private final SheetService sheets;
+ 
+-    public BulkGradeService(PersonService people, RollupService rollup) {
++    public BulkGradeService(PersonService people, RollupService rollup, AccessService access, SheetService sheets) {
+         this.people = people;
+         this.rollup = rollup;
++        this.access = access;
++        this.sheets = sheets;
+     }
+ 
+     public Result grade(String sheet, String user, Grade grade, LocalDate from, Collection<Long> ids) {
++        if (sheets.archived(sheet) || access.isViewer(sheet, user)) {
++            return new Result(0); // a viewer changes nothing; nothing changes on an archived sheet
++        }
+         Set<Long> selected = new HashSet<>(ids);
+         List<Long> chosen = people.list(sheet).stream().map(Person::getId).filter(selected::contains).toList();
+         int done = 0;
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 67c4645..dc0cb37 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -122,13 +122,13 @@ public class ClaimService {
+                 && (person.isHeldOn(c.getDate()) || person.isRetiredOn(today));
+     }
+ 
+-    /** Adds a claim to the person; a missing date takes the sheet's today. */
++    /** Adds a claim to the person; a missing date takes the sheet's entry date when set, else its today. */
+     @Transactional
+     public Claim add(String sheet, String user, Long personId, BigDecimal amount, LocalDate date, String note,
+             String corrects) {
+         Person person = requirePerson(sheet, personId);
+         requireCorrection(sheet, personId, amount, corrects);
+-        LocalDate on = date != null ? date : sheets.today(sheet);
++        LocalDate on = date != null ? date : sheets.claimDateDefault(sheet);
+         person.requireClaimable(on);
+         periods.requireOpen(sheet, on);
+         Claim fresh = new Claim(sheet, personId, amount, on, note, corrects,
+diff --git a/src/main/java/net/officefloor/hq/app/paste/PasteService.java b/src/main/java/net/officefloor/hq/app/paste/PasteService.java
+index 9bfdb82..83a585f 100644
+--- a/src/main/java/net/officefloor/hq/app/paste/PasteService.java
++++ b/src/main/java/net/officefloor/hq/app/paste/PasteService.java
+@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
+ 
+ /**
+  * Paste claims: each line {@code name,amount,date,note} (the note may hold commas or be absent; a
+- * blank date is the sheet's today) adds a DRAFT claim, in order, for the person of that name
++ * blank date is the sheet's entry date when set, else its today) adds a DRAFT claim, in order, for the person of that name
+  * (matched as names are compared). Every line is checked under the claim form's rules and the whole
+  * paste is one change: if any line is refused, nothing is added and nothing is written.
+  */
+diff --git a/src/main/java/net/officefloor/hq/app/quickadd/QuickAddService.java b/src/main/java/net/officefloor/hq/app/quickadd/QuickAddService.java
+index 666547e..1a8c463 100644
+--- a/src/main/java/net/officefloor/hq/app/quickadd/QuickAddService.java
++++ b/src/main/java/net/officefloor/hq/app/quickadd/QuickAddService.java
+@@ -12,7 +12,7 @@ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ 
+ /**
+- * Quick-add: a DRAFT claim of an amount, dated the sheet's today with an empty note, for a person
++ * Quick-add: a DRAFT claim of an amount, dated the sheet's entry date (when set, else its today) with an empty note, for a person
+  * named by typed text (surrounding spaces and case ignored). A name not on the sheet adds the
+  * person first, with grade A. The whole quick-add is one transaction: a refused claim leaves no new
+  * person behind and writes nothing.
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 5fd4e9b..4f88db0 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -50,6 +50,13 @@ public class Sheet {
+     @Column(name = "grace_days")
+     private Integer graceDays;
+ 
++    /**
++     * Entry date: while set, the default date of a new claim in place of the sheet's today. Null
++     * (blank) means off.
++     */
++    @Column(name = "entry_date")
++    private LocalDate entryDate;
++
+     /** Whether the sheet is archived: everything stays visible and every change is refused. */
+     @Column(name = "archived", nullable = false)
+     private boolean archived;
+@@ -105,6 +112,19 @@ public class Sheet {
+         this.graceDays = graceDays;
+     }
+ 
++    public LocalDate getEntryDate() {
++        return entryDate;
++    }
++
++    public void setEntryDate(LocalDate entryDate) {
++        this.entryDate = entryDate;
++    }
++
++    /** The default date of a new claim: the entry date when set, else the sheet's today. */
++    public LocalDate claimDateDefault() {
++        return entryDate != null ? entryDate : today;
++    }
++
+     public LocalDate getPolicyDate() {
+         return policyDate;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 7e777de..d57fdbf 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -42,6 +42,12 @@ public class SheetService {
+         return sheets.findById(id).map(Sheet::getToday).orElseThrow(() -> new SheetNotFoundException(id));
+     }
+ 
++    /** The default date of a new claim: the sheet's entry date when set, else the sheet's today. */
++    @Transactional(readOnly = true)
++    public LocalDate claimDateDefault(String id) {
++        return sheets.findById(id).map(Sheet::claimDateDefault).orElseThrow(() -> new SheetNotFoundException(id));
++    }
++
+     /** The sheet's dated settings (clerk limit, floor, terms, grade terms, late percent, cap). */
+     @Transactional(readOnly = true)
+     public DatedSettings settings(String id) {
+diff --git a/src/main/resources/db/migration/V51__entry_date.sql b/src/main/resources/db/migration/V51__entry_date.sql
+new file mode 100644
+index 0000000..3a4cecf
+--- /dev/null
++++ b/src/main/resources/db/migration/V51__entry_date.sql
+@@ -0,0 +1,3 @@
++-- Entry date: while set, the default date of a new claim (the claim form, the quick-add bar, a
++-- pasted line with a blank date, a correction) in place of the sheet's today. Null (blank) means off.
++ALTER TABLE sheet ADD COLUMN entry_date DATE;
