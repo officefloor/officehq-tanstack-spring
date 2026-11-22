@@ -1,0 +1,105 @@
+diff --git a/src/main/frontend/features/due/due.slot.tsx b/src/main/frontend/features/due/due.slot.tsx
+index 60ab404..3d3e62d 100644
+--- a/src/main/frontend/features/due/due.slot.tsx
++++ b/src/main/frontend/features/due/due.slot.tsx
+@@ -3,7 +3,7 @@ import { SheetPanels } from '../../slots/defs/sheetPanels';
+ import type { Person } from '../people/people';
+ import { useDues } from './due';
+ 
+-/** A person's due-total: their claimed at their grade's rate. */
++/** A person's due-total: the sum of their counted claims' dues (n/a where the grade has no rate). */
+ function DueTotalCell({ sheet, person }: { user: string; sheet: string; person: Person }) {
+   const dues = useDues(sheet);
+   return <td data-testid="person-due-total">{dues.data?.people[person.id] ?? ''}</td>;
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueService.java b/src/main/java/net/officefloor/hq/app/due/DueService.java
+index 0c3887d..6060d4a 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueService.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueService.java
+@@ -3,6 +3,9 @@ package net.officefloor.hq.app.due;
+ import java.math.BigDecimal;
+ import java.math.RoundingMode;
+ import java.util.HashMap;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Set;
+ import java.util.LinkedHashMap;
+ import java.util.Map;
+ import net.officefloor.hq.app.claim.Claim;
+@@ -16,13 +19,14 @@ import org.springframework.transaction.annotation.Transactional;
+ 
+ /**
+  * What is due at the rate of each person's grade. A claim's due is its amount times the grade's
+- * rate in force on the claim's date, divided by 100; a person's due-total is their claimed times
+- * the grade's rate in force on the sheet's today, divided by 100; both rounded half up (away from
+- * zero) to two decimals. Where no rate applies (none set, or the date is before every from-date)
+- * the claim's due or the person's due-total is unknown (null), and the sheet's due-total skips it. Only OPEN and
+- * SETTLED claims count toward a person's claimed; every claim still shows its own due. A settled
+- * claim's due is fixed when it is settled and later rates do not change it; a person's due-total
+- * stays their claimed at the current rate.
++ * rate in force on the claim's date, divided by 100, rounded half to even to two decimals; where no
++ * rate applies (none set, or the date is before every from-date) it is unknown (null). A settled
++ * claim's due is fixed when it is settled and later rates do not change it. A person's due-total
++ * is the sum of the (already rounded) dues of their OPEN and SETTLED claims, skipping unknown ones;
++ * 0.00 with nothing that counts. When the person's grade has no rate on the sheet's today their
++ * due-total is unknown (null, shown n/a), unless a counted settled claim keeps a figure: then it is
++ * the sum of the figures there are. The sheet's due-total is everyone's due-total added up,
++ * skipping unknown ones.
+  */
+ @Service
+ public class DueService {
+@@ -48,31 +52,43 @@ public class DueService {
+         Map<Grade, BigDecimal> rateOf = rates.current(sheet);
+         RateService.Rates dated = rates.rates(sheet);
+         Map<Long, Grade> gradeOf = new HashMap<>();
++        List<Person> persons = people.list(sheet);
++        for (Person p : persons) {
++            gradeOf.put(p.getId(), p.getGrade());
++        }
++        Map<Long, BigDecimal> claimDue = new LinkedHashMap<>();
++        Map<Long, BigDecimal> sumOf = new HashMap<>();
++        Set<Long> keepsSettled = new HashSet<>();
++        for (Claim c : claims.list(sheet)) {
++            BigDecimal fixed = c.getSettledDue();
++            BigDecimal due = fixed != null ? fixed : due(c.getAmount(), dated.on(gradeOf.get(c.getPersonId()), c.getDate()));
++            claimDue.put(c.getId(), due);
++            if (c.getStatus().counts() && due != null) {
++                sumOf.merge(c.getPersonId(), due, BigDecimal::add);
++                if (fixed != null) {
++                    keepsSettled.add(c.getPersonId());
++                }
++            }
++        }
+         Map<Long, BigDecimal> peopleDue = new LinkedHashMap<>();
+-        Map<Long, BigDecimal> claimed = claims.summary(sheet).claimed();
+         BigDecimal total = BigDecimal.ZERO.setScale(2);
+-        for (Person p : people.list(sheet)) {
+-            BigDecimal rate = rateOf.get(p.getGrade());
+-            gradeOf.put(p.getId(), p.getGrade());
+-            BigDecimal due = due(claimed.getOrDefault(p.getId(), BigDecimal.ZERO), rate);
++        for (Person p : persons) {
++            BigDecimal due = rateOf.get(p.getGrade()) == null && !keepsSettled.contains(p.getId())
++                    ? null
++                    : sumOf.getOrDefault(p.getId(), BigDecimal.ZERO.setScale(2));
+             peopleDue.put(p.getId(), due);
+             if (due != null) {
+                 total = total.add(due);
+             }
+         }
+-        Map<Long, BigDecimal> claimDue = new LinkedHashMap<>();
+-        for (Claim c : claims.list(sheet)) {
+-            BigDecimal fixed = c.getSettledDue();
+-            claimDue.put(c.getId(), fixed != null ? fixed : due(c.getAmount(), dated.on(gradeOf.get(c.getPersonId()), c.getDate())));
+-        }
+         return new Dues(claimDue, peopleDue, total);
+     }
+ 
+-    /** amount * rate / 100, rounded half up to two decimals; null when there is no rate. */
++    /** amount * rate / 100, rounded half to even to two decimals; null when there is no rate. */
+     public static BigDecimal due(BigDecimal amount, BigDecimal rate) {
+         if (rate == null) {
+             return null;
+         }
+-        return amount.multiply(rate).divide(HUNDRED).setScale(2, RoundingMode.HALF_UP);
++        return amount.multiply(rate).divide(HUNDRED).setScale(2, RoundingMode.HALF_EVEN);
+     }
+ }
