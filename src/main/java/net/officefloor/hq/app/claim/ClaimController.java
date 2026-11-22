@@ -101,6 +101,11 @@ public class ClaimController {
     public record RedateRequest(@NotBlank @Size(max = 100) String user, @NotNull LocalDate date) {
     }
 
+    /** Who assigns a claim's review, and the user it is assigned to. */
+    public record AssignReviewRequest(@NotBlank @Size(max = 100) String user,
+            @NotBlank @Size(max = 100) String assignee) {
+    }
+
     /** Who moves a claim, and the person it moves to. */
     public record ReassignRequest(@NotBlank @Size(max = 100) String user, @NotNull Long toPersonId) {
     }
@@ -120,7 +125,7 @@ public class ClaimController {
             boolean deferred, LocalDate deferredUntil, int proofs, int proofsReceipt, int proofsPhoto, String splitFrom, String lockedBy,
             boolean lateEntry, LocalDate dueBy, LocalDate remindedOn, String ref, List<String> tags,
             String voidReason, List<CommentView> comments, Integer batch, List<LineView> lines,
-            boolean reviewLate, boolean waived, boolean held, List<ShareView> shares) {
+            boolean reviewLate, boolean waived, boolean held, List<ShareView> shares, String reviewAssignee) {
         static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, List<ClaimLine> lines,
                 LocalDate today, Integer reviewSla, List<ClaimShareService.Holder> holders) {
             return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
@@ -133,7 +138,7 @@ public class ClaimController {
                     c.getVoidReason(), comments.stream().map(CommentView::of).toList(),
                     c.getSettleBatch(), lines.stream().map(LineView::of).toList(),
                     c.isReviewLate(reviewSla, today), c.isWaived(), c.isHeld(),
-                    holders.stream().map(ShareView::of).toList());
+                    holders.stream().map(ShareView::of).toList(), c.getReviewAssignee());
         }
     }
 
@@ -404,6 +409,13 @@ public class ClaimController {
             @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
         return view(rollup.change(sheet, request.user(),
                 () -> service.waive(sheet, request.user(), personId, id)));
+    }
+
+    /** Assigns a REVIEW claim's review to a user (a steward only). */
+    @PostMapping("/people/{personId}/claims/{id}/assign-review")
+    public ClaimView assignReview(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @PathVariable Long id, @RequestBody @Valid AssignReviewRequest request) {
+        return view(service.assignReview(sheet, request.user(), personId, id, request.assignee()));
     }
 
     /** Holds an OPEN or PENDING claim, or releases it when held. */

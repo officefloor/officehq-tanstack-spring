@@ -921,6 +921,31 @@ public class ClaimService {
         return claim;
     }
 
+    /**
+     * A steward assigns a REVIEW claim's review to a user (not blank), writing REVIEW_ASSIGNED
+     * ending user=<user>. The claim keeps showing the user once reviewed.
+     */
+    @Transactional
+    public Claim assignReview(String sheet, String user, Long personId, Long id, String assignee) {
+        Claim claim = requireClaim(sheet, personId, id);
+        if (!access.isSteward(sheet, user)) {
+            throw new ClaimReviewAssignException("Only a steward assigns a claim's review");
+        }
+        if (claim.getStatus() != ClaimStatus.REVIEW) {
+            throw new ClaimReviewAssignException("Claim " + id + " is " + claim.getStatus()
+                    + "; only a REVIEW claim's review is assigned");
+        }
+        String to = assignee == null ? "" : assignee.strip();
+        if (to.isEmpty()) {
+            throw new ClaimReviewAssignException("A review is assigned to a user");
+        }
+        Person person = requirePerson(sheet, personId);
+        claim.assignReview(to);
+        claims.flush();
+        record("REVIEW_ASSIGNED", sheet, user, person, claim, null, " user=" + to);
+        return claim;
+    }
+
     /** Whether a claim being opened goes to REVIEW: its due is above the review threshold in force on its date. */
     private boolean needsReview(String sheet, Person person, Claim claim) {
         BigDecimal threshold = sheets.settings(sheet).reviewThresholdOn(claim.getDate());

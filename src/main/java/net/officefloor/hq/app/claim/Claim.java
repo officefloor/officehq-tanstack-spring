@@ -149,6 +149,10 @@ public class Claim {
     @Column(name = "review_on")
     private LocalDate reviewOn;
 
+    /** The user a steward assigned the claim's review to (spaces around it removed); null when none. */
+    @Column(name = "review_assignee", length = 100)
+    private String reviewAssignee;
+
     /** Whether the claim was ever escalated by a reminder; once per claim ever. */
     @Column(name = "escalated", nullable = false)
     private boolean escalated;
@@ -221,6 +225,7 @@ public class Claim {
         c.lateEntry = lateEntry;
         c.remindedOn = remindedOn;
         c.reviewOn = reviewOn;
+        c.reviewAssignee = reviewAssignee;
         c.tags = tags;
         return c;
     }
@@ -353,6 +358,16 @@ public class Claim {
     /** Records the sheet's today as the day the claim went to REVIEW. */
     void sentToReview(LocalDate today) {
         this.reviewOn = today;
+    }
+
+    /** Assigns the claim's review to the user. */
+    void assignReview(String user) {
+        this.reviewAssignee = user;
+    }
+
+    /** The user the claim's review is assigned to; null when none. */
+    public String getReviewAssignee() {
+        return reviewAssignee;
     }
 
     public LocalDate getReviewOn() {

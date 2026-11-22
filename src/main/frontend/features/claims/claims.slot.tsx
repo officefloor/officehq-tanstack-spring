@@ -428,6 +428,26 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
     waiveClaim.mutate(id);
   };
 
+  const [reviewUser, setReviewUser] = useState<Record<number, string>>({});
+  const assignReviewClaim = useMutation({
+    mutationFn: (body: { id: number; assignee: string }) =>
+      postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${body.id}/assign-review`, { user, assignee: body.assignee }),
+    onSuccess: async (_c, body) => {
+      setReviewUser((m) => ({ ...m, [body.id]: '' }));
+      await queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) });
+    },
+    onError: (_e, body) =>
+      setRowErrors((errs) => ({
+        ...errs,
+        [body.id]: "That claim's review cannot be assigned: only by a steward, on a claim in review, to a named user.",
+      })),
+  });
+
+  const assignReview = (id: number) => {
+    clearRowError(id);
+    assignReviewClaim.mutate({ id, assignee: reviewUser[id] ?? '' });
+  };
+
   const holdClaim = useMutation({
     mutationFn: (id: number) => postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${id}/hold`, { user }),
     onSuccess: async () => {
@@ -815,6 +835,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
             <span data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</span>{' '}
             held <span data-testid="claim-held">{c.held ? 'yes' : 'no'}</span>{' '}
             <span data-testid="claim-review-late">{c.reviewLate ? 'yes' : 'no'}</span>{' '}
+            review by <span data-testid="claim-review-assigned">{c.reviewAssignee ?? ''}</span>{' '}
             <span data-testid="claim-reminded">{c.remindedOn ?? ''}</span>{' '}
             <span data-testid="claim-batch">{c.batch ?? ''}</span>{' '}
             <button type="button" data-testid="claim-remind" disabled={reminder.isPending} onClick={() => remind(c.id)}>
@@ -1083,6 +1104,25 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
               onClick={() => redate(c.id)}
             >
               Re-date
+            </button>{' '}
+            <input
+              data-testid="claim-review-user"
+              placeholder="Reviewer"
+              aria-label="Assign review to"
+              value={reviewUser[c.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setReviewUser((m) => ({ ...m, [c.id]: v }));
+                clearRowError(c.id);
+              }}
+            />{' '}
+            <button
+              type="button"
+              data-testid="claim-review-assign"
+              disabled={assignReviewClaim.isPending}
+              onClick={() => assignReview(c.id)}
+            >
+              Assign review
             </button>{' '}
             <button type="button" data-testid="claim-waive" disabled={waiveClaim.isPending} onClick={() => waive(c.id)}>
               Waive late charge

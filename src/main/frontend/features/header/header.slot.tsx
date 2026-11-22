@@ -23,7 +23,7 @@ const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'] as co
  * people included), how many claims are in each status, and the sheet's due-total and
  * overdue-total, and the signed-in user's own due-total and overdue-total (the person with their name
  * or alias; blank when there is none), and the due-totals of the crews that person leads, added up
- * (blank when they lead none). Each reads the same query as the figure it repeats, so they always agree.
+ * (blank when they lead none), and how many REVIEW claims are assigned to that user for review. Each reads the same query as the figure it repeats, so they always agree.
  */
 function HeaderCounters({ user, sheet }: { user: string; sheet: string }) {
   const people = usePeople(sheet);
@@ -38,6 +38,11 @@ function HeaderCounters({ user, sheet }: { user: string; sheet: string }) {
   const crews = useCrews(sheet);
   const led = me ? (crews.data ?? []).filter((c) => c.lead.personId === me.id) : [];
   const myCrewDue = led.length > 0 && dues.data ? sumFigures(led.map((c) => crewDueTotal(c, dues.data.people))) : '';
+
+  // the REVIEW claims whose review is assigned to the signed-in user
+  const myReviews = claims.data
+    ? String(claims.data.filter((c) => c.status === 'REVIEW' && c.reviewAssignee != null && keyOf(c.reviewAssignee) === userKey).length)
+    : '';
 
   return (
     <header data-testid="header">
@@ -72,6 +77,10 @@ function HeaderCounters({ user, sheet }: { user: string; sheet: string }) {
       <span>
         {' '}
         My crew due total: <strong data-testid="my-crew-due-total">{myCrewDue}</strong>
+      </span>
+      <span>
+        {' '}
+        My reviews: <strong data-testid="my-reviews-count">{myReviews}</strong>
       </span>
     </header>
   );
