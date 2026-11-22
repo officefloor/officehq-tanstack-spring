@@ -1,0 +1,529 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 0a0c83f..1613ecc 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -144,6 +144,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
+             <span data-testid="claim-due">{dues.data?.claims[c.id] ?? ''}</span>{' '}
+             <span data-testid="claim-status">{c.status}</span>{' '}
+             <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
++            <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
+             {ACTIONS.map(([action, label]) => (
+               <span key={action}>
+                 <button
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 772fee2..6088d61 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -18,6 +18,8 @@ export type Claim = {
+   number: number | null;
+   /** Who opened the claim; null for a claim never opened. */
+   openedBy: string | null;
++  /** Whether the claim is bound to its figure by its person's last statement. */
++  stated: boolean;
+ };
+ export type ClaimSummary = { claimed: Record<string, string>; total: string };
+ 
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+new file mode 100644
+index 0000000..667051c
+--- /dev/null
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -0,0 +1,62 @@
++import { useState } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { useSubmitOnce } from '../../api/submitOnce';
++import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
++import type { Person } from '../people/people';
++import { claimsRootKey } from '../claims/claims';
++import { dueKey } from '../due/due';
++import { statementPath, statementsKey, useStatements } from './statements';
++import type { StatementSummary } from './statements';
++
++/**
++ * A person's statements: how many were taken, the last one's due-total and date, and the button
++ * that takes the next one (binding their counting claims to the figures they have now).
++ */
++function StatementCell({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
++  const statements = useStatements(sheet);
++  const queryClient = useQueryClient();
++  const [error, setError] = useState('');
++  const once = useSubmitOnce();
++
++  const take = useMutation({
++    onSettled: once.release,
++    mutationFn: () => postJson<StatementSummary>(statementPath(sheet, person.id), { user }),
++    onSuccess: async () => {
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: statementsKey(sheet) }),
++        queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) }),
++        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
++      ]);
++    },
++    onError: () => setError('A statement could not be taken for this person.'),
++  });
++
++  const press = () => {
++    setError('');
++    if (!once.take()) return;
++    take.mutate();
++  };
++
++  const mine = statements.data?.[person.id];
++  return (
++    <td>
++      <span data-testid="person-statement-count">{statements.data ? (mine?.count ?? 0) : ''}</span>{' '}
++      <span data-testid="person-stated-total">{mine?.dueTotal ?? ''}</span>{' '}
++      <span data-testid="person-statement-date">{mine?.date ?? ''}</span>{' '}
++      <button type="button" data-testid="person-statement" disabled={take.isPending} onClick={press}>
++        Statement
++      </button>
++      {error && (
++        <p role="alert" data-testid="person-error">
++          {error}
++        </p>
++      )}
++    </td>
++  );
++}
++
++export const contributions = [
++  PersonColumns.fill({ order: 17, Component: () => <th>Statements</th> }),
++  PersonCells.fill({ order: 17, Component: StatementCell }),
++];
+diff --git a/src/main/frontend/features/statements/statements.ts b/src/main/frontend/features/statements/statements.ts
+new file mode 100644
+index 0000000..fa15dd7
+--- /dev/null
++++ b/src/main/frontend/features/statements/statements.ts
+@@ -0,0 +1,21 @@
++import { useQuery } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++import { sheetKey } from '../session/session';
++
++/** A person's statements: how many, the last one's due-total ("n/a" where unknown) and its date. */
++export type StatementSummary = { count: number; dueTotal: string; date: string };
++
++/** Query key for the sheet's statements; under sheetKey, so a re-load re-reads it. */
++export const statementsKey = (sheet: string) => [...sheetKey(sheet), 'statements'] as const;
++
++const sheetPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}`;
++export const statementPath = (sheet: string, personId: number) =>
++  `${sheetPath(sheet)}/people/${personId}/statement`;
++
++/** Each person's statement summary by person id; a person with none is left out. */
++export function useStatements(sheet: string) {
++  return useQuery({
++    queryKey: statementsKey(sheet),
++    queryFn: () => getJson<Record<string, StatementSummary>>(`${sheetPath(sheet)}/statements`),
++  });
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 303d4ec..d84b38d 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -52,6 +52,14 @@ public class Claim {
+     @Column(name = "opened_by", length = 100)
+     private String openedBy;
+ 
++    /** Whether the claim is bound by its person's last statement. */
++    @Column(name = "stated", nullable = false)
++    private boolean stated;
++
++    /** The figure the claim was bound to by the last statement; null when unbound (or bound with no rate). */
++    @Column(name = "stated_due", precision = 14, scale = 2)
++    private BigDecimal statedDue;
++
+     protected Claim() {
+     }
+ 
+@@ -96,6 +104,26 @@ public class Claim {
+         this.openedBy = user;
+     }
+ 
++    /** Binds the claim to the figure it has as a statement is taken. */
++    public void bindToStatement(BigDecimal due) {
++        this.stated = true;
++        this.statedDue = due;
++    }
++
++    /** Frees the claim from any statement, so its due is live again. */
++    public void unbindFromStatement() {
++        this.stated = false;
++        this.statedDue = null;
++    }
++
++    public boolean isStated() {
++        return stated;
++    }
++
++    public BigDecimal getStatedDue() {
++        return statedDue;
++    }
++
+     public String getOpenedBy() {
+         return openedBy;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index f579cfb..33a9dfc 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -39,10 +39,10 @@ public class ClaimController {
+ 
+     /** A claim; the amount is shown with two decimals. */
+     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
+-            Integer number, String openedBy) {
++            Integer number, String openedBy, boolean stated) {
+         static ClaimView of(Claim c) {
+             return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
+-                    c.getStatus(), c.getNumber(), c.getOpenedBy());
++                    c.getStatus(), c.getNumber(), c.getOpenedBy(), c.isStated());
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java b/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
+index 06415f3..2e49ad6 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
+@@ -11,6 +11,9 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
+     /** The sheet's claims, newest first. */
+     List<Claim> findBySheetIdOrderByIdDesc(String sheetId);
+ 
++    /** The person's claims on the sheet. */
++    List<Claim> findBySheetIdAndPersonId(String sheetId, Long personId);
++
+     Optional<Claim> findByIdAndSheetIdAndPersonId(Long id, String sheetId, Long personId);
+ 
+     /** Each person's claimed on the sheet: rows of (person id, sum of amounts) over the claims in the statuses. */
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueService.java b/src/main/java/net/officefloor/hq/app/due/DueService.java
+index 6060d4a..fa7a256 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueService.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueService.java
+@@ -21,10 +21,12 @@ import org.springframework.transaction.annotation.Transactional;
+  * What is due at the rate of each person's grade. A claim's due is its amount times the grade's
+  * rate in force on the claim's date, divided by 100, rounded half to even to two decimals; where no
+  * rate applies (none set, or the date is before every from-date) it is unknown (null). A settled
+- * claim's due is fixed when it is settled and later rates do not change it. A person's due-total
+- * is the sum of the (already rounded) dues of their OPEN and SETTLED claims, skipping unknown ones;
+- * 0.00 with nothing that counts. When the person's grade has no rate on the sheet's today their
+- * due-total is unknown (null, shown n/a), unless a counted settled claim keeps a figure: then it is
++ * claim's due is fixed when it is settled and later rates do not change it. A claim bound by its
++ * person's last statement keeps the figure it had then (a settled claim's fixed due still wins).
++ * A person's due-total is the sum of the (already rounded) dues of their OPEN and SETTLED claims,
++ * skipping unknown ones; 0.00 with nothing that counts. When the person's grade has no rate on the
++ * sheet's today their due-total is unknown (null, shown n/a), unless a counted settled or stated
++ * claim keeps a figure: then it is
+  * the sum of the figures there are. The sheet's due-total is everyone's due-total added up,
+  * skipping unknown ones.
+  */
+@@ -60,8 +62,9 @@ public class DueService {
+         Map<Long, BigDecimal> sumOf = new HashMap<>();
+         Set<Long> keepsSettled = new HashSet<>();
+         for (Claim c : claims.list(sheet)) {
+-            BigDecimal fixed = c.getSettledDue();
+-            BigDecimal due = fixed != null ? fixed : due(c.getAmount(), dated.on(gradeOf.get(c.getPersonId()), c.getDate()));
++            BigDecimal fixed = c.getSettledDue() != null ? c.getSettledDue()
++                    : c.isStated() ? c.getStatedDue() : null;
++            BigDecimal due = fixed != null || c.isStated() ? fixed : due(c.getAmount(), dated.on(gradeOf.get(c.getPersonId()), c.getDate()));
+             claimDue.put(c.getId(), due);
+             if (c.getStatus().counts() && due != null) {
+                 sumOf.merge(c.getPersonId(), due, BigDecimal::add);
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index a8632c8..5f3ba28 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -46,6 +46,12 @@ public class SheetService {
+         return sheet.nextClaimNumber();
+     }
+ 
++    /** Locks the sheet's row until the calling transaction ends; refuses an unknown sheet. */
++    @Transactional
++    public void lock(String id) {
++        sheets.findForUpdate(id).orElseThrow(() -> new SheetNotFoundException(id));
++    }
++
+     /** Changes the sheet's today. */
+     @Transactional
+     public Sheet setToday(String id, LocalDate today) {
+diff --git a/src/main/java/net/officefloor/hq/app/statement/Statement.java b/src/main/java/net/officefloor/hq/app/statement/Statement.java
+new file mode 100644
+index 0000000..8bdf489
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/statement/Statement.java
+@@ -0,0 +1,81 @@
++package net.officefloor.hq.app.statement;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++import java.math.BigDecimal;
++import java.time.LocalDate;
++
++/** A statement taken for a person: their due-total then, how many claims counted, and when. */
++@Entity
++@Table(name = "statement")
++public class Statement {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "person_id", nullable = false)
++    private Long personId;
++
++    /** The person's due-total when the statement was taken; null where it was unknown (n/a). */
++    @Column(name = "due_total", precision = 14, scale = 2)
++    private BigDecimal dueTotal;
++
++    @Column(name = "claim_count", nullable = false)
++    private int claimCount;
++
++    /** The sheet's today when the statement was taken. */
++    @Column(name = "taken_on", nullable = false)
++    private LocalDate takenOn;
++
++    @Column(name = "taken_by", nullable = false, length = 100)
++    private String takenBy;
++
++    protected Statement() {
++    }
++
++    public Statement(String sheetId, Long personId, BigDecimal dueTotal, int claimCount, LocalDate takenOn,
++            String takenBy) {
++        this.sheetId = sheetId;
++        this.personId = personId;
++        this.dueTotal = dueTotal;
++        this.claimCount = claimCount;
++        this.takenOn = takenOn;
++        this.takenBy = takenBy;
++    }
++
++    public Long getId() {
++        return id;
++    }
++
++    public String getSheetId() {
++        return sheetId;
++    }
++
++    public Long getPersonId() {
++        return personId;
++    }
++
++    public BigDecimal getDueTotal() {
++        return dueTotal;
++    }
++
++    public int getClaimCount() {
++        return claimCount;
++    }
++
++    public LocalDate getTakenOn() {
++        return takenOn;
++    }
++
++    public String getTakenBy() {
++        return takenBy;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementController.java b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+new file mode 100644
+index 0000000..7491d6e
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+@@ -0,0 +1,58 @@
++package net.officefloor.hq.app.statement;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.Size;
++import java.time.LocalDate;
++import java.util.LinkedHashMap;
++import java.util.Map;
++import org.springframework.http.HttpStatus;
++import org.springframework.validation.annotation.Validated;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.ResponseStatus;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/sheets/{sheet}")
++@Validated
++public class StatementController {
++
++    /** Who takes a statement. */
++    public record StatementRequest(@NotBlank @Size(max = 100) String user) {
++    }
++
++    /** A person's statements: how many, the last one's due-total ("n/a" where unknown) and its date. */
++    public record SummaryView(int count, String dueTotal, LocalDate date) {
++        static SummaryView of(StatementService.Summary s) {
++            return new SummaryView(s.count(),
++                    s.lastDueTotal() == null ? "n/a" : s.lastDueTotal().setScale(2).toPlainString(), s.lastDate());
++        }
++    }
++
++    private final StatementService service;
++
++    public StatementController(StatementService service) {
++        this.service = service;
++    }
++
++    /** Each person's statement summary, by person id; a person with none is left out. */
++    @GetMapping("/statements")
++    public Map<Long, SummaryView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
++        Map<Long, SummaryView> out = new LinkedHashMap<>();
++        service.summaries(sheet).forEach((id, s) -> out.put(id, SummaryView.of(s)));
++        return out;
++    }
++
++    /** Takes a statement for the person. */
++    @PostMapping("/people/{personId}/statement")
++    @ResponseStatus(HttpStatus.CREATED)
++    public SummaryView take(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
++            @RequestBody @Valid StatementRequest request) {
++        Statement s = service.take(sheet, request.user(), personId);
++        return SummaryView.of(service.summaries(sheet).get(s.getPersonId()));
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java b/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java
+new file mode 100644
+index 0000000..41bf331
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java
+@@ -0,0 +1,10 @@
++package net.officefloor.hq.app.statement;
++
++import java.util.List;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface StatementRepository extends JpaRepository<Statement, Long> {
++
++    /** The sheet's statements, in the order they were taken. */
++    List<Statement> findBySheetIdOrderByIdAsc(String sheetId);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+new file mode 100644
+index 0000000..c105ea0
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -0,0 +1,86 @@
++package net.officefloor.hq.app.statement;
++
++import java.math.BigDecimal;
++import java.time.LocalDate;
++import java.util.LinkedHashMap;
++import java.util.Map;
++import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.claim.Claim;
++import net.officefloor.hq.app.claim.ClaimRepository;
++import net.officefloor.hq.app.due.DueService;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonNotFoundException;
++import net.officefloor.hq.app.person.PersonRepository;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++/**
++ * Statements: taking one records the person's due-total at that moment and binds each of their
++ * claims that counts to the figure it has then; their claims that do not count are freed (live
++ * again). A bound claim keeps its figure until the person's next statement.
++ */
++@Service
++public class StatementService {
++
++    /** A person's statements: how many, and the last one's due-total (null where n/a) and date. */
++    public record Summary(int count, BigDecimal lastDueTotal, LocalDate lastDate) {
++    }
++
++    private final StatementRepository statements;
++    private final ClaimRepository claims;
++    private final PersonRepository people;
++    private final SheetService sheets;
++    private final DueService dues;
++    private final Audit audit;
++
++    public StatementService(StatementRepository statements, ClaimRepository claims, PersonRepository people,
++            SheetService sheets, DueService dues, Audit audit) {
++        this.statements = statements;
++        this.claims = claims;
++        this.people = people;
++        this.sheets = sheets;
++        this.dues = dues;
++        this.audit = audit;
++    }
++
++    /** Each person's statement summary, by person id; a person with none is left out. */
++    @Transactional(readOnly = true)
++    public Map<Long, Summary> summaries(String sheet) {
++        sheets.today(sheet); // refuses an unknown sheet
++        Map<Long, Summary> out = new LinkedHashMap<>();
++        for (Statement s : statements.findBySheetIdOrderByIdAsc(sheet)) {
++            int had = out.containsKey(s.getPersonId()) ? out.get(s.getPersonId()).count() : 0;
++            out.put(s.getPersonId(), new Summary(had + 1, s.getDueTotal(), s.getTakenOn()));
++        }
++        return out;
++    }
++
++    /** Takes a statement for the person, writing STATEMENT. */
++    @Transactional
++    public Statement take(String sheet, String user, Long personId) {
++        // Lock the sheet so statements and figures taken at once do not interleave.
++        sheets.lock(sheet);
++        Person person = people.findByIdAndSheetId(personId, sheet)
++                .orElseThrow(() -> new PersonNotFoundException(sheet, personId));
++        LocalDate today = sheets.today(sheet);
++        DueService.Dues now = dues.dues(sheet);
++        BigDecimal dueTotal = now.people().get(personId);
++        int counted = 0;
++        for (Claim c : claims.findBySheetIdAndPersonId(sheet, personId)) {
++            if (c.getStatus().counts()) {
++                c.bindToStatement(now.claims().get(c.getId()));
++                counted++;
++            } else {
++                c.unbindFromStatement();
++            }
++        }
++        claims.flush();
++        Statement statement = statements.saveAndFlush(
++                new Statement(sheet, personId, dueTotal, counted, today, user.strip()));
++        audit.recordOnCommit("STATEMENT sheet=" + sheet + " by=" + user.strip() + " name=" + person.getName()
++                + " due-total=" + (dueTotal == null ? "n/a" : dueTotal.setScale(2).toPlainString())
++                + " claims=" + counted);
++        return statement;
++    }
++}
+diff --git a/src/main/resources/db/migration/V13__statement.sql b/src/main/resources/db/migration/V13__statement.sql
+new file mode 100644
+index 0000000..24f3b0a
+--- /dev/null
++++ b/src/main/resources/db/migration/V13__statement.sql
+@@ -0,0 +1,17 @@
++-- A statement taken for a person: their due-total at that moment (null where it was n/a), how many
++-- of their claims counted, and the sheet's today when it was taken. Listed in the order taken (by id).
++CREATE TABLE statement (
++    id           BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id     VARCHAR(100)   NOT NULL REFERENCES sheet (id),
++    person_id    BIGINT         NOT NULL REFERENCES person (id),
++    due_total    DECIMAL(14, 2),
++    claim_count  INT            NOT NULL,
++    taken_on     DATE           NOT NULL,
++    taken_by     VARCHAR(100)   NOT NULL
++);
++CREATE INDEX statement_sheet_person_idx ON statement (sheet_id, person_id, id);
++
++-- A claim bound by its person's last statement shows and totals the figure it had then (stated_due,
++-- null where it had none) instead of its live due, until the next statement rebinds or frees it.
++ALTER TABLE claim ADD COLUMN stated BOOLEAN DEFAULT FALSE NOT NULL;
++ALTER TABLE claim ADD COLUMN stated_due NUMERIC(14, 2);
