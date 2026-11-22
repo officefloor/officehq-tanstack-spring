@@ -26,6 +26,7 @@ function validDate(s: string): boolean {
 /** The status changes offered on each claim; the server refuses one its status does not allow. */
 const ACTIONS: [ClaimAction, string][] = [
   ['open', 'Open'],
+  ['review', 'Review'],
   ['settle', 'Settle'],
   ['void', 'Void'],
   ['approve', 'Approve'],
@@ -35,6 +36,7 @@ const ACTIONS: [ClaimAction, string][] = [
 ];
 const PAST: Record<ClaimAction, string> = {
   open: 'opened',
+  review: 'reviewed',
   settle: 'settled',
   void: 'voided',
   approve: 'approved',

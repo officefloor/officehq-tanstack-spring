@@ -6,7 +6,7 @@ import { type Period, usePeriods } from '../periods/periods';
 import { useVoidReasons } from '../voidreasons/voidReasons';
 
 /** The statuses the summary counts, in the order shown. */
-const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
+const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'] as const;
 
 /** A money figure as shown ("12.34", possibly negative) in cents; "n/a" or blank counts as nothing. */
 function cents(value: string | undefined): number {

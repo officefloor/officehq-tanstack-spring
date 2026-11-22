@@ -255,6 +255,14 @@ public class ClaimController {
                 () -> service.approve(sheet, request.user(), personId, id)));
     }
 
+    /** Reviews a REVIEW claim (a steward only): it is OPEN, with its number. */
+    @PostMapping("/people/{personId}/claims/{id}/review")
+    public ClaimView review(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
+        return view(rollup.change(sheet, request.user(),
+                () -> service.review(sheet, request.user(), personId, id)));
+    }
+
     /** Adds a comment to a claim, kept with the user and the sheet's today. */
     @PostMapping("/people/{personId}/claims/{id}/comments")
     @ResponseStatus(HttpStatus.CREATED)

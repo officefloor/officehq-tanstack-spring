@@ -23,6 +23,8 @@ export type Settings = { clerkLimit: string; floor: string; terms: string; lateP
   graceDays: string;
   /** A claim whose due is above it (on the claim's date) cannot be opened with an empty note; blank: none. */
   noteThreshold: string;
+  /** A claim whose due is above it (on the claim's date) goes to REVIEW when opened, until a steward reviews it; blank: none. */
+  reviewThreshold: string;
   /** The rounding mode in force (half-up or half-even): a claim dated in its span rounds by it; blank: none, the policy date decides. */
   rounding: string;
   /** Entry date: while set, the default date of a new claim in place of the sheet's today; blank: off. Not dated. */

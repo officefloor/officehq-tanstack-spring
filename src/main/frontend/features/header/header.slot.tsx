@@ -7,7 +7,7 @@ import { usePeople } from '../people/people';
 const keyOf = (name: string) => name.trim().toLowerCase();
 
 /** The claim statuses the header counts, in the order shown (the summary's statuses). */
-const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
+const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'] as const;
 
 /**
  * The sheet's header counters, shown above every panel: how many people are on the sheet (retired

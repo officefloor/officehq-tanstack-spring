@@ -86,6 +86,12 @@ public class AccessController {
             @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String from) {
     }
 
+    /** The review threshold as entered: blank for none, else 0.00 or more with up to two decimals. */
+    public record ReviewThresholdRequest(@NotBlank @Size(max = 100) String user,
+            @NotNull @Pattern(regexp = "|\\d{1,12}(\\.\\d{1,2})?") String value,
+            @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String from) {
+    }
+
     /** The terms as entered: a whole number of days, 0 to 9999. */
     public record TermsRequest(@NotBlank @Size(max = 100) String user,
             @NotNull @Pattern(regexp = "\\d{1,4}") String value,
@@ -163,7 +169,7 @@ public class AccessController {
             String periodNumberingFrom, Map<String, String> gradeTerms, String cap,
             String proofThreshold, Map<String, String> permissions, String graceDays, String noteThreshold,
             String entryDate, Map<String, String> gradeGrace, Map<String, String> gradeProofThreshold,
-            String pot, String parent, String fiscalStartMonth, String alertThreshold, String rounding) {
+            String pot, String parent, String fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold) {
         static SettingsView of(DatedSettings dated, LocalDate today, LocalDate policyDate,
                 LocalDate periodNumberingFrom, Map<String, String> permissions, Integer graceDays,
                 LocalDate entryDate, BigDecimal pot, String parent, int fiscalStartMonth,
@@ -186,6 +192,7 @@ public class AccessController {
             BigDecimal cap = dated.capOn(today);
             BigDecimal proofThreshold = dated.proofThresholdOn(today);
             BigDecimal noteThreshold = dated.noteThresholdOn(today);
+            BigDecimal reviewThreshold = dated.reviewThresholdOn(today);
             return new SettingsView(limit == null ? "" : limit.toPlainString(),
                     dated.floorOn(today).toPlainString(), Integer.toString(dated.termsOn(today)),
                     dated.latePctOn(today).toPlainString(), policyDate == null ? "" : policyDate.toString(),
@@ -198,7 +205,8 @@ public class AccessController {
                     pot == null ? "" : pot.setScale(2).toPlainString(), parent == null ? "" : parent,
                     Integer.toString(fiscalStartMonth),
                     alertThreshold == null ? "" : alertThreshold.setScale(2).toPlainString(),
-                    dated.roundingOn(today) == null ? "" : dated.roundingOn(today));
+                    dated.roundingOn(today) == null ? "" : dated.roundingOn(today),
+                    reviewThreshold == null ? "" : reviewThreshold.toPlainString());
         }
     }
 
@@ -315,6 +323,17 @@ public class AccessController {
             @PathVariable Grade grade, @RequestBody @Valid ProofThresholdRequest request) {
         String v = request.value();
         service.setProofThreshold(sheet, request.user(), grade, v.isEmpty() ? null : new BigDecimal(v),
+                fromDate(request.from()));
+        return settingsOf(sheet);
+    }
+
+    /** Records the review threshold (blank: none) from a date; it moves no figure, only which claims
+     *  go to REVIEW when opened. */
+    @PutMapping("/settings/review-threshold")
+    public SettingsView setReviewThreshold(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid ReviewThresholdRequest request) {
+        String v = request.value();
+        service.setReviewThreshold(sheet, request.user(), v.isEmpty() ? null : new BigDecimal(v),
                 fromDate(request.from()));
         return settingsOf(sheet);
     }

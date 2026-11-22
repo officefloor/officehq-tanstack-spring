@@ -184,6 +184,14 @@ public class AccessService {
         return value;
     }
 
+    /** Records the review threshold (null: none) from the date (null: the sheet's today), writing SETTING_CHANGED. */
+    @Transactional
+    public BigDecimal setReviewThreshold(String sheet, String user, BigDecimal threshold, LocalDate from) {
+        BigDecimal value = threshold == null ? null : threshold.setScale(2);
+        record(sheet, user, DatedSettings.REVIEW_THRESHOLD, value == null ? null : value.toPlainString(), from);
+        return value;
+    }
+
     /** Records the rounding mode (null: none, the policy date decides) from the date (null: the sheet's today), writing SETTING_CHANGED. */
     @Transactional
     public String setRounding(String sheet, String user, String mode, LocalDate from) {

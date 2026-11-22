@@ -419,6 +419,9 @@ public class ClaimService {
         if (next == ClaimStatus.OPEN) {
             requireNote(sheet, claim, shownDue(sheet, person, claim));
             requireUnderCap(sheet, claim);
+            if (needsReview(sheet, person, claim)) {
+                next = ClaimStatus.REVIEW;
+            }
         }
         if (next == ClaimStatus.SETTLED) {
             shownDue = shownDue(sheet, person, claim);
@@ -432,6 +435,7 @@ public class ClaimService {
             case OPEN -> giveNumber(sheet, user, claim);
             case SETTLED -> claim.settledDue(shownDue);
             case VOID -> claim.voidReason(reason);
+            case REVIEW -> claim.openedBy(user.strip());
             default -> {
             }
         }
@@ -442,6 +446,7 @@ public class ClaimService {
             case PENDING -> "CLAIM_PENDING";
             case SETTLED -> "CLAIM_SETTLED";
             case VOID -> "CLAIM_VOIDED";
+            case REVIEW -> "CLAIM_REVIEW";
             case DRAFT, DELETED -> throw new IllegalStateException();
         };
         String extra = next == ClaimStatus.SETTLED ? dueField(claim)
@@ -739,6 +744,42 @@ public class ClaimService {
         record("CLAIM_APPROVED", sheet, user, person, claim, claim.getNumber(), dueField(claim));
         watches.notifyWatchers(sheet, user, person, claim.getNumber());
         return claim;
+    }
+
+    /**
+     * A steward reviews a REVIEW claim: it becomes OPEN and is given its number, writing
+     * CLAIM_REVIEWED then CLAIM_OPENED. Who opened it stays the user who sent it to review.
+     */
+    @Transactional
+    public Claim review(String sheet, String user, Long personId, Long id) {
+        Claim claim = requireClaim(sheet, personId, id);
+        if (claim.getStatus() != ClaimStatus.REVIEW) {
+            throw new ClaimStatusException(id, claim.getStatus(), ClaimStatus.OPEN);
+        }
+        if (!access.isSteward(sheet, user)) {
+            throw new ClaimApprovalException("Only a steward reviews a claim");
+        }
+        periods.requireOpen(sheet, claim.getDueBy());
+        Person person = requirePerson(sheet, personId);
+        String openedBy = claim.getOpenedBy();
+        claim.changeStatus(ClaimStatus.OPEN);
+        giveNumber(sheet, user, claim);
+        claim.openedBy(openedBy != null ? openedBy : user.strip());
+        claims.flush();
+        logStatus(sheet, user, person, claim);
+        record("CLAIM_REVIEWED", sheet, user, person, claim, null, "");
+        record("CLAIM_OPENED", sheet, user, person, claim, claim.getNumber(), "");
+        return claim;
+    }
+
+    /** Whether a claim being opened goes to REVIEW: its due is above the review threshold in force on its date. */
+    private boolean needsReview(String sheet, Person person, Claim claim) {
+        BigDecimal threshold = sheets.settings(sheet).reviewThresholdOn(claim.getDate());
+        if (threshold == null) {
+            return false;
+        }
+        BigDecimal due = shownDue(sheet, person, claim);
+        return due != null && due.compareTo(threshold) > 0;
     }
 
     /**

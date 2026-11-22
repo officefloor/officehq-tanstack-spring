@@ -24,6 +24,7 @@ public final class DatedSettings {
     public static final String PROOF_THRESHOLD = "proof-threshold";
     public static final String NOTE_THRESHOLD = "note-threshold";
     public static final String ROUNDING = "rounding";
+    public static final String REVIEW_THRESHOLD = "review-threshold";
 
     public static final BigDecimal START_FLOOR = new BigDecimal("1.00");
     public static final BigDecimal START_LATE_PCT = new BigDecimal("0.00");
@@ -101,6 +102,11 @@ public final class DatedSettings {
     /** The note threshold in force on the date; null when there is none. */
     public BigDecimal noteThresholdOn(LocalDate date) {
         return money(on(NOTE_THRESHOLD, date).value());
+    }
+
+    /** The review threshold in force on the date; null when there is none. */
+    public BigDecimal reviewThresholdOn(LocalDate date) {
+        return money(on(REVIEW_THRESHOLD, date).value());
     }
 
     /** The rounding mode in force on the date (half-up or half-even); null when none (blank or never recorded). */
