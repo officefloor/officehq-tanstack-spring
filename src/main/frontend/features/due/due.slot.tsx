@@ -3,7 +3,7 @@ import { SheetPanels } from '../../slots/defs/sheetPanels';
 import type { Person } from '../people/people';
 import { useDues } from './due';
 
-/** A person's due-total: their claimed at their grade's rate. */
+/** A person's due-total: the sum of their counted claims' dues (n/a where the grade has no rate). */
 function DueTotalCell({ sheet, person }: { user: string; sheet: string; person: Person }) {
   const dues = useDues(sheet);
   return <td data-testid="person-due-total">{dues.data?.people[person.id] ?? ''}</td>;
