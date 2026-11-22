@@ -94,6 +94,24 @@ public class AccessService {
         return value;
     }
 
+    /** The sheet's cap: the most a person's due-total can be; null when there is none. */
+    @Transactional(readOnly = true)
+    public BigDecimal cap(String sheet) {
+        return requireSheet(sheet).getCap();
+    }
+
+    /** Sets the sheet's cap (null: no cap), writing SETTING_CHANGED. */
+    @Transactional
+    public BigDecimal setCap(String sheet, String user, BigDecimal cap) {
+        Sheet s = requireSheet(sheet);
+        BigDecimal value = cap == null ? null : cap.setScale(2);
+        s.setCap(value);
+        sheets.flush();
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip() + " key=cap value="
+                + (value == null ? "" : value.toPlainString()));
+        return value;
+    }
+
     /** The sheet's terms: how many days after its date a claim is due by. */
     @Transactional(readOnly = true)
     public int terms(String sheet) {

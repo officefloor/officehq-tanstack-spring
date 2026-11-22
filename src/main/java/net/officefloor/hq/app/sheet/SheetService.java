@@ -47,6 +47,12 @@ public class SheetService {
         return sheets.findById(id).map(Sheet::getFloor).orElseThrow(() -> new SheetNotFoundException(id));
     }
 
+    /** The sheet's cap: the most a person's due-total can be; null when there is none. */
+    @Transactional(readOnly = true)
+    public BigDecimal cap(String id) {
+        return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id)).getCap();
+    }
+
     /** The sheet's terms: how many days after its date a claim is due by. */
     @Transactional(readOnly = true)
     public int terms(String id) {

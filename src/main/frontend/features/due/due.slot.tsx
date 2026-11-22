@@ -9,6 +9,12 @@ function DueTotalCell({ sheet, person }: { user: string; sheet: string; person: 
   return <td data-testid="person-due-total">{dues.data?.people[person.id] ?? ''}</td>;
 }
 
+/** A person's excess: how far the sum of their figures is above the sheet's cap (0.00 otherwise). */
+function ExcessCell({ sheet, person }: { user: string; sheet: string; person: Person }) {
+  const dues = useDues(sheet);
+  return <td data-testid="person-excess">{dues.data ? (dues.data.excess?.[person.id] ?? '0.00') : ''}</td>;
+}
+
 /** The sheet's due-total: everyone's due-total added up, skipping n/a. */
 function DueTotal({ sheet }: { user: string; sheet: string }) {
   const dues = useDues(sheet);
@@ -45,6 +51,8 @@ function OverdueTotal({ sheet }: { user: string; sheet: string }) {
 export const contributions = [
   PersonColumns.fill({ order: 15, Component: () => <th>Due</th> }),
   PersonCells.fill({ order: 15, Component: DueTotalCell }),
+  PersonColumns.fill({ order: 15.5, Component: () => <th>Excess</th> }),
+  PersonCells.fill({ order: 15.5, Component: ExcessCell }),
   SheetPanels.fill({ order: 25, Component: DueTotal }),
   PersonColumns.fill({
     order: 16,

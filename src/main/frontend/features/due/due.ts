@@ -15,6 +15,8 @@ export type Dues = {
   peopleOverdue: Record<string, Overdue>;
   /** The sheet's overdue count and overdue-total. */
   overdue: Overdue;
+  /** Each person's excess over the sheet's cap (0.00 when within it or uncapped), by person id. */
+  excess: Record<string, string>;
 };
 
 /** How many counted claims are overdue and the sum of their dues. */

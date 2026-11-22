@@ -8,12 +8,17 @@ export type RoleAssignment = { user: string; role: 'clerk' | 'steward' };
 /** The sheet's settings; a blank clerk limit means no limit. The floor is the least a live due can be. */
 export type Settings = { clerkLimit: string; floor: string; terms: string; latePct: string; policyDate: string; periodNumberingFrom: string;
   /** The terms in force for each grade (its own, else the sheet's), by grade. */
-  gradeTerms: Record<string, string> };
+  gradeTerms: Record<string, string>;
+  /** The most a person's due-total can be; blank: no cap. */
+  cap: string };
 
 export const ROLES = ['clerk', 'steward'] as const;
 
 /** A clerk limit as entered: blank, or 0.00 or more with up to two decimals. */
 export const LIMIT = /^(\d{1,12}(\.\d{1,2})?)?$/;
+
+/** A cap as entered: blank (no cap), or 0.00 or more with up to two decimals. */
+export const CAP = /^(\d{1,12}(\.\d{1,2})?)?$/;
 
 /** A floor as entered: 0.00 or more with up to two decimals. */
 export const FLOOR = /^\d{1,12}(\.\d{1,2})?$/;

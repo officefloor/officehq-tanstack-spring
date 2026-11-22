@@ -49,6 +49,11 @@ public class AccessController {
             @NotNull @Pattern(regexp = "\\d{1,12}(\\.\\d{1,2})?") String value) {
     }
 
+    /** The cap as entered: blank for no cap, else 0.00 or more with up to two decimals. */
+    public record CapRequest(@NotBlank @Size(max = 100) String user,
+            @NotNull @Pattern(regexp = "|\\d{1,12}(\\.\\d{1,2})?") String value) {
+    }
+
     /** The terms as entered: a whole number of days, 0 to 9999. */
     public record TermsRequest(@NotBlank @Size(max = 100) String user,
             @NotNull @Pattern(regexp = "\\d{1,4}") String value) {
@@ -71,15 +76,16 @@ public class AccessController {
 
     /** The sheet's settings; a blank clerk limit is unset, a blank policy date is the sheet's today. Terms are in days. */
     public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate,
-            String periodNumberingFrom, Map<String, String> gradeTerms) {
+            String periodNumberingFrom, Map<String, String> gradeTerms, String cap) {
         static SettingsView of(BigDecimal limit, BigDecimal floor, int terms, BigDecimal latePct,
-                LocalDate policyDate, LocalDate periodNumberingFrom, Map<Grade, Integer> gradeTerms) {
+                LocalDate policyDate, LocalDate periodNumberingFrom, Map<Grade, Integer> gradeTerms, BigDecimal cap) {
             Map<String, String> byGrade = new LinkedHashMap<>();
             gradeTerms.forEach((g, t) -> byGrade.put(g.name(), Integer.toString(t)));
             return new SettingsView(limit == null ? "" : limit.setScale(2).toPlainString(),
                     floor.setScale(2).toPlainString(), Integer.toString(terms),
                     latePct.setScale(2).toPlainString(), policyDate == null ? "" : policyDate.toString(),
-                    periodNumberingFrom == null ? "" : periodNumberingFrom.toString(), byGrade);
+                    periodNumberingFrom == null ? "" : periodNumberingFrom.toString(), byGrade,
+                    cap == null ? "" : cap.setScale(2).toPlainString());
         }
     }
 
@@ -93,7 +99,8 @@ public class AccessController {
 
     private SettingsView settingsOf(String sheet) {
         return SettingsView.of(service.clerkLimit(sheet), service.floor(sheet), service.terms(sheet),
-                service.latePct(sheet), service.policyDate(sheet), service.periodNumberingFrom(sheet), service.termsByGrade(sheet));
+                service.latePct(sheet), service.policyDate(sheet), service.periodNumberingFrom(sheet), service.termsByGrade(sheet),
+                service.cap(sheet));
     }
 
     @GetMapping("/roles")
@@ -125,6 +132,15 @@ public class AccessController {
     public SettingsView setFloor(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid FloorRequest request) {
         rollup.change(sheet, request.user(), () -> service.setFloor(sheet, request.user(), new BigDecimal(request.value())));
+        return settingsOf(sheet);
+    }
+
+    /** Sets the cap (blank: none); it bounds every person's due-total, so the change is followed by its rollup. */
+    @PutMapping("/settings/cap")
+    public SettingsView setCap(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid CapRequest request) {
+        String v = request.value();
+        rollup.change(sheet, request.user(), () -> service.setCap(sheet, request.user(), v.isEmpty() ? null : new BigDecimal(v)));
         return settingsOf(sheet);
     }
 

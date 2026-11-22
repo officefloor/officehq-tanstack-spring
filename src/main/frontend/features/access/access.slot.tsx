@@ -6,7 +6,7 @@ import { useSubmitOnce } from '../../api/submitOnce';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { GRADES } from '../people/people';
 import { sheetKey } from '../session/session';
-import { FLOOR, LATE_PCT, LIMIT, NUMBERING_FROM, POLICY_DATE, TERMS, ROLES, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
+import { CAP, FLOOR, LATE_PCT, LIMIT, NUMBERING_FROM, POLICY_DATE, TERMS, ROLES, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
 import type { RoleAssignment, Settings } from './access';
 
 /**
@@ -19,7 +19,9 @@ import type { RoleAssignment, Settings } from './access';
  * blank clears it. The period numbering from-date (blank: off) is saved the same way: while it is
  * a date and the sheet's today is on or after it, a claim opened is numbered within its period.
  * Terms may also be set per grade; a grade without its own terms uses the sheet's terms. A claim's
- * due-by is fixed when it is created, so terms saved later move no existing due-by.
+ * due-by is fixed when it is created, so terms saved later move no existing due-by. The cap (the
+ * most a person's due-total can be; blank: none) is saved whenever its field was typed in or
+ * entered, so saving it blank clears it.
  */
 function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const settings = useSettings(sheet);
@@ -33,12 +35,14 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const [policyTouched, setPolicyTouched] = useState(false);
   const [numberingFrom, setNumberingFrom] = useState('');
   const [numberingTouched, setNumberingTouched] = useState(false);
+  const [cap, setCap] = useState('');
+  const [capTouched, setCapTouched] = useState(false);
   const [error, setError] = useState('');
 
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: async (body: { limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null }) => {
+    mutationFn: async (body: { limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null }) => {
       let saved: Settings | undefined;
       if (body.limit !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit });
@@ -61,9 +65,12 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       if (body.numberingFrom !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/period-numbering-from`, { user, value: body.numberingFrom });
       }
+      if (body.cap !== null) {
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/cap`, { user, value: body.cap });
+      }
       return {
         saved,
-        figuresMoved: body.floor !== null || body.latePct !== null || body.policyDate !== null,
+        figuresMoved: body.floor !== null || body.latePct !== null || body.policyDate !== null || body.cap !== null,
       };
     },
     onSuccess: async ({ saved, figuresMoved }) => {
@@ -77,6 +84,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setPolicyTouched(false);
       setNumberingFrom('');
       setNumberingTouched(false);
+      setCap('');
+      setCapTouched(false);
       // The floor moves every live due and total (terms move nothing already created), and
       // the late percent every overdue claim's due, the policy date how every live due rounds,
       // so everything on the sheet is re-read.
@@ -97,6 +106,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     const p = latePct.trim();
     const d = policyDate.trim();
     const n = numberingFrom.trim();
+    const k = cap.trim();
     const g = GRADES.map((grade) => [grade, (gradeTerms[grade] ?? '').trim()] as [string, string]).filter(([, v]) => v !== '');
     if (!LIMIT.test(l)) {
       setError('Type a clerk limit of 0.00 or more, with up to two decimals, or leave it blank for no limit.');
@@ -126,9 +136,14 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setError('Type a period numbering from-date as yyyy-mm-dd, or leave it blank for off.');
       return;
     }
+    if (!CAP.test(k)) {
+      setError('Type a cap of 0.00 or more, with up to two decimals, or leave it blank for no cap.');
+      return;
+    }
     if (!once.take()) return;
     save.mutate({
-      limit: l !== '' || (f === '' && t === '' && g.length === 0 && p === '' && !policyTouched && !numberingTouched) ? l : null,
+      limit: l !== '' || (f === '' && t === '' && g.length === 0 && p === '' && !policyTouched && !numberingTouched && !capTouched) ? l : null,
+      cap: capTouched || k !== '' ? k : null,
       policyDate: policyTouched ? d : null,
       numberingFrom: numberingTouched ? n : null,
       floor: f !== '' ? f : null,
@@ -241,6 +256,20 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
             }}
           />
         </label>{' '}
+        <label>
+          Cap{' '}
+          <input
+            data-testid="setting-cap"
+            placeholder="0.00 (blank: no cap)"
+            value={cap}
+            onFocus={() => setCapTouched(true)}
+            onChange={(e) => {
+              setCap(e.target.value);
+              setCapTouched(true);
+              setError('');
+            }}
+          />
+        </label>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
@@ -274,6 +303,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           </span>
         </p>
       ))}
+      <p>
+        Cap in force:{' '}
+        <span data-testid="setting-cap-current">{save.isPending ? '' : (settings.data?.cap ?? '')}</span>
+      </p>
       <p>
         Late percent in force:{' '}
         <span data-testid="setting-late-pct-current">{save.isPending ? '' : (settings.data?.latePct ?? '')}</span>

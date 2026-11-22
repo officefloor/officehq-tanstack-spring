@@ -43,6 +43,10 @@ import org.springframework.transaction.annotation.Transactional;
  * (not settled, not stated) is at least the sheet's floor; a known due below it shows the floor.
  * Settled, stated and closed-period figures keep what they were fixed at.
  * <p>
+ * A person's due-total is at most the sheet's cap (blank: none): when the sum of their figures is
+ * above it, their due-total is the cap and their excess the difference; otherwise their excess is
+ * 0.00. A due-total of n/a is not capped. Everything that adds up due-totals uses the capped one.
+ * <p>
  * A claim's due-by is fixed when it is created: its date plus the terms (days) of its person's grade
  * in force on that date (the grade's own terms, else the sheet's). Later changes to the terms or the
  * claim's date do not move it. A claim is overdue when it is OPEN
@@ -74,7 +78,7 @@ public class DueService {
      */
     public record Dues(Map<Long, BigDecimal> claims, Map<Long, BigDecimal> people, BigDecimal total,
             Map<String, BigDecimal> periods, Map<Long, Overdue> overdue, Map<Long, OverdueTotals> peopleOverdue,
-            OverdueTotals totalOverdue, Map<Long, BigDecimal> figures) {
+            OverdueTotals totalOverdue, Map<Long, BigDecimal> figures, Map<Long, BigDecimal> excess) {
     }
 
     /** A claim's due-by and whether it is overdue. */
@@ -114,6 +118,7 @@ public class DueService {
         Map<Grade, BigDecimal> rateOf = rates.current(sheet);
         RateService.Rates dated = rates.rates(sheet);
         BigDecimal floor = sheets.floor(sheet);
+        BigDecimal cap = sheets.cap(sheet);
         LocalDate today = sheets.today(sheet);
         BigDecimal latePct = sheets.latePct(sheet);
         LocalDate policyDate = sheets.policyDate(sheet);
@@ -179,6 +184,7 @@ public class DueService {
             }
         }
         Map<Long, BigDecimal> peopleDue = new LinkedHashMap<>();
+        Map<Long, BigDecimal> excess = new LinkedHashMap<>();
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         Map<Long, OverdueTotals> peopleOverdue = new LinkedHashMap<>();
         OverdueTotals totalOverdue = OverdueTotals.NONE;
@@ -189,12 +195,18 @@ public class DueService {
             BigDecimal due = rateOf.get(p.gradeOn(today)) == null && !keepsSettled.contains(p.getId())
                     ? null
                     : sumOf.getOrDefault(p.getId(), BigDecimal.ZERO.setScale(2));
+            BigDecimal over = BigDecimal.ZERO.setScale(2);
+            if (due != null && cap != null && due.compareTo(cap) > 0) {
+                over = due.subtract(cap).setScale(2);
+                due = cap.setScale(2);
+            }
             peopleDue.put(p.getId(), due);
+            excess.put(p.getId(), over);
             if (due != null) {
                 total = total.add(due);
             }
         }
-        return new Dues(claimDue, peopleDue, total, periodDue, overdue, peopleOverdue, totalOverdue, figures);
+        return new Dues(claimDue, peopleDue, total, periodDue, overdue, peopleOverdue, totalOverdue, figures, excess);
     }
 
     /**
