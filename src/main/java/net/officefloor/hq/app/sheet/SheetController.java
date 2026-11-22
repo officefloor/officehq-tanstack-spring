@@ -8,6 +8,8 @@ import java.time.LocalDate;
 import net.officefloor.hq.app.period.PeriodCloseService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.access.AccessService;
+import net.officefloor.hq.app.access.Action;
+import net.officefloor.hq.app.access.PermissionRefusedException;
 import net.officefloor.hq.app.access.ViewerPasses;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -75,6 +77,9 @@ public class SheetController {
     @PostMapping("/{id}/today")
     public SheetView setToday(@PathVariable @NotBlank @Size(max = 100) String id,
             @RequestBody @Valid TodayRequest request) {
+        if (!access.may(id, request.user(), Action.today)) {
+            throw new PermissionRefusedException("Your role may not change the sheet's today");
+        }
         return SheetView.of(rollup.change(id, request.user(), () -> {
             service.requireNotArchived(id);
             rollup.recordDueTotals(id, request.user());

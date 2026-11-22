@@ -74,6 +74,7 @@ export const PERM_ACTIONS = [
   ['reassign', 'steward'],
   ['close', 'clerk,steward'],
   ['reopen', 'steward'],
+  ['today', 'clerk,steward'],
 ] as const;
 
 /** A permission entry as entered: blank (the standing rule), or a comma separated list of roles. */

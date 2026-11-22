@@ -40,7 +40,7 @@ import type { DelegationLine, RoleAssignment, Settings } from './access';
  * The review threshold (blank: none) is dated and saved the same way: a claim whose due is above
  * the threshold in force on its date goes to REVIEW when opened, until a steward reviews it.
  *
- * The permission matrix says, for each of open, settle, void, reassign, close and reopen, which
+ * The permission matrix says, for each of open, settle, void, reassign, close, reopen and today, which
  * roles may take it (a comma separated list; blank keeps the standing rule). It is not dated, and
  * an entry is saved whenever its field was typed in or entered, so saving it blank clears it.
  *

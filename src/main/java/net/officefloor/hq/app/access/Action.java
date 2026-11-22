@@ -13,7 +13,9 @@ public enum Action {
     void_(EnumSet.of(Role.clerk, Role.steward)),
     reassign(EnumSet.of(Role.steward)),
     close(EnumSet.of(Role.clerk, Role.steward)),
-    reopen(EnumSet.of(Role.steward));
+    reopen(EnumSet.of(Role.steward)),
+    /** Changing the sheet's today: anyone but a viewer under the standing rule. */
+    today(EnumSet.of(Role.clerk, Role.steward));
 
     private final Set<Role> standing;
 
@@ -31,7 +33,7 @@ public enum Action {
         return standing;
     }
 
-    /** The action of a key (open, settle, void, reassign, close, reopen); null when none. */
+    /** The action of a key (open, settle, void, reassign, close, reopen, today); null when none. */
     public static Action ofKey(String key) {
         for (Action a : values()) {
             if (a.key().equals(key)) {
