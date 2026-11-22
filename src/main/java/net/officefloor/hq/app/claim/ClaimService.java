@@ -106,16 +106,20 @@ public class ClaimService {
 
     /**
      * Whether a claim counts in the live totals: OPEN, PENDING or SETTLED, except an OPEN or PENDING
-     * claim not bound by a statement whose date one of its person's holds covers, and except a
-     * claim deferred on the sheet's today.
+     * claim not bound by a statement whose date one of its person's holds covers or whose person's
+     * retirement date the sheet's today has reached, and except a claim deferred on the sheet's today.
      */
     public static boolean counts(Claim c, Person person, LocalDate today) {
-        return c.getStatus().counts() && !leftOutByHold(c, person) && !c.isDeferredOn(today);
+        return c.getStatus().counts() && !leftOutByHold(c, person, today) && !c.isDeferredOn(today);
     }
 
-    /** Whether a hold leaves the claim out of the live totals (see {@link #counts}). */
-    public static boolean leftOutByHold(Claim c, Person person) {
-        return c.getStatus().isOpen() && !c.isBound() && person != null && person.isHeldOn(c.getDate());
+    /**
+     * Whether a hold, or its person's retirement reached on the sheet's today, leaves the claim out of
+     * the live totals (see {@link #counts}).
+     */
+    public static boolean leftOutByHold(Claim c, Person person, LocalDate today) {
+        return c.getStatus().isOpen() && !c.isBound() && person != null
+                && (person.isHeldOn(c.getDate()) || person.isRetiredOn(today));
     }
 
     /** Adds a claim to the person; a missing date takes the sheet's today. */

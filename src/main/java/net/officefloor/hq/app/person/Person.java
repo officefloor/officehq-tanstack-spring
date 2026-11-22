@@ -149,6 +149,14 @@ public class Person {
         return retiredFrom != null;
     }
 
+    /**
+     * Whether the person's retirement date is reached on the day: from then on their OPEN and
+     * PENDING claims not bound by a statement count in no live total.
+     */
+    public boolean isRetiredOn(LocalDate today) {
+        return retiredFrom != null && !today.isBefore(retiredFrom);
+    }
+
     public void retire(LocalDate from) {
         this.retiredFrom = from;
     }

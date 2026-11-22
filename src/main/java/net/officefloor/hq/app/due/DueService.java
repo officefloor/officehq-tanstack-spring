@@ -52,7 +52,8 @@ import org.springframework.transaction.annotation.Transactional;
  * figure for it; a person added later shows 0.00 for it; reopening makes them live again. A
  * period's due-total is always the sum of the people's figures for it. A person's OPEN and PENDING claims dated within one of their holds
  * count in none of these totals (each claim still shows its due), unless a statement binds them;
- * their other claims still count. A claim's live due (not settled) is the greater of the floor in
+ * their other claims still count. From the day a person's retirement date is reached (the sheet's
+ * today on or after it) all their OPEN and PENDING claims are left out the same way. A claim's live due (not settled) is the greater of the floor in
  * force on its date and its figure (the stated figure if a statement binds it, else the rate
  * figure) plus its late charge; the floor is applied last. Settled and closed-period figures keep
  * what they were fixed at.
@@ -217,7 +218,7 @@ public class DueService {
             Period in = PeriodService.of(sheetPeriods, c.getDate());
             if (in != null && due != null) {
                 ClaimStatus atEnd = statusOn(logs.get(c.getId()), in.getTo());
-                if (atEnd != null && atEnd.counts() && !ClaimService.leftOutByHold(c, personOf.get(c.getPersonId()))
+                if (atEnd != null && atEnd.counts() && !ClaimService.leftOutByHold(c, personOf.get(c.getPersonId()), today)
                         && !c.isDeferredOn(today)) {
                     personPeriodDue.get(c.getPersonId()).merge(in.getName(), due, BigDecimal::add);
                 }
