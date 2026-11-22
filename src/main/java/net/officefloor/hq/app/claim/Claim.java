@@ -67,6 +67,10 @@ public class Claim {
     @Column(name = "opened_by", length = 100)
     private String openedBy;
 
+    /** Who last edited the claim; null for a claim never edited. */
+    @Column(name = "edited_by", length = 100)
+    private String editedBy;
+
     /** Whether the claim is bound by its person's last statement. */
     @Column(name = "stated", nullable = false)
     private boolean stated;
@@ -297,6 +301,17 @@ public class Claim {
         this.settledDue = due;
     }
 
+    /** Records who last edited the claim. */
+    void editedBy(String user) {
+        this.editedBy = user;
+    }
+
+    /** Whether the user opened or last edited the claim, and so may not settle or approve it. */
+    public boolean handledBy(String user) {
+        String who = user.strip();
+        return who.equals(openedBy) || who.equals(editedBy);
+    }
+
     /** Records who opened the claim. */
     void openedBy(String user) {
         this.openedBy = user;
@@ -331,6 +346,10 @@ public class Claim {
 
     public BigDecimal getStatedDue() {
         return statedDue;
+    }
+
+    public String getEditedBy() {
+        return editedBy;
     }
 
     public String getOpenedBy() {

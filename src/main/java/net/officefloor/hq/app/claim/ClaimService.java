@@ -247,6 +247,7 @@ public class ClaimService {
             throw new ClaimRefException(r);
         }
         claim.update(amount, on, note, corrects);
+        claim.editedBy(user.strip());
         claim.ref(r);
         if (tags != null) {
             claim.tags(tags);
@@ -335,8 +336,8 @@ public class ClaimService {
         if (voidsSettled) {
             requireMayVoidSettled(sheet, user, claim);
         }
-        if (next == ClaimStatus.SETTLED && claim.getOpenedBy() != null && claim.getOpenedBy().equals(user.strip())) {
-            throw new ClaimFourEyesException(id, claim.getOpenedBy());
+        if (next == ClaimStatus.SETTLED && claim.handledBy(user)) {
+            throw new ClaimFourEyesException(id, user.strip());
         }
         if (next == ClaimStatus.SETTLED && claim.isDeferredOn(sheets.today(sheet))) {
             throw new ClaimDeferException("Claim " + id + " is deferred until " + claim.getDeferredUntil()
@@ -538,8 +539,8 @@ public class ClaimService {
         if (!access.isSteward(sheet, user)) {
             throw new ClaimApprovalException("Only a steward approves a pending claim");
         }
-        if (claim.getOpenedBy() != null && claim.getOpenedBy().equals(user.strip())) {
-            throw new ClaimApprovalException("Claim " + id + " was opened by " + user.strip()
+        if (claim.handledBy(user)) {
+            throw new ClaimApprovalException("Claim " + id + " was opened or last edited by " + user.strip()
                     + ", who cannot approve it");
         }
         periods.requireOpen(sheet, claim.getDueBy());
