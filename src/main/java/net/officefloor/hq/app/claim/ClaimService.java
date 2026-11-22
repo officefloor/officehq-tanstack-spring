@@ -762,6 +762,73 @@ public class ClaimService {
     }
 
     /**
+     * Carries every claim of a person to a person on another sheet (a transfer): each arrives as
+     * {@link Claim#copyTo} makes it, with its status log, listed in the order it was listed before.
+     * Each claim that had a number takes the next number of the other sheet (its sheet-wide
+     * sequence, or its period's when that sheet numbers by period), in the order the claims were
+     * opened: by the sheet's today when each was opened, then by the order they were added. The
+     * originals, their logs and comments are removed from the sheet they leave; a place they held in
+     * a numbering series there is retired, never given out again.
+     */
+    @Transactional
+    public void transferAll(String fromSheet, Long fromId, String toSheet, Long toId) {
+        List<Claim> moving = new java.util.ArrayList<>(claims.findBySheetIdAndPersonId(fromSheet, fromId));
+        moving.sort(java.util.Comparator.comparing(Claim::getListed,
+                java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder())).thenComparing(Claim::getId));
+        Map<Long, Claim> copies = new java.util.HashMap<>();
+        Map<Long, LocalDate> openedOn = new java.util.HashMap<>();
+        for (Claim claim : moving) {
+            List<ClaimLogEntry> lines = log.findByClaimIdOrderByIdAsc(claim.getId());
+            Claim copy = claims.saveAndFlush(claim.copyTo(toSheet, toId));
+            claims.listAsNewest(copy.getId());
+            for (ClaimLogEntry line : lines) {
+                log.save(new ClaimLogEntry(toSheet, copy.getId(), line.getStatus(), line.getBy(), line.getOn(),
+                        line.getDue()));
+            }
+            copies.put(claim.getId(), copy);
+            openedOn.put(claim.getId(), lines.stream().filter(l -> l.getStatus() == ClaimStatus.OPEN)
+                    .map(ClaimLogEntry::getOn).findFirst().orElse(claim.getDate()));
+        }
+        log.flush();
+        noteTagsOf(toSheet, copies.values());
+
+        List<Claim> numbered = moving.stream().filter(c -> c.getNumber() != null)
+                .sorted(java.util.Comparator.comparing((Claim c) -> openedOn.get(c.getId()))
+                        .thenComparing(Claim::getId))
+                .toList();
+        if (!numbered.isEmpty()) {
+            sheets.lock(toSheet);
+        }
+        for (Claim claim : numbered) {
+            Claim copy = copies.get(claim.getId());
+            if (sheets.numbersByPeriod(toSheet)) {
+                numberInPeriod(toSheet, copy, PeriodService.of(periods.list(toSheet), copy.getDueBy()));
+            } else {
+                copy.number(sheets.nextClaimNumber(toSheet));
+            }
+            claims.flush();
+        }
+
+        for (Claim claim : moving) {
+            if (claim.getNumberSeries() != null && claim.getNumberSeq() != null) {
+                retired.save(new RetiredNumber(fromSheet, claim.getNumberSeries(), claim.getNumberSeq()));
+            }
+            log.deleteAll(log.findByClaimIdOrderByIdAsc(claim.getId()));
+            comments.deleteAll(comments.findByClaimIdOrderByIdAsc(claim.getId()));
+        }
+        log.flush();
+        comments.flush();
+        claims.deleteAll(moving);
+        claims.flush();
+    }
+
+    private void noteTagsOf(String sheet, java.util.Collection<Claim> list) {
+        for (Claim c : list) {
+            noteTags(sheet, c);
+        }
+    }
+
+    /**
      * The claim's due as shown: an OPEN stated claim keeps its stated figure (a PENDING one is not
      * bound, so shows its live figure), else today's rates, plus its late charge while it is open
      * and overdue, then raised to the floor. A correction has neither floor nor late charge. Rounding follows the

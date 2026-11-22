@@ -1,0 +1,165 @@
+package net.officefloor.hq.app.transfer;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.access.AccessService;
+import net.officefloor.hq.app.access.Role;
+import net.officefloor.hq.app.claim.ClaimService;
+import net.officefloor.hq.app.patron.PatronRepository;
+import net.officefloor.hq.app.period.PeriodPersonTotalRepository;
+import net.officefloor.hq.app.person.Person;
+import net.officefloor.hq.app.person.PersonAlias;
+import net.officefloor.hq.app.person.PersonAliasRepository;
+import net.officefloor.hq.app.person.PersonNotFoundException;
+import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.pool.PoolMemberRepository;
+import net.officefloor.hq.app.sheet.SheetService;
+import net.officefloor.hq.app.statement.StatementBindingRepository;
+import net.officefloor.hq.app.statement.StatementRepository;
+import net.officefloor.hq.app.watch.PersonWatchRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * A steward transfers a person to another sheet, by its id. The person arrives there with every
+ * grade they were given (each with its from-date), their terms, contact and aliases, and their
+ * claims (see {@link ClaimService#transferAll}): figures a statement bound are lost and they have
+ * no statements; claim references are not carried. They leave this sheet entirely: patron links
+ * either way, pool memberships, statements, fixed period totals, holds and watches are dropped.
+ * This sheet writes PERSON_TRANSFERRED name=<name> to=<sheet id>, the other PERSON_TRANSFERRED
+ * name=<name> from=<sheet id>. Refused for anyone but a steward, a retired person, this sheet's own
+ * id, an archived or never-loaded sheet, or when the person's name, an alias or contact is already
+ * on the other sheet.
+ */
+@Service
+public class PersonTransferService {
+
+    private final PersonRepository people;
+    private final PersonAliasRepository aliases;
+    private final ClaimService claims;
+    private final PatronRepository patrons;
+    private final PoolMemberRepository poolMembers;
+    private final StatementRepository statements;
+    private final StatementBindingRepository bindings;
+    private final PersonWatchRepository watches;
+    private final PeriodPersonTotalRepository periodTotals;
+    private final SheetService sheets;
+    private final AccessService access;
+    private final Audit audit;
+
+    public PersonTransferService(PersonRepository people, PersonAliasRepository aliases, ClaimService claims,
+            PatronRepository patrons, PoolMemberRepository poolMembers, StatementRepository statements,
+            StatementBindingRepository bindings, PersonWatchRepository watches,
+            PeriodPersonTotalRepository periodTotals, SheetService sheets, AccessService access, Audit audit) {
+        this.people = people;
+        this.aliases = aliases;
+        this.claims = claims;
+        this.patrons = patrons;
+        this.poolMembers = poolMembers;
+        this.statements = statements;
+        this.bindings = bindings;
+        this.watches = watches;
+        this.periodTotals = periodTotals;
+        this.sheets = sheets;
+        this.access = access;
+        this.audit = audit;
+    }
+
+    /**
+     * Checks what can be checked before either sheet is locked: the person, who asks, and the other
+     * sheet's id. Returns the other sheet's id as kept.
+     */
+    @Transactional(readOnly = true)
+    public String checkTarget(String sheet, String user, Long id, String to) {
+        Person person = people.findByIdAndSheetId(id, sheet)
+                .orElseThrow(() -> new PersonNotFoundException(sheet, id));
+        if (access.roleOf(sheet, user) != Role.steward) {
+            throw new PersonTransferRefusedException("Only a steward may transfer a person");
+        }
+        if (person.isRetired()) {
+            throw new PersonTransferRefusedException("A retired person cannot be transferred");
+        }
+        String target = to == null ? "" : to.strip();
+        if (target.isEmpty()) {
+            throw new PersonTransferRefusedException("Name the sheet to transfer to");
+        }
+        if (target.equals(sheet)) {
+            throw new PersonTransferRefusedException("A person cannot be transferred to their own sheet");
+        }
+        if (!sheets.exists(target)) {
+            throw new PersonTransferRefusedException("No sheet " + target + " to transfer to");
+        }
+        if (sheets.archived(target)) {
+            throw new PersonTransferRefusedException("Sheet " + target + " is archived");
+        }
+        return target;
+    }
+
+    /** Transfers the person to sheet {@code to}; both sheets are locked by the caller. Returns the person as they arrive. */
+    @Transactional
+    public Person transfer(String sheet, String user, Long id, String to) {
+        String target = checkTarget(sheet, user, id, to);
+        Person from = people.findByIdAndSheetId(id, sheet)
+                .orElseThrow(() -> new PersonNotFoundException(sheet, id));
+        List<PersonAlias> own = aliases.findBySheetIdAndPersonIdOrderByIdAsc(sheet, from.getId());
+
+        // nothing the person is known by may already be on the other sheet
+        List<String> names = new ArrayList<>();
+        names.add(from.getName());
+        own.forEach(a -> names.add(a.getAlias()));
+        for (String name : names) {
+            String key = Person.keyOf(name);
+            if (people.findBySheetIdAndNameKey(target, key).isPresent()
+                    || aliases.existsBySheetIdAndAliasKey(target, key)) {
+                throw new PersonTransferRefusedException("The name " + name + " is already in use on sheet " + target);
+            }
+        }
+        if (from.getContact() != null && people.findBySheetIdAndContact(target, from.getContact()).isPresent()) {
+            throw new PersonTransferRefusedException("The contact " + from.getContact() + " is already in use on sheet " + target);
+        }
+
+        // the person as they arrive
+        Person arrived = new Person(target, from.getName(), from.getFirstGrade());
+        for (Map.Entry<LocalDate, net.officefloor.hq.app.person.Grade> g : from.getGradesFrom().entrySet()) {
+            arrived.setGradeFrom(g.getValue(), g.getKey());
+        }
+        arrived.setTerms(from.getTerms());
+        arrived.setContact(from.getContact());
+        arrived.setAddedOn(sheets.today(target));
+        arrived = people.saveAndFlush(arrived);
+        for (PersonAlias a : own) {
+            aliases.save(new PersonAlias(target, arrived.getId(), a.getAlias()));
+        }
+        aliases.flush();
+
+        claims.transferAll(sheet, from.getId(), target, arrived.getId());
+
+        // the person leaves this sheet entirely
+        aliases.deleteAll(own);
+        patrons.deleteAll(patrons.findByPersonIdOrderByIdAsc(from.getId()));
+        patrons.deleteAll(patrons.findByPatronIdOrderByIdAsc(from.getId()));
+        poolMembers.deleteAll(poolMembers.findByPersonIdOrderByIdAsc(from.getId()));
+        statements.deleteAll(statements.findBySheetIdAndPersonId(sheet, from.getId()));
+        bindings.deleteAll(bindings.findBySheetIdAndPersonIdOrderByIdAsc(sheet, from.getId()));
+        watches.deleteAll(watches.findByPersonIdOrderByIdAsc(from.getId()));
+        periodTotals.deleteAll(periodTotals.findByPersonId(from.getId()));
+        aliases.flush();
+        patrons.flush();
+        poolMembers.flush();
+        statements.flush();
+        bindings.flush();
+        watches.flush();
+        periodTotals.flush();
+
+        String name = from.getName();
+        people.delete(from);
+        people.flush();
+        String by = " by=" + user.strip() + " name=" + name;
+        audit.recordOnCommit("PERSON_TRANSFERRED sheet=" + sheet + by + " to=" + target);
+        audit.recordOnCommit("PERSON_TRANSFERRED sheet=" + target + by + " from=" + sheet);
+        return arrived;
+    }
+}

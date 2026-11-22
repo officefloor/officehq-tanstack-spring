@@ -139,6 +139,16 @@ public class Person {
         return best == null ? grade : gradesFrom.get(best);
     }
 
+    /** The first grade the person was given, in force from the beginning of time. */
+    public Grade getFirstGrade() {
+        return grade;
+    }
+
+    /** The grades recorded since the first, by the date each is in force from. */
+    public Map<LocalDate, Grade> getGradesFrom() {
+        return Collections.unmodifiableMap(gradesFrom);
+    }
+
     /** Records the grade from the date, replacing one recorded from the same date. */
     public void setGradeFrom(Grade grade, LocalDate from) {
         gradesFrom.put(from, grade);

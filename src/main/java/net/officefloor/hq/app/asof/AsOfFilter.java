@@ -74,7 +74,9 @@ public class AsOfFilter extends OncePerRequestFilter {
             response.sendError(HttpServletResponse.SC_CONFLICT, "No change can be made while the sheet is shown as of a date.");
             return;
         }
-        if (asOf != null && read && !sheet.isEmpty()) {
+        // the consolidated figures span the sheet's whole family as it is stored now; no as-of view
+        // holds the other sheets, so they are read from the store whatever the date shown
+        if (asOf != null && read && !sheet.isEmpty() && !tail.equals("/consolidated")) {
             view(sheet, asOf, request, response, chain);
             return;
         }

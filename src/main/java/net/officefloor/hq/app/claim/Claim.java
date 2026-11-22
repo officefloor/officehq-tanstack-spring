@@ -156,6 +156,29 @@ public class Claim {
         update(amount, date, note, corrects);
     }
 
+    /**
+     * A copy of the claim for a person on another sheet (a transfer): its amount, date, note,
+     * due-by and terms, status and frozen settled figure, who opened, edited and voided it, its
+     * deferral, proofs, reminder and tags. It is left without a number (given one by the caller),
+     * free of any statement, and without its reference, its correction and split links, its settle
+     * batch or any editor lock — those belong to the sheet it leaves.
+     */
+    Claim copyTo(String sheet, Long person) {
+        Claim c = new Claim(sheet, person, amount, date, note, null, dueBy, terms == null ? 0 : terms);
+        c.terms = terms;
+        c.status = status;
+        c.settledDue = settledDue;
+        c.openedBy = openedBy;
+        c.editedBy = editedBy;
+        c.voidReason = voidReason;
+        c.deferredUntil = deferredUntil;
+        c.proofs = proofs;
+        c.lateEntry = lateEntry;
+        c.remindedOn = remindedOn;
+        c.tags = tags;
+        return c;
+    }
+
     /** Changes the amount, date, note and the number it corrects. */
     public void update(BigDecimal amount, LocalDate date, String note, String corrects) {
         this.amount = amount.setScale(2, RoundingMode.UNNECESSARY);
