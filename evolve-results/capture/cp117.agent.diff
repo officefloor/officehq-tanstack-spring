@@ -1,0 +1,479 @@
+diff --git a/src/main/frontend/features/bulkgrade/bulkgrade.slot.tsx b/src/main/frontend/features/bulkgrade/bulkgrade.slot.tsx
+index 8350152..3191c0e 100644
+--- a/src/main/frontend/features/bulkgrade/bulkgrade.slot.tsx
++++ b/src/main/frontend/features/bulkgrade/bulkgrade.slot.tsx
+@@ -6,6 +6,7 @@ import { PeopleTools } from '../../slots/defs/personRow';
+ import { GRADES } from '../people/people';
+ import type { Grade } from '../people/people';
+ import { clearSelectedPeople, useSelectedPeople } from '../people/selection';
++import { clearPersonErrors } from '../people/personError';
+ import { sheetKey } from '../session/session';
+ 
+ type Result = { graded: number };
+@@ -44,6 +45,8 @@ function BulkGrade({ user, sheet }: { user: string; sheet: string }) {
+   const press = () => {
+     setResult(null);
+     setError('');
++    // grading the selected people is the next action on their rows: their old row errors go
++    clearPersonErrors(sheet, selected);
+     const d = from.trim();
+     if (d !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(d)) {
+       setError('Type a date as YYYY-MM-DD, or leave it blank for today.');
+diff --git a/src/main/frontend/features/people/move.slot.tsx b/src/main/frontend/features/people/move.slot.tsx
+new file mode 100644
+index 0000000..734d0ba
+--- /dev/null
++++ b/src/main/frontend/features/people/move.slot.tsx
+@@ -0,0 +1,65 @@
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { HttpError, postJson } from '../../api/http';
++import { useSubmitOnce } from '../../api/submitOnce';
++import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
++import { peopleKey, peoplePath } from './people';
++import type { Person } from './people';
++import { dueKey } from '../due/due';
++import { usePersonError } from './personError';
++
++type Direction = 'up' | 'down';
++
++/**
++ * A person's place in the list: up and down swap them with the one above or below. The top row
++ * cannot move up nor the bottom row down; such a move is refused with the row's error.
++ */
++function MoveCell({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
++  const queryClient = useQueryClient();
++  const [error, setError] = usePersonError(sheet, person.id);
++  const once = useSubmitOnce();
++
++  const move = useMutation({
++    onSettled: once.release,
++    mutationFn: (direction: Direction) =>
++      postJson<Person>(`${peoplePath(sheet)}/${person.id}/move`, { user, direction }),
++    onSuccess: async () => {
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: peopleKey(sheet) }),
++        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
++      ]);
++    },
++    onError: (e, direction) =>
++      setError(
++        e instanceof HttpError && e.status === 409
++          ? `This person is already at the ${direction === 'up' ? 'top' : 'bottom'} of the list.`
++          : 'This person could not be moved.',
++      ),
++  });
++
++  const press = (direction: Direction) => {
++    setError('');
++    if (!once.take()) return;
++    move.mutate(direction);
++  };
++
++  return (
++    <td>
++      <button type="button" data-testid="person-move-up" disabled={move.isPending} onClick={() => press('up')}>
++        ↑
++      </button>{' '}
++      <button type="button" data-testid="person-move-down" disabled={move.isPending} onClick={() => press('down')}>
++        ↓
++      </button>
++      {error && (
++        <p role="alert" data-testid="person-error">
++          {error}
++        </p>
++      )}
++    </td>
++  );
++}
++
++export const contributions = [
++  PersonColumns.fill({ order: 2, Component: () => <th>Move</th> }),
++  PersonCells.fill({ order: 2, Component: MoveCell }),
++];
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 8cf528a..60fb5b1 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -12,7 +12,7 @@ import { dueKey } from '../due/due';
+ /** A person's own terms as shown and edited: the days, or blank for none. */
+ const termsText = (p: Person) => (p.terms == null ? '' : String(p.terms));
+ 
+-/** The sheet's people: a form to add (or edit) a person, and the list in the order added. */
++/** The sheet's people: a form to add (or edit) a person, and the list in list order (by position). */
+ function People({ user, sheet }: { user: string; sheet: string }) {
+   const people = usePeople(sheet);
+   const [editing, setEditing] = useEditingPerson();
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index 728ed1c..0173779 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -14,7 +14,7 @@ export const peopleKey = (sheet: string) => [...sheetKey(sheet), 'people'] as co
+ 
+ export const peoplePath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}/people`;
+ 
+-/** The sheet's people, in the order they were added. */
++/** The sheet's people, in list order (by their position). */
+ export function usePeople(sheet: string) {
+   return useQuery({
+     queryKey: peopleKey(sheet),
+diff --git a/src/main/frontend/features/people/personError.ts b/src/main/frontend/features/people/personError.ts
+index 9c2b776..2a85254 100644
+--- a/src/main/frontend/features/people/personError.ts
++++ b/src/main/frontend/features/people/personError.ts
+@@ -33,3 +33,20 @@ export function usePersonError(sheet: string, personId: number): [string, (messa
+   );
+   return [current && current.owner === owner ? current.message : '', set];
+ }
++
++/**
++ * Clears the row errors of these people: an action taken on their rows from outside the row (a
++ * bulk action over the selected people) replaces whatever error the rows showed before.
++ */
++export function clearPersonErrors(sheet: string, personIds: Iterable<number>) {
++  let changed = false;
++  for (const id of personIds) {
++    const key = `${sheet}\u0000${id}`;
++    const was = errors.get(key);
++    if (was !== undefined && was.message !== '') {
++      errors.set(key, { owner: was.owner, message: '' });
++      changed = true;
++    }
++  }
++  if (changed) listeners.forEach((l) => l());
++}
+diff --git a/src/main/java/net/officefloor/hq/app/bulk/BulkClaims.java b/src/main/java/net/officefloor/hq/app/bulk/BulkClaims.java
+index 020428d..bcf8ead 100644
+--- a/src/main/java/net/officefloor/hq/app/bulk/BulkClaims.java
++++ b/src/main/java/net/officefloor/hq/app/bulk/BulkClaims.java
+@@ -17,7 +17,7 @@ import net.officefloor.hq.app.rollup.RollupService;
+ 
+ /**
+  * Moves a selection of claims to a status, each as its own change (its own audit lines and
+- * figures), in list order: people in the order they were added, each person's claims newest first.
++ * figures), in list order: people by their place in the list, each person's claims newest first.
+  * A claim that cannot be moved is left as it is.
+  */
+ final class BulkClaims {
+@@ -54,7 +54,7 @@ final class BulkClaims {
+         return count;
+     }
+ 
+-    /** The selected claims of the sheet in list order: people in the order they were added, each person's claims newest first. */
++    /** The selected claims of the sheet in list order: people by their place in the list, each person's claims newest first. */
+     static List<Claim> ordered(ClaimService claims, PersonService people, String sheet, Collection<Long> ids) {
+         Set<Long> selected = new HashSet<>(ids);
+         HashMap<Long, Integer> personOrder = new HashMap<>();
+diff --git a/src/main/java/net/officefloor/hq/app/bulk/BulkGradeService.java b/src/main/java/net/officefloor/hq/app/bulk/BulkGradeService.java
+index 0fa76bb..f3739be 100644
+--- a/src/main/java/net/officefloor/hq/app/bulk/BulkGradeService.java
++++ b/src/main/java/net/officefloor/hq/app/bulk/BulkGradeService.java
+@@ -16,7 +16,7 @@ import org.springframework.stereotype.Service;
+ /**
+  * Gives a selection of people a grade together. Each person is changed exactly as the person form
+  * would change them (keeping their name and terms), as its own change with its own audit lines and
+- * figures, in list order: people in the order they were added. A person who cannot be changed is
++ * figures, in list order: people by their place in the list. A person who cannot be changed is
+  * left as they are and not counted. A viewer, or anyone on an archived sheet, changes no one: the
+  * count is 0 and nothing is written.
+  */
+diff --git a/src/main/java/net/officefloor/hq/app/bulk/BulkOpenService.java b/src/main/java/net/officefloor/hq/app/bulk/BulkOpenService.java
+index ac8fa0a..f0818ee 100644
+--- a/src/main/java/net/officefloor/hq/app/bulk/BulkOpenService.java
++++ b/src/main/java/net/officefloor/hq/app/bulk/BulkOpenService.java
+@@ -11,7 +11,7 @@ import org.springframework.stereotype.Service;
+ 
+ /**
+  * Opens a selection of claims together. Each claim is opened as its own change (its own audit
+- * lines and figures), in list order: people in the order they were added, each person's claims
++ * lines and figures), in list order: people by their place in the list, each person's claims
+  * newest first. A claim that cannot be opened is left as it is and counted as refused.
+  */
+ @Service
+diff --git a/src/main/java/net/officefloor/hq/app/bulk/BulkReassignService.java b/src/main/java/net/officefloor/hq/app/bulk/BulkReassignService.java
+index e3f08b9..35a26a0 100644
+--- a/src/main/java/net/officefloor/hq/app/bulk/BulkReassignService.java
++++ b/src/main/java/net/officefloor/hq/app/bulk/BulkReassignService.java
+@@ -17,7 +17,7 @@ import org.springframework.stereotype.Service;
+ 
+ /**
+  * Moves a selection of claims to one person together, each by exactly the rules of moving one claim
+- * (its own CLAIM_REASSIGNED and rollup lines), in list order: people in the order they were added,
++ * (its own CLAIM_REASSIGNED and rollup lines), in list order: people by their place in the list,
+  * each person's claims newest first. A claim that cannot be moved is left as it is and counted as refused.
+  */
+ @Service
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 7b8c73b..859f54b 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -134,7 +134,7 @@ public class ClaimService {
+     public Summary summary(String sheet) {
+         LocalDate today = sheets.today(sheet);
+         Map<Long, Person> personOf = new HashMap<>();
+-        for (Person p : people.findBySheetIdOrderByIdAsc(sheet)) {
++        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheet)) {
+             personOf.put(p.getId(), p);
+         }
+         Map<Long, BigDecimal> claimed = new LinkedHashMap<>();
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index 5d5480f..54c0c18 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -87,6 +87,14 @@ public class Person {
+     @Column(name = "contact")
+     private String contact;
+ 
++    /**
++     * The person's place in the sheet's list, lowest first. Only the order counts: the shown position
++     * is the place in the list, counting from 1. Moving does not make an open editor stale.
++     */
++    @Column(name = "list_position", nullable = false)
++    @OptimisticLock(excluded = true)
++    private int position;
++
+     /** Raised on each save; an edit names the version it loaded. */
+     @Version
+     @Column(name = "version", nullable = false)
+@@ -109,6 +117,15 @@ public class Person {
+         return version;
+     }
+ 
++    /** The person's place in the sheet's list (only the order counts). */
++    public int getPosition() {
++        return position;
++    }
++
++    public void setPosition(int position) {
++        this.position = position;
++    }
++
+     public String getSheetId() {
+         return sheetId;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 1a61f94..c21a001 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -58,6 +58,11 @@ public class PersonController {
+     public record HoldView(LocalDate from, LocalDate to) {
+     }
+ 
++    /** A move: who moves the person, and which way ({@code up} or {@code down}). */
++    public record MoveRequest(@NotBlank @Size(max = 100) String user,
++            @NotNull @Pattern(regexp = "up|down") String direction) {
++    }
++
+     /** An alias: who adds it, and the alias as typed. */
+     public record AliasRequest(@NotBlank @Size(max = 100) String user, @Size(max = 200) String alias) {
+     }
+@@ -92,7 +97,7 @@ public class PersonController {
+                 service.clashing(sheet).contains(p.getId()));
+     }
+ 
+-    /** The sheet's people in the order they were added. */
++    /** The sheet's people in list order. */
+     @GetMapping
+     public List<PersonView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
+         List<Person> list = service.list(sheet);
+@@ -139,6 +144,14 @@ public class PersonController {
+                 () -> service.hold(sheet, request.user(), id, request.from(), request.to())));
+     }
+ 
++    /** Swaps a person with the one above or below them in the list. */
++    @PostMapping("/{id}/move")
++    public PersonView move(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
++            @RequestBody @Valid MoveRequest request) {
++        return view(sheet, rollup.change(sheet, request.user(),
++                () -> service.move(sheet, request.user(), id, request.direction().equals("up"))));
++    }
++
+     /** Gives a person an alias. */
+     @PostMapping("/{id}/aliases")
+     public PersonView addAlias(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonMoveRefusedException.java b/src/main/java/net/officefloor/hq/app/person/PersonMoveRefusedException.java
+new file mode 100644
+index 0000000..3eab201
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/person/PersonMoveRefusedException.java
+@@ -0,0 +1,12 @@
++package net.officefloor.hq.app.person;
++
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.ResponseStatus;
++
++/** A move past the top or the bottom of the list. */
++@ResponseStatus(HttpStatus.CONFLICT)
++public class PersonMoveRefusedException extends RuntimeException {
++    public PersonMoveRefusedException(String message) {
++        super(message);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonRepository.java b/src/main/java/net/officefloor/hq/app/person/PersonRepository.java
+index ac95187..821e76e 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonRepository.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonRepository.java
+@@ -3,11 +3,17 @@ package net.officefloor.hq.app.person;
+ import java.util.List;
+ import java.util.Optional;
+ import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.Query;
++import org.springframework.data.repository.query.Param;
+ 
+ public interface PersonRepository extends JpaRepository<Person, Long> {
+ 
+-    /** The sheet's people in the order they were added. */
+-    List<Person> findBySheetIdOrderByIdAsc(String sheetId);
++    /** The sheet's people in list order: by position, then in the order they were added. */
++    List<Person> findBySheetIdOrderByPositionAscIdAsc(String sheetId);
++
++    /** The highest position on the sheet; null when it has no people. */
++    @Query("select max(p.position) from Person p where p.sheetId = :sheetId")
++    Integer maxPosition(@Param("sheetId") String sheetId);
+ 
+     /** The person on the sheet holding this name key, if any. */
+     Optional<Person> findBySheetIdAndNameKey(String sheetId, String nameKey);
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index d5a0b6d..fa51997 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -37,11 +37,53 @@ public class PersonService {
+         this.audit = audit;
+     }
+ 
+-    /** The sheet's people, in the order they were added. */
++    /** The position a person added to the sheet now takes: after everyone listed. */
++    @Transactional(readOnly = true)
++    public int nextPosition(String sheet) {
++        Integer max = people.maxPosition(sheet);
++        return max == null ? 1 : max + 1;
++    }
++
++    /**
++     * Swaps the person with the one above ({@code up}) or below them in the list. Refused when the
++     * person is already at the top (moving up) or the bottom (moving down).
++     */
++    @Transactional
++    public Person move(String sheet, String user, Long id, boolean up) {
++        requireSheet(sheet);
++        List<Person> list = people.findBySheetIdOrderByPositionAscIdAsc(sheet);
++        int at = -1;
++        for (int i = 0; i < list.size(); i++) {
++            if (list.get(i).getId().equals(id)) {
++                at = i;
++            }
++        }
++        if (at < 0) {
++            throw new PersonNotFoundException(sheet, id);
++        }
++        int to = up ? at - 1 : at + 1;
++        if (to < 0 || to >= list.size()) {
++            throw new PersonMoveRefusedException(list.get(at).getName() + " is already at the "
++                    + (up ? "top" : "bottom") + " of the list");
++        }
++        // number everyone by their place in the list, with the two swapped
++        Person person = list.get(at);
++        list.set(at, list.get(to));
++        list.set(to, person);
++        for (int i = 0; i < list.size(); i++) {
++            list.get(i).setPosition(i + 1);
++        }
++        people.saveAllAndFlush(list);
++        audit.recordOnCommit("PERSON_MOVED sheet=" + sheet + " by=" + user.strip() + " name=" + person.getName()
++                + " position=" + (to + 1));
++        return person;
++    }
++
++    /** The sheet's people, in list order. */
+     @Transactional(readOnly = true)
+     public List<Person> list(String sheet) {
+         requireSheet(sheet);
+-        return people.findBySheetIdOrderByIdAsc(sheet);
++        return people.findBySheetIdOrderByPositionAscIdAsc(sheet);
+     }
+ 
+     /** The person on the sheet with this id. */
+@@ -114,6 +156,7 @@ public class PersonService {
+         created.setTerms(terms);
+         created.setContact(key);
+         created.setAddedOn(sheetService.today(sheet));
++        created.setPosition(nextPosition(sheet));
+         Person person = people.saveAndFlush(created);
+         record("PERSON_ADDED", sheet, user, person, sheetService.today(sheet),
+                 (terms != null ? " terms=" + terms : "") + (key != null ? " contact=" + key : ""));
+@@ -298,14 +341,14 @@ public class PersonService {
+     public Set<Long> clashing(String sheet) {
+         Set<String> used = new HashSet<>();
+         for (String other : tree(sheet)) {
+-            people.findBySheetIdOrderByIdAsc(other).forEach(p -> used.add(Person.keyOf(p.getName())));
++            people.findBySheetIdOrderByPositionAscIdAsc(other).forEach(p -> used.add(Person.keyOf(p.getName())));
+             aliases.findBySheetIdOrderByAliasKeyAsc(other).forEach(a -> used.add(a.getAliasKey()));
+         }
+         Set<Long> clashing = new HashSet<>();
+         if (used.isEmpty()) {
+             return clashing;
+         }
+-        people.findBySheetIdOrderByIdAsc(sheet).forEach(p -> {
++        people.findBySheetIdOrderByPositionAscIdAsc(sheet).forEach(p -> {
+             if (used.contains(Person.keyOf(p.getName()))) {
+                 clashing.add(p.getId());
+             }
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolService.java b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+index 65894f1..86e111b 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolService.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+@@ -70,7 +70,7 @@ public class PoolService {
+         BigDecimal pot = sheets.pot(sheet);
+         List<Pool> all = pools.findBySheetIdOrderByIdAsc(sheet);
+         Map<Long, Pool> poolById = all.stream().collect(Collectors.toMap(Pool::getId, Function.identity()));
+-        Map<Long, Person> byId = people.findBySheetIdOrderByIdAsc(sheet).stream()
++        Map<Long, Person> byId = people.findBySheetIdOrderByPositionAscIdAsc(sheet).stream()
+                 .collect(Collectors.toMap(Person::getId, Function.identity()));
+         Map<Long, List<PoolMember>> byPool = members
+                 .findByPoolIdInOrderByIdAsc(all.stream().map(Pool::getId).toList()).stream()
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index f5b03cc..efab1f6 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
+ /**
+  * Follows a change with the figures it moved: after the change's own audit lines, one
+  * {@code ROLLUP person=<name> claimed=<claimed> due-total=<due-total> overdue-total=<overdue-total>}
+- * line per person whose claimed, due-total or overdue-total changed (people in the order they were added, a new person counting as
++ * line per person whose claimed, due-total or overdue-total changed (people by their place in the list, a new person counting as
+  * changed), then {@code TOTALS claimed-total=<total> due-total=<total> overdue-total=<total>} when any sheet total
+  * changed. A change that moves no figure adds nothing; a refused change writes nothing.
+  */
+@@ -28,7 +28,7 @@ public class RollupService {
+     private record Figures(String name, String claimed, String dueTotal, String overdueTotal) {
+     }
+ 
+-    /** Everyone's figures (by person id, in the order they were added) and the sheet's totals. */
++    /** Everyone's figures (by person id, in list order) and the sheet's totals. */
+     private record Snapshot(Map<Long, Figures> people, String claimedTotal, String dueTotal, String overdueTotal) {
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/transfer/PersonTransferService.java b/src/main/java/net/officefloor/hq/app/transfer/PersonTransferService.java
+index 398f407..9976eae 100644
+--- a/src/main/java/net/officefloor/hq/app/transfer/PersonTransferService.java
++++ b/src/main/java/net/officefloor/hq/app/transfer/PersonTransferService.java
+@@ -130,6 +130,8 @@ public class PersonTransferService {
+         arrived.setTerms(from.getTerms());
+         arrived.setContact(from.getContact());
+         arrived.setAddedOn(sheets.today(target));
++        Integer last = people.maxPosition(target);
++        arrived.setPosition(last == null ? 1 : last + 1);
+         arrived = people.saveAndFlush(arrived);
+         for (PersonAlias a : own) {
+             aliases.save(new PersonAlias(target, arrived.getId(), a.getAlias()));
+diff --git a/src/main/resources/db/migration/V70__person_position.sql b/src/main/resources/db/migration/V70__person_position.sql
+new file mode 100644
+index 0000000..c6ed1b5
+--- /dev/null
++++ b/src/main/resources/db/migration/V70__person_position.sql
+@@ -0,0 +1,6 @@
++-- A person's place in the sheet's list: people are listed by it (lowest first), not by id.
++-- Existing people keep the order they were added in.
++ALTER TABLE person ADD COLUMN list_position INT;
++UPDATE person p SET list_position = (SELECT COUNT(*) FROM person q WHERE q.sheet_id = p.sheet_id AND q.id <= p.id);
++ALTER TABLE person ALTER COLUMN list_position SET NOT NULL;
++CREATE INDEX person_sheet_position_idx ON person (sheet_id, list_position);
