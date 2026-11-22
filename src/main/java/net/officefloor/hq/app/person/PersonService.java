@@ -50,6 +50,15 @@ public class PersonService {
     }
 
 
+    /** Makes every grade record on {@code from} of each of the people {@code into} instead (a grade merge). */
+    @Transactional
+    public void replaceGrade(String sheet, java.util.Collection<Long> ids, Grade from, Grade into) {
+        for (Long id : ids) {
+            people.findByIdAndSheetId(id, sheet).ifPresent(p -> p.replaceGrade(from, into));
+        }
+        people.flush();
+    }
+
     /** Refuses a grade retired on the sheet: it may not be chosen for a person. */
     @Transactional(readOnly = true)
     public void requireGradeOpen(String sheet, Grade grade) {

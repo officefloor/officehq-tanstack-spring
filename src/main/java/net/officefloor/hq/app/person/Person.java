@@ -250,6 +250,17 @@ public class Person {
         gradesFrom.put(from, grade);
     }
 
+    /**
+     * Makes every grade recorded for the person that is {@code from} (the first grade and each
+     * dated one) {@code into} instead: a retroactive grade merge.
+     */
+    public void replaceGrade(Grade from, Grade into) {
+        if (grade == from) {
+            grade = into;
+        }
+        gradesFrom.replaceAll((date, g) -> g == from ? into : g);
+    }
+
     /** The person's own terms in days in force from the beginning of time; null when they have none. */
     public Integer getTerms() {
         return terms;

@@ -16,7 +16,10 @@ import org.springframework.transaction.annotation.Transactional;
  * A steward merges one grade into another: GRADE_MERGED is written, then every person whose grade
  * in force on the sheet's today is the merged grade is given the other from the sheet's today,
  * each exactly as the person form would (PERSON_EDITED and the rollup lines), in list order;
- * the merge as a whole is then followed by the figures it moved. The
+ * then, retroactively, every grade record of each person moved that is the merged grade becomes the
+ * other (their first grade too), so all their claims, whatever their date, use the other grade's
+ * rates, terms and thresholds; frozen figures and those bound by a statement are unchanged. The
+ * merge as a whole is then followed by the figures it moved. The
  * merge is one change: refused (the same grade twice, anyone but a steward, an archived sheet, or
  * any person who cannot be changed), it writes nothing.
  */
@@ -71,6 +74,9 @@ public class GradeMergeService {
                 return people.update(sheet, user, id, p.getVersion(), p.getName(), into, today, p.termsOn(today));
             });
         }
+        // retroactive: every grade record of a moved person on the merged grade becomes the other, so
+        // all their claims, whatever their date, use the other grade; frozen and bound figures stay
+        people.replaceGrade(sheet, chosen, from, into);
         return new Result(chosen.size());
     }
 }

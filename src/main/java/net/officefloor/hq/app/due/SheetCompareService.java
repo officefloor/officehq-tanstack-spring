@@ -45,8 +45,9 @@ public class SheetCompareService {
         Map<Grade, BigDecimal> theirs = gradeTotals(other);
         List<String> lines = new ArrayList<>();
         for (Grade g : catalog.ofAll(List.of(sheet, other))) {
-            lines.add(g.name() + " " + mine.get(g).setScale(2).toPlainString() + " "
-                    + theirs.get(g).setScale(2).toPlainString());
+            // a grade added on only one of the two sheets has no one on it on the other: 0.00
+            lines.add(g.name() + " " + mine.getOrDefault(g, BigDecimal.ZERO).setScale(2).toPlainString() + " "
+                    + theirs.getOrDefault(g, BigDecimal.ZERO).setScale(2).toPlainString());
         }
         return lines;
     }
