@@ -1,0 +1,64 @@
+{
+  "checkpoint": 151,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp151_rounding-mode",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet gains a rounding mode (settings, dated like the floor; SETTING_CHANGED key=rounding\nvalue=<half-up or half-even>; anything else is refused with an error on the settings; blank means\nnone). A claim whose date has a rounding mode in force rounds every live figure by that mode; a\nclaim with none in force on its date rounds by the policy date as before.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet gains a rounding mode (settings, dated like the floor; SETTING_CHANGED key=rounding\nvalue=<half-up or half-even>; anything else is refused with an error on the settings; blank means\nnone). A claim whose date has a rounding mode in force rounds every live figure by that mode; a\nclaim with none in force on its date rounds by the policy date as before.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "b93cce035130825c231be5f44f2aa6a3054aaaa8",
+  "reset_sha": "",
+  "preagent_sha": "4d25ec4008573b97f0ffccc70a33c6f6362831fc",
+  "prev_sha": "4d25ec4008573b97f0ffccc70a33c6f6362831fc",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8981294000000001,
+    "input_tokens": 48,
+    "output_tokens": 8259,
+    "cache_read_tokens": 1180427,
+    "cache_creation_tokens": 62084,
+    "num_turns": 24,
+    "duration_ms": 272507,
+    "duration_api_ms": 82516,
+    "model": "claude-opus-5-5",
+    "session_id": "9d73eccf-a838-4f95-b703-0245ccbf503c",
+    "stop_reason": "success",
+    "result_text": "The sheet now has a dated rounding mode setting, and all 4 tests in `e2e/specs/acceptance.spec.ts` pass under `bin/e2e`.\n\n**How it behaves**\n- **Values:** you can enter `half-up`, `half-even` or blank, with an optional from-date. Blank means no mode, so the policy date decides as before. Anything else is refused: the settings form shows its error and nothing is saved or written to the audit file. The server checks the value too, not just the form.\n- **Audit record:** saving writes `SETTING_CHANGED \u2026 key=rounding value=<mode>`, with ` from=<date>` at the end when a date was given. If the change moves any figures, the usual `ROLLUP`/`TOTALS` records follow, the same way the floor setting does it.\n- **Rounding:** if a mode is in force on a claim's date, every live figure for that claim rounds by it, including the late charge. Otherwise the policy date applies as before (half-up before it, half-even on or after). Settled and stated figures don't change, which is why the test expects stated claims to keep their amounts after the rounding mode is cleared.\n- **Corrections:** a correction looks up the mode on the date of the claim it corrects, matching how the policy date already treats corrections. The request only says \"the claim's date\", so this was my call.\n- **Storage:** no database migration was needed. The setting goes into the existing dated-settings table, and sheet clones already copy every dated setting.\n\n**What changed**\n- **Server:**\n  - `DatedSettings` can now report the rounding mode in force on a date.\n  - `DueService.rounding(...)` uses that mode first and falls back to the policy date. All four places that work out rounding now go through it.\n  - There is a new `PUT /settings/rounding` endpoint (`AccessController` / `AccessService`), and the settings view now includes `rounding`.\n- **Front end:** in `features/access/access.slot.tsx` and `access.ts`, there is a `setting-rounding` field with its own from-date field, a `setting-rounding-current` display, the same check as the server, and a full re-read of the sheet after saving, since the change can move figures.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8981294000000001,
+        "num_turns": 24,
+        "duration_ms": 272507,
+        "duration_api_ms": 82516,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp151.agent.jsonl",
+  "agent_diff_file": "cp151.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
