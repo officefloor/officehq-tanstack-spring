@@ -2,9 +2,18 @@ import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { useClaims } from '../claims/claims';
 import { useDues } from '../due/due';
 import { usePeople } from '../people/people';
+import { crewDueTotal, useCrews } from '../crews/crews';
 
 /** The form of a name compared: without surrounding spaces, ignoring case. */
 const keyOf = (name: string) => name.trim().toLowerCase();
+
+/** Two-decimal figures added up, as a two-decimal figure. */
+function sumFigures(values: string[]): string {
+  const cents = values.reduce((t, v) => t + Math.round(Number(v) * 100), 0);
+  const sign = cents < 0 ? '-' : '';
+  const a = Math.abs(cents);
+  return `${sign}${Math.floor(a / 100)}.${String(a % 100).padStart(2, '0')}`;
+}
 
 /** The claim statuses the header counts, in the order shown (the summary's statuses). */
 const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'] as const;
@@ -13,7 +22,8 @@ const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'] as co
  * The sheet's header counters, shown above every panel: how many people are on the sheet (retired
  * people included), how many claims are in each status, and the sheet's due-total and
  * overdue-total, and the signed-in user's own due-total and overdue-total (the person with their name
- * or alias; blank when there is none). Each reads the same query as the figure it repeats, so they always agree.
+ * or alias; blank when there is none), and the due-totals of the crews that person leads, added up
+ * (blank when they lead none). Each reads the same query as the figure it repeats, so they always agree.
  */
 function HeaderCounters({ user, sheet }: { user: string; sheet: string }) {
   const people = usePeople(sheet);
@@ -24,6 +34,10 @@ function HeaderCounters({ user, sheet }: { user: string; sheet: string }) {
   const me = people.data?.find((p) => keyOf(p.name) === userKey || p.aliases.some((a) => keyOf(a) === userKey));
   const myDue = me && dues.data ? (dues.data.people[me.id] ?? '') : '';
   const myOverdue = me && dues.data ? (dues.data.peopleOverdue[me.id]?.total ?? '') : '';
+  // the crews that person leads, their due-totals added up (blank when they lead none)
+  const crews = useCrews(sheet);
+  const led = me ? (crews.data ?? []).filter((c) => c.lead.personId === me.id) : [];
+  const myCrewDue = led.length > 0 && dues.data ? sumFigures(led.map((c) => crewDueTotal(c, dues.data.people))) : '';
 
   return (
     <header data-testid="header">
@@ -54,6 +68,10 @@ function HeaderCounters({ user, sheet }: { user: string; sheet: string }) {
       <span>
         {' '}
         My overdue total: <strong data-testid="my-overdue-total">{myOverdue}</strong>
+      </span>
+      <span>
+        {' '}
+        My crew due total: <strong data-testid="my-crew-due-total">{myCrewDue}</strong>
       </span>
     </header>
   );
