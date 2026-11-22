@@ -44,6 +44,12 @@ public class PersonService {
         return people.findBySheetIdOrderByIdAsc(sheet);
     }
 
+    /** The person on the sheet with this id. */
+    @Transactional(readOnly = true)
+    public Person get(String sheet, Long id) {
+        return people.findByIdAndSheetId(id, sheet).orElseThrow(() -> new PersonNotFoundException(sheet, id));
+    }
+
     /** The person on the sheet with this name or alias (as names are compared), if any. */
     @Transactional(readOnly = true)
     public Optional<Person> findByNameOrAlias(String sheet, String name) {
@@ -123,6 +129,23 @@ public class PersonService {
         requireSheet(sheet);
         requireNameFree(sheet, name, null);
         requireContactFree(sheet, Person.contactOf(contact), null);
+    }
+
+    /**
+     * Refuses an edit of the person keeping their name the person form would refuse: aliases that
+     * clash across the sheet's tree, or a contact (null: kept) another person has.
+     */
+    @Transactional(readOnly = true)
+    public void requireEditable(String sheet, Long id, String contact) {
+        Person person = people.findByIdAndSheetId(id, sheet)
+                .orElseThrow(() -> new PersonNotFoundException(sheet, id));
+        requireNameFree(sheet, person.getName(), id);
+        for (PersonAlias a : aliases.findBySheetIdAndPersonIdOrderByIdAsc(sheet, id)) {
+            if (usedInTree(sheet, a.getAliasKey())) {
+                throw new PersonNameTakenException(sheet, a.getAlias());
+            }
+        }
+        requireContactFree(sheet, Person.contactOf(contact), id);
     }
 
     /**

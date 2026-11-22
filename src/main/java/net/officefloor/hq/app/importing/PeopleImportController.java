@@ -20,20 +20,16 @@ public class PeopleImportController {
     public record ImportRequest(@NotBlank @Size(max = 100) String user, @NotNull @Size(max = 1_000_000) String text) {
     }
 
-    /** How many people were added. */
-    public record ImportResult(int added) {
-    }
-
     private final PeopleImportService service;
 
     public PeopleImportController(PeopleImportService service) {
         this.service = service;
     }
 
-    /** Adds a person per imported line, or none when any line is refused. */
+    /** Adds or updates a person per imported line, or changes none when any line is refused. */
     @PostMapping("/people/import")
-    public ImportResult importPeople(@PathVariable @NotBlank @Size(max = 100) String sheet,
+    public PeopleImportService.Result importPeople(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid ImportRequest request) {
-        return new ImportResult(service.importPeople(sheet, request.user(), request.text()));
+        return service.importPeople(sheet, request.user(), request.text());
     }
 }

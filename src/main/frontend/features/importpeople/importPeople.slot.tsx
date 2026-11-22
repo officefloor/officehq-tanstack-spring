@@ -8,39 +8,40 @@ import { sheetKey } from '../session/session';
 
 /**
  * The import box: lines of name,grade,terms,contact (terms and contact may be absent or blank)
- * each add a person, as the person form would. Every line is checked first, and a name or
- * contact repeated within the import is refused: if any line is refused, nothing is added.
- * Shows how many were added.
+ * each add a person, or update the person whose name or alias they match (grade from the sheet's
+ * today; terms and contact when given), as the person form would. Every line is checked first, and
+ * a name or contact repeated within the import is refused: if any line is refused, nothing is
+ * imported. Shows how many were added and how many updated.
  */
 function ImportPeople({ user, sheet }: { user: string; sheet: string }) {
   const queryClient = useQueryClient();
   const [text, setText] = useState('');
-  const [added, setAdded] = useState<number | null>(null);
+  const [result, setResult] = useState<{ added: number; updated: number } | null>(null);
   const [error, setError] = useState('');
   const once = useSubmitOnce();
 
   useEffect(() => {
-    setAdded(null);
+    setResult(null);
     setError('');
   }, [sheet]);
 
   const importPeople = useMutation({
     onSettled: once.release,
     mutationFn: (body: string) =>
-      postJson<{ added: number }>(`/api/sheets/${encodeURIComponent(sheet)}/people/import`, { user, text: body }),
+      postJson<{ added: number; updated: number }>(`/api/sheets/${encodeURIComponent(sheet)}/people/import`, { user, text: body }),
     onSuccess: async (r) => {
-      setAdded(r.added);
+      setResult(r);
       await queryClient.invalidateQueries({ queryKey: sheetKey(sheet) });
     },
     onError: () =>
       setError(
-        'Those people could not be imported: every line needs a free name, a grade A, B or C, terms of 0 to 9999 days or blank, and a free contact.',
+        'Those people could not be imported: every line needs a name that is free or matches one person, a grade A, B or C, terms of 0 to 9999 days or blank, and a free contact.',
       ),
   });
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    setAdded(null);
+    setResult(null);
     setError('');
     if (text.trim() === '') {
       setError('Paste at least one line of name,grade,terms,contact.');
@@ -65,10 +66,11 @@ function ImportPeople({ user, sheet }: { user: string; sheet: string }) {
       <button type="submit" data-testid="import-submit" disabled={importPeople.isPending}>
         Import people
       </button>
-      {added !== null && (
+      {result !== null && (
         <>
           {' '}
-          Added <span data-testid="import-added">{added}</span>
+          Added <span data-testid="import-added">{result.added}</span>, updated{' '}
+          <span data-testid="import-updated">{result.updated}</span>
         </>
       )}
       {error && (

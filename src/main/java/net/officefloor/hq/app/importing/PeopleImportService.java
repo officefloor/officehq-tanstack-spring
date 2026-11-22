@@ -14,8 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Import people: each line {@code name,grade,terms,contact} (terms and contact may be absent or
- * blank; blank lines are skipped) adds a person, in order, exactly as the person form would add
- * them, each change followed by its own rollup. Every line is checked first under the person
+ * blank; blank lines are skipped) adds a person, or updates the person whose name or alias it
+ * matches, in order, exactly as the person form would, each change followed by its own rollup. Every line is checked first under the person
  * form's rules, and a name or contact repeated within the import is refused too: if any line is
  * refused, nothing is added and nothing is written.
  */
@@ -27,7 +27,12 @@ public class PeopleImportService {
     /** Terms as the person form takes them: blank, or a whole number of days 0 to 9999. */
     private static final Pattern TERMS = Pattern.compile("\\d{1,4}");
 
-    private record Line(String name, Grade grade, Integer terms, String contact) {
+    /** A parsed line; {@code personId} is the person it updates, or null when it adds. */
+    private record Line(String name, Grade grade, Integer terms, String contact, Long personId) {
+    }
+
+    /** How many people were added and how many updated. */
+    public record Result(int added, int updated) {
     }
 
     private final PersonService people;
@@ -38,20 +43,38 @@ public class PeopleImportService {
         this.rollup = rollup;
     }
 
-    /** Adds a person per imported line; the number added. */
+    /**
+     * Adds a person per imported line, or updates the person the line's name matches (by name or
+     * alias): their grade from the sheet's today, and their terms and contact when the line gives
+     * them, exactly as the person form would. How many were added and how many updated.
+     */
     @Transactional
-    public int importPeople(String sheet, String user, String text) {
+    public Result importPeople(String sheet, String user, String text) {
         List<Line> lines = parse(sheet, text);
+        int added = 0;
+        int updated = 0;
         for (Line l : lines) {
-            rollup.change(sheet, user, () -> people.add(sheet, user, l.name(), l.grade(), l.terms(), l.contact()));
+            if (l.personId() == null) {
+                rollup.change(sheet, user, () -> people.add(sheet, user, l.name(), l.grade(), l.terms(), l.contact()));
+                added++;
+            } else {
+                rollup.change(sheet, user, () -> {
+                    Person p = people.get(sheet, l.personId());
+                    Integer terms = l.terms() != null ? l.terms() : p.getTerms();
+                    return people.update(sheet, user, p.getId(), p.getVersion(), p.getName(), l.grade(), null,
+                            terms, l.contact(), l.contact() != null);
+                });
+                updated++;
+            }
         }
-        return lines.size();
+        return new Result(added, updated);
     }
 
     private List<Line> parse(String sheet, String text) {
         List<Line> lines = new ArrayList<>();
         Set<String> names = new HashSet<>();
         Set<String> contacts = new HashSet<>();
+        Set<Long> updating = new HashSet<>();
         String[] all = (text == null ? "" : text).split("\\r?\\n");
         for (int i = 0; i < all.length; i++) {
             int n = i + 1;
@@ -91,12 +114,20 @@ public class PeopleImportService {
             if (contact != null && !contacts.add(contact)) {
                 throw new ImportRefusedException("Line " + n + " repeats a contact given earlier in the import");
             }
+            Long personId = people.findByNameOrAlias(sheet, name).map(Person::getId).orElse(null);
+            if (personId != null && !updating.add(personId)) {
+                throw new ImportRefusedException("Line " + n + " names a person given earlier in the import");
+            }
             try {
-                people.requireAddable(sheet, name, contact);
+                if (personId == null) {
+                    people.requireAddable(sheet, name, contact);
+                } else {
+                    people.requireEditable(sheet, personId, contact);
+                }
             } catch (RuntimeException e) {
                 throw new ImportRefusedException("Line " + n + ": " + e.getMessage());
             }
-            lines.add(new Line(name, grade, terms, contact));
+            lines.add(new Line(name, grade, terms, contact, personId));
         }
         if (lines.isEmpty()) {
             throw new ImportRefusedException("Import at least one line");
