@@ -176,6 +176,10 @@ public class ClaimService {
             throw new ClaimPermissionException("A " + access.roleOf(sheet, user) + " may not " + action.key()
                     + " a claim on this sheet");
         }
+        boolean voidsSettled = next == ClaimStatus.VOID && claim.getStatus() == ClaimStatus.SETTLED;
+        if (voidsSettled) {
+            requireMayVoidSettled(sheet, user, claim);
+        }
         if (next == ClaimStatus.SETTLED && claim.getOpenedBy() != null && claim.getOpenedBy().equals(user.strip())) {
             throw new ClaimFourEyesException(id, claim.getOpenedBy());
         }
@@ -209,12 +213,34 @@ public class ClaimService {
             case VOID -> "CLAIM_VOIDED";
             case DRAFT -> throw new IllegalStateException();
         };
-        String extra = next == ClaimStatus.SETTLED ? dueField(claim) : "";
+        String extra = next == ClaimStatus.SETTLED ? dueField(claim)
+                : voidsSettled ? " reversed=" + figure(claim.getSettledDue()) : "";
         record(event, sheet, user, person, claim, claim.getNumber(), extra);
         if (next == ClaimStatus.SETTLED) {
             watches.notifyWatchers(sheet, user, person, claim.getNumber());
         }
         return claim;
+    }
+
+    /** Days after its settlement (the status log's first SETTLED date) a steward may still void a SETTLED claim. */
+    static final int VOID_SETTLED_DAYS = 7;
+
+    /**
+     * Only a steward may void a SETTLED claim, and only within {@value #VOID_SETTLED_DAYS} days of its
+     * settlement by the sheet's today.
+     */
+    private void requireMayVoidSettled(String sheet, String user, Claim claim) {
+        if (!access.isSteward(sheet, user)) {
+            throw new ClaimPermissionException("Only a steward may void a settled claim");
+        }
+        LocalDate settledOn = log.findByClaimIdOrderByIdAsc(claim.getId()).stream()
+                .filter(e -> e.getStatus() == ClaimStatus.SETTLED)
+                .map(ClaimLogEntry::getOn)
+                .findFirst()
+                .orElse(null);
+        if (settledOn == null || sheets.today(sheet).isAfter(settledOn.plusDays(VOID_SETTLED_DAYS))) {
+            throw new ClaimStatusException(claim.getId(), claim.getStatus(), ClaimStatus.VOID);
+        }
     }
 
     /** Gives a claim being opened the next number and records who opened it. */

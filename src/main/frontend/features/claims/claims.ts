@@ -3,7 +3,7 @@ import { getJson } from '../../api/http';
 import { sheetKey } from '../session/session';
 
 /** A claim's status: DRAFT, then OPEN, then SETTLED; a clerk's settle above the clerk limit leaves
- *  it PENDING until a steward approves (SETTLED) or rejects (OPEN) it. A DRAFT, OPEN or PENDING claim can be VOID. */
+ *  it PENDING until a steward approves (SETTLED) or rejects (OPEN) it. A DRAFT, OPEN or PENDING claim can be VOID; a steward may void a SETTLED one within a week of its settlement. */
 export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';
 /** The status changes a person can ask for, as named in the claim's path. */
 export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';

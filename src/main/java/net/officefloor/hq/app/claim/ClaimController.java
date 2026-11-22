@@ -182,7 +182,7 @@ public class ClaimController {
                 () -> service.reject(sheet, request.user(), personId, id, request.reason())));
     }
 
-    /** Voids a DRAFT, OPEN or PENDING claim. */
+    /** Voids a DRAFT, OPEN or PENDING claim, or (by a steward, within a week of its settlement) a SETTLED one. */
     @PostMapping("/people/{personId}/claims/{id}/void")
     public ClaimView voidClaim(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
             @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
