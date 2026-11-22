@@ -92,7 +92,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>
  * A person's recent settled figure is the sum of the frozen (settled) dues of their SETTLED claims
  * dated within the 90 days up to and including the sheet's today; 0.00 with none. A person's
- * backing is their patrons' recent settled figures added up.
+ * backing is the sum of each patron's recent settled figure times their share divided by 100.
  * <p>
  * A person's settled-total is the sum of the dues of their counted SETTLED claims (at their frozen
  * figures, corrections included) and their open-total the sum of the dues of their counted OPEN and
@@ -146,7 +146,7 @@ public class DueService {
 
     /**
      * How many days up to and including the sheet's today a SETTLED claim's frozen figure counts in
-     * its person's recent settled figure (which their patrons' backing adds up).
+     * its person's recent settled figure (which their patrons' backing weighs by share).
      */
     static final int SETTLED_RECENT_DAYS = 90;
 

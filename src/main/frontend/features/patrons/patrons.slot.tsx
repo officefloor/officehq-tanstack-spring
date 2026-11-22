@@ -6,12 +6,13 @@ import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import { usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import { useDues } from '../due/due';
-import { patronPath, patronsKey, sumMoney, usePatrons } from './patrons';
+import { patronPath, patronsKey, sumShared, usePatrons } from './patrons';
 
 /**
- * A person's patrons (their names, sorted) and backing (their patrons' settled figures over
- * their SETTLED claims dated within the 90 days up to and including the sheet's today, each at its
- * frozen figure; 0.00 with none), and the control that names one more patron.
+ * A person's patrons (each as "<name> <share>", sorted by name) and backing (over the patrons, each
+ * patron's settled figure over their SETTLED claims dated within the 90 days up to and including the
+ * sheet's today, times their share divided by 100, rounded half to even; 0.00 with none), and the
+ * control that names one more patron.
  */
 function PatronCells({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
   const queryClient = useQueryClient();
@@ -22,19 +23,22 @@ function PatronCells({ user, sheet, person }: { user: string; sheet: string; per
   const [error, setError] = useState('');
   const once = useSubmitOnce();
 
-  const ids = patrons.data?.[person.id] ?? [];
+  const shares = patrons.data?.[person.id] ?? [];
   const byId = new Map((people.data ?? []).map((p) => [p.id, p]));
-  const names = ids
-    .map((id) => byId.get(id)?.name)
-    .filter((n): n is string => n !== undefined)
-    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const names = shares
+    .map((s) => ({ name: byId.get(s.patronId)?.name, share: s.share }))
+    .filter((n): n is { name: string; share: string } => n.name !== undefined)
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .map((n) => `${n.name} ${n.share}`);
   const backing =
-    patrons.data && dues.data ? sumMoney(ids.map((id) => dues.data.settledRecent?.[id] ?? '0.00')) : '';
+    patrons.data && dues.data
+      ? sumShared(shares.map((s) => ({ figure: dues.data.settledRecent?.[s.patronId] ?? '0.00', share: s.share })))
+      : '';
   const others = (people.data ?? []).filter((p) => p.id !== person.id);
 
   const add = useMutation({
     onSettled: once.release,
-    mutationFn: (patronId: number) => postJson<number[]>(patronPath(sheet, person.id), { user, patronId }),
+    mutationFn: (patronId: number) => postJson<unknown>(patronPath(sheet, person.id), { user, patronId }),
     onSuccess: async () => {
       setChoice('');
       await queryClient.invalidateQueries({ queryKey: patronsKey(sheet) });

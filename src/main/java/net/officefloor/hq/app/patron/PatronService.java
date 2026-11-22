@@ -1,5 +1,7 @@
 package net.officefloor.hq.app.patron;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,13 +30,39 @@ public class PatronService {
         this.audit = audit;
     }
 
-    /** Each person's patrons' ids, by person id, in the order named; a person with none is left out. */
+    /** A patron and their share (out of 100.00) of the person's backing. */
+    public record PatronShare(Long patronId, BigDecimal share) {
+    }
+
+    private static final BigDecimal WHOLE = new BigDecimal("100.00");
+
+    /**
+     * Each person's patrons with their shares, by person id, in the order named; a person with none
+     * is left out. 100.00 is split equally in the order named, each share rounded half to even to two
+     * places, and the remainder goes to the first-named patron.
+     */
     @Transactional(readOnly = true)
-    public Map<Long, List<Long>> list(String sheet) {
+    public Map<Long, List<PatronShare>> list(String sheet) {
         sheets.today(sheet); // refuses an unknown sheet
-        Map<Long, List<Long>> out = new LinkedHashMap<>();
+        Map<Long, List<Long>> named = new LinkedHashMap<>();
         for (Patron p : patrons.findBySheetIdOrderByIdAsc(sheet)) {
-            out.computeIfAbsent(p.getPersonId(), k -> new ArrayList<>()).add(p.getPatronId());
+            named.computeIfAbsent(p.getPersonId(), k -> new ArrayList<>()).add(p.getPatronId());
+        }
+        Map<Long, List<PatronShare>> out = new LinkedHashMap<>();
+        named.forEach((person, ids) -> out.put(person, shares(ids)));
+        return out;
+    }
+
+    /** Splits 100.00 among the patrons named in order; the first named takes the remainder. */
+    static List<PatronShare> shares(List<Long> ids) {
+        List<PatronShare> out = new ArrayList<>();
+        if (ids.isEmpty()) {
+            return out;
+        }
+        BigDecimal each = WHOLE.divide(BigDecimal.valueOf(ids.size()), 2, RoundingMode.HALF_EVEN);
+        BigDecimal remainder = WHOLE.subtract(each.multiply(BigDecimal.valueOf(ids.size())));
+        for (int i = 0; i < ids.size(); i++) {
+            out.add(new PatronShare(ids.get(i), i == 0 ? each.add(remainder) : each));
         }
         return out;
     }

@@ -59,7 +59,6 @@ import type { DelegationLine, RoleAssignment, Settings } from './access';
  */
 function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const settings = useSettings(sheet);
-  const roles = useRoles(sheet);
   const queryClient = useQueryClient();
   const [limit, setLimit] = useState('');
   const [floor, setFloor] = useState('');
@@ -225,11 +224,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError('');
-    // A viewer changes nothing: refused at once (the server refuses it too).
-    if (roles.data?.some((r) => r.user === user.trim() && r.role === 'viewer')) {
-      setError('A viewer may not change the settings.');
-      return;
-    }
+    // A viewer changes nothing; the server decides, since a viewer acting under a delegation in
+    // force on the sheet's today acts as a steward, and its refusal shows as this form's error.
     const l = limit.trim();
     const f = floor.trim();
     const t = terms.trim();
