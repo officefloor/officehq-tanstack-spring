@@ -1,0 +1,162 @@
+diff --git a/src/main/java/net/officefloor/hq/app/bulk/BulkClaims.java b/src/main/java/net/officefloor/hq/app/bulk/BulkClaims.java
+index ff196e4..020428d 100644
+--- a/src/main/java/net/officefloor/hq/app/bulk/BulkClaims.java
++++ b/src/main/java/net/officefloor/hq/app/bulk/BulkClaims.java
+@@ -38,19 +38,8 @@ final class BulkClaims {
+      */
+     static int apply(ClaimService claims, PersonService people, RollupService rollup, String sheet, String user,
+             Collection<Long> ids, ClaimStatus next, Consumer<Claim> done) {
+-        Set<Long> selected = new HashSet<>(ids);
+-        HashMap<Long, Integer> personOrder = new HashMap<>();
+-        List<Person> list = people.list(sheet);
+-        for (int i = 0; i < list.size(); i++) {
+-            personOrder.put(list.get(i).getId(), i);
+-        }
+-        // the sheet's claims come newest first; keep that order within each person
+-        List<Claim> chosen = new ArrayList<>(claims.list(sheet).stream().filter(c -> selected.contains(c.getId()))
+-                .toList());
+-        // a stable sort by person keeps the list order (newest first, a moved claim newest) within each person
+-        chosen.sort(Comparator.comparing((Claim c) -> personOrder.getOrDefault(c.getPersonId(), Integer.MAX_VALUE)));
+         int count = 0;
+-        for (Claim c : chosen) {
++        for (Claim c : ordered(claims, people, sheet, ids)) {
+             try {
+                 rollup.change(sheet, user, () -> {
+                     Claim moved = claims.changeStatus(sheet, user, c.getPersonId(), c.getId(), next);
+@@ -64,4 +53,20 @@ final class BulkClaims {
+         }
+         return count;
+     }
++
++    /** The selected claims of the sheet in list order: people in the order they were added, each person's claims newest first. */
++    static List<Claim> ordered(ClaimService claims, PersonService people, String sheet, Collection<Long> ids) {
++        Set<Long> selected = new HashSet<>(ids);
++        HashMap<Long, Integer> personOrder = new HashMap<>();
++        List<Person> list = people.list(sheet);
++        for (int i = 0; i < list.size(); i++) {
++            personOrder.put(list.get(i).getId(), i);
++        }
++        // the sheet's claims come newest first; keep that order within each person
++        List<Claim> chosen = new ArrayList<>(claims.list(sheet).stream().filter(c -> selected.contains(c.getId()))
++                .toList());
++        // a stable sort by person keeps the list order (newest first, a moved claim newest) within each person
++        chosen.sort(Comparator.comparing((Claim c) -> personOrder.getOrDefault(c.getPersonId(), Integer.MAX_VALUE)));
++        return chosen;
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/bulk/BulkSettleController.java b/src/main/java/net/officefloor/hq/app/bulk/BulkSettleController.java
+index a57ab5c..e584f20 100644
+--- a/src/main/java/net/officefloor/hq/app/bulk/BulkSettleController.java
++++ b/src/main/java/net/officefloor/hq/app/bulk/BulkSettleController.java
+@@ -40,7 +40,7 @@ public class BulkSettleController {
+         return new BatchView(service.lastBatch(sheet));
+     }
+ 
+-    /** Settles each selected claim that can be settled (a PENDING one counts as settled); reports how many were settled and refused. */
++    /** Settles the selected claims all or nothing (a PENDING one counts as settled); reports how many were settled and refused. */
+     @ViewerPasses
+     @PostMapping("/claims/bulk-settle")
+     public BulkSettleService.Result settle(@PathVariable @NotBlank @Size(max = 100) String sheet,
+diff --git a/src/main/java/net/officefloor/hq/app/bulk/BulkSettleService.java b/src/main/java/net/officefloor/hq/app/bulk/BulkSettleService.java
+index e97bd81..6113cd3 100644
+--- a/src/main/java/net/officefloor/hq/app/bulk/BulkSettleService.java
++++ b/src/main/java/net/officefloor/hq/app/bulk/BulkSettleService.java
+@@ -1,18 +1,27 @@
+ package net.officefloor.hq.app.bulk;
+ 
++import java.math.BigDecimal;
+ import java.util.Collection;
+ import java.util.HashSet;
++import java.util.List;
++import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.claim.Claim;
+ import net.officefloor.hq.app.claim.ClaimService;
+ import net.officefloor.hq.app.claim.ClaimStatus;
+ import net.officefloor.hq.app.person.PersonService;
+ import net.officefloor.hq.app.rollup.RollupService;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.stereotype.Service;
++import org.springframework.transaction.PlatformTransactionManager;
++import org.springframework.transaction.support.TransactionTemplate;
+ 
+ /**
+- * Settles a selection of claims together, each by exactly the rules of settling one claim, in list
+- * order. A claim that goes to PENDING (a clerk above the clerk limit) counts as settled; a claim
+- * that cannot be settled is left as it is and counted as refused.
++ * Settles a selection of claims together, all or nothing. Each claim is settled by exactly the rules
++ * of settling one claim, in list order, all within one transaction. A claim that goes to PENDING (a
++ * clerk above the clerk limit) counts as settled; when any selected claim cannot be settled, the
++ * whole transaction is rolled back: none is settled, every one counts as refused and nothing is
++ * written. Otherwise the claims' own lines are followed by
++ * {@code BATCH_SETTLED batch=<n> count=<claims in the batch> total=<frozen figures of those SETTLED>}.
+  */
+ @Service
+ public class BulkSettleService {
+@@ -25,13 +34,17 @@ public class BulkSettleService {
+     private final PersonService people;
+     private final RollupService rollup;
+     private final SheetService sheets;
++    private final Audit audit;
++    private final TransactionTemplate transaction;
+ 
+     public BulkSettleService(ClaimService claims, PersonService people, RollupService rollup,
+-            SheetService sheets) {
++            SheetService sheets, Audit audit, PlatformTransactionManager transactions) {
+         this.sheets = sheets;
+         this.claims = claims;
+         this.people = people;
+         this.rollup = rollup;
++        this.audit = audit;
++        this.transaction = new TransactionTemplate(transactions);
+     }
+ 
+     /** The number of the sheet's last settle batch; null when there has been none. */
+@@ -40,17 +53,39 @@ public class BulkSettleService {
+     }
+ 
+     public Result settle(String sheet, String user, Collection<Long> ids) {
+-        if (sheets.archived(sheet)) {
+-            return new Result(0, new HashSet<>(ids).size()); // nothing changes on an archived sheet
++        int selected = new HashSet<>(ids).size();
++        Result refused = new Result(0, selected);
++        if (selected == 0 || sheets.archived(sheet)) {
++            return refused; // nothing changes on an archived sheet
+         }
+-        // the first claim to go through opens the sheet's next batch; each one that does is marked with it
+-        int[] batch = {0};
+-        int settled = BulkClaims.apply(claims, people, rollup, sheet, user, ids, ClaimStatus.SETTLED, c -> {
+-            if (batch[0] == 0) {
+-                batch[0] = sheets.nextSettleBatch(sheet);
++        return transaction.execute(status -> {
++            List<Claim> chosen = BulkClaims.ordered(claims, people, sheet, ids);
++            if (chosen.size() != selected) {
++                status.setRollbackOnly(); // a selected claim not on the sheet cannot be settled
++                return refused;
+             }
+-            claims.markSettleBatch(c, batch[0]);
++            int batch = 0;
++            BigDecimal total = BigDecimal.ZERO;
++            for (Claim c : chosen) {
++                Claim moved;
++                try {
++                    moved = rollup.change(sheet, user,
++                            () -> claims.changeStatus(sheet, user, c.getPersonId(), c.getId(), ClaimStatus.SETTLED));
++                } catch (RuntimeException refusal) {
++                    status.setRollbackOnly(); // one refusal undoes them all
++                    return refused;
++                }
++                if (batch == 0) {
++                    batch = sheets.nextSettleBatch(sheet);
++                }
++                claims.markSettleBatch(moved, batch);
++                if (moved.getStatus() == ClaimStatus.SETTLED && moved.getSettledDue() != null) {
++                    total = total.add(moved.getSettledDue());
++                }
++            }
++            audit.recordOnCommit("BATCH_SETTLED sheet=" + sheet + " by=" + user.strip() + " batch=" + batch
++                    + " count=" + chosen.size() + " total=" + total.setScale(2).toPlainString());
++            return new Result(chosen.size(), 0);
+         });
+-        return new Result(settled, new HashSet<>(ids).size() - settled);
+     }
+ }
