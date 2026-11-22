@@ -1,0 +1,178 @@
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { postJson } from '../../api/http';
+import { useSubmitOnce } from '../../api/submitOnce';
+import { SheetPanels } from '../../slots/defs/sheetPanels';
+import { usePeople } from '../people/people';
+import { poolMembersPath, poolsKey, poolsPath, SHARE, usePools } from './pools';
+import type { Pool } from './pools';
+
+/** Hundredths of a percent from a two-decimal share. */
+const cents = (share: string) => Math.round(Number(share) * 100);
+
+/** One pool: its members with their shares, its total share and balance, and a form to add a member. */
+function PoolRow({ user, sheet, pool }: { user: string; sheet: string; pool: Pool }) {
+  const people = usePeople(sheet);
+  const queryClient = useQueryClient();
+  const [personId, setPersonId] = useState('');
+  const [share, setShare] = useState('');
+  const [error, setError] = useState('');
+
+  // a member's retirement as the people list now has it, so retiring someone shows here at once
+  const retired = (m: Pool['members'][number]) => {
+    const p = people.data?.find((x) => x.id === m.personId);
+    return p ? p.retiredFrom !== null : m.retired;
+  };
+  const total = pool.members.reduce((t, m) => t + (retired(m) ? 0 : cents(m.share)), 0);
+
+  const once = useSubmitOnce();
+  const add = useMutation({
+    onSettled: once.release,
+    mutationFn: (body: { personId: number; share: string }) =>
+      postJson<Pool[]>(poolMembersPath(sheet, pool.name), { user, ...body }),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(poolsKey(sheet), saved);
+      setPersonId('');
+      setShare('');
+    },
+    onError: () => setError('That member could not be added; they may already be in the pool, or the share is not allowed.'),
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    const s = share.trim();
+    if (personId === '') {
+      setError('Choose a person.');
+      return;
+    }
+    if (pool.members.some((m) => String(m.personId) === personId)) {
+      setError('That person is already in the pool.');
+      return;
+    }
+    if (!SHARE.test(s) || cents(s) <= 0 || cents(s) > 10000) {
+      setError('A share is a percent more than 0.00 and at most 100.00, with at most two decimals.');
+      return;
+    }
+    if (!once.take()) return;
+    add.mutate({ personId: Number(personId), share: s });
+  };
+
+  return (
+    <li data-testid={`pool-row-${pool.name}`}>
+      <strong>{pool.name}</strong> — total share <span data-testid="pool-total-share">{(total / 100).toFixed(2)}</span>
+      {', balanced '}
+      <span data-testid="pool-balanced">{total === 10000 ? 'yes' : 'no'}</span>
+      <ul>
+        {pool.members.map((m) => (
+          <li key={m.personId} data-testid={`pool-member-${pool.name}-${m.personId}`}>
+            <span>{m.name}</span>{' '}
+            <span data-testid="pool-share">{m.share}</span>%{retired(m) ? ' (retired)' : ''}
+          </li>
+        ))}
+      </ul>
+      <form onSubmit={submit}>
+        <select
+          data-testid="pool-member-select"
+          value={personId}
+          onChange={(e) => {
+            setPersonId(e.target.value);
+            setError('');
+          }}
+        >
+          <option value="">Choose a person</option>
+          {(people.data ?? []).map((p) => (
+            <option key={p.id} value={String(p.id)}>
+              {p.name}
+            </option>
+          ))}
+        </select>{' '}
+        <input
+          data-testid="pool-member-share"
+          placeholder="Share %"
+          value={share}
+          onChange={(e) => {
+            setShare(e.target.value);
+            setError('');
+          }}
+        />{' '}
+        <button type="submit" data-testid="pool-member-add" disabled={add.isPending}>
+          Add member
+        </button>
+        {error && (
+          <p role="alert" data-testid="pool-error">
+            {error}
+          </p>
+        )}
+      </form>
+    </li>
+  );
+}
+
+/** The sheet's pools and a form to add one. */
+function Pools({ user, sheet }: { user: string; sheet: string }) {
+  const pools = usePools(sheet);
+  const queryClient = useQueryClient();
+  const [name, setName] = useState('');
+  const [error, setError] = useState('');
+
+  const once = useSubmitOnce();
+  const add = useMutation({
+    onSettled: once.release,
+    mutationFn: (n: string) => postJson<Pool[]>(poolsPath(sheet), { user, name: n }),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(poolsKey(sheet), saved);
+      setName('');
+    },
+    onError: () => setError('That pool could not be added; the name may already be taken.'),
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    const n = name.trim();
+    if (n === '') {
+      setError('Type a pool name.');
+      return;
+    }
+    if ((pools.data ?? []).some((p) => p.name === n)) {
+      setError(`${n} is already a pool.`);
+      return;
+    }
+    if (!once.take()) return;
+    add.mutate(n);
+  };
+
+  return (
+    <section data-testid="pools-panel">
+      <h2>Pools</h2>
+      <ul>
+        {(pools.data ?? []).map((p) => (
+          <PoolRow key={p.name} user={user} sheet={sheet} pool={p} />
+        ))}
+      </ul>
+      <form onSubmit={submit}>
+        <input
+          data-testid="pool-form-name"
+          placeholder="Pool name"
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+            setError('');
+          }}
+        />{' '}
+        <button type="submit" data-testid="pool-form-submit" disabled={add.isPending}>
+          Add pool
+        </button>
+        {error && (
+          <p role="alert" data-testid="pool-form-error">
+            {error}
+          </p>
+        )}
+      </form>
+    </section>
+  );
+}
+
+export const contribution = SheetPanels.fill({ order: 6.7, Component: Pools });

@@ -1,0 +1,60 @@
+package net.officefloor.hq.app.pool;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/sheets/{sheet}/pools")
+@Validated
+public class PoolController {
+
+    /** Who adds the pool, and its name. */
+    public record PoolRequest(@NotBlank @Size(max = 100) String user, @Size(max = 100) String name) {
+    }
+
+    /** Who adds the member, the person, and their share percent. */
+    public record PoolMemberRequest(@NotBlank @Size(max = 100) String user, Long personId,
+            @Size(max = 20) String share) {
+    }
+
+    private final PoolService service;
+
+    public PoolController(PoolService service) {
+        this.service = service;
+    }
+
+    /** The sheet's pools with their members, total share and whether balanced. */
+    @GetMapping
+    public List<PoolService.PoolView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
+        return service.list(sheet);
+    }
+
+    /** Adds a pool; the pools as they now stand are returned. */
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public List<PoolService.PoolView> add(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid PoolRequest request) {
+        service.add(sheet, request.user(), request.name());
+        return service.list(sheet);
+    }
+
+    /** Adds a member to a pool; the pools as they now stand are returned. */
+    @PostMapping("/{pool}/members")
+    @ResponseStatus(HttpStatus.CREATED)
+    public List<PoolService.PoolView> addMember(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @PathVariable @NotBlank @Size(max = 100) String pool, @RequestBody @Valid PoolMemberRequest request) {
+        service.addMember(sheet, request.user(), pool, request.personId(), request.share());
+        return service.list(sheet);
+    }
+}
