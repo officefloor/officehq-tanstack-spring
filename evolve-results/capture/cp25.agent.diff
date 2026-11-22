@@ -1,0 +1,503 @@
+diff --git a/src/main/frontend/features/access/access.slot.tsx b/src/main/frontend/features/access/access.slot.tsx
+index 7c7a7ad..45402b0 100644
+--- a/src/main/frontend/features/access/access.slot.tsx
++++ b/src/main/frontend/features/access/access.slot.tsx
+@@ -5,12 +5,13 @@ import { putJson } from '../../api/http';
+ import { useSubmitOnce } from '../../api/submitOnce';
+ import { SheetPanels } from '../../slots/defs/sheetPanels';
+ import { sheetKey } from '../session/session';
+-import { FLOOR, LIMIT, ROLES, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
++import { FLOOR, LIMIT, TERMS, ROLES, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
+ import type { RoleAssignment, Settings } from './access';
+ 
+ /**
+  * The sheet's settings: the clerk limit (the highest due a clerk may settle; blank: no limit) and
+- * the floor (the least a claim's live due can be). Saving saves each field typed in; with every
++ * the floor (the least a claim's live due can be) and the terms (days from a claim's date to its
++ * due-by). Saving saves each field typed in; with every
+  * field blank it clears the clerk limit.
+  */
+ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+@@ -18,12 +19,13 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+   const queryClient = useQueryClient();
+   const [limit, setLimit] = useState('');
+   const [floor, setFloor] = useState('');
++  const [terms, setTerms] = useState('');
+   const [error, setError] = useState('');
+ 
+   const once = useSubmitOnce();
+   const save = useMutation({
+     onSettled: once.release,
+-    mutationFn: async (body: { limit: string | null; floor: string | null }) => {
++    mutationFn: async (body: { limit: string | null; floor: string | null; terms: string | null }) => {
+       let saved: Settings | undefined;
+       if (body.limit !== null) {
+         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit });
+@@ -31,14 +33,19 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+       if (body.floor !== null) {
+         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/floor`, { user, value: body.floor });
+       }
+-      return { saved, floorChanged: body.floor !== null };
++      if (body.terms !== null) {
++        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/terms`, { user, value: body.terms });
++      }
++      return { saved, figuresMoved: body.floor !== null || body.terms !== null };
+     },
+-    onSuccess: async ({ saved, floorChanged }) => {
++    onSuccess: async ({ saved, figuresMoved }) => {
+       if (saved) queryClient.setQueryData(settingsKey(sheet), saved);
+       setLimit('');
+       setFloor('');
+-      // The floor moves every live due and total, so everything on the sheet is re-read.
+-      await queryClient.invalidateQueries({ queryKey: floorChanged ? sheetKey(sheet) : settingsKey(sheet) });
++      setTerms('');
++      // The floor moves every live due and total, and the terms every due-by and overdue figure,
++      // so everything on the sheet is re-read.
++      await queryClient.invalidateQueries({ queryKey: figuresMoved ? sheetKey(sheet) : settingsKey(sheet) });
+     },
+     onError: async () => {
+       setError('That setting could not be saved.');
+@@ -51,6 +58,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+     setError('');
+     const l = limit.trim();
+     const f = floor.trim();
++    const t = terms.trim();
+     if (!LIMIT.test(l)) {
+       setError('Type a clerk limit of 0.00 or more, with up to two decimals, or leave it blank for no limit.');
+       return;
+@@ -59,8 +67,16 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+       setError('Type a floor of 0.00 or more, with up to two decimals.');
+       return;
+     }
++    if (t !== '' && !TERMS.test(t)) {
++      setError('Type terms as a whole number of days.');
++      return;
++    }
+     if (!once.take()) return;
+-    save.mutate({ limit: l !== '' || f === '' ? l : null, floor: f !== '' ? f : null });
++    save.mutate({
++      limit: l !== '' || (f === '' && t === '') ? l : null,
++      floor: f !== '' ? f : null,
++      terms: t !== '' ? t : null,
++    });
+   };
+ 
+   return (
+@@ -91,6 +107,18 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+             }}
+           />
+         </label>{' '}
++        <label>
++          Terms (days){' '}
++          <input
++            data-testid="setting-terms"
++            placeholder="14"
++            value={terms}
++            onChange={(e) => {
++              setTerms(e.target.value);
++              setError('');
++            }}
++          />
++        </label>{' '}
+         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
+           Save settings
+         </button>
+@@ -112,6 +140,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+         Floor in force:{' '}
+         <span data-testid="setting-floor-current">{save.isPending ? '' : (settings.data?.floor ?? '')}</span>
+       </p>
++      <p>
++        Terms in force (days):{' '}
++        <span data-testid="setting-terms-current">{save.isPending ? '' : (settings.data?.terms ?? '')}</span>
++      </p>
+     </section>
+   );
+ }
+diff --git a/src/main/frontend/features/access/access.ts b/src/main/frontend/features/access/access.ts
+index 3b1bf5b..c5e74d4 100644
+--- a/src/main/frontend/features/access/access.ts
++++ b/src/main/frontend/features/access/access.ts
+@@ -6,7 +6,7 @@ import { sheetKey } from '../session/session';
+ export type RoleAssignment = { user: string; role: 'clerk' | 'steward' };
+ 
+ /** The sheet's settings; a blank clerk limit means no limit. The floor is the least a live due can be. */
+-export type Settings = { clerkLimit: string; floor: string };
++export type Settings = { clerkLimit: string; floor: string; terms: string };
+ 
+ export const ROLES = ['clerk', 'steward'] as const;
+ 
+@@ -16,6 +16,9 @@ export const LIMIT = /^(\d{1,12}(\.\d{1,2})?)?$/;
+ /** A floor as entered: 0.00 or more with up to two decimals. */
+ export const FLOOR = /^\d{1,12}(\.\d{1,2})?$/;
+ 
++/** Terms as entered: a whole number of days. */
++export const TERMS = /^\d{1,4}$/;
++
+ /** Query keys under sheetKey, so a re-load of the sheet re-reads them. */
+ export const rolesKey = (sheet: string) => [...sheetKey(sheet), 'roles'] as const;
+ export const settingsKey = (sheet: string) => [...sheetKey(sheet), 'settings'] as const;
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 271c8ce..4cbe93e 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -158,6 +158,10 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
+             <span data-testid="claim-status">{c.status}</span>{' '}
+             <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
+             <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
++            <span data-testid="claim-due-by">{dues.data?.claimOverdue[c.id]?.dueBy ?? ''}</span>{' '}
++            <span data-testid="claim-overdue">
++              {dues.data?.claimOverdue[c.id] ? (dues.data.claimOverdue[c.id].overdue ? 'yes' : 'no') : ''}
++            </span>{' '}
+             {ACTIONS.map(([action, label]) => (
+               <span key={action}>
+                 <button
+diff --git a/src/main/frontend/features/due/due.slot.tsx b/src/main/frontend/features/due/due.slot.tsx
+index 3d3e62d..3d30dc8 100644
+--- a/src/main/frontend/features/due/due.slot.tsx
++++ b/src/main/frontend/features/due/due.slot.tsx
+@@ -19,8 +19,42 @@ function DueTotal({ sheet }: { user: string; sheet: string }) {
+   );
+ }
+ 
++/** A person's overdue count and overdue-total: their counted OPEN claims whose due-by has passed. */
++function OverdueCells({ sheet, person }: { user: string; sheet: string; person: Person }) {
++  const dues = useDues(sheet);
++  const o = dues.data ? (dues.data.peopleOverdue[person.id] ?? { count: 0, total: '0.00' }) : undefined;
++  return (
++    <>
++      <td data-testid="person-overdue-count">{o ? String(o.count) : ''}</td>
++      <td data-testid="person-overdue-total">{o?.total ?? ''}</td>
++    </>
++  );
++}
++
++/** The sheet's overdue count and overdue-total. */
++function OverdueTotal({ sheet }: { user: string; sheet: string }) {
++  const dues = useDues(sheet);
++  return (
++    <p>
++      Overdue: <strong data-testid="rollup-overdue-count">{dues.data ? String(dues.data.overdue.count) : ''}</strong>{' '}
++      claims, totalling <strong data-testid="rollup-overdue-total">{dues.data?.overdue.total ?? ''}</strong>
++    </p>
++  );
++}
++
+ export const contributions = [
+   PersonColumns.fill({ order: 15, Component: () => <th>Due</th> }),
+   PersonCells.fill({ order: 15, Component: DueTotalCell }),
+   SheetPanels.fill({ order: 25, Component: DueTotal }),
++  PersonColumns.fill({
++    order: 16,
++    Component: () => (
++      <>
++        <th>Overdue</th>
++        <th>Overdue total</th>
++      </>
++    ),
++  }),
++  PersonCells.fill({ order: 16, Component: OverdueCells }),
++  SheetPanels.fill({ order: 26, Component: OverdueTotal }),
+ ];
+diff --git a/src/main/frontend/features/due/due.ts b/src/main/frontend/features/due/due.ts
+index d506235..16b1c28 100644
+--- a/src/main/frontend/features/due/due.ts
++++ b/src/main/frontend/features/due/due.ts
+@@ -9,8 +9,17 @@ export type Dues = {
+   total: string;
+   /** Due-total by period name. */
+   periods: Record<string, string>;
++  /** Each claim's due-by (its date plus the sheet's terms) and whether it is overdue, by claim id. */
++  claimOverdue: Record<string, { dueBy: string; overdue: boolean }>;
++  /** Overdue count and overdue-total by person id: their counted OPEN claims past due-by. */
++  peopleOverdue: Record<string, Overdue>;
++  /** The sheet's overdue count and overdue-total. */
++  overdue: Overdue;
+ };
+ 
++/** How many counted claims are overdue and the sum of their dues. */
++export type Overdue = { count: number; total: string };
++
+ /**
+  * Query key for what is due; under sheetKey, so a re-load re-reads it. It depends on claims,
+  * people's grades and rates, so every change to those invalidates it.
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index 96ac4a7..59f874a 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -42,11 +42,16 @@ public class AccessController {
+             @NotNull @Pattern(regexp = "\\d{1,12}(\\.\\d{1,2})?") String value) {
+     }
+ 
+-    /** The sheet's settings; a blank clerk limit is unset. */
+-    public record SettingsView(String clerkLimit, String floor) {
+-        static SettingsView of(BigDecimal limit, BigDecimal floor) {
++    /** The terms as entered: a whole number of days, 0 to 9999. */
++    public record TermsRequest(@NotBlank @Size(max = 100) String user,
++            @NotNull @Pattern(regexp = "\\d{1,4}") String value) {
++    }
++
++    /** The sheet's settings; a blank clerk limit is unset. Terms are in days. */
++    public record SettingsView(String clerkLimit, String floor, String terms) {
++        static SettingsView of(BigDecimal limit, BigDecimal floor, int terms) {
+             return new SettingsView(limit == null ? "" : limit.setScale(2).toPlainString(),
+-                    floor.setScale(2).toPlainString());
++                    floor.setScale(2).toPlainString(), Integer.toString(terms));
+         }
+     }
+ 
+@@ -59,7 +64,7 @@ public class AccessController {
+     }
+ 
+     private SettingsView settingsOf(String sheet) {
+-        return SettingsView.of(service.clerkLimit(sheet), service.floor(sheet));
++        return SettingsView.of(service.clerkLimit(sheet), service.floor(sheet), service.terms(sheet));
+     }
+ 
+     @GetMapping("/roles")
+@@ -93,4 +98,12 @@ public class AccessController {
+         rollup.change(sheet, request.user(), () -> service.setFloor(sheet, request.user(), new BigDecimal(request.value())));
+         return settingsOf(sheet);
+     }
++
++    /** Sets the terms; they move no due, only which claims are overdue. */
++    @PutMapping("/settings/terms")
++    public SettingsView setTerms(@PathVariable @NotBlank @Size(max = 100) String sheet,
++            @RequestBody @Valid TermsRequest request) {
++        service.setTerms(sheet, request.user(), Integer.parseInt(request.value()));
++        return settingsOf(sheet);
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 43d89ca..1881431 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -9,7 +9,7 @@ import net.officefloor.hq.app.sheet.SheetRepository;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ 
+-/** The sheet's roles (clerk or steward, by user name), its clerk limit and its floor. */
++/** The sheet's roles (clerk or steward, by user name), its clerk limit, its floor and its terms. */
+ @Service
+ public class AccessService {
+ 
+@@ -88,6 +88,22 @@ public class AccessService {
+         return value;
+     }
+ 
++    /** The sheet's terms: how many days after its date a claim is due by. */
++    @Transactional(readOnly = true)
++    public int terms(String sheet) {
++        return requireSheet(sheet).getTerms();
++    }
++
++    /** Sets the sheet's terms in days, writing SETTING_CHANGED. */
++    @Transactional
++    public int setTerms(String sheet, String user, int terms) {
++        Sheet s = requireSheet(sheet);
++        s.setTerms(terms);
++        sheets.flush();
++        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip() + " key=terms value=" + terms);
++        return terms;
++    }
++
+     /**
+      * Refuses a clerk settling a claim whose due is above the clerk limit. A steward settles
+      * anything; an unknown due (n/a) is within any limit.
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueController.java b/src/main/java/net/officefloor/hq/app/due/DueController.java
+index 0063403..3284da7 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueController.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueController.java
+@@ -16,9 +16,25 @@ import org.springframework.web.bind.annotation.RestController;
+ @Validated
+ public class DueController {
+ 
+-    /** Due by claim id, due-total by person id ("n/a" where the grade has no rate), the sheet's due-total, and due-total by period name. */
++    /**
++     * Due by claim id, due-total by person id ("n/a" where the grade has no rate), the sheet's
++     * due-total, due-total by period name, each claim's due-by and overdue, and the overdue count
++     * and overdue-total by person and for the sheet.
++     */
+     public record DueView(Map<Long, String> claims, Map<Long, String> people, String total,
+-            Map<String, String> periods) {
++            Map<String, String> periods, Map<Long, ClaimOverdueView> claimOverdue,
++            Map<Long, OverdueView> peopleOverdue, OverdueView overdue) {
++    }
++
++    /** A claim's due-by (YYYY-MM-DD) and whether it is overdue. */
++    public record ClaimOverdueView(String dueBy, boolean overdue) {
++    }
++
++    /** An overdue count and overdue-total. */
++    public record OverdueView(int count, String total) {
++        static OverdueView of(DueService.OverdueTotals o) {
++            return new OverdueView(o.count(), o.total().setScale(2).toPlainString());
++        }
+     }
+ 
+     private final DueService service;
+@@ -30,8 +46,12 @@ public class DueController {
+     @GetMapping
+     public DueView get(@PathVariable @NotBlank @Size(max = 100) String sheet) {
+         DueService.Dues d = service.dues(sheet);
++        Map<Long, ClaimOverdueView> claimOverdue = new LinkedHashMap<>();
++        d.overdue().forEach((id, o) -> claimOverdue.put(id, new ClaimOverdueView(o.dueBy().toString(), o.overdue())));
++        Map<Long, OverdueView> peopleOverdue = new LinkedHashMap<>();
++        d.peopleOverdue().forEach((id, o) -> peopleOverdue.put(id, OverdueView.of(o)));
+         return new DueView(shown(d.claims()), shown(d.people()), d.total().toPlainString(),
+-                shown(d.periods()));
++                shown(d.periods()), claimOverdue, peopleOverdue, OverdueView.of(d.totalOverdue()));
+     }
+ 
+     private static <K> Map<K, String> shown(Map<K, BigDecimal> values) {
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueService.java b/src/main/java/net/officefloor/hq/app/due/DueService.java
+index 13c707a..c747992 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueService.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueService.java
+@@ -2,6 +2,7 @@ package net.officefloor.hq.app.due;
+ 
+ import java.math.BigDecimal;
+ import java.math.RoundingMode;
++import java.time.LocalDate;
+ import java.util.HashMap;
+ import java.util.HashSet;
+ import java.util.List;
+@@ -38,6 +39,11 @@ import org.springframework.transaction.annotation.Transactional;
+  * totals (each claim still shows its due); their SETTLED claims still count. A claim's live due
+  * (not settled, not stated) is at least the sheet's floor; a known due below it shows the floor.
+  * Settled, stated and closed-period figures keep what they were fixed at.
++ * <p>
++ * A claim's due-by is its date plus the sheet's terms (days). A claim is overdue when it is OPEN
++ * and its due-by is before the sheet's today. A person's overdue count and overdue-total are the
++ * number and the summed dues (skipping unknown ones) of their overdue claims that count (so not
++ * while they are on hold); the sheet's are everyone's added up.
+  */
+ @Service
+ public class DueService {
+@@ -49,7 +55,25 @@ public class DueService {
+      * due-total, and due-total by period name (periods by from-date).
+      */
+     public record Dues(Map<Long, BigDecimal> claims, Map<Long, BigDecimal> people, BigDecimal total,
+-            Map<String, BigDecimal> periods) {
++            Map<String, BigDecimal> periods, Map<Long, Overdue> overdue, Map<Long, OverdueTotals> peopleOverdue,
++            OverdueTotals totalOverdue) {
++    }
++
++    /** A claim's due-by and whether it is overdue. */
++    public record Overdue(LocalDate dueBy, boolean overdue) {
++    }
++
++    /** How many counted claims are overdue and the sum of their (known) dues. */
++    public record OverdueTotals(int count, BigDecimal total) {
++        static final OverdueTotals NONE = new OverdueTotals(0, BigDecimal.ZERO.setScale(2));
++
++        OverdueTotals plus(BigDecimal due) {
++            return new OverdueTotals(count + 1, due == null ? total : total.add(due));
++        }
++
++        OverdueTotals plus(OverdueTotals other) {
++            return new OverdueTotals(count + other.count, total.add(other.total));
++        }
+     }
+ 
+     private final PersonService people;
+@@ -72,6 +96,10 @@ public class DueService {
+         Map<Grade, BigDecimal> rateOf = rates.current(sheet);
+         RateService.Rates dated = rates.rates(sheet);
+         BigDecimal floor = sheets.floor(sheet);
++        LocalDate today = sheets.today(sheet);
++        int terms = sheets.terms(sheet);
++        Map<Long, Overdue> overdue = new LinkedHashMap<>();
++        Map<Long, OverdueTotals> overdueOf = new HashMap<>();
+         Map<Long, Grade> gradeOf = new HashMap<>();
+         Set<Long> held = new HashSet<>();
+         List<Person> persons = people.list(sheet);
+@@ -97,6 +125,12 @@ public class DueService {
+             claimDue.put(c.getId(), due);
+             boolean counted = c.getStatus().counts()
+                     && !(c.getStatus() == ClaimStatus.OPEN && held.contains(c.getPersonId()));
++            LocalDate dueBy = c.getDate().plusDays(terms);
++            boolean late = c.getStatus() == ClaimStatus.OPEN && dueBy.isBefore(today);
++            overdue.put(c.getId(), new Overdue(dueBy, late));
++            if (late && counted) {
++                overdueOf.merge(c.getPersonId(), OverdueTotals.NONE.plus(due), OverdueTotals::plus);
++            }
+             if (counted && due != null) {
+                 sumOf.merge(c.getPersonId(), due, BigDecimal::add);
+                 Period in = PeriodService.of(sheetPeriods, c.getDate());
+@@ -115,7 +149,12 @@ public class DueService {
+         }
+         Map<Long, BigDecimal> peopleDue = new LinkedHashMap<>();
+         BigDecimal total = BigDecimal.ZERO.setScale(2);
++        Map<Long, OverdueTotals> peopleOverdue = new LinkedHashMap<>();
++        OverdueTotals totalOverdue = OverdueTotals.NONE;
+         for (Person p : persons) {
++            OverdueTotals o = overdueOf.getOrDefault(p.getId(), OverdueTotals.NONE);
++            peopleOverdue.put(p.getId(), o);
++            totalOverdue = totalOverdue.plus(o);
+             BigDecimal due = rateOf.get(p.getGrade()) == null && !keepsSettled.contains(p.getId())
+                     ? null
+                     : sumOf.getOrDefault(p.getId(), BigDecimal.ZERO.setScale(2));
+@@ -124,7 +163,7 @@ public class DueService {
+                 total = total.add(due);
+             }
+         }
+-        return new Dues(claimDue, peopleDue, total, periodDue);
++        return new Dues(claimDue, peopleDue, total, periodDue, overdue, peopleOverdue, totalOverdue);
+     }
+ 
+     /** The due raised to the floor; null (unknown) stays null. */
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 77b15a4..f17dff5 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -38,6 +38,10 @@ public class Sheet {
+     @Column(name = "floor", nullable = false, precision = 14, scale = 2)
+     private BigDecimal floor = new BigDecimal("1.00");
+ 
++    /** The sheet's terms: how many days after its date a claim is due by. */
++    @Column(name = "terms", nullable = false)
++    private int terms = 14;
++
+     protected Sheet() {
+     }
+ 
+@@ -84,6 +88,14 @@ public class Sheet {
+         this.floor = floor;
+     }
+ 
++    public int getTerms() {
++        return terms;
++    }
++
++    public void setTerms(int terms) {
++        this.terms = terms;
++    }
++
+     /** Gives out the sheet's next claim number. */
+     public int nextClaimNumber() {
+         return ++lastClaimNumber;
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 95dcf01..5977ed8 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -42,6 +42,12 @@ public class SheetService {
+         return sheets.findById(id).map(Sheet::getFloor).orElseThrow(() -> new SheetNotFoundException(id));
+     }
+ 
++    /** The sheet's terms: how many days after its date a claim is due by. */
++    @Transactional(readOnly = true)
++    public int terms(String id) {
++        return sheets.findById(id).map(Sheet::getTerms).orElseThrow(() -> new SheetNotFoundException(id));
++    }
++
+     /**
+      * Gives out the sheet's next claim number: 1, 2, ... with no gaps and never reused. The sheet's
+      * row stays locked until the calling transaction ends, so claims opened at once get different
+diff --git a/src/main/resources/db/migration/V20__sheet_terms.sql b/src/main/resources/db/migration/V20__sheet_terms.sql
+new file mode 100644
+index 0000000..c4e7dfa
+--- /dev/null
++++ b/src/main/resources/db/migration/V20__sheet_terms.sql
+@@ -0,0 +1,2 @@
++-- The sheet's terms: how many days after its date a claim is due by. Starts at 14.
++ALTER TABLE sheet ADD COLUMN terms INT DEFAULT 14 NOT NULL;
