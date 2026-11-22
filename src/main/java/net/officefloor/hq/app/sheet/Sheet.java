@@ -50,6 +50,10 @@ public class Sheet {
     @Column(name = "grace_days")
     private Integer graceDays;
 
+    /** Whether the sheet is archived: everything stays visible and every change is refused. */
+    @Column(name = "archived", nullable = false)
+    private boolean archived;
+
     protected Sheet() {
     }
 
@@ -112,6 +116,14 @@ public class Sheet {
     /** The policy date in force: the one set, else the sheet's today. */
     public LocalDate policyDateInForce() {
         return policyDate != null ? policyDate : today;
+    }
+
+    public boolean isArchived() {
+        return archived;
+    }
+
+    public void archive() {
+        this.archived = true;
     }
 
     /** Gives out the sheet's next claim number. */

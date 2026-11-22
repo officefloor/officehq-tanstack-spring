@@ -4,7 +4,7 @@ import { useSubmitOnce } from '../../api/submitOnce';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
-import { sheetTodayKey, useSheetToday } from './today';
+import { sheetTodayKey, useSheetView } from './today';
 import type { SheetView } from './today';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -18,7 +18,8 @@ function validDate(s: string): boolean {
 
 /** Shows the sheet's today and lets it be changed. */
 function SheetToday({ user, sheet }: { user: string; sheet: string }) {
-  const today = useSheetToday(sheet);
+  const view = useSheetView(sheet);
+  const today = view?.today;
   const [input, setInput] = useState('');
   const [error, setError] = useState('');
   const queryClient = useQueryClient();
@@ -35,6 +36,21 @@ function SheetToday({ user, sheet }: { user: string; sheet: string }) {
     },
     onError: () => setError('That date could not be set as today.'),
   });
+
+  const archiveOnce = useSubmitOnce();
+  const archive = useMutation({
+    onSettled: archiveOnce.release,
+    mutationFn: () =>
+      postJson<SheetView>(`/api/sheets/${encodeURIComponent(sheet)}/archive`, { user }),
+    onSuccess: (saved) => queryClient.setQueryData(sheetTodayKey(sheet), saved),
+    onError: () => setError('The sheet could not be archived.'),
+  });
+
+  const onArchive = () => {
+    setError('');
+    if (!archiveOnce.take()) return;
+    archive.mutate();
+  };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -62,6 +78,10 @@ function SheetToday({ user, sheet }: { user: string; sheet: string }) {
       />{' '}
       <button type="submit" data-testid="sheet-today-save" disabled={save.isPending}>
         Set today
+      </button>
+      {' '}Archived: <strong data-testid="sheet-archived">{view ? (view.archived ? 'yes' : 'no') : ''}</strong>{' '}
+      <button type="button" data-testid="sheet-archive" onClick={onArchive} disabled={archive.isPending}>
+        Archive sheet
       </button>
       {error && (
         <p role="alert" data-testid="sheet-error">

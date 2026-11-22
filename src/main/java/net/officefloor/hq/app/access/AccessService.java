@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Set;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.person.Grade;
+import net.officefloor.hq.app.sheet.ArchiveRefusedException;
 import net.officefloor.hq.app.sheet.DatedSettings;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetNotFoundException;
@@ -355,6 +356,19 @@ public class AccessService {
         if (isViewer(sheet, user)) {
             throw new ViewerRefusedException(sheet, user.strip());
         }
+    }
+
+    /** Archives the sheet, writing SHEET_ARCHIVED. Refused unless the user is a steward. */
+    @Transactional
+    public Sheet archive(String sheet, String user) {
+        requireSheet(sheet);
+        String by = user.strip();
+        if (!isSteward(sheet, by)) {
+            throw new ArchiveRefusedException("Only a steward may archive the sheet");
+        }
+        Sheet s = sheetService.archive(sheet);
+        audit.recordOnCommit("SHEET_ARCHIVED sheet=" + sheet + " by=" + by);
+        return s;
     }
 
     /** Whether the user is a steward on the sheet. */

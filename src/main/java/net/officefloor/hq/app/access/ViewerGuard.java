@@ -2,6 +2,7 @@ package net.officefloor.hq.app.access;
 
 import java.lang.reflect.Type;
 import java.util.Map;
+import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpInputMessage;
 import org.springframework.http.converter.HttpMessageConverter;
@@ -16,15 +17,17 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestBodyAdviceAd
  * user acting (a record with a {@code user} component) and whose path names the sheet ({@code
  * sheet}, or {@code id} under /api/sheets/{id}); when that user is a viewer on the sheet the request
  * is refused (403) before anything is read or written. Handlers marked {@link ViewerPasses} are let
- * through.
+ * through. A change on an archived sheet is refused (409) the same way, whoever asks.
  */
 @ControllerAdvice
 public class ViewerGuard extends RequestBodyAdviceAdapter {
 
     private final AccessService access;
+    private final SheetService sheets;
 
-    public ViewerGuard(AccessService access) {
+    public ViewerGuard(AccessService access, SheetService sheets) {
         this.access = access;
+        this.sheets = sheets;
     }
 
     @Override
@@ -40,6 +43,7 @@ public class ViewerGuard extends RequestBodyAdviceAdapter {
         String sheet = sheetOf();
         if (user != null && sheet != null) {
             access.requireMayChange(sheet, user);
+            sheets.requireNotArchived(sheet);
         }
         return body;
     }

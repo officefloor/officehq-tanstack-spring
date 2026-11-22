@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import net.officefloor.hq.app.period.PeriodCloseService;
 import net.officefloor.hq.app.rollup.RollupService;
+import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.access.ViewerPasses;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,17 +28,23 @@ public class SheetController {
     public record TodayRequest(@NotBlank @Size(max = 100) String user, @NotNull LocalDate today) {
     }
 
-    public record SheetView(String id, LocalDate today) {
+    public record ArchiveRequest(@NotBlank @Size(max = 100) String user) {
+    }
+
+    public record SheetView(String id, LocalDate today, boolean archived) {
         static SheetView of(Sheet sheet) {
-            return new SheetView(sheet.getId(), sheet.getToday());
+            return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived());
         }
     }
 
     private final SheetService service;
     private final RollupService rollup;
     private final PeriodCloseService closer;
+    private final AccessService access;
 
-    public SheetController(SheetService service, RollupService rollup, PeriodCloseService closer) {
+    public SheetController(SheetService service, RollupService rollup, PeriodCloseService closer,
+            AccessService access) {
+        this.access = access;
         this.service = service;
         this.rollup = rollup;
         this.closer = closer;
@@ -54,7 +61,7 @@ public class SheetController {
     /** The sheet as the store holds it now (its today among it). */
     @GetMapping("/{id}")
     public SheetView get(@PathVariable @NotBlank @Size(max = 100) String id) {
-        return new SheetView(id, service.today(id));
+        return new SheetView(id, service.today(id), service.archived(id));
     }
 
     /**
@@ -69,5 +76,12 @@ public class SheetController {
             closer.autoClose(id, request.user());
             return sheet;
         }));
+    }
+
+    /** Archives the sheet (stewards only): everything stays visible, every change is refused. */
+    @PostMapping("/{id}/archive")
+    public SheetView archive(@PathVariable @NotBlank @Size(max = 100) String id,
+            @RequestBody @Valid ArchiveRequest request) {
+        return SheetView.of(access.archive(id, request.user()));
     }
 }

@@ -137,7 +137,35 @@ public class SheetService {
     @Transactional
     public Sheet setToday(String id, LocalDate today) {
         Sheet sheet = sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id));
+        if (sheet.isArchived()) {
+            throw new SheetArchivedException(id);
+        }
         sheet.setToday(today);
+        return sheet;
+    }
+
+    /** Whether the sheet is archived; false for a sheet never loaded. */
+    @Transactional(readOnly = true)
+    public boolean archived(String id) {
+        return sheets.findById(id).map(Sheet::isArchived).orElse(false);
+    }
+
+    /** Refuses a change on an archived sheet. */
+    @Transactional(readOnly = true)
+    public void requireNotArchived(String id) {
+        if (archived(id)) {
+            throw new SheetArchivedException(id);
+        }
+    }
+
+    /** Archives the sheet (the caller checks who may). */
+    @Transactional
+    public Sheet archive(String id) {
+        Sheet sheet = sheets.findForUpdate(id).orElseThrow(() -> new SheetNotFoundException(id));
+        if (sheet.isArchived()) {
+            throw new SheetArchivedException(id);
+        }
+        sheet.archive();
         return sheet;
     }
 }
