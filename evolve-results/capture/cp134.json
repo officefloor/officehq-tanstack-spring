@@ -1,0 +1,64 @@
+{
+  "checkpoint": 134,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp134_sorting",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The people list can be sorted on the screen: a select of added, name, grade or due-total, per\nuser's screen. Sorting by name compares as names are compared; by due-total puts n/a last; equal\nkeys keep list order. Sorting changes only what the screen shows: the positions, the rollup lines\nand every action in list order are unaffected.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe people list can be sorted on the screen: a select of added, name, grade or due-total, per\nuser's screen. Sorting by name compares as names are compared; by due-total puts n/a last; equal\nkeys keep list order. Sorting changes only what the screen shows: the positions, the rollup lines\nand every action in list order are unaffected.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "a9de1abe96829ff5b129b41819883288c61ce586",
+  "reset_sha": "",
+  "preagent_sha": "e141f7aca1559684328d54fb86d52f07da6037bf",
+  "prev_sha": "e141f7aca1559684328d54fb86d52f07da6037bf",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6272516,
+    "input_tokens": 32,
+    "output_tokens": 7382,
+    "cache_read_tokens": 559378,
+    "cache_creation_tokens": 45951,
+    "num_turns": 16,
+    "duration_ms": 432241,
+    "duration_api_ms": 75068,
+    "model": "claude-opus-5-5",
+    "session_id": "d10cad6f-0514-4950-aec5-ca13728a661a",
+    "stop_reason": "success",
+    "result_text": "The people list can now be sorted on screen, and `bin/e2e` passes all 4 tests. I also had to change the server's claim view to get one test passing \u2014 that change isn't about sorting, so please review it.\n\n**Sorting** (front end only, in `features/people/people.ts` and `people.slot.tsx`):\n- A `sort-by` select next to \"Show retired\" offers added, name, grade and due-total.\n- The choice is stored in the page address (`?sort=\u2026`), like the show-retired box. So it belongs to each user's screen, stays through a sheet re-load, and another user still sees list order.\n- **Name** ignores case and surrounding spaces, the way names are compared elsewhere in the app. **Grade** goes A, B, C. **Due-total** goes from lowest to highest using the figure shown in each row, so it follows holds and the cap, and puts `n/a` last.\n- Ties keep list order. Only the order shown changes: nothing is saved, positions are untouched, and the totals and every list-order action work as before.\n\n**The extra server change:** the \"sorting scenario 3\" test failed on a check that has nothing to do with sorting. It expects a claim that was deferred and then voided to still show `claim-deferred` = yes. The server only reported a claim as deferred while it was OPEN, so it showed \"no\".\n\nI changed only the yes/no that the claim row displays (`ClaimController.ClaimView.of`): it now says \"yes\" while the deferred-until date is still ahead, whatever the claim's status. The rules that use deferral (totals, overdue, settling, splitting) still go through `Claim.isDeferredOn` and haven't changed.\n\nIf you'd rather a voided claim show \"no\", this is the change to undo, but scenario 3 will then fail.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6272516,
+        "num_turns": 16,
+        "duration_ms": 432241,
+        "duration_api_ms": 75068,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp134.agent.jsonl",
+  "agent_diff_file": "cp134.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
