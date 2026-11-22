@@ -15,7 +15,7 @@ import net.officefloor.hq.app.person.Grade;
 
 /**
  * The sheet's rate for a grade: a percent with two decimals, in force from its from-date (or from
- * the beginning of time when it has none).
+ * the beginning of time when it has none) through its to-date (or with no end when it has none).
  */
 @Entity
 @Table(name = "rate")
@@ -38,13 +38,17 @@ public class Rate {
     @Column(name = "from_date")
     private LocalDate from;
 
+    @Column(name = "to_date")
+    private LocalDate to;
+
     protected Rate() {
     }
 
-    public Rate(String sheetId, Grade grade, LocalDate from, BigDecimal pct) {
+    public Rate(String sheetId, Grade grade, LocalDate from, LocalDate to, BigDecimal pct) {
         this.sheetId = sheetId;
         this.grade = grade;
         this.from = from;
+        this.to = to;
         setPct(pct);
     }
 
@@ -63,6 +67,15 @@ public class Rate {
     /** The first day the rate applies; null when it applies from the beginning of time. */
     public LocalDate getFrom() {
         return from;
+    }
+
+    /** The last day the rate applies; null when it has no end. */
+    public LocalDate getTo() {
+        return to;
+    }
+
+    public void setTo(LocalDate to) {
+        this.to = to;
     }
 
     public BigDecimal getPct() {

@@ -29,17 +29,17 @@ public class RateController {
 
     /**
      * A rate as entered: a percent of 0.00 or more with up to two decimals, and the date it applies
-     * from (none: from the beginning of time).
+     * from (none: from the beginning of time) and the date it applies through (none: no end).
      */
     public record RateRequest(@NotBlank @Size(max = 100) String user,
             @NotNull @DecimalMin("0.00") @DecimalMax("99999.99") @Digits(integer = 5, fraction = 2) BigDecimal pct,
-            LocalDate from) {
+            LocalDate from, LocalDate to) {
     }
 
     /** A grade's rate from a date (null: from the beginning of time), shown with two decimals. */
-    public record RateView(Grade grade, LocalDate from, String pct) {
+    public record RateView(Grade grade, LocalDate from, LocalDate to, String pct) {
         static RateView of(Rate r) {
-            return new RateView(r.getGrade(), r.getFrom(), r.getPct().setScale(2).toPlainString());
+            return new RateView(r.getGrade(), r.getFrom(), r.getTo(), r.getPct().setScale(2).toPlainString());
         }
     }
 
@@ -68,6 +68,6 @@ public class RateController {
     public RateView set(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Grade grade,
             @RequestBody @Valid RateRequest request) {
         return RateView.of(rollup.change(sheet, request.user(),
-                () -> service.set(sheet, request.user(), grade, request.from(), request.pct())));
+                () -> service.set(sheet, request.user(), grade, request.from(), request.to(), request.pct())));
     }
 }

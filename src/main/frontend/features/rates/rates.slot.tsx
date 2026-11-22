@@ -17,6 +17,7 @@ function Rates({ user, sheet }: { user: string; sheet: string }) {
   const [grade, setGrade] = useState<Grade>('A');
   const [pct, setPct] = useState('');
   const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [error, setError] = useState('');
 
   const list = rates.data?.rates ?? [];
@@ -25,8 +26,8 @@ function Rates({ user, sheet }: { user: string; sheet: string }) {
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: (body: { grade: Grade; pct: string; from: string | null }) =>
-      putJson<Rate>(`${ratesPath(sheet)}/${body.grade}`, { user, pct: body.pct, from: body.from }),
+    mutationFn: (body: { grade: Grade; pct: string; from: string | null; to: string | null }) =>
+      putJson<Rate>(`${ratesPath(sheet)}/${body.grade}`, { user, pct: body.pct, from: body.from, to: body.to }),
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ratesKey(sheet) }),
@@ -34,6 +35,7 @@ function Rates({ user, sheet }: { user: string; sheet: string }) {
       ]);
       setPct('');
       setFrom('');
+      setTo('');
     },
     onError: () => setError('That rate could not be set.'),
   });
@@ -51,8 +53,17 @@ function Rates({ user, sheet }: { user: string; sheet: string }) {
       setError('Type the from-date as YYYY-MM-DD, or leave it blank for from the start.');
       return;
     }
+    const t = to.trim();
+    if (t !== '' && !validDate(t)) {
+      setError('Type the to-date as YYYY-MM-DD, or leave it blank for no end.');
+      return;
+    }
+    if (f !== '' && t !== '' && t < f) {
+      setError('The to-date cannot be before the from-date.');
+      return;
+    }
     if (!once.take()) return;
-    save.mutate({ grade, pct: p, from: f === '' ? null : f });
+    save.mutate({ grade, pct: p, from: f === '' ? null : f, to: t === '' ? null : t });
   };
 
   return (
@@ -100,6 +111,18 @@ function Rates({ user, sheet }: { user: string; sheet: string }) {
             }}
           />
         </label>{' '}
+        <label>
+          To{' '}
+          <input
+            data-testid="rate-form-to"
+            placeholder="YYYY-MM-DD (blank: no end)"
+            value={to}
+            onChange={(e) => {
+              setTo(e.target.value);
+              setError('');
+            }}
+          />
+        </label>{' '}
         <button type="submit" data-testid="rate-form-submit" disabled={save.isPending}>
           Set rate
         </button>
@@ -131,6 +154,7 @@ function Rates({ user, sheet }: { user: string; sheet: string }) {
           <tr>
             <th>Grade</th>
             <th>From</th>
+            <th>To</th>
             <th>Rate %</th>
           </tr>
         </thead>
@@ -139,6 +163,7 @@ function Rates({ user, sheet }: { user: string; sheet: string }) {
             <tr key={`${r.grade}-${r.from ?? 'start'}`} data-testid={`rate-row-${r.grade}-${r.from ?? 'start'}`}>
               <td>{r.grade}</td>
               <td data-testid="rate-from">{r.from ?? 'start'}</td>
+              <td data-testid="rate-to">{r.to ?? ''}</td>
               <td data-testid="rate-pct">{r.pct}</td>
             </tr>
           ))}

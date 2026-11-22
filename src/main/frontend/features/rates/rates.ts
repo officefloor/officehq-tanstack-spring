@@ -3,8 +3,8 @@ import { getJson } from '../../api/http';
 import { sheetKey } from '../session/session';
 import type { Grade } from '../people/people';
 
-/** A grade's rate from a date; a null from applies from the beginning of time. */
-export type Rate = { grade: Grade; from: string | null; pct: string };
+/** A grade's rate from a date through a date; a null from applies from the beginning of time, a null to has no end. */
+export type Rate = { grade: Grade; from: string | null; to: string | null; pct: string };
 
 /** Every rate of the sheet, and the percent of each grade in force on the sheet's today. */
 export type Rates = { rates: Rate[]; current: Partial<Record<Grade, string>> };

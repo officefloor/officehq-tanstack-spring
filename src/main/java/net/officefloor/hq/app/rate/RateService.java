@@ -23,6 +23,8 @@ public class RateService {
     /**
      * The rates of a sheet, able to say which rate of a grade is in force on a date: the one whose
      * from-date is the latest on or before it, an undated rate applying from the beginning of time.
+     * A rate applies through its to-date: a date after the to-date of the rate that would apply has
+     * no rate in force.
      */
     public static final class Rates {
 
@@ -36,13 +38,16 @@ public class RateService {
 
         /** The grade's percent in force on the date; null when no rate applies yet. */
         public BigDecimal on(Grade grade, LocalDate date) {
-            BigDecimal pct = null;
+            Rate applies = null;
             for (Rate r : byGrade.getOrDefault(grade, List.of())) {
                 if (r.getFrom() == null || !r.getFrom().isAfter(date)) {
-                    pct = r.getPct();
+                    applies = r;
                 }
             }
-            return pct;
+            if (applies == null || (applies.getTo() != null && applies.getTo().isBefore(date))) {
+                return null;
+            }
+            return applies.getPct();
         }
     }
 
@@ -84,20 +89,28 @@ public class RateService {
         return out;
     }
 
-    /** Sets the grade's rate from the date (null: from the beginning of time), replacing any there. */
+    /**
+     * Sets the grade's rate from the date (null: from the beginning of time) through the to-date
+     * (null: no end), replacing any with the same from-date. A to-date before the from-date is refused.
+     */
     @Transactional
-    public Rate set(String sheet, String user, Grade grade, LocalDate from, BigDecimal pct) {
+    public Rate set(String sheet, String user, Grade grade, LocalDate from, LocalDate to, BigDecimal pct) {
         sheets.today(sheet);
+        if (from != null && to != null && to.isBefore(from)) {
+            throw new RateRefusedException(grade, from, to);
+        }
         Rate rate = (from == null ? rates.findBySheetIdAndGradeAndFromIsNull(sheet, grade)
                 : rates.findBySheetIdAndGradeAndFrom(sheet, grade, from)).orElse(null);
         if (rate == null) {
-            rate = rates.saveAndFlush(new Rate(sheet, grade, from, pct));
+            rate = rates.saveAndFlush(new Rate(sheet, grade, from, to, pct));
         } else {
             rate.setPct(pct);
+            rate.setTo(to);
             rates.flush();
         }
         audit.recordOnCommit("RATE_SET sheet=" + sheet + " by=" + user.strip() + " grade=" + grade
-                + " rate=" + rate.getPct().toPlainString() + (from == null ? "" : " from=" + from));
+                + " rate=" + rate.getPct().toPlainString() + (from == null ? "" : " from=" + from)
+                + (to == null ? "" : " to=" + to));
         return rate;
     }
 }

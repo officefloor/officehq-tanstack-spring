@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * What is due at the rate of each person's grade. A claim's due is its amount times the rate in
  * force on the claim's date of the person's grade in force on that date, divided by 100, rounded
- * half to even to two decimals; where no rate applies (none set, or the date is before every from-date) it is unknown (null). A settled
+ * half to even to two decimals; where no rate applies (none set, the date is before every from-date, or after the to-date of the rate that would apply) it is unknown (null). A settled
  * claim's due is fixed when it is settled and later rates do not change it. A claim bound by its
  * person's last statement keeps the figure it had then (a settled claim's fixed due still wins).
  * A PENDING claim (a clerk's settle above the clerk limit, awaiting a steward) is handled like an
@@ -33,8 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
  * A person's due-total is the sum of the (already rounded) dues of their OPEN, PENDING and SETTLED claims,
  * skipping unknown ones; 0.00 with nothing that counts. When the person's grade in force on the
  * sheet's today has no rate on the sheet's today their due-total is unknown (null, shown n/a),
- * unless a counted settled or stated claim, or one priced at another grade (the one in force on its
- * date), keeps a figure: then it is the sum of the figures there are. The sheet's due-total is everyone's due-total added up,
+ * unless a counted settled or stated claim, one priced at another grade (the one in force on its
+ * date), or one dated on or before today priced at a rate that has since ended, keeps a figure: then it is the sum of the figures there are. The sheet's due-total is everyone's due-total added up,
  * skipping unknown ones. A period's due-total is the sum of the dues of the counted claims whose
  * date falls in it, skipping unknown ones; 0.00 with none. A closed period's due-total is the one
  * fixed when it was closed. A person's OPEN and PENDING claims dated within one of their holds
@@ -167,7 +167,8 @@ public class DueService {
                     periodDue.merge(in.getName(), due, BigDecimal::add);
                 }
                 Person owner = personOf.get(c.getPersonId());
-                if (fixed != null || owner.gradeOn(c.getDate()) != owner.gradeOn(today)) {
+                if (fixed != null || owner.gradeOn(c.getDate()) != owner.gradeOn(today)
+                        || !c.getDate().isAfter(today)) {
                     keepsSettled.add(c.getPersonId());
                 }
             }
