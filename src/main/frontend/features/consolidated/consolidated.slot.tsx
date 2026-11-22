@@ -2,9 +2,21 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { dueKey } from '../due/due';
+import { GRADES } from '../people/people';
 
 /** The consolidated figures over the sheet and all its descendants. */
-type Consolidated = { people: number; total: string; overdueTotal: string };
+type Consolidated = {
+  people: number;
+  total: string;
+  overdueTotal: string;
+  /** Per grade, the due-totals of the people on it (retired left out), added up over the tree. */
+  grades: Record<string, string>;
+  /** Per status, the number of claims in it over the tree. */
+  statuses: Record<string, number>;
+};
+
+/** The claim statuses counted, in the order shown (the summary's statuses). */
+const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'] as const;
 
 /**
  * Query key for the consolidated figures; under dueKey (so under sheetKey), so whatever
@@ -38,6 +50,20 @@ function ConsolidatedFigures({ sheet }: { user: string; sheet: string }) {
         Consolidated overdue total:{' '}
         <strong data-testid="consolidated-overdue-total">{d?.overdueTotal ?? ''}</strong>
       </span>
+      {GRADES.map((g) => (
+        <span key={g}>
+          {' '}
+          Grade {g} due total:{' '}
+          <strong data-testid={`consolidated-grade-${g}-due-total`}>{d ? (d.grades[g] ?? '0.00') : ''}</strong>
+        </span>
+      ))}
+      {STATUSES.map((s) => (
+        <span key={s}>
+          {' '}
+          {s}:{' '}
+          <strong data-testid={`consolidated-status-${s}-count`}>{d ? String(d.statuses[s] ?? 0) : ''}</strong>
+        </span>
+      ))}
     </section>
   );
 }
