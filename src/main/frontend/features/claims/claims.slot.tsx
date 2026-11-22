@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useSubmitOnce } from '../../api/submitOnce';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { HttpError, postJson, putJson } from '../../api/http';
+import { HttpError, getJson, postJson, putJson } from '../../api/http';
 import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import { usePeople } from '../people/people';
 import type { Person } from '../people/people';
@@ -70,6 +70,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   const [tags, setTags] = useState('');
   const [error, setError] = useState('');
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
+  const [timelines, setTimelines] = useState<Record<number, string[]>>({});
   const [reasons, setReasons] = useState<Record<number, string>>({});
   const [commentText, setCommentText] = useState<Record<number, string>>({});
   const [lineDraft, setLineDraft] = useState<Record<number, { label: string; qty: string; unit: string }>>({});
@@ -82,6 +83,17 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   const [inlineAmount, setInlineAmount] = useState<Record<number, string>>({});
   const people = usePeople(sheet);
   const others = (people.data ?? []).filter((p) => p.id !== person.id);
+
+  // The claim's timeline: the audit lines about it, newest first, read afresh on each press.
+  const timeline = useMutation({
+    mutationFn: (id: number) => getJson<string[]>(`${personClaimsPath(sheet, person.id)}/${id}/timeline`),
+    onSuccess: (lines, id) => setTimelines((m) => ({ ...m, [id]: lines })),
+  });
+  const showTimeline = (id: number) => {
+    clearRowError(id);
+    setTimelines((m) => ({ ...m, [id]: [] }));
+    timeline.mutate(id);
+  };
 
   const clearRowError = (id: number) =>
     setRowErrors((errs) => {
@@ -463,8 +475,20 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
     changeStatus.mutate({ id, action: 'reject', reason });
   };
 
+  // A save pressed while the editor's lock is still being asked for waits for its answer, so the
+  // form is filled (or refused) first and the save is judged on what the editor then holds.
+  const [submitQueued, setSubmitQueued] = useState(false);
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (lock.isPending) {
+      setSubmitQueued(true);
+      return;
+    }
+    send();
+  };
+
+  const send = () => {
     setError('');
     if (editing !== undefined) clearRowError(editing);
     const a = amount.trim();
@@ -539,6 +563,13 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
             : 'That claim cannot be edited now: it is in a closed period, or another user is editing it.';
       setRowErrors((errs) => ({ ...errs, [c.id]: why }));
     },
+  });
+
+  useEffect(() => {
+    if (submitQueued && !lock.isPending) {
+      setSubmitQueued(false);
+      send();
+    }
   });
 
   const unlock = useMutation({
@@ -713,6 +744,16 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
             >
               Comment
             </button>{' '}
+            <button type="button" data-testid="claim-timeline" onClick={() => showTimeline(c.id)}>
+              Timeline
+            </button>{' '}
+            <ol data-testid="claim-timeline-lines">
+              {(timelines[c.id] ?? []).map((line, i) => (
+                <li key={i} data-testid="claim-timeline-line">
+                  {line}
+                </li>
+              ))}
+            </ol>{' '}
             <ol data-testid="claim-log">
               {(c.log ?? []).map((l, i) => (
                 <li key={i} data-testid="claim-log-line">

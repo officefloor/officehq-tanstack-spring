@@ -11,6 +11,9 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimNotFoundException;
+import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -32,11 +35,57 @@ public class AuditViewService {
     private final Audit audit;
     private final PersonRepository people;
     private final SheetService sheets;
+    private final ClaimRepository claims;
 
-    public AuditViewService(Audit audit, PersonRepository people, SheetService sheets) {
+    public AuditViewService(Audit audit, PersonRepository people, SheetService sheets, ClaimRepository claims) {
         this.audit = audit;
         this.people = people;
         this.sheets = sheets;
+        this.claims = claims;
+    }
+
+    /**
+     * The claim's timeline: the sheet's audit lines about the claim, newest first, exactly as the
+     * file holds them. For a claim with a number, the lines carrying number=&lt;its number&gt;; for one
+     * without, the lines carrying no number that name its person, amount and date together.
+     */
+    public List<String> claimTimeline(String sheet, Long personId, Long id) {
+        Claim claim = claims.findByIdAndSheetIdAndPersonId(id, sheet, personId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheet, personId, id));
+        String number = claim.getNumber();
+        String person = people.findByIdAndSheetId(personId, sheet).map(Person::getName).orElse("");
+        String amount = claim.getAmount().setScale(2).toPlainString();
+        String date = String.valueOf(claim.getDate());
+        List<String> all = audit.lines();
+        String sheetTag = " sheet=" + sheet + " ";
+        List<String> shown = new ArrayList<>();
+        for (int i = all.size() - 1; i >= 0; i--) {
+            String line = all.get(i);
+            if (!(line + " ").contains(sheetTag)) {
+                continue;
+            }
+            String lineNumber = field(line, " number=");
+            boolean about = number != null && !number.isBlank()
+                    ? number.equals(lineNumber)
+                    : lineNumber == null && person.equals(field(line, " person="))
+                            && amount.equals(field(line, " amount=")) && date.equals(field(line, " date="));
+            if (about) {
+                shown.add(line);
+            }
+        }
+        return shown;
+    }
+
+    /** The value of the line's first such field (up to the next field), or null when it has none. */
+    private static String field(String line, String field) {
+        int at = line.indexOf(field);
+        if (at < 0) {
+            return null;
+        }
+        int start = at + field.length();
+        Matcher next = NEXT_FIELD.matcher(line);
+        int end = next.find(start) ? next.start() : line.length();
+        return line.substring(start, end);
     }
 
     /**
