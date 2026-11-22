@@ -33,10 +33,15 @@ public class ClaimController {
             LocalDate date, @Size(max = 1000) String note) {
     }
 
+    /** Who changes a claim's status. */
+    public record StatusRequest(@NotBlank @Size(max = 100) String user) {
+    }
+
     /** A claim; the amount is shown with two decimals. */
-    public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note) {
+    public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status) {
         static ClaimView of(Claim c) {
-            return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote());
+            return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
+                    c.getStatus());
         }
     }
 
@@ -78,6 +83,27 @@ public class ClaimController {
     public ClaimView update(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
             @PathVariable Long id, @RequestBody @Valid ClaimRequest request) {
         return ClaimView.of(service.update(sheet, request.user(), personId, id, request.amount(), request.date(), request.note()));
+    }
+
+    /** Opens a DRAFT claim. */
+    @PostMapping("/people/{personId}/claims/{id}/open")
+    public ClaimView open(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
+        return ClaimView.of(service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.OPEN));
+    }
+
+    /** Settles an OPEN claim. */
+    @PostMapping("/people/{personId}/claims/{id}/settle")
+    public ClaimView settle(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
+        return ClaimView.of(service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.SETTLED));
+    }
+
+    /** Voids a DRAFT or OPEN claim. */
+    @PostMapping("/people/{personId}/claims/{id}/void")
+    public ClaimView voidClaim(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
+        return ClaimView.of(service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.VOID));
     }
 
     private static String money(BigDecimal amount) {

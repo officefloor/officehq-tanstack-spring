@@ -18,7 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
  * What is due at the rate of each person's grade. A claim's due is its amount times the rate,
  * divided by 100; a person's due-total is their claimed times the rate, divided by 100; both
  * rounded half up (away from zero) to two decimals. A grade with no rate leaves its claims' due
- * and its people's due-total unknown (null), and the sheet's due-total skips them.
+ * and its people's due-total unknown (null), and the sheet's due-total skips them. Only OPEN and
+ * SETTLED claims count toward a person's claimed; every claim still shows its own due.
  */
 @Service
 public class DueService {

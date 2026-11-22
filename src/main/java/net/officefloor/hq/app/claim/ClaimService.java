@@ -2,6 +2,7 @@ package net.officefloor.hq.app.claim;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,13 +40,17 @@ public class ClaimService {
         return claims.findBySheetIdOrderByIdDesc(sheet);
     }
 
-    /** Each person's claimed (sum of their claims' amounts) and everyone's claimed added up. */
+    /** The statuses whose claims count toward claimed and what is due. */
+    private static final List<ClaimStatus> COUNTED = Arrays.stream(ClaimStatus.values()).filter(ClaimStatus::counts)
+            .toList();
+
+    /** Each person's claimed (sum of their OPEN and SETTLED claims' amounts) and everyone's claimed added up. */
     @Transactional(readOnly = true)
     public Summary summary(String sheet) {
         sheets.today(sheet);
         Map<Long, BigDecimal> claimed = new LinkedHashMap<>();
         BigDecimal total = BigDecimal.ZERO.setScale(2);
-        for (Object[] row : claims.claimedByPerson(sheet)) {
+        for (Object[] row : claims.claimedByPerson(sheet, COUNTED)) {
             BigDecimal sum = ((BigDecimal) row[1]).setScale(2);
             claimed.put((Long) row[0], sum);
             total = total.add(sum);
@@ -74,6 +79,24 @@ public class ClaimService {
         claims.flush();
         Person person = requirePerson(sheet, personId);
         record("CLAIM_EDITED", sheet, user, person, claim);
+        return claim;
+    }
+
+    /** Moves a claim to the next status, writing CLAIM_OPENED, CLAIM_SETTLED or CLAIM_VOIDED. */
+    @Transactional
+    public Claim changeStatus(String sheet, String user, Long personId, Long id, ClaimStatus next) {
+        Claim claim = claims.findByIdAndSheetIdAndPersonId(id, sheet, personId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheet, personId, id));
+        claim.changeStatus(next);
+        claims.flush();
+        Person person = requirePerson(sheet, personId);
+        String event = switch (next) {
+            case OPEN -> "CLAIM_OPENED";
+            case SETTLED -> "CLAIM_SETTLED";
+            case VOID -> "CLAIM_VOIDED";
+            case DRAFT -> throw new IllegalStateException();
+        };
+        record(event, sheet, user, person, claim);
         return claim;
     }
 

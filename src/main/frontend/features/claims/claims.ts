@@ -2,7 +2,19 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { sheetKey } from '../session/session';
 
-export type Claim = { id: number; personId: number; amount: string; date: string; note: string };
+/** A claim's status: DRAFT, then OPEN, then SETTLED; a DRAFT or OPEN claim can be VOID. */
+export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
+/** The status changes a person can ask for, as named in the claim's path. */
+export type ClaimAction = 'open' | 'settle' | 'void';
+
+export type Claim = {
+  id: number;
+  personId: number;
+  amount: string;
+  date: string;
+  note: string;
+  status: ClaimStatus;
+};
 export type ClaimSummary = { claimed: Record<string, string>; total: string };
 
 /** Query key for everything about the sheet's claims; under sheetKey, so a re-load re-reads it. */

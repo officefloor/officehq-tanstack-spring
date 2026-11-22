@@ -5,7 +5,7 @@ import { postJson, putJson } from '../../api/http';
 import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import type { Person } from '../people/people';
 import { AMOUNT, claimsRootKey, personClaimsPath, useClaims, useClaimSummary } from './claims';
-import type { Claim } from './claims';
+import type { Claim, ClaimAction } from './claims';
 import { dueKey, useDues } from '../due/due';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -17,7 +17,15 @@ function validDate(s: string): boolean {
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
 
-/** A person's claimed. */
+/** The status changes offered on each claim; the server refuses one its status does not allow. */
+const ACTIONS: [ClaimAction, string][] = [
+  ['open', 'Open'],
+  ['settle', 'Settle'],
+  ['void', 'Void'],
+];
+const PAST: Record<ClaimAction, string> = { open: 'opened', settle: 'settled', void: 'voided' };
+
+/** A person's claimed: their OPEN and SETTLED claims added up. */
 function ClaimedCell({ sheet, person }: { user: string; sheet: string; person: Person }) {
   const summary = useClaimSummary(sheet);
   return <td data-testid="person-claimed">{summary.data ? (summary.data.claimed[person.id] ?? '0.00') : ''}</td>;
@@ -33,6 +41,15 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   const [date, setDate] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
+  const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
+
+  const clearRowError = (id: number) =>
+    setRowErrors((errs) => {
+      if (!(id in errs)) return errs;
+      const next = { ...errs };
+      delete next[id];
+      return next;
+    });
 
   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
 
@@ -61,6 +78,24 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
     onError: () => setError('That claim could not be saved.'),
   });
 
+  const changeStatus = useMutation({
+    mutationFn: (body: { id: number; action: ClaimAction }) =>
+      postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${body.id}/${body.action}`, { user }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) }),
+        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
+      ]);
+    },
+    onError: (_e, body) =>
+      setRowErrors((errs) => ({ ...errs, [body.id]: `That claim cannot be ${PAST[body.action]} now.` })),
+  });
+
+  const act = (id: number, action: ClaimAction) => {
+    clearRowError(id);
+    changeStatus.mutate({ id, action });
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError('');
@@ -79,6 +114,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
 
   const openEditor = (c: Claim) => {
     setError('');
+    clearRowError(c.id);
     setEditing(c.id);
     setAmount(c.amount);
     setDate(c.date);
@@ -101,6 +137,19 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
               {c.note}
             </span>{' '}
             <span data-testid="claim-due">{dues.data?.claims[c.id] ?? ''}</span>{' '}
+            <span data-testid="claim-status">{c.status}</span>{' '}
+            {ACTIONS.map(([action, label]) => (
+              <span key={action}>
+                <button
+                  type="button"
+                  data-testid={`claim-${action}`}
+                  disabled={changeStatus.isPending}
+                  onClick={() => act(c.id, action)}
+                >
+                  {label}
+                </button>{' '}
+              </span>
+            ))}
             <button type="button" data-testid="claim-edit" onClick={() => openEditor(c)}>
               Edit
             </button>
@@ -111,6 +160,11 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
                   Cancel
                 </button>
               </>
+            )}
+            {rowErrors[c.id] && (
+              <p role="alert" data-testid="claim-error">
+                {rowErrors[c.id]}
+              </p>
             )}
           </li>
         ))}

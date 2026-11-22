@@ -2,6 +2,8 @@ package net.officefloor.hq.app.claim;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -34,6 +36,10 @@ public class Claim {
     @Column(name = "note", nullable = false)
     private String note;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 10)
+    private ClaimStatus status = ClaimStatus.DRAFT;
+
     protected Claim() {
     }
 
@@ -48,6 +54,18 @@ public class Claim {
         this.amount = amount.setScale(2, RoundingMode.UNNECESSARY);
         this.date = date;
         this.note = note == null ? "" : note;
+    }
+
+    /** Moves the claim to the next status; refused when its status does not allow it. */
+    public void changeStatus(ClaimStatus next) {
+        if (!status.canBecome(next)) {
+            throw new ClaimStatusException(id, status, next);
+        }
+        this.status = next;
+    }
+
+    public ClaimStatus getStatus() {
+        return status;
     }
 
     public Long getId() {
