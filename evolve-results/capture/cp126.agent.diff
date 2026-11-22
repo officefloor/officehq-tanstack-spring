@@ -1,0 +1,596 @@
+diff --git a/src/main/frontend/features/sheet/today.slot.tsx b/src/main/frontend/features/sheet/today.slot.tsx
+index 1173a65..bf9bc23 100644
+--- a/src/main/frontend/features/sheet/today.slot.tsx
++++ b/src/main/frontend/features/sheet/today.slot.tsx
+@@ -47,6 +47,30 @@ function SheetToday({ user, sheet }: { user: string; sheet: string }) {
+     onError: () => setError('The sheet could not be archived.'),
+   });
+ 
++  // Clone the sheet to another, never-used id (stewards only); shows the id it was cloned to.
++  const [cloneTo, setCloneTo] = useState('');
++  const [clonedTo, setClonedTo] = useState('');
++  const cloneOnce = useSubmitOnce();
++  const clone = useMutation({
++    onSettled: cloneOnce.release,
++    mutationFn: (to: string) =>
++      postJson<{ to: string }>(`/api/sheets/${encodeURIComponent(sheet)}/clone`, { user, to }),
++    onSuccess: (made) => setClonedTo(made.to),
++    onError: () => setError('The sheet could not be cloned to that id.'),
++  });
++
++  const onClone = () => {
++    setError('');
++    setClonedTo('');
++    const to = cloneTo.trim();
++    if (!to) {
++      setError('Type a sheet id to clone to.');
++      return;
++    }
++    if (!cloneOnce.take()) return;
++    clone.mutate(to);
++  };
++
+   const onArchive = () => {
+     setError('');
+     if (!archiveOnce.take()) return;
+@@ -85,6 +109,26 @@ function SheetToday({ user, sheet }: { user: string; sheet: string }) {
+       <button type="button" data-testid="sheet-archive" onClick={onArchive} disabled={archive.isPending}>
+         Archive sheet
+       </button>
++      {' '}
++      <input
++        data-testid="sheet-clone-to"
++        placeholder="Clone to sheet id"
++        value={cloneTo}
++        onChange={(e) => {
++          setCloneTo(e.target.value);
++          setError('');
++        }}
++        onKeyDown={(e) => {
++          if (e.key === 'Enter') {
++            e.preventDefault();
++            onClone();
++          }
++        }}
++      />{' '}
++      <button type="button" data-testid="sheet-clone" onClick={onClone} disabled={clone.isPending}>
++        Clone sheet
++      </button>
++      {' '}Cloned to: <strong data-testid="sheet-cloned-to">{clonedTo}</strong>
+       {error && (
+         <p role="alert" data-testid="sheet-error">
+           {error}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 2b3d8b0..3791793 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -179,6 +179,32 @@ public class Claim {
+         return c;
+     }
+ 
++    /**
++     * A copy of the claim for the same person on a clone of its sheet: everything a transfer carries
++     * (see {@link #copyTo}), and its reference, the numbers it corrects and was split from (put in
++     * the clone's numbering by the caller). It is left without a number (given one by the caller),
++     * free of any statement, without its settle batch or any editor lock.
++     */
++    Claim cloneTo(String sheet, Long person) {
++        Claim c = copyTo(sheet, person);
++        c.corrects = corrects;
++        c.splitFrom = splitFrom;
++        c.ref = ref;
++        c.refKey = refKey;
++        return c;
++    }
++
++    /** Puts the numbers the claim corrects and was split from in its sheet's numbering, by the map
++     *  of old numbers to new; a number not in it is kept as it is. */
++    void renumberLinks(java.util.Map<String, String> numbers) {
++        if (corrects != null) {
++            corrects = numbers.getOrDefault(corrects, corrects);
++        }
++        if (splitFrom != null) {
++            splitFrom = numbers.getOrDefault(splitFrom, splitFrom);
++        }
++    }
++
+     /** Changes the amount, date, note and the number it corrects. */
+     public void update(BigDecimal amount, LocalDate date, String note, String corrects) {
+         this.amount = amount.setScale(2, RoundingMode.UNNECESSARY);
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 859f54b..86a416c 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -879,6 +879,64 @@ public class ClaimService {
+         claims.flush();
+     }
+ 
++    /**
++     * Copies every claim of the sheet to its clone, each to the copy of its person ({@code people}:
++     * person id on this sheet to person id on the clone, in list order). Claims are added person by
++     * person, each person's oldest first, with their status, frozen figures, dates, notes, references,
++     * tags and logs; no statement binds them. The numbered ones are numbered afresh by the clone's
++     * own numbering, in the order the originals were opened: by the sheet's today when each was
++     * opened, then by the order they were added. The clone's row is locked by the caller.
++     */
++    @Transactional
++    public void cloneAll(String fromSheet, String toSheet, Map<Long, Long> people) {
++        List<Claim> originals = new java.util.ArrayList<>();
++        List<Claim> copies = new java.util.ArrayList<>();
++        Map<Claim, LocalDate> openedOn = new java.util.IdentityHashMap<>();
++        for (Map.Entry<Long, Long> person : people.entrySet()) {
++            List<Claim> own = new java.util.ArrayList<>(claims.findBySheetIdAndPersonId(fromSheet, person.getKey()));
++            own.sort(java.util.Comparator.comparing(Claim::getListed,
++                    java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder())).thenComparing(Claim::getId));
++            for (Claim claim : own) {
++                List<ClaimLogEntry> lines = log.findByClaimIdOrderByIdAsc(claim.getId());
++                Claim copy = claims.saveAndFlush(claim.cloneTo(toSheet, person.getValue()));
++                claims.listAsNewest(copy.getId());
++                for (ClaimLogEntry line : lines) {
++                    log.save(new ClaimLogEntry(toSheet, copy.getId(), line.getStatus(), line.getBy(), line.getOn(),
++                            line.getDue()));
++                }
++                originals.add(claim);
++                copies.add(copy);
++                openedOn.put(copy, lines.stream().filter(l -> l.getStatus() == ClaimStatus.OPEN)
++                        .map(ClaimLogEntry::getOn).findFirst().orElse(claim.getDate()));
++            }
++        }
++        log.flush();
++
++        Map<String, String> numbers = new java.util.HashMap<>();
++        List<Integer> numbered = new java.util.ArrayList<>();
++        for (int i = 0; i < originals.size(); i++) {
++            if (originals.get(i).getNumber() != null) {
++                numbered.add(i);
++            }
++        }
++        numbered.sort(java.util.Comparator.comparing((Integer i) -> openedOn.get(copies.get(i)))
++                .thenComparing(i -> copies.get(i).getId()));
++        for (int i : numbered) {
++            Claim copy = copies.get(i);
++            if (sheets.numbersByPeriod(toSheet)) {
++                numberInPeriod(toSheet, copy, PeriodService.of(periods.list(toSheet), copy.getDueBy()));
++            } else {
++                copy.number(sheets.nextClaimNumber(toSheet));
++            }
++            claims.flush();
++            numbers.put(originals.get(i).getNumber(), copy.getNumber());
++        }
++        for (Claim copy : copies) {
++            copy.renumberLinks(numbers);
++        }
++        claims.flush();
++    }
++
+     private void noteTagsOf(String sheet, java.util.Collection<Claim> list) {
+         for (Claim c : list) {
+             noteTags(sheet, c);
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index b1bda4a..71bbd2a 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -119,6 +119,31 @@ public class Person {
+         this.grade = grade;
+     }
+ 
++    /**
++     * A copy of the person for another sheet (a clone of their sheet): their name, every grade they
++     * were given (each with its from-date), terms, contact, origin, place in the list, the day they
++     * were added, their holds and retirements, past and present. Their aliases, patrons and claims
++     * are copied by the caller.
++     */
++    public Person copyTo(String sheet) {
++        Person p = new Person(sheet, name, grade);
++        p.gradesFrom.putAll(gradesFrom);
++        p.retiredFrom = retiredFrom;
++        p.retiredOn = retiredOn;
++        for (PersonRetirement r : pastRetirements) {
++            p.pastRetirements.add(new PersonRetirement(r.getFrom(), r.getTo(), r.getRetiredOn()));
++        }
++        p.addedOn = addedOn;
++        for (PersonHold h : holds) {
++            p.holds.add(new PersonHold(h.getFrom(), h.getTo(), h.getSetOn()));
++        }
++        p.terms = terms;
++        p.contact = contact;
++        p.originSheet = originSheet;
++        p.position = position;
++        return p;
++    }
++
+     public Long getId() {
+         return id;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonHold.java b/src/main/java/net/officefloor/hq/app/person/PersonHold.java
+index 3f60d99..13cbc4e 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonHold.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonHold.java
+@@ -41,6 +41,11 @@ public class PersonHold {
+         return from;
+     }
+ 
++    /** The sheet's today when the hold was put on; null for one from before it was kept. */
++    public LocalDate getSetOn() {
++        return setOn;
++    }
++
+     public LocalDate getTo() {
+         return to;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonRetirement.java b/src/main/java/net/officefloor/hq/app/person/PersonRetirement.java
+index e65af55..a7bde21 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonRetirement.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonRetirement.java
+@@ -32,6 +32,11 @@ public class PersonRetirement {
+         return from;
+     }
+ 
++    /** The sheet's today when the retirement was made; null for one from before it was kept. */
++    public LocalDate getRetiredOn() {
++        return retiredOn;
++    }
++
+     public LocalDate getTo() {
+         return to;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index efab1f6..eedd3f9 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -87,6 +87,20 @@ public class RollupService {
+                 audit.recordOnCommit("SNAPSHOT" + by + " name=" + f.name() + " due-total=" + f.dueTotal()));
+     }
+ 
++    /**
++     * Writes the sheet's figures in full: one ROLLUP line for every person, in list order, then the
++     * TOTALS line (a sheet that starts already holding people and claims, as a clone does).
++     */
++    @Transactional
++    public void recordAll(String sheet, String user) {
++        String by = " sheet=" + sheet + " by=" + user.strip();
++        Snapshot now = snapshot(sheet);
++        now.people().values().forEach(f -> audit.recordOnCommit("ROLLUP" + by + " person=" + f.name()
++                + " claimed=" + f.claimed() + " due-total=" + f.dueTotal() + " overdue-total=" + f.overdueTotal()));
++        audit.recordOnCommit("TOTALS" + by + " claimed-total=" + now.claimedTotal() + " due-total="
++                + now.dueTotal() + " overdue-total=" + now.overdueTotal());
++    }
++
+     private Snapshot snapshot(String sheet) {
+         ClaimService.Summary claimed = claims.summary(sheet);
+         DueService.Dues due = dues.dues(sheet);
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index e4e5fdd..d5cbb5d 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -83,6 +83,23 @@ public class Sheet {
+         this.today = LocalDate.now();
+     }
+ 
++    /**
++     * A clone of the sheet under another id, started by the user: its today and its settings (policy
++     * date, period numbering, grace days, entry date, pot, parent). Its own claim numbering and
++     * settle batches start afresh; it is not archived.
++     */
++    public Sheet cloneAs(String id, String user) {
++        Sheet s = new Sheet(id, user);
++        s.today = today;
++        s.policyDate = policyDate;
++        s.periodNumberingFrom = periodNumberingFrom;
++        s.graceDays = graceDays;
++        s.entryDate = entryDate;
++        s.pot = pot;
++        s.parentId = parentId;
++        return s;
++    }
++
+     public String getId() {
+         return id;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/sheetclone/SheetCloneController.java b/src/main/java/net/officefloor/hq/app/sheetclone/SheetCloneController.java
+new file mode 100644
+index 0000000..53f0a77
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/sheetclone/SheetCloneController.java
+@@ -0,0 +1,43 @@
++package net.officefloor.hq.app.sheetclone;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.Size;
++import net.officefloor.hq.app.asof.SnapshotService;
++import org.springframework.validation.annotation.Validated;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/sheets/{sheet}")
++@Validated
++public class SheetCloneController {
++
++    /** A clone: who makes it, and the id of the (never used) sheet it is made as. */
++    public record CloneRequest(@NotBlank @Size(max = 100) String user, @Size(max = 100) String to) {
++    }
++
++    /** The clone made: its sheet id. */
++    public record CloneView(String to) {
++    }
++
++    private final SheetCloneService service;
++    private final SnapshotService snapshots;
++
++    public SheetCloneController(SheetCloneService service, SnapshotService snapshots) {
++        this.service = service;
++        this.snapshots = snapshots;
++    }
++
++    /** Clones the sheet to another id (stewards only); the clone is kept as it starts for the as-of view. */
++    @PostMapping("/clone")
++    public CloneView cloneSheet(@PathVariable @NotBlank @Size(max = 100) String sheet,
++            @RequestBody @Valid CloneRequest request) {
++        String to = service.cloneSheet(sheet, request.user(), request.to());
++        snapshots.take(to, snapshots.today(to));
++        return new CloneView(to);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/sheetclone/SheetCloneRefusedException.java b/src/main/java/net/officefloor/hq/app/sheetclone/SheetCloneRefusedException.java
+new file mode 100644
+index 0000000..cadae35
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/sheetclone/SheetCloneRefusedException.java
+@@ -0,0 +1,12 @@
++package net.officefloor.hq.app.sheetclone;
++
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.ResponseStatus;
++
++/** A clone that may not be made: by anyone but a steward, or to a sheet id already used. */
++@ResponseStatus(HttpStatus.CONFLICT)
++public class SheetCloneRefusedException extends RuntimeException {
++    public SheetCloneRefusedException(String message) {
++        super(message);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/sheetclone/SheetCloneService.java b/src/main/java/net/officefloor/hq/app/sheetclone/SheetCloneService.java
+new file mode 100644
+index 0000000..8dcb28a
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/sheetclone/SheetCloneService.java
+@@ -0,0 +1,234 @@
++package net.officefloor.hq.app.sheetclone;
++
++import java.time.LocalDate;
++import java.util.HashMap;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.access.AccessService;
++import net.officefloor.hq.app.access.Role;
++import net.officefloor.hq.app.access.SheetPermission;
++import net.officefloor.hq.app.access.SheetPermissionRepository;
++import net.officefloor.hq.app.access.SheetRole;
++import net.officefloor.hq.app.access.SheetRoleRepository;
++import net.officefloor.hq.app.asof.SnapshotService;
++import net.officefloor.hq.app.claim.ClaimService;
++import net.officefloor.hq.app.claim.SheetTag;
++import net.officefloor.hq.app.claim.SheetTagRepository;
++import net.officefloor.hq.app.holiday.Holiday;
++import net.officefloor.hq.app.holiday.HolidayRepository;
++import net.officefloor.hq.app.patron.Patron;
++import net.officefloor.hq.app.patron.PatronRepository;
++import net.officefloor.hq.app.period.Period;
++import net.officefloor.hq.app.period.PeriodRepository;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonAlias;
++import net.officefloor.hq.app.person.PersonAliasRepository;
++import net.officefloor.hq.app.person.PersonRepository;
++import net.officefloor.hq.app.pool.Pool;
++import net.officefloor.hq.app.pool.PoolMember;
++import net.officefloor.hq.app.pool.PoolMemberRepository;
++import net.officefloor.hq.app.pool.PoolRepository;
++import net.officefloor.hq.app.rate.Rate;
++import net.officefloor.hq.app.rate.RateChange;
++import net.officefloor.hq.app.rate.RateChangeRepository;
++import net.officefloor.hq.app.rate.RateRepository;
++import net.officefloor.hq.app.rollup.RollupService;
++import net.officefloor.hq.app.sheet.DatedSetting;
++import net.officefloor.hq.app.sheet.DatedSettingChange;
++import net.officefloor.hq.app.sheet.DatedSettingChangeRepository;
++import net.officefloor.hq.app.sheet.DatedSettingRepository;
++import net.officefloor.hq.app.sheet.Sheet;
++import net.officefloor.hq.app.sheet.SheetNotFoundException;
++import net.officefloor.hq.app.sheet.SheetRepository;
++import net.officefloor.hq.app.template.ClaimTemplate;
++import net.officefloor.hq.app.template.ClaimTemplateRepository;
++import net.officefloor.hq.app.voidreason.VoidReason;
++import net.officefloor.hq.app.voidreason.VoidReasonRepository;
++import org.springframework.dao.DataIntegrityViolationException;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++/**
++ * A steward clones the sheet to another, never-used id. The clone gets this sheet's today, settings
++ * (dated and undated, and who may take each action), roles, rates, holidays, void reasons, templates,
++ * tags used, people (grades, terms, contacts, aliases, holds, retirements, patrons), pools, periods
++ * (all open) and claims (see {@link ClaimService#cloneAll}). Statements, watches, delegations, claim
++ * comments and fixed period totals are not copied. This sheet writes SHEET_CLONE_MADE to=<id>; the
++ * clone starts with SHEET_CLONED from=<id>, then its ROLLUP line for every person and its TOTALS.
++ */
++@Service
++public class SheetCloneService {
++
++    private final SheetRepository sheets;
++    private final DatedSettingRepository dated;
++    private final DatedSettingChangeRepository datedChanges;
++    private final SheetPermissionRepository permissions;
++    private final SheetRoleRepository roles;
++    private final RateRepository rates;
++    private final RateChangeRepository rateChanges;
++    private final HolidayRepository holidays;
++    private final VoidReasonRepository voidReasons;
++    private final ClaimTemplateRepository templates;
++    private final SheetTagRepository tags;
++    private final PersonRepository people;
++    private final PersonAliasRepository aliases;
++    private final PatronRepository patrons;
++    private final PoolRepository pools;
++    private final PoolMemberRepository poolMembers;
++    private final PeriodRepository periods;
++    private final ClaimService claims;
++    private final AccessService access;
++    private final RollupService rollup;
++    private final SnapshotService snapshots;
++    private final Audit audit;
++
++    public SheetCloneService(SheetRepository sheets, DatedSettingRepository dated,
++            DatedSettingChangeRepository datedChanges, SheetPermissionRepository permissions,
++            SheetRoleRepository roles, RateRepository rates, RateChangeRepository rateChanges,
++            HolidayRepository holidays, VoidReasonRepository voidReasons, ClaimTemplateRepository templates,
++            SheetTagRepository tags, PersonRepository people, PersonAliasRepository aliases,
++            PatronRepository patrons, PoolRepository pools, PoolMemberRepository poolMembers,
++            PeriodRepository periods, ClaimService claims, AccessService access, RollupService rollup,
++            SnapshotService snapshots, Audit audit) {
++        this.sheets = sheets;
++        this.dated = dated;
++        this.datedChanges = datedChanges;
++        this.permissions = permissions;
++        this.roles = roles;
++        this.rates = rates;
++        this.rateChanges = rateChanges;
++        this.holidays = holidays;
++        this.voidReasons = voidReasons;
++        this.templates = templates;
++        this.tags = tags;
++        this.people = people;
++        this.aliases = aliases;
++        this.patrons = patrons;
++        this.pools = pools;
++        this.poolMembers = poolMembers;
++        this.periods = periods;
++        this.claims = claims;
++        this.access = access;
++        this.rollup = rollup;
++        this.snapshots = snapshots;
++        this.audit = audit;
++    }
++
++    /** Clones the sheet to the id {@code to}; returns the clone's id as kept. */
++    @Transactional
++    public String cloneSheet(String sheet, String user, String to) {
++        Sheet from = sheets.findForUpdate(sheet).orElseThrow(() -> new SheetNotFoundException(sheet));
++        String by = user.strip();
++        if (access.roleOf(sheet, by) != Role.steward) {
++            throw new SheetCloneRefusedException("Only a steward may clone the sheet");
++        }
++        String target = to == null ? "" : to.strip();
++        if (target.isEmpty()) {
++            throw new SheetCloneRefusedException("Name the sheet to clone to");
++        }
++        if (sheets.existsById(target)) {
++            throw new SheetCloneRefusedException("Sheet " + target + " is already in use");
++        }
++        try {
++            sheets.saveAndFlush(from.cloneAs(target, by));
++        } catch (DataIntegrityViolationException raced) {
++            throw new SheetCloneRefusedException("Sheet " + target + " is already in use");
++        }
++        sheets.findForUpdate(target);
++        // the clone as it starts, so a date before it shows the empty sheet
++        snapshots.take(target, LocalDate.of(1, 1, 1));
++
++        audit.recordOnCommit("SHEET_CLONED sheet=" + target + " by=" + by + " from=" + sheet);
++        copy(sheet, target);
++        rollup.recordAll(target, by);
++        audit.recordOnCommit("SHEET_CLONE_MADE sheet=" + sheet + " by=" + by + " to=" + target);
++        return target;
++    }
++
++    private void copy(String sheet, String target) {
++        // settings, roles, rates, holidays, void reasons, templates, tags used
++        for (DatedSetting s : dated.findBySheetIdOrderByFromAsc(sheet)) {
++            dated.save(new DatedSetting(target, s.getKey(), s.getFrom(), s.getValue()));
++        }
++        for (DatedSettingChange c : datedChanges.findBySheetIdOrderByIdAsc(sheet)) {
++            datedChanges.save(new DatedSettingChange(target, c.getKey(), c.getFrom(), c.getValue(), c.getSetOn()));
++        }
++        for (SheetPermission p : permissions.findBySheetId(sheet)) {
++            permissions.save(new SheetPermission(target, p.getAction(), p.getRoles()));
++        }
++        for (SheetRole r : roles.findBySheetIdOrderByUserName(sheet)) {
++            roles.save(new SheetRole(target, r.getUserName(), r.getRole()));
++        }
++        for (Rate r : rates.findBySheetId(sheet).stream()
++                .sorted(java.util.Comparator.comparing(Rate::getId)).toList()) {
++            rates.save(new Rate(target, r.getGrade(), r.getFrom(), r.getTo(), r.getPct()));
++        }
++        for (RateChange c : rateChanges.findBySheetIdOrderByIdAsc(sheet)) {
++            rateChanges.save(new RateChange(target, c.getGrade(), c.getFrom(), c.getTo(), c.getPct(), c.getSetOn()));
++        }
++        for (Holiday h : holidays.findBySheetIdOrderByDayAsc(sheet)) {
++            holidays.save(new Holiday(target, h.getDay()));
++        }
++        for (VoidReason v : voidReasons.findBySheetIdOrderByIdAsc(sheet)) {
++            voidReasons.save(new VoidReason(target, v.getReason()));
++        }
++        for (ClaimTemplate t : templates.findBySheetIdOrderByNameAsc(sheet)) {
++            templates.save(new ClaimTemplate(target, t.getName(), t.getAmount(), t.getNote()));
++        }
++        for (SheetTag t : tags.findBySheetIdOrderByTagAsc(sheet)) {
++            tags.save(new SheetTag(target, t.getTag()));
++        }
++
++        // periods, all open
++        for (Period p : periods.findBySheetIdOrderByFromAsc(sheet)) {
++            periods.save(new Period(target, p.getName(), p.getFrom(), p.getTo()));
++        }
++
++        // people, with their aliases and patrons
++        Map<Long, Long> personIds = new LinkedHashMap<>();
++        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheet)) {
++            personIds.put(p.getId(), people.saveAndFlush(p.copyTo(target)).getId());
++        }
++        for (PersonAlias a : aliases.findBySheetIdOrderByAliasKeyAsc(sheet).stream()
++                .sorted(java.util.Comparator.comparing(PersonAlias::getId)).toList()) {
++            aliases.save(new PersonAlias(target, personIds.get(a.getPersonId()), a.getAlias()));
++        }
++        for (Patron p : patrons.findBySheetIdOrderByIdAsc(sheet)) {
++            patrons.save(new Patron(target, personIds.get(p.getPersonId()), personIds.get(p.getPatronId())));
++        }
++
++        // pools and their members (people or other pools)
++        List<Pool> own = pools.findBySheetIdOrderByIdAsc(sheet);
++        Map<Long, Long> poolIds = new HashMap<>();
++        for (Pool p : own) {
++            poolIds.put(p.getId(), pools.saveAndFlush(new Pool(target, p.getName())).getId());
++        }
++        if (!own.isEmpty()) {
++            for (PoolMember m : poolMembers.findByPoolIdInOrderByIdAsc(poolIds.keySet())) {
++                PoolMember copy = m.getMemberPoolId() != null
++                        ? PoolMember.ofPool(poolIds.get(m.getPoolId()), poolIds.get(m.getMemberPoolId()), m.getShare())
++                        : new PoolMember(poolIds.get(m.getPoolId()), personIds.get(m.getPersonId()), m.getShare());
++                copy.setDates(m.getFromDate(), m.getToDate());
++                poolMembers.save(copy);
++            }
++        }
++        dated.flush();
++        datedChanges.flush();
++        permissions.flush();
++        roles.flush();
++        rates.flush();
++        rateChanges.flush();
++        holidays.flush();
++        voidReasons.flush();
++        templates.flush();
++        tags.flush();
++        periods.flush();
++        aliases.flush();
++        patrons.flush();
++        poolMembers.flush();
++
++        claims.cloneAll(sheet, target, personIds);
++    }
++}
