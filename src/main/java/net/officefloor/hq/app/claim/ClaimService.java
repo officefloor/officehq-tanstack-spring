@@ -395,7 +395,7 @@ public class ClaimService {
         BigDecimal figure = claim.isBound() ? claim.getStatedDue()
                 : claim.isCorrection() ? live : DueService.floored(live, sheets.floor(sheet, claim.getDate()));
         return claim.getStatus().isOpen() && !claim.isCorrection() && !claim.isDeferredOn(sheets.today(sheet))
-                ? DueService.withLateCharge(figure, sheets.latePct(sheet, claim.getDate()),
+                ? DueService.withLateCharge(figure, sheets.settings(sheet)::latePctOn,
                         claim.getDueBy(), sheets.today(sheet), mode)
                 : figure;
     }
@@ -409,7 +409,7 @@ public class ClaimService {
         if (claim.isCorrection()) {
             return live;
         }
-        return DueService.withLateCharge(DueService.floored(live, sheets.floor(sheet, claim.getDate())), sheets.latePct(sheet, claim.getDate()),
+        return DueService.withLateCharge(DueService.floored(live, sheets.floor(sheet, claim.getDate())), sheets.settings(sheet)::latePctOn,
                 claim.getDueBy(), sheets.today(sheet), mode);
     }
 

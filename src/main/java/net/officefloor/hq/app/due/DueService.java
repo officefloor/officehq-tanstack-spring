@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.officefloor.hq.app.claim.Claim;
@@ -62,9 +63,10 @@ import org.springframework.transaction.annotation.Transactional;
  * number and the summed dues (skipping unknown ones) of their overdue claims that count (so not
  * those a hold leaves out); the sheet's are everyone's added up.
  * <p>
- * An overdue claim's due gains the sheet's late percent of its figure (the stated figure if a
- * statement binds it, else the floored live figure) for every full 30 days past its due-by, rounded
- * like a due and added on top. The charge is never bound by a statement (it follows the sheet's
+ * An overdue claim's due gains, for each full 30 days past its due-by, the late percent in force on
+ * that boundary date (the due-by plus 30, 60, 90 ... days) of its figure (the stated figure if a
+ * statement binds it, else the floored live figure), each rounded like a due and added on top; a
+ * boundary whose percent is 0.00 adds nothing. The charge is never bound by a statement (it follows the sheet's
  * today); settling freezes it into the settled due. Overdue-totals include it.
  * <p>
  * A correction (a claim with a negative amount) is due its amount times the rate, rounded like
@@ -175,7 +177,7 @@ public class DueService {
             figures.put(c.getId(), figure);
             LocalDate dueBy = c.getDueBy();
             boolean late = c.getStatus().isOpen() && !c.isDeferredOn(today) && dueBy.isBefore(today);
-            BigDecimal due = late && !c.isCorrection() ? withLateCharge(figure, settings.latePctOn(c.getDate()), dueBy, today, mode) : figure;
+            BigDecimal due = late && !c.isCorrection() ? withLateCharge(figure, settings::latePctOn, dueBy, today, mode) : figure;
             claimDue.put(c.getId(), due);
             boolean counted = ClaimService.counts(c, personOf.get(c.getPersonId()), today);
             Period in = PeriodService.of(sheetPeriods, c.getDate());
@@ -256,18 +258,26 @@ public class DueService {
     }
 
     /**
-     * The figure with its late charge added: the late percent of the figure for every full 30 days
-     * from the due-by to today, rounded to two decimals in the claim's rounding mode. Null (unknown)
-     * stays null; not yet past the due-by adds nothing.
+     * The figure with its late charge added: for each full 30 days from the due-by to today, the
+     * late percent in force on that boundary date (the due-by plus 30, 60, 90 ... days) of the
+     * figure, each rounded to two decimals in the claim's rounding mode, the charges added up; a
+     * boundary whose percent is 0.00 adds nothing. Null (unknown) stays null; not yet past the
+     * due-by adds nothing.
      */
-    public static BigDecimal withLateCharge(BigDecimal figure, BigDecimal latePct, LocalDate dueBy, LocalDate today,
-            RoundingMode mode) {
-        if (figure == null || latePct == null || !dueBy.isBefore(today)) {
+    public static BigDecimal withLateCharge(BigDecimal figure, Function<LocalDate, BigDecimal> latePctOn,
+            LocalDate dueBy, LocalDate today, RoundingMode mode) {
+        if (figure == null || !dueBy.isBefore(today)) {
             return figure;
         }
         long periods = ChronoUnit.DAYS.between(dueBy, today) / 30;
-        BigDecimal charge = figure.multiply(latePct).multiply(BigDecimal.valueOf(periods)).divide(HUNDRED)
-                .setScale(2, mode);
+        BigDecimal charge = BigDecimal.ZERO.setScale(2);
+        for (long k = 1; k <= periods; k++) {
+            BigDecimal pct = latePctOn.apply(dueBy.plusDays(30 * k));
+            if (pct == null || pct.signum() == 0) {
+                continue;
+            }
+            charge = charge.add(figure.multiply(pct).divide(HUNDRED).setScale(2, mode));
+        }
         return figure.add(charge);
     }
 
