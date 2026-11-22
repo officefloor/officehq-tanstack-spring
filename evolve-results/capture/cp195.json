@@ -1,0 +1,64 @@
+{
+  "checkpoint": 195,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp195_statement-export",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A button on each person's row downloads their statement as a CSV file: a header line\nnumber,date,amount,figure,status then one line per claim of theirs bound by their last statement,\noldest first, with the bound figure as the claim shows it.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA button on each person's row downloads their statement as a CSV file: a header line\nnumber,date,amount,figure,status then one line per claim of theirs bound by their last statement,\noldest first, with the bound figure as the claim shows it.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "c59a8121c85b14437503187c364913eee23ff083",
+  "reset_sha": "",
+  "preagent_sha": "49df9fb6367b3a2799503cad5660ad5def23fb2e",
+  "prev_sha": "49df9fb6367b3a2799503cad5660ad5def23fb2e",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6939362,
+    "input_tokens": 6,
+    "output_tokens": 614,
+    "cache_read_tokens": 117298,
+    "cache_creation_tokens": 1347,
+    "num_turns": 2,
+    "duration_ms": 7266,
+    "duration_api_ms": 73807,
+    "model": "claude-opus-5-5",
+    "session_id": "f8aabdff-07ae-497f-bf78-6956e21e08a6",
+    "stop_reason": "success",
+    "result_text": "Each person's row now has an **Export statement** button that downloads `statement.csv`. All 4 Playwright tests pass under `bin/e2e`.\n\nThe file starts with the header `number,date,amount,figure,status`, then has one line per claim bound by the person's last statement. The figure is the one the claim's due column shows, and \"n/a\" where it's unknown. A person with no statement, or whose statement bound no claims, gets just the header.\n\nChanges:\n- **Server:** a new download endpoint at `GET /api/sheets/{sheet}/people/{personId}/statement/export`, with the CSV built in `StatementExportService.java`. Both new files are in `src/main/java/net/officefloor/hq/app/statement/`.\n- **Front end:** the button (`data-testid=\"person-export-statement\"`) sits next to the Statement and Cancel statement buttons in `src/main/frontend/features/statements/statements.slot.tsx`. If the download fails, it shows the row's usual `person-error` message.\n\nNothing is written to the audit file, since an export changes nothing.\n\nDecision for you: \"oldest first\" could mean two things, and I took it as the reverse of the claim list's order, so the claim added earliest comes first. It could instead mean sorted by claim date. The tests can't tell these apart, because their claims were added in date order. If you mean by date, it's a one-line change to the sort.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6939362,
+        "num_turns": 2,
+        "duration_ms": 7266,
+        "duration_api_ms": 73807,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp195.agent.jsonl",
+  "agent_diff_file": "cp195.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
