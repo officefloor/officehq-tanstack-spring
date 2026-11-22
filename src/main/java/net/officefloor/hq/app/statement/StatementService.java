@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.claim.ClaimService;
@@ -34,9 +35,11 @@ public class StatementService {
     private final SheetService sheets;
     private final DueService dues;
     private final Audit audit;
+    private final AccessService access;
 
     public StatementService(StatementRepository statements, ClaimRepository claims, PersonRepository people,
-            SheetService sheets, DueService dues, Audit audit) {
+            SheetService sheets, DueService dues, Audit audit, AccessService access) {
+        this.access = access;
         this.statements = statements;
         this.claims = claims;
         this.people = people;
@@ -86,5 +89,35 @@ public class StatementService {
                 + " due-total=" + (dueTotal == null ? "n/a" : dueTotal.setScale(2).toPlainString())
                 + " claims=" + counted);
         return statement;
+    }
+
+    /**
+     * Cancels the person's last statement (a steward only), writing STATEMENT_CANCELLED. The claims
+     * it bound are live again: every statement rebinds or frees all of the person's claims, so the
+     * ones still stated are exactly those it bound, and a figure an earlier statement bound is not
+     * restored. Refused for anyone else, or for a person with no statement.
+     */
+    @Transactional
+    public Statement cancelLast(String sheet, String user, Long personId) {
+        sheets.lock(sheet);
+        Person person = people.findByIdAndSheetId(personId, sheet)
+                .orElseThrow(() -> new PersonNotFoundException(sheet, personId));
+        if (!access.isSteward(sheet, user)) {
+            throw new StatementCancelRefusedException("Only a steward may cancel a statement");
+        }
+        Statement last = statements.findFirstBySheetIdAndPersonIdOrderByIdDesc(sheet, personId)
+                .orElseThrow(() -> new StatementCancelRefusedException("The person has no statement"));
+        for (Claim c : claims.findBySheetIdAndPersonId(sheet, personId)) {
+            if (c.isStated()) {
+                c.unbindFromStatement();
+            }
+        }
+        claims.flush();
+        statements.delete(last);
+        statements.flush();
+        audit.recordOnCommit("STATEMENT_CANCELLED sheet=" + sheet + " by=" + user.strip() + " name="
+                + person.getName() + " due-total="
+                + (last.getDueTotal() == null ? "n/a" : last.getDueTotal().setScale(2).toPlainString()));
+        return last;
     }
 }

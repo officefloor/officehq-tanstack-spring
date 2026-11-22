@@ -84,7 +84,7 @@ public class PeriodCloseService {
         }
         LocalDate today = sheets.today(sheet);
         List<Period> due = repository.findBySheetIdOrderByFromAsc(sheet).stream()
-                .filter(p -> !p.isClosed() && p.getTo().plusDays(grace).isBefore(today))
+                .filter(p -> !p.isFixed() && p.getTo().plusDays(grace).isBefore(today))
                 .sorted(Comparator.comparing(Period::getTo)).toList();
         for (Period p : due) {
             fix(sheet, user, p, " auto=yes", false);

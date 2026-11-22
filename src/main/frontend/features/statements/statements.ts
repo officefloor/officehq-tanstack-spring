@@ -11,6 +11,8 @@ export const statementsKey = (sheet: string) => [...sheetKey(sheet), 'statements
 const sheetPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}`;
 export const statementPath = (sheet: string, personId: number) =>
   `${sheetPath(sheet)}/people/${personId}/statement`;
+export const statementCancelPath = (sheet: string, personId: number) =>
+  `${statementPath(sheet, personId)}/cancel`;
 
 /** Each person's statement summary by person id; a person with none is left out. */
 export function useStatements(sheet: string) {

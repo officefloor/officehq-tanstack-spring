@@ -58,4 +58,13 @@ public class StatementController {
         Statement s = rollup.change(sheet, request.user(), () -> service.take(sheet, request.user(), personId));
         return SummaryView.of(service.summaries(sheet).get(s.getPersonId()));
     }
+
+    /** Cancels the person's last statement (a steward only); answers the person's summary now. */
+    @PostMapping("/people/{personId}/statement/cancel")
+    public SummaryView cancel(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @RequestBody @Valid StatementRequest request) {
+        Statement s = rollup.change(sheet, request.user(), () -> service.cancelLast(sheet, request.user(), personId));
+        StatementService.Summary now = service.summaries(sheet).get(s.getPersonId());
+        return now == null ? new SummaryView(0, "", null) : SummaryView.of(now);
+    }
 }
