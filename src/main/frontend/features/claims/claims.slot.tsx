@@ -307,13 +307,20 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
     save.mutate({ id: editing, amount: a, date: d === '' ? null : d, note, corrects: k === '' ? null : k });
   };
 
-  const fillEditor = (c: Claim) => {
+  // The fields typed into since the editor was opened: the granted lock fills the others only, so
+  // nothing typed while the lock was being asked for is lost.
+  const typed = useRef(new Set<(v: string) => void>());
+
+  const fillEditor = (c: Claim, keepTyped = false) => {
+    const put = (set: (v: string) => void, v: string) => {
+      if (!keepTyped || !typed.current.has(set)) set(v);
+    };
     setError('');
     setEditing(c.id);
-    setAmount(c.amount);
-    setDate(c.date);
-    setNote(c.note);
-    setCorrects(c.corrects ?? '');
+    put(setAmount, c.amount);
+    put(setDate, c.date);
+    put(setNote, c.note);
+    put(setCorrects, c.corrects ?? '');
   };
 
   // The edit button locks the claim for this user against everyone else; a refusal (not a draft, in
@@ -321,7 +328,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   const lock = useMutation({
     mutationFn: (c: Claim) => postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${c.id}/lock`, { user }),
     onSuccess: async (locked) => {
-      fillEditor(locked);
+      fillEditor(locked, true);
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
     },
     onError: (e, c) => {
@@ -348,6 +355,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
     // the claim's values only once the lock is granted; a refused one leaves it targeted and
     // empty, so a save is refused by the store too, until the editor is cancelled.
     setError('');
+    typed.current = new Set();
     setEditing(c.id);
     setAmount('');
     setDate('');
@@ -373,6 +381,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   }, [claims.data, claims.isFetching]);
 
   const field = (set: (v: string) => void) => (e: { target: { value: string } }) => {
+    typed.current.add(set);
     set(e.target.value);
     setError('');
     if (editing !== undefined) clearRowError(editing);

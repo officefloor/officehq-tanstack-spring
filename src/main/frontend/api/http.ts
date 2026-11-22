@@ -7,8 +7,19 @@ export class HttpError extends Error {
   }
 }
 
+/**
+ * The as-of date this screen shows the sheet as of ('' when none). It lives in the URL (`asof`) and
+ * goes with every request, so every read is answered as of that date and every change is refused.
+ */
+export function currentAsOf(): string {
+  return new URLSearchParams(window.location.search).get('asof')?.replace(/^"|"$/g, '') ?? '';
+}
+
 async function send<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, init);
+  const asOf = currentAsOf();
+  const headers = new Headers(init?.headers);
+  if (asOf) headers.set('X-As-Of', asOf);
+  const res = await fetch(path, { ...init, headers });
   if (!res.ok) {
     throw new HttpError(`${init?.method ?? 'GET'} ${path} -> ${res.status}`, res.status);
   }
