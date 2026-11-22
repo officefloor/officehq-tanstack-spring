@@ -1,0 +1,379 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index e9dcb7b..9e6c0bb 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -5,7 +5,7 @@ import { postJson, putJson } from '../../api/http';
+ import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
+ import type { Person } from '../people/people';
+ import { AMOUNT, claimsRootKey, personClaimsPath, useClaims, useClaimSummary } from './claims';
+-import type { Claim } from './claims';
++import type { Claim, ClaimAction } from './claims';
+ import { dueKey, useDues } from '../due/due';
+ 
+ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+@@ -17,7 +17,15 @@ function validDate(s: string): boolean {
+   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+ }
+ 
+-/** A person's claimed. */
++/** The status changes offered on each claim; the server refuses one its status does not allow. */
++const ACTIONS: [ClaimAction, string][] = [
++  ['open', 'Open'],
++  ['settle', 'Settle'],
++  ['void', 'Void'],
++];
++const PAST: Record<ClaimAction, string> = { open: 'opened', settle: 'settled', void: 'voided' };
++
++/** A person's claimed: their OPEN and SETTLED claims added up. */
+ function ClaimedCell({ sheet, person }: { user: string; sheet: string; person: Person }) {
+   const summary = useClaimSummary(sheet);
+   return <td data-testid="person-claimed">{summary.data ? (summary.data.claimed[person.id] ?? '0.00') : ''}</td>;
+@@ -33,6 +41,15 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
+   const [date, setDate] = useState('');
+   const [note, setNote] = useState('');
+   const [error, setError] = useState('');
++  const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
++
++  const clearRowError = (id: number) =>
++    setRowErrors((errs) => {
++      if (!(id in errs)) return errs;
++      const next = { ...errs };
++      delete next[id];
++      return next;
++    });
+ 
+   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
+ 
+@@ -61,6 +78,24 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
+     onError: () => setError('That claim could not be saved.'),
+   });
+ 
++  const changeStatus = useMutation({
++    mutationFn: (body: { id: number; action: ClaimAction }) =>
++      postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${body.id}/${body.action}`, { user }),
++    onSuccess: async () => {
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) }),
++        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
++      ]);
++    },
++    onError: (_e, body) =>
++      setRowErrors((errs) => ({ ...errs, [body.id]: `That claim cannot be ${PAST[body.action]} now.` })),
++  });
++
++  const act = (id: number, action: ClaimAction) => {
++    clearRowError(id);
++    changeStatus.mutate({ id, action });
++  };
++
+   const submit = (e: FormEvent) => {
+     e.preventDefault();
+     setError('');
+@@ -79,6 +114,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
+ 
+   const openEditor = (c: Claim) => {
+     setError('');
++    clearRowError(c.id);
+     setEditing(c.id);
+     setAmount(c.amount);
+     setDate(c.date);
+@@ -101,6 +137,19 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
+               {c.note}
+             </span>{' '}
+             <span data-testid="claim-due">{dues.data?.claims[c.id] ?? ''}</span>{' '}
++            <span data-testid="claim-status">{c.status}</span>{' '}
++            {ACTIONS.map(([action, label]) => (
++              <span key={action}>
++                <button
++                  type="button"
++                  data-testid={`claim-${action}`}
++                  disabled={changeStatus.isPending}
++                  onClick={() => act(c.id, action)}
++                >
++                  {label}
++                </button>{' '}
++              </span>
++            ))}
+             <button type="button" data-testid="claim-edit" onClick={() => openEditor(c)}>
+               Edit
+             </button>
+@@ -112,6 +161,11 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
+                 </button>
+               </>
+             )}
++            {rowErrors[c.id] && (
++              <p role="alert" data-testid="claim-error">
++                {rowErrors[c.id]}
++              </p>
++            )}
+           </li>
+         ))}
+       </ul>
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index fcfa667..78c857b 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -2,7 +2,19 @@ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ import { sheetKey } from '../session/session';
+ 
+-export type Claim = { id: number; personId: number; amount: string; date: string; note: string };
++/** A claim's status: DRAFT, then OPEN, then SETTLED; a DRAFT or OPEN claim can be VOID. */
++export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
++/** The status changes a person can ask for, as named in the claim's path. */
++export type ClaimAction = 'open' | 'settle' | 'void';
++
++export type Claim = {
++  id: number;
++  personId: number;
++  amount: string;
++  date: string;
++  note: string;
++  status: ClaimStatus;
++};
+ export type ClaimSummary = { claimed: Record<string, string>; total: string };
+ 
+ /** Query key for everything about the sheet's claims; under sheetKey, so a re-load re-reads it. */
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 6313d15..6dd189a 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -2,6 +2,8 @@ package net.officefloor.hq.app.claim;
+ 
+ import jakarta.persistence.Column;
+ import jakarta.persistence.Entity;
++import jakarta.persistence.EnumType;
++import jakarta.persistence.Enumerated;
+ import jakarta.persistence.GeneratedValue;
+ import jakarta.persistence.GenerationType;
+ import jakarta.persistence.Id;
+@@ -34,6 +36,10 @@ public class Claim {
+     @Column(name = "note", nullable = false)
+     private String note;
+ 
++    @Enumerated(EnumType.STRING)
++    @Column(name = "status", nullable = false, length = 10)
++    private ClaimStatus status = ClaimStatus.DRAFT;
++
+     protected Claim() {
+     }
+ 
+@@ -50,6 +56,18 @@ public class Claim {
+         this.note = note == null ? "" : note;
+     }
+ 
++    /** Moves the claim to the next status; refused when its status does not allow it. */
++    public void changeStatus(ClaimStatus next) {
++        if (!status.canBecome(next)) {
++            throw new ClaimStatusException(id, status, next);
++        }
++        this.status = next;
++    }
++
++    public ClaimStatus getStatus() {
++        return status;
++    }
++
+     public Long getId() {
+         return id;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index a2d9c5f..063d604 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -33,10 +33,15 @@ public class ClaimController {
+             LocalDate date, @Size(max = 1000) String note) {
+     }
+ 
++    /** Who changes a claim's status. */
++    public record StatusRequest(@NotBlank @Size(max = 100) String user) {
++    }
++
+     /** A claim; the amount is shown with two decimals. */
+-    public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note) {
++    public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status) {
+         static ClaimView of(Claim c) {
+-            return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote());
++            return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
++                    c.getStatus());
+         }
+     }
+ 
+@@ -80,6 +85,27 @@ public class ClaimController {
+         return ClaimView.of(service.update(sheet, request.user(), personId, id, request.amount(), request.date(), request.note()));
+     }
+ 
++    /** Opens a DRAFT claim. */
++    @PostMapping("/people/{personId}/claims/{id}/open")
++    public ClaimView open(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
++            @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
++        return ClaimView.of(service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.OPEN));
++    }
++
++    /** Settles an OPEN claim. */
++    @PostMapping("/people/{personId}/claims/{id}/settle")
++    public ClaimView settle(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
++            @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
++        return ClaimView.of(service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.SETTLED));
++    }
++
++    /** Voids a DRAFT or OPEN claim. */
++    @PostMapping("/people/{personId}/claims/{id}/void")
++    public ClaimView voidClaim(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
++            @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
++        return ClaimView.of(service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.VOID));
++    }
++
+     private static String money(BigDecimal amount) {
+         return amount.setScale(2).toPlainString();
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java b/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
+index 09ab0cd..06415f3 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
+@@ -1,6 +1,6 @@
+ package net.officefloor.hq.app.claim;
+ 
+-import java.math.BigDecimal;
++import java.util.Collection;
+ import java.util.List;
+ import java.util.Optional;
+ import org.springframework.data.jpa.repository.JpaRepository;
+@@ -13,7 +13,8 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
+ 
+     Optional<Claim> findByIdAndSheetIdAndPersonId(Long id, String sheetId, Long personId);
+ 
+-    /** Each person's claimed on the sheet: rows of (person id, sum of amounts). */
+-    @Query("select c.personId, sum(c.amount) from Claim c where c.sheetId = :sheetId group by c.personId")
+-    List<Object[]> claimedByPerson(String sheetId);
++    /** Each person's claimed on the sheet: rows of (person id, sum of amounts) over the claims in the statuses. */
++    @Query("select c.personId, sum(c.amount) from Claim c where c.sheetId = :sheetId and c.status in :statuses"
++            + " group by c.personId")
++    List<Object[]> claimedByPerson(String sheetId, Collection<ClaimStatus> statuses);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index bb63163..3dd0c43 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -2,6 +2,7 @@ package net.officefloor.hq.app.claim;
+ 
+ import java.math.BigDecimal;
+ import java.time.LocalDate;
++import java.util.Arrays;
+ import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Map;
+@@ -39,13 +40,17 @@ public class ClaimService {
+         return claims.findBySheetIdOrderByIdDesc(sheet);
+     }
+ 
+-    /** Each person's claimed (sum of their claims' amounts) and everyone's claimed added up. */
++    /** The statuses whose claims count toward claimed and what is due. */
++    private static final List<ClaimStatus> COUNTED = Arrays.stream(ClaimStatus.values()).filter(ClaimStatus::counts)
++            .toList();
++
++    /** Each person's claimed (sum of their OPEN and SETTLED claims' amounts) and everyone's claimed added up. */
+     @Transactional(readOnly = true)
+     public Summary summary(String sheet) {
+         sheets.today(sheet);
+         Map<Long, BigDecimal> claimed = new LinkedHashMap<>();
+         BigDecimal total = BigDecimal.ZERO.setScale(2);
+-        for (Object[] row : claims.claimedByPerson(sheet)) {
++        for (Object[] row : claims.claimedByPerson(sheet, COUNTED)) {
+             BigDecimal sum = ((BigDecimal) row[1]).setScale(2);
+             claimed.put((Long) row[0], sum);
+             total = total.add(sum);
+@@ -77,6 +82,24 @@ public class ClaimService {
+         return claim;
+     }
+ 
++    /** Moves a claim to the next status, writing CLAIM_OPENED, CLAIM_SETTLED or CLAIM_VOIDED. */
++    @Transactional
++    public Claim changeStatus(String sheet, String user, Long personId, Long id, ClaimStatus next) {
++        Claim claim = claims.findByIdAndSheetIdAndPersonId(id, sheet, personId)
++                .orElseThrow(() -> new ClaimNotFoundException(sheet, personId, id));
++        claim.changeStatus(next);
++        claims.flush();
++        Person person = requirePerson(sheet, personId);
++        String event = switch (next) {
++            case OPEN -> "CLAIM_OPENED";
++            case SETTLED -> "CLAIM_SETTLED";
++            case VOID -> "CLAIM_VOIDED";
++            case DRAFT -> throw new IllegalStateException();
++        };
++        record(event, sheet, user, person, claim);
++        return claim;
++    }
++
+     private void record(String event, String sheet, String user, Person person, Claim claim) {
+         audit.recordOnCommit(event + " sheet=" + sheet + " by=" + user.strip() + " person=" + person.getName()
+                 + " amount=" + claim.getAmount().setScale(2).toPlainString() + " date=" + claim.getDate());
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimStatus.java b/src/main/java/net/officefloor/hq/app/claim/ClaimStatus.java
+new file mode 100644
+index 0000000..165be87
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimStatus.java
+@@ -0,0 +1,21 @@
++package net.officefloor.hq.app.claim;
++
++/** A claim's status: DRAFT, then OPEN, then SETTLED; a DRAFT or OPEN claim can be VOID. */
++public enum ClaimStatus {
++    DRAFT, OPEN, SETTLED, VOID;
++
++    /** Whether a claim in this status counts toward claimed and what is due. */
++    public boolean counts() {
++        return this == OPEN || this == SETTLED;
++    }
++
++    /** Whether a claim in this status may move to the next. */
++    public boolean canBecome(ClaimStatus next) {
++        return switch (next) {
++            case OPEN -> this == DRAFT;
++            case SETTLED -> this == OPEN;
++            case VOID -> this == DRAFT || this == OPEN;
++            case DRAFT -> false;
++        };
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimStatusException.java b/src/main/java/net/officefloor/hq/app/claim/ClaimStatusException.java
+new file mode 100644
+index 0000000..a1ee09a
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimStatusException.java
+@@ -0,0 +1,12 @@
++package net.officefloor.hq.app.claim;
++
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.ResponseStatus;
++
++/** The claim's status does not allow this change. */
++@ResponseStatus(HttpStatus.CONFLICT)
++public class ClaimStatusException extends RuntimeException {
++    public ClaimStatusException(Long id, ClaimStatus from, ClaimStatus to) {
++        super("Claim " + id + " cannot go from " + from + " to " + to);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueService.java b/src/main/java/net/officefloor/hq/app/due/DueService.java
+index 9367079..e6e9da4 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueService.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueService.java
+@@ -18,7 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
+  * What is due at the rate of each person's grade. A claim's due is its amount times the rate,
+  * divided by 100; a person's due-total is their claimed times the rate, divided by 100; both
+  * rounded half up (away from zero) to two decimals. A grade with no rate leaves its claims' due
+- * and its people's due-total unknown (null), and the sheet's due-total skips them.
++ * and its people's due-total unknown (null), and the sheet's due-total skips them. Only OPEN and
++ * SETTLED claims count toward a person's claimed; every claim still shows its own due.
+  */
+ @Service
+ public class DueService {
+diff --git a/src/main/resources/db/migration/V7__claim_status.sql b/src/main/resources/db/migration/V7__claim_status.sql
+new file mode 100644
+index 0000000..57e5206
+--- /dev/null
++++ b/src/main/resources/db/migration/V7__claim_status.sql
+@@ -0,0 +1,4 @@
++-- A claim's status: DRAFT -> OPEN -> SETTLED; a DRAFT or OPEN claim may be VOID.
++-- Only OPEN and SETTLED claims count toward claimed and what is due.
++ALTER TABLE claim ADD COLUMN status VARCHAR(10) NOT NULL DEFAULT 'DRAFT';
++ALTER TABLE claim ADD CONSTRAINT claim_status_check CHECK (status IN ('DRAFT', 'OPEN', 'SETTLED', 'VOID'));
