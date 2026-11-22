@@ -23,10 +23,23 @@ public class GradeController {
     public record RetireRequest(@NotBlank @Size(max = 100) String user) {
     }
 
-    private final GradeService service;
+    /** Who merges, the grade merged and the grade its people are given. */
+    public record MergeRequest(@NotBlank @Size(max = 100) String user, @NotNull Grade from, @NotNull Grade into) {
+    }
 
-    public GradeController(GradeService service) {
+    private final GradeService service;
+    private final GradeMergeService merges;
+
+    public GradeController(GradeService service, GradeMergeService merges) {
         this.service = service;
+        this.merges = merges;
+    }
+
+    /** Merges a grade into another (stewards only; not into itself); reports how many people were moved. */
+    @PostMapping("/merge")
+    public GradeMergeService.Result merge(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid MergeRequest request) {
+        return merges.merge(sheet, request.user(), request.from(), request.into());
     }
 
     /** Every grade with whether it is retired on the sheet. */

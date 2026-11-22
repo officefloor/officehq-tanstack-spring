@@ -5,6 +5,7 @@ import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/submitOnce';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { GRADES } from '../people/people';
+import { sheetKey } from '../session/session';
 import { gradesKey, gradesPath, useGrades } from './grades';
 import type { GradeState } from './grades';
 
@@ -26,6 +27,36 @@ function Grades({ user, sheet }: { user: string; sheet: string }) {
     onSuccess: (saved) => queryClient.setQueryData(gradesKey(sheet), saved),
     onError: () => setError('That grade could not be retired; it may already be retired.'),
   });
+
+  const [mergeFrom, setMergeFrom] = useState<string>(GRADES[0]);
+  const [mergeInto, setMergeInto] = useState<string>(GRADES[1] ?? GRADES[0]);
+  const [merged, setMerged] = useState<{ from: string; into: string; moved: number; seq: number } | null>(null);
+  const [mergeSeq, setMergeSeq] = useState(0);
+  const merge = useMutation({
+    onSettled: once.release,
+    mutationFn: (body: { from: string; into: string }) =>
+      postJson<{ merged: number }>(`${gradesPath(sheet)}/merge`, { user, ...body }),
+    onSuccess: async (r, body) => {
+      // a merge moves grades, dues, totals and summaries across the sheet
+      await queryClient.invalidateQueries({ queryKey: sheetKey(sheet) });
+      const seq = mergeSeq + 1;
+      setMergeSeq(seq);
+      setMerged({ ...body, moved: r.merged, seq });
+    },
+    onError: () => setError('Those grades could not be merged.'),
+  });
+
+  const submitMerge = (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setMerged(null);
+    if (mergeFrom === mergeInto) {
+      setError('A grade cannot be merged into itself.');
+      return;
+    }
+    if (!once.take()) return;
+    merge.mutate({ from: mergeFrom, into: mergeInto });
+  };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -66,12 +97,55 @@ function Grades({ user, sheet }: { user: string; sheet: string }) {
         <button type="submit" data-testid="grade-retire" disabled={retire.isPending}>
           Retire grade
         </button>
-        {error && (
-          <p role="alert" data-testid="grade-error">
-            {error}
-          </p>
+      </form>
+      <form onSubmit={submitMerge}>
+        Merge{' '}
+        <select
+          data-testid="grade-merge-from"
+          value={mergeFrom}
+          onChange={(e) => {
+            setMergeFrom(e.target.value);
+            setError('');
+          }}
+        >
+          {GRADES.map((g) => (
+            <option key={g} value={g}>
+              {g}
+            </option>
+          ))}
+        </select>{' '}
+        into{' '}
+        <select
+          data-testid="grade-merge-into"
+          value={mergeInto}
+          onChange={(e) => {
+            setMergeInto(e.target.value);
+            setError('');
+          }}
+        >
+          {GRADES.map((g) => (
+            <option key={g} value={g}>
+              {g}
+            </option>
+          ))}
+        </select>{' '}
+        <button type="submit" data-testid="grade-merge" disabled={merge.isPending}>
+          Merge grade
+        </button>
+        {merged !== null && (
+          <>
+            {' '}
+            <span data-testid="grade-merged">
+              {merged.from} into {merged.into}: {merged.moved} moved (merge {merged.seq})
+            </span>
+          </>
         )}
       </form>
+      {error && (
+        <p role="alert" data-testid="grade-error">
+          {error}
+        </p>
+      )}
     </section>
   );
 }
