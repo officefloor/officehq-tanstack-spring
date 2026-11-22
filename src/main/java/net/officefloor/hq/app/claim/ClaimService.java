@@ -264,7 +264,7 @@ public class ClaimService {
         person.requireClaimable(on);
         // A claim belongs to the period containing its due-by, fixed now as the terms-th business day
         // after its date, skipping weekends and the sheet's holidays as they stand now.
-        int terms = termsFor(sheet, person, on);
+        int terms = termsFor(sheet, person);
         LocalDate dueBy = holidays.businessDaysAfter(sheet, on, terms);
         periods.requireOpen(sheet, dueBy);
         Claim fresh = new Claim(sheet, personId, amount, on, note, corrects, dueBy, terms);
@@ -690,7 +690,7 @@ public class ClaimService {
      * deferred one, nor one in a closed period): the claim keeps the rest and is freed from any
      * statement; a new OPEN claim of the same person with the split-off amount, the same date and
      * note, the next number, opened by the user and with a due-by fixed now from the terms in force
-     * on the date, shows the original's number as split-from. A user whose role may not open a claim
+     * on the sheet's today, shows the original's number as split-from. A user whose role may not open a claim
      * cannot split one. Writes CLAIM_SPLIT (the original, ending into=<new number>) then
      * CLAIM_OPENED for the new claim.
      */
@@ -714,7 +714,7 @@ public class ClaimService {
         LocalDate on = claim.getDate();
         claim.reduceBy(amount);
         claim.unbindFromStatement();
-        int partTerms = termsFor(sheet, person, on);
+        int partTerms = termsFor(sheet, person);
         Claim part = new Claim(sheet, personId, amount, on, claim.getNote(), null,
                 holidays.businessDaysAfter(sheet, on, partTerms), partTerms);
         if (periods.softClosedOn(sheet, part.getDueBy()) != null) {
@@ -1307,10 +1307,12 @@ public class ClaimService {
     }
 
     /**
-     * The terms (business days) fixing the due-by of the person's claim dated {@code on}: the person's own
-     * terms in force on that date, else those of their grade in force on that date, else the sheet's.
+     * The terms (business days) fixing the due-by of a claim of the person created now: the person's own
+     * terms in force on the sheet's today, else those of the grade they have that day in force that day,
+     * else the sheet's in force that day.
      */
-    private int termsFor(String sheet, Person person, LocalDate on) {
+    private int termsFor(String sheet, Person person) {
+        LocalDate on = sheets.today(sheet);
         Integer own = person.termsOn(on);
         return own != null ? own : sheets.terms(sheet, person.gradeOn(on), on);
     }

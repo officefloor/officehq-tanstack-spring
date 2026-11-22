@@ -366,7 +366,7 @@ public class AccessController {
         return settingsOf(sheet);
     }
 
-    /** Records the sheet's terms from a date; they fix the due-by of claims created later, dated on or after it, whose grade has no terms of its own in force. */
+    /** Records the sheet's terms from a date; they fix the due-by of claims created while the sheet's today is on or after it, whose grade has no terms of its own in force. */
     @PutMapping("/settings/terms")
     public SettingsView setTerms(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid TermsRequest request) {
@@ -374,7 +374,7 @@ public class AccessController {
         return settingsOf(sheet);
     }
 
-    /** Records a grade's own terms from a date; they fix the due-by of the grade's claims created later, dated on or after it. */
+    /** Records a grade's own terms from a date; they fix the due-by of the grade's claims created while the sheet's today is on or after it. */
     @PutMapping("/settings/terms/{grade}")
     public SettingsView setGradeTerms(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @PathVariable Grade grade, @RequestBody @Valid TermsRequest request) {
