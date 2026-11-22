@@ -32,6 +32,8 @@ export type Claim = {
   deferredUntil: string | null;
   /** The number of proofs added to the claim. */
   proofs: number;
+  /** The number of the claim this one was split off from; null for a claim not made by a split. */
+  splitFrom: string | null;
 };
 export type ClaimLogLine = { status: ClaimStatus; by: string; on: string; due: string };
 export type ClaimSummary = { claimed: Record<string, string>; total: string };

@@ -191,20 +191,7 @@ public class ClaimService {
         }
         claim.changeStatus(next);
         switch (next) {
-            case OPEN -> {
-                if (sheets.numbersByPeriod(sheet)) {
-                    // Numbered within its period (or X when in none), counting from 1 in each; the
-                    // sheet's row stays locked so claims opened at once get different numbers.
-                    sheets.lock(sheet);
-                    Period period = PeriodService.of(periods.list(sheet), claim.getDate());
-                    String series = period == null ? "X" : "P" + period.getId();
-                    Integer last = claims.lastInSeries(sheet, series);
-                    claim.number(series, period == null ? "X" : period.getName(), last == null ? 1 : last + 1);
-                } else {
-                    claim.number(sheets.nextClaimNumber(sheet));
-                }
-                claim.openedBy(user.strip());
-            }
+            case OPEN -> giveNumber(sheet, user, claim);
             case SETTLED -> claim.settledDue(shownDue);
             default -> {
             }
@@ -221,6 +208,63 @@ public class ClaimService {
         String extra = next == ClaimStatus.SETTLED ? dueField(claim) : "";
         record(event, sheet, user, person, claim, claim.getNumber(), extra);
         return claim;
+    }
+
+    /** Gives a claim being opened the next number and records who opened it. */
+    private void giveNumber(String sheet, String user, Claim claim) {
+        if (sheets.numbersByPeriod(sheet)) {
+            // Numbered within its period (or X when in none), counting from 1 in each; the
+            // sheet's row stays locked so claims opened at once get different numbers.
+            sheets.lock(sheet);
+            Period period = PeriodService.of(periods.list(sheet), claim.getDate());
+            String series = period == null ? "X" : "P" + period.getId();
+            Integer last = claims.lastInSeries(sheet, series);
+            claim.number(series, period == null ? "X" : period.getName(), last == null ? 1 : last + 1);
+        } else {
+            claim.number(sheets.nextClaimNumber(sheet));
+        }
+        claim.openedBy(user.strip());
+    }
+
+    /**
+     * Splits an amount (more than 0.00 and less than the claim's amount) off an OPEN claim (not a
+     * deferred one, nor one in a closed period): the claim keeps the rest and is freed from any
+     * statement; a new OPEN claim of the same person with the split-off amount, the same date and
+     * note, the next number, opened by the user and with a due-by fixed now from the terms in force
+     * on the date, shows the original's number as split-from. A user whose role may not open a claim
+     * cannot split one. Writes CLAIM_SPLIT (the original, ending into=<new number>) then
+     * CLAIM_OPENED for the new claim.
+     */
+    @Transactional
+    public Claim split(String sheet, String user, Long personId, Long id, BigDecimal amount) {
+        Claim claim = requireClaim(sheet, personId, id);
+        if (claim.getStatus() != ClaimStatus.OPEN) {
+            throw new ClaimSplitException("Claim " + id + " is " + claim.getStatus() + "; only an OPEN claim is split");
+        }
+        if (claim.isDeferredOn(sheets.today(sheet))) {
+            throw new ClaimSplitException("Claim " + id + " is deferred and cannot be split");
+        }
+        if (!access.may(sheet, user, Action.open)) {
+            throw new ClaimPermissionException("A " + access.roleOf(sheet, user) + " may not open a claim on this sheet");
+        }
+        if (amount.signum() <= 0 || amount.compareTo(claim.getAmount()) >= 0) {
+            throw new ClaimSplitException("The amount split off must be more than 0.00 and less than the claim's amount");
+        }
+        periods.requireOpen(sheet, claim.getDate());
+        Person person = requirePerson(sheet, personId);
+        LocalDate on = claim.getDate();
+        claim.reduceBy(amount);
+        claim.unbindFromStatement();
+        Claim part = new Claim(sheet, personId, amount, on, claim.getNote(), null,
+                on.plusDays(sheets.terms(sheet, person.gradeOn(on), on)));
+        part.changeStatus(ClaimStatus.OPEN);
+        giveNumber(sheet, user, part);
+        part.splitFrom(claim.getNumber());
+        part = claims.saveAndFlush(part);
+        logStatus(sheet, user, person, part);
+        record("CLAIM_SPLIT", sheet, user, person, claim, claim.getNumber(), " into=" + part.getNumber());
+        record("CLAIM_OPENED", sheet, user, person, part);
+        return part;
     }
 
     /**

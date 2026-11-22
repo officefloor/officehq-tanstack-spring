@@ -48,6 +48,11 @@ public class ClaimController {
     public record DeferRequest(@NotBlank @Size(max = 100) String user, @NotNull LocalDate until) {
     }
 
+    /** Who splits a claim, and the amount split off it. */
+    public record SplitRequest(@NotBlank @Size(max = 100) String user,
+            @NotNull @Digits(integer = 12, fraction = 2) BigDecimal amount) {
+    }
+
     /** Who moves a claim, and the person it moves to. */
     public record ReassignRequest(@NotBlank @Size(max = 100) String user, @NotNull Long toPersonId) {
     }
@@ -64,12 +69,12 @@ public class ClaimController {
     /** A claim with its status log (oldest first); the amount is shown with two decimals. */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String openedBy, boolean stated, String corrects, List<LogLineView> log,
-            boolean deferred, LocalDate deferredUntil, int proofs) {
+            boolean deferred, LocalDate deferredUntil, int proofs, String splitFrom) {
         static ClaimView of(Claim c, List<ClaimLogEntry> log, LocalDate today) {
             return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(), c.getOpenedBy(), c.isStated(),
                     c.getCorrects(), log.stream().map(LogLineView::of).toList(), c.isDeferredOn(today),
-                    c.getDeferredUntil(), c.getProofs());
+                    c.getDeferredUntil(), c.getProofs(), c.getSplitFrom());
         }
     }
 
@@ -183,6 +188,15 @@ public class ClaimController {
             @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
         return view(rollup.change(sheet, request.user(),
                 () -> service.changeStatus(sheet, request.user(), personId, id, ClaimStatus.VOID)));
+    }
+
+    /** Splits an amount off an OPEN claim into a new OPEN claim of the same person. */
+    @PostMapping("/people/{personId}/claims/{id}/split")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ClaimView split(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @PathVariable Long id, @RequestBody @Valid SplitRequest request) {
+        return view(rollup.change(sheet, request.user(),
+                () -> service.split(sheet, request.user(), personId, id, request.amount())));
     }
 
     /** Moves a DRAFT, OPEN or PENDING claim to another person on the sheet (a steward only). */

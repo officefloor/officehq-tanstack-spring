@@ -6,7 +6,7 @@ import { HttpError, postJson, putJson } from '../../api/http';
 import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import { usePeople } from '../people/people';
 import type { Person } from '../people/people';
-import { CLAIM_NUMBER, SIGNED_AMOUNT, claimsRootKey, personClaimsPath, useClaims, useClaimSummary } from './claims';
+import { AMOUNT, CLAIM_NUMBER, SIGNED_AMOUNT, claimsRootKey, personClaimsPath, useClaims, useClaimSummary } from './claims';
 import type { Claim, ClaimAction } from './claims';
 import { dueKey, useDues } from '../due/due';
 import { periodOf, usePeriods } from '../periods/periods';
@@ -61,6 +61,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
   const [reasons, setReasons] = useState<Record<number, string>>({});
   const [moveTo, setMoveTo] = useState<Record<number, string>>({});
   const [deferTo, setDeferTo] = useState<Record<number, string>>({});
+  const [splitOff, setSplitOff] = useState<Record<number, string>>({});
   const people = usePeople(sheet);
   const others = (people.data ?? []).filter((p) => p.id !== person.id);
 
@@ -178,6 +179,34 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
       })),
   });
 
+  const splitClaim = useMutation({
+    mutationFn: (body: { id: number; amount: string }) =>
+      postJson<Claim>(`${personClaimsPath(sheet, person.id)}/${body.id}/split`, { user, amount: body.amount }),
+    onSuccess: async (_c, body) => {
+      setSplitOff((m) => ({ ...m, [body.id]: '' }));
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: claimsRootKey(sheet) }),
+        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
+      ]);
+    },
+    onError: (_e, body) =>
+      setRowErrors((errs) => ({
+        ...errs,
+        [body.id]:
+          'That claim cannot be split: only an open claim, outside a closed period, by an amount above 0.00 and below its own.',
+      })),
+  });
+
+  const split = (id: number) => {
+    clearRowError(id);
+    const a = (splitOff[id] ?? '').trim();
+    if (!AMOUNT.test(a) || Number(a) <= 0) {
+      setRowErrors((errs) => ({ ...errs, [id]: 'Type an amount above 0.00, with up to two decimals, to split off.' }));
+      return;
+    }
+    splitClaim.mutate({ id, amount: a });
+  };
+
   const defer = (id: number) => {
     clearRowError(id);
     const until = (deferTo[id] ?? '').trim();
@@ -292,6 +321,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
             <span data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</span>{' '}
             <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
             <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
+            <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
             <button type="button" data-testid="claim-proof" disabled={proof.isPending} onClick={() => addProof(c.id)}>
               Add proof
             </button>{' '}
@@ -351,6 +381,25 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
               onClick={() => defer(c.id)}
             >
               Defer
+            </button>{' '}
+            <input
+              data-testid="claim-split-amount"
+              placeholder="Split off amount"
+              aria-label="Amount to split off"
+              value={splitOff[c.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setSplitOff((m) => ({ ...m, [c.id]: v }));
+                clearRowError(c.id);
+              }}
+            />{' '}
+            <button
+              type="button"
+              data-testid="claim-split"
+              disabled={splitClaim.isPending}
+              onClick={() => split(c.id)}
+            >
+              Split
             </button>{' '}
             <select
               data-testid="claim-reassign-to"

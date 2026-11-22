@@ -93,6 +93,10 @@ public class Claim {
     @Column(name = "proofs", nullable = false)
     private int proofs;
 
+    /** The number of the claim this one was split off from; null for a claim not made by a split. */
+    @Column(name = "split_from", length = 120)
+    private String splitFrom;
+
     protected Claim() {
     }
 
@@ -115,6 +119,20 @@ public class Claim {
     /** Whether the claim is a correction: a negative amount, with no floor and no late charge. */
     public boolean isCorrection() {
         return amount.signum() < 0;
+    }
+
+    /** Lowers the claim's amount as part of it is split off. */
+    void reduceBy(BigDecimal part) {
+        this.amount = this.amount.subtract(part).setScale(2, RoundingMode.UNNECESSARY);
+    }
+
+    /** Records the number of the claim this one was split off from. */
+    void splitFrom(String number) {
+        this.splitFrom = number;
+    }
+
+    public String getSplitFrom() {
+        return splitFrom;
     }
 
     /** Defers the claim until the date. */
