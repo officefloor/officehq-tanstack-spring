@@ -1,0 +1,136 @@
+diff --git a/src/main/frontend/features/pools/cuts.slot.tsx b/src/main/frontend/features/pools/cuts.slot.tsx
+new file mode 100644
+index 0000000..51a2a2b
+--- /dev/null
++++ b/src/main/frontend/features/pools/cuts.slot.tsx
+@@ -0,0 +1,35 @@
++import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
++import { SheetPanels } from '../../slots/defs/sheetPanels';
++import { usePeople } from '../people/people';
++import type { Person } from '../people/people';
++import { cutTotals, money, usePools } from './pools';
++
++/** The people's cut totals in cents as the pools now show them; undefined until the pools are loaded. */
++function useCutTotals(sheet: string) {
++  const pools = usePools(sheet);
++  const people = usePeople(sheet);
++  return pools.data ? cutTotals(pools.data, people.data) : undefined;
++}
++
++/** A person's cut total: their cuts across every pool they are a member of, added up. */
++function PersonCutTotal({ sheet, person }: { user: string; sheet: string; person: Person }) {
++  const totals = useCutTotals(sheet);
++  return <td data-testid="person-cut-total">{totals ? money(totals.get(person.id) ?? 0) : ''}</td>;
++}
++
++/** The sheet's cut total: everyone's cut total added up. */
++function CutTotal({ sheet }: { user: string; sheet: string }) {
++  const totals = useCutTotals(sheet);
++  const sum = totals ? [...totals.values()].reduce((a, b) => a + b, 0) : undefined;
++  return (
++    <p>
++      Cut total: <strong data-testid="rollup-cut-total">{sum === undefined ? '' : money(sum)}</strong>
++    </p>
++  );
++}
++
++export const contributions = [
++  PersonColumns.fill({ order: 16.5, Component: () => <th>Cut total</th> }),
++  PersonCells.fill({ order: 16.5, Component: PersonCutTotal }),
++  SheetPanels.fill({ order: 26.2, Component: CutTotal }),
++];
+diff --git a/src/main/frontend/features/pools/pools.slot.tsx b/src/main/frontend/features/pools/pools.slot.tsx
+index 76a8375..19daa75 100644
+--- a/src/main/frontend/features/pools/pools.slot.tsx
++++ b/src/main/frontend/features/pools/pools.slot.tsx
+@@ -5,11 +5,11 @@ import { postJson } from '../../api/http';
+ import { useSubmitOnce } from '../../api/submitOnce';
+ import { SheetPanels } from '../../slots/defs/sheetPanels';
+ import { usePeople } from '../people/people';
+-import { MAX_POOL_DEPTH, poolMembersPath, poolsKey, poolsPath, POOL_PREFIX, SHARE, usePools } from './pools';
++import { cutsShown as showsCuts, hundredths, memberRetired, poolTotal, MAX_POOL_DEPTH, poolMembersPath, poolsKey, poolsPath, POOL_PREFIX, SHARE, usePools } from './pools';
+ import type { Pool } from './pools';
+ 
+ /** Hundredths of a percent from a two-decimal share. */
+-const cents = (share: string) => Math.round(Number(share) * 100);
++const cents = hundredths;
+ 
+ /** One pool: its members with their shares, its total share and balance, and a form to add a member. */
+ /** Why a pool may not take another as a member (null: it may). */
+@@ -41,14 +41,10 @@ function PoolRow({ user, sheet, pool, all }: { user: string; sheet: string; pool
+   const [error, setError] = useState('');
+ 
+   // a member's retirement as the people list now has it, so retiring someone shows here at once
+-  const retired = (m: Pool['members'][number]) => {
+-    if (m.pool !== null) return false;
+-    const p = people.data?.find((x) => x.id === m.personId);
+-    return p ? p.retiredFrom !== null : m.retired;
+-  };
+-  const total = pool.members.reduce((t, m) => t + (retired(m) ? 0 : cents(m.share)), 0);
++  const retired = (m: Pool['members'][number]) => memberRetired(m, people.data);
++  const total = poolTotal(pool, people.data);
+   // the cuts as the server worked them out, shown only while the pool is still balanced here too
+-  const cutsShown = pool.balanced && total === 10000;
++  const cutsShown = showsCuts(pool, people.data);
+ 
+   const once = useSubmitOnce();
+   const add = useMutation({
+diff --git a/src/main/frontend/features/pools/pools.ts b/src/main/frontend/features/pools/pools.ts
+index faf56b9..ab5abdb 100644
+--- a/src/main/frontend/features/pools/pools.ts
++++ b/src/main/frontend/features/pools/pools.ts
+@@ -1,6 +1,7 @@
+ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ import { sheetKey } from '../session/session';
++import type { Person } from '../people/people';
+ 
+ /** A pool member: a person (personId) or another pool (pool, its name), its share percent (two
+  *  decimals), whether retired (a pool never is), and its cut of the pool's pot (two decimals; blank
+@@ -41,3 +42,46 @@ export function usePools(sheet: string) {
+     queryFn: () => getJson<Pool[]>(poolsPath(sheet)),
+   });
+ }
++
++/** Hundredths from a two-decimal figure (a share or a cut). */
++export const hundredths = (value: string) => Math.round(Number(value) * 100);
++
++/** A member's retirement as the people list now has it (so retiring someone shows at once), else as the pool had it. */
++export function memberRetired(m: PoolMember, people: Person[] | undefined): boolean {
++  if (m.pool !== null) return false;
++  const p = people?.find((x) => x.id === m.personId);
++  return p ? p.retiredFrom !== null : m.retired;
++}
++
++/** A pool's total share in hundredths of a percent, a retired member counting nothing. */
++export function poolTotal(pool: Pool, people: Person[] | undefined): number {
++  return pool.members.reduce((t, m) => t + (memberRetired(m, people) ? 0 : hundredths(m.share)), 0);
++}
++
++/** Whether a pool shows its cuts: the server's cuts, only while the pool is still balanced here too. */
++export function cutsShown(pool: Pool, people: Person[] | undefined): boolean {
++  return pool.balanced && poolTotal(pool, people) === 10000;
++}
++
++/**
++ * Each person's cut total in cents: their cuts across every pool they are a member of, as shown
++ * (a pool that shows no cuts adds nothing).
++ */
++export function cutTotals(pools: Pool[], people: Person[] | undefined): Map<number, number> {
++  const out = new Map<number, number>();
++  for (const pool of pools) {
++    if (!cutsShown(pool, people)) continue;
++    for (const m of pool.members) {
++      if (m.personId === null || m.cut === '') continue;
++      out.set(m.personId, (out.get(m.personId) ?? 0) + hundredths(m.cut));
++    }
++  }
++  return out;
++}
++
++/** Cents as a money figure with two decimals. */
++export function money(c: number): string {
++  const sign = c < 0 ? '-' : '';
++  const a = Math.abs(c);
++  return `${sign}${Math.floor(a / 100)}.${String(a % 100).padStart(2, '0')}`;
++}
