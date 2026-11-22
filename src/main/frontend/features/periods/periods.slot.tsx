@@ -66,6 +66,48 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
       setError('That period could not be added: its name is taken, or it overlaps another period.'),
   });
 
+  const [genFrom, setGenFrom] = useState('');
+  const [genTo, setGenTo] = useState('');
+  const [generated, setGenerated] = useState('');
+  const [genError, setGenError] = useState('');
+  const genOnce = useSubmitOnce();
+  const generate = useMutation({
+    onSettled: genOnce.release,
+    mutationFn: (body: { from: string | null; to: string }) =>
+      postJson<{ made: number }>(`${periodsPath(sheet)}/generate`, { user, ...body }),
+    onSuccess: async (r) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: periodsKey(sheet) }),
+        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
+      ]);
+      setGenerated(String(r.made));
+    },
+    onError: () => setGenError('The periods could not be generated: the to-date is before the from-date.'),
+  });
+
+  const submitGenerate = (e: FormEvent) => {
+    e.preventDefault();
+    setGenError('');
+    setGenerated('');
+    const f = genFrom.trim() === '' ? undefined : genFrom.trim();
+    const t = genTo.trim();
+    if ((f !== undefined && !validDate(f)) || !validDate(t)) {
+      setGenError('Type the dates as YYYY-MM-DD.');
+      return;
+    }
+    if (f !== undefined && t < f) {
+      setGenError('The to-date cannot be before the from-date.');
+      return;
+    }
+    if (!genOnce.take()) return;
+    generate.mutate({ from: f ?? null, to: t });
+  };
+
+  const genField = (set: (v: string) => void) => (e: { target: { value: string } }) => {
+    set(e.target.value);
+    setGenError('');
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError('');
@@ -113,6 +155,29 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
         {error && (
           <p role="alert" data-testid="period-form-error">
             {error}
+          </p>
+        )}
+      </form>
+      <form onSubmit={submitGenerate} data-testid="period-generate-form">
+        <label>
+          From{' '}
+          <input
+            data-testid="period-generate-from"
+            placeholder="YYYY-MM-DD (blank: today)"
+            value={genFrom}
+            onChange={genField(setGenFrom)}
+          />
+        </label>{' '}
+        <label>
+          To <input data-testid="period-generate-to" placeholder="YYYY-MM-DD" value={genTo} onChange={genField(setGenTo)} />
+        </label>{' '}
+        <button type="submit" data-testid="period-generate" disabled={generate.isPending}>
+          Generate monthly periods
+        </button>{' '}
+        Made: <span data-testid="period-generated">{generated}</span>
+        {genError && (
+          <p role="alert" data-testid="period-generate-error">
+            {genError}
           </p>
         )}
       </form>

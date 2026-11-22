@@ -2,6 +2,8 @@ package net.officefloor.hq.app.period;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.List;
@@ -85,6 +87,39 @@ public class PeriodService {
         audit.recordOnCommit("PERIOD_ADDED sheet=" + sheet + " by=" + user.strip() + " period=" + n + " from="
                 + from + " to=" + to);
         return period;
+    }
+
+    /**
+     * Generates one period per calendar month from the from-date's month to the to-date's month
+     * (a null from-date is the sheet's today), each from the first to the last day of its month and
+     * named yyyy-mm. A month whose name is taken or whose days overlap a period is left out.
+     * Refused when the to-date is before the from-date. Writes PERIOD_ADDED for each one made.
+     */
+    @Transactional
+    public List<Period> generate(String sheet, String user, LocalDate fromDate, LocalDate to) {
+        sheets.lock(sheet);
+        LocalDate from = fromDate != null ? fromDate : sheets.today(sheet);
+        if (to.isBefore(from)) {
+            throw new PeriodRefusedException("The to-date is before the from-date");
+        }
+        List<Period> existing = new ArrayList<>(periods.findBySheetIdOrderByFromAsc(sheet));
+        List<Period> made = new ArrayList<>();
+        YearMonth last = YearMonth.from(to);
+        for (YearMonth m = YearMonth.from(from); !m.isAfter(last); m = m.plusMonths(1)) {
+            String name = m.toString();
+            LocalDate start = m.atDay(1);
+            LocalDate end = m.atEndOfMonth();
+            boolean clash = existing.stream().anyMatch(p -> p.getName().equals(name) || p.overlaps(start, end));
+            if (clash) {
+                continue;
+            }
+            Period period = periods.saveAndFlush(new Period(sheet, name, start, end));
+            existing.add(period);
+            made.add(period);
+            audit.recordOnCommit("PERIOD_ADDED sheet=" + sheet + " by=" + user.strip() + " period=" + name
+                    + " from=" + start + " to=" + end);
+        }
+        return made;
     }
 
     /** The closed period whose dates contain the date, or null. */

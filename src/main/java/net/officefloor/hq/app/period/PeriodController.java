@@ -60,6 +60,21 @@ public class PeriodController {
         return PeriodView.of(service.add(sheet, request.user(), request.name(), request.from(), request.to()));
     }
 
+    /** Monthly periods to generate: a from-date (null: the sheet's today) and a to-date. */
+    public record GenerateRequest(@NotBlank @Size(max = 100) String user, LocalDate from, @NotNull LocalDate to) {
+    }
+
+    /** How many periods a generate made. */
+    public record GenerateView(int made) {
+    }
+
+    /** Generates one period per calendar month between the dates, leaving out those that clash. */
+    @PostMapping("/generate")
+    public GenerateView generate(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid GenerateRequest request) {
+        return new GenerateView(service.generate(sheet, request.user(), request.from(), request.to()).size());
+    }
+
     /** Closes a period, fixing its due-total. */
     @PostMapping("/{name}/close")
     public PeriodView close(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable String name,
