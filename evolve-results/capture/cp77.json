@@ -1,0 +1,64 @@
+{
+  "checkpoint": 77,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp77_note-required",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet gains a note threshold (settings, dated like the floor; SETTING_CHANGED\nkey=note-threshold value=<amount>; blank means none). A claim whose due is above the threshold in\nforce on its date cannot be opened with an empty note: opening it, alone or by the bulk button, is\nrefused with an error on the claim.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet gains a note threshold (settings, dated like the floor; SETTING_CHANGED\nkey=note-threshold value=<amount>; blank means none). A claim whose due is above the threshold in\nforce on its date cannot be opened with an empty note: opening it, alone or by the bulk button, is\nrefused with an error on the claim.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "56f7b3892d1f5905a53cbce620f7f1b6daa874f6",
+  "reset_sha": "",
+  "preagent_sha": "8ee999410a2aca02a7354379580a878f549bcda5",
+  "prev_sha": "8ee999410a2aca02a7354379580a878f549bcda5",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8371592,
+    "input_tokens": 34,
+    "output_tokens": 7653,
+    "cache_read_tokens": 798096,
+    "cache_creation_tokens": 65543,
+    "num_turns": 19,
+    "duration_ms": 164959,
+    "duration_api_ms": 71393,
+    "model": "claude-opus-5-5",
+    "session_id": "f9a9b6f5-3d16-437f-9e12-cd6b952b3279",
+    "stop_reason": "success",
+    "result_text": "The note threshold is in, and all 4 acceptance tests pass with `bin/e2e`.\n\n**How it behaves**\n- **Setting:** `note-threshold` is a dated setting, saved the same way as the floor. Each save writes `SETTING_CHANGED key=note-threshold value=<amount>` to the audit file, followed by `from=<date>` when you give a from-date. Leaving it blank means there is no threshold.\n- **Opening a claim:** a claim can't be opened if its due is above the threshold in force on the claim's date and its note is empty. A note of only spaces counts as empty.\n- **Which due is compared:** the one shown on the claim, after the floor is applied. For example, a 10.00 claim at a 10% rate has a due of 1.00, but a 2.00 floor raises it to 2.00, so a 1.50 threshold blocks it.\n- **When there's no due:** a claim with no rate (due shown as `n/a`) is never blocked.\n- **Refusals:** opening one claim shows the error on that claim and changes nothing. The bulk open button counts these claims as refused.\n\n**What changed**\n- **Server:** `DatedSettings` has the new `note-threshold` key and `SheetService` reads it. There's a new endpoint, `PUT /settings/note-threshold`, and the settings view now includes `noteThreshold`. The check is in `ClaimService.changeStatus` and throws a new `ClaimNoteException` (409). Bulk open goes through the same code, so it refuses these claims too.\n- **Front end:** the settings form has a \"Note threshold\" field with its own from-date. It is validated like the proof threshold, and the value in force shows under `setting-note-threshold-current`.\n\nI didn't add a database migration: dated settings are stored by key in an existing table, so the new key fits there.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8371592,
+        "num_turns": 19,
+        "duration_ms": 164959,
+        "duration_api_ms": 71393,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp77.agent.jsonl",
+  "agent_diff_file": "cp77.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
