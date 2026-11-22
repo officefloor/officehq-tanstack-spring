@@ -4,6 +4,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -39,7 +42,8 @@ import org.springframework.transaction.annotation.Transactional;
  * sheet's today has no rate on the sheet's today their due-total is unknown (null, shown n/a),
  * unless a counted settled or stated claim, one priced at another grade (the one in force on its
  * date), or one dated on or before today priced at a rate that has since ended, keeps a figure: then it is the sum of the figures there are. The sheet's due-total is everyone's due-total added up,
- * skipping unknown ones. A period's due-total is the sum of the dues of the claims whose
+ * skipping unknown ones, leaving out the single highest and single lowest when three or more people
+ * have a known due-total. A period's due-total is the sum of the dues of the claims whose
  * date falls in it and that counted at the end of the period's last day, skipping unknown ones; 0.00 with
  * none. A claim counts for a period by the status its status log records for it at the end of the
  * period's last day (a claim added after then does not count); the figure is its due as shown now, and a
@@ -61,7 +65,9 @@ import org.springframework.transaction.annotation.Transactional;
  * claim's date do not move it. A claim is overdue when it is OPEN
  * and its due-by is before the sheet's today. A person's overdue count and overdue-total are the
  * number and the summed dues (skipping unknown ones) of their overdue claims that count (so not
- * those a hold leaves out); the sheet's are everyone's added up.
+ * those a hold leaves out); the sheet's count is everyone's added up, and its overdue-total is
+ * everyone's added up leaving out the single highest and single lowest when there are three or more
+ * people.
  * <p>
  * An overdue claim's due gains, for each full 30 days past its due-by, the late percent in force on
  * that boundary date (the due-by plus 30, 60, 90 ... days) of its figure (the stated figure if a
@@ -237,8 +243,33 @@ public class DueService {
                 total = total.add(due);
             }
         }
+        total = trimmed(peopleDue.values());
+        List<BigDecimal> overdueFigures = new ArrayList<>();
+        peopleOverdue.values().forEach(o -> overdueFigures.add(o.total()));
+        totalOverdue = new OverdueTotals(totalOverdue.count(), trimmed(overdueFigures));
         return new Dues(claimDue, peopleDue, total, periodDue, overdue, peopleOverdue, totalOverdue, figures, excess,
                 personPeriodDue);
+    }
+
+    /**
+     * A sheet total: the figures added up (unknown ones skipped), leaving out the single highest and
+     * the single lowest when there are three or more figures; 0.00 with none.
+     */
+    static BigDecimal trimmed(Collection<BigDecimal> values) {
+        List<BigDecimal> known = new ArrayList<>();
+        for (BigDecimal v : values) {
+            if (v != null) {
+                known.add(v);
+            }
+        }
+        BigDecimal sum = BigDecimal.ZERO.setScale(2);
+        for (BigDecimal v : known) {
+            sum = sum.add(v);
+        }
+        if (known.size() >= 3) {
+            sum = sum.subtract(Collections.max(known)).subtract(Collections.min(known));
+        }
+        return sum.setScale(2);
     }
 
     /**

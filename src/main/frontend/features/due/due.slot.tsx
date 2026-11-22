@@ -15,7 +15,7 @@ function ExcessCell({ sheet, person }: { user: string; sheet: string; person: Pe
   return <td data-testid="person-excess">{dues.data ? (dues.data.excess?.[person.id] ?? '0.00') : ''}</td>;
 }
 
-/** The sheet's due-total: everyone's due-total added up, skipping n/a. */
+/** The sheet's due-total: everyone's due-total added up, skipping n/a, less the highest and lowest when three or more. */
 function DueTotal({ sheet }: { user: string; sheet: string }) {
   const dues = useDues(sheet);
   return (
