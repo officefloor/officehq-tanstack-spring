@@ -2,7 +2,10 @@ package net.officefloor.hq.app.statement;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.access.AccessService;
@@ -36,10 +39,13 @@ public class StatementService {
     private final DueService dues;
     private final Audit audit;
     private final AccessService access;
+    private final StatementBindingRepository bindings;
 
     public StatementService(StatementRepository statements, ClaimRepository claims, PersonRepository people,
-            SheetService sheets, DueService dues, Audit audit, AccessService access) {
+            SheetService sheets, DueService dues, Audit audit, AccessService access,
+            StatementBindingRepository bindings) {
         this.access = access;
+        this.bindings = bindings;
         this.statements = statements;
         this.claims = claims;
         this.people = people;
@@ -55,7 +61,7 @@ public class StatementService {
         Map<Long, Summary> out = new LinkedHashMap<>();
         for (Statement s : statements.findBySheetIdOrderByIdAsc(sheet)) {
             int had = out.containsKey(s.getPersonId()) ? out.get(s.getPersonId()).count() : 0;
-            out.put(s.getPersonId(), new Summary(had + 1, s.getDueTotal(), s.getTakenOn()));
+            out.put(s.getPersonId(), new Summary(had + 1, s.getDueTotal(), s.getDate()));
         }
         return out;
     }
@@ -71,24 +77,93 @@ public class StatementService {
         DueService.Dues now = dues.dues(sheet);
         BigDecimal dueTotal = now.people().get(personId);
         int counted = 0;
+        List<StatementBinding.Bound> bound = new ArrayList<>();
         for (Claim c : claims.findBySheetIdAndPersonId(sheet, personId)) {
             // An OPEN or PENDING claim a hold leaves out (or a deferred one) does not count, so a statement leaves it live.
             boolean counts = ClaimService.counts(c, person, today);
             if (counts) {
                 // A statement binds the rate figure: never the late charge, nor the floor.
                 c.bindToStatement(now.figures().get(c.getId()));
+                bound.add(new StatementBinding.Bound(c.getId(), c.getStatedDue()));
                 counted++;
             } else {
                 c.unbindFromStatement();
             }
         }
         claims.flush();
+        bindings.save(new StatementBinding(sheet, personId, today, bound));
         Statement statement = statements.saveAndFlush(
                 new Statement(sheet, personId, dueTotal, counted, today, user.strip()));
         audit.recordOnCommit("STATEMENT sheet=" + sheet + " by=" + user.strip() + " name=" + person.getName()
                 + " due-total=" + (dueTotal == null ? "n/a" : dueTotal.setScale(2).toPlainString())
                 + " claims=" + counted);
         return statement;
+    }
+
+    /**
+     * Takes a statement for the person as of a date on or before the sheet's today (null: now),
+     * writing STATEMENT with asof=<date> at its end. Their claims are taken as they stood at the end
+     * of that date (only changes made while the sheet's today was on or before it count, see
+     * {@link DueService#asOf}): those that counted then are bound to their figures then, the rest
+     * freed. Refused for a date after the sheet's today, or one before the person was added.
+     */
+    @Transactional
+    public Statement take(String sheet, String user, Long personId, LocalDate asOf) {
+        if (asOf == null) {
+            return take(sheet, user, personId);
+        }
+        sheets.lock(sheet);
+        Person person = people.findByIdAndSheetId(personId, sheet)
+                .orElseThrow(() -> new PersonNotFoundException(sheet, personId));
+        LocalDate today = sheets.today(sheet);
+        if (asOf.isAfter(today)) {
+            throw new StatementRefusedException("A statement is taken as of a date on or before the sheet's today");
+        }
+        if (!person.existedAsOf(asOf)) {
+            throw new StatementRefusedException("The person had not been added by " + asOf);
+        }
+        DueService.AsOf then = dues.asOf(sheet, person, asOf, boundAsOf(sheet, personId, asOf));
+        int counted = 0;
+        List<StatementBinding.Bound> bound = new ArrayList<>();
+        for (Claim c : claims.findBySheetIdAndPersonId(sheet, personId)) {
+            if (then.counted().contains(c.getId())) {
+                c.bindToStatement(then.figures().get(c.getId()));
+                bound.add(new StatementBinding.Bound(c.getId(), c.getStatedDue()));
+                counted++;
+            } else {
+                c.unbindFromStatement();
+            }
+        }
+        claims.flush();
+        bindings.save(new StatementBinding(sheet, personId, today, bound));
+        BigDecimal dueTotal = then.dueTotal();
+        Statement statement = statements.saveAndFlush(
+                new Statement(sheet, personId, dueTotal, counted, today, user.strip(), asOf));
+        audit.recordOnCommit("STATEMENT sheet=" + sheet + " by=" + user.strip() + " name=" + person.getName()
+                + " due-total=" + (dueTotal == null ? "n/a" : dueTotal.setScale(2).toPlainString())
+                + " claims=" + counted + " asof=" + asOf);
+        return statement;
+    }
+
+    /**
+     * The person's claims bound by a statement at the end of the date, with their stated figures:
+     * those the last binding made while the sheet's today was on or before it bound (a cancel binds
+     * none).
+     */
+    private Map<Long, BigDecimal> boundAsOf(String sheet, Long personId, LocalDate asOf) {
+        StatementBinding last = null;
+        for (StatementBinding b : bindings.findBySheetIdAndPersonIdOrderByIdAsc(sheet, personId)) {
+            if (!b.getOn().isAfter(asOf)) {
+                last = b;
+            }
+        }
+        Map<Long, BigDecimal> out = new HashMap<>();
+        if (last != null) {
+            for (StatementBinding.Bound b : last.getClaims()) {
+                out.put(b.getClaimId(), b.getStatedDue());
+            }
+        }
+        return out;
     }
 
     /**
@@ -113,6 +188,7 @@ public class StatementService {
             }
         }
         claims.flush();
+        bindings.save(new StatementBinding(sheet, personId, sheets.today(sheet), List.of()));
         statements.delete(last);
         statements.flush();
         audit.recordOnCommit("STATEMENT_CANCELLED sheet=" + sheet + " by=" + user.strip() + " name="

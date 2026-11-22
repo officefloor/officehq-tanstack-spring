@@ -52,11 +52,13 @@ public class RateService {
     }
 
     private final RateRepository rates;
+    private final RateChangeRepository changes;
     private final SheetService sheets;
     private final Audit audit;
 
-    public RateService(RateRepository rates, SheetService sheets, Audit audit) {
+    public RateService(RateRepository rates, RateChangeRepository changes, SheetService sheets, Audit audit) {
         this.rates = rates;
+        this.changes = changes;
         this.sheets = sheets;
         this.audit = audit;
     }
@@ -72,6 +74,23 @@ public class RateService {
     @Transactional(readOnly = true)
     public Rates rates(String sheet) {
         return new Rates(list(sheet));
+    }
+
+    /**
+     * The sheet's rates as they stood after every rate set while the sheet's today was on or before
+     * the date: the sets replayed in order, each replacing the one with the same grade and from-date.
+     */
+    @Transactional(readOnly = true)
+    public Rates ratesAsOf(String sheet, LocalDate asOf) {
+        sheets.today(sheet);
+        Map<String, Rate> byKey = new java.util.LinkedHashMap<>();
+        for (RateChange c : changes.findBySheetIdOrderByIdAsc(sheet)) {
+            if (!c.getSetOn().isAfter(asOf)) {
+                byKey.put(c.getGrade() + "#" + c.getFrom(),
+                        new Rate(sheet, c.getGrade(), c.getFrom(), c.getTo(), c.getPct()));
+            }
+        }
+        return new Rates(byKey.values().stream().sorted(ORDER).toList());
     }
 
     /** The percent of each grade in force on the sheet's today (grades with none are left out). */
@@ -95,7 +114,7 @@ public class RateService {
      */
     @Transactional
     public Rate set(String sheet, String user, Grade grade, LocalDate from, LocalDate to, BigDecimal pct) {
-        sheets.today(sheet);
+        LocalDate today = sheets.today(sheet);
         if (from != null && to != null && to.isBefore(from)) {
             throw new RateRefusedException(grade, from, to);
         }
@@ -108,6 +127,7 @@ public class RateService {
             rate.setTo(to);
             rates.flush();
         }
+        changes.save(new RateChange(sheet, grade, from, to, rate.getPct(), today));
         audit.recordOnCommit("RATE_SET sheet=" + sheet + " by=" + user.strip() + " grade=" + grade
                 + " rate=" + rate.getPct().toPlainString() + (from == null ? "" : " from=" + from)
                 + (to == null ? "" : " to=" + to));

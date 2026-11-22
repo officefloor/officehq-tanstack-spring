@@ -45,6 +45,7 @@ public class PersonService {
         requireNameFree(sheet, name, null);
         Person created = new Person(sheet, name, grade);
         created.setTerms(terms);
+        created.setAddedOn(sheetService.today(sheet));
         Person person = people.saveAndFlush(created);
         record("PERSON_ADDED", sheet, user, person, sheetService.today(sheet),
                 terms != null ? " terms=" + terms : "");
@@ -93,7 +94,7 @@ public class PersonService {
         Person person = people.findByIdAndSheetId(id, sheet)
                 .orElseThrow(() -> new PersonNotFoundException(sheet, id));
         LocalDate on = from != null ? from : sheetService.today(sheet);
-        person.retire(on);
+        person.retire(on, sheetService.today(sheet));
         people.flush();
         audit.recordOnCommit("PERSON_RETIRED sheet=" + sheet + " by=" + user.strip() + " name=" + person.getName()
                 + " from=" + on);
@@ -112,7 +113,7 @@ public class PersonService {
         if (to != null && to.isBefore(on)) {
             throw new HoldRefusedException(person.getName(), on, to);
         }
-        person.hold(new PersonHold(on, to));
+        person.hold(new PersonHold(on, to, sheetService.today(sheet)));
         people.flush();
         audit.recordOnCommit("PERSON_HELD sheet=" + sheet + " by=" + user.strip() + " name=" + person.getName()
                 + " from=" + on);

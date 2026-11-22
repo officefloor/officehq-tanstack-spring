@@ -287,6 +287,98 @@ public class DueService {
     }
 
     /**
+     * A person's claims as they stood at the end of a date: each claim's figure (the rate figure, the
+     * stated figure where bound, the settled due where settled; null where unknown) and due, which
+     * of them counted, and the person's due-total then (null: n/a).
+     */
+    public record AsOf(Map<Long, BigDecimal> figures, Map<Long, BigDecimal> dues, Set<Long> counted,
+            BigDecimal dueTotal) {
+    }
+
+    /**
+     * The person's claims as they stood at the end of {@code asOf}: only the changes made while the
+     * sheet's today was on or before that date count (a claim's status and settled due by its
+     * status log, the rates and dated settings set, the holds put on and the retirement), and that
+     * date stands in for the sheet's today in every figure. {@code bound} holds the claims bound by a
+     * statement then, with their stated figures. A claim not yet added then is left out.
+     */
+    @Transactional(readOnly = true)
+    public AsOf asOf(String sheet, Person person, LocalDate asOf, Map<Long, BigDecimal> bound) {
+        RateService.Rates dated = rates.ratesAsOf(sheet, asOf);
+        DatedSettings settings = sheets.settingsAsOf(sheet, asOf);
+        BigDecimal cap = settings.capOn(asOf);
+        LocalDate policyDate = sheets.policyDateSet(sheet);
+        if (policyDate == null) {
+            policyDate = asOf;
+        }
+        List<Claim> sheetClaims = claims.list(sheet);
+        Map<String, LocalDate> dateOfNumber = new HashMap<>();
+        for (Claim c : sheetClaims) {
+            if (c.getNumber() != null) {
+                dateOfNumber.putIfAbsent(c.getPersonId() + "#" + c.getNumber(), c.getDate());
+            }
+        }
+        Map<Long, List<ClaimLogEntry>> logs = claims.logs(sheet);
+        Map<Long, BigDecimal> figures = new LinkedHashMap<>();
+        Map<Long, BigDecimal> dues = new LinkedHashMap<>();
+        Set<Long> counted = new HashSet<>();
+        BigDecimal sum = BigDecimal.ZERO.setScale(2);
+        boolean keeps = false;
+        for (Claim c : sheetClaims) {
+            if (!c.getPersonId().equals(person.getId())) {
+                continue;
+            }
+            ClaimLogEntry last = null;
+            List<ClaimLogEntry> log = logs.get(c.getId());
+            if (log != null) {
+                for (ClaimLogEntry e : log) {
+                    if (!e.getOn().isAfter(asOf)) {
+                        last = e;
+                    }
+                }
+            }
+            if (last == null) {
+                continue; // not yet added then
+            }
+            ClaimStatus status = last.getStatus();
+            LocalDate roundsBy = c.getCorrects() == null ? c.getDate()
+                    : dateOfNumber.getOrDefault(c.getPersonId() + "#" + c.getCorrects(), c.getDate());
+            RoundingMode mode = rounding(roundsBy, policyDate);
+            BigDecimal settledDue = status == ClaimStatus.SETTLED ? last.getDue() : null;
+            boolean isBound = bound.containsKey(c.getId()) && status != ClaimStatus.PENDING;
+            BigDecimal fixed = settledDue != null ? settledDue : isBound ? bound.get(c.getId()) : null;
+            BigDecimal figure = fixed != null || isBound ? fixed
+                    : due(c.getAmount(), dated.on(person.gradeOn(c.getDate()), c.getDate()), mode);
+            figures.put(c.getId(), figure);
+            boolean deferred = status == ClaimStatus.OPEN && c.getDeferredUntil() != null
+                    && asOf.isBefore(c.getDeferredUntil());
+            LocalDate dueBy = c.getDueBy();
+            boolean late = status.isOpen() && !deferred && dueBy.isBefore(asOf);
+            BigDecimal due = settledDue != null || c.isCorrection() ? figure
+                    : floored(late ? withLateCharge(figure, settings::latePctOn, dueBy, asOf, mode) : figure,
+                            settings.floorOn(c.getDate()));
+            dues.put(c.getId(), due);
+            boolean leftOut = status.isOpen() && !isBound
+                    && (person.isHeldOnAsOf(c.getDate(), asOf) || person.isRetiredAsOf(asOf));
+            if (status.counts() && !leftOut && !deferred) {
+                counted.add(c.getId());
+                if (due != null) {
+                    sum = sum.add(due);
+                    if (fixed != null || person.gradeOn(c.getDate()) != person.gradeOn(asOf)
+                            || !c.getDate().isAfter(asOf)) {
+                        keeps = true;
+                    }
+                }
+            }
+        }
+        BigDecimal total = dated.on(person.gradeOn(asOf), asOf) == null && !keeps ? null : sum;
+        if (total != null && cap != null && total.compareTo(cap) > 0) {
+            total = cap.setScale(2);
+        }
+        return new AsOf(figures, dues, counted, total);
+    }
+
+    /**
      * A sheet total: the figures added up (unknown ones skipped), leaving out the single highest and
      * the single lowest when there are three or more figures; 0.00 with none.
      */

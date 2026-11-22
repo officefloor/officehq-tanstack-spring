@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class StatementController {
 
     /** Who takes a statement. */
-    public record StatementRequest(@NotBlank @Size(max = 100) String user) {
+    public record StatementRequest(@NotBlank @Size(max = 100) String user, LocalDate asOf) {
     }
 
     /** A person's statements: how many, the last one's due-total ("n/a" where unknown) and its date. */
@@ -55,7 +55,7 @@ public class StatementController {
     @ResponseStatus(HttpStatus.CREATED)
     public SummaryView take(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
             @RequestBody @Valid StatementRequest request) {
-        Statement s = rollup.change(sheet, request.user(), () -> service.take(sheet, request.user(), personId));
+        Statement s = rollup.change(sheet, request.user(), () -> service.take(sheet, request.user(), personId, request.asOf()));
         return SummaryView.of(service.summaries(sheet).get(s.getPersonId()));
     }
 

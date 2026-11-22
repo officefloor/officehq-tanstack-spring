@@ -12,10 +12,13 @@ public class SheetService {
 
     private final SheetRepository sheets;
     private final DatedSettingRepository dated;
+    private final DatedSettingChangeRepository datedChanges;
 
-    public SheetService(SheetRepository sheets, DatedSettingRepository dated) {
+    public SheetService(SheetRepository sheets, DatedSettingRepository dated,
+            DatedSettingChangeRepository datedChanges) {
         this.sheets = sheets;
         this.dated = dated;
+        this.datedChanges = datedChanges;
     }
 
     /** Loads the sheet with this id, starting an empty one if it was never loaded before. */
@@ -47,12 +50,30 @@ public class SheetService {
     }
 
     /**
+     * The sheet's dated settings as they stood after every value recorded while the sheet's today
+     * was on or before the date: the values replayed in order, each replacing the one recorded for
+     * the same key from the same date.
+     */
+    @Transactional(readOnly = true)
+    public DatedSettings settingsAsOf(String id, LocalDate asOf) {
+        today(id);
+        java.util.Map<String, DatedSetting> byKey = new java.util.LinkedHashMap<>();
+        for (DatedSettingChange c : datedChanges.findBySheetIdOrderByIdAsc(id)) {
+            if (!c.getSetOn().isAfter(asOf)) {
+                byKey.put(c.getKey() + "#" + c.getFrom(), new DatedSetting(id, c.getKey(), c.getFrom(), c.getValue()));
+            }
+        }
+        return new DatedSettings(byKey.values().stream()
+                .sorted(java.util.Comparator.comparing(DatedSetting::getFrom)).toList());
+    }
+
+    /**
      * Records a dated setting's value (null: blank) from the date, keeping the values already
      * recorded; a value already recorded from that date is replaced.
      */
     @Transactional
     public void record(String id, String key, LocalDate from, String value) {
-        today(id);
+        datedChanges.save(new DatedSettingChange(id, key, from, value, today(id)));
         DatedSetting s = dated.findBySheetIdAndKeyAndFrom(id, key, from).orElse(null);
         if (s == null) {
             dated.saveAndFlush(new DatedSetting(id, key, from, value));
@@ -96,6 +117,12 @@ public class SheetService {
     @Transactional(readOnly = true)
     public BigDecimal latePct(String id, LocalDate on) {
         return settings(id).latePctOn(on);
+    }
+
+    /** The sheet's policy date as set; null when blank. */
+    @Transactional(readOnly = true)
+    public LocalDate policyDateSet(String id) {
+        return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id)).getPolicyDate();
     }
 
     /** The sheet's policy date in force: the one set, else the sheet's today. */

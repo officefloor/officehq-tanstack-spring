@@ -60,6 +60,14 @@ public class Person {
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
 
+    /** The sheet's today when the person was retired; null: counts from the beginning of time. */
+    @Column(name = "retired_on")
+    private LocalDate retiredOn;
+
+    /** The sheet's today when the person was added; null when not kept (added before it was). */
+    @Column(name = "added_on")
+    private LocalDate addedOn;
+
     /**
      * The person's holds, in the order they were put on. While a hold covers a claim's date, that
      * claim, if OPEN or PENDING and not bound by a statement, counts in no live total. Adding one
@@ -159,6 +167,38 @@ public class Person {
 
     public void retire(LocalDate from) {
         this.retiredFrom = from;
+    }
+
+    /** Retires the person from the date, on the sheet's today. */
+    public void retire(LocalDate from, LocalDate today) {
+        this.retiredFrom = from;
+        this.retiredOn = today;
+    }
+
+    /**
+     * Whether, as the person stood at the end of {@code asOf} (only a retirement made while the
+     * sheet's today was on or before it counts), their retirement date is reached on that date.
+     */
+    public boolean isRetiredAsOf(LocalDate asOf) {
+        return isRetiredOn(asOf) && (retiredOn == null || !retiredOn.isAfter(asOf));
+    }
+
+    /** Whether one of the holds put on while the sheet's today was on or before {@code asOf} covers the date. */
+    public boolean isHeldOnAsOf(LocalDate date, LocalDate asOf) {
+        return holds.stream().anyMatch(h -> h.putOnBy(asOf) && h.covers(date));
+    }
+
+    public LocalDate getAddedOn() {
+        return addedOn;
+    }
+
+    public void setAddedOn(LocalDate addedOn) {
+        this.addedOn = addedOn;
+    }
+
+    /** Whether the person had been added while the sheet's today was on or before the date. */
+    public boolean existedAsOf(LocalDate asOf) {
+        return addedOn == null || !addedOn.isAfter(asOf);
     }
 
     /** Whether the person has any hold. */

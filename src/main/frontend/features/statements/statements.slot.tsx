@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/submitOnce';
@@ -11,7 +12,8 @@ import { usePersonError } from '../people/personError';
 
 /**
  * A person's statements: how many were taken, the last one's due-total and date, and the button
- * that takes the next one (binding their counting claims to the figures they have now), and the
+ * that takes the next one (binding their counting claims to the figures they have now, or as they
+ * stood at the end of the date entered beside it), and the
  * one that cancels the last (a steward only), freeing the claims it bound.
  */
 function StatementCell({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
@@ -19,10 +21,16 @@ function StatementCell({ user, sheet, person }: { user: string; sheet: string; p
   const queryClient = useQueryClient();
   const [error, setError] = usePersonError(sheet, person.id);
   const once = useSubmitOnce();
+  // The date the next statement is taken as of; blank takes it now.
+  const [asOf, setAsOf] = useState('');
 
   const take = useMutation({
-    onSettled: once.release,
-    mutationFn: () => postJson<StatementSummary>(statementPath(sheet, person.id), { user }),
+    onSettled: () => {
+      setAsOf('');
+      once.release();
+    },
+    mutationFn: (date: string) =>
+      postJson<StatementSummary>(statementPath(sheet, person.id), date ? { user, asOf: date } : { user }),
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: statementsKey(sheet) }),
@@ -55,7 +63,7 @@ function StatementCell({ user, sheet, person }: { user: string; sheet: string; p
   const press = () => {
     setError('');
     if (!once.take()) return;
-    take.mutate();
+    take.mutate(asOf);
   };
 
   const mine = statements.data?.[person.id];
@@ -64,6 +72,16 @@ function StatementCell({ user, sheet, person }: { user: string; sheet: string; p
       <span data-testid="person-statement-count">{statements.data ? (mine?.count ?? 0) : ''}</span>{' '}
       <span data-testid="person-stated-total">{mine?.dueTotal ?? ''}</span>{' '}
       <span data-testid="person-statement-date">{mine?.date ?? ''}</span>{' '}
+      <input
+        type="date"
+        aria-label="Statement as of"
+        data-testid="person-statement-asof"
+        value={asOf}
+        onChange={(e) => {
+          setError('');
+          setAsOf(e.target.value);
+        }}
+      />{' '}
       <button type="button" data-testid="person-statement" disabled={take.isPending} onClick={press}>
         Statement
       </button>{' '}

@@ -15,12 +15,26 @@ public class PersonHold {
     @Column(name = "to_date")
     private LocalDate to;
 
+    /** The sheet's today when the hold was put on; null: from the beginning of time. */
+    @Column(name = "set_on")
+    private LocalDate setOn;
+
     protected PersonHold() {
     }
 
     public PersonHold(LocalDate from, LocalDate to) {
+        this(from, to, null);
+    }
+
+    public PersonHold(LocalDate from, LocalDate to, LocalDate setOn) {
         this.from = from;
         this.to = to;
+        this.setOn = setOn;
+    }
+
+    /** Whether the hold was put on while the sheet's today was on or before the date. */
+    public boolean putOnBy(LocalDate asOf) {
+        return setOn == null || !setOn.isAfter(asOf);
     }
 
     public LocalDate getFrom() {
