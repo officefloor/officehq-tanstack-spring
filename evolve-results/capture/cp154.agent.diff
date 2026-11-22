@@ -1,0 +1,173 @@
+diff --git a/src/main/frontend/features/due/due.ts b/src/main/frontend/features/due/due.ts
+index abc73ff..63dccee 100644
+--- a/src/main/frontend/features/due/due.ts
++++ b/src/main/frontend/features/due/due.ts
+@@ -37,6 +37,10 @@ export type Dues = {
+   tags: Record<string, string>;
+   /** The due-total of every calendar month (yyyy-mm) any claim is dated in, by month: the dues of the counted claims dated in it. */
+   months: Record<string, string>;
++  /** The classic due-total by period name: claims counted by their status now (closed periods: the figure fixed at closing). */
++  classicPeriods: Record<string, string>;
++  /** The sheet's classic due-total: everyone's due-total added up (not trimmed). */
++  classicTotal: string;
+ };
+ 
+ /** How many counted claims are overdue and the sum of their dues. */
+diff --git a/src/main/frontend/features/summary/classicSummary.slot.tsx b/src/main/frontend/features/summary/classicSummary.slot.tsx
+new file mode 100644
+index 0000000..44468cd
+--- /dev/null
++++ b/src/main/frontend/features/summary/classicSummary.slot.tsx
+@@ -0,0 +1,42 @@
++import { SheetPanels } from '../../slots/defs/sheetPanels';
++import { useDues } from '../due/due';
++import { usePeriods } from '../periods/periods';
++
++/**
++ * The classic summary, shown beside the summary: per period, its due-total counting each claim by
++ * its status now (a closed period shows the figure fixed when it closed); and the sheet's due-total
++ * with no trimming (everyone's due-total added up). Both figures are worked out by the server.
++ */
++function ClassicSummary({ sheet }: { user: string; sheet: string }) {
++  const dues = useDues(sheet);
++  const periods = usePeriods(sheet);
++
++  return (
++    <section data-testid="classic-summary">
++      <h2>Classic summary</h2>
++      <table>
++        <thead>
++          <tr>
++            <th>Period</th>
++            <th>Due total</th>
++          </tr>
++        </thead>
++        <tbody>
++          {(periods.data ?? []).map((p) => (
++            <tr key={p.id} data-testid={`classic-period-${p.name}`}>
++              <td>{p.name}</td>
++              <td data-testid={`classic-period-${p.name}-due-total`}>
++                {dues.data ? (dues.data.classicPeriods?.[p.name] ?? '0.00') : ''}
++              </td>
++            </tr>
++          ))}
++        </tbody>
++      </table>
++      <p>
++        Due total: <strong data-testid="classic-due-total">{dues.data ? dues.data.classicTotal : ''}</strong>
++      </p>
++    </section>
++  );
++}
++
++export const contribution = SheetPanels.fill({ order: 31, Component: ClassicSummary });
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueController.java b/src/main/java/net/officefloor/hq/app/due/DueController.java
+index 08678cd..151812a 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueController.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueController.java
+@@ -32,7 +32,9 @@ public class DueController {
+      * 90 days up to and including today), which their patrons' backing weighs by share; each person's
+      * settled-total and open-total (their counted SETTLED, and OPEN and PENDING, claims' dues) and the
+      * sheet's, everyone's added up; the due-total of every tag ever used on the sheet, by tag; and
+-     * the due-total of every calendar month (yyyy-mm) any claim is dated in, by month.
++     * the due-total of every calendar month (yyyy-mm) any claim is dated in, by month; and the
++     * classic summary: each period's due-total counting claims by their status now (closed periods:
++     * the figure fixed at closing) and the sheet's due-total with no trimming.
+      */
+     public record DueView(Map<Long, String> claims, Map<Long, String> people, String total,
+             Map<String, String> periods, Map<Long, ClaimOverdueView> claimOverdue,
+@@ -40,7 +42,7 @@ public class DueController {
+             Map<Long, Map<String, String>> peoplePeriods, Map<Long, Boolean> active,
+             Map<Long, String> settledRecent, Map<Long, AgedView> aged, Map<Long, String> settled,
+             Map<Long, String> open, String settledTotal, String openTotal, Map<String, String> tags,
+-            Map<String, String> months) {
++            Map<String, String> months, Map<String, String> classicPeriods, String classicTotal) {
+     }
+ 
+     /** A person's counted OPEN and PENDING claims' dues by age: 0-30, 31-60 and 61+ days. */
+@@ -80,7 +82,8 @@ public class DueController {
+                 shown(d.periods()), claimOverdue, peopleOverdue, OverdueView.of(d.totalOverdue()), shown(d.excess()),
+                 peoplePeriods, d.active(), shown(d.settledRecent()), aged, shown(d.settled()), shown(d.open()),
+                 d.settledTotal().setScale(2).toPlainString(), d.openTotal().setScale(2).toPlainString(),
+-                shown(d.tags()), shown(d.months()));
++                shown(d.tags()), shown(d.months()), shown(d.classicPeriods()),
++                d.classicTotal().setScale(2).toPlainString());
+     }
+ 
+     /** A rate preview: how many OPEN and PENDING claims would show a different due, and the summed difference. */
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueService.java b/src/main/java/net/officefloor/hq/app/due/DueService.java
+index 365ec8d..3ae1612 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueService.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueService.java
+@@ -106,6 +106,12 @@ import org.springframework.transaction.annotation.Transactional;
+  * <p>
+  * For every calendar month (yyyy-mm) that any claim on the sheet is dated in, its due-total is the
+  * sum of the dues of the counted claims dated in it, skipping unknown ones; 0.00 with none.
++ * <p>
++ * The classic summary: a period's classic due-total is worked out like its due-total (claims by the
++ * period their due-by falls in, a claim deferred on the sheet's today or left out by a hold left out),
++ * except that each claim counts by its status now (OPEN, PENDING and SETTLED count); a closed period
++ * shows the figure fixed when it closed. The sheet's classic due-total is everyone's due-total added
++ * up, skipping unknown ones, with no trimming.
+  */
+ @Service
+ public class DueService {
+@@ -122,7 +128,8 @@ public class DueService {
+             Map<Long, Map<String, BigDecimal>> peoplePeriods, Map<Long, Boolean> active,
+             Map<Long, BigDecimal> settledRecent, Map<Long, Aged> aged, Map<Long, BigDecimal> settled,
+             Map<Long, BigDecimal> open, BigDecimal settledTotal, BigDecimal openTotal,
+-            Map<String, BigDecimal> tags, Map<String, BigDecimal> months) {
++            Map<String, BigDecimal> tags, Map<String, BigDecimal> months,
++            Map<String, BigDecimal> classicPeriods, BigDecimal classicTotal) {
+     }
+ 
+     /**
+@@ -270,6 +277,10 @@ public class DueService {
+             }
+             personPeriodDue.put(p.getId(), byPeriod);
+         }
++        Map<String, BigDecimal> classicPeriodDue = new LinkedHashMap<>();
++        for (Period period : sheetPeriods) {
++            classicPeriodDue.put(period.getName(), BigDecimal.ZERO.setScale(2));
++        }
+         Map<Long, List<ClaimLogEntry>> logs = claims.logs(sheet);
+         Map<String, BigDecimal> tagDue = new java.util.TreeMap<>();
+         for (String tag : claims.tagsUsed(sheet)) {
+@@ -310,6 +321,10 @@ public class DueService {
+                 settledRecentOf.merge(c.getPersonId(), c.getSettledDue(), BigDecimal::add);
+             }
+             Period in = PeriodService.of(sheetPeriods, c.getDueBy());
++            if (in != null && due != null && c.getStatus().counts()
++                    && !ClaimService.leftOutByHold(c, personOf.get(c.getPersonId()), today) && !c.isDeferredOn(today)) {
++                classicPeriodDue.merge(in.getName(), due, BigDecimal::add);
++            }
+             if (in != null && due != null) {
+                 ClaimStatus atEnd = statusOn(logs.get(c.getId()), in.getTo());
+                 if (atEnd != null && atEnd.counts() && !ClaimService.leftOutByHold(c, personOf.get(c.getPersonId()), today)
+@@ -350,6 +365,9 @@ public class DueService {
+                 sum = sum.add(v);
+             }
+             periodDue.put(p.getName(), sum);
++            if (fixedOf != null) {
++                classicPeriodDue.put(p.getName(), sum);
++            }
+         }
+         Map<Long, BigDecimal> peopleDue = new LinkedHashMap<>();
+         Map<Long, BigDecimal> excess = new LinkedHashMap<>();
+@@ -374,6 +392,7 @@ public class DueService {
+                 total = total.add(due);
+             }
+         }
++        BigDecimal classicTotal = total;
+         total = trimmed(peopleDue.values());
+         List<BigDecimal> overdueFigures = new ArrayList<>();
+         peopleOverdue.values().forEach(o -> overdueFigures.add(o.total()));
+@@ -401,7 +420,7 @@ public class DueService {
+         }
+         return new Dues(claimDue, peopleDue, total, periodDue, overdue, peopleOverdue, totalOverdue, figures, excess,
+                 personPeriodDue, active, settledRecent, aged, settled, open, settledTotal, openTotal, tagDue,
+-                monthDue);
++                monthDue, classicPeriodDue, classicTotal);
+     }
+ 
+     /**

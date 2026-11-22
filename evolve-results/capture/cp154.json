@@ -1,0 +1,64 @@
+{
+  "checkpoint": 154,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp154_classic-summary",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Add a classic summary beside the summary: per period, the due-total counting each claim by its\nstatus now (OPEN, SETTLED and PENDING count; a closed period shows the figure fixed when it closed),\nand the sheet's due-total with no trimming (everyone's due-total added up). Both summaries show at\nonce and both must be right.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nAdd a classic summary beside the summary: per period, the due-total counting each claim by its\nstatus now (OPEN, SETTLED and PENDING count; a closed period shows the figure fixed when it closed),\nand the sheet's due-total with no trimming (everyone's due-total added up). Both summaries show at\nonce and both must be right.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "f96374586a792b1bb3dc4041250a39d72dae817d",
+  "reset_sha": "",
+  "preagent_sha": "137b61139273fca7ba45afc9dc9cc9e1ecf039d7",
+  "prev_sha": "137b61139273fca7ba45afc9dc9cc9e1ecf039d7",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.9129067999999999,
+    "input_tokens": 38,
+    "output_tokens": 9515,
+    "cache_read_tokens": 893274,
+    "cache_creation_tokens": 67975,
+    "num_turns": 21,
+    "duration_ms": 264392,
+    "duration_api_ms": 90795,
+    "model": "claude-opus-5-5",
+    "session_id": "c5be7fc7-7d23-4e6a-b8bf-cafbc6284dd7",
+    "stop_reason": "success",
+    "result_text": "I added the classic summary next to the existing summary, and all 4 tests in `bin/e2e` pass.\n\n**Per period (`classic-period-<name>-due-total`):** claims go to periods the same way as in the existing summary, by the period their due-by date falls in. The difference is which claims count. The existing summary uses each claim's status at the end of the period's last day. The classic one uses the claim's status now, and counts OPEN, PENDING and SETTLED claims. So a claim opened after its period ended shows up in the classic figure (1.11 in P2 in scenario 2) but not in the existing summary (0.00). A closed period shows the figure fixed when it closed.\n\n**Sheet total (`classic-due-total`):** every person's due-total added up, with no trimming of the highest and lowest. People whose due-total is n/a are skipped, and retired people are included.\n\n**Changes:**\n- `DueService.java`: works out both figures alongside the existing dues and returns them as `classicPeriods` and `classicTotal`. When the sheet is viewed as of a past date, they follow that date like the other totals.\n- `DueController.java`: adds the two figures to the `/due` response.\n- `features/due/due.ts`: adds the two fields to the `Dues` type.\n- `features/summary/classicSummary.slot.tsx` (new): the classic summary panel, placed right after the existing summary.\n\nNo database migration or audit records were needed, since both figures are worked out from data the app already stores.\n\n**Decision for you:** the classic period figure still leaves out claims removed by a hold and claims deferred on the sheet's today, the same as the existing period totals. I kept those rules because the request only asked to change which statuses count. If the classic figure should include held or deferred claims, that's a one-line change in `DueService`.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.9129067999999999,
+        "num_turns": 21,
+        "duration_ms": 264392,
+        "duration_api_ms": 90795,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp154.agent.jsonl",
+  "agent_diff_file": "cp154.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
