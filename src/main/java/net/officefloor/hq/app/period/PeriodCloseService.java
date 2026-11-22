@@ -9,22 +9,25 @@ import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Closes a period, fixing its due-total at that moment. */
+/** Closes a period, fixing its due-total and every person's due-total for it at that moment. */
 @Service
 public class PeriodCloseService {
 
     private final PeriodService periods;
     private final PeriodRepository repository;
+    private final PeriodPersonTotalRepository personTotals;
     private final DueService dues;
     private final SheetService sheets;
     private final AccessService access;
     private final Audit audit;
 
-    public PeriodCloseService(PeriodService periods, PeriodRepository repository, DueService dues,
+    public PeriodCloseService(PeriodService periods, PeriodRepository repository,
+            PeriodPersonTotalRepository personTotals, DueService dues,
             SheetService sheets, AccessService access, Audit audit) {
         this.access = access;
         this.periods = periods;
         this.repository = repository;
+        this.personTotals = personTotals;
         this.dues = dues;
         this.sheets = sheets;
         this.audit = audit;
@@ -38,8 +41,12 @@ public class PeriodCloseService {
         if (period.isClosed()) {
             throw new PeriodRefusedException("The period " + name + " is already closed");
         }
-        BigDecimal total = dues.dues(sheet).periods().getOrDefault(name, BigDecimal.ZERO).setScale(2);
+        DueService.Dues due = dues.dues(sheet);
+        BigDecimal total = due.periods().getOrDefault(name, BigDecimal.ZERO).setScale(2);
+        due.peoplePeriods().forEach((person, byPeriod) -> personTotals.save(new PeriodPersonTotal(period.getId(),
+                person, byPeriod.getOrDefault(name, BigDecimal.ZERO).setScale(2))));
         period.close(total);
+        personTotals.flush();
         repository.flush();
         audit.recordOnCommit("PERIOD_CLOSED sheet=" + sheet + " by=" + user.strip() + " period=" + name
                 + " total=" + total.toPlainString());
@@ -60,7 +67,9 @@ public class PeriodCloseService {
         if (!period.isClosed()) {
             throw new PeriodRefusedException("The period " + name + " is not closed");
         }
+        personTotals.deleteByPeriodId(period.getId());
         period.reopen();
+        personTotals.flush();
         repository.flush();
         audit.recordOnCommit("PERIOD_REOPENED sheet=" + sheet + " by=" + user.strip() + " period=" + name);
         return period;

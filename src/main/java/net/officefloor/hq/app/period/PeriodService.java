@@ -1,6 +1,9 @@
 package net.officefloor.hq.app.period;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -11,11 +14,14 @@ import org.springframework.transaction.annotation.Transactional;
 public class PeriodService {
 
     private final PeriodRepository periods;
+    private final PeriodPersonTotalRepository personTotals;
     private final SheetService sheets;
     private final Audit audit;
 
-    public PeriodService(PeriodRepository periods, SheetService sheets, Audit audit) {
+    public PeriodService(PeriodRepository periods, PeriodPersonTotalRepository personTotals, SheetService sheets,
+            Audit audit) {
         this.periods = periods;
+        this.personTotals = personTotals;
         this.sheets = sheets;
         this.audit = audit;
     }
@@ -25,6 +31,24 @@ public class PeriodService {
     public List<Period> list(String sheet) {
         sheets.today(sheet); // refuses an unknown sheet
         return periods.findBySheetIdOrderByFromAsc(sheet);
+    }
+
+    /**
+     * The people's due-totals fixed when the periods were closed: by period id, then person id. A
+     * closed period has an entry (possibly empty); an open one has none.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, Map<Long, BigDecimal>> fixedPersonTotals(List<Period> sheetPeriods) {
+        Map<Long, Map<Long, BigDecimal>> out = new HashMap<>();
+        List<Long> closed = sheetPeriods.stream().filter(Period::isClosed).map(Period::getId).toList();
+        if (closed.isEmpty()) {
+            return out;
+        }
+        closed.forEach(id -> out.put(id, new HashMap<>()));
+        for (PeriodPersonTotal t : personTotals.findByPeriodIdIn(closed)) {
+            out.get(t.getPeriodId()).put(t.getPersonId(), t.getTotal());
+        }
+        return out;
     }
 
     /** The period whose dates contain the date, or null. */

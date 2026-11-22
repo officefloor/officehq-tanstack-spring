@@ -19,11 +19,13 @@ public class DueController {
     /**
      * Due by claim id, due-total by person id ("n/a" where the grade has no rate), the sheet's
      * due-total, due-total by period name, each claim's due-by and overdue, and the overdue count
-     * and overdue-total by person and for the sheet, and each person's excess over the sheet's cap.
+     * and overdue-total by person and for the sheet, each person's excess over the sheet's cap,
+     * and each person's due-total by period name (by person id).
      */
     public record DueView(Map<Long, String> claims, Map<Long, String> people, String total,
             Map<String, String> periods, Map<Long, ClaimOverdueView> claimOverdue,
-            Map<Long, OverdueView> peopleOverdue, OverdueView overdue, Map<Long, String> excess) {
+            Map<Long, OverdueView> peopleOverdue, OverdueView overdue, Map<Long, String> excess,
+            Map<Long, Map<String, String>> peoplePeriods) {
     }
 
     /** A claim's due-by (YYYY-MM-DD) and whether it is overdue. */
@@ -50,8 +52,11 @@ public class DueController {
         d.overdue().forEach((id, o) -> claimOverdue.put(id, new ClaimOverdueView(o.dueBy().toString(), o.overdue())));
         Map<Long, OverdueView> peopleOverdue = new LinkedHashMap<>();
         d.peopleOverdue().forEach((id, o) -> peopleOverdue.put(id, OverdueView.of(o)));
+        Map<Long, Map<String, String>> peoplePeriods = new LinkedHashMap<>();
+        d.peoplePeriods().forEach((id, byPeriod) -> peoplePeriods.put(id, shown(byPeriod)));
         return new DueView(shown(d.claims()), shown(d.people()), d.total().toPlainString(),
-                shown(d.periods()), claimOverdue, peopleOverdue, OverdueView.of(d.totalOverdue()), shown(d.excess()));
+                shown(d.periods()), claimOverdue, peopleOverdue, OverdueView.of(d.totalOverdue()), shown(d.excess()),
+                peoplePeriods);
     }
 
     private static <K> Map<K, String> shown(Map<K, BigDecimal> values) {

@@ -36,8 +36,10 @@ import org.springframework.transaction.annotation.Transactional;
  * unless a counted settled or stated claim, one priced at another grade (the one in force on its
  * date), or one dated on or before today priced at a rate that has since ended, keeps a figure: then it is the sum of the figures there are. The sheet's due-total is everyone's due-total added up,
  * skipping unknown ones. A period's due-total is the sum of the dues of the counted claims whose
- * date falls in it, skipping unknown ones; 0.00 with none. A closed period's due-total is the one
- * fixed when it was closed. A person's OPEN and PENDING claims dated within one of their holds
+ * date falls in it, skipping unknown ones; 0.00 with none. A person's due-total for a period is the sum of
+ * the dues of their counted claims dated in it (not capped). Closing a period fixes every person's
+ * figure for it; a person added later shows 0.00 for it; reopening makes them live again. A
+ * period's due-total is always the sum of the people's figures for it. A person's OPEN and PENDING claims dated within one of their holds
  * count in none of these totals (each claim still shows its due), unless a statement binds them;
  * their other claims still count. A claim's live due
  * (not settled, not stated) is at least the sheet's floor; a known due below it shows the floor.
@@ -78,7 +80,8 @@ public class DueService {
      */
     public record Dues(Map<Long, BigDecimal> claims, Map<Long, BigDecimal> people, BigDecimal total,
             Map<String, BigDecimal> periods, Map<Long, Overdue> overdue, Map<Long, OverdueTotals> peopleOverdue,
-            OverdueTotals totalOverdue, Map<Long, BigDecimal> figures, Map<Long, BigDecimal> excess) {
+            OverdueTotals totalOverdue, Map<Long, BigDecimal> figures, Map<Long, BigDecimal> excess,
+            Map<Long, Map<String, BigDecimal>> peoplePeriods) {
     }
 
     /** A claim's due-by and whether it is overdue. */
@@ -141,9 +144,13 @@ public class DueService {
         Map<Long, BigDecimal> sumOf = new HashMap<>();
         Set<Long> keepsSettled = new HashSet<>();
         List<Period> sheetPeriods = periods.list(sheet);
-        Map<String, BigDecimal> periodDue = new LinkedHashMap<>();
-        for (Period p : sheetPeriods) {
-            periodDue.put(p.getName(), BigDecimal.ZERO.setScale(2));
+        Map<Long, Map<String, BigDecimal>> personPeriodDue = new LinkedHashMap<>();
+        for (Person p : persons) {
+            Map<String, BigDecimal> byPeriod = new LinkedHashMap<>();
+            for (Period period : sheetPeriods) {
+                byPeriod.put(period.getName(), BigDecimal.ZERO.setScale(2));
+            }
+            personPeriodDue.put(p.getId(), byPeriod);
         }
         for (Claim c : sheetClaims) {
             LocalDate roundsBy = c.getCorrects() == null ? c.getDate()
@@ -169,7 +176,7 @@ public class DueService {
                 sumOf.merge(c.getPersonId(), due, BigDecimal::add);
                 Period in = PeriodService.of(sheetPeriods, c.getDate());
                 if (in != null) {
-                    periodDue.merge(in.getName(), due, BigDecimal::add);
+                    personPeriodDue.get(c.getPersonId()).merge(in.getName(), due, BigDecimal::add);
                 }
                 Person owner = personOf.get(c.getPersonId());
                 if (fixed != null || owner.gradeOn(c.getDate()) != owner.gradeOn(today)
@@ -178,10 +185,18 @@ public class DueService {
                 }
             }
         }
+        Map<Long, Map<Long, BigDecimal>> fixed = periods.fixedPersonTotals(sheetPeriods);
+        Map<String, BigDecimal> periodDue = new LinkedHashMap<>();
         for (Period p : sheetPeriods) {
-            if (p.isClosed() && p.getClosedTotal() != null) {
-                periodDue.put(p.getName(), p.getClosedTotal().setScale(2));
+            Map<Long, BigDecimal> fixedOf = fixed.get(p.getId());
+            BigDecimal sum = BigDecimal.ZERO.setScale(2);
+            for (Map.Entry<Long, Map<String, BigDecimal>> e : personPeriodDue.entrySet()) {
+                BigDecimal v = fixedOf == null ? e.getValue().get(p.getName())
+                        : fixedOf.getOrDefault(e.getKey(), BigDecimal.ZERO).setScale(2);
+                e.getValue().put(p.getName(), v);
+                sum = sum.add(v);
             }
+            periodDue.put(p.getName(), sum);
         }
         Map<Long, BigDecimal> peopleDue = new LinkedHashMap<>();
         Map<Long, BigDecimal> excess = new LinkedHashMap<>();
@@ -206,7 +221,8 @@ public class DueService {
                 total = total.add(due);
             }
         }
-        return new Dues(claimDue, peopleDue, total, periodDue, overdue, peopleOverdue, totalOverdue, figures, excess);
+        return new Dues(claimDue, peopleDue, total, periodDue, overdue, peopleOverdue, totalOverdue, figures, excess,
+                personPeriodDue);
     }
 
     /**
