@@ -48,6 +48,10 @@ public class PersonController {
             @Size(max = 1000) String tags) {
     }
 
+    /** A grade from the person's row: who sets it, and the grade, recorded from the sheet's today. */
+    public record GradeRequest(@NotBlank @Size(max = 100) String user, @NotNull Grade grade) {
+    }
+
     /** A retirement: who retires the person, and from when (blank: the sheet's today). */
     public record RetireRequest(@NotBlank @Size(max = 100) String user, LocalDate from) {
     }
@@ -141,6 +145,20 @@ public class PersonController {
                 () -> service.update(sheet, request.user(), id, request.version(), request.name(), request.grade(),
                         request.gradeFrom(), termsOf(request.terms()), request.contact(),
                         request.contact() != null, request.tags())));
+    }
+
+    /**
+     * Gives a person a grade from the sheet's today, exactly as the person form would (keeping their
+     * name, terms, contact and tags as the store holds them now).
+     */
+    @PostMapping("/{id}/grade")
+    public PersonView grade(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @RequestBody @Valid GradeRequest request) {
+        return view(sheet, rollup.change(sheet, request.user(), () -> {
+            Person p = service.get(sheet, id);
+            return service.update(sheet, request.user(), id, p.getVersion(), p.getName(), request.grade(), null,
+                    p.getTerms());
+        }));
     }
 
     /** Retires a person from a date. */
