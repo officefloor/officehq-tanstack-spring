@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * A person's plan: a DRAFT claim of the amount on every plan date up to the end. The plan dates are
@@ -116,12 +117,18 @@ public class Plan {
 
     /** The first {@code count} plan dates after {@code after} and on or before the end, in order. */
     public List<LocalDate> datesAfter(LocalDate after, int count) {
+        return datesAfter(after, count, d -> false);
+    }
+
+    /** The first {@code count} plan dates after {@code after} and on or before the end that are not
+     *  {@code skipped}, in order. */
+    public List<LocalDate> datesAfter(LocalDate after, int count, Predicate<LocalDate> skipped) {
         List<LocalDate> out = new ArrayList<>();
         if (day != null) {
             YearMonth m = YearMonth.from(start.isAfter(after) ? start : after);
             for (; out.size() < count && !m.atDay(1).isAfter(end); m = m.plusMonths(1)) {
                 LocalDate d = m.atDay(Math.min(day, m.lengthOfMonth()));
-                if (!d.isBefore(start) && d.isAfter(after) && !d.isAfter(end)) {
+                if (!d.isBefore(start) && d.isAfter(after) && !d.isAfter(end) && !skipped.test(d)) {
                     out.add(d);
                 }
             }
@@ -133,7 +140,9 @@ public class Plan {
             d = start.plusDays(steps * every);
         }
         for (; out.size() < count && !d.isAfter(end); d = d.plusDays(every)) {
-            out.add(d);
+            if (!skipped.test(d)) {
+                out.add(d);
+            }
         }
         return out;
     }

@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class PlanService {
 
     /** A plan with how many claims it has made so far. */
-    public record PlanCount(Plan plan, long generated, List<LocalDate> nextDates) {
+    public record PlanCount(Plan plan, long generated, List<LocalDate> nextDates, boolean paused) {
     }
 
     /** How many of a plan's next dates are shown. */
@@ -36,10 +36,12 @@ public class PlanService {
     private final RollupService rollup;
     private final Audit audit;
     private final AccessService access;
+    private final PlanPauseRepository pauses;
 
     public PlanService(PlanRepository plans, PlanMadeRepository made, PersonRepository people, SheetService sheets,
-            ClaimService claims, RollupService rollup, Audit audit, AccessService access) {
+            ClaimService claims, RollupService rollup, Audit audit, AccessService access, PlanPauseRepository pauses) {
         this.access = access;
+        this.pauses = pauses;
         this.plans = plans;
         this.made = made;
         this.people = people;
@@ -56,14 +58,66 @@ public class PlanService {
         List<Plan> all = plans.findBySheetIdOrderByIdAsc(sheet);
         Map<Long, Long> counts = made.findByPlanIdIn(all.stream().map(Plan::getId).toList()).stream()
                 .collect(Collectors.groupingBy(PlanMade::getPlanId, Collectors.counting()));
-        return all.stream().map(p -> new PlanCount(p, counts.getOrDefault(p.getId(), 0L),
-                p.datesAfter(today, NEXT_DATES))).toList();
+        Map<Long, List<PlanPause>> paused = pauses.findByPlanIdIn(all.stream().map(Plan::getId).toList()).stream()
+                .collect(Collectors.groupingBy(PlanPause::getPlanId));
+        return all.stream().map(p -> {
+            List<PlanPause> mine = paused.getOrDefault(p.getId(), List.of());
+            return new PlanCount(p, counts.getOrDefault(p.getId(), 0L),
+                    p.datesAfter(today, NEXT_DATES, d -> skips(mine, d)), mine.stream().anyMatch(PlanPause::isOpen));
+        }).toList();
     }
 
-    /** The plan's next dates after the sheet's today. */
+    /** The plan's next dates after the sheet's today, leaving out those its pauses skip. */
     @Transactional(readOnly = true)
     public List<LocalDate> nextDates(String sheet, Plan plan) {
-        return plan.datesAfter(sheets.today(sheet), NEXT_DATES);
+        List<PlanPause> mine = pauses.findByPlanId(plan.getId());
+        return plan.datesAfter(sheets.today(sheet), NEXT_DATES, d -> skips(mine, d));
+    }
+
+    /** The plan as shown: its made count, next dates and whether it is paused. */
+    @Transactional(readOnly = true)
+    public PlanCount view(String sheet, Plan plan) {
+        long generated = made.findByPlanIdIn(List.of(plan.getId())).size();
+        boolean paused = pauses.findFirstByPlanIdAndResumedOnIsNull(plan.getId()).isPresent();
+        return new PlanCount(plan, generated, nextDates(sheet, plan), paused);
+    }
+
+    private static boolean skips(List<PlanPause> pauses, LocalDate date) {
+        return pauses.stream().anyMatch(p -> p.skips(date));
+    }
+
+    /** Pauses the plan from the sheet's today, writing PLAN_PAUSED; refused when it is paused already. */
+    @Transactional
+    public Plan pause(String sheet, String user, Long planId) {
+        LocalDate today = sheets.today(sheet);
+        Plan plan = plans.findForUpdate(planId, sheet).orElseThrow(() -> new PlanNotFoundException(sheet, planId));
+        if (pauses.findFirstByPlanIdAndResumedOnIsNull(planId).isPresent()) {
+            throw new PlanRefusedException("This plan is paused already");
+        }
+        pauses.saveAndFlush(new PlanPause(planId, today));
+        audit.recordOnCommit("PLAN_PAUSED sheet=" + sheet + " by=" + user.strip() + " name=" + personName(sheet, plan)
+                + " start=" + plan.getStart());
+        return plan;
+    }
+
+    /** Resumes the paused plan from the sheet's today, writing PLAN_RESUMED; refused when it is not paused. */
+    @Transactional
+    public Plan resume(String sheet, String user, Long planId) {
+        LocalDate today = sheets.today(sheet);
+        Plan plan = plans.findForUpdate(planId, sheet).orElseThrow(() -> new PlanNotFoundException(sheet, planId));
+        PlanPause open = pauses.findFirstByPlanIdAndResumedOnIsNull(planId)
+                .orElseThrow(() -> new PlanRefusedException("This plan is not paused"));
+        // the sheet's today may have been set back before the pause day: then the pause skips nothing
+        open.resume(today.isBefore(open.getPausedOn()) ? open.getPausedOn() : today);
+        pauses.saveAndFlush(open);
+        audit.recordOnCommit("PLAN_RESUMED sheet=" + sheet + " by=" + user.strip() + " name=" + personName(sheet, plan)
+                + " start=" + plan.getStart());
+        return plan;
+    }
+
+    private String personName(String sheet, Plan plan) {
+        return people.findByIdAndSheetId(plan.getPersonId(), sheet)
+                .orElseThrow(() -> new PersonNotFoundException(sheet, plan.getPersonId())).getName();
     }
 
     /** Adds a plan to the person, writing PLAN_ADDED; refused when the end is before the start, the
@@ -109,8 +163,9 @@ public class PlanService {
         }
         int count = 0;
         for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheet)) {
+            List<PlanPause> paused = pauses.findByPlanId(plan.getId());
             for (LocalDate on : plan.datesUpTo(today)) {
-                if (made.existsByPlanIdAndOn(plan.getId(), on)) {
+                if (skips(paused, on) || made.existsByPlanIdAndOn(plan.getId(), on)) {
                     continue;
                 }
                 try {

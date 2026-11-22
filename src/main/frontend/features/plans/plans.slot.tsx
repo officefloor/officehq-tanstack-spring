@@ -6,7 +6,8 @@ import { useSubmitOnce } from '../../api/submitOnce';
 import { PeopleTools, PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import type { Person } from '../people/people';
 import { sheetKey } from '../session/session';
-import { generatePath, personPlansPath, plansKey, usePlans } from './plans';
+import { generatePath, personPlansPath, planPausePath, plansKey, usePlans } from './plans';
+import type { Plan } from './plans';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const AMOUNT = /^\d+(\.\d{1,2})?$/;
@@ -101,6 +102,7 @@ function PlanCell({ user, sheet, person }: { user: string; sheet: string; person
             from <span data-testid="plan-start">{p.start}</span> to <span data-testid="plan-end">{p.end}</span>; made{' '}
             <span data-testid="plan-generated">{p.generated}</span>; next{' '}
             <span data-testid="plan-next-dates">{p.nextDates}</span>
+            <PlanPause user={user} sheet={sheet} plan={p} />
           </li>
         ))}
       </ul>
@@ -120,6 +122,46 @@ function PlanCell({ user, sheet, person }: { user: string; sheet: string; person
         </p>
       )}
     </td>
+  );
+}
+
+/** Whether the plan is paused, with the buttons that pause and resume it. */
+function PlanPause({ user, sheet, plan }: { user: string; sheet: string; plan: Plan }) {
+  const queryClient = useQueryClient();
+  const [error, setError] = useState('');
+  const once = useSubmitOnce();
+
+  const toggle = useMutation({
+    onSettled: once.release,
+    mutationFn: (on: boolean) => postJson<unknown>(planPausePath(sheet, plan.id, on), { user }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: plansKey(sheet) });
+    },
+    onError: (_e, on) => setError(on ? 'This plan could not be paused.' : 'This plan could not be resumed.'),
+  });
+
+  const press = (on: boolean) => () => {
+    setError('');
+    if (!once.take()) return;
+    toggle.mutate(on);
+  };
+
+  return (
+    <>
+      ; paused <span data-testid="plan-paused">{plan.paused ? 'yes' : 'no'}</span>{' '}
+      <button type="button" data-testid="plan-pause" disabled={toggle.isPending} onClick={press(true)}>
+        Pause
+      </button>{' '}
+      <button type="button" data-testid="plan-resume" disabled={toggle.isPending} onClick={press(false)}>
+        Resume
+      </button>
+      {error && (
+        <span role="alert" data-testid="plan-error">
+          {' '}
+          {error}
+        </span>
+      )}
+    </>
   );
 }
 

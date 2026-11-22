@@ -8,6 +8,8 @@ export const plansKey = (sheet: string) => [...sheetKey(sheet), 'plans'] as cons
 export const sheetPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}`;
 export const personPlansPath = (sheet: string, personId: number) => `${sheetPath(sheet)}/people/${personId}/plans`;
 export const generatePath = (sheet: string) => `${sheetPath(sheet)}/plans/generate`;
+export const planPausePath = (sheet: string, planId: number, on: boolean) =>
+  `${sheetPath(sheet)}/plans/${planId}/${on ? 'pause' : 'resume'}`;
 
 /** A plan with how many claims it has made so far. */
 export type Plan = {
@@ -23,6 +25,8 @@ export type Plan = {
   generated: number;
   /** The first five plan dates after the sheet's today and on or before the end, comma and space separated. */
   nextDates: string;
+  /** Whether the plan is paused (not resumed since): its dates from the pause day on are skipped. */
+  paused: boolean;
 };
 
 /** The sheet's plans, in the order added. */
