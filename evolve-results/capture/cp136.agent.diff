@@ -1,0 +1,271 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 86a416c..33237b7 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -800,7 +800,7 @@ public class ClaimService {
+ 
+     /**
+      * Moves every claim of one person to another on the sheet (a merge): each keeps its number and
+-     * date, is freed from any statement, and is listed after the other's claims in the order it was
++     * date, keeps the figure a statement bound it to, and is listed after the other's claims in the order it was
+      * added to its person.
+      */
+     @Transactional
+@@ -809,8 +809,7 @@ public class ClaimService {
+         moving.sort(java.util.Comparator.comparing(Claim::getListed, java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder()))
+                 .thenComparing(Claim::getId));
+         for (Claim claim : moving) {
+-            claim.reassign(toId);
+-            claim.unbindFromStatement();
++            claim.reassign(toId); // a figure a statement bound it to stays bound
+         }
+         claims.flush();
+         for (Claim claim : moving) {
+@@ -820,7 +819,7 @@ public class ClaimService {
+ 
+     /**
+      * Carries every claim of a person to a person on another sheet (a transfer): each arrives as
+-     * {@link Claim#copyTo} makes it, with its status log, listed in the order it was listed before.
++     * {@link Claim#copyTo} makes it, keeping the figure a statement bound it to, with its status log, listed in the order it was listed before.
+      * Each claim that had a number takes the next number of the other sheet (its sheet-wide
+      * sequence, or its period's when that sheet numbers by period), in the order the claims were
+      * opened: by the sheet's today when each was opened, then by the order they were added. The
+@@ -836,7 +835,12 @@ public class ClaimService {
+         Map<Long, LocalDate> openedOn = new java.util.HashMap<>();
+         for (Claim claim : moving) {
+             List<ClaimLogEntry> lines = log.findByClaimIdOrderByIdAsc(claim.getId());
+-            Claim copy = claims.saveAndFlush(claim.copyTo(toSheet, toId));
++            Claim moved = claim.copyTo(toSheet, toId);
++            if (claim.isStated()) {
++                // the figure a statement bound it to goes with it
++                moved.bindToStatement(claim.getStatedDue());
++            }
++            Claim copy = claims.saveAndFlush(moved);
+             claims.listAsNewest(copy.getId());
+             for (ClaimLogEntry line : lines) {
+                 log.save(new ClaimLogEntry(toSheet, copy.getId(), line.getStatus(), line.getBy(), line.getOn(),
+diff --git a/src/main/java/net/officefloor/hq/app/merge/PersonMergeService.java b/src/main/java/net/officefloor/hq/app/merge/PersonMergeService.java
+index 4caf42e..d8d42d8 100644
+--- a/src/main/java/net/officefloor/hq/app/merge/PersonMergeService.java
++++ b/src/main/java/net/officefloor/hq/app/merge/PersonMergeService.java
+@@ -18,6 +18,7 @@ import net.officefloor.hq.app.pool.PoolMember;
+ import net.officefloor.hq.app.pool.PoolMemberRepository;
+ import net.officefloor.hq.app.statement.StatementBindingRepository;
+ import net.officefloor.hq.app.statement.StatementRepository;
++import net.officefloor.hq.app.statement.StatementService;
+ import net.officefloor.hq.app.watch.PersonWatchRepository;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+@@ -25,11 +26,13 @@ import org.springframework.transaction.annotation.Transactional;
+ /**
+  * A steward merges a person into another on the same sheet, writing PERSON_MERGED from=<name>
+  * into=<name>. The merged person's claims move to the other (numbers and dates kept, listed after the
+- * other's claims in the order they were added, each freed from any statement); their name and aliases
+- * become aliases of the other; their patrons are added to the other's (not the other themselves, no
++ * other's claims in the order they were added, each keeping the figure a statement bound it to);
++ * their name and aliases become aliases of the other; their patrons are added to the other's (not the other themselves, no
+  * repeats); anyone naming them as patron names the other instead (no repeats); their pool memberships
+  * move to the other (shares added where the other is already a member); their fixed period totals add
+- * to the other's. Their statements, holds, watchers and contact are dropped, and they leave the sheet.
++ * to the other's; their statements count among the other's (whose own last statement stays their
++ * last, or, having none, becomes the merged person's). Their holds, watchers and contact are
++ * dropped, and they leave the sheet.
+  * Refused for anyone but a steward, for the same person, or when either is retired.
+  */
+ @Service
+@@ -42,6 +45,7 @@ public class PersonMergeService {
+     private final PoolMemberRepository poolMembers;
+     private final StatementRepository statements;
+     private final StatementBindingRepository bindings;
++    private final StatementService statementService;
+     private final PersonWatchRepository watches;
+     private final PeriodPersonTotalRepository periodTotals;
+     private final AccessService access;
+@@ -50,7 +54,9 @@ public class PersonMergeService {
+     public PersonMergeService(PersonRepository people, PersonAliasRepository aliases, ClaimService claims,
+             PatronRepository patrons, PoolMemberRepository poolMembers, StatementRepository statements,
+             StatementBindingRepository bindings, PersonWatchRepository watches,
+-            PeriodPersonTotalRepository periodTotals, AccessService access, Audit audit) {
++            PeriodPersonTotalRepository periodTotals, AccessService access, Audit audit,
++            StatementService statementService) {
++        this.statementService = statementService;
+         this.people = people;
+         this.aliases = aliases;
+         this.claims = claims;
+@@ -138,9 +144,8 @@ public class PersonMergeService {
+         }
+         periodTotals.flush();
+ 
+-        // dropped: statements, watchers (holds and contact go with the person)
+-        statements.deleteAll(statements.findBySheetIdAndPersonId(sheet, from.getId()));
+-        bindings.deleteAll(bindings.findBySheetIdAndPersonIdOrderByIdAsc(sheet, from.getId()));
++        // statements carried to the other; dropped: watchers (holds and contact go with the person)
++        statementService.carry(sheet, from.getId(), sheet, into.getId());
+         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(from.getId()));
+         statements.flush();
+         bindings.flush();
+diff --git a/src/main/java/net/officefloor/hq/app/statement/Statement.java b/src/main/java/net/officefloor/hq/app/statement/Statement.java
+index b1d677e..403c16a 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/Statement.java
++++ b/src/main/java/net/officefloor/hq/app/statement/Statement.java
+@@ -42,9 +42,24 @@ public class Statement {
+     @Column(name = "as_of")
+     private LocalDate asOf;
+ 
++    /** Whether the statement was carried to the person from one merged or transferred into them. */
++    @Column(name = "carried", nullable = false)
++    private boolean carried;
++
+     protected Statement() {
+     }
+ 
++    /** A copy of the statement for a person on a sheet it is carried to by a merge or a transfer. */
++    public Statement carryTo(String sheet, Long person) {
++        Statement s = new Statement(sheet, person, dueTotal, claimCount, takenOn, takenBy, asOf);
++        s.carried = true;
++        return s;
++    }
++
++    public boolean isCarried() {
++        return carried;
++    }
++
+     public Statement(String sheetId, Long personId, BigDecimal dueTotal, int claimCount, LocalDate takenOn,
+             String takenBy) {
+         this.sheetId = sheetId;
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index 7075779..33cd733 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -58,14 +58,53 @@ public class StatementService {
+     @Transactional(readOnly = true)
+     public Map<Long, Summary> summaries(String sheet) {
+         sheets.today(sheet); // refuses an unknown sheet
+-        Map<Long, Summary> out = new LinkedHashMap<>();
++        Map<Long, List<Statement>> byPerson = new LinkedHashMap<>();
+         for (Statement s : statements.findBySheetIdOrderByIdAsc(sheet)) {
+-            int had = out.containsKey(s.getPersonId()) ? out.get(s.getPersonId()).count() : 0;
+-            out.put(s.getPersonId(), new Summary(had + 1, s.getDueTotal(), s.getDate()));
++            byPerson.computeIfAbsent(s.getPersonId(), k -> new ArrayList<>()).add(s);
+         }
++        Map<Long, Summary> out = new LinkedHashMap<>();
++        byPerson.forEach((person, taken) -> {
++            Statement last = lastOf(taken);
++            out.put(person, new Summary(taken.size(), last.getDueTotal(), last.getDate()));
++        });
+         return out;
+     }
+ 
++    /**
++     * A person's last statement among theirs (in the order taken): their own last, else (having
++     * none of their own) the last carried to them by a merge or a transfer; null for none.
++     */
++    static Statement lastOf(List<Statement> taken) {
++        Statement own = null;
++        Statement carried = null;
++        for (Statement s : taken) {
++            if (s.isCarried()) {
++                carried = s;
++            } else {
++                own = s;
++            }
++        }
++        return own != null ? own : carried;
++    }
++
++    /**
++     * Carries the person's statements to the person they are merged or transferred into (on the
++     * same or another sheet): they count among that person's statements, whose own last statement
++     * stays their last. The person's own statements and bindings are dropped.
++     */
++    @Transactional
++    public void carry(String fromSheet, Long fromId, String toSheet, Long toId) {
++        List<Statement> own = statements.findBySheetIdAndPersonId(fromSheet, fromId).stream()
++                .sorted(java.util.Comparator.comparing(Statement::getId)).toList();
++        for (Statement s : own) {
++            statements.save(s.carryTo(toSheet, toId));
++        }
++        statements.deleteAll(own);
++        bindings.deleteAll(bindings.findBySheetIdAndPersonIdOrderByIdAsc(fromSheet, fromId));
++        statements.flush();
++        bindings.flush();
++    }
++
+     /** Takes a statement for the person, writing STATEMENT. */
+     @Transactional
+     public Statement take(String sheet, String user, Long personId) {
+@@ -180,7 +219,8 @@ public class StatementService {
+         if (!access.isSteward(sheet, user)) {
+             throw new StatementCancelRefusedException("Only a steward may cancel a statement");
+         }
+-        Statement last = statements.findFirstBySheetIdAndPersonIdOrderByIdDesc(sheet, personId)
++        Statement last = java.util.Optional.ofNullable(lastOf(statements.findBySheetIdAndPersonId(sheet, personId)
++                        .stream().sorted(java.util.Comparator.comparing(Statement::getId)).toList()))
+                 .orElseThrow(() -> new StatementCancelRefusedException("The person has no statement"));
+         for (Claim c : claims.findBySheetIdAndPersonId(sheet, personId)) {
+             if (c.isStated()) {
+diff --git a/src/main/java/net/officefloor/hq/app/transfer/PersonTransferService.java b/src/main/java/net/officefloor/hq/app/transfer/PersonTransferService.java
+index 18035fc..f0b95b3 100644
+--- a/src/main/java/net/officefloor/hq/app/transfer/PersonTransferService.java
++++ b/src/main/java/net/officefloor/hq/app/transfer/PersonTransferService.java
+@@ -19,6 +19,7 @@ import net.officefloor.hq.app.pool.PoolMemberRepository;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import net.officefloor.hq.app.statement.StatementBindingRepository;
+ import net.officefloor.hq.app.statement.StatementRepository;
++import net.officefloor.hq.app.statement.StatementService;
+ import net.officefloor.hq.app.watch.PersonWatchRepository;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+@@ -26,9 +27,10 @@ import org.springframework.transaction.annotation.Transactional;
+ /**
+  * A steward transfers a person to another sheet, by its id. The person arrives there with every
+  * grade they were given (each with its from-date), their terms, contact and aliases, and their
+- * claims (see {@link ClaimService#transferAll}): figures a statement bound are lost and they have
+- * no statements; claim references are not carried. They leave this sheet entirely: patron links
+- * either way, pool memberships, statements, fixed period totals, holds and watches are dropped.
++ * claims (see {@link ClaimService#transferAll}), each keeping the figure a statement bound it to,
++ * and their statements (see {@link StatementService#carry}); claim references are not carried.
++ * They leave this sheet entirely: patron links either way, pool memberships, fixed period totals,
++ * holds and watches are dropped.
+  * This sheet writes PERSON_TRANSFERRED name=<name> to=<sheet id>, the other PERSON_TRANSFERRED
+  * name=<name> from=<sheet id>. When a person on the other sheet already has the person's name or
+  * one of their aliases (as names are compared), the arriving person is merged into them as a merge
+@@ -48,6 +50,7 @@ public class PersonTransferService {
+     private final PoolMemberRepository poolMembers;
+     private final StatementRepository statements;
+     private final StatementBindingRepository bindings;
++    private final StatementService statementService;
+     private final PersonWatchRepository watches;
+     private final PeriodPersonTotalRepository periodTotals;
+     private final SheetService sheets;
+@@ -57,7 +60,9 @@ public class PersonTransferService {
+     public PersonTransferService(PersonRepository people, PersonAliasRepository aliases, ClaimService claims,
+             PatronRepository patrons, PoolMemberRepository poolMembers, StatementRepository statements,
+             StatementBindingRepository bindings, PersonWatchRepository watches,
+-            PeriodPersonTotalRepository periodTotals, SheetService sheets, AccessService access, Audit audit) {
++            PeriodPersonTotalRepository periodTotals, SheetService sheets, AccessService access, Audit audit,
++            StatementService statementService) {
++        this.statementService = statementService;
+         this.people = people;
+         this.aliases = aliases;
+         this.claims = claims;
+@@ -154,8 +159,7 @@ public class PersonTransferService {
+         patrons.deleteAll(patrons.findByPersonIdOrderByIdAsc(from.getId()));
+         patrons.deleteAll(patrons.findByPatronIdOrderByIdAsc(from.getId()));
+         poolMembers.deleteAll(poolMembers.findByPersonIdOrderByIdAsc(from.getId()));
+-        statements.deleteAll(statements.findBySheetIdAndPersonId(sheet, from.getId()));
+-        bindings.deleteAll(bindings.findBySheetIdAndPersonIdOrderByIdAsc(sheet, from.getId()));
++        statementService.carry(sheet, from.getId(), target, arrived.getId());
+         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(from.getId()));
+         periodTotals.deleteAll(periodTotals.findByPersonId(from.getId()));
+         aliases.flush();
+diff --git a/src/main/resources/db/migration/V77__statement_carried.sql b/src/main/resources/db/migration/V77__statement_carried.sql
+new file mode 100644
+index 0000000..b9f1345
+--- /dev/null
++++ b/src/main/resources/db/migration/V77__statement_carried.sql
+@@ -0,0 +1,4 @@
++-- A statement carried to a person from one merged or transferred into them: it counts among their
++-- statements, but their own last statement stays their last (a carried one is last only when they
++-- have none of their own).
++ALTER TABLE statement ADD COLUMN carried BOOLEAN DEFAULT FALSE NOT NULL;
