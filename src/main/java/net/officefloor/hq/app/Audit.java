@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.List;
 import java.util.Set;
 import net.officefloor.hq.app.access.Delegation;
 import net.officefloor.hq.app.access.Delegations;
@@ -93,6 +94,18 @@ public class Audit {
         int end = rest.indexOf(' ');
         String user = end < 0 ? rest : rest.substring(0, end);
         return delegations.inForce(sheet, user).map(Delegation::getDelegator).map(d -> " for=" + d).orElse("");
+    }
+
+    /** Every line the audit file holds now, in file order (empty when there is no file yet). */
+    public synchronized List<String> lines() {
+        try {
+            if (!Files.exists(file)) {
+                return List.of();
+            }
+            return Files.readAllLines(file, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /** Remove the audit file. */
