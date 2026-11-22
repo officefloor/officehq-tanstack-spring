@@ -1,0 +1,36 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 2082043..41cdb97 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -44,7 +44,7 @@ const PAST: Record<ClaimAction, string> = {
+   restore: 'restored',
+ };
+ 
+-/** A person's claimed: their OPEN, PENDING and SETTLED claims added up. */
++/** A person's claimed: their OPEN, PENDING and SETTLED claims added up, corrections left out. */
+ function ClaimedCell({ sheet, person }: { user: string; sheet: string; person: Person }) {
+   const summary = useClaimSummary(sheet);
+   return <td data-testid="person-claimed">{summary.data ? (summary.data.claimed[person.id] ?? '0.00') : ''}</td>;
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 96a48d2..8b922ba 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -189,7 +189,8 @@ public class ClaimService {
+ 
+     /**
+      * Each person's claimed (sum of the amounts of their claims that count: OPEN, PENDING and SETTLED,
+-     * less those a hold leaves out, see {@link #counts}) and everyone's claimed added up.
++     * less those a hold leaves out, see {@link #counts}, and leaving out corrections) and everyone's claimed
++     * added up.
+      */
+     @Transactional(readOnly = true)
+     public Summary summary(String sheet) {
+@@ -201,7 +202,7 @@ public class ClaimService {
+         Map<Long, BigDecimal> claimed = new LinkedHashMap<>();
+         BigDecimal total = BigDecimal.ZERO.setScale(2);
+         for (Claim c : claims.listNewestFirst(sheet)) {
+-            if (counts(c, personOf.get(c.getPersonId()), today)) {
++            if (!c.isCorrection() && counts(c, personOf.get(c.getPersonId()), today)) {
+                 claimed.merge(c.getPersonId(), c.getAmount().setScale(2), BigDecimal::add);
+                 total = total.add(c.getAmount().setScale(2));
+             }
