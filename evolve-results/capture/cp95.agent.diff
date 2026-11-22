@@ -1,0 +1,198 @@
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 6a5a177..928d1b1 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -2,7 +2,7 @@ import { useState } from 'react';
+ import type { FormEvent } from 'react';
+ import { useSubmitOnce } from '../../api/submitOnce';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+-import { putJson } from '../../api/http';
++import { getJson, putJson } from '../../api/http';
+ import { SheetPanels } from '../../slots/defs/sheetPanels';
+ import { GRADES } from '../people/people';
+ import type { Grade } from '../people/people';
+@@ -20,6 +20,30 @@ function Rates({ user, sheet }: { user: string; sheet: string }) {
+   const [to, setTo] = useState('');
+   const [error, setError] = useState('');
+ 
++  const [previewGrade, setPreviewGrade] = useState<Grade>('A');
++  const [previewPct, setPreviewPct] = useState('');
++  const [previewResult, setPreviewResult] = useState<{ count: number; diff: string } | null>(null);
++  const [previewError, setPreviewError] = useState('');
++  const preview = useMutation({
++    mutationFn: (q: { grade: Grade; pct: string }) =>
++      getJson<{ count: number; diff: string }>(
++        `/api/sheets/${encodeURIComponent(sheet)}/due/preview?grade=${q.grade}&pct=${encodeURIComponent(q.pct)}`,
++      ),
++    onSuccess: (r) => setPreviewResult(r),
++    onError: () => setPreviewError('That preview could not be made.'),
++  });
++  const runPreview = (e: FormEvent) => {
++    e.preventDefault();
++    setPreviewError('');
++    setPreviewResult(null);
++    const p = previewPct.trim();
++    if (!PCT.test(p)) {
++      setPreviewError('Type a percent of 0.00 or more, with up to two decimals.');
++      return;
++    }
++    preview.mutate({ grade: previewGrade, pct: p });
++  };
++
+   const list = rates.data?.rates ?? [];
+   const current = rates.data?.current ?? {};
+ 
+@@ -132,6 +156,51 @@ function Rates({ user, sheet }: { user: string; sheet: string }) {
+           </p>
+         )}
+       </form>
++      <form onSubmit={runPreview} data-testid="rate-preview-form">
++        <label>
++          Preview grade{' '}
++          <select
++            data-testid="rate-preview-grade"
++            value={previewGrade}
++            onChange={(e) => {
++              setPreviewGrade(e.target.value as Grade);
++              setPreviewError('');
++            }}
++          >
++            {GRADES.map((g) => (
++              <option key={g} value={g}>
++                {g}
++              </option>
++            ))}
++          </select>
++        </label>{' '}
++        <label>
++          Candidate rate %{' '}
++          <input
++            data-testid="rate-preview-pct"
++            placeholder="0.00"
++            value={previewPct}
++            onChange={(e) => {
++              setPreviewPct(e.target.value);
++              setPreviewError('');
++            }}
++          />
++        </label>{' '}
++        <button type="submit" data-testid="rate-preview" disabled={preview.isPending}>
++          Preview
++        </button>
++        {previewResult && (
++          <span>
++            {' '}Claims changed: <span data-testid="rate-preview-count">{previewResult.count}</span>, difference:{' '}
++            <span data-testid="rate-preview-diff">{previewResult.diff}</span>
++          </span>
++        )}
++        {previewError && (
++          <p role="alert" data-testid="rate-preview-error">
++            {previewError}
++          </p>
++        )}
++      </form>
+       {rates.isError && <p role="alert" data-testid="rates-error">The rates could not be loaded.</p>}
+       <table data-testid="rate-current">
+         <thead>
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueController.java b/src/main/java/net/officefloor/hq/app/due/DueController.java
+index 98291ea..3c3bc01 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueController.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueController.java
+@@ -9,6 +9,12 @@ import org.springframework.validation.annotation.Validated;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+ import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import jakarta.validation.constraints.DecimalMax;
++import jakarta.validation.constraints.DecimalMin;
++import jakarta.validation.constraints.Digits;
++import jakarta.validation.constraints.NotNull;
++import net.officefloor.hq.app.person.Grade;
+ import org.springframework.web.bind.annotation.RestController;
+ 
+ @RestController
+@@ -75,6 +81,18 @@ public class DueController {
+                 shown(d.tags()));
+     }
+ 
++    /** A rate preview: how many OPEN and PENDING claims would show a different due, and the summed difference. */
++    public record PreviewView(int count, String diff) {
++    }
++
++    /** How the grade's claims' dues would change were {@code pct} its rate on every date; nothing is saved. */
++    @GetMapping("/preview")
++    public PreviewView preview(@PathVariable @NotBlank @Size(max = 100) String sheet, @RequestParam @NotNull Grade grade,
++            @RequestParam @NotNull @DecimalMin("0.00") @DecimalMax("99999.99") @Digits(integer = 5, fraction = 2) BigDecimal pct) {
++        DueService.Preview p = service.preview(sheet, grade, pct);
++        return new PreviewView(p.count(), p.diff().setScale(2).toPlainString());
++    }
++
+     private static <K> Map<K, String> shown(Map<K, BigDecimal> values) {
+         Map<K, String> out = new LinkedHashMap<>();
+         values.forEach((k, v) -> out.put(k, v == null ? "n/a" : v.setScale(2).toPlainString()));
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueService.java b/src/main/java/net/officefloor/hq/app/due/DueService.java
+index 1653715..a144ea9 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueService.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueService.java
+@@ -184,8 +184,51 @@ public class DueService {
+ 
+     @Transactional(readOnly = true)
+     public Dues dues(String sheet) {
++        return dues(sheet, null, null);
++    }
++
++    /**
++     * What the rate preview reports: how many OPEN and PENDING claims of people on the grade (the
++     * one in force on the claim's date) would show a different due were {@code pct} that grade's
++     * rate on every date, and the sum of the differences (new due minus current due). A claim bound
++     * by a statement keeps its figure, so it does not change. Nothing is saved.
++     */
++    public record Preview(int count, BigDecimal diff) {
++    }
++
++    @Transactional(readOnly = true)
++    public Preview preview(String sheet, Grade grade, BigDecimal pct) {
++        Dues now = dues(sheet, null, null);
++        Dues then = dues(sheet, grade, pct);
++        Map<Long, Person> personOf = new HashMap<>();
++        for (Person p : people.list(sheet)) {
++            personOf.put(p.getId(), p);
++        }
++        int count = 0;
++        BigDecimal diff = BigDecimal.ZERO.setScale(2);
++        for (Claim c : claims.list(sheet)) {
++            Person owner = personOf.get(c.getPersonId());
++            if (!c.getStatus().isOpen() || c.isBound() || owner == null || owner.gradeOn(c.getDate()) != grade) {
++                continue;
++            }
++            BigDecimal before = now.claims().get(c.getId());
++            BigDecimal after = then.claims().get(c.getId());
++            boolean same = before == null ? after == null : after != null && before.compareTo(after) == 0;
++            if (same) {
++                continue;
++            }
++            count++;
++            diff = diff.add(after == null ? BigDecimal.ZERO : after).subtract(before == null ? BigDecimal.ZERO : before);
++        }
++        return new Preview(count, diff.setScale(2));
++    }
++
++    /** The dues, with {@code pct} standing in for the grade's rate on every date when a grade is given. */
++    private Dues dues(String sheet, Grade overGrade, BigDecimal overPct) {
+         Map<Grade, BigDecimal> rateOf = rates.current(sheet);
+-        RateService.Rates dated = rates.rates(sheet);
++        RateService.Rates rated = rates.rates(sheet);
++        java.util.function.BiFunction<Grade, LocalDate, BigDecimal> rateOn = (g, d) -> overGrade != null
++                && g == overGrade ? overPct : rated.on(g, d);
+         DatedSettings settings = sheets.settings(sheet);
+         LocalDate today = sheets.today(sheet);
+         BigDecimal cap = settings.capOn(today);
+@@ -236,7 +279,7 @@ public class DueService {
+             BigDecimal fixed = c.getSettledDue() != null ? c.getSettledDue()
+                     : c.isBound() ? c.getStatedDue() : null;
+             BigDecimal live = fixed != null || c.isBound() ? null
+-                    : due(c.getAmount(), dated.on(personOf.get(c.getPersonId()).gradeOn(c.getDate()), c.getDate()), mode);
++                    : due(c.getAmount(), rateOn.apply(personOf.get(c.getPersonId()).gradeOn(c.getDate()), c.getDate()), mode);
+             BigDecimal figure = fixed != null || c.isBound() ? fixed : live;
+             figures.put(c.getId(), figure);
+             LocalDate dueBy = c.getDueBy();
