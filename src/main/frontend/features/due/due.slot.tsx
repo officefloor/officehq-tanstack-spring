@@ -34,6 +34,28 @@ function AgedCells({ sheet, person }: { user: string; sheet: string; person: Per
   );
 }
 
+/** A person's settled-total and open-total: the dues of their counted SETTLED, and OPEN and PENDING, claims. */
+function SettledOpenCells({ sheet, person }: { user: string; sheet: string; person: Person }) {
+  const dues = useDues(sheet);
+  return (
+    <>
+      <td data-testid="person-settled-total">{dues.data ? (dues.data.settled?.[person.id] ?? '0.00') : ''}</td>
+      <td data-testid="person-open-total">{dues.data ? (dues.data.open?.[person.id] ?? '0.00') : ''}</td>
+    </>
+  );
+}
+
+/** The sheet's settled-total and open-total: everyone's added up. */
+function SettledOpenTotal({ sheet }: { user: string; sheet: string }) {
+  const dues = useDues(sheet);
+  return (
+    <p>
+      Settled total: <strong data-testid="rollup-settled-total">{dues.data?.settledTotal ?? ''}</strong>{' '}
+      Open total: <strong data-testid="rollup-open-total">{dues.data?.openTotal ?? ''}</strong>
+    </p>
+  );
+}
+
 /** The sheet's due-total: everyone's due-total added up, skipping n/a, less the highest and lowest when three or more. */
 function DueTotal({ sheet }: { user: string; sheet: string }) {
   const dues = useDues(sheet);
@@ -86,6 +108,17 @@ export const contributions = [
   }),
   PersonCells.fill({ order: 15.8, Component: AgedCells }),
   SheetPanels.fill({ order: 25, Component: DueTotal }),
+  PersonColumns.fill({
+    order: 15.9,
+    Component: () => (
+      <>
+        <th>Settled total</th>
+        <th>Open total</th>
+      </>
+    ),
+  }),
+  PersonCells.fill({ order: 15.9, Component: SettledOpenCells }),
+  SheetPanels.fill({ order: 25.5, Component: SettledOpenTotal }),
   PersonColumns.fill({
     order: 16,
     Component: () => (

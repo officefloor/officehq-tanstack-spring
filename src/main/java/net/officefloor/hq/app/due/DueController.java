@@ -23,13 +23,16 @@ public class DueController {
      * each person's due-total by period name (by person id), and whether each person is active
      * (an OPEN or PENDING claim that counts dated within the 30 days up to and including today),
      * and each person's recent settled figure (their SETTLED claims' frozen dues dated within the
-     * 90 days up to and including today), which their patrons' backing adds up.
+     * 90 days up to and including today), which their patrons' backing adds up; each person's
+     * settled-total and open-total (their counted SETTLED, and OPEN and PENDING, claims' dues) and the
+     * sheet's, everyone's added up.
      */
     public record DueView(Map<Long, String> claims, Map<Long, String> people, String total,
             Map<String, String> periods, Map<Long, ClaimOverdueView> claimOverdue,
             Map<Long, OverdueView> peopleOverdue, OverdueView overdue, Map<Long, String> excess,
             Map<Long, Map<String, String>> peoplePeriods, Map<Long, Boolean> active,
-            Map<Long, String> settledRecent, Map<Long, AgedView> aged) {
+            Map<Long, String> settledRecent, Map<Long, AgedView> aged, Map<Long, String> settled,
+            Map<Long, String> open, String settledTotal, String openTotal) {
     }
 
     /** A person's counted OPEN and PENDING claims' dues by age: 0-30, 31-60 and 61+ days. */
@@ -67,7 +70,8 @@ public class DueController {
                 a.upTo60().setScale(2).toPlainString(), a.over60().setScale(2).toPlainString())));
         return new DueView(shown(d.claims()), shown(d.people()), d.total().toPlainString(),
                 shown(d.periods()), claimOverdue, peopleOverdue, OverdueView.of(d.totalOverdue()), shown(d.excess()),
-                peoplePeriods, d.active(), shown(d.settledRecent()), aged);
+                peoplePeriods, d.active(), shown(d.settledRecent()), aged, shown(d.settled()), shown(d.open()),
+                d.settledTotal().setScale(2).toPlainString(), d.openTotal().setScale(2).toPlainString());
     }
 
     private static <K> Map<K, String> shown(Map<K, BigDecimal> values) {

@@ -92,6 +92,13 @@ import org.springframework.transaction.annotation.Transactional;
  * A person's recent settled figure is the sum of the frozen (settled) dues of their SETTLED claims
  * dated within the 90 days up to and including the sheet's today; 0.00 with none. A person's
  * backing is their patrons' recent settled figures added up.
+ * <p>
+ * A person's settled-total is the sum of the dues of their counted SETTLED claims (at their frozen
+ * figures, corrections included) and their open-total the sum of the dues of their counted OPEN and
+ * PENDING claims (so a held, deferred or retired-and-excluded claim is left out, as from the
+ * due-total), skipping unknown ones; both 0.00 when their due-total is n/a. The two add up to the
+ * person's due-total before the cap. The sheet's settled-total and open-total are everyone's added
+ * up (not trimmed).
  */
 @Service
 public class DueService {
@@ -106,7 +113,8 @@ public class DueService {
             Map<String, BigDecimal> periods, Map<Long, Overdue> overdue, Map<Long, OverdueTotals> peopleOverdue,
             OverdueTotals totalOverdue, Map<Long, BigDecimal> figures, Map<Long, BigDecimal> excess,
             Map<Long, Map<String, BigDecimal>> peoplePeriods, Map<Long, Boolean> active,
-            Map<Long, BigDecimal> settledRecent, Map<Long, Aged> aged) {
+            Map<Long, BigDecimal> settledRecent, Map<Long, Aged> aged, Map<Long, BigDecimal> settled,
+            Map<Long, BigDecimal> open, BigDecimal settledTotal, BigDecimal openTotal) {
     }
 
     /**
@@ -200,6 +208,8 @@ public class DueService {
         LocalDate settledFrom = today.minusDays(SETTLED_RECENT_DAYS - 1);
         Map<Long, BigDecimal> settledRecentOf = new HashMap<>();
         Map<Long, Aged> agedOf = new HashMap<>();
+        Map<Long, BigDecimal> settledOf = new HashMap<>();
+        Map<Long, BigDecimal> openOf = new HashMap<>();
         List<Period> sheetPeriods = periods.list(sheet);
         Map<Long, Map<String, BigDecimal>> personPeriodDue = new LinkedHashMap<>();
         for (Person p : persons) {
@@ -253,6 +263,8 @@ public class DueService {
             }
             if (counted && due != null) {
                 sumOf.merge(c.getPersonId(), due, BigDecimal::add);
+                (c.getStatus() == ClaimStatus.SETTLED ? settledOf : openOf).merge(c.getPersonId(), due,
+                        BigDecimal::add);
                 Person owner = personOf.get(c.getPersonId());
                 if (fixed != null || owner.gradeOn(c.getDate()) != owner.gradeOn(today)
                         || !c.getDate().isAfter(today)) {
@@ -303,13 +315,26 @@ public class DueService {
         Map<Long, Boolean> active = new LinkedHashMap<>();
         Map<Long, BigDecimal> settledRecent = new LinkedHashMap<>();
         Map<Long, Aged> aged = new LinkedHashMap<>();
+        Map<Long, BigDecimal> settled = new LinkedHashMap<>();
+        Map<Long, BigDecimal> open = new LinkedHashMap<>();
+        BigDecimal settledTotal = BigDecimal.ZERO.setScale(2);
+        BigDecimal openTotal = BigDecimal.ZERO.setScale(2);
         for (Person p : persons) {
+            boolean known = peopleDue.get(p.getId()) != null;
+            BigDecimal s = known ? settledOf.getOrDefault(p.getId(), BigDecimal.ZERO).setScale(2)
+                    : BigDecimal.ZERO.setScale(2);
+            BigDecimal o = known ? openOf.getOrDefault(p.getId(), BigDecimal.ZERO).setScale(2)
+                    : BigDecimal.ZERO.setScale(2);
+            settled.put(p.getId(), s);
+            open.put(p.getId(), o);
+            settledTotal = settledTotal.add(s);
+            openTotal = openTotal.add(o);
             aged.put(p.getId(), agedOf.getOrDefault(p.getId(), Aged.NONE));
             active.put(p.getId(), activeIds.contains(p.getId()));
             settledRecent.put(p.getId(), settledRecentOf.getOrDefault(p.getId(), BigDecimal.ZERO).setScale(2));
         }
         return new Dues(claimDue, peopleDue, total, periodDue, overdue, peopleOverdue, totalOverdue, figures, excess,
-                personPeriodDue, active, settledRecent, aged);
+                personPeriodDue, active, settledRecent, aged, settled, open, settledTotal, openTotal);
     }
 
     /**
