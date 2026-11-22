@@ -884,7 +884,8 @@ public class ClaimService {
     /**
      * Defers an OPEN claim (not one in a closed period) until a date after the sheet's today, writing
      * CLAIM_DEFERRED ending until=<date>. Until today reaches that date the claim counts in no total,
-     * is not overdue, cannot be settled and is left unbound by a statement.
+     * is not overdue, cannot be settled and is left unbound by a statement. A claim a statement binds
+     * stays as it is while bound: the deferral takes effect once the binding ends.
      */
     @Transactional
     public Claim defer(String sheet, String user, Long personId, Long id, LocalDate until) {

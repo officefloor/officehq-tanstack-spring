@@ -136,8 +136,9 @@ public class ClaimController {
             return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(), c.getOpenedBy(), c.isStated(),
                     c.getCorrects(), log.stream().map(LogLineView::of).toList(),
-                    // shown while the deferred-until date is ahead, whatever the claim's status since
-                    c.getDeferredUntil() != null && today.isBefore(c.getDeferredUntil()),
+                    // shown while the deferred-until date is ahead, whatever the claim's status since,
+                    // unless a statement binds it (the deferral waits for the binding to end)
+                    !c.isStated() && c.getDeferredUntil() != null && today.isBefore(c.getDeferredUntil()),
                     c.getDeferredUntil(), c.getProofs(), c.getProofs(ProofKind.RECEIPT), c.getProofs(ProofKind.PHOTO), c.getSplitFrom(), c.lockHolder(today),
                     c.isLateEntry(), c.getDueBy(), c.getRemindedOn(), c.getRef(), c.getTags(),
                     c.getVoidReason(), comments.stream().map(CommentView::of).toList(),

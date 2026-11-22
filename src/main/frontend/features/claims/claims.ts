@@ -28,7 +28,7 @@ export type Claim = {
   /** The claim's status log, oldest first: each status it has had, who gave it, the sheet's today
    *  then, and its due as computed at that moment ("n/a" when unknown). */
   log: ClaimLogLine[];
-  /** Whether the claim is deferred on the sheet's today: it counts in no total, is not overdue and cannot be settled. */
+  /** Whether the claim is deferred on the sheet's today (and not bound by a statement, which holds the deferral off): it counts in no total, is not overdue and cannot be settled. */
   deferred: boolean;
   /** The date the claim was last deferred until (kept once the deferral has passed); null when never deferred. */
   deferredUntil: string | null;

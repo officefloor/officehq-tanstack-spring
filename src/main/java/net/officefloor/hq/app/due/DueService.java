@@ -608,7 +608,7 @@ public class DueService {
             BigDecimal figure = fixed != null || isBound ? fixed
                     : due(c.getAmount(), dated.on(person.gradeOn(c.getDate()), c.getDate(), c.getAddedSeq()), mode);
             figures.put(c.getId(), figure);
-            boolean deferred = status == ClaimStatus.OPEN && c.getDeferredUntil() != null
+            boolean deferred = status.counts() && !isBound && c.getDeferredUntil() != null
                     && asOf.isBefore(c.getDeferredUntil());
             LocalDate lateFrom = settings.lateFrom(person.gradeOn(c.getDate()), c.getDate(), c.getDueBy());
             boolean late = status.isOpen() && !deferred && lateFrom.isBefore(asOf);
