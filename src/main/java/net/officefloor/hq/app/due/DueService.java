@@ -237,8 +237,8 @@ public class DueService {
     private Dues dues(String sheet, Grade overGrade, BigDecimal overPct) {
         Map<Grade, BigDecimal> rateOf = rates.current(sheet);
         RateService.Rates rated = rates.rates(sheet);
-        java.util.function.BiFunction<Grade, LocalDate, BigDecimal> rateOn = (g, d) -> overGrade != null
-                && g == overGrade ? overPct : rated.on(g, d);
+        java.util.function.BiFunction<Grade, Claim, BigDecimal> rateOn = (g, c) -> overGrade != null
+                && g == overGrade ? overPct : rated.on(g, c.getDate(), c.getAddedSeq());
         DatedSettings settings = sheets.settings(sheet);
         LocalDate today = sheets.today(sheet);
         BigDecimal cap = settings.capOn(today);
@@ -297,7 +297,7 @@ public class DueService {
             BigDecimal fixed = c.getSettledDue() != null ? c.getSettledDue()
                     : c.isBound() ? c.getStatedDue() : null;
             BigDecimal live = fixed != null || c.isBound() ? null
-                    : due(c.getAmount(), rateOn.apply(personOf.get(c.getPersonId()).gradeOn(c.getDate()), c.getDate()), mode);
+                    : due(c.getAmount(), rateOn.apply(personOf.get(c.getPersonId()).gradeOn(c.getDate()), c), mode);
             BigDecimal figure = fixed != null || c.isBound() ? fixed : live;
             figures.put(c.getId(), figure);
             LocalDate dueBy = c.getDueBy();
@@ -485,7 +485,7 @@ public class DueService {
             boolean isBound = bound.containsKey(c.getId()) && status != ClaimStatus.PENDING;
             BigDecimal fixed = settledDue != null ? settledDue : isBound ? bound.get(c.getId()) : null;
             BigDecimal figure = fixed != null || isBound ? fixed
-                    : due(c.getAmount(), dated.on(person.gradeOn(c.getDate()), c.getDate()), mode);
+                    : due(c.getAmount(), dated.on(person.gradeOn(c.getDate()), c.getDate(), c.getAddedSeq()), mode);
             figures.put(c.getId(), figure);
             boolean deferred = status == ClaimStatus.OPEN && c.getDeferredUntil() != null
                     && asOf.isBefore(c.getDeferredUntil());

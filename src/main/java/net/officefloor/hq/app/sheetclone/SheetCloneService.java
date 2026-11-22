@@ -174,7 +174,8 @@ public class SheetCloneService {
             }
         }
         for (RateChange c : rateChanges.findBySheetIdOrderByIdAsc(sheet)) {
-            rateChanges.save(new RateChange(target, c.getGrade(), c.getFrom(), c.getTo(), c.getPct(), c.getSetOn()));
+            rateChanges.save(new RateChange(target, c.getGrade(), c.getFrom(), c.getTo(), c.getPct(), c.getSetOn(),
+                    c.getForwardSeq()));
         }
         for (Holiday h : holidays.findBySheetIdOrderByDayAsc(sheet)) {
             holidays.save(new Holiday(target, h.getDay()));

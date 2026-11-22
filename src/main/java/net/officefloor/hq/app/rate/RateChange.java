@@ -41,6 +41,13 @@ public class RateChange {
     @Column(name = "set_on", nullable = false)
     private LocalDate setOn;
 
+    /**
+     * Set on a forward-only rate (saved with a from-date on or after the sheet's today): its place
+     * in the order claims are added, so it applies only to claims added after it. Null otherwise.
+     */
+    @Column(name = "forward_seq")
+    private Long forwardSeq;
+
     protected RateChange() {
     }
 
@@ -51,6 +58,21 @@ public class RateChange {
         this.to = to;
         this.pct = pct;
         this.setOn = setOn;
+    }
+
+    public RateChange(String sheetId, Grade grade, LocalDate from, LocalDate to, BigDecimal pct, LocalDate setOn,
+            Long forwardSeq) {
+        this(sheetId, grade, from, to, pct, setOn);
+        this.forwardSeq = forwardSeq;
+    }
+
+    public Long getForwardSeq() {
+        return forwardSeq;
+    }
+
+    /** Whether the change applies to a claim added at {@code addedSeq} (null: one that applies them all). */
+    public boolean appliesTo(Long addedSeq) {
+        return forwardSeq == null || addedSeq == null || addedSeq > forwardSeq;
     }
 
     public Grade getGrade() {

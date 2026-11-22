@@ -268,6 +268,7 @@ public class ClaimService {
         if (late) {
             fresh.markLateEntry();
         }
+        fresh.markAdded(claims.nextAddedSeq());
         Claim claim = claims.saveAndFlush(fresh);
         logStatus(sheet, user, person, claim);
         noteTags(sheet, claim);
@@ -687,6 +688,7 @@ public class ClaimService {
         giveNumber(sheet, user, part);
         part.splitFrom(claim.getNumber());
         part.tags(String.join(",", claim.getTags()));
+        part.markAdded(claims.nextAddedSeq());
         part = claims.saveAndFlush(part);
         logStatus(sheet, user, person, part);
         record("CLAIM_SPLIT", sheet, user, person, claim, claim.getNumber(), " into=" + part.getNumber());
@@ -976,6 +978,7 @@ public class ClaimService {
                 // the figure a statement bound it to goes with it
                 moved.bindToStatement(claim.getStatedDue());
             }
+            moved.markAdded(claims.nextAddedSeq());
             Claim copy = claims.saveAndFlush(moved);
             claims.listAsNewest(copy.getId());
             for (ClaimLogEntry line : lines) {
@@ -1038,7 +1041,9 @@ public class ClaimService {
                     java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder())).thenComparing(Claim::getId));
             for (Claim claim : own) {
                 List<ClaimLogEntry> lines = log.findByClaimIdOrderByIdAsc(claim.getId());
-                Claim copy = claims.saveAndFlush(claim.cloneTo(toSheet, person.getValue()));
+                Claim cloned = claim.cloneTo(toSheet, person.getValue());
+                cloned.markAdded(claims.nextAddedSeq());
+                Claim copy = claims.saveAndFlush(cloned);
                 claims.listAsNewest(copy.getId());
                 for (ClaimLogEntry line : lines) {
                     log.save(new ClaimLogEntry(toSheet, copy.getId(), line.getStatus(), line.getBy(), line.getOn(),
@@ -1092,7 +1097,7 @@ public class ClaimService {
     private BigDecimal shownDue(String sheet, Person person, Claim claim) {
         RoundingMode mode = DueService.rounding(sheets.settings(sheet), roundsBy(sheet, claim), sheets.policyDate(sheet));
         BigDecimal live = DueService.due(claim.getAmount(),
-                rates.rates(sheet).on(person.gradeOn(claim.getDate()), claim.getDate()), mode);
+                rates.rates(sheet).on(person.gradeOn(claim.getDate()), claim.getDate(), claim.getAddedSeq()), mode);
         BigDecimal figure = claim.isBound() ? claim.getStatedDue() : live;
         if (claim.isCorrection()) {
             return figure;
@@ -1109,7 +1114,7 @@ public class ClaimService {
     private BigDecimal openUnboundDue(String sheet, Person person, Claim claim) {
         RoundingMode mode = DueService.rounding(sheets.settings(sheet), roundsBy(sheet, claim), sheets.policyDate(sheet));
         BigDecimal live = DueService.due(claim.getAmount(),
-                rates.rates(sheet).on(person.gradeOn(claim.getDate()), claim.getDate()), mode);
+                rates.rates(sheet).on(person.gradeOn(claim.getDate()), claim.getDate(), claim.getAddedSeq()), mode);
         if (claim.isCorrection()) {
             return live;
         }

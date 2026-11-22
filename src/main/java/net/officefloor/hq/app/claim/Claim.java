@@ -88,6 +88,11 @@ public class Claim {
     @Column(name = "listed", insertable = false, updatable = false)
     private Long listed;
 
+    /** When the claim was added to its sheet, in the order shared with forward-only rates (see
+     *  {@code RateService}); null only before it is first saved. A clone keeps it. */
+    @Column(name = "added_seq")
+    private Long addedSeq;
+
     /** The claim's due-by: fixed when it is created as the terms-th business day after its date (skipping weekends and the sheet's holidays), with the person's own terms, else their grade's, else the sheet's, in force on its date. */
     @Column(name = "due_by", nullable = false)
     private LocalDate dueBy;
@@ -156,6 +161,18 @@ public class Claim {
         update(amount, date, note, corrects);
     }
 
+    /** When the claim was added to its sheet, against the forward-only rates; null when not yet known. */
+    public Long getAddedSeq() {
+        return addedSeq;
+    }
+
+    /** Marks the claim as added now, unless it already carries when it was added (a clone). */
+    void markAdded(long seq) {
+        if (addedSeq == null) {
+            addedSeq = seq;
+        }
+    }
+
     /**
      * A copy of the claim for a person on another sheet (a transfer): its amount, date, note,
      * due-by and terms, status and frozen settled figure, who opened, edited and voided it, its
@@ -191,6 +208,7 @@ public class Claim {
         c.splitFrom = splitFrom;
         c.ref = ref;
         c.refKey = refKey;
+        c.addedSeq = addedSeq;
         return c;
     }
 

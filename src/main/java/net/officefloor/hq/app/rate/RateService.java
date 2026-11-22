@@ -25,41 +25,75 @@ public class RateService {
      * from-date is the latest on or before it, an undated rate applying from the beginning of time.
      * A rate applies through its to-date: a date after the to-date of the rate that would apply has
      * no rate in force.
+     *
+     * <p>For a claim, a forward-only rate set (one saved with a from-date on or after the sheet's
+     * today) counts only when the claim was added after it: the claim sees each rate as its last set
+     * that applies to it, and a rate none of whose sets applies to it is not there for it.
      */
     public static final class Rates {
 
-        private final Map<Grade, List<Rate>> byGrade = new EnumMap<>(Grade.class);
-        private final Rates parent;
+        /** One rate (a grade and from-date): its value now and the sets that made it, oldest first. */
+        private record Entry(LocalDate from, BigDecimal pct, LocalDate to, List<RateChange> sets) {
 
-        Rates(List<Rate> sorted) {
-            this(sorted, null);
+            /** The entry as a claim added at {@code addedSeq} sees it (null: as it stands); null when absent. */
+            Entry seenBy(Long addedSeq) {
+                if (addedSeq == null || sets.isEmpty()) {
+                    return this;
+                }
+                for (int i = sets.size() - 1; i >= 0; i--) {
+                    RateChange c = sets.get(i);
+                    if (c.appliesTo(addedSeq)) {
+                        return new Entry(from, c.getPct(), c.getTo(), List.of());
+                    }
+                }
+                return null;
+            }
         }
 
+        private final Map<Grade, List<Entry>> byGrade = new EnumMap<>(Grade.class);
+        private final Rates parent;
+
         /** The rates, falling back on the parent's (null: none) for a grade with none in force on a date. */
-        Rates(List<Rate> sorted, Rates parent) {
+        Rates(List<Rate> sorted, List<RateChange> sets, Rates parent) {
             this.parent = parent;
+            Map<String, List<RateChange>> setsOf = new java.util.HashMap<>();
+            for (RateChange c : sets) {
+                setsOf.computeIfAbsent(c.getGrade() + "#" + c.getFrom(), k -> new ArrayList<>()).add(c);
+            }
             for (Rate r : sorted) {
-                byGrade.computeIfAbsent(r.getGrade(), g -> new ArrayList<>()).add(r);
+                byGrade.computeIfAbsent(r.getGrade(), g -> new ArrayList<>()).add(new Entry(r.getFrom(), r.getPct(),
+                        r.getTo(), setsOf.getOrDefault(r.getGrade() + "#" + r.getFrom(), List.of())));
             }
         }
 
         /** The grade's percent in force on the date, else the parent sheet's; null when none applies. */
         public BigDecimal on(Grade grade, LocalDate date) {
-            BigDecimal own = ownOn(grade, date);
-            return own != null || parent == null ? own : parent.on(grade, date);
+            return on(grade, date, null);
         }
 
-        private BigDecimal ownOn(Grade grade, LocalDate date) {
-            Rate applies = null;
-            for (Rate r : byGrade.getOrDefault(grade, List.of())) {
-                if (r.getFrom() == null || !r.getFrom().isAfter(date)) {
-                    applies = r;
+        /**
+         * The grade's percent on the date for a claim added at {@code addedSeq} (null: every rate
+         * counts), else the parent sheet's; null when none applies.
+         */
+        public BigDecimal on(Grade grade, LocalDate date, Long addedSeq) {
+            BigDecimal own = ownOn(grade, date, addedSeq);
+            return own != null || parent == null ? own : parent.on(grade, date, addedSeq);
+        }
+
+        private BigDecimal ownOn(Grade grade, LocalDate date, Long addedSeq) {
+            Entry applies = null;
+            for (Entry e : byGrade.getOrDefault(grade, List.of())) {
+                if (e.from() == null || !e.from().isAfter(date)) {
+                    Entry seen = e.seenBy(addedSeq);
+                    if (seen != null) {
+                        applies = seen;
+                    }
                 }
             }
-            if (applies == null || (applies.getTo() != null && applies.getTo().isBefore(date))) {
+            if (applies == null || (applies.to() != null && applies.to().isBefore(date))) {
                 return null;
             }
-            return applies.getPct();
+            return applies.pct();
         }
     }
 
@@ -94,7 +128,7 @@ public class RateService {
      */
     @Transactional(readOnly = true)
     public Rates rates(String sheet) {
-        return new Rates(list(sheet), parentRates(sheet, PARENT_LEVELS, null));
+        return new Rates(list(sheet), changes.findBySheetIdOrderByIdAsc(sheet), parentRates(sheet, PARENT_LEVELS, null));
     }
 
     /** The rates of the sheet's parent chain, up to the levels given; null when there is none. */
@@ -105,7 +139,7 @@ public class RateService {
         }
         Rates up = parentRates(parent, levels - 1, asOf);
         List<Rate> own = asOf == null ? list(parent) : ratesAsOfList(parent, asOf);
-        return new Rates(own, up);
+        return new Rates(own, setsAsOf(parent, asOf), up);
     }
 
     /**
@@ -114,7 +148,14 @@ public class RateService {
      */
     @Transactional(readOnly = true)
     public Rates ratesAsOf(String sheet, LocalDate asOf) {
-        return new Rates(ratesAsOfList(sheet, asOf), parentRates(sheet, PARENT_LEVELS, asOf));
+        return new Rates(ratesAsOfList(sheet, asOf), setsAsOf(sheet, asOf), parentRates(sheet, PARENT_LEVELS, asOf));
+    }
+
+    /** The sheet's rate sets in the order made, only those made while its today was on or before
+     *  {@code asOf} (null: all of them). */
+    private List<RateChange> setsAsOf(String sheet, LocalDate asOf) {
+        return changes.findBySheetIdOrderByIdAsc(sheet).stream()
+                .filter(c -> asOf == null || !c.getSetOn().isAfter(asOf)).toList();
     }
 
     private List<Rate> ratesAsOfList(String sheet, LocalDate asOf) {
@@ -146,7 +187,9 @@ public class RateService {
 
     /**
      * Sets the grade's rate from the date (null: from the beginning of time) through the to-date
-     * (null: no end). A rate with the same from-date keeps its value as an older version and takes the
+     * (null: no end). Set with a from-date on or after the sheet's today, it is forward-only: it
+     * applies only to the claims added after it, the claims already there keeping the rates that
+     * applied to them. A rate with the same from-date keeps its value as an older version and takes the
      * new one as its newest version, the one in force. A to-date before the from-date is refused.
      */
     @Transactional
@@ -164,7 +207,9 @@ public class RateService {
             rates.flush();
         }
         versions.save(new RateVersion(rate.getId(), rate.getVersion(), rate.getPct(), rate.getTo()));
-        changes.save(new RateChange(sheet, grade, from, to, rate.getPct(), today));
+        // saved with a from-date on or after today: forward-only, for the claims added from now on
+        Long forwardSeq = from != null && !from.isBefore(today) ? changes.nextAddedSeq() : null;
+        changes.save(new RateChange(sheet, grade, from, to, rate.getPct(), today, forwardSeq));
         audit.recordOnCommit("RATE_SET sheet=" + sheet + " by=" + user.strip() + " grade=" + grade
                 + " rate=" + rate.getPct().toPlainString() + (from == null ? "" : " from=" + from)
                 + (to == null ? "" : " to=" + to));

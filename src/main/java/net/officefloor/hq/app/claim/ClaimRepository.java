@@ -13,6 +13,10 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     @Query("select c from Claim c where c.sheetId = :sheetId order by c.listed desc, c.id desc")
     List<Claim> listNewestFirst(String sheetId);
 
+    /** The next mark in the order claims are added and forward-only rates are saved. */
+    @Query(value = "select next value for claim_added_seq", nativeQuery = true)
+    long nextAddedSeq();
+
     /** Lists the claim as the newest of its person's claims. */
     @Modifying(flushAutomatically = true)
     @Query(value = "update claim set listed = next value for claim_listed_seq where id = :id", nativeQuery = true)
