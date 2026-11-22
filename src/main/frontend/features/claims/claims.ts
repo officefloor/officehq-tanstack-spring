@@ -38,6 +38,8 @@ export type Claim = {
   lockedBy: string | null;
   /** Whether the claim was added while its period was soft-closed. */
   lateEntry: boolean;
+  /** The claim's due-by, fixed when it was created; the claim belongs to the period containing it. */
+  dueBy: string;
 };
 export type ClaimLogLine = { status: ClaimStatus; by: string; on: string; due: string };
 export type ClaimSummary = { claimed: Record<string, string>; total: string };

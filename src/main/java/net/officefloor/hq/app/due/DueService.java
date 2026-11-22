@@ -239,7 +239,7 @@ public class DueService {
                     && !c.getDate().isBefore(settledFrom) && !c.getDate().isAfter(today)) {
                 settledRecentOf.merge(c.getPersonId(), c.getSettledDue(), BigDecimal::add);
             }
-            Period in = PeriodService.of(sheetPeriods, c.getDate());
+            Period in = PeriodService.of(sheetPeriods, c.getDueBy());
             if (in != null && due != null) {
                 ClaimStatus atEnd = statusOn(logs.get(c.getId()), in.getTo());
                 if (atEnd != null && atEnd.counts() && !ClaimService.leftOutByHold(c, personOf.get(c.getPersonId()), today)

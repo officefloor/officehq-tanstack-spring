@@ -74,13 +74,13 @@ public class ClaimController {
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String openedBy, boolean stated, String corrects, List<LogLineView> log,
             boolean deferred, LocalDate deferredUntil, int proofs, String splitFrom, String lockedBy,
-            boolean lateEntry) {
+            boolean lateEntry, LocalDate dueBy) {
         static ClaimView of(Claim c, List<ClaimLogEntry> log, LocalDate today) {
             return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(), c.getOpenedBy(), c.isStated(),
                     c.getCorrects(), log.stream().map(LogLineView::of).toList(), c.isDeferredOn(today),
                     c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(), c.lockHolder(today),
-                    c.isLateEntry());
+                    c.isLateEntry(), c.getDueBy());
         }
     }
 

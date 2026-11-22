@@ -136,7 +136,7 @@ public class PeriodService {
         return p != null && p.isSoftClosed() ? p : null;
     }
 
-    /** Refuses a change to a claim dated inside a closed period. */
+    /** Refuses a change to a claim whose due-by (the date given) is inside a closed period. */
     public void requireOpen(String sheet, LocalDate date) {
         Period p = closedOn(sheet, date);
         if (p != null) {
