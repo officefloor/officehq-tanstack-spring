@@ -29,7 +29,7 @@ public class PersonController {
 
     public record PersonRequest(@NotBlank @Size(max = 100) String user,
             @NotBlank @Size(max = 200) String name, @NotNull Grade grade,
-            @Pattern(regexp = "|\\d{1,4}") String terms, @Size(max = 200) String contact,
+            @Pattern(regexp = "|\\d{1,4}") String terms, LocalDate termsFrom, @Size(max = 200) String contact,
             @Size(max = 1000) String tags) {
     }
 
@@ -44,7 +44,8 @@ public class PersonController {
      */
     public record PersonEditRequest(@NotBlank @Size(max = 100) String user,
             @NotBlank @Size(max = 200) String name, @NotNull Grade grade, @NotNull Long version,
-            LocalDate gradeFrom, @Pattern(regexp = "|\\d{1,4}") String terms, @Size(max = 200) String contact,
+            LocalDate gradeFrom, @Pattern(regexp = "|\\d{1,4}") String terms, LocalDate termsFrom,
+            @Size(max = 200) String contact,
             @Size(max = 1000) String tags) {
     }
 
@@ -95,7 +96,7 @@ public class PersonController {
         static PersonView of(Person p, LocalDate today, List<String> aliases, boolean clashing) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.getRetiredFrom(),
                     p.isHeld(), p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(),
-                    p.getTerms(), p.getContact(), aliases, clashing, p.getOriginSheet(),
+                    p.termsOn(today), p.getContact(), aliases, clashing, p.getOriginSheet(),
                     p.getPastRetirements().stream().map(r -> new RetirementView(r.getFrom(), r.getTo())).toList(),
                     p.getTags());
         }
@@ -134,7 +135,7 @@ public class PersonController {
             @RequestBody @Valid PersonRequest request) {
         return view(sheet, rollup.change(sheet, request.user(),
                 () -> service.add(sheet, request.user(), request.name(), request.grade(),
-                        termsOf(request.terms()), request.contact(), request.tags())));
+                        termsOf(request.terms()), request.termsFrom(), request.contact(), request.tags())));
     }
 
     /** Edits a person. */
@@ -143,7 +144,7 @@ public class PersonController {
             @RequestBody @Valid PersonEditRequest request) {
         return view(sheet, rollup.change(sheet, request.user(),
                 () -> service.update(sheet, request.user(), id, request.version(), request.name(), request.grade(),
-                        request.gradeFrom(), termsOf(request.terms()), request.contact(),
+                        request.gradeFrom(), termsOf(request.terms()), request.termsFrom(), request.contact(),
                         request.contact() != null, request.tags())));
     }
 
@@ -157,7 +158,7 @@ public class PersonController {
         return view(sheet, rollup.change(sheet, request.user(), () -> {
             Person p = service.get(sheet, id);
             return service.update(sheet, request.user(), id, p.getVersion(), p.getName(), request.grade(), null,
-                    p.getTerms());
+                    p.termsOn(sheets.today(sheet)));
         }));
     }
 

@@ -85,9 +85,17 @@ public class Person {
     @OptimisticLock(excluded = true)
     private List<PersonHold> holds = new ArrayList<>();
 
-    /** The person's own terms in days; null: none. When set, they fix the due-by of claims created later. */
+    /**
+     * The person's own terms in days in force from the beginning of time; null: none. Terms in force
+     * fix the due-by of claims created later.
+     */
     @Column(name = "terms")
     private Integer terms;
+
+    /** The person's own terms recorded since, each in force from its from-date (null terms: none). */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "person_terms", joinColumns = @JoinColumn(name = "person_id"))
+    private List<PersonTerms> termsFrom = new ArrayList<>();
 
     /** The person's contact, trimmed and lower-cased; null: none. Unique on the sheet. */
     @Column(name = "contact")
@@ -142,6 +150,9 @@ public class Person {
             p.holds.add(new PersonHold(h.getFrom(), h.getTo(), h.getSetOn()));
         }
         p.terms = terms;
+        for (PersonTerms t : termsFrom) {
+            p.termsFrom.add(new PersonTerms(t.getFrom(), t.getTerms()));
+        }
         p.contact = contact;
         p.tags = tags;
         p.originSheet = originSheet;
@@ -220,13 +231,39 @@ public class Person {
         gradesFrom.put(from, grade);
     }
 
-    /** The person's own terms in days; null when they have none. */
+    /** The person's own terms in days in force from the beginning of time; null when they have none. */
     public Integer getTerms() {
         return terms;
     }
 
+    /** Records the person's own terms (null: none) from the beginning of time, keeping the dated ones. */
     public void setTerms(Integer terms) {
         this.terms = terms;
+    }
+
+    /** The person's own terms recorded since the beginning of time, each from its from-date. */
+    public List<PersonTerms> getTermsFrom() {
+        return Collections.unmodifiableList(termsFrom);
+    }
+
+    /** Records the person's own terms (null: none) from the date, replacing those recorded from the same date. */
+    public void setTermsFrom(Integer terms, LocalDate from) {
+        termsFrom.removeIf(t -> t.getFrom().equals(from));
+        termsFrom.add(new PersonTerms(from, terms));
+    }
+
+    /**
+     * The person's own terms in force on the date: those recorded from the latest from-date on or
+     * before it, else those from the beginning of time; null when none are in force.
+     */
+    public Integer termsOn(LocalDate date) {
+        PersonTerms best = null;
+        for (PersonTerms t : termsFrom) {
+            if (!t.getFrom().isAfter(date) && (best == null || t.getFrom().isAfter(best.getFrom()))) {
+                best = t;
+            }
+        }
+        return best == null ? terms : best.getTerms();
     }
 
     /** The person's contact; null when they have none. */

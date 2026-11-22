@@ -198,6 +198,9 @@ public class PersonTransferService {
             arrived.setGradeFrom(g.getValue(), g.getKey());
         }
         arrived.setTerms(from.getTerms());
+        for (net.officefloor.hq.app.person.PersonTerms t : from.getTermsFrom()) {
+            arrived.setTermsFrom(t.getTerms(), t.getFrom());
+        }
         arrived.setContact(from.getContact());
         arrived.setOriginSheet(sheet);
         arrived.setAddedOn(sheets.today(target));

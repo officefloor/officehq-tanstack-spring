@@ -10,7 +10,7 @@ import type { Grade, Person } from './people';
 import { dueKey, useDues } from '../due/due';
 import { useColumnShown } from '../columns/columns';
 
-/** A person's own terms as shown and edited: the days, or blank for none. */
+/** A person's own terms in force on the sheet's today as shown and edited: the days, or blank for none. */
 const termsText = (p: Person) => (p.terms == null ? '' : String(p.terms));
 
 /** A person's tags as shown and edited: sorted, comma and space separated; blank for none. */
@@ -27,6 +27,8 @@ function People({ user, sheet }: { user: string; sheet: string }) {
   const [gradeFrom, setGradeFrom] = useState('');
   // The person's own terms in days; blank for none.
   const [terms, setTerms] = useState('');
+  // The day the terms are recorded from; blank: from the beginning of time.
+  const [termsFrom, setTermsFrom] = useState('');
   // The person's contact; blank for none.
   const [contact, setContact] = useState('');
   // The person's tags, comma separated; blank for none.
@@ -57,6 +59,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
       setGrade(editingPerson.grade);
       setGradeFrom('');
       setTerms(termsText(editingPerson));
+      setTermsFrom('');
       setContact(editingPerson.contact ?? '');
       setTags(tagsText(editingPerson));
       setVersion(editingPerson.version);
@@ -71,6 +74,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
     setGrade('A');
     setGradeFrom('');
     setTerms('');
+    setTermsFrom('');
     setContact('');
     setTags('');
     setVersion(undefined);
@@ -94,15 +98,16 @@ function People({ user, sheet }: { user: string; sheet: string }) {
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: (body: { name: string; grade: Grade; terms: string; contact: string; tags: string; gradeFrom?: string; id?: number; version?: number }) =>
+    mutationFn: (body: { name: string; grade: Grade; terms: string; termsFrom: string; contact: string; tags: string; gradeFrom?: string; id?: number; version?: number }) =>
       body.id === undefined
-        ? postJson<Person>(peoplePath(sheet), { user, name: body.name, grade: body.grade, terms: body.terms, contact: body.contact, tags: body.tags })
+        ? postJson<Person>(peoplePath(sheet), { user, name: body.name, grade: body.grade, terms: body.terms, termsFrom: body.termsFrom || null, contact: body.contact, tags: body.tags })
         : putJson<Person>(`${peoplePath(sheet)}/${body.id}`, {
             user,
             name: body.name,
             grade: body.grade,
             gradeFrom: body.gradeFrom || null,
             terms: body.terms,
+            termsFrom: body.termsFrom || null,
             contact: body.contact,
             tags: body.tags,
             version: body.version,
@@ -146,8 +151,8 @@ function People({ user, sheet }: { user: string; sheet: string }) {
     if (!once.take()) return;
     save.mutate(
       editingPerson
-        ? { name: name.trim(), grade, terms: days, contact: contact.trim(), tags, gradeFrom, id: editingPerson.id, version: version ?? editingPerson.version }
-        : { name: name.trim(), grade, terms: days, contact: contact.trim(), tags },
+        ? { name: name.trim(), grade, terms: days, termsFrom, contact: contact.trim(), tags, gradeFrom, id: editingPerson.id, version: version ?? editingPerson.version }
+        : { name: name.trim(), grade, terms: days, termsFrom, contact: contact.trim(), tags },
     );
   };
 
@@ -157,6 +162,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
     setGrade(p.grade);
     setGradeFrom('');
     setTerms(termsText(p));
+    setTermsFrom('');
     setContact(p.contact ?? '');
     setTags(tagsText(p));
     setVersion(p.version);
@@ -216,6 +222,18 @@ function People({ user, sheet }: { user: string; sheet: string }) {
             value={terms}
             onChange={(e) => {
               setTerms(e.target.value);
+              setError('');
+            }}
+          />
+        </label>{' '}
+        <label>
+          from{' '}
+          <input
+            type="date"
+            data-testid="person-form-terms-from"
+            value={termsFrom}
+            onChange={(e) => {
+              setTermsFrom(e.target.value);
               setError('');
             }}
           />

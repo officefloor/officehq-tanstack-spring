@@ -159,20 +159,35 @@ public class PersonService {
     @Transactional
     public Person add(String sheet, String user, String name, Grade grade, Integer terms, String contact,
             String tags) {
+        return add(sheet, user, name, grade, terms, null, contact, tags);
+    }
+
+    /**
+     * Adds a person with their own terms recorded from {@code termsFrom} (null: from the beginning of
+     * time), contact and tags.
+     */
+    @Transactional
+    public Person add(String sheet, String user, String name, Grade grade, Integer terms, LocalDate termsFrom,
+            String contact, String tags) {
         requireSheet(sheet);
         requireNameFree(sheet, name, null);
         String key = Person.contactOf(contact);
         requireContactFree(sheet, key, null);
         Person created = new Person(sheet, name, grade);
-        created.setTerms(terms);
+        if (termsFrom == null) {
+            created.setTerms(terms);
+        } else {
+            created.setTermsFrom(terms, termsFrom);
+        }
         created.setContact(key);
         created.setTags(tags);
         created.setAddedOn(sheetService.today(sheet));
         created.setPosition(nextPosition(sheet));
         Person person = people.saveAndFlush(created);
         noteTags(sheet, person);
+        Integer termsNow = person.termsOn(sheetService.today(sheet));
         record("PERSON_ADDED", sheet, user, person, sheetService.today(sheet),
-                (terms != null ? " terms=" + terms : "") + (key != null ? " contact=" + key : ""));
+                (termsNow != null ? " terms=" + termsNow : "") + (key != null ? " contact=" + key : ""));
         return person;
     }
 
@@ -229,6 +244,18 @@ public class PersonService {
     @Transactional
     public Person update(String sheet, String user, Long id, long version, String name, Grade grade,
             LocalDate gradeFrom, Integer terms, String contact, boolean withContact, String tags) {
+        return update(sheet, user, id, version, name, grade, gradeFrom, terms, null, contact, withContact, tags);
+    }
+
+    /**
+     * As above, recording the terms from {@code termsFrom}, keeping those already recorded (replacing
+     * those from the same date); a null from-date records them from the beginning of time, unless they
+     * are the terms in force on the sheet's today, which records nothing.
+     */
+    @Transactional
+    public Person update(String sheet, String user, Long id, long version, String name, Grade grade,
+            LocalDate gradeFrom, Integer terms, LocalDate termsFrom, String contact, boolean withContact,
+            String tags) {
         Person person = people.findByIdAndSheetId(id, sheet)
                 .orElseThrow(() -> new PersonNotFoundException(sheet, id));
         if (person.getVersion() != version) {
@@ -249,12 +276,26 @@ public class PersonService {
         if (tags != null) {
             person.setTags(tags);
         }
-        // terms changed from what the row showed are recorded; left as they were (or cleared when
-        // there were none), they add nothing
-        Integer before = person.getTerms();
-        boolean termsChanged = !java.util.Objects.equals(before, terms);
-        person.setTerms(terms);
         LocalDate today = sheetService.today(sheet);
+        // terms with a from-date are recorded from it; without one, terms changed from what the row
+        // showed are recorded from the beginning of time; left as they were (or cleared when there
+        // were none), they add nothing
+        Integer beforeBase = person.getTerms();
+        java.util.List<PersonTerms> beforeDated = java.util.List.copyOf(person.getTermsFrom());
+        boolean termsChanged;
+        if (termsFrom != null) {
+            java.util.Optional<PersonTerms> same = beforeDated.stream()
+                    .filter(t -> t.getFrom().equals(termsFrom)).findFirst();
+            termsChanged = same.isEmpty() || !java.util.Objects.equals(same.get().getTerms(), terms);
+            if (termsChanged) {
+                person.setTermsFrom(terms, termsFrom);
+            }
+        } else if (!java.util.Objects.equals(person.termsOn(today), terms)) {
+            termsChanged = !java.util.Objects.equals(beforeBase, terms);
+            person.setTerms(terms);
+        } else {
+            termsChanged = false;
+        }
         // a blank from-date leaving the grade as the row showed it records nothing
         if (gradeFrom != null || grade != person.gradeOn(today)) {
             person.setGradeFrom(grade, gradeFrom != null ? gradeFrom : today);
@@ -267,7 +308,7 @@ public class PersonService {
         }
         noteTags(sheet, person);
         record("PERSON_EDITED", sheet, user, person, today,
-                (termsChanged ? " terms=" + (terms != null ? terms : "") : "")
+                (termsChanged ? " terms=" + (person.termsOn(today) != null ? person.termsOn(today) : "") : "")
                         + (contactChanged ? " contact=" + (key != null ? key : "") : ""));
         return person;
     }

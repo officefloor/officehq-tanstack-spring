@@ -52,7 +52,8 @@ public class BulkGradeService {
                     // the person as the store holds them now, as a freshly opened editor would
                     Person p = people.list(sheet).stream().filter(x -> x.getId().equals(id)).findFirst()
                             .orElseThrow();
-                    return people.update(sheet, user, id, p.getVersion(), p.getName(), grade, from, p.getTerms());
+                    return people.update(sheet, user, id, p.getVersion(), p.getName(), grade, from,
+                            p.termsOn(sheets.today(sheet)));
                 });
                 done++;
             } catch (RuntimeException refused) {

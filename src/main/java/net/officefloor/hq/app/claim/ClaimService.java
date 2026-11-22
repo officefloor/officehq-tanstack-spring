@@ -1256,10 +1256,11 @@ public class ClaimService {
 
     /**
      * The terms (business days) fixing the due-by of the person's claim dated {@code on}: the person's own
-     * terms, else those of their grade in force on that date, else the sheet's.
+     * terms in force on that date, else those of their grade in force on that date, else the sheet's.
      */
     private int termsFor(String sheet, Person person, LocalDate on) {
-        return person.getTerms() != null ? person.getTerms() : sheets.terms(sheet, person.gradeOn(on), on);
+        Integer own = person.termsOn(on);
+        return own != null ? own : sheets.terms(sheet, person.gradeOn(on), on);
     }
 
     private Person requirePerson(String sheet, Long personId) {

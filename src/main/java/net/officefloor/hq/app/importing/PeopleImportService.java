@@ -9,6 +9,7 @@ import net.officefloor.hq.app.person.Grade;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonService;
 import net.officefloor.hq.app.rollup.RollupService;
+import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,10 +38,12 @@ public class PeopleImportService {
 
     private final PersonService people;
     private final RollupService rollup;
+    private final SheetService sheets;
 
-    public PeopleImportService(PersonService people, RollupService rollup) {
+    public PeopleImportService(PersonService people, RollupService rollup, SheetService sheets) {
         this.people = people;
         this.rollup = rollup;
+        this.sheets = sheets;
     }
 
     /**
@@ -60,7 +63,7 @@ public class PeopleImportService {
             } else {
                 rollup.change(sheet, user, () -> {
                     Person p = people.get(sheet, l.personId());
-                    Integer terms = l.terms() != null ? l.terms() : p.getTerms();
+                    Integer terms = l.terms() != null ? l.terms() : p.termsOn(sheets.today(sheet));
                     return people.update(sheet, user, p.getId(), p.getVersion(), p.getName(), l.grade(), null,
                             terms, l.contact(), l.contact() != null);
                 });
