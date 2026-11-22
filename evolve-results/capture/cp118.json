@@ -1,0 +1,64 @@
+{
+  "checkpoint": 118,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp118_import-rates",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Rates can be pasted as lines of grade,rate,from,to (the last two may be absent or blank) into a\nrate import box. Every line is checked first with the rate form's rules; if any fails, an error\nshows and nothing is set; otherwise every line is set in order exactly as the form would set it\n(replacing a rate for the same grade and from-date, writing RATE_SET). Show how many were set.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nRates can be pasted as lines of grade,rate,from,to (the last two may be absent or blank) into a\nrate import box. Every line is checked first with the rate form's rules; if any fails, an error\nshows and nothing is set; otherwise every line is set in order exactly as the form would set it\n(replacing a rate for the same grade and from-date, writing RATE_SET). Show how many were set.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "bedba4f3b38343f9c77a12d24a898d1f3b04e66b",
+  "reset_sha": "",
+  "preagent_sha": "d14bc4b389386dedbaf64a239e15381806c3a1bf",
+  "prev_sha": "d14bc4b389386dedbaf64a239e15381806c3a1bf",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6118612,
+    "input_tokens": 24,
+    "output_tokens": 6370,
+    "cache_read_tokens": 478306,
+    "cache_creation_tokens": 48588,
+    "num_turns": 12,
+    "duration_ms": 243519,
+    "duration_api_ms": 54129,
+    "model": "claude-opus-5-5",
+    "session_id": "3cdd6eff-7190-495b-9870-f693f86f89c6",
+    "stop_reason": "success",
+    "result_text": "The rate import box is in, and `bin/e2e` passes all 4 tests in the spec.\n\n**How it works:** you paste lines of `grade,rate,from,to` into a new \"Import rates\" panel. Each line is checked first, using the same rules as the rate form:\n- the grade must be A, B or C;\n- the rate must be 0.00 to 99999.99, with up to two decimals;\n- from- and to-dates must be real dates written as YYYY-MM-DD, or blank;\n- the to-date can't be before the from-date.\n\nBlank lines are skipped. If any line fails, or nothing was pasted, an error shows and nothing is set or written to the audit file. Otherwise each line is set in order through the existing rate-setting code. That replaces any rate with the same grade and from-date and writes `RATE_SET`, followed by its own `ROLLUP`/`TOTALS` lines, just as the form does. The panel then shows how many rates were set.\n\n**What I added:**\n- **Server:** a new `rateimport` package with `RateImportController` (handles `POST /api/sheets/{sheet}/rates/import`), `RateImportService`, and `RateImportRefusedException`, which sends back a 400 error. Viewers and archived sheets are refused by the app's existing guard, the same as other changes.\n- **Front end:** `src/main/frontend/features/rates/importRates.slot.tsx`, with the test ids the spec expects: `import-rates`, `import-rates-submit`, `import-rates-set` and `import-rates-error`.\n\nNo database change was needed.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6118612,
+        "num_turns": 12,
+        "duration_ms": 243519,
+        "duration_api_ms": 54129,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp118.agent.jsonl",
+  "agent_diff_file": "cp118.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
