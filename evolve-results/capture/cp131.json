@@ -1,0 +1,64 @@
+{
+  "checkpoint": 131,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp131_plans",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A person can have plans: an amount, a start date, every N days (a whole number, at least 1) and an\nend date, from a form on the row (PLAN_ADDED name=<name> amount=<amount> start=<date>\nevery=<n> end=<date>; an end before the start or a bad amount or interval is refused with an error\non the row). A generate button on the screen makes, for every plan on the sheet in the order they\nwere added, a DRAFT claim with the plan's amount for every plan date (the start, then every N days)\nup to the end and the sheet's today that has none yet, dated that day with an empty note, by the\nclaim form's rules (a date the form refuses is skipped and tried again next time). Show how many\nwere made, and on each plan how many claims it has made so far.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA person can have plans: an amount, a start date, every N days (a whole number, at least 1) and an\nend date, from a form on the row (PLAN_ADDED name=<name> amount=<amount> start=<date>\nevery=<n> end=<date>; an end before the start or a bad amount or interval is refused with an error\non the row). A generate button on the screen makes, for every plan on the sheet in the order they\nwere added, a DRAFT claim with the plan's amount for every plan date (the start, then every N days)\nup to the end and the sheet's today that has none yet, dated that day with an empty note, by the\nclaim form's rules (a date the form refuses is skipped and tried again next time). Show how many\nwere made, and on each plan how many claims it has made so far.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "9d504466cf10bd5e784289b0e01d3906ef884f44",
+  "reset_sha": "",
+  "preagent_sha": "db0bdec6f2748e31713f7a565092396436182331",
+  "prev_sha": "db0bdec6f2748e31713f7a565092396436182331",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.355174,
+    "input_tokens": 54,
+    "output_tokens": 16976,
+    "cache_read_tokens": 1547990,
+    "cache_creation_tokens": 88230,
+    "num_turns": 27,
+    "duration_ms": 320395,
+    "duration_api_ms": 153033,
+    "model": "claude-opus-5-5",
+    "session_id": "ee2b9e8f-d52c-4dcc-b7b8-73e9625bd145",
+    "stop_reason": "success",
+    "result_text": "People can now have plans, and a generate button turns them into DRAFT claims. `bin/e2e` passes all 4 tests in the spec on the first run, including the three regression scenarios.\n\n**Adding a plan.** Each person's row has a form for amount, start date, every N days and end date. It's refused, with an error on the row, when the amount is negative or has more than two decimals, when the interval isn't a whole number of at least 1, or when the end is before the start. A refused plan writes nothing. A plan that goes through writes `PLAN_ADDED \u2026 name= amount= start= every= end=`, matching the spec.\n\n**Generating.** The button goes through the plans in the order they were added. For each one it takes the start date, then every N days, up to whichever comes first of the plan's end and the sheet's today. For each date the plan hasn't made a claim for yet, it adds a DRAFT claim for the plan's amount, dated that day with an empty note.\n- Each claim goes through the same code as the claim form, so it follows the same rules and writes the same `CLAIM_ADDED` audit lines.\n- Each claim is saved on its own. If the claim form's rules refuse a date (for example, the person has retired), only that date is skipped, and the next generate tries it again.\n- The screen shows how many claims were made, and each plan shows how many it has made so far.\n\n**Where it lives:**\n- **Database:** a new migration, `V75__plan.sql`, adds a `plan` table and a `plan_made` table that records which plan dates already have a claim.\n- **Server:** a new package, `src/main/java/net/officefloor/hq/app/plan/`, with endpoints to list plans, add a plan to a person, and generate.\n- **Front end:** a new feature, `src/main/frontend/features/plans/`, with the plans column on each person's row and the generate button above the people list.\n\nThe plan's `person_id` deliberately has no foreign key, so merging or deleting a person that has plans won't fail. Its plans then stay behind, and generate skips their dates because the claim is refused. Sheet clone and person transfer don't copy plans.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.355174,
+        "num_turns": 27,
+        "duration_ms": 320395,
+        "duration_api_ms": 153033,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp131.agent.jsonl",
+  "agent_diff_file": "cp131.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
