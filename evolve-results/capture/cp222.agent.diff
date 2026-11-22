@@ -1,0 +1,192 @@
+diff --git a/src/main/frontend/features/consolidated/consolidated.slot.tsx b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+index 4f4f185..03a59b5 100644
+--- a/src/main/frontend/features/consolidated/consolidated.slot.tsx
++++ b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+@@ -1,29 +1,10 @@
+-import { useQuery } from '@tanstack/react-query';
+-import { getJson } from '../../api/http';
+ import { SheetPanels } from '../../slots/defs/sheetPanels';
+-import { dueKey } from '../due/due';
++import { useConsolidated } from './consolidated';
+ import { GRADES } from '../people/people';
+ 
+-/** The consolidated figures over the sheet and all its descendants. */
+-type Consolidated = {
+-  people: number;
+-  total: string;
+-  overdueTotal: string;
+-  /** Per grade, the due-totals of the people on it (retired left out), added up over the tree. */
+-  grades: Record<string, string>;
+-  /** Per status, the number of claims in it over the tree. */
+-  statuses: Record<string, number>;
+-};
+-
+ /** The claim statuses counted, in the order shown (the summary's statuses). */
+ const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'] as const;
+ 
+-/**
+- * Query key for the consolidated figures; under dueKey (so under sheetKey), so whatever
+- * invalidates what is due, and every re-load, re-reads it.
+- */
+-const consolidatedKey = (sheet: string) => [...dueKey(sheet), 'consolidated'] as const;
+-
+ /**
+  * Consolidated figures over the sheet and all its descendants (a sheet's children are the sheets
+  * naming it as their parent): the number of people, each counted once across the tree (matching
+@@ -31,10 +12,7 @@ const consolidatedKey = (sheet: string) => [...dueKey(sheet), 'consolidated'] as
+  * person of the tree (the single highest and lowest left out when three or more have a figure).
+  */
+ function ConsolidatedFigures({ sheet }: { user: string; sheet: string }) {
+-  const figures = useQuery({
+-    queryKey: consolidatedKey(sheet),
+-    queryFn: () => getJson<Consolidated>(`/api/sheets/${encodeURIComponent(sheet)}/consolidated`),
+-  });
++  const figures = useConsolidated(sheet);
+   const d = figures.data;
+ 
+   return (
+diff --git a/src/main/frontend/features/consolidated/consolidated.ts b/src/main/frontend/features/consolidated/consolidated.ts
+new file mode 100644
+index 0000000..b770e3a
+--- /dev/null
++++ b/src/main/frontend/features/consolidated/consolidated.ts
+@@ -0,0 +1,30 @@
++import { useQuery } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++import { dueKey } from '../due/due';
++
++/** The consolidated figures over the sheet and all its descendants. */
++export type Consolidated = {
++  people: number;
++  total: string;
++  overdueTotal: string;
++  /** Per grade, the due-totals of the people on it (retired left out), added up over the tree. */
++  grades: Record<string, string>;
++  /** Per status, the number of claims in it over the tree. */
++  statuses: Record<string, number>;
++  /** The number of overdue counted claims over the tree. */
++  overdueCount: number;
++};
++
++/**
++ * Query key for the consolidated figures; under dueKey (so under sheetKey), so whatever
++ * invalidates what is due, and every re-load, re-reads it.
++ */
++export const consolidatedKey = (sheet: string) => [...dueKey(sheet), 'consolidated'] as const;
++
++/** The consolidated figures over the sheet and all its descendants, as the server works them out. */
++export function useConsolidated(sheet: string) {
++  return useQuery({
++    queryKey: consolidatedKey(sheet),
++    queryFn: () => getJson<Consolidated>(`/api/sheets/${encodeURIComponent(sheet)}/consolidated`),
++  });
++}
+diff --git a/src/main/frontend/features/dashboard/dashboard.slot.tsx b/src/main/frontend/features/dashboard/dashboard.slot.tsx
+index aedca21..0024c5b 100644
+--- a/src/main/frontend/features/dashboard/dashboard.slot.tsx
++++ b/src/main/frontend/features/dashboard/dashboard.slot.tsx
+@@ -1,21 +1,19 @@
+ import { SheetPanels } from '../../slots/defs/sheetPanels';
+ import { useRoleOf } from '../access/access';
+-import { useClaims } from '../claims/claims';
+-import { useDues } from '../due/due';
++import { useConsolidated } from '../consolidated/consolidated';
+ 
+ /**
+- * The steward's dashboard: how many of the sheet's claims are PENDING, how many in REVIEW, and how
+- * many counted claims are overdue. A user who is not a steward (on the sheet's today, or the as-of
+- * date) sees the cells empty.
++ * The steward's dashboard, over the sheet and all its descendants: how many claims are PENDING, how
++ * many in REVIEW, and how many counted claims are overdue. A user who is not a steward of the sheet
++ * (on the sheet's today, or the as-of date) sees the cells empty.
+  */
+ function Dashboard({ user, sheet }: { user: string; sheet: string }) {
+   const role = useRoleOf(sheet, user);
+-  const claims = useClaims(sheet);
+-  const dues = useDues(sheet);
++  const figures = useConsolidated(sheet);
+ 
+   const steward = role.data?.role === 'steward';
+-  const count = (status: string) =>
+-    steward && claims.data ? String(claims.data.filter((c) => c.status === status).length) : '';
++  const d = steward ? figures.data : undefined;
++  const count = (status: string) => (d ? String(d.statuses[status] ?? 0) : '');
+ 
+   return (
+     <section data-testid="dashboard">
+@@ -23,7 +21,7 @@ function Dashboard({ user, sheet }: { user: string; sheet: string }) {
+       <p>
+         Pending: <strong data-testid="dash-pending-count">{count('PENDING')}</strong>{' '}
+         Review: <strong data-testid="dash-review-count">{count('REVIEW')}</strong>{' '}
+-        Overdue: <strong data-testid="dash-overdue-count">{steward && dues.data ? String(dues.data.overdue.count) : ''}</strong>
++        Overdue: <strong data-testid="dash-overdue-count">{d ? String(d.overdueCount) : ''}</strong>
+       </p>
+     </section>
+   );
+diff --git a/src/main/java/net/officefloor/hq/app/due/ConsolidatedController.java b/src/main/java/net/officefloor/hq/app/due/ConsolidatedController.java
+index 02fd6bb..8bb5079 100644
+--- a/src/main/java/net/officefloor/hq/app/due/ConsolidatedController.java
++++ b/src/main/java/net/officefloor/hq/app/due/ConsolidatedController.java
+@@ -19,7 +19,7 @@ public class ConsolidatedController {
+ 
+     /** The consolidated figures over the sheet and all its descendants. */
+     public record ConsolidatedView(int people, String total, String overdueTotal, Map<String, String> grades,
+-            Map<String, Integer> statuses) {
++            Map<String, Integer> statuses, int overdueCount) {
+     }
+ 
+     private final ConsolidatedService service;
+@@ -36,6 +36,6 @@ public class ConsolidatedController {
+         Map<String, Integer> statuses = new LinkedHashMap<>();
+         c.statuses().forEach((s, n) -> statuses.put(s.name(), n));
+         return new ConsolidatedView(c.people(), c.total().setScale(2).toPlainString(),
+-                c.overdueTotal().setScale(2).toPlainString(), grades, statuses);
++                c.overdueTotal().setScale(2).toPlainString(), grades, statuses, c.overdueCount());
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/due/ConsolidatedService.java b/src/main/java/net/officefloor/hq/app/due/ConsolidatedService.java
+index d30e5fd..f02d0e0 100644
+--- a/src/main/java/net/officefloor/hq/app/due/ConsolidatedService.java
++++ b/src/main/java/net/officefloor/hq/app/due/ConsolidatedService.java
+@@ -29,14 +29,14 @@ import org.springframework.transaction.annotation.Transactional;
+  * sheets of the tree added up, leaving out the single highest and the single lowest when three or
+  * more have one (the trim applied once over the whole tree, as a sheet applies it to its own). Per grade, the due-totals of the people on that grade on their
+  * sheet's today (retired people left out, as the summary does), added up over the tree; per status,
+- * the number of claims in that status over the tree. While an as-of date is shown, every sheet of the tree is read as it
++ * the number of claims in that status over the tree; the number of overdue counted claims over the tree. While an as-of date is shown, every sheet of the tree is read as it
+  * stood at the end of that date, with the date as its today (see the as-of filter).
+  */
+ @Service
+ public class ConsolidatedService {
+ 
+     public record Consolidated(int people, BigDecimal total, BigDecimal overdueTotal,
+-            Map<Grade, BigDecimal> grades, Map<ClaimStatus, Integer> statuses) {
++            Map<Grade, BigDecimal> grades, Map<ClaimStatus, Integer> statuses, int overdueCount) {
+     }
+ 
+     private final SheetService sheets;
+@@ -64,6 +64,7 @@ public class ConsolidatedService {
+         List<BigDecimal> dueFigures = new ArrayList<>();
+         List<BigDecimal> overdueFigures = new ArrayList<>();
+         List<List<String>> keysOfPeople = new ArrayList<>();
++        int overdueCount = 0;
+         for (String s : family(sheet)) {
+             var list = people.list(s);
+             Map<Long, List<String>> aliasesOf = people.aliases(s);
+@@ -76,6 +77,7 @@ public class ConsolidatedService {
+                 keysOfPeople.add(keys);
+             }
+             DueService.Dues d = dues.dues(s);
++            overdueCount += d.totalOverdue().count();
+             dueFigures.addAll(d.people().values());
+             d.peopleOverdue().values().forEach(o -> overdueFigures.add(o.total()));
+             LocalDate today = sheets.today(s);
+@@ -95,7 +97,7 @@ public class ConsolidatedService {
+         int count = distinctPeople(keysOfPeople);
+         BigDecimal total = DueService.trimmed(dueFigures);
+         BigDecimal overdue = DueService.trimmed(overdueFigures);
+-        return new Consolidated(count, total, overdue, grades, statuses);
++        return new Consolidated(count, total, overdue, grades, statuses, overdueCount);
+     }
+ 
+     /**
