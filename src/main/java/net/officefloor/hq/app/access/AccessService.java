@@ -333,6 +333,23 @@ public class AccessService {
         return value;
     }
 
+    /** Whether the sheet's score log is on. */
+    @Transactional(readOnly = true)
+    public boolean scoreLog(String sheet) {
+        return requireSheet(sheet).isScoreLog();
+    }
+
+    /** Sets the sheet's score log switch (false: blank, off), writing SETTING_CHANGED. Not dated. */
+    @Transactional
+    public boolean setScoreLog(String sheet, String user, boolean on) {
+        Sheet s = requireSheet(sheet);
+        s.setScoreLog(on);
+        sheets.flush();
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip()
+                + " key=score-log value=" + (on ? "on" : ""));
+        return on;
+    }
+
     /** The sheet's escalation gap in days; null when blank (off). */
     @Transactional(readOnly = true)
     public Integer escalateAfter(String sheet) {

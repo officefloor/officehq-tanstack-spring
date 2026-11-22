@@ -272,6 +272,12 @@ public class SheetService {
         return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id)).getPot();
     }
 
+    /** Whether the sheet's score log is on. */
+    @Transactional(readOnly = true)
+    public boolean scoreLog(String id) {
+        return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id)).isScoreLog();
+    }
+
     /** The sheet's alert threshold; null when blank (off). */
     @Transactional(readOnly = true)
     public BigDecimal alertThreshold(String id) {

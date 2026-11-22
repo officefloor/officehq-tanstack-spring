@@ -110,6 +110,13 @@ public class RollupService {
     public void recordDueTotals(String sheet, String user) {
         String by = " sheet=" + sheet + " by=" + user.strip();
         java.time.LocalDate leaving = sheets.today(sheet);
+        if (sheets.scoreLog(sheet)) {
+            Map<Long, BigDecimal> scores = dues.dues(sheet).scores();
+            for (Person p : people.list(sheet)) {
+                audit.recordOnCommit("SCORE" + by + " name=" + p.getName() + " score="
+                        + scores.getOrDefault(p.getId(), BigDecimal.ZERO).toPlainString());
+            }
+        }
         snapshot(sheet).people().forEach((id, f) -> {
             snapshotLines.save(new SnapshotLine(sheet, id, leaving, f.dueTotal()));
             audit.recordOnCommit("SNAPSHOT" + by + " name=" + f.name() + " due-total=" + f.dueTotal());

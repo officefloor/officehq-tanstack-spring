@@ -31,6 +31,7 @@ export type Settings = { clerkLimit: string; floor: string; terms: string; lateP
   scoreMid: string;
   /** The HIGH score threshold (whole number): a score at or above it shows HIGH while both thresholds are set; blank: unset. Not dated. */
   scoreHigh: string;
+  scoreLog: string;
   /** A claim whose due is above it (on the claim's date) cannot be opened with an empty note; blank: none. */
   noteThreshold: string;
   /** A claim whose due is above it (on the claim's date) goes to REVIEW when opened, until a steward reviews it; blank: none. */

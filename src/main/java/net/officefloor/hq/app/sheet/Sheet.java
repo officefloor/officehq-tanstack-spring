@@ -99,6 +99,10 @@ public class Sheet {
     @Column(name = "score_high")
     private Integer scoreHigh;
 
+    /** The score log switch: while on, each change of today writes a SCORE line per person. Not dated. */
+    @Column(name = "score_log", nullable = false)
+    private boolean scoreLog;
+
     /** The parent sheet's id: a grade with no rate in force on a date uses the parent's. Null (blank) means none. */
     @Column(name = "parent_id")
     private String parentId;
@@ -147,6 +151,7 @@ public class Sheet {
         s.reviewSla = reviewSla;
         s.scoreMid = scoreMid;
         s.scoreHigh = scoreHigh;
+        s.scoreLog = scoreLog;
         s.parentId = parentId;
         s.cloneSourceId = this.id;
         return s;
@@ -215,6 +220,14 @@ public class Sheet {
 
     public void setScoreHigh(Integer scoreHigh) {
         this.scoreHigh = scoreHigh;
+    }
+
+    public boolean isScoreLog() {
+        return scoreLog;
+    }
+
+    public void setScoreLog(boolean scoreLog) {
+        this.scoreLog = scoreLog;
     }
 
     public Integer getGraceDays() {

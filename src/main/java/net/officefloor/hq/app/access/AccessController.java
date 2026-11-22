@@ -155,6 +155,11 @@ public class AccessController {
             @NotNull @Pattern(regexp = "|\\d{1,4}") String value) {
     }
 
+    /** The score log switch as entered: on, or blank for off. */
+    public record ScoreLogRequest(@NotBlank @Size(max = 100) String user,
+            @NotNull @Pattern(regexp = "|on") String value) {
+    }
+
     /** A score threshold as entered: blank for unset, else a whole number (may be negative). */
     public record ScoreThresholdRequest(@NotBlank @Size(max = 100) String user,
             @NotNull @Pattern(regexp = "|-?\\d{1,6}") String value) {
@@ -186,12 +191,12 @@ public class AccessController {
             String entryDate, Map<String, String> gradeGrace, Map<String, String> gradeProofThreshold,
             String pot, String parent, String fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold,
             String escalateAfter, String reviewSla, String proofKinds, String defaultGrade,
-            Map<String, String> gradeClerkLimit, String scoreMid, String scoreHigh) {
+            Map<String, String> gradeClerkLimit, String scoreMid, String scoreHigh, String scoreLog) {
         static SettingsView of(DatedSettings dated, LocalDate today, LocalDate policyDate,
                 LocalDate periodNumberingFrom, Map<String, String> permissions, Integer graceDays,
                 LocalDate entryDate, BigDecimal pot, String parent, int fiscalStartMonth,
                 BigDecimal alertThreshold, Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade,
-                Integer scoreMid, Integer scoreHigh) {
+                Integer scoreMid, Integer scoreHigh, boolean scoreLog) {
             Map<String, String> byGrade = new LinkedHashMap<>();
             for (Grade g : Grade.values()) {
                 byGrade.put(g.name(), Integer.toString(dated.termsOn(g, today)));
@@ -234,7 +239,7 @@ public class AccessController {
                     reviewSla == null ? "" : reviewSla.toString(),
                     proofKinds == null ? "" : proofKinds, defaultGrade == null ? "" : defaultGrade,
                     limitByGrade, scoreMid == null ? "" : scoreMid.toString(),
-                    scoreHigh == null ? "" : scoreHigh.toString());
+                    scoreHigh == null ? "" : scoreHigh.toString(), scoreLog ? "on" : "");
         }
     }
 
@@ -252,7 +257,7 @@ public class AccessController {
                 service.entryDate(sheet), service.pot(sheet), service.parent(sheet), service.fiscalStartMonth(sheet),
                 service.alertThreshold(sheet), service.escalateAfter(sheet),
                 service.reviewSla(sheet), service.proofKinds(sheet), service.defaultGrade(sheet),
-                service.scoreMid(sheet), service.scoreHigh(sheet));
+                service.scoreMid(sheet), service.scoreHigh(sheet), service.scoreLog(sheet));
     }
 
     /** A from-date as entered: blank or missing for none (the sheet's today), else a date. */
@@ -562,6 +567,14 @@ public class AccessController {
             @RequestBody @Valid ScoreThresholdRequest request) {
         String v = request.value();
         service.setScoreHigh(sheet, request.user(), v.isEmpty() ? null : Integer.parseInt(v));
+        return settingsOf(sheet);
+    }
+
+    /** Sets the score log switch (on, blank: off); not dated, it moves no figure, only what a change of today writes. */
+    @PutMapping("/settings/score-log")
+    public SettingsView setScoreLog(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid ScoreLogRequest request) {
+        service.setScoreLog(sheet, request.user(), "on".equals(request.value()));
         return settingsOf(sheet);
     }
 
