@@ -1,0 +1,72 @@
+diff --git a/src/main/frontend/features/access/access.slot.tsx b/src/main/frontend/features/access/access.slot.tsx
+index 4956b2a..e8ea629 100644
+--- a/src/main/frontend/features/access/access.slot.tsx
++++ b/src/main/frontend/features/access/access.slot.tsx
+@@ -40,7 +40,7 @@ import type { DelegationLine, RoleAssignment, Settings } from './access';
+  * The review threshold (blank: none) is dated and saved the same way: a claim whose due is above
+  * the threshold in force on its date goes to REVIEW when opened, until a steward reviews it.
+  *
+- * The permission matrix says, for each of open, settle, void, reassign, close and reopen, which
++ * The permission matrix says, for each of open, settle, void, reassign, close, reopen and today, which
+  * roles may take it (a comma separated list; blank keeps the standing rule). It is not dated, and
+  * an entry is saved whenever its field was typed in or entered, so saving it blank clears it.
+  *
+diff --git a/src/main/frontend/features/access/access.ts b/src/main/frontend/features/access/access.ts
+index 7748bdd..68adcd0 100644
+--- a/src/main/frontend/features/access/access.ts
++++ b/src/main/frontend/features/access/access.ts
+@@ -74,6 +74,7 @@ export const PERM_ACTIONS = [
+   ['reassign', 'steward'],
+   ['close', 'clerk,steward'],
+   ['reopen', 'steward'],
++  ['today', 'clerk,steward'],
+ ] as const;
+ 
+ /** A permission entry as entered: blank (the standing rule), or a comma separated list of roles. */
+diff --git a/src/main/java/net/officefloor/hq/app/access/Action.java b/src/main/java/net/officefloor/hq/app/access/Action.java
+index bd2ae0e..db1aedd 100644
+--- a/src/main/java/net/officefloor/hq/app/access/Action.java
++++ b/src/main/java/net/officefloor/hq/app/access/Action.java
+@@ -13,7 +13,9 @@ public enum Action {
+     void_(EnumSet.of(Role.clerk, Role.steward)),
+     reassign(EnumSet.of(Role.steward)),
+     close(EnumSet.of(Role.clerk, Role.steward)),
+-    reopen(EnumSet.of(Role.steward));
++    reopen(EnumSet.of(Role.steward)),
++    /** Changing the sheet's today: anyone but a viewer under the standing rule. */
++    today(EnumSet.of(Role.clerk, Role.steward));
+ 
+     private final Set<Role> standing;
+ 
+@@ -31,7 +33,7 @@ public enum Action {
+         return standing;
+     }
+ 
+-    /** The action of a key (open, settle, void, reassign, close, reopen); null when none. */
++    /** The action of a key (open, settle, void, reassign, close, reopen, today); null when none. */
+     public static Action ofKey(String key) {
+         for (Action a : values()) {
+             if (a.key().equals(key)) {
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index 6990bb5..c61c9c7 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -8,6 +8,8 @@ import java.time.LocalDate;
+ import net.officefloor.hq.app.period.PeriodCloseService;
+ import net.officefloor.hq.app.rollup.RollupService;
+ import net.officefloor.hq.app.access.AccessService;
++import net.officefloor.hq.app.access.Action;
++import net.officefloor.hq.app.access.PermissionRefusedException;
+ import net.officefloor.hq.app.access.ViewerPasses;
+ import org.springframework.validation.annotation.Validated;
+ import org.springframework.web.bind.annotation.GetMapping;
+@@ -75,6 +77,9 @@ public class SheetController {
+     @PostMapping("/{id}/today")
+     public SheetView setToday(@PathVariable @NotBlank @Size(max = 100) String id,
+             @RequestBody @Valid TodayRequest request) {
++        if (!access.may(id, request.user(), Action.today)) {
++            throw new PermissionRefusedException("Your role may not change the sheet's today");
++        }
+         return SheetView.of(rollup.change(id, request.user(), () -> {
+             service.requireNotArchived(id);
+             rollup.recordDueTotals(id, request.user());
