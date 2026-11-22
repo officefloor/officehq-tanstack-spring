@@ -1,0 +1,368 @@
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 6756da2..12ed7a3 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -6,6 +6,7 @@ import { postJson } from '../../api/http';
+ import { SheetPanels } from '../../slots/defs/sheetPanels';
+ import { dueKey, useDues } from '../due/due';
+ import { validDate } from '../rates/rates';
++import { poolsKey } from '../pools/pools';
+ import { periodsKey, periodsPath, usePeriods } from './periods';
+ import type { Period } from './periods';
+ 
+@@ -31,6 +32,8 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
+       await Promise.all([
+         queryClient.invalidateQueries({ queryKey: periodsKey(sheet) }),
+         queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
++        // closing fixes the pool members' cuts for the period; reopening makes them live again
++        queryClient.invalidateQueries({ queryKey: poolsKey(sheet) }),
+       ]);
+     },
+     onError: (_e, { name, action }) =>
+diff --git a/src/main/frontend/features/pools/pools.slot.tsx b/src/main/frontend/features/pools/pools.slot.tsx
+index dd4c7c0..f3a22a2 100644
+--- a/src/main/frontend/features/pools/pools.slot.tsx
++++ b/src/main/frontend/features/pools/pools.slot.tsx
+@@ -6,14 +6,28 @@ import { useSubmitOnce } from '../../api/submitOnce';
+ import { SheetPanels } from '../../slots/defs/sheetPanels';
+ import { usePeople } from '../people/people';
+ import { usePeriods } from '../periods/periods';
++import type { Period } from '../periods/periods';
+ import { useSheetToday } from '../sheet/today';
+ import { cutAsOf, cutsShown as showsCuts, hundredths, usePoolsAsOf, memberRetired, poolTotal, MAX_POOL_DEPTH, poolMembersPath, poolsKey, poolsPath, POOL_PREFIX, SHARE, usePools } from './pools';
+ import type { Pool, PoolMember } from './pools';
+ 
+ /** A member's cut as it stood at the end of a period (its to-date as the sheet's today); empty when none. */
+-function PeriodCut({ sheet, pool, member, period, to }: { sheet: string; pool: string; member: PoolMember; period: string; to: string }) {
++function LivePeriodCut({ sheet, pool, member, period, to }: { sheet: string; pool: string; member: PoolMember; period: string; to: string }) {
+   const then = usePoolsAsOf(sheet, to);
+   const cut = then.data ? cutAsOf(then.data, pool, member) : '';
++  return <PeriodCutCell period={period} cut={cut} />;
++}
++
++/** A member's cut for a period: as fixed when the period was closed or soft-closed, else live as it
++ *  stood at the period's end. */
++function PeriodCut({ sheet, pool, member, period }: { sheet: string; pool: string; member: PoolMember; period: Period }) {
++  if (period.closed || period.softClosed) {
++    return <PeriodCutCell period={period.name} cut={member.fixedCuts?.[String(period.id)] ?? ''} />;
++  }
++  return <LivePeriodCut sheet={sheet} pool={pool} member={member} period={period.name} to={period.to} />;
++}
++
++function PeriodCutCell({ period, cut }: { period: string; cut: string }) {
+   return (
+     <>
+       {' '}
+@@ -52,8 +66,9 @@ function PoolRow({ user, sheet, pool, all }: { user: string; sheet: string; pool
+   const people = usePeople(sheet);
+   const periods = usePeriods(sheet);
+   const today = useSheetToday(sheet);
+-  // the periods ended by the sheet's today: each member shows its cut as it stood at their end
+-  const ended = today === undefined ? [] : (periods.data ?? []).filter((p) => p.to <= today);
++  // the periods ended by the sheet's today, and every closed or soft-closed one: each member shows its
++  // cut as fixed at the close, else as it stood at the period's end
++  const ended = today === undefined ? [] : (periods.data ?? []).filter((p) => p.closed || p.softClosed || p.to <= today);
+   const queryClient = useQueryClient();
+   const [personId, setPersonId] = useState('');
+   const [share, setShare] = useState('');
+@@ -139,7 +154,7 @@ function PoolRow({ user, sheet, pool, all }: { user: string; sheet: string; pool
+             {m.current ? '' : ' (not current)'}{' '}
+             — cut <span data-testid="pool-cut">{cutsShown && m.current ? m.cut : ''}</span>
+             {ended.map((p) => (
+-              <PeriodCut key={p.id} sheet={sheet} pool={pool.name} member={m} period={p.name} to={p.to} />
++              <PeriodCut key={p.id} sheet={sheet} pool={pool.name} member={m} period={p} />
+             ))}
+           </li>
+         ))}
+diff --git a/src/main/frontend/features/pools/pools.ts b/src/main/frontend/features/pools/pools.ts
+index 073ac6b..82246cc 100644
+--- a/src/main/frontend/features/pools/pools.ts
++++ b/src/main/frontend/features/pools/pools.ts
+@@ -8,7 +8,9 @@ import type { Person } from '../people/people';
+  *  when the pool is unbalanced or has no pot). A pool that is a member of another has its cut there
+  *  as its pot; one that is a member of none has the sheet's pot. A membership may carry a from-date
+  *  and a to-date (null: none); `current` is whether they include the sheet's today — a member that is
+- *  not current is left out of the pool entirely (no share counted, no cut). */
++ *  not current is left out of the pool entirely (no share counted, no cut). `fixedCuts`: the member's
++ *  cut fixed when a period was closed or soft-closed, by period id ('' for none then); a period that is
++ *  open again has none. */
+ export type PoolMember = {
+   personId: number | null;
+   pool: string | null;
+@@ -19,6 +21,7 @@ export type PoolMember = {
+   from: string | null;
+   to: string | null;
+   current: boolean;
++  fixedCuts: Record<string, string>;
+ };
+ /** A pool: its members, and its total share (a retired member counts as given); balanced at exactly 100.00.
+  *  `crew`: the pool is a crew's (its lead and members at equal shares) — its members are the crew's, so
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodCloseService.java b/src/main/java/net/officefloor/hq/app/period/PeriodCloseService.java
+index 332ab23..8b307b5 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodCloseService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodCloseService.java
+@@ -9,13 +9,14 @@ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.access.AccessService;
+ import net.officefloor.hq.app.access.Action;
+ import net.officefloor.hq.app.due.DueService;
++import net.officefloor.hq.app.pool.PoolService;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ 
+ /**
+- * Closes a period, fixing its due-total and every person's due-total and carried figure for it at
+- * that moment; reopening makes them live again.
++ * Closes a period, fixing its due-total, every person's due-total and carried figure, and every
++ * pool member's cut for it at that moment; reopening makes them live again.
+  */
+ @Service
+ public class PeriodCloseService {
+@@ -24,13 +25,15 @@ public class PeriodCloseService {
+     private final PeriodRepository repository;
+     private final PeriodPersonTotalRepository personTotals;
+     private final DueService dues;
++    private final PoolService pools;
+     private final SheetService sheets;
+     private final AccessService access;
+     private final Audit audit;
+ 
+     public PeriodCloseService(PeriodService periods, PeriodRepository repository,
+-            PeriodPersonTotalRepository personTotals, DueService dues,
++            PeriodPersonTotalRepository personTotals, DueService dues, PoolService pools,
+             SheetService sheets, AccessService access, Audit audit) {
++        this.pools = pools;
+         this.access = access;
+         this.periods = periods;
+         this.repository = repository;
+@@ -104,10 +107,12 @@ public class PeriodCloseService {
+         if (period.isFixed()) {
+             // A soft-closed period being closed: its figures are worked out live again, then fixed.
+             personTotals.deleteByPeriodId(period.getId());
++            pools.unfixCuts(period.getId());
+             period.reopen();
+             personTotals.flush();
+             repository.flush();
+         }
++        pools.fixCuts(sheet, period.getId());
+         DueService.Dues due = dues.dues(sheet);
+         BigDecimal total = due.periods().getOrDefault(name, BigDecimal.ZERO).setScale(2);
+         due.peoplePeriods().forEach((person, byPeriod) -> {
+@@ -145,6 +150,7 @@ public class PeriodCloseService {
+             throw new PeriodRefusedException("The period " + name + " is not closed");
+         }
+         personTotals.deleteByPeriodId(period.getId());
++        pools.unfixCuts(period.getId());
+         period.reopen();
+         personTotals.flush();
+         repository.flush();
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PeriodPoolCut.java b/src/main/java/net/officefloor/hq/app/pool/PeriodPoolCut.java
+new file mode 100644
+index 0000000..3afaa1e
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/pool/PeriodPoolCut.java
+@@ -0,0 +1,64 @@
++package net.officefloor.hq.app.pool;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++
++/**
++ * A pool member's cut for a period, fixed when the period was closed or soft-closed: the cut as the
++ * pool showed it at that moment (blank: none). The member is keyed by its pool's name and its own key
++ * (see {@link PoolService#memberKey}).
++ */
++@Entity
++@Table(name = "period_pool_cut")
++public class PeriodPoolCut {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "period_id", nullable = false)
++    private Long periodId;
++
++    @Column(name = "pool_name", nullable = false)
++    private String poolName;
++
++    @Column(name = "member_key", nullable = false)
++    private String memberKey;
++
++    @Column(name = "cut", nullable = false)
++    private String cut;
++
++    protected PeriodPoolCut() {
++    }
++
++    public PeriodPoolCut(String sheetId, Long periodId, String poolName, String memberKey, String cut) {
++        this.sheetId = sheetId;
++        this.periodId = periodId;
++        this.poolName = poolName;
++        this.memberKey = memberKey;
++        this.cut = cut;
++    }
++
++    public Long getPeriodId() {
++        return periodId;
++    }
++
++    public String getPoolName() {
++        return poolName;
++    }
++
++    public String getMemberKey() {
++        return memberKey;
++    }
++
++    public String getCut() {
++        return cut;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PeriodPoolCutRepository.java b/src/main/java/net/officefloor/hq/app/pool/PeriodPoolCutRepository.java
+new file mode 100644
+index 0000000..61abb46
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/pool/PeriodPoolCutRepository.java
+@@ -0,0 +1,11 @@
++package net.officefloor.hq.app.pool;
++
++import java.util.List;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface PeriodPoolCutRepository extends JpaRepository<PeriodPoolCut, Long> {
++
++    List<PeriodPoolCut> findBySheetId(String sheetId);
++
++    void deleteByPeriodId(Long periodId);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolService.java b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+index 44580da..dbf74cb 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolService.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+@@ -56,10 +56,11 @@ public class PoolService {
+     /**
+      * A member as shown: the person (null for a pool member), the member pool's name (null for a
+      * person), the name, its share, whether retired, its cut (blank: none), its from-date and to-date
+-     * (null: none), and whether its dates include the sheet's today.
++     * (null: none), whether its dates include the sheet's today, and its cuts fixed when periods were
++     * closed or soft-closed (by period id; blank: none then).
+      */
+     public record MemberView(Long personId, String pool, String name, String share, boolean retired, String cut,
+-            LocalDate from, LocalDate to, boolean current) {
++            LocalDate from, LocalDate to, boolean current, Map<Long, String> fixedCuts) {
+     }
+ 
+     /** A pool as shown, with its total share, whether it is balanced, and whether it is a crew's. */
+@@ -72,11 +73,14 @@ public class PoolService {
+     private final PersonRepository people;
+     private final CrewRepository crews;
+     private final CrewMemberRepository crewMembers;
++    private final PeriodPoolCutRepository fixed;
+     private final SheetService sheets;
+     private final Audit audit;
+ 
+     public PoolService(PoolRepository pools, PoolMemberRepository members, PersonRepository people,
+-            CrewRepository crews, CrewMemberRepository crewMembers, SheetService sheets, Audit audit) {
++            CrewRepository crews, CrewMemberRepository crewMembers, PeriodPoolCutRepository fixed,
++            SheetService sheets, Audit audit) {
++        this.fixed = fixed;
+         this.pools = pools;
+         this.members = members;
+         this.crews = crews;
+@@ -136,6 +140,13 @@ public class PoolService {
+             totalOf.put(p.getId(), total);
+         }
+ 
++        // the cuts fixed when periods were closed or soft-closed: by pool name, then member key, then period id
++        Map<String, Map<String, Map<Long, String>>> fixedOf = new HashMap<>();
++        for (PeriodPoolCut c : fixed.findBySheetId(sheet)) {
++            fixedOf.computeIfAbsent(c.getPoolName(), k -> new HashMap<>())
++                    .computeIfAbsent(c.getMemberKey(), k -> new HashMap<>()).put(c.getPeriodId(), c.getCut());
++        }
++
+         Map<Long, BigDecimal[]> cutsOf = new HashMap<>();
+         for (Pool p : all) {
+             cutsFor(p.getId(), pot, byPool, retiredOf, heldOf, outOf, totalOf, membershipOf, cutsOf, 0);
+@@ -152,14 +163,17 @@ public class PoolService {
+                 PoolMember m = ms.get(i);
+                 String cut = cuts == null || cuts[i] == null ? "" : cuts[i].toPlainString();
+                 String share = m.getShare().setScale(2).toPlainString();
++                Map<String, Map<Long, String>> fixedInPool = fixedOf.getOrDefault(p.getName(), Map.of());
+                 if (m.getMemberPoolId() != null) {
+                     Pool inner = poolById.get(m.getMemberPoolId());
+                     String n = inner == null ? "" : inner.getName();
+-                    views.add(new MemberView(null, n, n, share, false, cut, m.getFromDate(), m.getToDate(), !out[i]));
++                    views.add(new MemberView(null, n, n, share, false, cut, m.getFromDate(), m.getToDate(), !out[i],
++                            fixedInPool.getOrDefault(memberKey(null, n), Map.of())));
+                 } else {
+                     Person person = byId.get(m.getPersonId());
+                     views.add(new MemberView(m.getPersonId(), null, person == null ? "" : person.getName(), share,
+-                            retired[i], cut, m.getFromDate(), m.getToDate(), !out[i]));
++                            retired[i], cut, m.getFromDate(), m.getToDate(), !out[i],
++                            fixedInPool.getOrDefault(memberKey(m.getPersonId(), null), Map.of())));
+                 }
+             }
+             return new PoolView(p.getName(), total.toPlainString(), total.compareTo(HUNDRED) == 0, views,
+@@ -167,6 +181,35 @@ public class PoolService {
+         }).toList();
+     }
+ 
++    /** A member's key among its pool's fixed cuts: "person:<id>" for a person, "pool:<name>" for a pool. */
++    static String memberKey(Long personId, String pool) {
++        return personId != null ? "person:" + personId : "pool:" + pool;
++    }
++
++    /**
++     * Fixes (afresh) every pool member's cut for the period as it stands now: the cut each pool shows
++     * (blank when the pool shows none or the member is out of its dates), kept until the period reopens.
++     */
++    @Transactional
++    public void fixCuts(String sheet, Long periodId) {
++        fixed.deleteByPeriodId(periodId);
++        fixed.flush();
++        for (PoolView p : list(sheet)) {
++            for (MemberView m : p.members()) {
++                String cut = p.balanced() && m.current() ? m.cut() : "";
++                fixed.save(new PeriodPoolCut(sheet, periodId, p.name(), memberKey(m.personId(), m.pool()), cut));
++            }
++        }
++        fixed.flush();
++    }
++
++    /** Makes the period's pool cuts live again: drops those fixed for it. */
++    @Transactional
++    public void unfixCuts(Long periodId) {
++        fixed.deleteByPeriodId(periodId);
++        fixed.flush();
++    }
++
+     /**
+      * Adds each crew as a pool (not stored, keyed by the crew's id negated so it never meets a stored
+      * pool's): the lead then the members, 100.00 split equally as patrons' shares are, the remainder
+diff --git a/src/main/resources/db/migration/V114__period_pool_cut.sql b/src/main/resources/db/migration/V114__period_pool_cut.sql
+new file mode 100644
+index 0000000..a38010e
+--- /dev/null
++++ b/src/main/resources/db/migration/V114__period_pool_cut.sql
+@@ -0,0 +1,13 @@
++-- Each pool member's cut for a period, fixed when the period was closed or soft-closed (one row per
++-- member of every pool at that moment, the cut as the pool showed it, blank for none); removed when
++-- the period is reopened. A member is keyed by its pool's name and its own: a person's id, or a
++-- member pool's name.
++CREATE TABLE period_pool_cut (
++    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id    VARCHAR(100) NOT NULL,
++    period_id   BIGINT       NOT NULL REFERENCES period (id),
++    pool_name   VARCHAR(100) NOT NULL,
++    member_key  VARCHAR(120) NOT NULL,
++    cut         VARCHAR(20)  NOT NULL
++);
++CREATE INDEX period_pool_cut_period ON period_pool_cut (sheet_id, period_id);
