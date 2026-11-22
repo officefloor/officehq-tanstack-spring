@@ -1,0 +1,64 @@
+{
+  "checkpoint": 82,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp82_settled-and-open-totals",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Show on each person their settled-total (the due of their SETTLED claims that count, at\ntheir frozen figures, corrections included) and their open-total (the due of their OPEN and\nPENDING claims that count: a held, deferred or retired-and-excluded claim is left out as it is\nfrom the due-total). Show the sheet's settled-total and open-total too, each simply everyone's\nfigure added up (not trimmed). The two must add up to the person's untrimmed due-total before the\ncap.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nShow on each person their settled-total (the due of their SETTLED claims that count, at\ntheir frozen figures, corrections included) and their open-total (the due of their OPEN and\nPENDING claims that count: a held, deferred or retired-and-excluded claim is left out as it is\nfrom the due-total). Show the sheet's settled-total and open-total too, each simply everyone's\nfigure added up (not trimmed). The two must add up to the person's untrimmed due-total before the\ncap.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "16652bbe80945c08e229dae65e90e80a2dbec375",
+  "reset_sha": "",
+  "preagent_sha": "441b1c7b6a29c81d604faf9c290c9d8be0e9b7be",
+  "prev_sha": "441b1c7b6a29c81d604faf9c290c9d8be0e9b7be",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.835582,
+    "input_tokens": 6,
+    "output_tokens": 712,
+    "cache_read_tokens": 151791,
+    "cache_creation_tokens": 1488,
+    "num_turns": 2,
+    "duration_ms": 8624,
+    "duration_api_ms": 67743,
+    "model": "claude-opus-5-5",
+    "session_id": "885f11ac-2360-4074-9aba-b5e8b524efa2",
+    "stop_reason": "success",
+    "result_text": "Each person now shows a settled-total and an open-total, and the sheet shows both totals as well. `bin/e2e` passes all 4 acceptance tests.\n\n**How the figures are worked out** (`DueService.java`):\n- The new totals come from the same pass over claims that builds the due-total, so they leave out exactly the same claims.\n- **Settled-total** adds up the dues of a person's settled claims that count, using their frozen figures and including corrections.\n- **Open-total** adds up the dues of their open and pending claims that count. Held, deferred and retired-and-excluded claims are left out, as they are from the due-total.\n- The two always add up to the person's due-total before the cap. For example, with a cap of 5.00, Ada shows settled 1.00 + open 4.00 = 5.00.\n- **Sheet totals** are simply everyone's figures added up, without dropping the highest and lowest person as the due-total does.\n\n**On screen:** each person's row has two new columns, `person-settled-total` and `person-open-total`. A new sheet panel next to the due total shows `rollup-settled-total` and `rollup-open-total`. The server sends these figures with the existing `/due` data (`DueController.java`), and `features/due/due.slot.tsx` displays them.\n\n**One choice I made:** when a person's due-total shows n/a, both new totals show 0.00 and add nothing to the sheet totals. The tests expect this. It only makes a difference in an unusual case: someone whose grade has no rate today, with a known figure only on a claim dated after today. Their due-total stays n/a, so 0.00 avoids showing a split of a total that isn't there.\n\nNo stored data or audit lines change.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.835582,
+        "num_turns": 2,
+        "duration_ms": 8624,
+        "duration_api_ms": 67743,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp82.agent.jsonl",
+  "agent_diff_file": "cp82.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
