@@ -2,8 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { sheetKey } from '../session/session';
 
-/** A pool member: the person, their share percent (two decimals) and whether they are retired. */
-export type PoolMember = { personId: number; name: string; share: string; retired: boolean };
+/** A pool member: the person, their share percent (two decimals), whether they are retired, and
+ *  their cut of the sheet's pot (two decimals; blank when the pool is unbalanced or there is no pot). */
+export type PoolMember = { personId: number; name: string; share: string; retired: boolean; cut: string };
 /** A pool: its members, and its total share (a retired member counts 0.00); balanced at exactly 100.00. */
 export type Pool = { name: string; totalShare: string; balanced: boolean; members: PoolMember[] };
 

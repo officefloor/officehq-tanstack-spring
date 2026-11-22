@@ -84,6 +84,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const [graceTouched, setGraceTouched] = useState(false);
   const [entryDate, setEntryDate] = useState('');
   const [entryTouched, setEntryTouched] = useState(false);
+  const [pot, setPot] = useState('');
+  const [potTouched, setPotTouched] = useState(false);
   const [from, setFrom] = useState<Record<string, string>>({});
   const [perms, setPerms] = useState<Record<string, string>>({});
   const [permTouched, setPermTouched] = useState<Record<string, boolean>>({});
@@ -111,7 +113,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; gradeGrace: [string, string][]; gradeProof: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; graceDays: string | null; entryDate: string | null; perms: [string, string][] }) => {
+    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; gradeGrace: [string, string][]; gradeProof: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; graceDays: string | null; entryDate: string | null; pot: string | null; perms: [string, string][] }) => {
       let saved: Settings | undefined;
       if (body.limit !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit, from: body.from['clerk-limit'] ?? '' });
@@ -167,13 +169,16 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       if (body.entryDate !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/entry-date`, { user, value: body.entryDate });
       }
+      if (body.pot !== null) {
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/pot`, { user, value: body.pot });
+      }
       for (const [action, value] of body.perms) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/perm/${encodeURIComponent(action)}`, { user, value });
       }
       return {
         saved,
         figuresMoved: body.floor !== null || body.latePct !== null || body.policyDate !== null || body.cap !== null
-          || body.gradeGrace.length > 0,
+          || body.gradeGrace.length > 0 || body.pot !== null,
       };
     },
     onSuccess: async ({ saved, figuresMoved }) => {
@@ -201,6 +206,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setGraceTouched(false);
       setEntryDate('');
       setEntryTouched(false);
+      setPot('');
+      setPotTouched(false);
       setFrom({});
       setPerms({});
       setPermTouched({});
@@ -234,6 +241,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     const nt = noteThreshold.trim();
     const gd = graceDays.trim();
     const ed = entryDate.trim();
+    const pt = pot.trim();
     const g = GRADES.map((grade) => [grade, (gradeTerms[grade] ?? '').trim()] as [string, string]).filter(([, v]) => v !== '');
     if (!LIMIT.test(l)) {
       setError('Type a clerk limit of 0.00 or more, with up to two decimals, or leave it blank for no limit.');
@@ -291,6 +299,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setError('Type an entry date as yyyy-mm-dd, or leave it blank for off.');
       return;
     }
+    if (!CAP.test(pt)) {
+      setError('Type a pot of 0.00 or more, with up to two decimals, or leave it blank for none.');
+      return;
+    }
     const dated = ['clerk-limit', 'floor', 'terms', 'late-pct', 'cap', 'proof-threshold', 'note-threshold', ...GRADES.map((grade) => `terms-${grade}`), ...GRADES.map((grade) => `grace-${grade}`), ...GRADES.map((grade) => `proof-threshold-${grade}`)];
     const froms: Record<string, string> = {};
     for (const key of dated) {
@@ -326,13 +338,14 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
         || (f === '' && t === '' && g.length === 0 && p === '' && !policyTouched && !numberingTouched && !capTouched && froms['cap'] === undefined
           && !proofTouched && q === '' && froms['proof-threshold'] === undefined && pm.length === 0
           && !noteTouched && nt === '' && froms['note-threshold'] === undefined
-          && !graceTouched && gd === '' && !entryTouched && ed === '' && gg.length === 0 && gp.length === 0)
+          && !graceTouched && gd === '' && !entryTouched && ed === '' && !potTouched && pt === '' && gg.length === 0 && gp.length === 0)
         ? l : null,
       cap: capTouched || k !== '' || froms['cap'] !== undefined ? k : null,
       proofThreshold: proofTouched || q !== '' || froms['proof-threshold'] !== undefined ? q : null,
       noteThreshold: noteTouched || nt !== '' || froms['note-threshold'] !== undefined ? nt : null,
       graceDays: graceTouched || gd !== '' ? gd : null,
       entryDate: entryTouched || ed !== '' ? ed : null,
+      pot: potTouched || pt !== '' ? pt : null,
       policyDate: policyTouched ? d : null,
       numberingFrom: numberingTouched ? n : null,
       floor: f !== '' ? f : null,
@@ -565,6 +578,20 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
             }}
           />
         </label>{' '}
+        <label>
+          Pot{' '}
+          <input
+            data-testid="setting-pot"
+            placeholder="amount (blank: none)"
+            value={pot}
+            onFocus={() => setPotTouched(true)}
+            onChange={(e) => {
+              setPot(e.target.value);
+              setPotTouched(true);
+              setError('');
+            }}
+          />
+        </label>{' '}
         {PERM_ACTIONS.map(([action, standing]) => (
           <span key={action}>
             <label>
@@ -674,6 +701,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       <p>
         Entry date (blank: off):{' '}
         <span data-testid="setting-entry-date-current">{save.isPending ? '' : (settings.data?.entryDate ?? '')}</span>
+      </p>
+      <p>
+        Pot (blank: none):{' '}
+        <span data-testid="setting-pot-current">{save.isPending ? '' : (settings.data?.pot ?? '')}</span>
       </p>
       <p>
         Period numbering from (blank: off):{' '}

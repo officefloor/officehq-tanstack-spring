@@ -25,6 +25,8 @@ function PoolRow({ user, sheet, pool }: { user: string; sheet: string; pool: Poo
     return p ? p.retiredFrom !== null : m.retired;
   };
   const total = pool.members.reduce((t, m) => t + (retired(m) ? 0 : cents(m.share)), 0);
+  // the cuts as the server worked them out, shown only while the pool is still balanced here too
+  const cutsShown = pool.balanced && total === 10000;
 
   const once = useSubmitOnce();
   const add = useMutation({
@@ -68,7 +70,8 @@ function PoolRow({ user, sheet, pool }: { user: string; sheet: string; pool: Poo
         {pool.members.map((m) => (
           <li key={m.personId} data-testid={`pool-member-${pool.name}-${m.personId}`}>
             <span>{m.name}</span>{' '}
-            <span data-testid="pool-share">{m.share}</span>%{retired(m) ? ' (retired)' : ''}
+            <span data-testid="pool-share">{m.share}</span>%{retired(m) ? ' (retired)' : ''}{' '}
+            — cut <span data-testid="pool-cut">{cutsShown ? m.cut : ''}</span>
           </li>
         ))}
       </ul>

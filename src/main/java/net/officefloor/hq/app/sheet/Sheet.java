@@ -57,6 +57,10 @@ public class Sheet {
     @Column(name = "entry_date")
     private LocalDate entryDate;
 
+    /** The pot, shared among the members of each balanced pool by share. Null (blank) means none. */
+    @Column(name = "pot", precision = 14, scale = 2)
+    private java.math.BigDecimal pot;
+
     /** Whether the sheet is archived: everything stays visible and every change is refused. */
     /** The number of the sheet's last settle batch (a bulk settle that settled a claim); 0 before the first. */
     @Column(name = "last_settle_batch", nullable = false)
@@ -122,6 +126,14 @@ public class Sheet {
 
     public void setEntryDate(LocalDate entryDate) {
         this.entryDate = entryDate;
+    }
+
+    public java.math.BigDecimal getPot() {
+        return pot;
+    }
+
+    public void setPot(java.math.BigDecimal pot) {
+        this.pot = pot;
     }
 
     /** The default date of a new claim: the entry date when set, else the sheet's today. */

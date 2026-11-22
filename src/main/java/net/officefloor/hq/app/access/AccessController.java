@@ -113,6 +113,11 @@ public class AccessController {
             @NotNull @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String value) {
     }
 
+    /** The pot as entered: blank for none, else 0.00 or more with up to two decimals. */
+    public record PotRequest(@NotBlank @Size(max = 100) String user,
+            @NotNull @Pattern(regexp = "|\\d{1,12}(\\.\\d{1,2})?") String value) {
+    }
+
     /** The grace days as entered: blank for off, else a whole number of days, 0 to 9999. */
     public record GraceDaysRequest(@NotBlank @Size(max = 100) String user,
             @NotNull @Pattern(regexp = "|\\d{1,4}") String value) {
@@ -136,10 +141,11 @@ public class AccessController {
     public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate,
             String periodNumberingFrom, Map<String, String> gradeTerms, String cap,
             String proofThreshold, Map<String, String> permissions, String graceDays, String noteThreshold,
-            String entryDate, Map<String, String> gradeGrace, Map<String, String> gradeProofThreshold) {
+            String entryDate, Map<String, String> gradeGrace, Map<String, String> gradeProofThreshold,
+            String pot) {
         static SettingsView of(DatedSettings dated, LocalDate today, LocalDate policyDate,
                 LocalDate periodNumberingFrom, Map<String, String> permissions, Integer graceDays,
-                LocalDate entryDate) {
+                LocalDate entryDate, BigDecimal pot) {
             Map<String, String> byGrade = new LinkedHashMap<>();
             for (Grade g : Grade.values()) {
                 byGrade.put(g.name(), Integer.toString(dated.termsOn(g, today)));
@@ -166,7 +172,8 @@ public class AccessController {
                     proofThreshold == null ? "" : proofThreshold.toPlainString(), permissions,
                     graceDays == null ? "" : graceDays.toString(),
                     noteThreshold == null ? "" : noteThreshold.toPlainString(),
-                    entryDate == null ? "" : entryDate.toString(), graceByGrade, proofByGrade);
+                    entryDate == null ? "" : entryDate.toString(), graceByGrade, proofByGrade,
+                    pot == null ? "" : pot.setScale(2).toPlainString());
         }
     }
 
@@ -181,7 +188,7 @@ public class AccessController {
     private SettingsView settingsOf(String sheet) {
         return SettingsView.of(service.settings(sheet), service.today(sheet), service.policyDate(sheet),
                 service.periodNumberingFrom(sheet), service.permissions(sheet), service.graceDays(sheet),
-                service.entryDate(sheet));
+                service.entryDate(sheet), service.pot(sheet));
     }
 
     /** A from-date as entered: blank or missing for none (the sheet's today), else a date. */
@@ -357,6 +364,15 @@ public class AccessController {
     public SettingsView setEntryDate(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid EntryDateRequest request) {
         service.setEntryDate(sheet, request.user(), dateOrNull(request.value()));
+        return settingsOf(sheet);
+    }
+
+    /** Sets the pot (blank: none); not dated, it moves only the cuts shown in the pools. */
+    @PutMapping("/settings/pot")
+    public SettingsView setPot(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid PotRequest request) {
+        String v = request.value();
+        service.setPot(sheet, request.user(), v.isEmpty() ? null : new BigDecimal(v).setScale(2));
         return settingsOf(sheet);
     }
 

@@ -258,6 +258,23 @@ public class AccessService {
         return days;
     }
 
+    /** The sheet's pot; null when blank (none). */
+    @Transactional(readOnly = true)
+    public java.math.BigDecimal pot(String sheet) {
+        return requireSheet(sheet).getPot();
+    }
+
+    /** Sets the sheet's pot (null: blank, none), writing SETTING_CHANGED. Not dated. */
+    @Transactional
+    public java.math.BigDecimal setPot(String sheet, String user, java.math.BigDecimal pot) {
+        Sheet s = requireSheet(sheet);
+        s.setPot(pot);
+        sheets.flush();
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip()
+                + " key=pot value=" + (pot == null ? "" : pot.toPlainString()));
+        return pot;
+    }
+
     /** The sheet's entry date; null when blank (off). */
     @Transactional(readOnly = true)
     public LocalDate entryDate(String sheet) {

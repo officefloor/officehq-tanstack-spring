@@ -179,6 +179,12 @@ public class SheetService {
         return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id)).getGraceDays();
     }
 
+    /** The sheet's pot; null when blank (none). */
+    @Transactional(readOnly = true)
+    public BigDecimal pot(String id) {
+        return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id)).getPot();
+    }
+
     /** Locks the sheet's row until the calling transaction ends; refuses an unknown sheet. */
     @Transactional
     public void lock(String id) {
