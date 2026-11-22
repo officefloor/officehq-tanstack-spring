@@ -26,6 +26,10 @@ public class PeriodPersonTotal {
     @Column(name = "total", nullable = false)
     private BigDecimal total;
 
+    /** The person's carried figure for the period, fixed with the total; null: not fixed (live). */
+    @Column(name = "carried")
+    private BigDecimal carried;
+
     protected PeriodPersonTotal() {
     }
 
@@ -33,6 +37,11 @@ public class PeriodPersonTotal {
         this.periodId = periodId;
         this.personId = personId;
         this.total = total;
+    }
+
+    public PeriodPersonTotal(Long periodId, Long personId, BigDecimal total, BigDecimal carried) {
+        this(periodId, personId, total);
+        this.carried = carried;
     }
 
     public Long getPeriodId() {
@@ -46,6 +55,17 @@ public class PeriodPersonTotal {
     /** Adds to the total. */
     public void add(BigDecimal more) {
         this.total = total.add(more);
+    }
+
+    /** Adds to the carried figure (when either is fixed). */
+    public void addCarried(BigDecimal more) {
+        if (more != null) {
+            this.carried = carried == null ? more : carried.add(more);
+        }
+    }
+
+    public BigDecimal getCarried() {
+        return carried;
     }
 
     public BigDecimal getTotal() {

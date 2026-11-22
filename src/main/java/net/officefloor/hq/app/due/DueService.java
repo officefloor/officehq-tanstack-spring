@@ -116,7 +116,9 @@ import org.springframework.transaction.annotation.Transactional;
  * A person's carried figure for a period is the sum of the dues of their claims that belong to a
  * period (as for the period figures) ending before this period starts and that were OPEN or
  * PENDING at the end of this period's last day by their status log, left out by a hold or a
- * deferral as in the period figures; 0.00 with none.
+ * deferral as in the period figures; 0.00 with none. A closed or soft-closed period shows each
+ * person's carried figure fixed when it closed (0.00 for a person with none fixed); reopening makes
+ * it live again.
  */
 @Service
 public class DueService {
@@ -380,6 +382,24 @@ public class DueService {
             }
         }
         Map<Long, Map<Long, BigDecimal>> fixed = periods.fixedPersonTotals(sheetPeriods);
+        Map<Long, Map<Long, BigDecimal>> fixedCarried = periods.fixedPersonCarried(sheetPeriods);
+        for (Period p : sheetPeriods) {
+            Map<Long, BigDecimal> carriedOf = fixedCarried.get(p.getId());
+            Map<Long, BigDecimal> totalsOf = fixed.get(p.getId());
+            if (carriedOf == null) {
+                continue;
+            }
+            for (Map.Entry<Long, Map<String, BigDecimal>> e : personCarried.entrySet()) {
+                boolean hasRow = totalsOf != null && totalsOf.containsKey(e.getKey());
+                BigDecimal v = carriedOf.get(e.getKey());
+                if (v != null) {
+                    e.getValue().put(p.getName(), v.setScale(2));
+                } else if (!hasRow) {
+                    // a person with no row for a fixed period shows 0.00 for it
+                    e.getValue().put(p.getName(), BigDecimal.ZERO.setScale(2));
+                }
+            }
+        }
         Map<String, BigDecimal> periodDue = new LinkedHashMap<>();
         for (Period p : sheetPeriods) {
             Map<Long, BigDecimal> fixedOf = fixed.get(p.getId());

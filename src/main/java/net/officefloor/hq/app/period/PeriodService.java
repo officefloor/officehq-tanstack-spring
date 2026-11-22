@@ -53,6 +53,25 @@ public class PeriodService {
         return out;
     }
 
+    /**
+     * The people's carried figures fixed when the periods were closed or soft-closed: by period id,
+     * then person id. Such a period has an entry (possibly empty); an open one has none. A row
+     * fixed before carried figures were fixed has no carried figure, and is left out.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, Map<Long, BigDecimal>> fixedPersonCarried(List<Period> sheetPeriods) {
+        Map<Long, Map<Long, BigDecimal>> out = new HashMap<>();
+        List<Long> closed = sheetPeriods.stream().filter(Period::isFixed).map(Period::getId).toList();
+        if (closed.isEmpty()) {
+            return out;
+        }
+        closed.forEach(id -> out.put(id, new HashMap<>()));
+        for (PeriodPersonTotal t : personTotals.findByPeriodIdIn(closed)) {
+            out.get(t.getPeriodId()).put(t.getPersonId(), t.getCarried());
+        }
+        return out;
+    }
+
     /** The period whose dates contain the date, or null. */
     public static Period of(List<Period> periods, LocalDate date) {
         for (Period p : periods) {

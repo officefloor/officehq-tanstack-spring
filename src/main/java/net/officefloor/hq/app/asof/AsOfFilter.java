@@ -74,10 +74,10 @@ public class AsOfFilter extends OncePerRequestFilter {
             response.sendError(HttpServletResponse.SC_CONFLICT, "No change can be made while the sheet is shown as of a date.");
             return;
         }
-        // the consolidated figures span the sheet's whole family as it is stored now; no as-of view
-        // holds the other sheets, so they are read from the store whatever the date shown
-        if (asOf != null && read && !sheet.isEmpty() && !tail.equals("/consolidated")) {
-            view(sheet, asOf, request, response, chain);
+        // the consolidated figures span the sheet's whole tree: every sheet of it is laid out as it
+        // stood at the end of the date, with the date as its today
+        if (asOf != null && read && !sheet.isEmpty()) {
+            view(sheet, asOf, tail.equals("/consolidated"), request, response, chain);
             return;
         }
 
@@ -89,7 +89,7 @@ public class AsOfFilter extends OncePerRequestFilter {
     }
 
     /** Answers a read from the sheet as it stood at the end of the date. */
-    private void view(String sheet, LocalDate asOf, HttpServletRequest request, HttpServletResponse response,
+    private void view(String sheet, LocalDate asOf, boolean tree, HttpServletRequest request, HttpServletResponse response,
             FilterChain chain) throws IOException, ServletException {
         if (snapshots.today(sheet) == null) {
             chain.doFilter(request, response); // a sheet never loaded: nothing to show as of any date
@@ -100,7 +100,11 @@ public class AsOfFilter extends OncePerRequestFilter {
             Exception failed = tx.execute(status -> {
                 status.setRollbackOnly();
                 try {
-                    snapshots.enter(sheet, asOf);
+                    if (tree) {
+                        snapshots.enterTree(sheet, asOf);
+                    } else {
+                        snapshots.enter(sheet, asOf);
+                    }
                     chain.doFilter(request, response);
                     return null;
                 } catch (IOException | ServletException e) {

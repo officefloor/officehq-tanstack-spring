@@ -139,9 +139,10 @@ public class PersonMergeService {
             var existing = periodTotals.findByPeriodIdAndPersonId(t.getPeriodId(), into.getId());
             if (existing.isPresent()) {
                 existing.get().add(t.getTotal());
+                existing.get().addCarried(t.getCarried());
                 periodTotals.delete(t);
             } else {
-                periodTotals.save(new PeriodPersonTotal(t.getPeriodId(), into.getId(), t.getTotal()));
+                periodTotals.save(new PeriodPersonTotal(t.getPeriodId(), into.getId(), t.getTotal(), t.getCarried()));
                 periodTotals.delete(t);
             }
         }

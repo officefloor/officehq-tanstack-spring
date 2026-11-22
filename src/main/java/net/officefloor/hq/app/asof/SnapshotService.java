@@ -82,8 +82,11 @@ public class SnapshotService {
                         return new Rows(columns, values);
                     }, sheetArgs(k.where(), sheet)));
         }
-        jdbc.update("INSERT INTO " + MAIN + "." + SNAPSHOT_TABLE + " (sheet_id, taken_on, rows_data) VALUES (?, ?, ?)",
-                sheet, on, serialize(rows));
+        List<String> parent = jdbc.queryForList("SELECT parent_id FROM " + MAIN + ".SHEET WHERE id = ?", String.class,
+                sheet);
+        jdbc.update("INSERT INTO " + MAIN + "." + SNAPSHOT_TABLE
+                + " (sheet_id, taken_on, rows_data, parent_id) VALUES (?, ?, ?, ?)", sheet, on, serialize(rows),
+                parent.isEmpty() || parent.get(0) == null || parent.get(0).isBlank() ? null : parent.get(0).strip());
     }
 
     /** Whether anything has been kept for the sheet. */
@@ -109,6 +112,36 @@ public class SnapshotService {
      */
     public void enter(String sheet, LocalDate asOf) {
         ensureShadow();
+        layOut(sheet, asOf);
+        jdbc.execute("SET SCHEMA " + SHADOW);
+    }
+
+    /**
+     * As {@link #enter}, for the sheet and every sheet that is, or ever was, below it in the tree:
+     * each laid out as it stood at the end of the date, with the date as its today. Each laid-out
+     * sheet names the parent it had then, so the tree read from the shadow schema is the tree as it
+     * stood on the date.
+     */
+    public void enterTree(String sheet, LocalDate asOf) {
+        ensureShadow();
+        Set<String> laid = new java.util.HashSet<>();
+        java.util.Deque<String> todo = new java.util.ArrayDeque<>();
+        todo.add(sheet);
+        while (!todo.isEmpty()) {
+            String s = todo.poll();
+            if (!laid.add(s)) {
+                continue;
+            }
+            layOut(s, asOf);
+            todo.addAll(jdbc.queryForList("SELECT id FROM " + MAIN + ".SHEET WHERE parent_id = ?", String.class, s));
+            todo.addAll(jdbc.queryForList("SELECT DISTINCT sheet_id FROM " + MAIN + "." + SNAPSHOT_TABLE
+                    + " WHERE parent_id = ?", String.class, s));
+        }
+        jdbc.execute("SET SCHEMA " + SHADOW);
+    }
+
+    /** Writes the sheet's kept rows for the end of the date into the shadow schema, the date as its today. */
+    private void layOut(String sheet, LocalDate asOf) {
         List<byte[]> found = jdbc.query("SELECT rows_data FROM " + MAIN + "." + SNAPSHOT_TABLE
                 + " WHERE sheet_id = ? AND taken_on <= ? ORDER BY id DESC LIMIT 1",
                 (rs, i) -> rs.getBytes(1), sheet, asOf);
@@ -129,7 +162,6 @@ public class SnapshotService {
             }
             jdbc.update("UPDATE " + SHADOW + ".SHEET SET today = ? WHERE id = ?", asOf, sheet);
         }
-        jdbc.execute("SET SCHEMA " + SHADOW);
     }
 
     /** Points the session back at the stored sheet. */

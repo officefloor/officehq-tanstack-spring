@@ -14,7 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
  * Consolidated figures over a sheet and all its descendants (a sheet's children are the sheets
  * naming it as their parent): the number of people (retired included, as the header counts them),
  * and each sheet's due-total and overdue-total as that sheet shows them, added up. A sheet with no
- * children has its own figures.
+ * children has its own figures. While an as-of date is shown, every sheet of the tree is read as it
+ * stood at the end of that date, with the date as its today (see the as-of filter).
  */
 @Service
 public class ConsolidatedService {

@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.access.Action;
@@ -12,7 +13,10 @@ import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Closes a period, fixing its due-total and every person's due-total for it at that moment. */
+/**
+ * Closes a period, fixing its due-total and every person's due-total and carried figure for it at
+ * that moment; reopening makes them live again.
+ */
 @Service
 public class PeriodCloseService {
 
@@ -106,8 +110,12 @@ public class PeriodCloseService {
         }
         DueService.Dues due = dues.dues(sheet);
         BigDecimal total = due.periods().getOrDefault(name, BigDecimal.ZERO).setScale(2);
-        due.peoplePeriods().forEach((person, byPeriod) -> personTotals.save(new PeriodPersonTotal(period.getId(),
-                person, byPeriod.getOrDefault(name, BigDecimal.ZERO).setScale(2))));
+        due.peoplePeriods().forEach((person, byPeriod) -> {
+            Map<String, BigDecimal> carried = due.peopleCarried().get(person);
+            BigDecimal carry = carried == null ? BigDecimal.ZERO : carried.getOrDefault(name, BigDecimal.ZERO);
+            personTotals.save(new PeriodPersonTotal(period.getId(), person,
+                    byPeriod.getOrDefault(name, BigDecimal.ZERO).setScale(2), carry.setScale(2)));
+        });
         if (soft) {
             period.softClose(total);
         } else {
