@@ -1,0 +1,256 @@
+diff --git a/src/main/frontend/features/access/access.slot.tsx b/src/main/frontend/features/access/access.slot.tsx
+index 27e806c..d5456a1 100644
+--- a/src/main/frontend/features/access/access.slot.tsx
++++ b/src/main/frontend/features/access/access.slot.tsx
+@@ -1101,7 +1101,7 @@ function Roles({ user, sheet }: { user: string; sheet: string }) {
+       return;
+     }
+     if (!(ROLES as readonly string[]).includes(r)) {
+-      setError('Type a role: clerk, steward or viewer.');
++      setError('Type a role: clerk, steward, viewer or restricted.');
+       return;
+     }
+     if (!once.take()) return;
+@@ -1127,7 +1127,7 @@ function Roles({ user, sheet }: { user: string; sheet: string }) {
+           Role{' '}
+           <input
+             data-testid="role-form-role"
+-            placeholder="clerk, steward or viewer"
++            placeholder="clerk, steward, viewer or restricted"
+             list="role-options"
+             value={role}
+             onChange={(e) => {
+diff --git a/src/main/frontend/features/access/access.ts b/src/main/frontend/features/access/access.ts
+index f10b92e..5164eca 100644
+--- a/src/main/frontend/features/access/access.ts
++++ b/src/main/frontend/features/access/access.ts
+@@ -2,8 +2,8 @@ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ import { sheetKey } from '../session/session';
+ 
+-/** A role assigned to a user name on the sheet; any other name is a clerk. A viewer sees everything and changes nothing. */
+-export type RoleAssignment = { user: string; role: 'clerk' | 'steward' | 'viewer' };
++/** A role assigned to a user name on the sheet; any other name is a clerk. A viewer sees everything and changes nothing. A restricted user acts as a clerk but sees on the people list only their crews' people and themselves. */
++export type RoleAssignment = { user: string; role: 'clerk' | 'steward' | 'viewer' | 'restricted' };
+ 
+ /** The sheet's settings, each dated one as in force on the sheet's today; a blank clerk limit means no limit. The floor is the least a live due can be. */
+ export type Settings = { clerkLimit: string; floor: string; terms: string; latePct: string; policyDate: string; periodNumberingFrom: string;
+@@ -55,7 +55,7 @@ export type DelegationLine = { id: number; user: string; delegator: string; from
+ /** A delegation's date as entered: blank (from: the sheet's today; to: the from-date) or yyyy-mm-dd. */
+ export const DELEGATION_DATE = /^(\d{4}-\d{2}-\d{2})?$/;
+ 
+-export const ROLES = ['clerk', 'steward', 'viewer'] as const;
++export const ROLES = ['clerk', 'steward', 'viewer', 'restricted'] as const;
+ 
+ /** The actions in the permission matrix, with their standing rule (used while an entry is blank). */
+ export const PERM_ACTIONS = [
+diff --git a/src/main/frontend/features/crews/crews.ts b/src/main/frontend/features/crews/crews.ts
+index 0daf868..5e13a6c 100644
+--- a/src/main/frontend/features/crews/crews.ts
++++ b/src/main/frontend/features/crews/crews.ts
+@@ -1,4 +1,4 @@
+-import { useQuery } from '@tanstack/react-query';
++import { keepPreviousData, useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ import { sheetKey } from '../session/session';
+ import { nameWithGrade } from '../people/people';
+@@ -53,3 +53,18 @@ export function crewPersonLabel(c: { personId: number | null; name: string }, pe
+   const p = people?.find((x) => x.id === c.personId);
+   return p ? nameWithGrade(p.name, p.grade) : c.name;
+ }
++
++/** Which people a user sees on the people list: everyone unless restricted, else only these ids. */
++export type Visible = { restricted: boolean; personIds: number[] };
++
++/**
++ * The people the user sees on the people list. Keyed under crewsKey (a crew change re-reads it) and
++ * by when the people and roles were last read (a new person or a role change re-reads it).
++ */
++export function useVisiblePeople(sheet: string, user: string, peopleAt: number, rolesAt: number) {
++  return useQuery({
++    queryKey: [...crewsKey(sheet), 'visible-to', user, peopleAt, rolesAt] as const,
++    queryFn: () => getJson<Visible>(`${crewsPath(sheet)}/visible-to/${encodeURIComponent(user)}`),
++    placeholderData: keepPreviousData,
++  });
++}
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index e29b25a..8361904 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -9,6 +9,8 @@ import { GRADES, SORT_KEYS, nameWithGrade, peopleKey, peoplePath, sortPeople, us
+ import type { Grade, Person } from './people';
+ import { dueKey, useDues } from '../due/due';
+ import { useColumnShown } from '../columns/columns';
++import { useVisiblePeople } from '../crews/crews';
++import { useRoles } from '../access/access';
+ 
+ /** A person's own terms in force on the sheet's today as shown and edited: the days, or blank for none. */
+ const termsText = (p: Person) => (p.terms == null ? '' : String(p.terms));
+@@ -44,7 +46,12 @@ function People({ user, sheet }: { user: string; sheet: string }) {
+   const showContact = useColumnShown(user, sheet, 'contact');
+   const all = people.data ?? [];
+   // Retired people get no row at all unless retired people are shown.
+-  const listed = showRetired ? all : all.filter((p) => p.retiredFrom == null);
++  // A restricted user sees only the people of their crews and themselves; until that is known, no one.
++  const roles = useRoles(sheet);
++  const visible = useVisiblePeople(sheet, user, people.dataUpdatedAt, roles.dataUpdatedAt);
++  const seen = visible.data;
++  const shown = seen === undefined ? [] : seen.restricted ? all.filter((p) => seen.personIds.includes(p.id)) : all;
++  const listed = showRetired ? shown : shown.filter((p) => p.retiredFrom == null);
+   // The screen's own sort: changes only the order shown, never the positions.
+   const [sortKey, setSortKey] = usePeopleSort();
+   const dues = useDues(sheet);
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index e894265..feea0ac 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -30,9 +30,9 @@ import org.springframework.web.bind.annotation.RestController;
+ @Validated
+ public class AccessController {
+ 
+-    /** A role as entered: clerk, steward or viewer. */
++    /** A role as entered: clerk, steward, viewer or restricted. */
+     public record RoleRequest(@NotBlank @Size(max = 100) String user,
+-            @NotNull @Pattern(regexp = "clerk|steward|viewer") String role) {
++            @NotNull @Pattern(regexp = "clerk|steward|viewer|restricted") String role) {
+     }
+ 
+     /** A delegation as entered: the user name, a from-date (blank: the sheet's today) and a to-date (blank: the from-date). */
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 12158c4..0750fc1 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -551,6 +551,9 @@ public class AccessService {
+         if (role == Role.viewer) {
+             return false;
+         }
++        if (role == Role.restricted) {
++            role = Role.clerk; // a restricted user acts as a clerk in every rule
++        }
+         String roles = permissions.findBySheetIdAndAction(sheet, action.key()).map(SheetPermission::getRoles)
+                 .orElse(null);
+         if (roles == null || roles.isBlank()) {
+diff --git a/src/main/java/net/officefloor/hq/app/access/Role.java b/src/main/java/net/officefloor/hq/app/access/Role.java
+index 4d01224..40f65d8 100644
+--- a/src/main/java/net/officefloor/hq/app/access/Role.java
++++ b/src/main/java/net/officefloor/hq/app/access/Role.java
+@@ -2,8 +2,10 @@ package net.officefloor.hq.app.access;
+ 
+ /**
+  * A user's role on a sheet. Any name without an assigned role is a clerk. A viewer sees everything
+- * and may change nothing.
++ * and may change nothing. A restricted user acts as a clerk in every rule, but sees on the people list
++ * only the people of the crews they lead or belong to (by a person with the user's name) and that
++ * person themselves.
+  */
+ public enum Role {
+-    clerk, steward, viewer
++    clerk, steward, viewer, restricted
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/crew/CrewController.java b/src/main/java/net/officefloor/hq/app/crew/CrewController.java
+index b85bdd0..9b155df 100644
+--- a/src/main/java/net/officefloor/hq/app/crew/CrewController.java
++++ b/src/main/java/net/officefloor/hq/app/crew/CrewController.java
+@@ -28,9 +28,18 @@ public class CrewController {
+     }
+ 
+     private final CrewService service;
++    private final CrewVisibilityService visibility;
+ 
+-    public CrewController(CrewService service) {
++    public CrewController(CrewService service, CrewVisibilityService visibility) {
+         this.service = service;
++        this.visibility = visibility;
++    }
++
++    /** The people the user sees on the people list: everyone, unless the user is restricted. */
++    @GetMapping("/visible-to/{name}")
++    public CrewVisibilityService.VisibleView visibleTo(@PathVariable @NotBlank @Size(max = 100) String sheet,
++            @PathVariable @NotBlank @Size(max = 100) String name) {
++        return visibility.visibleTo(sheet, name);
+     }
+ 
+     /** The sheet's crews with their leads and members. */
+diff --git a/src/main/java/net/officefloor/hq/app/crew/CrewVisibilityService.java b/src/main/java/net/officefloor/hq/app/crew/CrewVisibilityService.java
+new file mode 100644
+index 0000000..2451f89
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/crew/CrewVisibilityService.java
+@@ -0,0 +1,67 @@
++package net.officefloor.hq.app.crew;
++
++import java.util.ArrayList;
++import java.util.LinkedHashSet;
++import java.util.List;
++import java.util.Set;
++import net.officefloor.hq.app.access.AccessService;
++import net.officefloor.hq.app.access.Role;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonRepository;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++/**
++ * Which people a user sees on the people list. A restricted user sees only the people of the crews
++ * they lead or belong to (by a person with the user's name) and that person themselves; anyone else
++ * sees everyone. Only the list's rows are narrowed: every other figure is still over everyone.
++ */
++@Service
++public class CrewVisibilityService {
++
++    /** Whether the user is restricted, and if so the ids of the people they see (in no set order). */
++    public record VisibleView(boolean restricted, List<Long> personIds) {
++    }
++
++    private final AccessService access;
++    private final CrewRepository crews;
++    private final CrewMemberRepository members;
++    private final PersonRepository people;
++    private final SheetService sheets;
++
++    public CrewVisibilityService(AccessService access, CrewRepository crews, CrewMemberRepository members,
++            PersonRepository people, SheetService sheets) {
++        this.access = access;
++        this.crews = crews;
++        this.members = members;
++        this.people = people;
++        this.sheets = sheets;
++    }
++
++    /** The people the user sees on the sheet's people list. */
++    @Transactional(readOnly = true)
++    public VisibleView visibleTo(String sheet, String user) {
++        sheets.today(sheet); // refuses an unknown sheet
++        String who = user == null ? "" : user.strip();
++        if (access.roleOf(sheet, who) != Role.restricted) {
++            return new VisibleView(false, List.of());
++        }
++        List<Long> selves = people.findBySheetIdOrderByPositionAscIdAsc(sheet).stream()
++                .filter(p -> p.getName() != null && p.getName().strip().equals(who)).map(Person::getId).toList();
++        Set<Long> seen = new LinkedHashSet<>(selves);
++        List<Crew> all = crews.findBySheetIdOrderByIdAsc(sheet);
++        List<CrewMember> ms = members.findByCrewIdInOrderByIdAsc(all.stream().map(Crew::getId).toList());
++        for (Crew c : all) {
++            List<Long> crewPeople = new ArrayList<>();
++            if (c.getLeadId() != null) {
++                crewPeople.add(c.getLeadId());
++            }
++            ms.stream().filter(m -> m.getCrewId().equals(c.getId())).forEach(m -> crewPeople.add(m.getPersonId()));
++            if (crewPeople.stream().anyMatch(selves::contains)) {
++                seen.addAll(crewPeople);
++            }
++        }
++        return new VisibleView(true, List.copyOf(seen));
++    }
++}
+diff --git a/src/main/resources/db/migration/V109__restricted_role.sql b/src/main/resources/db/migration/V109__restricted_role.sql
+new file mode 100644
+index 0000000..d68dd72
+--- /dev/null
++++ b/src/main/resources/db/migration/V109__restricted_role.sql
+@@ -0,0 +1,4 @@
++-- A fourth role, restricted: acts as a clerk, but sees on the people list only the people of the
++-- crews they lead or belong to (by a person with the user's name) and that person themselves.
++ALTER TABLE sheet_role DROP CONSTRAINT sheet_role_check;
++ALTER TABLE sheet_role ADD CONSTRAINT sheet_role_check CHECK (role IN ('clerk', 'steward', 'viewer', 'restricted'));
