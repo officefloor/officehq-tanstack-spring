@@ -27,7 +27,7 @@ public class PersonController {
 
     public record PersonRequest(@NotBlank @Size(max = 100) String user,
             @NotBlank @Size(max = 200) String name, @NotNull Grade grade,
-            @Pattern(regexp = "|\\d{1,4}") String terms) {
+            @Pattern(regexp = "|\\d{1,4}") String terms, @Size(max = 200) String contact) {
     }
 
     /** The person's own terms as entered: blank (or absent) for none, else a whole number of days, 0 to 9999. */
@@ -41,7 +41,7 @@ public class PersonController {
      */
     public record PersonEditRequest(@NotBlank @Size(max = 100) String user,
             @NotBlank @Size(max = 200) String name, @NotNull Grade grade, @NotNull Long version,
-            LocalDate gradeFrom, @Pattern(regexp = "|\\d{1,4}") String terms) {
+            LocalDate gradeFrom, @Pattern(regexp = "|\\d{1,4}") String terms, @Size(max = 200) String contact) {
     }
 
     /** A retirement: who retires the person, and from when (blank: the sheet's today). */
@@ -57,12 +57,12 @@ public class PersonController {
     }
 
     public record PersonView(Long id, String name, Grade grade, long version, LocalDate retiredFrom,
-            boolean held, List<HoldView> holds, Integer terms) {
+            boolean held, List<HoldView> holds, Integer terms, String contact) {
         /** The person as listed: with the grade in force on the sheet's today. */
         static PersonView of(Person p, LocalDate today) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.getRetiredFrom(),
                     p.isHeld(), p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(),
-                    p.getTerms());
+                    p.getTerms(), p.getContact());
         }
     }
 
@@ -95,7 +95,7 @@ public class PersonController {
             @RequestBody @Valid PersonRequest request) {
         return view(sheet, rollup.change(sheet, request.user(),
                 () -> service.add(sheet, request.user(), request.name(), request.grade(),
-                        termsOf(request.terms()))));
+                        termsOf(request.terms()), request.contact())));
     }
 
     /** Edits a person. */
@@ -104,7 +104,8 @@ public class PersonController {
             @RequestBody @Valid PersonEditRequest request) {
         return view(sheet, rollup.change(sheet, request.user(),
                 () -> service.update(sheet, request.user(), id, request.version(), request.name(), request.grade(),
-                        request.gradeFrom(), termsOf(request.terms()))));
+                        request.gradeFrom(), termsOf(request.terms()), request.contact(),
+                        request.contact() != null)));
     }
 
     /** Retires a person from a date. */

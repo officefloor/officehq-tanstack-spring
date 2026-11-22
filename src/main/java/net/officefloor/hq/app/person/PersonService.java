@@ -41,14 +41,23 @@ public class PersonService {
     /** Adds a person to the sheet with their own terms in days (null: none). */
     @Transactional
     public Person add(String sheet, String user, String name, Grade grade, Integer terms) {
+        return add(sheet, user, name, grade, terms, null);
+    }
+
+    /** Adds a person with their own terms (null: none) and contact (blank or null: none). */
+    @Transactional
+    public Person add(String sheet, String user, String name, Grade grade, Integer terms, String contact) {
         requireSheet(sheet);
         requireNameFree(sheet, name, null);
+        String key = Person.contactOf(contact);
+        requireContactFree(sheet, key, null);
         Person created = new Person(sheet, name, grade);
         created.setTerms(terms);
+        created.setContact(key);
         created.setAddedOn(sheetService.today(sheet));
         Person person = people.saveAndFlush(created);
         record("PERSON_ADDED", sheet, user, person, sheetService.today(sheet),
-                terms != null ? " terms=" + terms : "");
+                (terms != null ? " terms=" + terms : "") + (key != null ? " contact=" + key : ""));
         return person;
     }
 
@@ -60,13 +69,27 @@ public class PersonService {
     @Transactional
     public Person update(String sheet, String user, Long id, long version, String name, Grade grade,
             LocalDate gradeFrom, Integer terms) {
+        return update(sheet, user, id, version, name, grade, gradeFrom, terms, null, false);
+    }
+
+    /**
+     * As {@link #update(String, String, Long, long, String, Grade, LocalDate, Integer)}, also setting
+     * the contact (blank: none) when {@code withContact}; a contact another person has is refused.
+     */
+    @Transactional
+    public Person update(String sheet, String user, Long id, long version, String name, Grade grade,
+            LocalDate gradeFrom, Integer terms, String contact, boolean withContact) {
         Person person = people.findByIdAndSheetId(id, sheet)
                 .orElseThrow(() -> new PersonNotFoundException(sheet, id));
         if (person.getVersion() != version) {
             throw new PersonStaleException(sheet, id);
         }
         requireNameFree(sheet, name, id);
+        String key = withContact ? Person.contactOf(contact) : person.getContact();
+        requireContactFree(sheet, key, id);
+        boolean contactChanged = !java.util.Objects.equals(person.getContact(), key);
         person.setName(name);
+        person.setContact(key);
         // terms changed from what the row showed are recorded; left as they were (or cleared when
         // there were none), they add nothing
         Integer before = person.getTerms();
@@ -84,7 +107,8 @@ public class PersonService {
             throw new PersonStaleException(sheet, id);
         }
         record("PERSON_EDITED", sheet, user, person, today,
-                termsChanged ? " terms=" + (terms != null ? terms : "") : "");
+                (termsChanged ? " terms=" + (terms != null ? terms : "") : "")
+                        + (contactChanged ? " contact=" + (key != null ? key : "") : ""));
         return person;
     }
 
@@ -131,6 +155,18 @@ public class PersonService {
                 .filter(other -> !other.getId().equals(self))
                 .ifPresent(other -> {
                     throw new PersonNameTakenException(sheet, name.strip());
+                });
+    }
+
+    /** Refuses a contact another person on the sheet (other than {@code self}) already has. */
+    private void requireContactFree(String sheet, String contact, Long self) {
+        if (contact == null) {
+            return;
+        }
+        people.findBySheetIdAndContact(sheet, contact)
+                .filter(other -> !other.getId().equals(self))
+                .ifPresent(other -> {
+                    throw new PersonContactTakenException(sheet, contact);
                 });
     }
 

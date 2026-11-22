@@ -23,6 +23,8 @@ function People({ user, sheet }: { user: string; sheet: string }) {
   const [gradeFrom, setGradeFrom] = useState('');
   // The person's own terms in days; blank for none.
   const [terms, setTerms] = useState('');
+  // The person's contact; blank for none.
+  const [contact, setContact] = useState('');
   const [error, setError] = useState('');
   // The version of the person the editor loaded; a save names it, and is refused when someone else
   // has saved the person since.
@@ -43,6 +45,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
       setGrade(editingPerson.grade);
       setGradeFrom('');
       setTerms(termsText(editingPerson));
+      setContact(editingPerson.contact ?? '');
       setVersion(editingPerson.version);
       setFilledFor(editing);
     }
@@ -55,6 +58,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
     setGrade('A');
     setGradeFrom('');
     setTerms('');
+    setContact('');
     setVersion(undefined);
     setError('');
   };
@@ -67,6 +71,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
       setName(current.name);
       setGrade(current.grade);
       setTerms(termsText(current));
+      setContact(current.contact ?? '');
       setVersion(current.version);
     }
   };
@@ -74,15 +79,16 @@ function People({ user, sheet }: { user: string; sheet: string }) {
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: (body: { name: string; grade: Grade; terms: string; gradeFrom?: string; id?: number; version?: number }) =>
+    mutationFn: (body: { name: string; grade: Grade; terms: string; contact: string; gradeFrom?: string; id?: number; version?: number }) =>
       body.id === undefined
-        ? postJson<Person>(peoplePath(sheet), { user, name: body.name, grade: body.grade, terms: body.terms })
+        ? postJson<Person>(peoplePath(sheet), { user, name: body.name, grade: body.grade, terms: body.terms, contact: body.contact })
         : putJson<Person>(`${peoplePath(sheet)}/${body.id}`, {
             user,
             name: body.name,
             grade: body.grade,
             gradeFrom: body.gradeFrom || null,
             terms: body.terms,
+            contact: body.contact,
             version: body.version,
           }),
     onSuccess: async () => {
@@ -100,7 +106,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
       }
       setError(
         e instanceof HttpError && e.status === 409
-          ? 'That name is already in use on this sheet.'
+          ? 'That name or contact is already in use on this sheet; nothing was saved.'
           : 'That person could not be saved.',
       );
     },
@@ -124,8 +130,8 @@ function People({ user, sheet }: { user: string; sheet: string }) {
     if (!once.take()) return;
     save.mutate(
       editingPerson
-        ? { name: name.trim(), grade, terms: days, gradeFrom, id: editingPerson.id, version: version ?? editingPerson.version }
-        : { name: name.trim(), grade, terms: days },
+        ? { name: name.trim(), grade, terms: days, contact: contact.trim(), gradeFrom, id: editingPerson.id, version: version ?? editingPerson.version }
+        : { name: name.trim(), grade, terms: days, contact: contact.trim() },
     );
   };
 
@@ -135,6 +141,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
     setGrade(p.grade);
     setGradeFrom('');
     setTerms(termsText(p));
+    setContact(p.contact ?? '');
     setVersion(p.version);
     setFilledFor(String(p.id));
     setEditing(String(p.id));
@@ -196,6 +203,17 @@ function People({ user, sheet }: { user: string; sheet: string }) {
             }}
           />
         </label>{' '}
+        <label>
+          Contact{' '}
+          <input
+            data-testid="person-form-contact"
+            value={contact}
+            onChange={(e) => {
+              setContact(e.target.value);
+              setError('');
+            }}
+          />
+        </label>{' '}
         <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
           {editingPerson ? 'Save' : 'Add'}
         </button>
@@ -230,6 +248,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
             <th>Name</th>
             <th>Grade</th>
             <th>Terms</th>
+            <th>Contact</th>
             <th />
             <PersonColumns.Slot user={user} sheet={sheet} />
           </tr>
@@ -242,6 +261,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
               </td>
               <td data-testid="person-grade">{p.grade}</td>
               <td data-testid="person-terms">{termsText(p)}</td>
+              <td data-testid="person-contact">{p.contact ?? ''}</td>
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>
                   Edit

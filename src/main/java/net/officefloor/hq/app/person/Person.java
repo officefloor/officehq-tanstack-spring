@@ -83,6 +83,10 @@ public class Person {
     @Column(name = "terms")
     private Integer terms;
 
+    /** The person's contact, trimmed and lower-cased; null: none. Unique on the sheet. */
+    @Column(name = "contact")
+    private String contact;
+
     /** Raised on each save; an edit names the version it loaded. */
     @Version
     @Column(name = "version", nullable = false)
@@ -147,6 +151,24 @@ public class Person {
 
     public void setTerms(Integer terms) {
         this.terms = terms;
+    }
+
+    /** The person's contact; null when they have none. */
+    public String getContact() {
+        return contact;
+    }
+
+    /** Sets the contact, stored as {@link #contactOf}: blank is none. */
+    public void setContact(String contact) {
+        this.contact = contactOf(contact);
+    }
+
+    /** A contact as stored: without surrounding spaces, lower-cased; null when blank or absent. */
+    public static String contactOf(String contact) {
+        if (contact == null || contact.isBlank()) {
+            return null;
+        }
+        return contact.strip().toLowerCase(Locale.ROOT);
     }
 
     public LocalDate getRetiredFrom() {
