@@ -6,6 +6,7 @@ import { PeopleTools } from '../../slots/defs/personRow';
 import { GRADES } from '../people/people';
 import type { Grade } from '../people/people';
 import { clearSelectedPeople, useSelectedPeople } from '../people/selection';
+import { clearPersonErrors } from '../people/personError';
 import { sheetKey } from '../session/session';
 
 type Result = { graded: number };
@@ -44,6 +45,8 @@ function BulkGrade({ user, sheet }: { user: string; sheet: string }) {
   const press = () => {
     setResult(null);
     setError('');
+    // grading the selected people is the next action on their rows: their old row errors go
+    clearPersonErrors(sheet, selected);
     const d = from.trim();
     if (d !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(d)) {
       setError('Type a date as YYYY-MM-DD, or leave it blank for today.');

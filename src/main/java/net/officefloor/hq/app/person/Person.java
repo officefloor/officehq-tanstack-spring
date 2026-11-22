@@ -87,6 +87,14 @@ public class Person {
     @Column(name = "contact")
     private String contact;
 
+    /**
+     * The person's place in the sheet's list, lowest first. Only the order counts: the shown position
+     * is the place in the list, counting from 1. Moving does not make an open editor stale.
+     */
+    @Column(name = "list_position", nullable = false)
+    @OptimisticLock(excluded = true)
+    private int position;
+
     /** Raised on each save; an edit names the version it loaded. */
     @Version
     @Column(name = "version", nullable = false)
@@ -107,6 +115,15 @@ public class Person {
 
     public long getVersion() {
         return version;
+    }
+
+    /** The person's place in the sheet's list (only the order counts). */
+    public int getPosition() {
+        return position;
+    }
+
+    public void setPosition(int position) {
+        this.position = position;
     }
 
     public String getSheetId() {

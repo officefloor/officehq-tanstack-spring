@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Follows a change with the figures it moved: after the change's own audit lines, one
  * {@code ROLLUP person=<name> claimed=<claimed> due-total=<due-total> overdue-total=<overdue-total>}
- * line per person whose claimed, due-total or overdue-total changed (people in the order they were added, a new person counting as
+ * line per person whose claimed, due-total or overdue-total changed (people by their place in the list, a new person counting as
  * changed), then {@code TOTALS claimed-total=<total> due-total=<total> overdue-total=<total>} when any sheet total
  * changed. A change that moves no figure adds nothing; a refused change writes nothing.
  */
@@ -28,7 +28,7 @@ public class RollupService {
     private record Figures(String name, String claimed, String dueTotal, String overdueTotal) {
     }
 
-    /** Everyone's figures (by person id, in the order they were added) and the sheet's totals. */
+    /** Everyone's figures (by person id, in list order) and the sheet's totals. */
     private record Snapshot(Map<Long, Figures> people, String claimedTotal, String dueTotal, String overdueTotal) {
     }
 

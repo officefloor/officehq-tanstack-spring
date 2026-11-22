@@ -17,7 +17,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * Moves a selection of claims to one person together, each by exactly the rules of moving one claim
- * (its own CLAIM_REASSIGNED and rollup lines), in list order: people in the order they were added,
+ * (its own CLAIM_REASSIGNED and rollup lines), in list order: people by their place in the list,
  * each person's claims newest first. A claim that cannot be moved is left as it is and counted as refused.
  */
 @Service

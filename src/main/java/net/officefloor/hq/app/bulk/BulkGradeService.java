@@ -16,7 +16,7 @@ import org.springframework.stereotype.Service;
 /**
  * Gives a selection of people a grade together. Each person is changed exactly as the person form
  * would change them (keeping their name and terms), as its own change with its own audit lines and
- * figures, in list order: people in the order they were added. A person who cannot be changed is
+ * figures, in list order: people by their place in the list. A person who cannot be changed is
  * left as they are and not counted. A viewer, or anyone on an archived sheet, changes no one: the
  * count is 0 and nothing is written.
  */

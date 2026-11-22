@@ -134,7 +134,7 @@ public class ClaimService {
     public Summary summary(String sheet) {
         LocalDate today = sheets.today(sheet);
         Map<Long, Person> personOf = new HashMap<>();
-        for (Person p : people.findBySheetIdOrderByIdAsc(sheet)) {
+        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheet)) {
             personOf.put(p.getId(), p);
         }
         Map<Long, BigDecimal> claimed = new LinkedHashMap<>();

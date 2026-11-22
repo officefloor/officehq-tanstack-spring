@@ -14,7 +14,7 @@ export const peopleKey = (sheet: string) => [...sheetKey(sheet), 'people'] as co
 
 export const peoplePath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}/people`;
 
-/** The sheet's people, in the order they were added. */
+/** The sheet's people, in list order (by their position). */
 export function usePeople(sheet: string) {
   return useQuery({
     queryKey: peopleKey(sheet),

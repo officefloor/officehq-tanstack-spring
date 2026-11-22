@@ -33,3 +33,20 @@ export function usePersonError(sheet: string, personId: number): [string, (messa
   );
   return [current && current.owner === owner ? current.message : '', set];
 }
+
+/**
+ * Clears the row errors of these people: an action taken on their rows from outside the row (a
+ * bulk action over the selected people) replaces whatever error the rows showed before.
+ */
+export function clearPersonErrors(sheet: string, personIds: Iterable<number>) {
+  let changed = false;
+  for (const id of personIds) {
+    const key = `${sheet}\u0000${id}`;
+    const was = errors.get(key);
+    if (was !== undefined && was.message !== '') {
+      errors.set(key, { owner: was.owner, message: '' });
+      changed = true;
+    }
+  }
+  if (changed) listeners.forEach((l) => l());
+}

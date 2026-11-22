@@ -17,7 +17,7 @@ import net.officefloor.hq.app.rollup.RollupService;
 
 /**
  * Moves a selection of claims to a status, each as its own change (its own audit lines and
- * figures), in list order: people in the order they were added, each person's claims newest first.
+ * figures), in list order: people by their place in the list, each person's claims newest first.
  * A claim that cannot be moved is left as it is.
  */
 final class BulkClaims {
@@ -54,7 +54,7 @@ final class BulkClaims {
         return count;
     }
 
-    /** The selected claims of the sheet in list order: people in the order they were added, each person's claims newest first. */
+    /** The selected claims of the sheet in list order: people by their place in the list, each person's claims newest first. */
     static List<Claim> ordered(ClaimService claims, PersonService people, String sheet, Collection<Long> ids) {
         Set<Long> selected = new HashSet<>(ids);
         HashMap<Long, Integer> personOrder = new HashMap<>();

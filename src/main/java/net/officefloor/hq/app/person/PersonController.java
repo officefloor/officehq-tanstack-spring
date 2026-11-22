@@ -58,6 +58,11 @@ public class PersonController {
     public record HoldView(LocalDate from, LocalDate to) {
     }
 
+    /** A move: who moves the person, and which way ({@code up} or {@code down}). */
+    public record MoveRequest(@NotBlank @Size(max = 100) String user,
+            @NotNull @Pattern(regexp = "up|down") String direction) {
+    }
+
     /** An alias: who adds it, and the alias as typed. */
     public record AliasRequest(@NotBlank @Size(max = 100) String user, @Size(max = 200) String alias) {
     }
@@ -92,7 +97,7 @@ public class PersonController {
                 service.clashing(sheet).contains(p.getId()));
     }
 
-    /** The sheet's people in the order they were added. */
+    /** The sheet's people in list order. */
     @GetMapping
     public List<PersonView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
         List<Person> list = service.list(sheet);
@@ -137,6 +142,14 @@ public class PersonController {
             @RequestBody @Valid HoldRequest request) {
         return view(sheet, rollup.change(sheet, request.user(),
                 () -> service.hold(sheet, request.user(), id, request.from(), request.to())));
+    }
+
+    /** Swaps a person with the one above or below them in the list. */
+    @PostMapping("/{id}/move")
+    public PersonView move(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @RequestBody @Valid MoveRequest request) {
+        return view(sheet, rollup.change(sheet, request.user(),
+                () -> service.move(sheet, request.user(), id, request.direction().equals("up"))));
     }
 
     /** Gives a person an alias. */

@@ -11,7 +11,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * Opens a selection of claims together. Each claim is opened as its own change (its own audit
- * lines and figures), in list order: people in the order they were added, each person's claims
+ * lines and figures), in list order: people by their place in the list, each person's claims
  * newest first. A claim that cannot be opened is left as it is and counted as refused.
  */
 @Service

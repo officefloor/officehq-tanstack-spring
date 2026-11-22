@@ -37,11 +37,53 @@ public class PersonService {
         this.audit = audit;
     }
 
-    /** The sheet's people, in the order they were added. */
+    /** The position a person added to the sheet now takes: after everyone listed. */
+    @Transactional(readOnly = true)
+    public int nextPosition(String sheet) {
+        Integer max = people.maxPosition(sheet);
+        return max == null ? 1 : max + 1;
+    }
+
+    /**
+     * Swaps the person with the one above ({@code up}) or below them in the list. Refused when the
+     * person is already at the top (moving up) or the bottom (moving down).
+     */
+    @Transactional
+    public Person move(String sheet, String user, Long id, boolean up) {
+        requireSheet(sheet);
+        List<Person> list = people.findBySheetIdOrderByPositionAscIdAsc(sheet);
+        int at = -1;
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i).getId().equals(id)) {
+                at = i;
+            }
+        }
+        if (at < 0) {
+            throw new PersonNotFoundException(sheet, id);
+        }
+        int to = up ? at - 1 : at + 1;
+        if (to < 0 || to >= list.size()) {
+            throw new PersonMoveRefusedException(list.get(at).getName() + " is already at the "
+                    + (up ? "top" : "bottom") + " of the list");
+        }
+        // number everyone by their place in the list, with the two swapped
+        Person person = list.get(at);
+        list.set(at, list.get(to));
+        list.set(to, person);
+        for (int i = 0; i < list.size(); i++) {
+            list.get(i).setPosition(i + 1);
+        }
+        people.saveAllAndFlush(list);
+        audit.recordOnCommit("PERSON_MOVED sheet=" + sheet + " by=" + user.strip() + " name=" + person.getName()
+                + " position=" + (to + 1));
+        return person;
+    }
+
+    /** The sheet's people, in list order. */
     @Transactional(readOnly = true)
     public List<Person> list(String sheet) {
         requireSheet(sheet);
-        return people.findBySheetIdOrderByIdAsc(sheet);
+        return people.findBySheetIdOrderByPositionAscIdAsc(sheet);
     }
 
     /** The person on the sheet with this id. */
@@ -114,6 +156,7 @@ public class PersonService {
         created.setTerms(terms);
         created.setContact(key);
         created.setAddedOn(sheetService.today(sheet));
+        created.setPosition(nextPosition(sheet));
         Person person = people.saveAndFlush(created);
         record("PERSON_ADDED", sheet, user, person, sheetService.today(sheet),
                 (terms != null ? " terms=" + terms : "") + (key != null ? " contact=" + key : ""));
@@ -298,14 +341,14 @@ public class PersonService {
     public Set<Long> clashing(String sheet) {
         Set<String> used = new HashSet<>();
         for (String other : tree(sheet)) {
-            people.findBySheetIdOrderByIdAsc(other).forEach(p -> used.add(Person.keyOf(p.getName())));
+            people.findBySheetIdOrderByPositionAscIdAsc(other).forEach(p -> used.add(Person.keyOf(p.getName())));
             aliases.findBySheetIdOrderByAliasKeyAsc(other).forEach(a -> used.add(a.getAliasKey()));
         }
         Set<Long> clashing = new HashSet<>();
         if (used.isEmpty()) {
             return clashing;
         }
-        people.findBySheetIdOrderByIdAsc(sheet).forEach(p -> {
+        people.findBySheetIdOrderByPositionAscIdAsc(sheet).forEach(p -> {
             if (used.contains(Person.keyOf(p.getName()))) {
                 clashing.add(p.getId());
             }

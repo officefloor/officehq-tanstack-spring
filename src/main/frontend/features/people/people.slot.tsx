@@ -12,7 +12,7 @@ import { dueKey } from '../due/due';
 /** A person's own terms as shown and edited: the days, or blank for none. */
 const termsText = (p: Person) => (p.terms == null ? '' : String(p.terms));
 
-/** The sheet's people: a form to add (or edit) a person, and the list in the order added. */
+/** The sheet's people: a form to add (or edit) a person, and the list in list order (by position). */
 function People({ user, sheet }: { user: string; sheet: string }) {
   const people = usePeople(sheet);
   const [editing, setEditing] = useEditingPerson();
