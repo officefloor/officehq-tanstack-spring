@@ -16,7 +16,9 @@ export type Settings = { clerkLimit: string; floor: string; terms: string; lateP
   /** The roles that may take each action (comma separated), by action; blank: the standing rule. */
   permissions: Record<string, string>;
   /** Grace days: a change of today closes every open period whose to-date plus these days is before it; blank: off. Not dated. */
-  graceDays: string };
+  graceDays: string;
+  /** A claim whose due is above it (on the claim's date) cannot be opened with an empty note; blank: none. */
+  noteThreshold: string };
 
 /** The steward role delegated by a steward (delegator) to a user for from to to, inclusive, by the sheet's today. */
 export type DelegationLine = { id: number; user: string; delegator: string; from: string; to: string };

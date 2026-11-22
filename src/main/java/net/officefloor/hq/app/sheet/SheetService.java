@@ -101,6 +101,12 @@ public class SheetService {
         return settings(id).proofThresholdOn(on);
     }
 
+    /** The note threshold in force on the date; null when there is none. */
+    @Transactional(readOnly = true)
+    public BigDecimal noteThreshold(String id, LocalDate on) {
+        return settings(id).noteThresholdOn(on);
+    }
+
     /** The clerk limit in force on the sheet's today; null when there is none. */
     @Transactional(readOnly = true)
     public BigDecimal clerkLimit(String id) {

@@ -32,6 +32,9 @@ import type { DelegationLine, RoleAssignment, Settings } from './access';
  * or entered, so saving it blank clears it: a claim whose due is above the threshold in force on
  * its date is not settled or approved while it has no proof.
  *
+ * The note threshold (blank: none) is dated and saved the same way: a claim whose due is above the
+ * threshold in force on its date is not opened while its note is empty.
+ *
  * The permission matrix says, for each of open, settle, void, reassign, close and reopen, which
  * roles may take it (a comma separated list; blank keeps the standing rule). It is not dated, and
  * an entry is saved whenever its field was typed in or entered, so saving it blank clears it.
@@ -57,6 +60,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const [capTouched, setCapTouched] = useState(false);
   const [proofThreshold, setProofThreshold] = useState('');
   const [proofTouched, setProofTouched] = useState(false);
+  const [noteThreshold, setNoteThreshold] = useState('');
+  const [noteTouched, setNoteTouched] = useState(false);
   const [graceDays, setGraceDays] = useState('');
   const [graceTouched, setGraceTouched] = useState(false);
   const [from, setFrom] = useState<Record<string, string>>({});
@@ -86,7 +91,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; graceDays: string | null; perms: [string, string][] }) => {
+    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; graceDays: string | null; perms: [string, string][] }) => {
       let saved: Settings | undefined;
       if (body.limit !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit, from: body.from['clerk-limit'] ?? '' });
@@ -119,6 +124,9 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       if (body.proofThreshold !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/proof-threshold`, { user, value: body.proofThreshold, from: body.from['proof-threshold'] ?? '' });
       }
+      if (body.noteThreshold !== null) {
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/note-threshold`, { user, value: body.noteThreshold, from: body.from['note-threshold'] ?? '' });
+      }
       if (body.graceDays !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/grace-days`, { user, value: body.graceDays });
       }
@@ -145,6 +153,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setCapTouched(false);
       setProofThreshold('');
       setProofTouched(false);
+      setNoteThreshold('');
+      setNoteTouched(false);
       setGraceDays('');
       setGraceTouched(false);
       setFrom({});
@@ -177,6 +187,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     const n = numberingFrom.trim();
     const k = cap.trim();
     const q = proofThreshold.trim();
+    const nt = noteThreshold.trim();
     const gd = graceDays.trim();
     const g = GRADES.map((grade) => [grade, (gradeTerms[grade] ?? '').trim()] as [string, string]).filter(([, v]) => v !== '');
     if (!LIMIT.test(l)) {
@@ -215,11 +226,15 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setError('Type a proof threshold of 0.00 or more, with up to two decimals, or leave it blank for none.');
       return;
     }
+    if (!CAP.test(nt)) {
+      setError('Type a note threshold of 0.00 or more, with up to two decimals, or leave it blank for none.');
+      return;
+    }
     if (!GRACE_DAYS.test(gd)) {
       setError('Type grace days as a whole number of days, or leave it blank for off.');
       return;
     }
-    const dated = ['clerk-limit', 'floor', 'terms', 'late-pct', 'cap', 'proof-threshold', ...GRADES.map((grade) => `terms-${grade}`)];
+    const dated = ['clerk-limit', 'floor', 'terms', 'late-pct', 'cap', 'proof-threshold', 'note-threshold', ...GRADES.map((grade) => `terms-${grade}`)];
     const froms: Record<string, string> = {};
     for (const key of dated) {
       const d = fromOf(key);
@@ -249,10 +264,12 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       limit: l !== '' || froms['clerk-limit'] !== undefined
         || (f === '' && t === '' && g.length === 0 && p === '' && !policyTouched && !numberingTouched && !capTouched && froms['cap'] === undefined
           && !proofTouched && q === '' && froms['proof-threshold'] === undefined && pm.length === 0
+          && !noteTouched && nt === '' && froms['note-threshold'] === undefined
           && !graceTouched && gd === '')
         ? l : null,
       cap: capTouched || k !== '' || froms['cap'] !== undefined ? k : null,
       proofThreshold: proofTouched || q !== '' || froms['proof-threshold'] !== undefined ? q : null,
+      noteThreshold: noteTouched || nt !== '' || froms['note-threshold'] !== undefined ? nt : null,
       graceDays: graceTouched || gd !== '' ? gd : null,
       policyDate: policyTouched ? d : null,
       numberingFrom: numberingTouched ? n : null,
@@ -402,6 +419,21 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
         </label>{' '}
         {fromField('proof-threshold')}{' '}
         <label>
+          Note threshold{' '}
+          <input
+            data-testid="setting-note-threshold"
+            placeholder="0.00 (blank: none)"
+            value={noteThreshold}
+            onFocus={() => setNoteTouched(true)}
+            onChange={(e) => {
+              setNoteThreshold(e.target.value);
+              setNoteTouched(true);
+              setError('');
+            }}
+          />
+        </label>{' '}
+        {fromField('note-threshold')}{' '}
+        <label>
           Grace days{' '}
           <input
             data-testid="setting-grace-days"
@@ -475,6 +507,12 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
         Proof threshold in force:{' '}
         <span data-testid="setting-proof-threshold-current">
           {save.isPending ? '' : (settings.data?.proofThreshold ?? '')}
+        </span>
+      </p>
+      <p>
+        Note threshold in force:{' '}
+        <span data-testid="setting-note-threshold-current">
+          {save.isPending ? '' : (settings.data?.noteThreshold ?? '')}
         </span>
       </p>
       <p>

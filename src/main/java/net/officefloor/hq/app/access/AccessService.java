@@ -167,6 +167,14 @@ public class AccessService {
         return value;
     }
 
+    /** Records the note threshold (null: none) from the date (null: the sheet's today), writing SETTING_CHANGED. */
+    @Transactional
+    public BigDecimal setNoteThreshold(String sheet, String user, BigDecimal threshold, LocalDate from) {
+        BigDecimal value = threshold == null ? null : threshold.setScale(2);
+        record(sheet, user, DatedSettings.NOTE_THRESHOLD, value == null ? null : value.toPlainString(), from);
+        return value;
+    }
+
     /** Records the sheet's terms in days from the date (null: the sheet's today), writing SETTING_CHANGED. */
     @Transactional
     public int setTerms(String sheet, String user, int terms, LocalDate from) {

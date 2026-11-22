@@ -80,6 +80,12 @@ public class AccessController {
             @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String from) {
     }
 
+    /** The note threshold as entered: blank for none, else 0.00 or more with up to two decimals. */
+    public record NoteThresholdRequest(@NotBlank @Size(max = 100) String user,
+            @NotNull @Pattern(regexp = "|\\d{1,12}(\\.\\d{1,2})?") String value,
+            @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String from) {
+    }
+
     /** The terms as entered: a whole number of days, 0 to 9999. */
     public record TermsRequest(@NotBlank @Size(max = 100) String user,
             @NotNull @Pattern(regexp = "\\d{1,4}") String value,
@@ -119,7 +125,7 @@ public class AccessController {
      */
     public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate,
             String periodNumberingFrom, Map<String, String> gradeTerms, String cap,
-            String proofThreshold, Map<String, String> permissions, String graceDays) {
+            String proofThreshold, Map<String, String> permissions, String graceDays, String noteThreshold) {
         static SettingsView of(DatedSettings dated, LocalDate today, LocalDate policyDate,
                 LocalDate periodNumberingFrom, Map<String, String> permissions, Integer graceDays) {
             Map<String, String> byGrade = new LinkedHashMap<>();
@@ -129,13 +135,15 @@ public class AccessController {
             BigDecimal limit = dated.clerkLimitOn(today);
             BigDecimal cap = dated.capOn(today);
             BigDecimal proofThreshold = dated.proofThresholdOn(today);
+            BigDecimal noteThreshold = dated.noteThresholdOn(today);
             return new SettingsView(limit == null ? "" : limit.toPlainString(),
                     dated.floorOn(today).toPlainString(), Integer.toString(dated.termsOn(today)),
                     dated.latePctOn(today).toPlainString(), policyDate == null ? "" : policyDate.toString(),
                     periodNumberingFrom == null ? "" : periodNumberingFrom.toString(), byGrade,
                     cap == null ? "" : cap.toPlainString(),
                     proofThreshold == null ? "" : proofThreshold.toPlainString(), permissions,
-                    graceDays == null ? "" : graceDays.toString());
+                    graceDays == null ? "" : graceDays.toString(),
+                    noteThreshold == null ? "" : noteThreshold.toPlainString());
         }
     }
 
@@ -228,6 +236,17 @@ public class AccessController {
             @RequestBody @Valid ProofThresholdRequest request) {
         String v = request.value();
         service.setProofThreshold(sheet, request.user(), v.isEmpty() ? null : new BigDecimal(v),
+                fromDate(request.from()));
+        return settingsOf(sheet);
+    }
+
+    /** Records the note threshold (blank: none) from a date; it moves no figure, only which claims
+     *  need a note before they are opened. */
+    @PutMapping("/settings/note-threshold")
+    public SettingsView setNoteThreshold(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid NoteThresholdRequest request) {
+        String v = request.value();
+        service.setNoteThreshold(sheet, request.user(), v.isEmpty() ? null : new BigDecimal(v),
                 fromDate(request.from()));
         return settingsOf(sheet);
     }

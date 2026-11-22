@@ -249,6 +249,9 @@ public class ClaimService {
         periods.requireOpen(sheet, claim.getDate());
         Person person = requirePerson(sheet, personId);
         BigDecimal shownDue = null;
+        if (next == ClaimStatus.OPEN) {
+            requireNote(sheet, claim, shownDue(sheet, person, claim));
+        }
         if (next == ClaimStatus.SETTLED) {
             shownDue = shownDue(sheet, person, claim);
             requireProof(sheet, claim, shownDue);
@@ -482,6 +485,17 @@ public class ClaimService {
         claims.flush();
         record("CLAIM_PROOF_ADDED", sheet, user, person, claim, claim.getNumber(), " proofs=" + claim.getProofs());
         return claim;
+    }
+
+    /** Refuses to open a claim whose due is above the note threshold in force on its date while its
+     *  note is empty. */
+    private void requireNote(String sheet, Claim claim, BigDecimal due) {
+        BigDecimal threshold = sheets.noteThreshold(sheet, claim.getDate());
+        if (threshold != null && due != null && due.compareTo(threshold) > 0
+                && (claim.getNote() == null || claim.getNote().isBlank())) {
+            throw new ClaimNoteException("Claim " + claim.getId() + " has a due of " + due.toPlainString()
+                    + ", above the note threshold of " + threshold.toPlainString() + ", and needs a note to be opened");
+        }
     }
 
     /** Refuses to settle or approve a claim whose due is above the proof threshold in force on its
