@@ -1,0 +1,78 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index a593a3d..4092fbf 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -28,7 +28,7 @@ export type Claim = {
+   /** The claim's status log, oldest first: each status it has had, who gave it, the sheet's today
+    *  then, and its due as computed at that moment ("n/a" when unknown). */
+   log: ClaimLogLine[];
+-  /** Whether the claim is deferred on the sheet's today: it counts in no total, is not overdue and cannot be settled. */
++  /** Whether the claim is deferred on the sheet's today (and not bound by a statement, which holds the deferral off): it counts in no total, is not overdue and cannot be settled. */
+   deferred: boolean;
+   /** The date the claim was last deferred until (kept once the deferral has passed); null when never deferred. */
+   deferredUntil: string | null;
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 9ff3a18..b4cf906 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -441,10 +441,14 @@ public class Claim {
+         return deferredUntil;
+     }
+ 
+-    /** Whether the claim is deferred on the day: OPEN with a deferred-until date the day has not reached.
+-     *  A deferred claim counts in no total, is not overdue, cannot be settled and no statement binds it. */
++    /** Whether the claim is deferred on the day: a deferred-until date the day has not reached, and not
++     *  bound by a statement. A deferred claim counts in no total, is not overdue, cannot be settled and no
++     *  statement binds it. A claim deferred while a statement binds it stays in the totals, counts and can be
++     *  settled while bound: the deferral takes effect only once the binding ends (the statement is cancelled,
++     *  or the next statement leaves it unbound), whatever its status by then. */
+     public boolean isDeferredOn(LocalDate today) {
+-        return status == ClaimStatus.OPEN && deferredUntil != null && today.isBefore(deferredUntil);
++        return !stated && deferredUntil != null && today.isBefore(deferredUntil)
++                && status.counts();
+     }
+ 
+     public LocalDate getDueBy() {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 991029a..1416e3a 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -136,8 +136,9 @@ public class ClaimController {
+             return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
+                     c.getStatus(), c.getNumber(), c.getOpenedBy(), c.isStated(),
+                     c.getCorrects(), log.stream().map(LogLineView::of).toList(),
+-                    // shown while the deferred-until date is ahead, whatever the claim's status since
+-                    c.getDeferredUntil() != null && today.isBefore(c.getDeferredUntil()),
++                    // shown while the deferred-until date is ahead, whatever the claim's status since,
++                    // unless a statement binds it (the deferral waits for the binding to end)
++                    !c.isStated() && c.getDeferredUntil() != null && today.isBefore(c.getDeferredUntil()),
+                     c.getDeferredUntil(), c.getProofs(), c.getProofs(ProofKind.RECEIPT), c.getProofs(ProofKind.PHOTO), c.getSplitFrom(), c.lockHolder(today),
+                     c.isLateEntry(), c.getDueBy(), c.getRemindedOn(), c.getRef(), c.getTags(),
+                     c.getVoidReason(), comments.stream().map(CommentView::of).toList(),
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index aa1b0b6..98b0d5e 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -884,7 +884,8 @@ public class ClaimService {
+     /**
+      * Defers an OPEN claim (not one in a closed period) until a date after the sheet's today, writing
+      * CLAIM_DEFERRED ending until=<date>. Until today reaches that date the claim counts in no total,
+-     * is not overdue, cannot be settled and is left unbound by a statement.
++     * is not overdue, cannot be settled and is left unbound by a statement. A claim a statement binds
++     * stays as it is while bound: the deferral takes effect once the binding ends.
+      */
+     @Transactional
+     public Claim defer(String sheet, String user, Long personId, Long id, LocalDate until) {
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueService.java b/src/main/java/net/officefloor/hq/app/due/DueService.java
+index fe3b7d6..4fefc15 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueService.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueService.java
+@@ -608,7 +608,7 @@ public class DueService {
+             BigDecimal figure = fixed != null || isBound ? fixed
+                     : due(c.getAmount(), dated.on(person.gradeOn(c.getDate()), c.getDate(), c.getAddedSeq()), mode);
+             figures.put(c.getId(), figure);
+-            boolean deferred = status == ClaimStatus.OPEN && c.getDeferredUntil() != null
++            boolean deferred = status.counts() && !isBound && c.getDeferredUntil() != null
+                     && asOf.isBefore(c.getDeferredUntil());
+             LocalDate lateFrom = settings.lateFrom(person.gradeOn(c.getDate()), c.getDate(), c.getDueBy());
+             boolean late = status.isOpen() && !deferred && lateFrom.isBefore(asOf);
