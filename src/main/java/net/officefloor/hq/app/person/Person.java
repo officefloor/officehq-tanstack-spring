@@ -71,6 +71,10 @@ public class Person {
     @OptimisticLock(excluded = true)
     private List<PersonHold> holds = new ArrayList<>();
 
+    /** The person's own terms in days; null: none. When set, they fix the due-by of claims created later. */
+    @Column(name = "terms")
+    private Integer terms;
+
     /** Raised on each save; an edit names the version it loaded. */
     @Version
     @Column(name = "version", nullable = false)
@@ -126,6 +130,15 @@ public class Person {
     /** Records the grade from the date, replacing one recorded from the same date. */
     public void setGradeFrom(Grade grade, LocalDate from) {
         gradesFrom.put(from, grade);
+    }
+
+    /** The person's own terms in days; null when they have none. */
+    public Integer getTerms() {
+        return terms;
+    }
+
+    public void setTerms(Integer terms) {
+        this.terms = terms;
     }
 
     public LocalDate getRetiredFrom() {

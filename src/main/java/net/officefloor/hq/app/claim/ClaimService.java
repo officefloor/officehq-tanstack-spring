@@ -126,7 +126,7 @@ public class ClaimService {
         person.requireClaimable(on);
         periods.requireOpen(sheet, on);
         Claim claim = claims.saveAndFlush(new Claim(sheet, personId, amount, on, note, corrects,
-                on.plusDays(sheets.terms(sheet, person.gradeOn(on), on))));
+                on.plusDays(termsFor(sheet, person, on))));
         logStatus(sheet, user, person, claim);
         record("CLAIM_ADDED", sheet, user, person, claim);
         return claim;
@@ -263,7 +263,7 @@ public class ClaimService {
         claim.reduceBy(amount);
         claim.unbindFromStatement();
         Claim part = new Claim(sheet, personId, amount, on, claim.getNote(), null,
-                on.plusDays(sheets.terms(sheet, person.gradeOn(on), on)));
+                on.plusDays(termsFor(sheet, person, on)));
         part.changeStatus(ClaimStatus.OPEN);
         giveNumber(sheet, user, part);
         part.splitFrom(claim.getNumber());
@@ -518,6 +518,14 @@ public class ClaimService {
         audit.recordOnCommit(event + " sheet=" + sheet + " by=" + user.strip() + " person=" + person.getName()
                 + " amount=" + claim.getAmount().setScale(2).toPlainString() + " date=" + claim.getDate()
                 + (number != null ? " number=" + number : "") + extra);
+    }
+
+    /**
+     * The terms (days) fixing the due-by of the person's claim dated {@code on}: the person's own
+     * terms, else those of their grade in force on that date, else the sheet's.
+     */
+    private int termsFor(String sheet, Person person, LocalDate on) {
+        return person.getTerms() != null ? person.getTerms() : sheets.terms(sheet, person.gradeOn(on), on);
     }
 
     private Person requirePerson(String sheet, Long personId) {

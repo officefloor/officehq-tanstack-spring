@@ -60,8 +60,8 @@ import org.springframework.transaction.annotation.Transactional;
  * above it, their due-total is the cap and their excess the difference; otherwise their excess is
  * 0.00. A due-total of n/a is not capped. Everything that adds up due-totals uses the capped one.
  * <p>
- * A claim's due-by is fixed when it is created: its date plus the terms (days) of its person's grade
- * in force on that date (the grade's own terms, else the sheet's). Later changes to the terms or the
+ * A claim's due-by is fixed when it is created: its date plus the terms (days) in force on that
+ * date (the person's own terms, else their grade's, else the sheet's). Later changes to the terms or the
  * claim's date do not move it. A claim is overdue when it is OPEN
  * and its due-by is before the sheet's today. A person's overdue count and overdue-total are the
  * number and the summed dues (skipping unknown ones) of their overdue claims that count (so not

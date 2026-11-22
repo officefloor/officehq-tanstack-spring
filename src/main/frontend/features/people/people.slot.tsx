@@ -9,6 +9,9 @@ import { GRADES, peopleKey, peoplePath, useEditingPerson, usePeople, useShowReti
 import type { Grade, Person } from './people';
 import { dueKey } from '../due/due';
 
+/** A person's own terms as shown and edited: the days, or blank for none. */
+const termsText = (p: Person) => (p.terms == null ? '' : String(p.terms));
+
 /** The sheet's people: a form to add (or edit) a person, and the list in the order added. */
 function People({ user, sheet }: { user: string; sheet: string }) {
   const people = usePeople(sheet);
@@ -18,6 +21,8 @@ function People({ user, sheet }: { user: string; sheet: string }) {
   // The day an edit's grade applies from; blank: the sheet's today. A person's first grade applies
   // from the beginning of time.
   const [gradeFrom, setGradeFrom] = useState('');
+  // The person's own terms in days; blank for none.
+  const [terms, setTerms] = useState('');
   const [error, setError] = useState('');
   // The version of the person the editor loaded; a save names it, and is refused when someone else
   // has saved the person since.
@@ -37,6 +42,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
       setName(editingPerson.name);
       setGrade(editingPerson.grade);
       setGradeFrom('');
+      setTerms(termsText(editingPerson));
       setVersion(editingPerson.version);
       setFilledFor(editing);
     }
@@ -48,6 +54,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
     setName('');
     setGrade('A');
     setGradeFrom('');
+    setTerms('');
     setVersion(undefined);
     setError('');
   };
@@ -59,6 +66,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
     if (current) {
       setName(current.name);
       setGrade(current.grade);
+      setTerms(termsText(current));
       setVersion(current.version);
     }
   };
@@ -66,14 +74,15 @@ function People({ user, sheet }: { user: string; sheet: string }) {
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: (body: { name: string; grade: Grade; gradeFrom?: string; id?: number; version?: number }) =>
+    mutationFn: (body: { name: string; grade: Grade; terms: string; gradeFrom?: string; id?: number; version?: number }) =>
       body.id === undefined
-        ? postJson<Person>(peoplePath(sheet), { user, name: body.name, grade: body.grade })
+        ? postJson<Person>(peoplePath(sheet), { user, name: body.name, grade: body.grade, terms: body.terms })
         : putJson<Person>(`${peoplePath(sheet)}/${body.id}`, {
             user,
             name: body.name,
             grade: body.grade,
             gradeFrom: body.gradeFrom || null,
+            terms: body.terms,
             version: body.version,
           }),
     onSuccess: async () => {
@@ -104,11 +113,19 @@ function People({ user, sheet }: { user: string; sheet: string }) {
       setError('A name is required.');
       return;
     }
+    const days = terms.trim();
+    if (!/^\d{0,4}$/.test(days)) {
+      // Refused: nothing is saved and the editor closes (the form is left ready for a new person),
+      // showing why.
+      reset();
+      setError('Terms must be blank or a whole number of days, 0 to 9999; nothing was saved.');
+      return;
+    }
     if (!once.take()) return;
     save.mutate(
       editingPerson
-        ? { name: name.trim(), grade, gradeFrom, id: editingPerson.id, version: version ?? editingPerson.version }
-        : { name: name.trim(), grade },
+        ? { name: name.trim(), grade, terms: days, gradeFrom, id: editingPerson.id, version: version ?? editingPerson.version }
+        : { name: name.trim(), grade, terms: days },
     );
   };
 
@@ -117,6 +134,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
     setName(p.name);
     setGrade(p.grade);
     setGradeFrom('');
+    setTerms(termsText(p));
     setVersion(p.version);
     setFilledFor(String(p.id));
     setEditing(String(p.id));
@@ -166,6 +184,18 @@ function People({ user, sheet }: { user: string; sheet: string }) {
             }}
           />
         </label>{' '}
+        <label>
+          Terms (days){' '}
+          <input
+            data-testid="person-form-terms"
+            inputMode="numeric"
+            value={terms}
+            onChange={(e) => {
+              setTerms(e.target.value);
+              setError('');
+            }}
+          />
+        </label>{' '}
         <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
           {editingPerson ? 'Save' : 'Add'}
         </button>
@@ -199,6 +229,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
           <tr>
             <th>Name</th>
             <th>Grade</th>
+            <th>Terms</th>
             <th />
             <PersonColumns.Slot user={user} sheet={sheet} />
           </tr>
@@ -210,6 +241,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
                 {p.name}
               </td>
               <td data-testid="person-grade">{p.grade}</td>
+              <td data-testid="person-terms">{termsText(p)}</td>
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>
                   Edit

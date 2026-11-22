@@ -81,7 +81,7 @@ public class Claim {
     @Column(name = "listed", insertable = false, updatable = false)
     private Long listed;
 
-    /** The claim's due-by: fixed when it is created, from the terms of its person's grade in force on its date. */
+    /** The claim's due-by: fixed when it is created, from the person's own terms, else their grade's, else the sheet's, in force on its date. */
     @Column(name = "due_by", nullable = false)
     private LocalDate dueBy;
 

@@ -35,20 +35,30 @@ public class PersonService {
     /** Adds a person to the sheet. */
     @Transactional
     public Person add(String sheet, String user, String name, Grade grade) {
+        return add(sheet, user, name, grade, null);
+    }
+
+    /** Adds a person to the sheet with their own terms in days (null: none). */
+    @Transactional
+    public Person add(String sheet, String user, String name, Grade grade, Integer terms) {
         requireSheet(sheet);
         requireNameFree(sheet, name, null);
-        Person person = people.saveAndFlush(new Person(sheet, name, grade));
-        record("PERSON_ADDED", sheet, user, person, sheetService.today(sheet));
+        Person created = new Person(sheet, name, grade);
+        created.setTerms(terms);
+        Person person = people.saveAndFlush(created);
+        record("PERSON_ADDED", sheet, user, person, sheetService.today(sheet),
+                terms != null ? " terms=" + terms : "");
         return person;
     }
 
     /**
      * Changes a person's name and grade, refused when the person is no longer at {@code version}
-     * (someone else saved it since the editor loaded it).
+     * (someone else saved it since the editor loaded it). {@code terms} are the person's own terms
+     * as the form gave them (null: none).
      */
     @Transactional
     public Person update(String sheet, String user, Long id, long version, String name, Grade grade,
-            LocalDate gradeFrom) {
+            LocalDate gradeFrom, Integer terms) {
         Person person = people.findByIdAndSheetId(id, sheet)
                 .orElseThrow(() -> new PersonNotFoundException(sheet, id));
         if (person.getVersion() != version) {
@@ -56,6 +66,11 @@ public class PersonService {
         }
         requireNameFree(sheet, name, id);
         person.setName(name);
+        // terms changed from what the row showed are recorded; left as they were (or cleared when
+        // there were none), they add nothing
+        Integer before = person.getTerms();
+        boolean termsChanged = !java.util.Objects.equals(before, terms);
+        person.setTerms(terms);
         LocalDate today = sheetService.today(sheet);
         // a blank from-date leaving the grade as the row showed it records nothing
         if (gradeFrom != null || grade != person.gradeOn(today)) {
@@ -67,7 +82,8 @@ public class PersonService {
             // saved by someone else between the read above and this write
             throw new PersonStaleException(sheet, id);
         }
-        record("PERSON_EDITED", sheet, user, person, today);
+        record("PERSON_EDITED", sheet, user, person, today,
+                termsChanged ? " terms=" + (terms != null ? terms : "") : "");
         return person;
     }
 
@@ -103,9 +119,9 @@ public class PersonService {
         return person;
     }
 
-    private void record(String event, String sheet, String user, Person person, LocalDate today) {
+    private void record(String event, String sheet, String user, Person person, LocalDate today, String extra) {
         audit.recordOnCommit(event + " sheet=" + sheet + " by=" + user.strip()
-                + " name=" + person.getName() + " grade=" + person.gradeOn(today));
+                + " name=" + person.getName() + " grade=" + person.gradeOn(today) + extra);
     }
 
     /** Refuses a name another person on the sheet (other than {@code self}) already has. */
