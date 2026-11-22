@@ -22,7 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class PlanService {
 
     /** A plan with how many claims it has made so far. */
-    public record PlanCount(Plan plan, long generated, List<LocalDate> nextDates, boolean paused) {
+    public record PlanCount(Plan plan, long generated, List<LocalDate> nextDates, boolean paused,
+            List<String> changes) {
     }
 
     /** How many of a plan's next dates are shown. */
@@ -37,9 +38,12 @@ public class PlanService {
     private final Audit audit;
     private final AccessService access;
     private final PlanPauseRepository pauses;
+    private final PlanChangeRepository changes;
 
     public PlanService(PlanRepository plans, PlanMadeRepository made, PersonRepository people, SheetService sheets,
-            ClaimService claims, RollupService rollup, Audit audit, AccessService access, PlanPauseRepository pauses) {
+            ClaimService claims, RollupService rollup, Audit audit, AccessService access, PlanPauseRepository pauses,
+            PlanChangeRepository changes) {
+        this.changes = changes;
         this.access = access;
         this.pauses = pauses;
         this.plans = plans;
@@ -60,10 +64,14 @@ public class PlanService {
                 .collect(Collectors.groupingBy(PlanMade::getPlanId, Collectors.counting()));
         Map<Long, List<PlanPause>> paused = pauses.findByPlanIdIn(all.stream().map(Plan::getId).toList()).stream()
                 .collect(Collectors.groupingBy(PlanPause::getPlanId));
+        Map<Long, List<String>> changed = changes.findByPlanIdInOrderByIdAsc(all.stream().map(Plan::getId).toList())
+                .stream().collect(Collectors.groupingBy(PlanChange::getPlanId,
+                        Collectors.mapping(PlanChange::line, Collectors.toList())));
         return all.stream().map(p -> {
             List<PlanPause> mine = paused.getOrDefault(p.getId(), List.of());
             return new PlanCount(p, counts.getOrDefault(p.getId(), 0L),
-                    p.datesAfter(today, NEXT_DATES, d -> skips(mine, d)), mine.stream().anyMatch(PlanPause::isOpen));
+                    p.datesAfter(today, NEXT_DATES, d -> skips(mine, d)), mine.stream().anyMatch(PlanPause::isOpen),
+                    changed.getOrDefault(p.getId(), List.of()));
         }).toList();
     }
 
@@ -79,7 +87,9 @@ public class PlanService {
     public PlanCount view(String sheet, Plan plan) {
         long generated = made.findByPlanIdIn(List.of(plan.getId())).size();
         boolean paused = pauses.findFirstByPlanIdAndResumedOnIsNull(plan.getId()).isPresent();
-        return new PlanCount(plan, generated, nextDates(sheet, plan), paused);
+        List<String> lines = changes.findByPlanIdInOrderByIdAsc(List.of(plan.getId())).stream()
+                .map(PlanChange::line).toList();
+        return new PlanCount(plan, generated, nextDates(sheet, plan), paused, lines);
     }
 
     private static boolean skips(List<PlanPause> pauses, LocalDate date) {
@@ -112,6 +122,25 @@ public class PlanService {
         pauses.saveAndFlush(open);
         audit.recordOnCommit("PLAN_RESUMED sheet=" + sheet + " by=" + user.strip() + " name=" + personName(sheet, plan)
                 + " start=" + plan.getStart());
+        return plan;
+    }
+
+    /** Changes the plan's amount from the sheet's today on, writing PLAN_CHANGED: the claims generated
+     *  from then on carry the new amount, those made already keep theirs. Refused when the amount is
+     *  negative or has more than two decimals. */
+    @Transactional
+    public Plan changeAmount(String sheet, String user, Long planId, BigDecimal amount) {
+        LocalDate today = sheets.today(sheet);
+        Plan plan = plans.findForUpdate(planId, sheet).orElseThrow(() -> new PlanNotFoundException(sheet, planId));
+        if (amount.signum() < 0 || amount.stripTrailingZeros().scale() > 2) {
+            throw new PlanRefusedException("A plan's amount is 0.00 or more, with at most two decimals");
+        }
+        BigDecimal money = amount.setScale(2);
+        plan.changeAmount(money);
+        plans.saveAndFlush(plan);
+        changes.saveAndFlush(new PlanChange(planId, today, money));
+        audit.recordOnCommit("PLAN_CHANGED sheet=" + sheet + " by=" + user.strip() + " name=" + personName(sheet, plan)
+                + " start=" + plan.getStart() + " amount=" + money.toPlainString());
         return plan;
     }
 

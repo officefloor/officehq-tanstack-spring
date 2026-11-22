@@ -6,7 +6,7 @@ import { useSubmitOnce } from '../../api/submitOnce';
 import { PeopleTools, PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import type { Person } from '../people/people';
 import { sheetKey } from '../session/session';
-import { generatePath, personPlansPath, planPausePath, plansKey, usePlans } from './plans';
+import { generatePath, personPlansPath, planAmountPath, planPausePath, plansKey, usePlans } from './plans';
 import type { Plan } from './plans';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -102,7 +102,7 @@ function PlanCell({ user, sheet, person }: { user: string; sheet: string; person
             from <span data-testid="plan-start">{p.start}</span> to <span data-testid="plan-end">{p.end}</span>; made{' '}
             <span data-testid="plan-generated">{p.generated}</span>; next{' '}
             <span data-testid="plan-next-dates">{p.nextDates}</span>
-            <PlanPause user={user} sheet={sheet} plan={p} />
+            <PlanActions user={user} sheet={sheet} plan={p} />
           </li>
         ))}
       </ul>
@@ -125,10 +125,29 @@ function PlanCell({ user, sheet, person }: { user: string; sheet: string; person
   );
 }
 
-/** Whether the plan is paused, with the buttons that pause and resume it. */
-function PlanPause({ user, sheet, plan }: { user: string; sheet: string; plan: Plan }) {
-  const queryClient = useQueryClient();
+/** A plan's actions (pause, resume, change amount) with the one error they share: any action on
+ *  the plan clears the error the one before left. */
+function PlanActions({ user, sheet, plan }: { user: string; sheet: string; plan: Plan }) {
   const [error, setError] = useState('');
+  return (
+    <>
+      <PlanPause user={user} sheet={sheet} plan={plan} setError={setError} />
+      <PlanAmount user={user} sheet={sheet} plan={plan} setError={setError} />
+      {error && (
+        <span role="alert" data-testid="plan-error">
+          {' '}
+          {error}
+        </span>
+      )}
+    </>
+  );
+}
+
+type ActionProps = { user: string; sheet: string; plan: Plan; setError: (e: string) => void };
+
+/** Whether the plan is paused, with the buttons that pause and resume it. */
+function PlanPause({ user, sheet, plan, setError }: ActionProps) {
+  const queryClient = useQueryClient();
   const once = useSubmitOnce();
 
   const toggle = useMutation({
@@ -155,12 +174,58 @@ function PlanPause({ user, sheet, plan }: { user: string; sheet: string; plan: P
       <button type="button" data-testid="plan-resume" disabled={toggle.isPending} onClick={press(false)}>
         Resume
       </button>
-      {error && (
-        <span role="alert" data-testid="plan-error">
-          {' '}
-          {error}
-        </span>
-      )}
+    </>
+  );
+}
+
+/** The plan's amount changes, oldest first, and the entry that changes its amount from today on. */
+function PlanAmount({ user, sheet, plan, setError }: ActionProps) {
+  const queryClient = useQueryClient();
+  const [amount, setAmount] = useState('');
+  const once = useSubmitOnce();
+
+  const change = useMutation({
+    onSettled: once.release,
+    mutationFn: (a: string) => postJson<unknown>(planAmountPath(sheet, plan.id), { user, amount: a }),
+    onSuccess: async () => {
+      setAmount('');
+      await queryClient.invalidateQueries({ queryKey: plansKey(sheet) });
+    },
+    onError: () => setError("This plan's amount could not be changed."),
+  });
+
+  const save = () => {
+    setError('');
+    const a = amount.trim();
+    if (!AMOUNT.test(a)) {
+      setError('Type an amount of 0.00 or more, with at most two decimals.');
+      return;
+    }
+    if (!once.take()) return;
+    change.mutate(a);
+  };
+
+  return (
+    <>
+      <ul>
+        {plan.changes.map((line, i) => (
+          <li key={i} data-testid="plan-change-line">
+            {line}
+          </li>
+        ))}
+      </ul>
+      <input
+        data-testid="plan-amount"
+        placeholder="New amount"
+        value={amount}
+        onChange={(e) => {
+          setAmount(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <button type="button" data-testid="plan-amount-save" disabled={change.isPending} onClick={save}>
+        Change amount
+      </button>
     </>
   );
 }

@@ -8,6 +8,7 @@ export const plansKey = (sheet: string) => [...sheetKey(sheet), 'plans'] as cons
 export const sheetPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}`;
 export const personPlansPath = (sheet: string, personId: number) => `${sheetPath(sheet)}/people/${personId}/plans`;
 export const generatePath = (sheet: string) => `${sheetPath(sheet)}/plans/generate`;
+export const planAmountPath = (sheet: string, planId: number) => `${sheetPath(sheet)}/plans/${planId}/amount`;
 export const planPausePath = (sheet: string, planId: number, on: boolean) =>
   `${sheetPath(sheet)}/plans/${planId}/${on ? 'pause' : 'resume'}`;
 
@@ -27,6 +28,8 @@ export type Plan = {
   nextDates: string;
   /** Whether the plan is paused (not resumed since): its dates from the pause day on are skipped. */
   paused: boolean;
+  /** The plan's amount changes, oldest first, each as `<date> amount=<amount>`. */
+  changes: string[];
 };
 
 /** The sheet's plans, in the order added. */

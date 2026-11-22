@@ -35,14 +35,19 @@ public class PlanController {
     public record GenerateRequest(@NotBlank @Size(max = 100) String user) {
     }
 
+    /** A plan's new amount (two decimals at most). */
+    public record AmountRequest(@NotBlank @Size(max = 100) String user,
+            @NotNull @Digits(integer = 12, fraction = 2) BigDecimal amount) {
+    }
+
     /** A plan as shown, with how many claims it has made so far and its next dates after the sheet's today. */
     public record PlanView(Long id, Long personId, String amount, LocalDate start, Integer every, Integer day,
-            LocalDate end, long generated, String nextDates, boolean paused) {
+            LocalDate end, long generated, String nextDates, boolean paused, List<String> changes) {
         static PlanView of(PlanService.PlanCount c) {
             Plan p = c.plan();
             return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2).toPlainString(), p.getStart(),
                     p.getEvery(), p.getDay(), p.getEnd(), c.generated(),
-                    String.join(", ", c.nextDates().stream().map(LocalDate::toString).toList()), c.paused());
+                    String.join(", ", c.nextDates().stream().map(LocalDate::toString).toList()), c.paused(), c.changes());
         }
     }
 
@@ -69,7 +74,7 @@ public class PlanController {
             @RequestBody @Valid PlanRequest request) {
         Plan p = service.add(sheet, request.user(), personId, request.amount(), request.start(), request.every(),
                 request.day(), request.end());
-        return PlanView.of(new PlanService.PlanCount(p, 0, service.nextDates(sheet, p), false));
+        return PlanView.of(new PlanService.PlanCount(p, 0, service.nextDates(sheet, p), false, List.of()));
     }
 
     /** Pauses the plan from the sheet's today; refused when it is paused already. */
@@ -84,6 +89,13 @@ public class PlanController {
     public PlanView resume(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long planId,
             @RequestBody @Valid GenerateRequest request) {
         return PlanView.of(service.view(sheet, service.resume(sheet, request.user(), planId)));
+    }
+
+    /** Changes the plan's amount for the claims generated from now on. */
+    @PostMapping("/plans/{planId}/amount")
+    public PlanView changeAmount(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long planId,
+            @RequestBody @Valid AmountRequest request) {
+        return PlanView.of(service.view(sheet, service.changeAmount(sheet, request.user(), planId, request.amount())));
     }
 
     /** Makes the plans' DRAFT claims that are due and not made yet. */
