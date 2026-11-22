@@ -1,0 +1,122 @@
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 860bb89..6756da2 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -124,6 +124,35 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
+     generateFy.mutate({ year: y });
+   };
+ 
++  const [qYear, setQYear] = useState('');
++  const qOnce = useSubmitOnce();
++  const generateQuarters = useMutation({
++    onSettled: qOnce.release,
++    mutationFn: (body: { year: string }) =>
++      postJson<{ made: number }>(`${periodsPath(sheet)}/generate-quarters`, { user, ...body }),
++    onSuccess: async (r) => {
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: periodsKey(sheet) }),
++        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
++      ]);
++      setGenerated(String(r.made));
++    },
++    onError: () => setGenError('The year\'s quarters could not be generated.'),
++  });
++
++  const submitGenerateQuarters = (e: FormEvent) => {
++    e.preventDefault();
++    setGenError('');
++    setGenerated('');
++    const y = qYear.trim();
++    if (!/^\d{4}$/.test(y)) {
++      setGenError('Type the year as yyyy.');
++      return;
++    }
++    if (!qOnce.take()) return;
++    generateQuarters.mutate({ year: y });
++  };
++
+   const submitGenerate = (e: FormEvent) => {
+     e.preventDefault();
+     setGenError('');
+@@ -247,6 +276,20 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
+           Generate fiscal year
+         </button>
+       </form>
++      <form onSubmit={submitGenerateQuarters} data-testid="period-generate-quarters-form">
++        <label>
++          Year{' '}
++          <input
++            data-testid="period-generate-quarters-year"
++            placeholder="yyyy"
++            value={qYear}
++            onChange={genField(setQYear)}
++          />
++        </label>{' '}
++        <button type="submit" data-testid="period-generate-quarters" disabled={generateQuarters.isPending}>
++          Generate quarters
++        </button>
++      </form>
+       {periods.isError && <p role="alert" data-testid="periods-error">The periods could not be loaded.</p>}
+       <table data-testid="period-list">
+         <thead>
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodController.java b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+index d59e0d1..96381e2 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodController.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+@@ -99,6 +99,18 @@ public class PeriodController {
+         return new GenerateView(service.generateFiscalYear(sheet, request.user(), Integer.parseInt(request.year().strip())).size());
+     }
+ 
++    /** A calendar year whose quarters to generate. */
++    public record GenerateQuartersRequest(@NotBlank @Size(max = 100) String user,
++            @NotNull @Pattern(regexp = "\\s*\\d{4}\\s*") String year) {
++    }
++
++    /** Generates the year's four calendar quarters, leaving out those that clash. */
++    @PostMapping("/generate-quarters")
++    public GenerateView generateQuarters(@PathVariable @NotBlank @Size(max = 100) String sheet,
++            @RequestBody @Valid GenerateQuartersRequest request) {
++        return new GenerateView(service.generateQuarters(sheet, request.user(), Integer.parseInt(request.year().strip())).size());
++    }
++
+     /** Closes a period, fixing its due-total. */
+     @PostMapping("/{name}/close")
+     public PeriodView close(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable String name,
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodService.java b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+index 4424c2b..9b89b19 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+@@ -153,6 +153,33 @@ public class PeriodService {
+         return made;
+     }
+ 
++    /**
++     * Generates the four calendar quarters of the year, named <yyyy>-Q1 to <yyyy>-Q4, each as
++     * {@link #add} would add it: a quarter whose name is taken or whose days overlap a period is
++     * left out. Writes PERIOD_ADDED for each one made.
++     */
++    @Transactional
++    public List<Period> generateQuarters(String sheet, String user, int year) {
++        sheets.lock(sheet);
++        List<Period> existing = new ArrayList<>(periods.findBySheetIdOrderByFromAsc(sheet));
++        List<Period> made = new ArrayList<>();
++        for (int q = 1; q <= 4; q++) {
++            String name = year + "-Q" + q;
++            LocalDate start = LocalDate.of(year, (q - 1) * 3 + 1, 1);
++            LocalDate end = start.plusMonths(3).minusDays(1);
++            boolean clash = existing.stream().anyMatch(p -> p.getName().equals(name) || p.overlaps(start, end));
++            if (clash) {
++                continue;
++            }
++            Period period = periods.saveAndFlush(new Period(sheet, name, start, end));
++            existing.add(period);
++            made.add(period);
++            audit.recordOnCommit("PERIOD_ADDED sheet=" + sheet + " by=" + user.strip() + " period=" + name
++                    + " from=" + start + " to=" + end);
++        }
++        return made;
++    }
++
+     /** The month (1 to 12) the sheet's fiscal year starts in. */
+     @Transactional(readOnly = true)
+     public int fiscalStartMonth(String sheet) {
