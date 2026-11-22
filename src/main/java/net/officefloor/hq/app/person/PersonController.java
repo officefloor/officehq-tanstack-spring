@@ -25,9 +25,14 @@ public class PersonController {
             @NotBlank @Size(max = 200) String name, @NotNull Grade grade) {
     }
 
-    public record PersonView(Long id, String name, Grade grade) {
+    /** An edit: the new values and the version of the person the editor loaded. */
+    public record PersonEditRequest(@NotBlank @Size(max = 100) String user,
+            @NotBlank @Size(max = 200) String name, @NotNull Grade grade, @NotNull Long version) {
+    }
+
+    public record PersonView(Long id, String name, Grade grade, long version) {
         static PersonView of(Person p) {
-            return new PersonView(p.getId(), p.getName(), p.getGrade());
+            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion());
         }
     }
 
@@ -54,7 +59,8 @@ public class PersonController {
     /** Edits a person. */
     @PutMapping("/{id}")
     public PersonView update(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
-            @RequestBody @Valid PersonRequest request) {
-        return PersonView.of(service.update(sheet, request.user(), id, request.name(), request.grade()));
+            @RequestBody @Valid PersonEditRequest request) {
+        return PersonView.of(service.update(sheet, request.user(), id, request.version(), request.name(),
+                request.grade()));
     }
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import { useSubmitOnce } from '../../api/submitOnce';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
@@ -15,6 +16,9 @@ function People({ user, sheet }: { user: string; sheet: string }) {
   const [name, setName] = useState('');
   const [grade, setGrade] = useState<Grade>('A');
   const [error, setError] = useState('');
+  // The version of the person the editor loaded; a save names it, and is refused when someone else
+  // has saved the person since.
+  const [version, setVersion] = useState<number | undefined>(undefined);
   const queryClient = useQueryClient();
 
   const list = people.data ?? [];
@@ -26,6 +30,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
     if (editingPerson && filledFor !== editing) {
       setName(editingPerson.name);
       setGrade(editingPerson.grade);
+      setVersion(editingPerson.version);
       setFilledFor(editing);
     }
   }, [editingPerson, editing, filledFor]);
@@ -35,14 +40,33 @@ function People({ user, sheet }: { user: string; sheet: string }) {
     setFilledFor('');
     setName('');
     setGrade('A');
+    setVersion(undefined);
     setError('');
   };
 
+  /** Fill the editor with what the store holds for the person now, as a fresh load would. */
+  const reload = async (id: number) => {
+    await queryClient.invalidateQueries({ queryKey: peopleKey(sheet) });
+    const current = queryClient.getQueryData<Person[]>(peopleKey(sheet))?.find((p) => p.id === id);
+    if (current) {
+      setName(current.name);
+      setGrade(current.grade);
+      setVersion(current.version);
+    }
+  };
+
+  const once = useSubmitOnce();
   const save = useMutation({
-    mutationFn: (body: { name: string; grade: Grade; id?: number }) =>
+    onSettled: once.release,
+    mutationFn: (body: { name: string; grade: Grade; id?: number; version?: number }) =>
       body.id === undefined
         ? postJson<Person>(peoplePath(sheet), { user, name: body.name, grade: body.grade })
-        : putJson<Person>(`${peoplePath(sheet)}/${body.id}`, { user, name: body.name, grade: body.grade }),
+        : putJson<Person>(`${peoplePath(sheet)}/${body.id}`, {
+            user,
+            name: body.name,
+            grade: body.grade,
+            version: body.version,
+          }),
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: peopleKey(sheet) }),
@@ -50,12 +74,18 @@ function People({ user, sheet }: { user: string; sheet: string }) {
       ]);
       reset();
     },
-    onError: (e) =>
+    onError: async (e, body) => {
+      if (e instanceof HttpError && e.status === 412 && body.id !== undefined) {
+        setError('Someone else saved this person since you opened it; the form now shows their values.');
+        await reload(body.id);
+        return;
+      }
       setError(
         e instanceof HttpError && e.status === 409
           ? 'That name is already in use on this sheet.'
           : 'That person could not be saved.',
-      ),
+      );
+    },
   });
 
   const submit = (e: FormEvent) => {
@@ -65,13 +95,19 @@ function People({ user, sheet }: { user: string; sheet: string }) {
       setError('A name is required.');
       return;
     }
-    save.mutate({ name: name.trim(), grade, id: editingPerson?.id });
+    if (!once.take()) return;
+    save.mutate(
+      editingPerson
+        ? { name: name.trim(), grade, id: editingPerson.id, version: version ?? editingPerson.version }
+        : { name: name.trim(), grade },
+    );
   };
 
   const openEditor = (p: Person) => {
     setError('');
     setName(p.name);
     setGrade(p.grade);
+    setVersion(p.version);
     setFilledFor(String(p.id));
     setEditing(String(p.id));
   };

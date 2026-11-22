@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { useSubmitOnce } from '../../api/submitOnce';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { putJson } from '../../api/http';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
@@ -21,7 +22,9 @@ function Rates({ user, sheet }: { user: string; sheet: string }) {
   const list = rates.data?.rates ?? [];
   const current = rates.data?.current ?? {};
 
+  const once = useSubmitOnce();
   const save = useMutation({
+    onSettled: once.release,
     mutationFn: (body: { grade: Grade; pct: string; from: string | null }) =>
       putJson<Rate>(`${ratesPath(sheet)}/${body.grade}`, { user, pct: body.pct, from: body.from }),
     onSuccess: async () => {
@@ -48,6 +51,7 @@ function Rates({ user, sheet }: { user: string; sheet: string }) {
       setError('Type the from-date as YYYY-MM-DD, or leave it blank for from the start.');
       return;
     }
+    if (!once.take()) return;
     save.mutate({ grade, pct: p, from: f === '' ? null : f });
   };
 

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { useSubmitOnce } from '../../api/submitOnce';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson, putJson } from '../../api/http';
 import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
@@ -61,7 +62,9 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
     setError('');
   };
 
+  const once = useSubmitOnce();
   const save = useMutation({
+    onSettled: once.release,
     mutationFn: (body: { id?: number; amount: string; date: string | null; note: string }) => {
       const payload = { user, amount: body.amount, date: body.date, note: body.note };
       return body.id === undefined
@@ -109,6 +112,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
       setError('Type a date as YYYY-MM-DD, or leave it blank for today.');
       return;
     }
+    if (!once.take()) return;
     save.mutate({ id: editing, amount: a, date: d === '' ? null : d, note });
   };
 

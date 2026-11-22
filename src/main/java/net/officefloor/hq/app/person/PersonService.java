@@ -4,6 +4,7 @@ import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.SheetNotFoundException;
 import net.officefloor.hq.app.sheet.SheetRepository;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,15 +38,26 @@ public class PersonService {
         return person;
     }
 
-    /** Changes a person's name and grade. */
+    /**
+     * Changes a person's name and grade, refused when the person is no longer at {@code version}
+     * (someone else saved it since the editor loaded it).
+     */
     @Transactional
-    public Person update(String sheet, String user, Long id, String name, Grade grade) {
+    public Person update(String sheet, String user, Long id, long version, String name, Grade grade) {
         Person person = people.findByIdAndSheetId(id, sheet)
                 .orElseThrow(() -> new PersonNotFoundException(sheet, id));
+        if (person.getVersion() != version) {
+            throw new PersonStaleException(sheet, id);
+        }
         requireNameFree(sheet, name, id);
         person.setName(name);
         person.setGrade(grade);
-        people.flush();
+        try {
+            people.flush();
+        } catch (ObjectOptimisticLockingFailureException e) {
+            // saved by someone else between the read above and this write
+            throw new PersonStaleException(sheet, id);
+        }
         record("PERSON_EDITED", sheet, user, person);
         return person;
     }

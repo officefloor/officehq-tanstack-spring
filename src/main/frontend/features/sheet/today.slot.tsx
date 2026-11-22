@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { useSubmitOnce } from '../../api/submitOnce';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
@@ -22,7 +23,9 @@ function SheetToday({ user, sheet }: { user: string; sheet: string }) {
   const [error, setError] = useState('');
   const queryClient = useQueryClient();
 
+  const once = useSubmitOnce();
   const save = useMutation({
+    onSettled: once.release,
     mutationFn: (date: string) =>
       postJson<SheetView>(`/api/sheets/${encodeURIComponent(sheet)}/today`, { user, today: date }),
     onSuccess: (saved) => {
@@ -41,6 +44,7 @@ function SheetToday({ user, sheet }: { user: string; sheet: string }) {
       setError('Type a date as YYYY-MM-DD.');
       return;
     }
+    if (!once.take()) return;
     save.mutate(date);
   };
 

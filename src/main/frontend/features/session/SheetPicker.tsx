@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { useSubmitOnce } from '../../api/submitOnce';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { sheetKey, useCurrentSheet } from './session';
@@ -13,7 +14,9 @@ export function SheetPicker({ user }: { user: string }) {
   const [error, setError] = useState('');
   const queryClient = useQueryClient();
 
+  const once = useSubmitOnce();
   const load = useMutation({
+    onSettled: once.release,
     mutationFn: (sheetId: string) =>
       postJson<SheetView>(`/api/sheets/${encodeURIComponent(sheetId)}/load`, { user }),
     onSuccess: async (loaded) => {
@@ -32,6 +35,7 @@ export function SheetPicker({ user }: { user: string }) {
       setError('Type a sheet id to load.');
       return;
     }
+    if (!once.take()) return;
     load.mutate(trimmed);
   };
 

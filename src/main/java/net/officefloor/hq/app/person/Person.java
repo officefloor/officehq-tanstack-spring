@@ -8,6 +8,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.util.Locale;
 
 /** A person kept on a sheet. */
@@ -33,6 +34,11 @@ public class Person {
     @Column(name = "grade", nullable = false)
     private Grade grade;
 
+    /** Raised on each save; an edit names the version it loaded. */
+    @Version
+    @Column(name = "version", nullable = false)
+    private long version;
+
     protected Person() {
     }
 
@@ -44,6 +50,10 @@ public class Person {
 
     public Long getId() {
         return id;
+    }
+
+    public long getVersion() {
+        return version;
     }
 
     public String getSheetId() {
