@@ -1,0 +1,91 @@
+package net.officefloor.hq.app.access;
+
+import java.math.BigDecimal;
+import java.util.List;
+import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.sheet.Sheet;
+import net.officefloor.hq.app.sheet.SheetNotFoundException;
+import net.officefloor.hq.app.sheet.SheetRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** The sheet's roles (clerk or steward, by user name) and its clerk limit. */
+@Service
+public class AccessService {
+
+    private final SheetRoleRepository roles;
+    private final SheetRepository sheets;
+    private final Audit audit;
+
+    public AccessService(SheetRoleRepository roles, SheetRepository sheets, Audit audit) {
+        this.roles = roles;
+        this.sheets = sheets;
+        this.audit = audit;
+    }
+
+    /** The roles assigned on the sheet, by user name. */
+    @Transactional(readOnly = true)
+    public List<SheetRole> roles(String sheet) {
+        requireSheet(sheet);
+        return roles.findBySheetIdOrderByUserName(sheet);
+    }
+
+    /** The user's role on the sheet: clerk unless assigned otherwise. */
+    @Transactional(readOnly = true)
+    public Role roleOf(String sheet, String user) {
+        return roles.findBySheetIdAndUserName(sheet, user.strip()).map(SheetRole::getRole).orElse(Role.clerk);
+    }
+
+    /** Assigns the role to the user name, writing ROLE_SET. */
+    @Transactional
+    public SheetRole setRole(String sheet, String user, String name, Role role) {
+        requireSheet(sheet);
+        String who = name.strip();
+        SheetRole r = roles.findBySheetIdAndUserName(sheet, who).orElse(null);
+        if (r == null) {
+            r = roles.saveAndFlush(new SheetRole(sheet, who, role));
+        } else {
+            r.setRole(role);
+            roles.flush();
+        }
+        audit.recordOnCommit("ROLE_SET sheet=" + sheet + " by=" + user.strip() + " user=" + who + " role=" + role);
+        return r;
+    }
+
+    /** The sheet's clerk limit; null when there is none. */
+    @Transactional(readOnly = true)
+    public BigDecimal clerkLimit(String sheet) {
+        return requireSheet(sheet).getClerkLimit();
+    }
+
+    /** Sets the sheet's clerk limit (null: no limit), writing SETTING_CHANGED. */
+    @Transactional
+    public BigDecimal setClerkLimit(String sheet, String user, BigDecimal limit) {
+        Sheet s = requireSheet(sheet);
+        BigDecimal value = limit == null ? null : limit.setScale(2);
+        s.setClerkLimit(value);
+        sheets.flush();
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip() + " key=clerk-limit value="
+                + (value == null ? "" : value.toPlainString()));
+        return value;
+    }
+
+    /**
+     * Refuses a clerk settling a claim whose due is above the clerk limit. A steward settles
+     * anything; an unknown due (n/a) is within any limit.
+     */
+    @Transactional(readOnly = true)
+    public void requireMaySettle(String sheet, String user, Long claimId, BigDecimal due) {
+        BigDecimal limit = clerkLimit(sheet);
+        if (limit == null || due == null || due.compareTo(limit) <= 0) {
+            return;
+        }
+        if (roleOf(sheet, user) != Role.steward) {
+            throw new ClerkLimitException(claimId, due, limit);
+        }
+    }
+
+    private Sheet requireSheet(String sheet) {
+        return sheets.findById(sheet).orElseThrow(() -> new SheetNotFoundException(sheet));
+    }
+}

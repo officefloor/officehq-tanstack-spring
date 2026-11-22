@@ -1,0 +1,34 @@
+import { useQuery } from '@tanstack/react-query';
+import { getJson } from '../../api/http';
+import { sheetKey } from '../session/session';
+
+/** A role assigned to a user name on the sheet; any other name is a clerk. */
+export type RoleAssignment = { user: string; role: 'clerk' | 'steward' };
+
+/** The sheet's settings; a blank value is unset (a blank clerk limit means no limit). */
+export type Settings = { clerkLimit: string };
+
+export const ROLES = ['clerk', 'steward'] as const;
+
+/** A clerk limit as entered: blank, or 0.00 or more with up to two decimals. */
+export const LIMIT = /^(\d{1,12}(\.\d{1,2})?)?$/;
+
+/** Query keys under sheetKey, so a re-load of the sheet re-reads them. */
+export const rolesKey = (sheet: string) => [...sheetKey(sheet), 'roles'] as const;
+export const settingsKey = (sheet: string) => [...sheetKey(sheet), 'settings'] as const;
+
+export const sheetPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}`;
+
+export function useRoles(sheet: string) {
+  return useQuery({
+    queryKey: rolesKey(sheet),
+    queryFn: () => getJson<RoleAssignment[]>(`${sheetPath(sheet)}/roles`),
+  });
+}
+
+export function useSettings(sheet: string) {
+  return useQuery({
+    queryKey: settingsKey(sheet),
+    queryFn: () => getJson<Settings>(`${sheetPath(sheet)}/settings`),
+  });
+}

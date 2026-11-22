@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.due.DueService;
 import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.rate.RateService;
@@ -30,9 +31,11 @@ public class ClaimService {
     private final Audit audit;
     private final RateService rates;
     private final PeriodService periods;
+    private final AccessService access;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit,
-            RateService rates, PeriodService periods) {
+            RateService rates, PeriodService periods, AccessService access) {
+        this.access = access;
         this.periods = periods;
         this.rates = rates;
         this.claims = claims;
@@ -108,8 +111,14 @@ public class ClaimService {
             throw new ClaimFourEyesException(id, claim.getOpenedBy());
         }
         periods.requireOpen(sheet, claim.getDate());
-        claim.changeStatus(next);
         Person person = requirePerson(sheet, personId);
+        if (next == ClaimStatus.SETTLED) {
+            // The claim's due as shown: a stated claim keeps its stated figure, else today's rates.
+            BigDecimal shownDue = claim.isStated() ? claim.getStatedDue()
+                    : DueService.due(claim.getAmount(), rates.rates(sheet).on(person.getGrade(), claim.getDate()));
+            access.requireMaySettle(sheet, user, id, shownDue);
+        }
+        claim.changeStatus(next);
         switch (next) {
             case OPEN -> {
                 claim.number(sheets.nextClaimNumber(sheet));
