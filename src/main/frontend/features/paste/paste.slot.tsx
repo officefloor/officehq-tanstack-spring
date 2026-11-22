@@ -9,9 +9,10 @@ import { dueKey } from '../due/due';
 import { peopleKey } from '../people/people';
 
 /**
- * The paste box: lines of name,amount,date,note each add a DRAFT claim for the named person (a
- * blank date is the sheet's today; the note may hold commas or be absent). Every line is checked
- * first: if any is refused, nothing is added. Shows how many were added.
+ * The paste box: lines of name,amount,date,note each add and open a claim for the named person (a
+ * blank date is the sheet's today; the note may hold commas or be absent); a line matching one of
+ * the person's DRAFTs by date and note edits and opens that DRAFT instead. If any line is refused,
+ * nothing changes. Shows how many lines went through.
  */
 function PasteClaims({ user, sheet }: { user: string; sheet: string }) {
   const queryClient = useQueryClient();
@@ -37,7 +38,7 @@ function PasteClaims({ user, sheet }: { user: string; sheet: string }) {
         queryClient.invalidateQueries({ queryKey: peopleKey(sheet) }),
       ]);
     },
-    onError: () => setError('Those lines could not be added: every line needs a person on the sheet and a valid claim.'),
+    onError: () => setError('Those lines could not be pasted: every line needs a person on the sheet and a claim that can be opened.'),
   });
 
   const submit = (e: FormEvent) => {
@@ -70,7 +71,7 @@ function PasteClaims({ user, sheet }: { user: string; sheet: string }) {
       {added !== null && (
         <>
           {' '}
-          Added <span data-testid="paste-added">{added}</span>
+          Pasted <span data-testid="paste-added">{added}</span>
         </>
       )}
       {error && (

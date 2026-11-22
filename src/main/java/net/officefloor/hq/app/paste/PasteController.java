@@ -20,7 +20,7 @@ public class PasteController {
     public record PasteRequest(@NotBlank @Size(max = 100) String user, @NotNull @Size(max = 1_000_000) String text) {
     }
 
-    /** How many claims were added. */
+    /** How many lines went through. */
     public record PasteResult(int added) {
     }
 
@@ -30,7 +30,7 @@ public class PasteController {
         this.service = service;
     }
 
-    /** Adds a DRAFT claim per pasted line, or none when any line is refused. */
+    /** Adds (or edits a matching DRAFT) and opens a claim per pasted line, or none when any line is refused. */
     @PostMapping("/claims/paste")
     public PasteResult paste(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid PasteRequest request) {

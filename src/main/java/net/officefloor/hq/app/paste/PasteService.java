@@ -4,6 +4,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -12,6 +15,8 @@ import java.util.regex.Pattern;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.claim.ClaimService;
+import net.officefloor.hq.app.claim.ClaimStatus;
+import net.officefloor.hq.app.sheet.SheetService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonService;
 import net.officefloor.hq.app.rollup.RollupService;
@@ -20,7 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Paste claims: each line {@code name,amount,date,note} (the note may hold commas or be absent; a
- * blank date is the sheet's entry date when set, else its today) adds a DRAFT claim, in order, for the person of that name
+ * blank date is the sheet's entry date when set, else its today) adds and opens a claim (or edits
+ * and opens a matching DRAFT, see {@link #paste}), in order, for the person of that name
  * (matched as names are compared). Every line is checked under the claim form's rules and the whole
  * paste is one change: if any line is refused, nothing is added and nothing is written. A note
  * ending in {@code " #<reference>"} gives the claim that external reference (not part of the note);
@@ -37,32 +43,91 @@ public class PasteService {
     /** A note ending in a space, a hash and the reference. */
     private static final Pattern NOTE_REF = Pattern.compile("(.*) #(.*)", Pattern.DOTALL);
 
-    private record Line(Person person, BigDecimal amount, LocalDate date, String note, String ref) {
+    private record Line(int no, Person person, BigDecimal amount, LocalDate date, String note, String ref) {
+    }
+
+    /** A claim as it stood before the paste; key is its note as matched. */
+    private record Before(Long id, ClaimStatus status, LocalDate date, String key, BigDecimal amount, String note,
+            String corrects, String ref) {
     }
 
     private final PersonService people;
     private final ClaimService claims;
     private final RollupService rollup;
     private final ClaimRepository claimRefs;
+    private final SheetService sheets;
 
     public PasteService(PersonService people, ClaimService claims, RollupService rollup,
-            ClaimRepository claimRefs) {
+            ClaimRepository claimRefs, SheetService sheets) {
+        this.sheets = sheets;
         this.claimRefs = claimRefs;
         this.people = people;
         this.claims = claims;
         this.rollup = rollup;
     }
 
-    /** Adds a DRAFT claim per pasted line; the number added. */
+    /**
+     * Takes each pasted line in order: a line matching (by person, date and note) one of that
+     * person's DRAFT claims as they stood before the paste edits the newest such DRAFT to its amount
+     * (CLAIM_EDITED when it changes); any other line adds a claim. Either way the claim is then opened
+     * by the user exactly as the open button would, each line followed by the figures it moved. A
+     * line whose matches include no DRAFT, or any refusal, refuses the whole paste. The number of
+     * lines taken.
+     */
     @Transactional
     public int paste(String sheet, String user, String text) {
-        return rollup.change(sheet, user, () -> {
-            List<Line> lines = parse(sheet, text);
-            for (Line l : lines) {
-                claims.add(sheet, user, l.person().getId(), l.amount(), l.date(), l.note(), null, l.ref());
+        List<Line> lines = parse(sheet, text);
+        // Each named person's claims as they stood before the paste (lines never match each other).
+        Map<Long, List<Before>> before = new HashMap<>();
+        for (Line l : lines) {
+            before.computeIfAbsent(l.person().getId(), id -> claimRefs.findBySheetIdAndPersonId(sheet, id).stream()
+                    .map(c -> new Before(c.getId(), c.getStatus(), c.getDate(), noteOf(c.getNote()), c.getAmount(),
+                            c.getNote(), c.getCorrects(), c.getRef()))
+                    .toList());
+        }
+        Set<Long> taken = new HashSet<>();
+        LocalDate defaultDate = sheets.claimDateDefault(sheet);
+        int n = 0;
+        for (Line l : lines) {
+            n++;
+            LocalDate on = l.date() != null ? l.date() : defaultDate;
+            List<Before> matches = before.get(l.person().getId()).stream()
+                    .filter(c -> c.status() != ClaimStatus.VOID && c.status() != ClaimStatus.DELETED
+                            && on.equals(c.date()) && c.key().equals(noteOf(l.note())))
+                    .toList();
+            Before draft = null;
+            if (!matches.isEmpty()) {
+                draft = matches.stream()
+                        .filter(c -> c.status() == ClaimStatus.DRAFT && !taken.contains(c.id()))
+                        .max(Comparator.comparing(Before::id))
+                        .orElseThrow(() -> new PasteRefusedException(
+                                "Line " + lineNo(l) + " matches a claim of " + l.person().getName() + " that is not a DRAFT"));
+                taken.add(draft.id());
             }
-            return lines.size();
-        });
+            final Before match = draft;
+            rollup.change(sheet, user, () -> {
+                Long id;
+                if (match == null) {
+                    id = claims.add(sheet, user, l.person().getId(), l.amount(), l.date(), l.note(), null, l.ref()).getId();
+                } else {
+                    id = match.id();
+                    if (match.amount().compareTo(l.amount()) != 0 || l.ref() != null) {
+                        claims.update(sheet, user, l.person().getId(), id, l.amount(), match.date(), match.note(),
+                                match.corrects(), l.ref() != null ? l.ref() : match.ref(), null);
+                    }
+                }
+                return claims.changeStatus(sheet, user, l.person().getId(), id, ClaimStatus.OPEN);
+            });
+        }
+        return n;
+    }
+
+    private static String noteOf(String note) {
+        return note == null ? "" : note.strip();
+    }
+
+    private static int lineNo(Line l) {
+        return l.no();
     }
 
     private List<Line> parse(String sheet, String text) {
@@ -113,7 +178,7 @@ public class PasteService {
             if (note.length() > MAX_NOTE) {
                 throw new PasteRefusedException("Line " + n + " has a note that is too long");
             }
-            lines.add(new Line(person, new BigDecimal(a), date, note, ref));
+            lines.add(new Line(n, person, new BigDecimal(a), date, note, ref));
         }
         if (lines.isEmpty()) {
             throw new PasteRefusedException("Paste at least one line");
