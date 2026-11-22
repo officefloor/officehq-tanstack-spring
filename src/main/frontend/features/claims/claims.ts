@@ -6,7 +6,7 @@ import { sheetKey } from '../session/session';
  *  it PENDING until a steward approves (SETTLED) or rejects (OPEN) it. A DRAFT, OPEN or PENDING claim can be VOID. */
 export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';
 /** The status changes a person can ask for, as named in the claim's path. */
-export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject';
+export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
 
 export type Claim = {
   id: number;

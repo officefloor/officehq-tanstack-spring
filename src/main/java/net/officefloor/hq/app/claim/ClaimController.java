@@ -139,6 +139,14 @@ public class ClaimController {
                 () -> service.approve(sheet, request.user(), personId, id)));
     }
 
+    /** Re-settles a SETTLED claim at its figure today (a steward only). */
+    @PostMapping("/people/{personId}/claims/{id}/resettle")
+    public ClaimView resettle(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @PathVariable Long id, @RequestBody @Valid StatusRequest request) {
+        return view(rollup.change(sheet, request.user(),
+                () -> service.resettle(sheet, request.user(), personId, id)));
+    }
+
     /** Rejects a PENDING claim with a reason: it is OPEN again. */
     @PostMapping("/people/{personId}/claims/{id}/reject")
     public ClaimView reject(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,

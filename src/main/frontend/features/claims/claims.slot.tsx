@@ -27,6 +27,7 @@ const ACTIONS: [ClaimAction, string][] = [
   ['settle', 'Settle'],
   ['void', 'Void'],
   ['approve', 'Approve'],
+  ['resettle', 'Re-settle'],
 ];
 const PAST: Record<ClaimAction, string> = {
   open: 'opened',
@@ -34,6 +35,7 @@ const PAST: Record<ClaimAction, string> = {
   void: 'voided',
   approve: 'approved',
   reject: 'rejected',
+  resettle: 're-settled',
 };
 
 /** A person's claimed: their OPEN, PENDING and SETTLED claims added up. */

@@ -230,6 +230,33 @@ public class ClaimService {
     }
 
     /**
+     * A steward re-settles a SETTLED claim (not one in a closed period): its settled due is frozen
+     * again at the figure it would have today as an open claim bound by no statement (today's rates,
+     * grades, floor and late charge), writing a SETTLED log line and CLAIM_RESETTLED ending
+     * old=<previous figure> new=<new figure>.
+     */
+    @Transactional
+    public Claim resettle(String sheet, String user, Long personId, Long id) {
+        Claim claim = requireClaim(sheet, personId, id);
+        if (!access.isSteward(sheet, user)) {
+            throw new ClaimResettleException("Only a steward re-settles a claim");
+        }
+        if (claim.getStatus() != ClaimStatus.SETTLED) {
+            throw new ClaimStatusException(id, claim.getStatus(), ClaimStatus.SETTLED);
+        }
+        periods.requireOpen(sheet, claim.getDate());
+        Person person = requirePerson(sheet, personId);
+        BigDecimal old = claim.getSettledDue();
+        BigDecimal now = openUnboundDue(sheet, person, claim);
+        claim.settledDue(now);
+        claims.flush();
+        logStatus(sheet, user, person, claim);
+        record("CLAIM_RESETTLED", sheet, user, person, claim, claim.getNumber(),
+                " old=" + figure(old) + " new=" + figure(now));
+        return claim;
+    }
+
+    /**
      * A steward rejects a PENDING claim with a reason: it is OPEN again (bound again by its
      * person's last statement if that included it), writing CLAIM_REJECTED.
      */
@@ -289,11 +316,7 @@ public class ClaimService {
      * policy date by the claim's date (a correction's by the date of the claim it corrects).
      */
     private BigDecimal shownDue(String sheet, Person person, Claim claim) {
-        LocalDate roundsBy = claim.getCorrects() == null ? claim.getDate()
-                : claims.findBySheetIdAndPersonId(sheet, claim.getPersonId()).stream()
-                        .filter(c -> claim.getCorrects().equals(c.getNumber())).map(Claim::getDate)
-                        .findFirst().orElse(claim.getDate());
-        RoundingMode mode = DueService.rounding(roundsBy, sheets.policyDate(sheet));
+        RoundingMode mode = DueService.rounding(roundsBy(sheet, claim), sheets.policyDate(sheet));
         BigDecimal live = DueService.due(claim.getAmount(),
                 rates.rates(sheet).on(person.gradeOn(claim.getDate()), claim.getDate()), mode);
         BigDecimal figure = claim.isBound() ? claim.getStatedDue()
@@ -302,6 +325,31 @@ public class ClaimService {
                 ? DueService.withLateCharge(figure, sheets.latePct(sheet),
                         claim.getDueBy(), sheets.today(sheet), mode)
                 : figure;
+    }
+
+    /** The claim's due as if it were OPEN and bound by no statement: today's rates (floored), plus
+     *  its late charge when overdue today. A correction has neither floor nor late charge. */
+    private BigDecimal openUnboundDue(String sheet, Person person, Claim claim) {
+        RoundingMode mode = DueService.rounding(roundsBy(sheet, claim), sheets.policyDate(sheet));
+        BigDecimal live = DueService.due(claim.getAmount(),
+                rates.rates(sheet).on(person.gradeOn(claim.getDate()), claim.getDate()), mode);
+        if (claim.isCorrection()) {
+            return live;
+        }
+        return DueService.withLateCharge(DueService.floored(live, sheets.floor(sheet)), sheets.latePct(sheet),
+                claim.getDueBy(), sheets.today(sheet), mode);
+    }
+
+    /** The date a claim rounds by: its own, or for a correction the date of the claim it corrects. */
+    private LocalDate roundsBy(String sheet, Claim claim) {
+        return claim.getCorrects() == null ? claim.getDate()
+                : claims.findBySheetIdAndPersonId(sheet, claim.getPersonId()).stream()
+                        .filter(c -> claim.getCorrects().equals(c.getNumber())).map(Claim::getDate)
+                        .findFirst().orElse(claim.getDate());
+    }
+
+    private static String figure(BigDecimal due) {
+        return due == null ? "n/a" : due.setScale(2).toPlainString();
     }
 
     /** Writes the claim's current status to its log, by the user on the sheet's today, with its due
