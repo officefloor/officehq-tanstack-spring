@@ -1,0 +1,135 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 45e3460..271c8ce 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -2,7 +2,7 @@ import { useState } from 'react';
+ import type { FormEvent } from 'react';
+ import { useSubmitOnce } from '../../api/submitOnce';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+-import { postJson, putJson } from '../../api/http';
++import { HttpError, postJson, putJson } from '../../api/http';
+ import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
+ import type { Person } from '../people/people';
+ import { AMOUNT, claimsRootKey, personClaimsPath, useClaims, useClaimSummary } from './claims';
+@@ -80,7 +80,15 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
+       ]);
+       reset();
+     },
+-    onError: () => setError('That claim could not be saved.'),
++    onError: (e, body) => {
++      if (body.id !== undefined && e instanceof HttpError && e.status === 423) {
++        // Only a DRAFT can be edited: the refusal shows on the claim; the editor stays open.
++        const id = body.id;
++        setRowErrors((errs) => ({ ...errs, [id]: 'Only a draft claim can be edited; void it and add a new one.' }));
++      } else {
++        setError('That claim could not be saved.');
++      }
++    },
+   });
+ 
+   const changeStatus = useMutation({
+@@ -104,6 +112,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
+   const submit = (e: FormEvent) => {
+     e.preventDefault();
+     setError('');
++    if (editing !== undefined) clearRowError(editing);
+     const a = amount.trim();
+     const d = date.trim();
+     if (!AMOUNT.test(a)) {
+@@ -130,6 +139,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
+   const field = (set: (v: string) => void) => (e: { target: { value: string } }) => {
+     set(e.target.value);
+     setError('');
++    if (editing !== undefined) clearRowError(editing);
+   };
+ 
+   return (
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index d84b38d..5f49f51 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -40,7 +40,7 @@ public class Claim {
+     @Column(name = "status", nullable = false, length = 10)
+     private ClaimStatus status = ClaimStatus.DRAFT;
+ 
+-    /** The claim's number on its sheet, given when it is opened; none for a draft or a void claim. */
++    /** The claim's number on its sheet, given when it is opened and kept (never reused) when it is voided; none for a claim never opened. */
+     @Column(name = "claim_number")
+     private Integer number;
+ 
+@@ -89,11 +89,6 @@ public class Claim {
+         this.number = number;
+     }
+ 
+-    /** Clears the claim's number, as when it is voided. */
+-    void clearNumber() {
+-        this.number = null;
+-    }
+-
+     /** Fixes the claim's due as it is settled. */
+     void settledDue(BigDecimal due) {
+         this.settledDue = due;
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimNotEditableException.java b/src/main/java/net/officefloor/hq/app/claim/ClaimNotEditableException.java
+new file mode 100644
+index 0000000..47be05b
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimNotEditableException.java
+@@ -0,0 +1,12 @@
++package net.officefloor.hq.app.claim;
++
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.ResponseStatus;
++
++/** Only a DRAFT claim can be edited; an open claim is changed by voiding it and adding a new one. */
++@ResponseStatus(HttpStatus.LOCKED)
++public class ClaimNotEditableException extends RuntimeException {
++    public ClaimNotEditableException(Long id, ClaimStatus status) {
++        super("Claim " + id + " is " + status + "; only a DRAFT claim can be edited");
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 81cf6f5..a439e67 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -77,12 +77,16 @@ public class ClaimService {
+         return claim;
+     }
+ 
+-    /** Changes a claim's amount, date and note; a missing date takes the sheet's today. */
++    /** Changes a DRAFT claim's amount, date and note; a missing date takes the sheet's today. Any other
++     *  claim is refused: an open claim is changed by voiding it and adding a new one. */
+     @Transactional
+     public Claim update(String sheet, String user, Long personId, Long id, BigDecimal amount, LocalDate date,
+             String note) {
+         Claim claim = claims.findByIdAndSheetIdAndPersonId(id, sheet, personId)
+                 .orElseThrow(() -> new ClaimNotFoundException(sheet, personId, id));
++        if (claim.getStatus() != ClaimStatus.DRAFT) {
++            throw new ClaimNotEditableException(id, claim.getStatus());
++        }
+         LocalDate on = date != null ? date : sheets.today(sheet);
+         periods.requireOpen(sheet, claim.getDate());
+         periods.requireOpen(sheet, on);
+@@ -103,14 +107,12 @@ public class ClaimService {
+         }
+         periods.requireOpen(sheet, claim.getDate());
+         claim.changeStatus(next);
+-        Integer had = claim.getNumber();
+         Person person = requirePerson(sheet, personId);
+         switch (next) {
+             case OPEN -> {
+                 claim.number(sheets.nextClaimNumber(sheet));
+                 claim.openedBy(user.strip());
+             }
+-            case VOID -> claim.clearNumber();
+             case SETTLED -> claim.settledDue(
+                     DueService.due(claim.getAmount(), rates.rates(sheet).on(person.getGrade(), claim.getDate())));
+             default -> {
+@@ -126,7 +128,7 @@ public class ClaimService {
+         String extra = next == ClaimStatus.SETTLED
+                 ? " due=" + (claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString())
+                 : "";
+-        record(event, sheet, user, person, claim, next == ClaimStatus.VOID ? had : claim.getNumber(), extra);
++        record(event, sheet, user, person, claim, claim.getNumber(), extra);
+         return claim;
+     }
+ 

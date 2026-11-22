@@ -1,0 +1,86 @@
+{
+  "checkpoint": 20,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp20_open-claims-immutable",
+  "phase": "early",
+  "type": "mutative",
+  "mutates": [
+    8,
+    9,
+    11,
+    14,
+    15,
+    16,
+    18,
+    19
+  ],
+  "replaced_tests": [
+    "cp08_workflow.spec.ts::workflow",
+    "cp09_numbering.spec.ts::numbering",
+    "cp11_rates-effective-dated.spec.ts::rates effective dated scenario 1",
+    "cp11_rates-effective-dated.spec.ts::rates effective dated scenario 2",
+    "cp14_edit-conflict.spec.ts::edit conflict scenario 1",
+    "cp14_edit-conflict.spec.ts::edit conflict scenario 2",
+    "cp15_statements.spec.ts::statements",
+    "cp15_statements.spec.ts::statements scenario 2",
+    "cp16_rollup-audit.spec.ts::rollup audit",
+    "cp16_rollup-audit.spec.ts::rollup audit scenario 3",
+    "cp18_close-period.spec.ts::close period scenario 1",
+    "cp19_quick-add.spec.ts::quick add scenario 1"
+  ],
+  "request": {
+    "spec": "An OPEN claim can no longer be edited; only a DRAFT can, and the edit of an open claim is refused\nwith an error on the claim. To change an open claim, void it and add a new one. A voided claim now\nkeeps its number (it is still never reused), and CLAIM_VOIDED carries it.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nAn OPEN claim can no longer be edited; only a DRAFT can, and the edit of an open claim is refused\nwith an error on the claim. To change an open claim, void it and add a new one. A voided claim now\nkeeps its number (it is still never reused), and CLAIM_VOIDED carries it.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "09054935073e3947cace06a28461e6b518b884b6",
+  "reset_sha": "",
+  "preagent_sha": "2cde18a326239d78810143bf5f8883c96e744e83",
+  "prev_sha": "2cde18a326239d78810143bf5f8883c96e744e83",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5108927999999999,
+    "input_tokens": 28,
+    "output_tokens": 5272,
+    "cache_read_tokens": 491824,
+    "cache_creation_tokens": 38372,
+    "num_turns": 15,
+    "duration_ms": 113052,
+    "duration_api_ms": 50614,
+    "model": "claude-opus-5-5",
+    "session_id": "f4ff69f8-b992-4c3c-95cd-bad9cf290ab8",
+    "stop_reason": "success",
+    "result_text": "Open claims can no longer be edited, and a voided claim now keeps its number. `bin/e2e` passes all 4 tests in the spec.\n\n**Server**\n- **Edit refused for anything but a DRAFT.** `ClaimService.update` now rejects editing any claim that isn't a DRAFT, using a new `ClaimNotEditableException`. The rejection comes before anything is saved or written to the audit file.\n- **I gave that refusal its own HTTP status, 423 Locked, instead of the usual 409.** A closed-period refusal already uses 409, and the screen needs a different status to know which error to show. Say if you'd rather it be 409.\n- **Voiding keeps the number.** I removed the step that cleared the number on void (`Claim.clearNumber`). The claim keeps its number, it is still never handed out again, and `CLAIM_VOIDED` includes `number=N`. Voiding a draft that was never opened has no number, so its record has none, which is what the test expects.\n- **No database change was needed**, since the number column already allows a value on any claim. The old note in `V8__claim_number.sql` still says voiding clears the number; I left it alone because editing an already-run migration file makes Flyway reject it on startup.\n\n**Front end** (`features/claims/claims.slot.tsx`)\n- When an edit is refused this way, the error appears on the claim's own row (`claim-error`) with the message \"Only a draft claim can be edited; void it and add a new one.\" The editor stays open.\n- Other save failures, such as a closed period, still show the error under the form, as before.\n- The row error goes away as soon as a field in the form is changed or the form is submitted again.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5108927999999999,
+        "num_turns": 15,
+        "duration_ms": 113052,
+        "duration_api_ms": 50614,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp20.agent.jsonl",
+  "agent_diff_file": "cp20.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
