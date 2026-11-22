@@ -1,0 +1,107 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index d4cef12..c56415d 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -437,24 +437,27 @@ public class ClaimService {
+ 
+     /**
+      * The claim's due as shown: an OPEN stated claim keeps its stated figure (a PENDING one is not
+-     * bound, so shows its live figure), else today's rates (floored), plus its late charge while it
+-     * is open and overdue. A correction has neither floor nor late charge. Rounding follows the
++     * bound, so shows its live figure), else today's rates, plus its late charge while it is open
++     * and overdue, then raised to the floor. A correction has neither floor nor late charge. Rounding follows the
+      * policy date by the claim's date (a correction's by the date of the claim it corrects).
+      */
+     private BigDecimal shownDue(String sheet, Person person, Claim claim) {
+         RoundingMode mode = DueService.rounding(roundsBy(sheet, claim), sheets.policyDate(sheet));
+         BigDecimal live = DueService.due(claim.getAmount(),
+                 rates.rates(sheet).on(person.gradeOn(claim.getDate()), claim.getDate()), mode);
+-        BigDecimal figure = claim.isBound() ? claim.getStatedDue()
+-                : claim.isCorrection() ? live : DueService.floored(live, sheets.floor(sheet, claim.getDate()));
+-        return claim.getStatus().isOpen() && !claim.isCorrection() && !claim.isDeferredOn(sheets.today(sheet))
++        BigDecimal figure = claim.isBound() ? claim.getStatedDue() : live;
++        if (claim.isCorrection()) {
++            return figure;
++        }
++        BigDecimal charged = claim.getStatus().isOpen() && !claim.isDeferredOn(sheets.today(sheet))
+                 ? DueService.withLateCharge(figure, sheets.settings(sheet)::latePctOn,
+                         claim.getDueBy(), sheets.today(sheet), mode)
+                 : figure;
++        return DueService.floored(charged, sheets.floor(sheet, claim.getDate()));
+     }
+ 
+-    /** The claim's due as if it were OPEN and bound by no statement: today's rates (floored), plus
+-     *  its late charge when overdue today. A correction has neither floor nor late charge. */
++    /** The claim's due as if it were OPEN and bound by no statement: today's rates plus its late
++     *  charge when overdue today, then raised to the floor. A correction has neither floor nor late charge. */
+     private BigDecimal openUnboundDue(String sheet, Person person, Claim claim) {
+         RoundingMode mode = DueService.rounding(roundsBy(sheet, claim), sheets.policyDate(sheet));
+         BigDecimal live = DueService.due(claim.getAmount(),
+@@ -462,8 +465,8 @@ public class ClaimService {
+         if (claim.isCorrection()) {
+             return live;
+         }
+-        return DueService.withLateCharge(DueService.floored(live, sheets.floor(sheet, claim.getDate())), sheets.settings(sheet)::latePctOn,
+-                claim.getDueBy(), sheets.today(sheet), mode);
++        return DueService.floored(DueService.withLateCharge(live, sheets.settings(sheet)::latePctOn,
++                claim.getDueBy(), sheets.today(sheet), mode), sheets.floor(sheet, claim.getDate()));
+     }
+ 
+     /** The date a claim rounds by: its own, or for a correction the date of the claim it corrects. */
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueService.java b/src/main/java/net/officefloor/hq/app/due/DueService.java
+index 16f63ed..39aa4b7 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueService.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueService.java
+@@ -52,9 +52,10 @@ import org.springframework.transaction.annotation.Transactional;
+  * figure for it; a person added later shows 0.00 for it; reopening makes them live again. A
+  * period's due-total is always the sum of the people's figures for it. A person's OPEN and PENDING claims dated within one of their holds
+  * count in none of these totals (each claim still shows its due), unless a statement binds them;
+- * their other claims still count. A claim's live due
+- * (not settled, not stated) is at least the sheet's floor; a known due below it shows the floor.
+- * Settled, stated and closed-period figures keep what they were fixed at.
++ * their other claims still count. A claim's live due (not settled) is the greater of the floor in
++ * force on its date and its figure (the stated figure if a statement binds it, else the rate
++ * figure) plus its late charge; the floor is applied last. Settled and closed-period figures keep
++ * what they were fixed at.
+  * <p>
+  * A person's due-total is at most the sheet's cap (blank: none): when the sum of their figures is
+  * above it, their due-total is the cap and their excess the difference; otherwise their excess is
+@@ -71,7 +72,7 @@ import org.springframework.transaction.annotation.Transactional;
+  * <p>
+  * An overdue claim's due gains, for each full 30 days past its due-by, the late percent in force on
+  * that boundary date (the due-by plus 30, 60, 90 ... days) of its figure (the stated figure if a
+- * statement binds it, else the floored live figure), each rounded like a due and added on top; a
++ * statement binds it, else the rate figure, never the floor), each rounded like a due and added on top; a
+  * boundary whose percent is 0.00 adds nothing. The charge is never bound by a statement (it follows the sheet's
+  * today); settling freezes it into the settled due. Overdue-totals include it.
+  * <p>
+@@ -178,12 +179,13 @@ public class DueService {
+                     : c.isBound() ? c.getStatedDue() : null;
+             BigDecimal live = fixed != null || c.isBound() ? null
+                     : due(c.getAmount(), dated.on(personOf.get(c.getPersonId()).gradeOn(c.getDate()), c.getDate()), mode);
+-            BigDecimal figure = fixed != null || c.isBound() ? fixed
+-                    : c.isCorrection() ? live : floored(live, settings.floorOn(c.getDate()));
++            BigDecimal figure = fixed != null || c.isBound() ? fixed : live;
+             figures.put(c.getId(), figure);
+             LocalDate dueBy = c.getDueBy();
+             boolean late = c.getStatus().isOpen() && !c.isDeferredOn(today) && dueBy.isBefore(today);
+-            BigDecimal due = late && !c.isCorrection() ? withLateCharge(figure, settings::latePctOn, dueBy, today, mode) : figure;
++            BigDecimal due = c.getSettledDue() != null || c.isCorrection() ? figure
++                    : floored(late ? withLateCharge(figure, settings::latePctOn, dueBy, today, mode) : figure,
++                            settings.floorOn(c.getDate()));
+             claimDue.put(c.getId(), due);
+             boolean counted = ClaimService.counts(c, personOf.get(c.getPersonId()), today);
+             Period in = PeriodService.of(sheetPeriods, c.getDate());
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index f6f818c..db7385e 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -72,7 +72,7 @@ public class StatementService {
+             // An OPEN or PENDING claim a hold leaves out (or a deferred one) does not count, so a statement leaves it live.
+             boolean counts = ClaimService.counts(c, person, today);
+             if (counts) {
+-                // A statement binds the figure under the late charge, never the charge itself.
++                // A statement binds the rate figure: never the late charge, nor the floor.
+                 c.bindToStatement(now.figures().get(c.getId()));
+                 counted++;
+             } else {
