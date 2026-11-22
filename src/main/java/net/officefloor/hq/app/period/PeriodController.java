@@ -28,16 +28,22 @@ public class PeriodController {
             @NotNull LocalDate to) {
     }
 
-    public record PeriodView(Long id, String name, LocalDate from, LocalDate to) {
+    public record PeriodView(Long id, String name, LocalDate from, LocalDate to, boolean closed) {
         static PeriodView of(Period p) {
-            return new PeriodView(p.getId(), p.getName(), p.getFrom(), p.getTo());
+            return new PeriodView(p.getId(), p.getName(), p.getFrom(), p.getTo(), p.isClosed());
         }
     }
 
-    private final PeriodService service;
+    /** Who acts on a period. */
+    public record ActionRequest(@NotBlank @Size(max = 100) String user) {
+    }
 
-    public PeriodController(PeriodService service) {
+    private final PeriodService service;
+    private final PeriodCloseService closer;
+
+    public PeriodController(PeriodService service, PeriodCloseService closer) {
         this.service = service;
+        this.closer = closer;
     }
 
     /** The sheet's periods, by from-date. */
@@ -52,5 +58,12 @@ public class PeriodController {
     public PeriodView add(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid PeriodRequest request) {
         return PeriodView.of(service.add(sheet, request.user(), request.name(), request.from(), request.to()));
+    }
+
+    /** Closes a period, fixing its due-total. */
+    @PostMapping("/{name}/close")
+    public PeriodView close(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable String name,
+            @RequestBody @Valid ActionRequest request) {
+        return PeriodView.of(closer.close(sheet, request.user(), name));
     }
 }

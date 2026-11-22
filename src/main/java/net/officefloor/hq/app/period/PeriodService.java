@@ -62,4 +62,25 @@ public class PeriodService {
                 + from + " to=" + to);
         return period;
     }
+
+    /** The closed period whose dates contain the date, or null. */
+    @Transactional(readOnly = true)
+    public Period closedOn(String sheet, LocalDate date) {
+        Period p = of(periods.findBySheetIdOrderByFromAsc(sheet), date);
+        return p != null && p.isClosed() ? p : null;
+    }
+
+    /** Refuses a change to a claim dated inside a closed period. */
+    public void requireOpen(String sheet, LocalDate date) {
+        Period p = closedOn(sheet, date);
+        if (p != null) {
+            throw new PeriodClosedException(p.getName());
+        }
+    }
+
+    /** The sheet's period of that name; refused when there is none. */
+    public Period require(String sheet, String name) {
+        return periods.findBySheetIdOrderByFromAsc(sheet).stream().filter(p -> p.getName().equals(name))
+                .findFirst().orElseThrow(() -> new PeriodRefusedException("No period " + name));
+    }
 }

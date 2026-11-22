@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.due.DueService;
+import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.rate.RateService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonNotFoundException;
@@ -28,9 +29,11 @@ public class ClaimService {
     private final SheetService sheets;
     private final Audit audit;
     private final RateService rates;
+    private final PeriodService periods;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit,
-            RateService rates) {
+            RateService rates, PeriodService periods) {
+        this.periods = periods;
         this.rates = rates;
         this.claims = claims;
         this.people = people;
@@ -68,6 +71,7 @@ public class ClaimService {
     public Claim add(String sheet, String user, Long personId, BigDecimal amount, LocalDate date, String note) {
         Person person = requirePerson(sheet, personId);
         LocalDate on = date != null ? date : sheets.today(sheet);
+        periods.requireOpen(sheet, on);
         Claim claim = claims.saveAndFlush(new Claim(sheet, personId, amount, on, note));
         record("CLAIM_ADDED", sheet, user, person, claim);
         return claim;
@@ -80,6 +84,8 @@ public class ClaimService {
         Claim claim = claims.findByIdAndSheetIdAndPersonId(id, sheet, personId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheet, personId, id));
         LocalDate on = date != null ? date : sheets.today(sheet);
+        periods.requireOpen(sheet, claim.getDate());
+        periods.requireOpen(sheet, on);
         claim.update(amount, on, note);
         claims.flush();
         Person person = requirePerson(sheet, personId);
@@ -95,6 +101,7 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED && claim.getOpenedBy() != null && claim.getOpenedBy().equals(user.strip())) {
             throw new ClaimFourEyesException(id, claim.getOpenedBy());
         }
+        periods.requireOpen(sheet, claim.getDate());
         claim.changeStatus(next);
         Integer had = claim.getNumber();
         Person person = requirePerson(sheet, personId);

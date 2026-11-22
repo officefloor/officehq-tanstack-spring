@@ -31,7 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
  * claim keeps a figure: then it is
  * the sum of the figures there are. The sheet's due-total is everyone's due-total added up,
  * skipping unknown ones. A period's due-total is the sum of the dues of the counted claims whose
- * date falls in it, skipping unknown ones; 0.00 with none.
+ * date falls in it, skipping unknown ones; 0.00 with none. A closed period's due-total is the one
+ * fixed when it was closed.
  */
 @Service
 public class DueService {
@@ -89,6 +90,11 @@ public class DueService {
                 if (fixed != null) {
                     keepsSettled.add(c.getPersonId());
                 }
+            }
+        }
+        for (Period p : sheetPeriods) {
+            if (p.isClosed() && p.getClosedTotal() != null) {
+                periodDue.put(p.getName(), p.getClosedTotal().setScale(2));
             }
         }
         Map<Long, BigDecimal> peopleDue = new LinkedHashMap<>();

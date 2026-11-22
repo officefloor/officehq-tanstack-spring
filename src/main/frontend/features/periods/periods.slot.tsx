@@ -19,6 +19,28 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
   const [to, setTo] = useState('');
   const [error, setError] = useState('');
 
+  const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
+
+  const close = useMutation({
+    mutationFn: (name: string) =>
+      postJson<Period>(`${periodsPath(sheet)}/${encodeURIComponent(name)}/close`, { user }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: periodsKey(sheet) }),
+        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
+      ]);
+    },
+    onError: (_e, name) => setRowErrors((errs) => ({ ...errs, [name]: 'That period cannot be closed now.' })),
+  });
+
+  const closePeriod = (name: string) => {
+    setRowErrors((errs) => {
+      const { [name]: _gone, ...rest } = errs;
+      return rest;
+    });
+    close.mutate(name);
+  };
+
   const once = useSubmitOnce();
   const add = useMutation({
     onSettled: once.release,
@@ -95,6 +117,8 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
             <th>From</th>
             <th>To</th>
             <th>Due total</th>
+            <th>Closed</th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
@@ -104,6 +128,22 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
               <td data-testid="period-from">{p.from}</td>
               <td data-testid="period-to">{p.to}</td>
               <td data-testid="period-due-total">{dues.data?.periods?.[p.name] ?? ''}</td>
+              <td data-testid="period-closed">{p.closed ? 'yes' : 'no'}</td>
+              <td>
+                <button
+                  type="button"
+                  data-testid="period-close"
+                  disabled={p.closed || (close.isPending && close.variables === p.name)}
+                  onClick={() => closePeriod(p.name)}
+                >
+                  Close
+                </button>
+                {rowErrors[p.name] && (
+                  <p role="alert" data-testid="period-error">
+                    {rowErrors[p.name]}
+                  </p>
+                )}
+              </td>
             </tr>
           ))}
         </tbody>

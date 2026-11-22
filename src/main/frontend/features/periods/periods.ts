@@ -3,7 +3,7 @@ import { getJson } from '../../api/http';
 import { sheetKey } from '../session/session';
 
 /** A period of the sheet: a unique name, and a from and to date, both inclusive. */
-export type Period = { id: number; name: string; from: string; to: string };
+export type Period = { id: number; name: string; from: string; to: string; closed: boolean };
 
 /** Query key for the sheet's periods; under sheetKey, so a re-load re-reads it. */
 export const periodsKey = (sheet: string) => [...sheetKey(sheet), 'periods'] as const;
