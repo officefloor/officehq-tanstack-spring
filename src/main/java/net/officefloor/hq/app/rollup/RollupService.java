@@ -131,6 +131,18 @@ public class RollupService {
                 + now.dueTotal() + " overdue-total=" + now.overdueTotal());
     }
 
+    /** A person's name and due-total as shown now. */
+    public record DueNow(Long id, String name, String dueTotal) {
+    }
+
+    /** Everyone's due-total as it stands now, in list order. */
+    @Transactional(readOnly = true)
+    public java.util.List<DueNow> dueTotalsNow(String sheet) {
+        java.util.List<DueNow> out = new java.util.ArrayList<>();
+        snapshot(sheet).people().forEach((id, f) -> out.add(new DueNow(id, f.name(), f.dueTotal())));
+        return out;
+    }
+
     private Snapshot snapshot(String sheet) {
         ClaimService.Summary claimed = claims.summary(sheet);
         DueService.Dues due = dues.dues(sheet);
