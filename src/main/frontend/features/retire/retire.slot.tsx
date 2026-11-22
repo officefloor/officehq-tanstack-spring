@@ -9,6 +9,7 @@ import { dueKey } from '../due/due';
 import { claimsRootKey } from '../claims/claims';
 import { poolsKey } from '../pools/pools';
 import { usePersonError } from '../people/personError';
+import { useColumnShown } from '../columns/columns';
 
 /**
  * A person's retirement: retired yes/no and the date retired from, one line per past retirement
@@ -17,6 +18,7 @@ import { usePersonError } from '../people/personError';
  */
 function RetireCell({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
   const queryClient = useQueryClient();
+  const showretired = useColumnShown(user, sheet, 'retired');
   const [date, setDate] = useState('');
   const [error, setError] = usePersonError(sheet, person.id);
   const once = useSubmitOnce();
@@ -70,7 +72,7 @@ function RetireCell({ user, sheet, person }: { user: string; sheet: string; pers
 
   return (
     <td>
-      <span data-testid="person-retired">{person.retiredFrom != null ? 'yes' : 'no'}</span>{' '}
+      {showretired && <span data-testid="person-retired">{person.retiredFrom != null ? 'yes' : 'no'}</span>}{' '}
       <span data-testid="person-retired-from">{person.retiredFrom ?? ''}</span>{' '}
       {person.pastRetirements.length > 0 && (
         <ul>

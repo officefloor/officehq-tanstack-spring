@@ -13,6 +13,7 @@ import { periodOf, usePeriods } from '../periods/periods';
 import { setClaimSelected, useSelectedClaims } from './selection';
 import { useVoidReasons } from '../voidreasons/voidReasons';
 import { useTemplates } from '../templates/templates';
+import { useColumnShown } from '../columns/columns';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -47,8 +48,9 @@ const PAST: Record<ClaimAction, string> = {
 };
 
 /** A person's claimed: their OPEN, PENDING and SETTLED claims added up, corrections left out. */
-function ClaimedCell({ sheet, person }: { user: string; sheet: string; person: Person }) {
+function ClaimedCell({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
   const summary = useClaimSummary(sheet);
+  if (!useColumnShown(user, sheet, 'claimed')) return null;
   return <td data-testid="person-claimed">{summary.data ? (summary.data.claimed[person.id] ?? '0.00') : ''}</td>;
 }
 

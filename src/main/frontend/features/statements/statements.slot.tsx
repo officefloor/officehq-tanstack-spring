@@ -9,6 +9,7 @@ import { dueKey } from '../due/due';
 import { statementCancelPath, statementPath, statementsKey, useStatements } from './statements';
 import type { StatementSummary } from './statements';
 import { usePersonError } from '../people/personError';
+import { useColumnShown } from '../columns/columns';
 
 /**
  * A person's statements: how many were taken, the last one's due-total and date, and the button
@@ -18,6 +19,9 @@ import { usePersonError } from '../people/personError';
  */
 function StatementCell({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
   const statements = useStatements(sheet);
+  const showcount = useColumnShown(user, sheet, 'statement-count');
+  const showstated = useColumnShown(user, sheet, 'stated-total');
+  const showdate = useColumnShown(user, sheet, 'statement-date');
   const queryClient = useQueryClient();
   const [error, setError] = usePersonError(sheet, person.id);
   const once = useSubmitOnce();
@@ -69,9 +73,9 @@ function StatementCell({ user, sheet, person }: { user: string; sheet: string; p
   const mine = statements.data?.[person.id];
   return (
     <td>
-      <span data-testid="person-statement-count">{statements.data ? (mine?.count ?? 0) : ''}</span>{' '}
-      <span data-testid="person-stated-total">{mine?.dueTotal ?? ''}</span>{' '}
-      <span data-testid="person-statement-date">{mine?.date ?? ''}</span>{' '}
+      {showcount && <span data-testid="person-statement-count">{statements.data ? (mine?.count ?? 0) : ''}</span>}{' '}
+      {showstated && <span data-testid="person-stated-total">{mine?.dueTotal ?? ''}</span>}{' '}
+      {showdate && <span data-testid="person-statement-date">{mine?.date ?? ''}</span>}{' '}
       <input
         type="date"
         aria-label="Statement as of"

@@ -2,16 +2,19 @@ import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
 import type { Person } from '../people/people';
 import { useDues } from './due';
+import { useColumnShown } from '../columns/columns';
 
 /** A person's due-total: the sum of their counted claims' dues (n/a where the grade has no rate). */
-function DueTotalCell({ sheet, person }: { user: string; sheet: string; person: Person }) {
+function DueTotalCell({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
   const dues = useDues(sheet);
+  if (!useColumnShown(user, sheet, 'due-total')) return null;
   return <td data-testid="person-due-total">{dues.data?.people[person.id] ?? ''}</td>;
 }
 
 /** A person's excess: how far the sum of their figures is above the sheet's cap (0.00 otherwise). */
-function ExcessCell({ sheet, person }: { user: string; sheet: string; person: Person }) {
+function ExcessCell({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
   const dues = useDues(sheet);
+  if (!useColumnShown(user, sheet, 'excess')) return null;
   return <td data-testid="person-excess">{dues.data ? (dues.data.excess?.[person.id] ?? '0.00') : ''}</td>;
 }
 
@@ -67,13 +70,15 @@ function DueTotal({ sheet }: { user: string; sheet: string }) {
 }
 
 /** A person's overdue count and overdue-total: their counted OPEN and PENDING claims whose due-by has passed. */
-function OverdueCells({ sheet, person }: { user: string; sheet: string; person: Person }) {
+function OverdueCells({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
   const dues = useDues(sheet);
+  const showCount = useColumnShown(user, sheet, 'overdue-count');
+  const showTotal = useColumnShown(user, sheet, 'overdue-total');
   const o = dues.data ? (dues.data.peopleOverdue[person.id] ?? { count: 0, total: '0.00' }) : undefined;
   return (
     <>
-      <td data-testid="person-overdue-count">{o ? String(o.count) : ''}</td>
-      <td data-testid="person-overdue-total">{o?.total ?? ''}</td>
+      {showCount && <td data-testid="person-overdue-count">{o ? String(o.count) : ''}</td>}
+      {showTotal && <td data-testid="person-overdue-total">{o?.total ?? ''}</td>}
     </>
   );
 }

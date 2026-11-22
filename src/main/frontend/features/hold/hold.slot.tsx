@@ -8,6 +8,7 @@ import type { Person } from '../people/people';
 import { dueKey } from '../due/due';
 import { claimsRootKey } from '../claims/claims';
 import { usePersonError } from '../people/personError';
+import { useColumnShown } from '../columns/columns';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -19,6 +20,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
  */
 function HoldCell({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
   const queryClient = useQueryClient();
+  const showhold = useColumnShown(user, sheet, 'hold');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [error, setError] = usePersonError(sheet, person.id);
@@ -63,7 +65,7 @@ function HoldCell({ user, sheet, person }: { user: string; sheet: string; person
 
   return (
     <td>
-      <span data-testid="person-hold">{person.held ? 'yes' : 'no'}</span>
+      {showhold && <span data-testid="person-hold">{person.held ? 'yes' : 'no'}</span>}
       {person.holds.length > 0 && (
         <ul>
           {person.holds.map((h, i) => (

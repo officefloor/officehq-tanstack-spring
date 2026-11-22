@@ -8,6 +8,7 @@ import { PeopleTools, PersonCells, PersonColumns } from '../../slots/defs/person
 import { GRADES, SORT_KEYS, peopleKey, peoplePath, sortPeople, useEditingPerson, usePeople, usePeopleSort, useShowRetired } from './people';
 import type { Grade, Person } from './people';
 import { dueKey, useDues } from '../due/due';
+import { useColumnShown } from '../columns/columns';
 
 /** A person's own terms as shown and edited: the days, or blank for none. */
 const termsText = (p: Person) => (p.terms == null ? '' : String(p.terms));
@@ -37,6 +38,8 @@ function People({ user, sheet }: { user: string; sheet: string }) {
   const queryClient = useQueryClient();
 
   const [showRetired, setShowRetired] = useShowRetired();
+  const showTerms = useColumnShown(user, sheet, 'terms');
+  const showContact = useColumnShown(user, sheet, 'contact');
   const all = people.data ?? [];
   // Retired people get no row at all unless retired people are shown.
   const listed = showRetired ? all : all.filter((p) => p.retiredFrom == null);
@@ -300,8 +303,8 @@ function People({ user, sheet }: { user: string; sheet: string }) {
                 {p.name}
               </td>
               <td data-testid="person-grade">{p.grade}</td>
-              <td data-testid="person-terms">{termsText(p)}</td>
-              <td data-testid="person-contact">{p.contact ?? ''}</td>
+              {showTerms && <td data-testid="person-terms">{termsText(p)}</td>}
+              {showContact && <td data-testid="person-contact">{p.contact ?? ''}</td>}
               <td data-testid="person-tags">{tagsText(p)}</td>
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>

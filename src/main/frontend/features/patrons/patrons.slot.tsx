@@ -7,6 +7,7 @@ import { usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import { useDues } from '../due/due';
 import { patronPath, patronsKey, sumShared, usePatrons } from './patrons';
+import { useColumnShown } from '../columns/columns';
 
 /**
  * A person's patrons (each as "<name> <share>", sorted by name) and backing (over the patrons, each
@@ -16,6 +17,8 @@ import { patronPath, patronsKey, sumShared, usePatrons } from './patrons';
  */
 function PatronCells({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
   const queryClient = useQueryClient();
+  const showpatrons = useColumnShown(user, sheet, 'patrons');
+  const showbacking = useColumnShown(user, sheet, 'backing');
   const people = usePeople(sheet);
   const patrons = usePatrons(sheet);
   const dues = useDues(sheet);
@@ -59,7 +62,7 @@ function PatronCells({ user, sheet, person }: { user: string; sheet: string; per
   return (
     <>
       <td>
-        <span data-testid="person-patrons">{patrons.data && people.data ? names.join(', ') : ''}</span>{' '}
+        {showpatrons && <span data-testid="person-patrons">{patrons.data && people.data ? names.join(', ') : ''}</span>}{' '}
         <select
           data-testid="person-patron-select"
           value={choice}
@@ -84,7 +87,7 @@ function PatronCells({ user, sheet, person }: { user: string; sheet: string; per
           </p>
         )}
       </td>
-      <td data-testid="person-backing">{backing}</td>
+      {showbacking && <td data-testid="person-backing">{backing}</td>}
     </>
   );
 }

@@ -6,6 +6,7 @@ import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import { peopleKey, peoplePath } from '../people/people';
 import type { Person } from '../people/people';
 import { usePersonError } from '../people/personError';
+import { useColumnShown } from '../columns/columns';
 
 /** A name as compared for uniqueness on the sheet: trimmed, ignoring case. */
 const keyOf = (name: string) => name.trim().toLowerCase();
@@ -16,6 +17,7 @@ const keyOf = (name: string) => name.trim().toLowerCase();
  */
 function AliasCell({ user, sheet, person }: { user: string; sheet: string; person: Person }) {
   const queryClient = useQueryClient();
+  const showaliases = useColumnShown(user, sheet, 'aliases');
   const [alias, setAlias] = useState('');
   const [error, setError] = usePersonError(sheet, person.id);
   const once = useSubmitOnce();
@@ -53,7 +55,7 @@ function AliasCell({ user, sheet, person }: { user: string; sheet: string; perso
 
   return (
     <td>
-      <span data-testid="person-aliases">{shown.join(', ')}</span>{' '}
+      {showaliases && <span data-testid="person-aliases">{shown.join(', ')}</span>}{' '}
       <input
         data-testid="person-alias-input"
         placeholder="Alias"
