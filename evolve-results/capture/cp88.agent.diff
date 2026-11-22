@@ -1,0 +1,32 @@
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueService.java b/src/main/java/net/officefloor/hq/app/due/DueService.java
+index 85737b7..b325b0b 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueService.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueService.java
+@@ -73,7 +73,8 @@ import org.springframework.transaction.annotation.Transactional;
+  * <p>
+  * An overdue claim's due gains, for each full 30 days past its due-by, the late percent in force on
+  * that boundary date (the due-by plus 30, 60, 90 ... days) of its figure (the stated figure if a
+- * statement binds it, else the rate figure, never the floor), each rounded like a due and added on top; a
++ * statement binds it, else the rate figure, never the floor) plus the charges of the boundaries before it
++ * (the charge compounds), each rounded like a due and added on top; a
+  * boundary whose percent is 0.00 adds nothing. The charge is never bound by a statement (it follows the sheet's
+  * today); settling freezes it into the settled due. Overdue-totals include it.
+  * <p>
+@@ -470,7 +471,7 @@ public class DueService {
+     /**
+      * The figure with its late charge added: for each full 30 days from the due-by to today, the
+      * late percent in force on that boundary date (the due-by plus 30, 60, 90 ... days) of the
+-     * figure, each rounded to two decimals in the claim's rounding mode, the charges added up; a
++     * figure plus the charges of the boundaries before it (compounding), each rounded to two decimals in the claim's rounding mode, the charges added up; a
+      * boundary whose percent is 0.00 adds nothing. Null (unknown) stays null; not yet past the
+      * due-by adds nothing.
+      */
+@@ -486,7 +487,7 @@ public class DueService {
+             if (pct == null || pct.signum() == 0) {
+                 continue;
+             }
+-            charge = charge.add(figure.multiply(pct).divide(HUNDRED).setScale(2, mode));
++            charge = charge.add(figure.add(charge).multiply(pct).divide(HUNDRED).setScale(2, mode));
+         }
+         return figure.add(charge);
+     }
