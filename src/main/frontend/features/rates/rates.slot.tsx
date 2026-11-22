@@ -165,6 +165,7 @@ function Rates({ user, sheet }: { user: string; sheet: string }) {
             onChange={(e) => {
               setPreviewGrade(e.target.value as Grade);
               setPreviewError('');
+              setPreviewResult(null); // a changed form no longer matches the preview shown
             }}
           >
             {GRADES.map((g) => (
@@ -183,6 +184,7 @@ function Rates({ user, sheet }: { user: string; sheet: string }) {
             onChange={(e) => {
               setPreviewPct(e.target.value);
               setPreviewError('');
+              setPreviewResult(null); // a changed form no longer matches the preview shown
             }}
           />
         </label>{' '}

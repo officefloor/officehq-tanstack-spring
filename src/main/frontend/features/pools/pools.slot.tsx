@@ -38,6 +38,8 @@ function PoolRow({ user, sheet, pool, all }: { user: string; sheet: string; pool
   const queryClient = useQueryClient();
   const [personId, setPersonId] = useState('');
   const [share, setShare] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [error, setError] = useState('');
 
   // a member's retirement as the people list now has it, so retiring someone shows here at once
@@ -49,12 +51,14 @@ function PoolRow({ user, sheet, pool, all }: { user: string; sheet: string; pool
   const once = useSubmitOnce();
   const add = useMutation({
     onSettled: once.release,
-    mutationFn: (body: { personId: number | null; memberPool: string | null; share: string }) =>
+    mutationFn: (body: { personId: number | null; memberPool: string | null; share: string; from: string | null; to: string | null }) =>
       postJson<Pool[]>(poolMembersPath(sheet, pool.name), { user, ...body }),
     onSuccess: (saved) => {
       queryClient.setQueryData(poolsKey(sheet), saved);
       setPersonId('');
       setShare('');
+      setFrom('');
+      setTo('');
     },
     onError: () => setError('That member could not be added; they may already be in the pool, the pool chain may not allow it, or the share is not allowed.'),
   });
@@ -83,9 +87,18 @@ function PoolRow({ user, sheet, pool, all }: { user: string; sheet: string; pool
       setError('A share is a percent more than 0.00 and at most 100.00, with at most two decimals.');
       return;
     }
+    const f = from.trim() === '' ? null : from.trim();
+    const t = to.trim() === '' ? null : to.trim();
+    if (f !== null && t !== null && t < f) {
+      setError('A to-date may not be before the from-date.');
+      return;
+    }
     if (!once.take()) return;
+    const dates = { from: f, to: t };
     add.mutate(
-      inner === null ? { personId: Number(personId), memberPool: null, share: s } : { personId: null, memberPool: inner, share: s },
+      inner === null
+        ? { personId: Number(personId), memberPool: null, share: s, ...dates }
+        : { personId: null, memberPool: inner, share: s, ...dates },
     );
   };
 
@@ -101,8 +114,10 @@ function PoolRow({ user, sheet, pool, all }: { user: string; sheet: string; pool
             data-testid={m.pool !== null ? `pool-member-${pool.name}-pool-${m.pool}` : `pool-member-${pool.name}-${m.personId}`}
           >
             <span>{m.pool !== null ? `pool ${m.pool}` : m.name}</span>{' '}
-            <span data-testid="pool-share">{m.share}</span>%{retired(m) ? ' (retired)' : ''}{' '}
-            — cut <span data-testid="pool-cut">{cutsShown ? m.cut : ''}</span>
+            <span data-testid="pool-share">{m.share}</span>%{retired(m) ? ' (retired)' : ''}
+            {m.from !== null || m.to !== null ? ` (${m.from ?? '…'} to ${m.to ?? '…'})` : ''}
+            {m.current ? '' : ' (not current)'}{' '}
+            — cut <span data-testid="pool-cut">{cutsShown && m.current ? m.cut : ''}</span>
           </li>
         ))}
       </ul>
@@ -133,6 +148,26 @@ function PoolRow({ user, sheet, pool, all }: { user: string; sheet: string; pool
           value={share}
           onChange={(e) => {
             setShare(e.target.value);
+            setError('');
+          }}
+        />{' '}
+        <input
+          type="date"
+          data-testid="pool-member-from"
+          aria-label="From"
+          value={from}
+          onChange={(e) => {
+            setFrom(e.target.value);
+            setError('');
+          }}
+        />{' '}
+        <input
+          type="date"
+          data-testid="pool-member-to"
+          aria-label="To"
+          value={to}
+          onChange={(e) => {
+            setTo(e.target.value);
             setError('');
           }}
         />{' '}

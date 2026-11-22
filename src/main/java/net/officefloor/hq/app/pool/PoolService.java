@@ -30,6 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
  * pool's total share and balance are unchanged by a hold.
  * A member may be another pool (never retired): a pool that is a member of another has its cut there
  * as its pot; the sheet's pot is the pot of a pool that is a member of none.
+ * A membership may carry a from-date and a to-date (each optional); a member whose dates do not include
+ * the sheet's today is left out entirely: not in the total share, not in the balance, and no cut (blank).
  */
 @Service
 public class PoolService {
@@ -41,9 +43,11 @@ public class PoolService {
 
     /**
      * A member as shown: the person (null for a pool member), the member pool's name (null for a
-     * person), the name, its share, whether retired, and its cut (blank: none).
+     * person), the name, its share, whether retired, its cut (blank: none), its from-date and to-date
+     * (null: none), and whether its dates include the sheet's today.
      */
-    public record MemberView(Long personId, String pool, String name, String share, boolean retired, String cut) {
+    public record MemberView(Long personId, String pool, String name, String share, boolean retired, String cut,
+            LocalDate from, LocalDate to, boolean current) {
     }
 
     /** A pool as shown, with its total share and whether it is balanced. */
@@ -85,15 +89,18 @@ public class PoolService {
 
         Map<Long, boolean[]> retiredOf = new HashMap<>();
         Map<Long, boolean[]> heldOf = new HashMap<>();
+        Map<Long, boolean[]> outOf = new HashMap<>();
         Map<Long, BigDecimal> totalOf = new HashMap<>();
         Map<Long, PoolMember> membershipOf = new HashMap<>();
         for (Pool p : all) {
             List<PoolMember> ms = byPool.getOrDefault(p.getId(), List.of());
             boolean[] retired = new boolean[ms.size()];
             boolean[] held = new boolean[ms.size()];
+            boolean[] out = new boolean[ms.size()];
             BigDecimal total = BigDecimal.ZERO.setScale(2);
             for (int i = 0; i < ms.size(); i++) {
                 PoolMember m = ms.get(i);
+                out[i] = !m.coversDate(today);
                 if (m.getMemberPoolId() != null) {
                     membershipOf.put(m.getMemberPoolId(), m);
                 } else {
@@ -101,18 +108,19 @@ public class PoolService {
                     retired[i] = person != null && person.getRetiredFrom() != null;
                     held[i] = person != null && person.isHeldOn(today);
                 }
-                if (!retired[i]) {
+                if (!retired[i] && !out[i]) {
                     total = total.add(m.getShare());
                 }
             }
             retiredOf.put(p.getId(), retired);
+            outOf.put(p.getId(), out);
             heldOf.put(p.getId(), held);
             totalOf.put(p.getId(), total);
         }
 
         Map<Long, BigDecimal[]> cutsOf = new HashMap<>();
         for (Pool p : all) {
-            cutsFor(p.getId(), pot, byPool, retiredOf, heldOf, totalOf, membershipOf, cutsOf, 0);
+            cutsFor(p.getId(), pot, byPool, retiredOf, heldOf, outOf, totalOf, membershipOf, cutsOf, 0);
         }
 
         return all.stream().map(p -> {
@@ -120,19 +128,20 @@ public class PoolService {
             boolean[] retired = retiredOf.get(p.getId());
             BigDecimal total = totalOf.get(p.getId());
             BigDecimal[] cuts = cutsOf.get(p.getId());
+            boolean[] out = outOf.get(p.getId());
             List<MemberView> views = new ArrayList<>();
             for (int i = 0; i < ms.size(); i++) {
                 PoolMember m = ms.get(i);
-                String cut = cuts == null ? "" : cuts[i].toPlainString();
+                String cut = cuts == null || cuts[i] == null ? "" : cuts[i].toPlainString();
                 String share = m.getShare().setScale(2).toPlainString();
                 if (m.getMemberPoolId() != null) {
                     Pool inner = poolById.get(m.getMemberPoolId());
                     String n = inner == null ? "" : inner.getName();
-                    views.add(new MemberView(null, n, n, share, false, cut));
+                    views.add(new MemberView(null, n, n, share, false, cut, m.getFromDate(), m.getToDate(), !out[i]));
                 } else {
                     Person person = byId.get(m.getPersonId());
                     views.add(new MemberView(m.getPersonId(), null, person == null ? "" : person.getName(), share,
-                            retired[i], cut));
+                            retired[i], cut, m.getFromDate(), m.getToDate(), !out[i]));
                 }
             }
             return new PoolView(p.getName(), total.toPlainString(), total.compareTo(HUNDRED) == 0, views);
@@ -141,8 +150,9 @@ public class PoolService {
 
     /** The cuts of a pool (null: none), worked out once its pot is known from the pool above, if any. */
     private static BigDecimal[] cutsFor(Long poolId, BigDecimal sheetPot, Map<Long, List<PoolMember>> byPool,
-            Map<Long, boolean[]> retiredOf, Map<Long, boolean[]> heldOf, Map<Long, BigDecimal> totalOf,
-            Map<Long, PoolMember> membershipOf, Map<Long, BigDecimal[]> cutsOf, int depth) {
+            Map<Long, boolean[]> retiredOf, Map<Long, boolean[]> heldOf, Map<Long, boolean[]> outOf,
+            Map<Long, BigDecimal> totalOf, Map<Long, PoolMember> membershipOf, Map<Long, BigDecimal[]> cutsOf,
+            int depth) {
         if (cutsOf.containsKey(poolId)) {
             return cutsOf.get(poolId);
         }
@@ -153,18 +163,18 @@ public class PoolService {
         } else if (depth > MAX_DEPTH * 2) {
             pot = null; // a guard only: chains are refused before they could loop
         } else {
-            BigDecimal[] above = cutsFor(membership.getPoolId(), sheetPot, byPool, retiredOf, heldOf, totalOf,
+            BigDecimal[] above = cutsFor(membership.getPoolId(), sheetPot, byPool, retiredOf, heldOf, outOf, totalOf,
                     membershipOf, cutsOf, depth + 1);
             pot = null;
             if (above != null) {
                 List<PoolMember> aboveMembers = byPool.getOrDefault(membership.getPoolId(), List.of());
                 int at = aboveMembers.indexOf(membership);
-                pot = at < 0 ? null : above[at];
+                pot = at < 0 ? null : above[at]; // null too when the membership is out of its dates
             }
         }
         List<PoolMember> ms = byPool.getOrDefault(poolId, List.of());
         BigDecimal[] cuts = pot != null && totalOf.get(poolId).compareTo(HUNDRED) == 0
-                ? cuts(pot, ms, retiredOf.get(poolId), heldOf.get(poolId))
+                ? cuts(pot, ms, retiredOf.get(poolId), heldOf.get(poolId), outOf.get(poolId))
                 : null;
         cutsOf.put(poolId, cuts);
         return cuts;
@@ -175,12 +185,14 @@ public class PoolService {
      * the shares of the members with a cut added up (100 when none is held), rounded half to even to
      * two decimals; a retired or held member's is 0.00. The remainder goes to the member with a cut
      * with the largest share, the earliest added on a tie. No member with a cut: every cut is 0.00.
+     * A member out of its dates is left out and has no cut at all (null).
      */
-    private static BigDecimal[] cuts(BigDecimal pot, List<PoolMember> ms, boolean[] retired, boolean[] held) {
+    private static BigDecimal[] cuts(BigDecimal pot, List<PoolMember> ms, boolean[] retired, boolean[] held,
+            boolean[] out) {
         BigDecimal[] cuts = new BigDecimal[ms.size()];
         BigDecimal denominator = BigDecimal.ZERO.setScale(2);
         for (int i = 0; i < ms.size(); i++) {
-            if (!retired[i] && !held[i]) {
+            if (!retired[i] && !held[i] && !out[i]) {
                 denominator = denominator.add(ms.get(i).getShare());
             }
         }
@@ -188,6 +200,10 @@ public class PoolService {
         int largest = -1;
         for (int i = 0; i < ms.size(); i++) {
             BigDecimal share = ms.get(i).getShare();
+            if (out[i]) {
+                cuts[i] = null;
+                continue;
+            }
             boolean hasCut = !retired[i] && !held[i] && denominator.signum() > 0;
             cuts[i] = !hasCut ? BigDecimal.ZERO.setScale(2)
                     : pot.multiply(share).divide(denominator, 2, RoundingMode.HALF_EVEN);
@@ -222,12 +238,17 @@ public class PoolService {
      * Adds a member to a pool with a share (two decimals, more than 0.00, at most 100.00), writing
      * POOL_MEMBER_ADDED: a person (personId), or another pool (memberPool, by name). A person already in
      * the pool or a bad share is refused; so is a pool already a member of a pool, one that would
-     * contain itself through any chain, or one making a chain of pools more than three deep.
+     * contain itself through any chain, or one making a chain of pools more than three deep. The
+     * membership may carry a from-date and a to-date (each optional, written at the end of the record
+     * when given); a to-date before the from-date is refused.
      */
     @Transactional
     public void addMember(String sheet, String user, String poolName, Long personId, String memberPool,
-            String share) {
+            String share, LocalDate from, LocalDate to) {
         sheets.today(sheet); // refuses an unknown sheet
+        if (from != null && to != null && to.isBefore(from)) {
+            throw new PoolRefusedException("A to-date may not be before the from-date");
+        }
         Pool pool = pools.findBySheetIdAndName(sheet, poolName == null ? "" : poolName.strip())
                 .orElseThrow(() -> new PoolRefusedException("No such pool"));
         String inner = memberPool == null ? "" : memberPool.strip();
@@ -235,7 +256,7 @@ public class PoolService {
             if (personId != null) {
                 throw new PoolRefusedException("Choose a person or a pool, not both");
             }
-            addPoolMember(sheet, user, pool, inner, share);
+            addPoolMember(sheet, user, pool, inner, share, from, to);
             return;
         }
         if (personId == null) {
@@ -247,12 +268,15 @@ public class PoolService {
         if (members.existsByPoolIdAndPersonId(pool.getId(), person.getId())) {
             throw new PoolRefusedException(person.getName() + " is already in " + pool.getName());
         }
-        members.saveAndFlush(new PoolMember(pool.getId(), person.getId(), s));
+        PoolMember m = new PoolMember(pool.getId(), person.getId(), s);
+        m.setDates(from, to);
+        members.saveAndFlush(m);
         audit.recordOnCommit("POOL_MEMBER_ADDED sheet=" + sheet + " by=" + user.strip() + " pool=" + pool.getName()
-                + " name=" + person.getName() + " share=" + s.toPlainString());
+                + " name=" + person.getName() + " share=" + s.toPlainString() + dates(from, to));
     }
 
-    private void addPoolMember(String sheet, String user, Pool pool, String innerName, String share) {
+    private void addPoolMember(String sheet, String user, Pool pool, String innerName, String share,
+            LocalDate from, LocalDate to) {
         Pool inner = pools.findBySheetIdAndName(sheet, innerName)
                 .orElseThrow(() -> new PoolRefusedException("No such pool"));
         BigDecimal s = parseShare(share);
@@ -275,9 +299,16 @@ public class PoolService {
         if (above + height(inner.getId(), 0) > MAX_DEPTH) {
             throw new PoolRefusedException("A chain of pools is at most " + MAX_DEPTH + " deep");
         }
-        members.saveAndFlush(PoolMember.ofPool(pool.getId(), inner.getId(), s));
+        PoolMember m = PoolMember.ofPool(pool.getId(), inner.getId(), s);
+        m.setDates(from, to);
+        members.saveAndFlush(m);
         audit.recordOnCommit("POOL_MEMBER_ADDED sheet=" + sheet + " by=" + user.strip() + " pool=" + pool.getName()
-                + " name=" + inner.getName() + " share=" + s.toPlainString());
+                + " name=" + inner.getName() + " share=" + s.toPlainString() + dates(from, to));
+    }
+
+    /** The audit fields for a membership's dates: from= and to=, each only when given. */
+    private static String dates(LocalDate from, LocalDate to) {
+        return (from == null ? "" : " from=" + from) + (to == null ? "" : " to=" + to);
     }
 
     /** How many pools deep the chain below a pool goes, the pool itself counting one. */

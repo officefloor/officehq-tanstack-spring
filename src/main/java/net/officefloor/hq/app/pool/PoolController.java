@@ -3,6 +3,7 @@ package net.officefloor.hq.app.pool;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
@@ -23,9 +24,12 @@ public class PoolController {
     public record PoolRequest(@NotBlank @Size(max = 100) String user, @Size(max = 100) String name) {
     }
 
-    /** Who adds the member, the person or the member pool's name, and the share percent. */
+    /**
+     * Who adds the member, the person or the member pool's name, the share percent, and the optional
+     * from-date and to-date of the membership.
+     */
     public record PoolMemberRequest(@NotBlank @Size(max = 100) String user, Long personId,
-            @Size(max = 100) String memberPool, @Size(max = 20) String share) {
+            @Size(max = 100) String memberPool, @Size(max = 20) String share, LocalDate from, LocalDate to) {
     }
 
     private final PoolService service;
@@ -55,7 +59,7 @@ public class PoolController {
     public List<PoolService.PoolView> addMember(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @PathVariable @NotBlank @Size(max = 100) String pool, @RequestBody @Valid PoolMemberRequest request) {
         service.addMember(sheet, request.user(), pool, request.personId(), request.memberPool(),
-                request.share());
+                request.share(), request.from(), request.to());
         return service.list(sheet);
     }
 }

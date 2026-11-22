@@ -6,7 +6,9 @@ import type { Person } from '../people/people';
 /** A pool member: a person (personId) or another pool (pool, its name), its share percent (two
  *  decimals), whether retired (a pool never is), and its cut of the pool's pot (two decimals; blank
  *  when the pool is unbalanced or has no pot). A pool that is a member of another has its cut there
- *  as its pot; one that is a member of none has the sheet's pot. */
+ *  as its pot; one that is a member of none has the sheet's pot. A membership may carry a from-date
+ *  and a to-date (null: none); `current` is whether they include the sheet's today — a member that is
+ *  not current is left out of the pool entirely (no share counted, no cut). */
 export type PoolMember = {
   personId: number | null;
   pool: string | null;
@@ -14,6 +16,9 @@ export type PoolMember = {
   share: string;
   retired: boolean;
   cut: string;
+  from: string | null;
+  to: string | null;
+  current: boolean;
 };
 /** A pool: its members, and its total share (a retired member counts 0.00); balanced at exactly 100.00. */
 export type Pool = { name: string; totalShare: string; balanced: boolean; members: PoolMember[] };
@@ -53,9 +58,9 @@ export function memberRetired(m: PoolMember, people: Person[] | undefined): bool
   return p ? p.retiredFrom !== null : m.retired;
 }
 
-/** A pool's total share in hundredths of a percent, a retired member counting nothing. */
+/** A pool's total share in hundredths of a percent, a retired member or one out of its dates counting nothing. */
 export function poolTotal(pool: Pool, people: Person[] | undefined): number {
-  return pool.members.reduce((t, m) => t + (memberRetired(m, people) ? 0 : hundredths(m.share)), 0);
+  return pool.members.reduce((t, m) => t + (!m.current || memberRetired(m, people) ? 0 : hundredths(m.share)), 0);
 }
 
 /** Whether a pool shows its cuts: the server's cuts, only while the pool is still balanced here too. */
