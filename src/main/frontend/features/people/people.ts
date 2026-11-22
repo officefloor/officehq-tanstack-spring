@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { sheetKey } from '../session/session';
-import { asString, useSearchParam } from '../../url/useSearchParam';
+import { asFlag, asString, useSearchParam } from '../../url/useSearchParam';
 
 export const GRADES = ['A', 'B', 'C'] as const;
 export type Grade = (typeof GRADES)[number];
-export type Person = { id: number; name: string; grade: Grade; version: number };
+/** `retiredFrom` set (whatever the date) means the person is retired. */
+export type Person = { id: number; name: string; grade: Grade; version: number; retiredFrom: string | null };
 
 /** Query key for the sheet's people; under sheetKey, so a re-load re-reads it. */
 export const peopleKey = (sheet: string) => [...sheetKey(sheet), 'people'] as const;
@@ -22,3 +23,6 @@ export function usePeople(sheet: string) {
 
 /** The id of the person whose editor is open (`person` in the URL), '' when none. */
 export const useEditingPerson = () => useSearchParam('person', asString);
+
+/** Whether retired people are listed (`retired` in the URL): off until turned on, kept across sheet loads. */
+export const useShowRetired = () => useSearchParam('retired', asFlag);

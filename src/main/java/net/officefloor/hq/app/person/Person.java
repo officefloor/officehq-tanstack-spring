@@ -9,6 +9,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import java.time.LocalDate;
 import java.util.Locale;
 
 /** A person kept on a sheet. */
@@ -33,6 +34,10 @@ public class Person {
     @Enumerated(EnumType.STRING)
     @Column(name = "grade", nullable = false)
     private Grade grade;
+
+    /** The date the person is retired from; null when not retired. Set at all, they count as retired. */
+    @Column(name = "retired_from")
+    private LocalDate retiredFrom;
 
     /** Raised on each save; an edit names the version it loaded. */
     @Version
@@ -81,5 +86,24 @@ public class Person {
 
     public void setGrade(Grade grade) {
         this.grade = grade;
+    }
+
+    public LocalDate getRetiredFrom() {
+        return retiredFrom;
+    }
+
+    public boolean isRetired() {
+        return retiredFrom != null;
+    }
+
+    public void retire(LocalDate from) {
+        this.retiredFrom = from;
+    }
+
+    /** Refuses a claim dated after the person's retirement date. */
+    public void requireClaimable(LocalDate date) {
+        if (retiredFrom != null && date.isAfter(retiredFrom)) {
+            throw new PersonRetiredException(name, retiredFrom, date);
+        }
     }
 }

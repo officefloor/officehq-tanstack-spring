@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { PeopleTools, PersonCells, PersonColumns } from '../../slots/defs/personRow';
-import { GRADES, peopleKey, peoplePath, useEditingPerson, usePeople } from './people';
+import { GRADES, peopleKey, peoplePath, useEditingPerson, usePeople, useShowRetired } from './people';
 import type { Grade, Person } from './people';
 import { dueKey } from '../due/due';
 
@@ -21,8 +21,11 @@ function People({ user, sheet }: { user: string; sheet: string }) {
   const [version, setVersion] = useState<number | undefined>(undefined);
   const queryClient = useQueryClient();
 
-  const list = people.data ?? [];
-  const editingPerson = list.find((p) => String(p.id) === editing);
+  const [showRetired, setShowRetired] = useShowRetired();
+  const all = people.data ?? [];
+  // Retired people get no row at all unless retired people are shown.
+  const list = showRetired ? all : all.filter((p) => p.retiredFrom == null);
+  const editingPerson = all.find((p) => String(p.id) === editing);
 
   // The editor named in the URL (e.g. after a browser refresh) fills the form once it is known.
   const [filledFor, setFilledFor] = useState('');
@@ -162,6 +165,15 @@ function People({ user, sheet }: { user: string; sheet: string }) {
         )}
       </form>
       <PeopleTools.Slot user={user} sheet={sheet} />
+      <label>
+        <input
+          type="checkbox"
+          data-testid="show-retired"
+          checked={showRetired}
+          onChange={(e) => setShowRetired(e.target.checked ? true : undefined)}
+        />{' '}
+        Show retired
+      </label>
       {people.isError && <p role="alert" data-testid="people-error">The people could not be loaded.</p>}
       <table data-testid="people-list">
         <thead>

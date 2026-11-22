@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.http.HttpStatus;
@@ -31,9 +32,13 @@ public class PersonController {
             @NotBlank @Size(max = 200) String name, @NotNull Grade grade, @NotNull Long version) {
     }
 
-    public record PersonView(Long id, String name, Grade grade, long version) {
+    /** A retirement: who retires the person, and from when (blank: the sheet's today). */
+    public record RetireRequest(@NotBlank @Size(max = 100) String user, LocalDate from) {
+    }
+
+    public record PersonView(Long id, String name, Grade grade, long version, LocalDate retiredFrom) {
         static PersonView of(Person p) {
-            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion());
+            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(), p.getRetiredFrom());
         }
     }
 
@@ -66,5 +71,13 @@ public class PersonController {
             @RequestBody @Valid PersonEditRequest request) {
         return PersonView.of(rollup.change(sheet, request.user(),
                 () -> service.update(sheet, request.user(), id, request.version(), request.name(), request.grade())));
+    }
+
+    /** Retires a person from a date. */
+    @PostMapping("/{id}/retire")
+    public PersonView retire(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @RequestBody @Valid RetireRequest request) {
+        return PersonView.of(rollup.change(sheet, request.user(),
+                () -> service.retire(sheet, request.user(), id, request.from())));
     }
 }

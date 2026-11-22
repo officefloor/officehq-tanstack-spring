@@ -1,9 +1,11 @@
 package net.officefloor.hq.app.person;
 
+import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.SheetNotFoundException;
 import net.officefloor.hq.app.sheet.SheetRepository;
+import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,11 +15,13 @@ public class PersonService {
 
     private final PersonRepository people;
     private final SheetRepository sheets;
+    private final SheetService sheetService;
     private final Audit audit;
 
-    public PersonService(PersonRepository people, SheetRepository sheets, Audit audit) {
+    public PersonService(PersonRepository people, SheetRepository sheets, SheetService sheetService, Audit audit) {
         this.people = people;
         this.sheets = sheets;
+        this.sheetService = sheetService;
         this.audit = audit;
     }
 
@@ -59,6 +63,19 @@ public class PersonService {
             throw new PersonStaleException(sheet, id);
         }
         record("PERSON_EDITED", sheet, user, person);
+        return person;
+    }
+
+    /** Retires a person from a date; a missing date takes the sheet's today. */
+    @Transactional
+    public Person retire(String sheet, String user, Long id, LocalDate from) {
+        Person person = people.findByIdAndSheetId(id, sheet)
+                .orElseThrow(() -> new PersonNotFoundException(sheet, id));
+        LocalDate on = from != null ? from : sheetService.today(sheet);
+        person.retire(on);
+        people.flush();
+        audit.recordOnCommit("PERSON_RETIRED sheet=" + sheet + " by=" + user.strip() + " name=" + person.getName()
+                + " from=" + on);
         return person;
     }
 
