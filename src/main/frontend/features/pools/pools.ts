@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { sheetKey } from '../session/session';
+import type { Person } from '../people/people';
 
 /** A pool member: a person (personId) or another pool (pool, its name), its share percent (two
  *  decimals), whether retired (a pool never is), and its cut of the pool's pot (two decimals; blank
@@ -40,4 +41,47 @@ export function usePools(sheet: string) {
     queryKey: poolsKey(sheet),
     queryFn: () => getJson<Pool[]>(poolsPath(sheet)),
   });
+}
+
+/** Hundredths from a two-decimal figure (a share or a cut). */
+export const hundredths = (value: string) => Math.round(Number(value) * 100);
+
+/** A member's retirement as the people list now has it (so retiring someone shows at once), else as the pool had it. */
+export function memberRetired(m: PoolMember, people: Person[] | undefined): boolean {
+  if (m.pool !== null) return false;
+  const p = people?.find((x) => x.id === m.personId);
+  return p ? p.retiredFrom !== null : m.retired;
+}
+
+/** A pool's total share in hundredths of a percent, a retired member counting nothing. */
+export function poolTotal(pool: Pool, people: Person[] | undefined): number {
+  return pool.members.reduce((t, m) => t + (memberRetired(m, people) ? 0 : hundredths(m.share)), 0);
+}
+
+/** Whether a pool shows its cuts: the server's cuts, only while the pool is still balanced here too. */
+export function cutsShown(pool: Pool, people: Person[] | undefined): boolean {
+  return pool.balanced && poolTotal(pool, people) === 10000;
+}
+
+/**
+ * Each person's cut total in cents: their cuts across every pool they are a member of, as shown
+ * (a pool that shows no cuts adds nothing).
+ */
+export function cutTotals(pools: Pool[], people: Person[] | undefined): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const pool of pools) {
+    if (!cutsShown(pool, people)) continue;
+    for (const m of pool.members) {
+      if (m.personId === null || m.cut === '') continue;
+      out.set(m.personId, (out.get(m.personId) ?? 0) + hundredths(m.cut));
+    }
+  }
+  return out;
+}
+
+/** Cents as a money figure with two decimals. */
+export function money(c: number): string {
+  const sign = c < 0 ? '-' : '';
+  const a = Math.abs(c);
+  return `${sign}${Math.floor(a / 100)}.${String(a % 100).padStart(2, '0')}`;
 }

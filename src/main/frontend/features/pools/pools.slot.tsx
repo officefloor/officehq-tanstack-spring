@@ -5,11 +5,11 @@ import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/submitOnce';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { usePeople } from '../people/people';
-import { MAX_POOL_DEPTH, poolMembersPath, poolsKey, poolsPath, POOL_PREFIX, SHARE, usePools } from './pools';
+import { cutsShown as showsCuts, hundredths, memberRetired, poolTotal, MAX_POOL_DEPTH, poolMembersPath, poolsKey, poolsPath, POOL_PREFIX, SHARE, usePools } from './pools';
 import type { Pool } from './pools';
 
 /** Hundredths of a percent from a two-decimal share. */
-const cents = (share: string) => Math.round(Number(share) * 100);
+const cents = hundredths;
 
 /** One pool: its members with their shares, its total share and balance, and a form to add a member. */
 /** Why a pool may not take another as a member (null: it may). */
@@ -41,14 +41,10 @@ function PoolRow({ user, sheet, pool, all }: { user: string; sheet: string; pool
   const [error, setError] = useState('');
 
   // a member's retirement as the people list now has it, so retiring someone shows here at once
-  const retired = (m: Pool['members'][number]) => {
-    if (m.pool !== null) return false;
-    const p = people.data?.find((x) => x.id === m.personId);
-    return p ? p.retiredFrom !== null : m.retired;
-  };
-  const total = pool.members.reduce((t, m) => t + (retired(m) ? 0 : cents(m.share)), 0);
+  const retired = (m: Pool['members'][number]) => memberRetired(m, people.data);
+  const total = poolTotal(pool, people.data);
   // the cuts as the server worked them out, shown only while the pool is still balanced here too
-  const cutsShown = pool.balanced && total === 10000;
+  const cutsShown = showsCuts(pool, people.data);
 
   const once = useSubmitOnce();
   const add = useMutation({
