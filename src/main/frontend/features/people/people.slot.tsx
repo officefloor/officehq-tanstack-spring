@@ -4,7 +4,7 @@ import { useSubmitOnce } from '../../api/submitOnce';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
-import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
+import { PeopleTools, PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import { GRADES, peopleKey, peoplePath, useEditingPerson, usePeople } from './people';
 import type { Grade, Person } from './people';
 import { dueKey } from '../due/due';
@@ -161,6 +161,7 @@ function People({ user, sheet }: { user: string; sheet: string }) {
           </p>
         )}
       </form>
+      <PeopleTools.Slot user={user} sheet={sheet} />
       {people.isError && <p role="alert" data-testid="people-error">The people could not be loaded.</p>}
       <table data-testid="people-list">
         <thead>
