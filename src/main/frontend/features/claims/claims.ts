@@ -18,6 +18,8 @@ export type Claim = {
   number: number | null;
   /** Who opened the claim; null for a claim never opened. */
   openedBy: string | null;
+  /** Whether the claim is bound to its figure by its person's last statement. */
+  stated: boolean;
 };
 export type ClaimSummary = { claimed: Record<string, string>; total: string };
 

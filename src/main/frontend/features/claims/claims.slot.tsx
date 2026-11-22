@@ -144,6 +144,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
             <span data-testid="claim-due">{dues.data?.claims[c.id] ?? ''}</span>{' '}
             <span data-testid="claim-status">{c.status}</span>{' '}
             <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
+            <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
             {ACTIONS.map(([action, label]) => (
               <span key={action}>
                 <button

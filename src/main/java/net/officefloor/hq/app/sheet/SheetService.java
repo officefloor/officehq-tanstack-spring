@@ -46,6 +46,12 @@ public class SheetService {
         return sheet.nextClaimNumber();
     }
 
+    /** Locks the sheet's row until the calling transaction ends; refuses an unknown sheet. */
+    @Transactional
+    public void lock(String id) {
+        sheets.findForUpdate(id).orElseThrow(() -> new SheetNotFoundException(id));
+    }
+
     /** Changes the sheet's today. */
     @Transactional
     public Sheet setToday(String id, LocalDate today) {

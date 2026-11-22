@@ -52,6 +52,14 @@ public class Claim {
     @Column(name = "opened_by", length = 100)
     private String openedBy;
 
+    /** Whether the claim is bound by its person's last statement. */
+    @Column(name = "stated", nullable = false)
+    private boolean stated;
+
+    /** The figure the claim was bound to by the last statement; null when unbound (or bound with no rate). */
+    @Column(name = "stated_due", precision = 14, scale = 2)
+    private BigDecimal statedDue;
+
     protected Claim() {
     }
 
@@ -94,6 +102,26 @@ public class Claim {
     /** Records who opened the claim. */
     void openedBy(String user) {
         this.openedBy = user;
+    }
+
+    /** Binds the claim to the figure it has as a statement is taken. */
+    public void bindToStatement(BigDecimal due) {
+        this.stated = true;
+        this.statedDue = due;
+    }
+
+    /** Frees the claim from any statement, so its due is live again. */
+    public void unbindFromStatement() {
+        this.stated = false;
+        this.statedDue = null;
+    }
+
+    public boolean isStated() {
+        return stated;
+    }
+
+    public BigDecimal getStatedDue() {
+        return statedDue;
     }
 
     public String getOpenedBy() {

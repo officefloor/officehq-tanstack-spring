@@ -21,10 +21,12 @@ import org.springframework.transaction.annotation.Transactional;
  * What is due at the rate of each person's grade. A claim's due is its amount times the grade's
  * rate in force on the claim's date, divided by 100, rounded half to even to two decimals; where no
  * rate applies (none set, or the date is before every from-date) it is unknown (null). A settled
- * claim's due is fixed when it is settled and later rates do not change it. A person's due-total
- * is the sum of the (already rounded) dues of their OPEN and SETTLED claims, skipping unknown ones;
- * 0.00 with nothing that counts. When the person's grade has no rate on the sheet's today their
- * due-total is unknown (null, shown n/a), unless a counted settled claim keeps a figure: then it is
+ * claim's due is fixed when it is settled and later rates do not change it. A claim bound by its
+ * person's last statement keeps the figure it had then (a settled claim's fixed due still wins).
+ * A person's due-total is the sum of the (already rounded) dues of their OPEN and SETTLED claims,
+ * skipping unknown ones; 0.00 with nothing that counts. When the person's grade has no rate on the
+ * sheet's today their due-total is unknown (null, shown n/a), unless a counted settled or stated
+ * claim keeps a figure: then it is
  * the sum of the figures there are. The sheet's due-total is everyone's due-total added up,
  * skipping unknown ones.
  */
@@ -60,8 +62,9 @@ public class DueService {
         Map<Long, BigDecimal> sumOf = new HashMap<>();
         Set<Long> keepsSettled = new HashSet<>();
         for (Claim c : claims.list(sheet)) {
-            BigDecimal fixed = c.getSettledDue();
-            BigDecimal due = fixed != null ? fixed : due(c.getAmount(), dated.on(gradeOf.get(c.getPersonId()), c.getDate()));
+            BigDecimal fixed = c.getSettledDue() != null ? c.getSettledDue()
+                    : c.isStated() ? c.getStatedDue() : null;
+            BigDecimal due = fixed != null || c.isStated() ? fixed : due(c.getAmount(), dated.on(gradeOf.get(c.getPersonId()), c.getDate()));
             claimDue.put(c.getId(), due);
             if (c.getStatus().counts() && due != null) {
                 sumOf.merge(c.getPersonId(), due, BigDecimal::add);

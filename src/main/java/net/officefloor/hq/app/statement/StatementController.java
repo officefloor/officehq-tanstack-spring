@@ -1,0 +1,58 @@
+package net.officefloor.hq.app.statement;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.springframework.http.HttpStatus;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/sheets/{sheet}")
+@Validated
+public class StatementController {
+
+    /** Who takes a statement. */
+    public record StatementRequest(@NotBlank @Size(max = 100) String user) {
+    }
+
+    /** A person's statements: how many, the last one's due-total ("n/a" where unknown) and its date. */
+    public record SummaryView(int count, String dueTotal, LocalDate date) {
+        static SummaryView of(StatementService.Summary s) {
+            return new SummaryView(s.count(),
+                    s.lastDueTotal() == null ? "n/a" : s.lastDueTotal().setScale(2).toPlainString(), s.lastDate());
+        }
+    }
+
+    private final StatementService service;
+
+    public StatementController(StatementService service) {
+        this.service = service;
+    }
+
+    /** Each person's statement summary, by person id; a person with none is left out. */
+    @GetMapping("/statements")
+    public Map<Long, SummaryView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
+        Map<Long, SummaryView> out = new LinkedHashMap<>();
+        service.summaries(sheet).forEach((id, s) -> out.put(id, SummaryView.of(s)));
+        return out;
+    }
+
+    /** Takes a statement for the person. */
+    @PostMapping("/people/{personId}/statement")
+    @ResponseStatus(HttpStatus.CREATED)
+    public SummaryView take(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @RequestBody @Valid StatementRequest request) {
+        Statement s = service.take(sheet, request.user(), personId);
+        return SummaryView.of(service.summaries(sheet).get(s.getPersonId()));
+    }
+}
