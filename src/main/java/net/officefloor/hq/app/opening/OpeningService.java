@@ -59,12 +59,28 @@ public class OpeningService {
         return lines.size();
     }
 
-    /** Adds the amount to the person's carried figure for the period, writing OPENING_SET. */
+    /** Adds the amount to the person's carried figure for the period, writing OPENING_SET; the balance's id. */
     @Transactional
-    public void add(String sheet, String user, Person person, Period period, BigDecimal amount) {
-        openings.saveAndFlush(new OpeningBalance(sheet, period.getId(), person.getId(), amount));
+    public Long add(String sheet, String user, Person person, Period period, BigDecimal amount) {
+        OpeningBalance saved = openings.saveAndFlush(new OpeningBalance(sheet, period.getId(), person.getId(), amount));
         audit.recordOnCommit("OPENING_SET sheet=" + sheet + " by=" + user.strip() + " name=" + person.getName()
                 + " period=" + period.getName() + " amount=" + amount.setScale(2).toPlainString());
+        return saved.getId();
+    }
+
+    /** Takes the opening balances back (removes them); writes nothing to the audit file. */
+    @Transactional
+    public void remove(String sheet, java.util.Collection<Long> ids) {
+        openings.deleteAllByIdInBatch(openings.findAllById(ids).stream()
+                .filter(o -> sheet.equals(o.getSheetId())).map(OpeningBalance::getId).toList());
+    }
+
+    /** Whether the sheet has an opening balance on any of the periods other than the ones listed. */
+    @Transactional(readOnly = true)
+    public boolean anyOnPeriodsBesides(String sheet, java.util.Collection<Long> periodIds,
+            java.util.Collection<Long> besides) {
+        return openings.findBySheetId(sheet).stream()
+                .anyMatch(o -> periodIds.contains(o.getPeriodId()) && !besides.contains(o.getId()));
     }
 
     /** The opening balances on the sheet added up: by person id, then by period id. */

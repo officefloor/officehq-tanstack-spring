@@ -193,6 +193,13 @@ public class PeriodService {
         return generate(sheet, user, from, from.plusYears(1).minusDays(1));
     }
 
+    /** Removes the sheet's periods with the ids (an undone rollover); writes nothing to the audit file. */
+    @Transactional
+    public void remove(String sheet, java.util.Collection<Long> ids) {
+        periods.deleteAllByIdInBatch(periods.findAllById(ids).stream()
+                .filter(p -> sheet.equals(p.getSheetId())).map(Period::getId).toList());
+    }
+
     /** The closed period whose dates contain the date, or null. */
     @Transactional(readOnly = true)
     public Period closedOn(String sheet, LocalDate date) {

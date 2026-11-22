@@ -8,6 +8,8 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
+import net.officefloor.hq.app.access.AccessService;
+import net.officefloor.hq.app.access.ViewerPasses;
 import net.officefloor.hq.app.sheet.Sheet;
 import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
@@ -50,10 +52,12 @@ public class PeriodController {
 
     private final PeriodService service;
     private final PeriodCloseService closer;
+    private final AccessService access;
 
-    public PeriodController(PeriodService service, PeriodCloseService closer) {
+    public PeriodController(PeriodService service, PeriodCloseService closer, AccessService access) {
         this.service = service;
         this.closer = closer;
+        this.access = access;
     }
 
     /** The sheet's periods, by from-date. */
@@ -80,10 +84,17 @@ public class PeriodController {
     public record GenerateView(int made) {
     }
 
-    /** Generates one period per calendar month between the dates, leaving out those that clash. */
+    /**
+     * Generates one period per calendar month between the dates, leaving out those that clash. A
+     * viewer's generate goes through with nothing made.
+     */
+    @ViewerPasses
     @PostMapping("/generate")
     public GenerateView generate(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid GenerateRequest request) {
+        if (access.isViewer(sheet, request.user())) {
+            return new GenerateView(0);
+        }
         return new GenerateView(service.generate(sheet, request.user(), request.from(), request.to()).size());
     }
 

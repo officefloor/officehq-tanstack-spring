@@ -26,6 +26,10 @@ public class RolloverController {
     public record Result(int made) {
     }
 
+    /** Who undoes the last rollover. */
+    public record UndoRequest(@NotBlank @Size(max = 100) String user) {
+    }
+
     private final RolloverService service;
 
     public RolloverController(RolloverService service) {
@@ -37,5 +41,12 @@ public class RolloverController {
     public Result rollover(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @RequestBody @Valid RolloverRequest request) {
         return new Result(service.rollover(sheet, request.user(), Integer.parseInt(request.year().strip())));
+    }
+
+    /** Undoes the sheet's last rollover. */
+    @PostMapping("/rollover/undo")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void undo(@PathVariable @NotBlank @Size(max = 100) String sheet, @RequestBody @Valid UndoRequest request) {
+        service.undo(sheet, request.user());
     }
 }

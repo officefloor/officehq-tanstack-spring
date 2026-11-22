@@ -39,6 +39,14 @@ public class OpeningBalance {
         this.amount = amount;
     }
 
+    public Long getId() {
+        return id;
+    }
+
+    public String getSheetId() {
+        return sheetId;
+    }
+
     public Long getPeriodId() {
         return periodId;
     }
