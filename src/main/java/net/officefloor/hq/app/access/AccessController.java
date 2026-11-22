@@ -86,6 +86,11 @@ public class AccessController {
             @NotNull @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String value) {
     }
 
+    /** The grace days as entered: blank for off, else a whole number of days, 0 to 9999. */
+    public record GraceDaysRequest(@NotBlank @Size(max = 100) String user,
+            @NotNull @Pattern(regexp = "|\\d{1,4}") String value) {
+    }
+
     /** A permission entry as entered: a comma separated list of roles, blank for the standing rule. */
     public record PermissionRequest(@NotBlank @Size(max = 100) String user,
             @NotNull @Size(max = 100) String value) {
@@ -98,9 +103,9 @@ public class AccessController {
      */
     public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate,
             String periodNumberingFrom, Map<String, String> gradeTerms, String cap,
-            String proofThreshold, Map<String, String> permissions) {
+            String proofThreshold, Map<String, String> permissions, String graceDays) {
         static SettingsView of(DatedSettings dated, LocalDate today, LocalDate policyDate,
-                LocalDate periodNumberingFrom, Map<String, String> permissions) {
+                LocalDate periodNumberingFrom, Map<String, String> permissions, Integer graceDays) {
             Map<String, String> byGrade = new LinkedHashMap<>();
             for (Grade g : Grade.values()) {
                 byGrade.put(g.name(), Integer.toString(dated.termsOn(g, today)));
@@ -113,7 +118,8 @@ public class AccessController {
                     dated.latePctOn(today).toPlainString(), policyDate == null ? "" : policyDate.toString(),
                     periodNumberingFrom == null ? "" : periodNumberingFrom.toString(), byGrade,
                     cap == null ? "" : cap.toPlainString(),
-                    proofThreshold == null ? "" : proofThreshold.toPlainString(), permissions);
+                    proofThreshold == null ? "" : proofThreshold.toPlainString(), permissions,
+                    graceDays == null ? "" : graceDays.toString());
         }
     }
 
@@ -127,7 +133,7 @@ public class AccessController {
 
     private SettingsView settingsOf(String sheet) {
         return SettingsView.of(service.settings(sheet), service.today(sheet), service.policyDate(sheet),
-                service.periodNumberingFrom(sheet), service.permissions(sheet));
+                service.periodNumberingFrom(sheet), service.permissions(sheet), service.graceDays(sheet));
     }
 
     /** A from-date as entered: blank or missing for none (the sheet's today), else a date. */
@@ -249,6 +255,15 @@ public class AccessController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a date: " + request.value());
         }
         service.setPeriodNumberingFrom(sheet, request.user(), date);
+        return settingsOf(sheet);
+    }
+
+    /** Sets the grace days (blank: off); not dated, it moves no figure, only which periods a change of today closes. */
+    @PutMapping("/settings/grace-days")
+    public SettingsView setGraceDays(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestBody @Valid GraceDaysRequest request) {
+        String v = request.value();
+        service.setGraceDays(sheet, request.user(), v.isEmpty() ? null : Integer.parseInt(v));
         return settingsOf(sheet);
     }
 

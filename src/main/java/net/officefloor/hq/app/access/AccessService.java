@@ -167,6 +167,23 @@ public class AccessService {
         return policyDate;
     }
 
+    /** The sheet's grace days; null when blank (off). */
+    @Transactional(readOnly = true)
+    public Integer graceDays(String sheet) {
+        return requireSheet(sheet).getGraceDays();
+    }
+
+    /** Sets the sheet's grace days (null: blank, off), writing SETTING_CHANGED. Not dated. */
+    @Transactional
+    public Integer setGraceDays(String sheet, String user, Integer days) {
+        Sheet s = requireSheet(sheet);
+        s.setGraceDays(days);
+        sheets.flush();
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip()
+                + " key=grace-days value=" + (days == null ? "" : days.toString()));
+        return days;
+    }
+
     /** The sheet's period numbering from-date; null when blank (off). */
     @Transactional(readOnly = true)
     public LocalDate periodNumberingFrom(String sheet) {

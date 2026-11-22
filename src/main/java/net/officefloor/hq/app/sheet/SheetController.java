@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import net.officefloor.hq.app.period.PeriodCloseService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.access.ViewerPasses;
 import org.springframework.validation.annotation.Validated;
@@ -34,10 +35,12 @@ public class SheetController {
 
     private final SheetService service;
     private final RollupService rollup;
+    private final PeriodCloseService closer;
 
-    public SheetController(SheetService service, RollupService rollup) {
+    public SheetController(SheetService service, RollupService rollup, PeriodCloseService closer) {
         this.service = service;
         this.rollup = rollup;
+        this.closer = closer;
     }
 
     /** Loads (or, the first time, starts) the sheet with this id. */
@@ -54,10 +57,17 @@ public class SheetController {
         return new SheetView(id, service.today(id));
     }
 
-    /** Changes the sheet's today. */
+    /**
+     * Changes the sheet's today, then closes every open period past its grace days (when set),
+     * before the rollup of the change.
+     */
     @PostMapping("/{id}/today")
     public SheetView setToday(@PathVariable @NotBlank @Size(max = 100) String id,
             @RequestBody @Valid TodayRequest request) {
-        return SheetView.of(rollup.change(id, request.user(), () -> service.setToday(id, request.today())));
+        return SheetView.of(rollup.change(id, request.user(), () -> {
+            Sheet sheet = service.setToday(id, request.today());
+            closer.autoClose(id, request.user());
+            return sheet;
+        }));
     }
 }

@@ -1,6 +1,9 @@
 package net.officefloor.hq.app.period;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.Comparator;
+import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.access.Action;
@@ -44,6 +47,34 @@ public class PeriodCloseService {
         if (period.isClosed()) {
             throw new PeriodRefusedException("The period " + name + " is already closed");
         }
+        fix(sheet, user, period, "");
+        return period;
+    }
+
+    /**
+     * Closes, in order of their to-dates, every open period whose to-date plus the sheet's grace
+     * days is before the sheet's today, each exactly as a close by hand, writing PERIOD_CLOSED with
+     * auto=yes at its end. Nothing when the grace days are blank.
+     */
+    @Transactional
+    public void autoClose(String sheet, String user) {
+        sheets.lock(sheet);
+        Integer grace = sheets.graceDays(sheet);
+        if (grace == null) {
+            return;
+        }
+        LocalDate today = sheets.today(sheet);
+        List<Period> due = repository.findBySheetIdOrderByFromAsc(sheet).stream()
+                .filter(p -> !p.isClosed() && p.getTo().plusDays(grace).isBefore(today))
+                .sorted(Comparator.comparing(Period::getTo)).toList();
+        for (Period p : due) {
+            fix(sheet, user, p, " auto=yes");
+        }
+    }
+
+    /** Fixes the period's due-total and every person's for it, closing it; writes PERIOD_CLOSED. */
+    private void fix(String sheet, String user, Period period, String suffix) {
+        String name = period.getName();
         DueService.Dues due = dues.dues(sheet);
         BigDecimal total = due.periods().getOrDefault(name, BigDecimal.ZERO).setScale(2);
         due.peoplePeriods().forEach((person, byPeriod) -> personTotals.save(new PeriodPersonTotal(period.getId(),
@@ -52,8 +83,7 @@ public class PeriodCloseService {
         personTotals.flush();
         repository.flush();
         audit.recordOnCommit("PERIOD_CLOSED sheet=" + sheet + " by=" + user.strip() + " period=" + name
-                + " total=" + total.toPlainString());
-        return period;
+                + " total=" + total.toPlainString() + suffix);
     }
 
     /**

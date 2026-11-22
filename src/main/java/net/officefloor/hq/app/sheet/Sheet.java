@@ -43,6 +43,13 @@ public class Sheet {
     @Column(name = "period_numbering_from")
     private LocalDate periodNumberingFrom;
 
+    /**
+     * Grace days: when the sheet's today changes, every open period whose to-date plus these days
+     * is before the new today is closed. Null (blank) means off.
+     */
+    @Column(name = "grace_days")
+    private Integer graceDays;
+
     protected Sheet() {
     }
 
@@ -84,6 +91,14 @@ public class Sheet {
     /** Whether a claim opened now is numbered within its period. */
     public boolean numbersByPeriod() {
         return periodNumberingFrom != null && !today.isBefore(periodNumberingFrom);
+    }
+
+    public Integer getGraceDays() {
+        return graceDays;
+    }
+
+    public void setGraceDays(Integer graceDays) {
+        this.graceDays = graceDays;
     }
 
     public LocalDate getPolicyDate() {

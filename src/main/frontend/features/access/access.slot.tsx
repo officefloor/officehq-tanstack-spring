@@ -6,7 +6,7 @@ import { useSubmitOnce } from '../../api/submitOnce';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { GRADES } from '../people/people';
 import { sheetKey } from '../session/session';
-import { CAP, FLOOR, FROM_DATE, LATE_PCT, LIMIT, NUMBERING_FROM, PERM, PERM_ACTIONS, POLICY_DATE, TERMS, ROLES, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
+import { CAP, FLOOR, FROM_DATE, GRACE_DAYS, LATE_PCT, LIMIT, NUMBERING_FROM, PERM, PERM_ACTIONS, POLICY_DATE, TERMS, ROLES, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
 import type { RoleAssignment, Settings } from './access';
 
 /**
@@ -35,9 +35,14 @@ import type { RoleAssignment, Settings } from './access';
  * The permission matrix says, for each of open, settle, void, reassign, close and reopen, which
  * roles may take it (a comma separated list; blank keeps the standing rule). It is not dated, and
  * an entry is saved whenever its field was typed in or entered, so saving it blank clears it.
+ *
+ * The grace days (a whole number; blank: off) are not dated and are saved whenever their field was
+ * typed in or entered, so saving them blank turns them off: when the sheet's today is changed, every
+ * open period whose to-date plus the grace days is before the new today is closed.
  */
 function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const settings = useSettings(sheet);
+  const roles = useRoles(sheet);
   const queryClient = useQueryClient();
   const [limit, setLimit] = useState('');
   const [floor, setFloor] = useState('');
@@ -52,6 +57,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const [capTouched, setCapTouched] = useState(false);
   const [proofThreshold, setProofThreshold] = useState('');
   const [proofTouched, setProofTouched] = useState(false);
+  const [graceDays, setGraceDays] = useState('');
+  const [graceTouched, setGraceTouched] = useState(false);
   const [from, setFrom] = useState<Record<string, string>>({});
   const [perms, setPerms] = useState<Record<string, string>>({});
   const [permTouched, setPermTouched] = useState<Record<string, boolean>>({});
@@ -79,7 +86,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; perms: [string, string][] }) => {
+    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; graceDays: string | null; perms: [string, string][] }) => {
       let saved: Settings | undefined;
       if (body.limit !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit, from: body.from['clerk-limit'] ?? '' });
@@ -112,6 +119,9 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       if (body.proofThreshold !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/proof-threshold`, { user, value: body.proofThreshold, from: body.from['proof-threshold'] ?? '' });
       }
+      if (body.graceDays !== null) {
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/grace-days`, { user, value: body.graceDays });
+      }
       for (const [action, value] of body.perms) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/perm/${encodeURIComponent(action)}`, { user, value });
       }
@@ -135,6 +145,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setCapTouched(false);
       setProofThreshold('');
       setProofTouched(false);
+      setGraceDays('');
+      setGraceTouched(false);
       setFrom({});
       setPerms({});
       setPermTouched({});
@@ -152,6 +164,11 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError('');
+    // A viewer changes nothing: refused at once (the server refuses it too).
+    if (roles.data?.some((r) => r.user === user.trim() && r.role === 'viewer')) {
+      setError('A viewer may not change the settings.');
+      return;
+    }
     const l = limit.trim();
     const f = floor.trim();
     const t = terms.trim();
@@ -160,6 +177,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     const n = numberingFrom.trim();
     const k = cap.trim();
     const q = proofThreshold.trim();
+    const gd = graceDays.trim();
     const g = GRADES.map((grade) => [grade, (gradeTerms[grade] ?? '').trim()] as [string, string]).filter(([, v]) => v !== '');
     if (!LIMIT.test(l)) {
       setError('Type a clerk limit of 0.00 or more, with up to two decimals, or leave it blank for no limit.');
@@ -197,6 +215,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setError('Type a proof threshold of 0.00 or more, with up to two decimals, or leave it blank for none.');
       return;
     }
+    if (!GRACE_DAYS.test(gd)) {
+      setError('Type grace days as a whole number of days, or leave it blank for off.');
+      return;
+    }
     const dated = ['clerk-limit', 'floor', 'terms', 'late-pct', 'cap', 'proof-threshold', ...GRADES.map((grade) => `terms-${grade}`)];
     const froms: Record<string, string> = {};
     for (const key of dated) {
@@ -226,10 +248,12 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       from: froms,
       limit: l !== '' || froms['clerk-limit'] !== undefined
         || (f === '' && t === '' && g.length === 0 && p === '' && !policyTouched && !numberingTouched && !capTouched && froms['cap'] === undefined
-          && !proofTouched && q === '' && froms['proof-threshold'] === undefined && pm.length === 0)
+          && !proofTouched && q === '' && froms['proof-threshold'] === undefined && pm.length === 0
+          && !graceTouched && gd === '')
         ? l : null,
       cap: capTouched || k !== '' || froms['cap'] !== undefined ? k : null,
       proofThreshold: proofTouched || q !== '' || froms['proof-threshold'] !== undefined ? q : null,
+      graceDays: graceTouched || gd !== '' ? gd : null,
       policyDate: policyTouched ? d : null,
       numberingFrom: numberingTouched ? n : null,
       floor: f !== '' ? f : null,
@@ -377,6 +401,20 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           />
         </label>{' '}
         {fromField('proof-threshold')}{' '}
+        <label>
+          Grace days{' '}
+          <input
+            data-testid="setting-grace-days"
+            placeholder="days (blank: off)"
+            value={graceDays}
+            onFocus={() => setGraceTouched(true)}
+            onChange={(e) => {
+              setGraceDays(e.target.value);
+              setGraceTouched(true);
+              setError('');
+            }}
+          />
+        </label>{' '}
         {PERM_ACTIONS.map(([action, standing]) => (
           <span key={action}>
             <label>
@@ -457,6 +495,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           </span>
         </p>
       ))}
+      <p>
+        Grace days (blank: off):{' '}
+        <span data-testid="setting-grace-days-current">{save.isPending ? '' : (settings.data?.graceDays ?? '')}</span>
+      </p>
       <p>
         Period numbering from (blank: off):{' '}
         <span data-testid="setting-period-numbering-from-current">

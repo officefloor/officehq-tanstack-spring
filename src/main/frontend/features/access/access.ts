@@ -14,7 +14,9 @@ export type Settings = { clerkLimit: string; floor: string; terms: string; lateP
   /** A claim whose due is above it (on the claim's date) needs a proof to be settled or approved; blank: none. */
   proofThreshold: string;
   /** The roles that may take each action (comma separated), by action; blank: the standing rule. */
-  permissions: Record<string, string> };
+  permissions: Record<string, string>;
+  /** Grace days: a change of today closes every open period whose to-date plus these days is before it; blank: off. Not dated. */
+  graceDays: string };
 
 export const ROLES = ['clerk', 'steward', 'viewer'] as const;
 
@@ -51,6 +53,9 @@ export const NUMBERING_FROM = /^(\d{4}-\d{2}-\d{2})?$/;
 
 /** A setting's from-date as entered: yyyy-mm-dd (blank, the sheet's today, is not checked here). */
 export const FROM_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Grace days as entered: blank (off), or a whole number of days. */
+export const GRACE_DAYS = /^(\d{1,4})?$/;
 
 /** Terms as entered: a whole number of days. */
 export const TERMS = /^\d{1,4}$/;

@@ -121,6 +121,12 @@ public class SheetService {
         return sheets.findById(id).map(Sheet::numbersByPeriod).orElseThrow(() -> new SheetNotFoundException(id));
     }
 
+    /** The sheet's grace days; null when blank (off). */
+    @Transactional(readOnly = true)
+    public Integer graceDays(String id) {
+        return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id)).getGraceDays();
+    }
+
     /** Locks the sheet's row until the calling transaction ends; refuses an unknown sheet. */
     @Transactional
     public void lock(String id) {
