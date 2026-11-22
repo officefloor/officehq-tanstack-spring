@@ -1,0 +1,565 @@
+diff --git a/src/main/frontend/features/access/access.slot.tsx b/src/main/frontend/features/access/access.slot.tsx
+index e228fe1..b5e75f6 100644
+--- a/src/main/frontend/features/access/access.slot.tsx
++++ b/src/main/frontend/features/access/access.slot.tsx
+@@ -5,7 +5,7 @@ import { putJson } from '../../api/http';
+ import { useSubmitOnce } from '../../api/submitOnce';
+ import { SheetPanels } from '../../slots/defs/sheetPanels';
+ import { sheetKey } from '../session/session';
+-import { FLOOR, LATE_PCT, LIMIT, POLICY_DATE, TERMS, ROLES, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
++import { FLOOR, LATE_PCT, LIMIT, NUMBERING_FROM, POLICY_DATE, TERMS, ROLES, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
+ import type { RoleAssignment, Settings } from './access';
+ 
+ /**
+@@ -15,7 +15,8 @@ import type { RoleAssignment, Settings } from './access';
+  * overdue) and the policy date (a claim dated before it rounds half up, on or after it half to
+  * even; blank: the sheet's today). Saving saves each field typed in; with every field blank it
+  * clears the clerk limit. The policy date is saved whenever its field was typed in, so typing it
+- * blank clears it.
++ * blank clears it. The period numbering from-date (blank: off) is saved the same way: while it is
++ * a date and the sheet's today is on or after it, a claim opened is numbered within its period.
+  */
+ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+   const settings = useSettings(sheet);
+@@ -26,12 +27,14 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+   const [latePct, setLatePct] = useState('');
+   const [policyDate, setPolicyDate] = useState('');
+   const [policyTouched, setPolicyTouched] = useState(false);
++  const [numberingFrom, setNumberingFrom] = useState('');
++  const [numberingTouched, setNumberingTouched] = useState(false);
+   const [error, setError] = useState('');
+ 
+   const once = useSubmitOnce();
+   const save = useMutation({
+     onSettled: once.release,
+-    mutationFn: async (body: { limit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null }) => {
++    mutationFn: async (body: { limit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; numberingFrom: string | null }) => {
+       let saved: Settings | undefined;
+       if (body.limit !== null) {
+         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit });
+@@ -48,6 +51,9 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+       if (body.policyDate !== null) {
+         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/policy-date`, { user, value: body.policyDate });
+       }
++      if (body.numberingFrom !== null) {
++        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/period-numbering-from`, { user, value: body.numberingFrom });
++      }
+       return {
+         saved,
+         figuresMoved: body.floor !== null || body.terms !== null || body.latePct !== null || body.policyDate !== null,
+@@ -61,6 +67,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+       setLatePct('');
+       setPolicyDate('');
+       setPolicyTouched(false);
++      setNumberingFrom('');
++      setNumberingTouched(false);
+       // The floor moves every live due and total, the terms every due-by and overdue figure, and
+       // the late percent every overdue claim's due, the policy date how every live due rounds,
+       // so everything on the sheet is re-read.
+@@ -80,6 +88,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+     const t = terms.trim();
+     const p = latePct.trim();
+     const d = policyDate.trim();
++    const n = numberingFrom.trim();
+     if (!LIMIT.test(l)) {
+       setError('Type a clerk limit of 0.00 or more, with up to two decimals, or leave it blank for no limit.');
+       return;
+@@ -100,10 +109,15 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+       setError('Type a policy date as yyyy-mm-dd, or leave it blank for the sheet\'s today.');
+       return;
+     }
++    if (!NUMBERING_FROM.test(n) || (n !== '' && Number.isNaN(Date.parse(n)))) {
++      setError('Type a period numbering from-date as yyyy-mm-dd, or leave it blank for off.');
++      return;
++    }
+     if (!once.take()) return;
+     save.mutate({
+-      limit: l !== '' || (f === '' && t === '' && p === '' && !policyTouched) ? l : null,
++      limit: l !== '' || (f === '' && t === '' && p === '' && !policyTouched && !numberingTouched) ? l : null,
+       policyDate: policyTouched ? d : null,
++      numberingFrom: numberingTouched ? n : null,
+       floor: f !== '' ? f : null,
+       terms: t !== '' ? t : null,
+       latePct: p !== '' ? p : null,
+@@ -179,6 +193,23 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+             }}
+           />
+         </label>{' '}
++        <label>
++          Period numbering from{' '}
++          <input
++            data-testid="setting-period-numbering-from"
++            placeholder="yyyy-mm-dd (blank: off)"
++            value={numberingFrom}
++            onKeyDown={(e) => {
++              // Deleting in an already blank field types it blank: that turns period numbering off.
++              if (e.key === 'Delete' || e.key === 'Backspace') setNumberingTouched(true);
++            }}
++            onChange={(e) => {
++              setNumberingFrom(e.target.value);
++              setNumberingTouched(true);
++              setError('');
++            }}
++          />
++        </label>{' '}
+         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
+           Save settings
+         </button>
+@@ -214,6 +245,12 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
+           {save.isPending ? '' : (settings.data?.policyDate ?? '')}
+         </span>
+       </p>
++      <p>
++        Period numbering from (blank: off):{' '}
++        <span data-testid="setting-period-numbering-from-current">
++          {save.isPending ? '' : (settings.data?.periodNumberingFrom ?? '')}
++        </span>
++      </p>
+     </section>
+   );
+ }
+diff --git a/src/main/frontend/features/access/access.ts b/src/main/frontend/features/access/access.ts
+index 3f8fbe4..b117747 100644
+--- a/src/main/frontend/features/access/access.ts
++++ b/src/main/frontend/features/access/access.ts
+@@ -6,7 +6,7 @@ import { sheetKey } from '../session/session';
+ export type RoleAssignment = { user: string; role: 'clerk' | 'steward' };
+ 
+ /** The sheet's settings; a blank clerk limit means no limit. The floor is the least a live due can be. */
+-export type Settings = { clerkLimit: string; floor: string; terms: string; latePct: string; policyDate: string };
++export type Settings = { clerkLimit: string; floor: string; terms: string; latePct: string; policyDate: string; periodNumberingFrom: string };
+ 
+ export const ROLES = ['clerk', 'steward'] as const;
+ 
+@@ -22,6 +22,9 @@ export const LATE_PCT = /^\d{1,10}(\.\d{1,2})?$/;
+ /** A policy date as entered: blank (the sheet's today) or yyyy-mm-dd. */
+ export const POLICY_DATE = /^(\d{4}-\d{2}-\d{2})?$/;
+ 
++/** A period numbering from-date as entered: blank (off) or yyyy-mm-dd. */
++export const NUMBERING_FROM = /^(\d{4}-\d{2}-\d{2})?$/;
++
+ /** Terms as entered: a whole number of days. */
+ export const TERMS = /^\d{1,4}$/;
+ 
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index dca3426..9628a0d 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -71,7 +71,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
+   const once = useSubmitOnce();
+   const save = useMutation({
+     onSettled: once.release,
+-    mutationFn: (body: { id?: number; amount: string; date: string | null; note: string; corrects: number | null }) => {
++    mutationFn: (body: { id?: number; amount: string; date: string | null; note: string; corrects: string | null }) => {
+       const payload = { user, amount: body.amount, date: body.date, note: body.note, corrects: body.corrects };
+       return body.id === undefined
+         ? postJson<Claim>(personClaimsPath(sheet, person.id), payload)
+@@ -142,7 +142,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
+       return;
+     }
+     if (!once.take()) return;
+-    save.mutate({ id: editing, amount: a, date: d === '' ? null : d, note, corrects: k === '' ? null : Number(k) });
++    save.mutate({ id: editing, amount: a, date: d === '' ? null : d, note, corrects: k === '' ? null : k });
+   };
+ 
+   const openEditor = (c: Claim) => {
+@@ -152,7 +152,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
+     setAmount(c.amount);
+     setDate(c.date);
+     setNote(c.note);
+-    setCorrects(c.corrects === null ? '' : String(c.corrects));
++    setCorrects(c.corrects ?? '');
+   };
+ 
+   const field = (set: (v: string) => void) => (e: { target: { value: string } }) => {
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 66a816c..765926d 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -14,14 +14,14 @@ export type Claim = {
+   date: string;
+   note: string;
+   status: ClaimStatus;
+-  /** The claim's number on the sheet, given when it is opened; null for a draft or a void claim. */
+-  number: number | null;
++  /** The claim's number as shown, given when it is opened: sheet-wide (1, 2, ...) or within its period (P1-1, X-1); null for a draft. */
++  number: string | null;
+   /** Who opened the claim; null for a claim never opened. */
+   openedBy: string | null;
+   /** Whether the claim is bound to its figure by its person's last statement. */
+   stated: boolean;
+   /** The number of the settled claim this correction (a negative amount) corrects; null otherwise. */
+-  corrects: number | null;
++  corrects: string | null;
+ };
+ export type ClaimSummary = { claimed: Record<string, string>; total: string };
+ 
+@@ -56,5 +56,5 @@ export const AMOUNT = /^\d+(\.\d{1,2})?$/;
+ /** An amount as entered on the claim form: may be negative (a correction), with up to two decimals. */
+ export const SIGNED_AMOUNT = /^-?\d+(\.\d{1,2})?$/;
+ 
+-/** A claim number as entered: a whole number above zero. */
+-export const CLAIM_NUMBER = /^[1-9]\d*$/;
++/** A claim number as entered: a sheet-wide number (1, 2, ...) or a number within a period (P1-1, X-1). */
++export const CLAIM_NUMBER = /^\S{1,120}$/;
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index f96a65a..54add1e 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -61,13 +61,20 @@ public class AccessController {
+             @NotNull @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String value) {
+     }
+ 
++    /** The period numbering from-date as entered: blank for off, else a date (yyyy-mm-dd). */
++    public record PeriodNumberingFromRequest(@NotBlank @Size(max = 100) String user,
++            @NotNull @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String value) {
++    }
++
+     /** The sheet's settings; a blank clerk limit is unset, a blank policy date is the sheet's today. Terms are in days. */
+-    public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate) {
++    public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate,
++            String periodNumberingFrom) {
+         static SettingsView of(BigDecimal limit, BigDecimal floor, int terms, BigDecimal latePct,
+-                LocalDate policyDate) {
++                LocalDate policyDate, LocalDate periodNumberingFrom) {
+             return new SettingsView(limit == null ? "" : limit.setScale(2).toPlainString(),
+                     floor.setScale(2).toPlainString(), Integer.toString(terms),
+-                    latePct.setScale(2).toPlainString(), policyDate == null ? "" : policyDate.toString());
++                    latePct.setScale(2).toPlainString(), policyDate == null ? "" : policyDate.toString(),
++                    periodNumberingFrom == null ? "" : periodNumberingFrom.toString());
+         }
+     }
+ 
+@@ -81,7 +88,7 @@ public class AccessController {
+ 
+     private SettingsView settingsOf(String sheet) {
+         return SettingsView.of(service.clerkLimit(sheet), service.floor(sheet), service.terms(sheet),
+-                service.latePct(sheet), service.policyDate(sheet));
++                service.latePct(sheet), service.policyDate(sheet), service.periodNumberingFrom(sheet));
+     }
+ 
+     @GetMapping("/roles")
+@@ -146,4 +153,18 @@ public class AccessController {
+         rollup.change(sheet, request.user(), () -> service.setPolicyDate(sheet, request.user(), date));
+         return settingsOf(sheet);
+     }
++
++    /** Sets the period numbering from-date; it moves no figure, only how claims opened later are numbered. */
++    @PutMapping("/settings/period-numbering-from")
++    public SettingsView setPeriodNumberingFrom(@PathVariable @NotBlank @Size(max = 100) String sheet,
++            @RequestBody @Valid PeriodNumberingFromRequest request) {
++        LocalDate date;
++        try {
++            date = request.value().isEmpty() ? null : LocalDate.parse(request.value());
++        } catch (DateTimeParseException e) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a date: " + request.value());
++        }
++        service.setPeriodNumberingFrom(sheet, request.user(), date);
++        return settingsOf(sheet);
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 70df409..ff22a34 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -140,6 +140,23 @@ public class AccessService {
+         return policyDate;
+     }
+ 
++    /** The sheet's period numbering from-date; null when blank (off). */
++    @Transactional(readOnly = true)
++    public LocalDate periodNumberingFrom(String sheet) {
++        return requireSheet(sheet).getPeriodNumberingFrom();
++    }
++
++    /** Sets the sheet's period numbering from-date (null: blank, off), writing SETTING_CHANGED. */
++    @Transactional
++    public LocalDate setPeriodNumberingFrom(String sheet, String user, LocalDate from) {
++        Sheet s = requireSheet(sheet);
++        s.setPeriodNumberingFrom(from);
++        sheets.flush();
++        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip()
++                + " key=period-numbering-from value=" + (from == null ? "" : from.toString()));
++        return from;
++    }
++
+     /**
+      * Refuses a clerk settling a claim whose due is above the clerk limit. A steward settles
+      * anything; an unknown due (n/a) is within any limit.
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 8c49220..ffbf6fa 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -42,7 +42,19 @@ public class Claim {
+ 
+     /** The claim's number on its sheet, given when it is opened and kept (never reused) when it is voided; none for a claim never opened. */
+     @Column(name = "claim_number")
+-    private Integer number;
++    private Integer sheetNumber;
++
++    /** The number the claim shows: its sheet-wide number, or its number in its period's series (P1-1, X-1). */
++    @Column(name = "number_label", length = 120)
++    private String number;
++
++    /** The series a period-numbered claim is numbered in (the period's id, or X); null for a sheet-wide number. */
++    @Column(name = "number_series", length = 40)
++    private String numberSeries;
++
++    /** The claim's place in its series; null for a sheet-wide number. */
++    @Column(name = "number_seq")
++    private Integer numberSeq;
+ 
+     /** The due fixed when the claim was settled; null while it is live (or settled with no rate). */
+     @Column(name = "settled_due", precision = 14, scale = 2)
+@@ -61,21 +73,21 @@ public class Claim {
+     private BigDecimal statedDue;
+ 
+     /** The number of the settled claim this one corrects; set only on a correction (a negative amount). */
+-    @Column(name = "corrects")
+-    private Integer corrects;
++    @Column(name = "corrects", length = 120)
++    private String corrects;
+ 
+     protected Claim() {
+     }
+ 
+     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note,
+-            Integer corrects) {
++            String corrects) {
+         this.sheetId = sheetId;
+         this.personId = personId;
+         update(amount, date, note, corrects);
+     }
+ 
+     /** Changes the amount, date, note and the number it corrects. */
+-    public void update(BigDecimal amount, LocalDate date, String note, Integer corrects) {
++    public void update(BigDecimal amount, LocalDate date, String note, String corrects) {
+         this.amount = amount.setScale(2, RoundingMode.UNNECESSARY);
+         this.date = date;
+         this.note = note == null ? "" : note;
+@@ -87,7 +99,7 @@ public class Claim {
+         return amount.signum() < 0;
+     }
+ 
+-    public Integer getCorrects() {
++    public String getCorrects() {
+         return corrects;
+     }
+ 
+@@ -101,7 +113,15 @@ public class Claim {
+ 
+     /** Gives the claim its number when it is opened. */
+     void number(int number) {
+-        this.number = number;
++        this.sheetNumber = number;
++        this.number = Integer.toString(number);
++    }
++
++    /** Gives the claim its number in a series as it is opened: <prefix>-<seq>. */
++    void number(String series, String prefix, int seq) {
++        this.numberSeries = series;
++        this.numberSeq = seq;
++        this.number = prefix + "-" + seq;
+     }
+ 
+     /** Fixes the claim's due as it is settled. */
+@@ -142,7 +162,7 @@ public class Claim {
+         return settledDue;
+     }
+ 
+-    public Integer getNumber() {
++    public String getNumber() {
+         return number;
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 401bd9a..df1b73c 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -4,7 +4,7 @@ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.Digits;
+ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.NotNull;
+-import jakarta.validation.constraints.Positive;
++import jakarta.validation.constraints.Pattern;
+ import jakarta.validation.constraints.Size;
+ import java.math.BigDecimal;
+ import java.time.LocalDate;
+@@ -32,7 +32,7 @@ public class ClaimController {
+      *  names the number of the settled claim it corrects); a null date is today. */
+     public record ClaimRequest(@NotBlank @Size(max = 100) String user,
+             @NotNull @Digits(integer = 12, fraction = 2) BigDecimal amount,
+-            LocalDate date, @Size(max = 1000) String note, @Positive Integer corrects) {
++            LocalDate date, @Size(max = 1000) String note, @Size(max = 120) @Pattern(regexp = "[^\\s]+") String corrects) {
+     }
+ 
+     /** Who changes a claim's status. */
+@@ -41,7 +41,7 @@ public class ClaimController {
+ 
+     /** A claim; the amount is shown with two decimals. */
+     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
+-            Integer number, String openedBy, boolean stated, Integer corrects) {
++            String number, String openedBy, boolean stated, String corrects) {
+         static ClaimView of(Claim c) {
+             return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
+                     c.getStatus(), c.getNumber(), c.getOpenedBy(), c.isStated(),
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java b/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
+index 9c4e810..c49dc29 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
+@@ -15,9 +15,13 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
+     List<Claim> findBySheetIdAndPersonId(String sheetId, Long personId);
+ 
+     /** Whether the person has a claim with the number in the status. */
+-    boolean existsBySheetIdAndPersonIdAndNumberAndStatus(String sheetId, Long personId, Integer number,
++    boolean existsBySheetIdAndPersonIdAndNumberAndStatus(String sheetId, Long personId, String number,
+             ClaimStatus status);
+ 
++    /** The last place given out in a numbering series of the sheet; null before the first. */
++    @Query("select max(c.numberSeq) from Claim c where c.sheetId = :sheetId and c.numberSeries = :series")
++    Integer lastInSeries(String sheetId, String series);
++
+     Optional<Claim> findByIdAndSheetIdAndPersonId(Long id, String sheetId, Long personId);
+ 
+     /** Each person's claimed on the sheet: rows of (person id, sum of amounts) over the claims in the statuses. */
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index a8afe77..e8b0497 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -10,6 +10,7 @@ import java.util.Map;
+ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.access.AccessService;
+ import net.officefloor.hq.app.due.DueService;
++import net.officefloor.hq.app.period.Period;
+ import net.officefloor.hq.app.period.PeriodService;
+ import net.officefloor.hq.app.rate.RateService;
+ import net.officefloor.hq.app.person.Person;
+@@ -73,7 +74,7 @@ public class ClaimService {
+     /** Adds a claim to the person; a missing date takes the sheet's today. */
+     @Transactional
+     public Claim add(String sheet, String user, Long personId, BigDecimal amount, LocalDate date, String note,
+-            Integer corrects) {
++            String corrects) {
+         Person person = requirePerson(sheet, personId);
+         requireCorrection(sheet, personId, amount, corrects);
+         LocalDate on = date != null ? date : sheets.today(sheet);
+@@ -88,7 +89,7 @@ public class ClaimService {
+      *  claim is refused: an open claim is changed by voiding it and adding a new one. */
+     @Transactional
+     public Claim update(String sheet, String user, Long personId, Long id, BigDecimal amount, LocalDate date,
+-            String note, Integer corrects) {
++            String note, String corrects) {
+         Claim claim = claims.findByIdAndSheetIdAndPersonId(id, sheet, personId)
+                 .orElseThrow(() -> new ClaimNotFoundException(sheet, personId, id));
+         if (claim.getStatus() != ClaimStatus.DRAFT) {
+@@ -140,7 +141,17 @@ public class ClaimService {
+         claim.changeStatus(next);
+         switch (next) {
+             case OPEN -> {
+-                claim.number(sheets.nextClaimNumber(sheet));
++                if (sheets.numbersByPeriod(sheet)) {
++                    // Numbered within its period (or X when in none), counting from 1 in each; the
++                    // sheet's row stays locked so claims opened at once get different numbers.
++                    sheets.lock(sheet);
++                    Period period = PeriodService.of(periods.list(sheet), claim.getDate());
++                    String series = period == null ? "X" : "P" + period.getId();
++                    Integer last = claims.lastInSeries(sheet, series);
++                    claim.number(series, period == null ? "X" : period.getName(), last == null ? 1 : last + 1);
++                } else {
++                    claim.number(sheets.nextClaimNumber(sheet));
++                }
+                 claim.openedBy(user.strip());
+             }
+             case SETTLED -> claim.settledDue(shownDue);
+@@ -162,7 +173,7 @@ public class ClaimService {
+     }
+ 
+     /** A negative amount must name, by number, a SETTLED claim of the same person; only a negative amount may name one. */
+-    private void requireCorrection(String sheet, Long personId, BigDecimal amount, Integer corrects) {
++    private void requireCorrection(String sheet, Long personId, BigDecimal amount, String corrects) {
+         if (amount.signum() >= 0) {
+             if (corrects != null) {
+                 throw new ClaimCorrectionException("Only a negative amount corrects a claim");
+@@ -180,7 +191,7 @@ public class ClaimService {
+     }
+ 
+     /** Writes the claim's audit line, ending with number=<number> when the claim has (or had) one. */
+-    private void record(String event, String sheet, String user, Person person, Claim claim, Integer number,
++    private void record(String event, String sheet, String user, Person person, Claim claim, String number,
+             String extra) {
+         audit.recordOnCommit(event + " sheet=" + sheet + " by=" + user.strip() + " person=" + person.getName()
+                 + " amount=" + claim.getAmount().setScale(2).toPlainString() + " date=" + claim.getDate()
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 81367f7..5ced994 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -53,6 +53,13 @@ public class Sheet {
+     @Column(name = "policy_date")
+     private LocalDate policyDate;
+ 
++    /**
++     * Period numbering from this date: while the sheet's today is on or after it, a claim opened is
++     * numbered within its period. Null (blank) means off.
++     */
++    @Column(name = "period_numbering_from")
++    private LocalDate periodNumberingFrom;
++
+     protected Sheet() {
+     }
+ 
+@@ -115,6 +122,19 @@ public class Sheet {
+         this.latePct = latePct;
+     }
+ 
++    public LocalDate getPeriodNumberingFrom() {
++        return periodNumberingFrom;
++    }
++
++    public void setPeriodNumberingFrom(LocalDate periodNumberingFrom) {
++        this.periodNumberingFrom = periodNumberingFrom;
++    }
++
++    /** Whether a claim opened now is numbered within its period. */
++    public boolean numbersByPeriod() {
++        return periodNumberingFrom != null && !today.isBefore(periodNumberingFrom);
++    }
++
+     public LocalDate getPolicyDate() {
+         return policyDate;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 0106bd8..c91c11a 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -71,6 +71,12 @@ public class SheetService {
+         return sheet.nextClaimNumber();
+     }
+ 
++    /** Whether a claim opened now is numbered within its period (the setting is a date and today is on or after it). */
++    @Transactional(readOnly = true)
++    public boolean numbersByPeriod(String id) {
++        return sheets.findById(id).map(Sheet::numbersByPeriod).orElseThrow(() -> new SheetNotFoundException(id));
++    }
++
+     /** Locks the sheet's row until the calling transaction ends; refuses an unknown sheet. */
+     @Transactional
+     public void lock(String id) {
+diff --git a/src/main/resources/db/migration/V26__period_numbering.sql b/src/main/resources/db/migration/V26__period_numbering.sql
+new file mode 100644
+index 0000000..d2e2eb3
+--- /dev/null
++++ b/src/main/resources/db/migration/V26__period_numbering.sql
+@@ -0,0 +1,13 @@
++-- Period numbering: from this date (blank: off), a claim opened on or after it is numbered within
++-- its period, <period name>-<n>, or X-<n> when its date is in no period.
++ALTER TABLE sheet ADD COLUMN period_numbering_from DATE;
++-- The number a claim shows: its sheet-wide number ("1", "2", ...) or its number in a series
++-- ("P1-1", "X-1"). number_series names the series (the period's id, or X) and number_seq the
++-- place in it; both are null for a sheet-wide number.
++ALTER TABLE claim ADD COLUMN number_label VARCHAR(120);
++ALTER TABLE claim ADD COLUMN number_series VARCHAR(40);
++ALTER TABLE claim ADD COLUMN number_seq INT;
++UPDATE claim SET number_label = CAST(claim_number AS VARCHAR(120)) WHERE claim_number IS NOT NULL;
++CREATE UNIQUE INDEX claim_sheet_series_seq_idx ON claim (sheet_id, number_series, number_seq);
++-- A correction names the claim it corrects by the number it shows.
++ALTER TABLE claim ALTER COLUMN corrects SET DATA TYPE VARCHAR(120);
