@@ -55,8 +55,8 @@ import org.springframework.transaction.annotation.Transactional;
  * count in none of these totals (each claim still shows its due), unless a statement binds them;
  * their other claims still count. From the day a person's retirement date is reached (the sheet's
  * today on or after it) all their OPEN and PENDING claims are left out the same way. A claim's live due (not settled, not bound by a statement) is
- * the greater of the floor in force on its date and its rate figure plus its late charge; the
- * floor is applied last. A bound claim's due is the due it showed when its statement was taken.
+ * its floored figure (the greater of the floor in force on its date and its rate figure) plus the
+ * late charge worked out on that floored figure; the floor is applied first. A bound claim's due is the due it showed when its statement was taken.
  * Settled and closed-period figures keep what they were fixed at.
  * <p>
  * A person's due-total is at most the sheet's cap (blank: none): when the sum of their figures is
@@ -73,7 +73,7 @@ import org.springframework.transaction.annotation.Transactional;
  * people.
  * <p>
  * An overdue claim's due gains, for each full 30 days past its due-by, the late percent in force on
- * that boundary date (the due-by plus 30, 60, 90 ... days) of its rate figure (never the floor) plus the charges of the boundaries before it
+ * that boundary date (the due-by plus 30, 60, 90 ... days) of its floored figure plus the charges of the boundaries before it
  * (the charge compounds), each rounded like a due and added on top; a
  * boundary whose percent is 0.00 adds nothing. While no statement binds the claim the charge follows the sheet's
  * today; a statement binds it as shown (and the next statement rebinds that bound figure); settling freezes it into the settled due. Overdue-totals include it.
@@ -338,8 +338,9 @@ public class DueService {
             LocalDate lateFrom = settings.lateFrom(personOf.get(c.getPersonId()).gradeOn(c.getDate()), c.getDate(), dueBy);
             boolean late = c.getStatus().isOpen() && !c.isDeferredOn(today) && lateFrom.isBefore(today);
             BigDecimal due = c.getSettledDue() != null || c.isCorrection() || c.isBound() ? figure
-                    : floored(late && !c.isWaived() ? withLateCharge(figure, settings::latePctOn, lateFrom, today, mode) : figure,
-                            settings.floorOn(c.getDate()));
+                    : late && !c.isWaived()
+                            ? withLateCharge(floored(figure, settings.floorOn(c.getDate())), settings::latePctOn, lateFrom, today, mode)
+                            : floored(figure, settings.floorOn(c.getDate()));
             claimDue.put(c.getId(), due);
             boolean counted = ClaimService.counts(c, personOf.get(c.getPersonId()), today);
             if (counted && c.getStatus().isOpen() && !c.getDate().isBefore(activeFrom)
@@ -558,8 +559,9 @@ public class DueService {
             LocalDate lateFrom = settings.lateFrom(person.gradeOn(c.getDate()), c.getDate(), c.getDueBy());
             boolean late = status.isOpen() && !deferred && lateFrom.isBefore(asOf);
             BigDecimal due = settledDue != null || c.isCorrection() || isBound ? figure
-                    : floored(late && !c.isWaivedAsOf(asOf) ? withLateCharge(figure, settings::latePctOn, lateFrom, asOf, mode) : figure,
-                            settings.floorOn(c.getDate()));
+                    : late && !c.isWaivedAsOf(asOf)
+                            ? withLateCharge(floored(figure, settings.floorOn(c.getDate())), settings::latePctOn, lateFrom, asOf, mode)
+                            : floored(figure, settings.floorOn(c.getDate()));
             dues.put(c.getId(), due);
             boolean leftOut = status.isOpen() && !isBound
                     && (person.isHeldOnAsOf(c.getDate(), asOf) || person.isRetiredAsOf(asOf));

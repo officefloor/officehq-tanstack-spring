@@ -1234,8 +1234,8 @@ public class ClaimService {
 
     /**
      * The claim's due as shown: an OPEN or PENDING stated claim shows its stated
-     * due as is (late charge and floor included), else today's rates, plus its late charge while it is open
-     * and overdue, then raised to the floor. A correction has neither floor nor late charge. Rounding follows the
+     * due as is (late charge and floor included), else today's rates raised to the floor, plus the late charge
+     * on that floored figure while it is open and overdue. A correction has neither floor nor late charge. Rounding follows the
      * policy date by the claim's date (a correction's by the date of the claim it corrects).
      */
     private BigDecimal shownDue(String sheet, Person person, Claim claim) {
@@ -1246,15 +1246,15 @@ public class ClaimService {
         if (claim.isCorrection() || claim.isBound()) {
             return figure; // a statement binds the due as shown, late charge and floor included
         }
-        BigDecimal charged = claim.getStatus().isOpen() && !claim.isDeferredOn(sheets.today(sheet)) && !claim.isWaived()
-                ? DueService.withLateCharge(figure, sheets.settings(sheet)::latePctOn,
+        BigDecimal floored = DueService.floored(figure, sheets.floor(sheet, claim.getDate()));
+        return claim.getStatus().isOpen() && !claim.isDeferredOn(sheets.today(sheet)) && !claim.isWaived()
+                ? DueService.withLateCharge(floored, sheets.settings(sheet)::latePctOn,
                         lateFrom(sheet, person, claim), sheets.today(sheet), mode)
-                : figure;
-        return DueService.floored(charged, sheets.floor(sheet, claim.getDate()));
+                : floored;
     }
 
-    /** The claim's due as if it were OPEN and bound by no statement: today's rates plus its late
-     *  charge when overdue today, then raised to the floor. A correction has neither floor nor late charge. */
+    /** The claim's due as if it were OPEN and bound by no statement: today's rates raised to the floor,
+     *  plus the late charge on that floored figure when overdue today. A correction has neither floor nor late charge. */
     private BigDecimal openUnboundDue(String sheet, Person person, Claim claim) {
         RoundingMode mode = DueService.rounding(sheets.settings(sheet), roundsBy(sheet, claim), sheets.policyDate(sheet));
         BigDecimal live = DueService.due(claim.getAmount(),
@@ -1262,9 +1262,9 @@ public class ClaimService {
         if (claim.isCorrection()) {
             return live;
         }
-        BigDecimal charged = claim.isWaived() ? live : DueService.withLateCharge(live, sheets.settings(sheet)::latePctOn,
+        BigDecimal floored = DueService.floored(live, sheets.floor(sheet, claim.getDate()));
+        return claim.isWaived() ? floored : DueService.withLateCharge(floored, sheets.settings(sheet)::latePctOn,
                 lateFrom(sheet, person, claim), sheets.today(sheet), mode);
-        return DueService.floored(charged, sheets.floor(sheet, claim.getDate()));
     }
 
     /** The date the claim's lateness counts from: its due-by plus its grade's grace days in force on its date. */
