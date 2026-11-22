@@ -1,0 +1,64 @@
+{
+  "checkpoint": 14,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp14_edit-conflict",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "When a person is edited, the form remembers which version of the person it loaded. If someone\nelse has saved that person in the meantime, saving is refused with an error on the form, nothing\nis stored, and the form shows the current values; opening the editor again and saving works.\nSubmitting any form twice before the first submit has answered stores one record, not two.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nWhen a person is edited, the form remembers which version of the person it loaded. If someone\nelse has saved that person in the meantime, saving is refused with an error on the form, nothing\nis stored, and the form shows the current values; opening the editor again and saving works.\nSubmitting any form twice before the first submit has answered stores one record, not two.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "d3a6cf5eb02676535c2060457f33354b0c2bc2d7",
+  "reset_sha": "",
+  "preagent_sha": "b8c29789c7bdd40da3ec6d4f7c6b48bd93fa614b",
+  "prev_sha": "b8c29789c7bdd40da3ec6d4f7c6b48bd93fa614b",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.782804,
+    "input_tokens": 30,
+    "output_tokens": 9653,
+    "cache_read_tokens": 670480,
+    "cache_creation_tokens": 56941,
+    "num_turns": 16,
+    "duration_ms": 146145,
+    "duration_api_ms": 91623,
+    "model": "claude-opus-5-5",
+    "session_id": "e87f0991-a357-4af4-882a-216171816856",
+    "stop_reason": "success",
+    "result_text": "Both parts of the change are in, and `bin/e2e` passes all 4 acceptance tests, including the expected audit lines.\n\n**Saving over someone else's edit**\n- Each person now has a version number, which goes up every time they're saved. This needed a new database column (`V12__person_version.sql`).\n- The person editor remembers the version it loaded and sends it with the save. If someone else has saved the person since, the server refuses with status 412. It stores nothing and writes no audit record (`PersonStaleException`, checked in `PersonService.update`).\n- I picked 412 because 409 already means \"name taken\", so the form can tell the two refusals apart.\n- If two saves land at almost the same moment, the database's own version check catches the second one and refuses it the same way.\n- On a refusal, `person-form-error` shows a message, the people list is re-read, and the form refills with the current name, grade and version. So the next save, or reopening the editor and saving, goes through.\n- Editing a person now requires the version. Adding a person doesn't change.\n\n**Double submits**\n- A small new helper, `useSubmitOnce` in `api/submitOnce.ts`, ignores a second submit until the first one has had its answer from the server.\n- Greying out the submit button wasn't enough on its own: the second click of a double click can land before the button is disabled.\n- I added it to every form that sends something: people, claims, rates, the today date and the sheet loader. The tests only double-click the claim form.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.782804,
+        "num_turns": 16,
+        "duration_ms": 146145,
+        "duration_api_ms": 91623,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp14.agent.jsonl",
+  "agent_diff_file": "cp14.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
