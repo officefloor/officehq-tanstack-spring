@@ -17,7 +17,11 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     Optional<Claim> findByIdAndSheetIdAndPersonId(Long id, String sheetId, Long personId);
 
     /** Each person's claimed on the sheet: rows of (person id, sum of amounts) over the claims in the statuses. */
-    @Query("select c.personId, sum(c.amount) from Claim c where c.sheetId = :sheetId and c.status in :statuses"
+    /** Each person's claimed on the sheet: rows of (person id, sum of amounts) over the claims in the
+     *  statuses, leaving out the OPEN claims of a person on hold. */
+    @Query("select c.personId, sum(c.amount) from Claim c, Person p where p.id = c.personId"
+            + " and c.sheetId = :sheetId and c.status in :statuses"
+            + " and (p.held = false or c.status <> net.officefloor.hq.app.claim.ClaimStatus.OPEN)"
             + " group by c.personId")
     List<Object[]> claimedByPerson(String sheetId, Collection<ClaimStatus> statuses);
 }

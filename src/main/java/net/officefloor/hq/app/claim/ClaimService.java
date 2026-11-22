@@ -52,7 +52,7 @@ public class ClaimService {
     private static final List<ClaimStatus> COUNTED = Arrays.stream(ClaimStatus.values()).filter(ClaimStatus::counts)
             .toList();
 
-    /** Each person's claimed (sum of their OPEN and SETTLED claims' amounts) and everyone's claimed added up. */
+    /** Each person's claimed (sum of their OPEN and SETTLED claims' amounts, an OPEN claim only while they are not on hold) and everyone's claimed added up. */
     @Transactional(readOnly = true)
     public Summary summary(String sheet) {
         sheets.today(sheet);

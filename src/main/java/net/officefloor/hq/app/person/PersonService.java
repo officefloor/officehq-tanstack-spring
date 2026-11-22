@@ -79,6 +79,18 @@ public class PersonService {
         return person;
     }
 
+    /** Puts a person on hold, or takes them off hold when already held. */
+    @Transactional
+    public Person toggleHold(String sheet, String user, Long id) {
+        Person person = people.findByIdAndSheetId(id, sheet)
+                .orElseThrow(() -> new PersonNotFoundException(sheet, id));
+        person.setHeld(!person.isHeld());
+        people.flush();
+        audit.recordOnCommit((person.isHeld() ? "PERSON_HELD" : "PERSON_RELEASED") + " sheet=" + sheet + " by="
+                + user.strip() + " name=" + person.getName());
+        return person;
+    }
+
     private void record(String event, String sheet, String user, Person person) {
         audit.recordOnCommit(event + " sheet=" + sheet + " by=" + user.strip()
                 + " name=" + person.getName() + " grade=" + person.getGrade());

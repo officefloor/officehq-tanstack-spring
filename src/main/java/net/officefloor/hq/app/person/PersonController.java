@@ -36,9 +36,15 @@ public class PersonController {
     public record RetireRequest(@NotBlank @Size(max = 100) String user, LocalDate from) {
     }
 
-    public record PersonView(Long id, String name, Grade grade, long version, LocalDate retiredFrom) {
+    /** A hold or release: who presses it. */
+    public record HoldRequest(@NotBlank @Size(max = 100) String user) {
+    }
+
+    public record PersonView(Long id, String name, Grade grade, long version, LocalDate retiredFrom,
+            boolean held) {
         static PersonView of(Person p) {
-            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(), p.getRetiredFrom());
+            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(), p.getRetiredFrom(),
+                    p.isHeld());
         }
     }
 
@@ -79,5 +85,13 @@ public class PersonController {
             @RequestBody @Valid RetireRequest request) {
         return PersonView.of(rollup.change(sheet, request.user(),
                 () -> service.retire(sheet, request.user(), id, request.from())));
+    }
+
+    /** Puts a person on hold, or takes them off hold when already held. */
+    @PostMapping("/{id}/hold")
+    public PersonView hold(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @RequestBody @Valid HoldRequest request) {
+        return PersonView.of(rollup.change(sheet, request.user(),
+                () -> service.toggleHold(sheet, request.user(), id)));
     }
 }

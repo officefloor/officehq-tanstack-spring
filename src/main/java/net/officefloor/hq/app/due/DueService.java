@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimService;
+import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.period.Period;
 import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.person.Grade;
@@ -32,7 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
  * the sum of the figures there are. The sheet's due-total is everyone's due-total added up,
  * skipping unknown ones. A period's due-total is the sum of the dues of the counted claims whose
  * date falls in it, skipping unknown ones; 0.00 with none. A closed period's due-total is the one
- * fixed when it was closed.
+ * fixed when it was closed. While a person is on hold their OPEN claims count in none of these
+ * totals (each claim still shows its due); their SETTLED claims still count.
  */
 @Service
 public class DueService {
@@ -64,9 +66,13 @@ public class DueService {
         Map<Grade, BigDecimal> rateOf = rates.current(sheet);
         RateService.Rates dated = rates.rates(sheet);
         Map<Long, Grade> gradeOf = new HashMap<>();
+        Set<Long> held = new HashSet<>();
         List<Person> persons = people.list(sheet);
         for (Person p : persons) {
             gradeOf.put(p.getId(), p.getGrade());
+            if (p.isHeld()) {
+                held.add(p.getId());
+            }
         }
         Map<Long, BigDecimal> claimDue = new LinkedHashMap<>();
         Map<Long, BigDecimal> sumOf = new HashMap<>();
@@ -81,7 +87,9 @@ public class DueService {
                     : c.isStated() ? c.getStatedDue() : null;
             BigDecimal due = fixed != null || c.isStated() ? fixed : due(c.getAmount(), dated.on(gradeOf.get(c.getPersonId()), c.getDate()));
             claimDue.put(c.getId(), due);
-            if (c.getStatus().counts() && due != null) {
+            boolean counted = c.getStatus().counts()
+                    && !(c.getStatus() == ClaimStatus.OPEN && held.contains(c.getPersonId()));
+            if (counted && due != null) {
                 sumOf.merge(c.getPersonId(), due, BigDecimal::add);
                 Period in = PeriodService.of(sheetPeriods, c.getDate());
                 if (in != null) {
