@@ -3,7 +3,7 @@ package net.officefloor.hq.app.period;
 import java.math.BigDecimal;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.access.AccessService;
-import net.officefloor.hq.app.access.Role;
+import net.officefloor.hq.app.access.Action;
 import net.officefloor.hq.app.due.DueService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
@@ -38,6 +38,9 @@ public class PeriodCloseService {
     public Period close(String sheet, String user, String name) {
         sheets.lock(sheet);
         Period period = periods.require(sheet, name);
+        if (!access.may(sheet, user, Action.close)) {
+            throw new PeriodRefusedException("A " + access.roleOf(sheet, user) + " may not close the period " + name);
+        }
         if (period.isClosed()) {
             throw new PeriodRefusedException("The period " + name + " is already closed");
         }
@@ -54,15 +57,15 @@ public class PeriodCloseService {
     }
 
     /**
-     * Reopens a closed period, making its due-total live again; refused when the user is not a
-     * steward or the period is not closed. Writes PERIOD_REOPENED.
+     * Reopens a closed period, making its due-total live again; refused when the user's role may
+     * not reopen (by default only a steward may) or the period is not closed. Writes PERIOD_REOPENED.
      */
     @Transactional
     public Period reopen(String sheet, String user, String name) {
         sheets.lock(sheet);
         Period period = periods.require(sheet, name);
-        if (access.roleOf(sheet, user) != Role.steward) {
-            throw new PeriodRefusedException("Only a steward can reopen the period " + name);
+        if (!access.may(sheet, user, Action.reopen)) {
+            throw new PeriodRefusedException("A " + access.roleOf(sheet, user) + " may not reopen the period " + name);
         }
         if (!period.isClosed()) {
             throw new PeriodRefusedException("The period " + name + " is not closed");

@@ -12,9 +12,24 @@ export type Settings = { clerkLimit: string; floor: string; terms: string; lateP
   /** The most a person's due-total can be; blank: no cap. */
   cap: string;
   /** A claim whose due is above it (on the claim's date) needs a proof to be settled or approved; blank: none. */
-  proofThreshold: string };
+  proofThreshold: string;
+  /** The roles that may take each action (comma separated), by action; blank: the standing rule. */
+  permissions: Record<string, string> };
 
 export const ROLES = ['clerk', 'steward'] as const;
+
+/** The actions in the permission matrix, with their standing rule (used while an entry is blank). */
+export const PERM_ACTIONS = [
+  ['open', 'clerk,steward'],
+  ['settle', 'clerk,steward'],
+  ['void', 'clerk,steward'],
+  ['reassign', 'steward'],
+  ['close', 'clerk,steward'],
+  ['reopen', 'steward'],
+] as const;
+
+/** A permission entry as entered: blank (the standing rule), or a comma separated list of roles. */
+export const PERM = /^\s*((clerk|steward)\s*(,\s*(clerk|steward)\s*)*)?$/;
 
 /** A clerk limit as entered: blank, or 0.00 or more with up to two decimals. */
 export const LIMIT = /^(\d{1,12}(\.\d{1,2})?)?$/;

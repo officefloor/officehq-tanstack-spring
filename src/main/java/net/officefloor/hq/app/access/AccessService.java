@@ -2,7 +2,11 @@ package net.officefloor.hq.app.access;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.person.Grade;
 import net.officefloor.hq.app.sheet.DatedSettings;
@@ -18,11 +22,14 @@ import org.springframework.transaction.annotation.Transactional;
 public class AccessService {
 
     private final SheetRoleRepository roles;
+    private final SheetPermissionRepository permissions;
     private final SheetRepository sheets;
     private final Audit audit;
     private final SheetService sheetService;
 
-    public AccessService(SheetRoleRepository roles, SheetRepository sheets, Audit audit, SheetService sheetService) {
+    public AccessService(SheetRoleRepository roles, SheetPermissionRepository permissions, SheetRepository sheets,
+            Audit audit, SheetService sheetService) {
+        this.permissions = permissions;
         this.sheetService = sheetService;
         this.roles = roles;
         this.sheets = sheets;
@@ -189,6 +196,80 @@ public class AccessService {
             return true;
         }
         return roleOf(sheet, user) == Role.steward;
+    }
+
+    /**
+     * The sheet's permission matrix as entered, by action key (open, settle, void, reassign, close,
+     * reopen): the comma separated roles, blank for the standing rule.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, String> permissions(String sheet) {
+        requireSheet(sheet);
+        Map<String, String> byKey = new LinkedHashMap<>();
+        for (Action a : Action.values()) {
+            byKey.put(a.key(), "");
+        }
+        for (SheetPermission p : permissions.findBySheetId(sheet)) {
+            byKey.put(p.getAction(), p.getRoles() == null ? "" : p.getRoles());
+        }
+        return byKey;
+    }
+
+    /**
+     * Records which roles may take the action (blank: the standing rule), writing SETTING_CHANGED
+     * key=perm-<action>. The roles are a comma separated list of clerk and steward; anything else is
+     * refused. Returns the list as recorded.
+     */
+    @Transactional
+    public String setPermission(String sheet, String user, Action action, String roles) {
+        requireSheet(sheet);
+        String value = normalRoles(roles);
+        SheetPermission p = permissions.findBySheetIdAndAction(sheet, action.key()).orElse(null);
+        if (p == null) {
+            permissions.saveAndFlush(new SheetPermission(sheet, action.key(), value.isEmpty() ? null : value));
+        } else {
+            p.setRoles(value.isEmpty() ? null : value);
+            permissions.flush();
+        }
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet + " by=" + user.strip() + " key=perm-" + action.key()
+                + " value=" + value);
+        return value;
+    }
+
+    /** The roles as entered, trimmed and without repeats; refused when one is not a role. */
+    private static String normalRoles(String roles) {
+        Set<String> seen = new LinkedHashSet<>();
+        String all = roles == null ? "" : roles.strip();
+        if (all.isEmpty()) {
+            return "";
+        }
+        for (String r : all.split(",")) {
+            String role = r.strip();
+            try {
+                Role.valueOf(role);
+            } catch (IllegalArgumentException e) {
+                throw new PermissionRefusedException("Not a role: " + role);
+            }
+            seen.add(role);
+        }
+        return String.join(",", seen);
+    }
+
+    /** Whether the user's role may take the action on the sheet: by its entry, else its standing rule. */
+    @Transactional(readOnly = true)
+    public boolean may(String sheet, String user, Action action) {
+        Role role = roleOf(sheet, user);
+        String roles = permissions.findBySheetIdAndAction(sheet, action.key()).map(SheetPermission::getRoles)
+                .orElse(null);
+        if (roles == null || roles.isBlank()) {
+            return action.standing().contains(role);
+        }
+        for (String r : roles.split(",")) {
+            if (r.strip().equals(role.name())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Whether the user is a steward on the sheet. */

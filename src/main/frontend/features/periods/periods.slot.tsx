@@ -36,7 +36,7 @@ function Periods({ user, sheet }: { user: string; sheet: string }) {
         [name]:
           action === 'close'
             ? 'That period cannot be closed now.'
-            : 'That period cannot be reopened: it is not closed, or only a steward may reopen it.',
+            : 'That period cannot be reopened: it is not closed, or your role may not reopen it.',
       })),
   });
 

@@ -6,7 +6,7 @@ import { useSubmitOnce } from '../../api/submitOnce';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { GRADES } from '../people/people';
 import { sheetKey } from '../session/session';
-import { CAP, FLOOR, FROM_DATE, LATE_PCT, LIMIT, NUMBERING_FROM, POLICY_DATE, TERMS, ROLES, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
+import { CAP, FLOOR, FROM_DATE, LATE_PCT, LIMIT, NUMBERING_FROM, PERM, PERM_ACTIONS, POLICY_DATE, TERMS, ROLES, rolesKey, settingsKey, sheetPath, useRoles, useSettings } from './access';
 import type { RoleAssignment, Settings } from './access';
 
 /**
@@ -31,6 +31,10 @@ import type { RoleAssignment, Settings } from './access';
  * The proof threshold (blank: none) is dated the same way and saved whenever its field was typed in
  * or entered, so saving it blank clears it: a claim whose due is above the threshold in force on
  * its date is not settled or approved while it has no proof.
+ *
+ * The permission matrix says, for each of open, settle, void, reassign, close and reopen, which
+ * roles may take it (a comma separated list; blank keeps the standing rule). It is not dated, and
+ * an entry is saved whenever its field was typed in or entered, so saving it blank clears it.
  */
 function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const settings = useSettings(sheet);
@@ -49,6 +53,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const [proofThreshold, setProofThreshold] = useState('');
   const [proofTouched, setProofTouched] = useState(false);
   const [from, setFrom] = useState<Record<string, string>>({});
+  const [perms, setPerms] = useState<Record<string, string>>({});
+  const [permTouched, setPermTouched] = useState<Record<string, boolean>>({});
   const [error, setError] = useState('');
 
   const fromOf = (key: string) => (from[key] ?? '').trim();
@@ -73,7 +79,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null }) => {
+    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; perms: [string, string][] }) => {
       let saved: Settings | undefined;
       if (body.limit !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit, from: body.from['clerk-limit'] ?? '' });
@@ -106,6 +112,9 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       if (body.proofThreshold !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/proof-threshold`, { user, value: body.proofThreshold, from: body.from['proof-threshold'] ?? '' });
       }
+      for (const [action, value] of body.perms) {
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/perm/${encodeURIComponent(action)}`, { user, value });
+      }
       return {
         saved,
         figuresMoved: body.floor !== null || body.latePct !== null || body.policyDate !== null || body.cap !== null,
@@ -127,6 +136,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setProofThreshold('');
       setProofTouched(false);
       setFrom({});
+      setPerms({});
+      setPermTouched({});
       // The floor moves every live due and total (terms move nothing already created), and
       // the late percent every overdue claim's due, the policy date how every live due rounds,
       // so everything on the sheet is re-read.
@@ -203,12 +214,19 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setError('Type the value to save from that date.');
       return;
     }
+    const touchedPerms = PERM_ACTIONS.map(([action]) => action).filter((action) => permTouched[action]);
+    const pm = touchedPerms.map((action) => [action, (perms[action] ?? '').trim()] as [string, string]);
+    if (pm.some(([, v]) => !PERM.test(v))) {
+      setError('Type the roles allowed as a comma separated list of clerk and steward, or leave it blank for the standing rule.');
+      return;
+    }
     if (!once.take()) return;
     save.mutate({
+      perms: pm,
       from: froms,
       limit: l !== '' || froms['clerk-limit'] !== undefined
         || (f === '' && t === '' && g.length === 0 && p === '' && !policyTouched && !numberingTouched && !capTouched && froms['cap'] === undefined
-          && !proofTouched && q === '' && froms['proof-threshold'] === undefined)
+          && !proofTouched && q === '' && froms['proof-threshold'] === undefined && pm.length === 0)
         ? l : null,
       cap: capTouched || k !== '' || froms['cap'] !== undefined ? k : null,
       proofThreshold: proofTouched || q !== '' || froms['proof-threshold'] !== undefined ? q : null,
@@ -359,6 +377,25 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           />
         </label>{' '}
         {fromField('proof-threshold')}{' '}
+        {PERM_ACTIONS.map(([action, standing]) => (
+          <span key={action}>
+            <label>
+              Who may {action}{' '}
+              <input
+                data-testid={`setting-perm-${action}`}
+                placeholder={`roles (blank: ${standing})`}
+                value={perms[action] ?? ''}
+                onFocus={() => setPermTouched((was) => ({ ...was, [action]: true }))}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setPerms((was) => ({ ...was, [action]: value }));
+                  setPermTouched((was) => ({ ...was, [action]: true }));
+                  setError('');
+                }}
+              />
+            </label>{' '}
+          </span>
+        ))}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
@@ -412,6 +449,14 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           {save.isPending ? '' : (settings.data?.policyDate ?? '')}
         </span>
       </p>
+      {PERM_ACTIONS.map(([action, standing]) => (
+        <p key={action}>
+          Roles who may {action} (blank: {standing}):{' '}
+          <span data-testid={`setting-perm-${action}-current`}>
+            {save.isPending ? '' : (settings.data?.permissions?.[action] ?? '')}
+          </span>
+        </p>
+      ))}
       <p>
         Period numbering from (blank: off):{' '}
         <span data-testid="setting-period-numbering-from-current">

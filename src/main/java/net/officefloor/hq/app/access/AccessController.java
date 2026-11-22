@@ -86,15 +86,21 @@ public class AccessController {
             @NotNull @Pattern(regexp = "|\\d{4}-\\d{2}-\\d{2}") String value) {
     }
 
+    /** A permission entry as entered: a comma separated list of roles, blank for the standing rule. */
+    public record PermissionRequest(@NotBlank @Size(max = 100) String user,
+            @NotNull @Size(max = 100) String value) {
+    }
+
     /**
      * The sheet's settings, each dated one as in force on the sheet's today; a blank clerk limit or
-     * cap is none, a blank policy date is the sheet's today. Terms are in days.
+     * cap is none, a blank policy date is the sheet's today. Terms are in days. The permissions
+     * are the roles allowed each action, by action (blank: the standing rule); they are not dated.
      */
     public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate,
             String periodNumberingFrom, Map<String, String> gradeTerms, String cap,
-            String proofThreshold) {
+            String proofThreshold, Map<String, String> permissions) {
         static SettingsView of(DatedSettings dated, LocalDate today, LocalDate policyDate,
-                LocalDate periodNumberingFrom) {
+                LocalDate periodNumberingFrom, Map<String, String> permissions) {
             Map<String, String> byGrade = new LinkedHashMap<>();
             for (Grade g : Grade.values()) {
                 byGrade.put(g.name(), Integer.toString(dated.termsOn(g, today)));
@@ -107,7 +113,7 @@ public class AccessController {
                     dated.latePctOn(today).toPlainString(), policyDate == null ? "" : policyDate.toString(),
                     periodNumberingFrom == null ? "" : periodNumberingFrom.toString(), byGrade,
                     cap == null ? "" : cap.toPlainString(),
-                    proofThreshold == null ? "" : proofThreshold.toPlainString());
+                    proofThreshold == null ? "" : proofThreshold.toPlainString(), permissions);
         }
     }
 
@@ -121,7 +127,7 @@ public class AccessController {
 
     private SettingsView settingsOf(String sheet) {
         return SettingsView.of(service.settings(sheet), service.today(sheet), service.policyDate(sheet),
-                service.periodNumberingFrom(sheet));
+                service.periodNumberingFrom(sheet), service.permissions(sheet));
     }
 
     /** A from-date as entered: blank or missing for none (the sheet's today), else a date. */
@@ -243,6 +249,18 @@ public class AccessController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a date: " + request.value());
         }
         service.setPeriodNumberingFrom(sheet, request.user(), date);
+        return settingsOf(sheet);
+    }
+
+    /** Sets which roles may take an action (blank: the standing rule); not dated, it moves no figure. */
+    @PutMapping("/settings/perm/{action}")
+    public SettingsView setPermission(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @PathVariable @NotBlank @Size(max = 20) String action, @RequestBody @Valid PermissionRequest request) {
+        Action a = Action.ofKey(action);
+        if (a == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such action: " + action);
+        }
+        service.setPermission(sheet, request.user(), a, request.value());
         return settingsOf(sheet);
     }
 }

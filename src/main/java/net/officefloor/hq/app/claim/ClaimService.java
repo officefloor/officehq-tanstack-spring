@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.claim;
 
+import net.officefloor.hq.app.access.Action;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -161,6 +162,15 @@ public class ClaimService {
                 || (next == ClaimStatus.SETTLED && claim.getStatus() != ClaimStatus.OPEN)
                 || next == ClaimStatus.PENDING || next == ClaimStatus.DRAFT) {
             throw new ClaimStatusException(id, claim.getStatus(), next);
+        }
+        Action action = switch (next) {
+            case OPEN -> Action.open;
+            case SETTLED -> Action.settle;
+            default -> Action.void_;
+        };
+        if (!access.may(sheet, user, action)) {
+            throw new ClaimPermissionException("A " + access.roleOf(sheet, user) + " may not " + action.key()
+                    + " a claim on this sheet");
         }
         if (next == ClaimStatus.SETTLED && claim.getOpenedBy() != null && claim.getOpenedBy().equals(user.strip())) {
             throw new ClaimFourEyesException(id, claim.getOpenedBy());
@@ -342,7 +352,7 @@ public class ClaimService {
     }
 
     /**
-     * A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet, writing
+     * A user whose role may reassign (by default a steward) moves a DRAFT, OPEN or PENDING claim to another person on the sheet, writing
      * CLAIM_REASSIGNED (naming the new person) ending from=<old name> to=<new name>. The claim keeps
      * its number and date, is freed from any statement (live until its new person's next one) and is
      * listed as its new person's newest claim. A SETTLED or VOID claim does not move.
@@ -350,8 +360,8 @@ public class ClaimService {
     @Transactional
     public Claim reassign(String sheet, String user, Long personId, Long id, Long toPersonId) {
         Claim claim = requireClaim(sheet, personId, id);
-        if (!access.isSteward(sheet, user)) {
-            throw new ClaimReassignException("Only a steward moves a claim");
+        if (!access.may(sheet, user, Action.reassign)) {
+            throw new ClaimReassignException("A " + access.roleOf(sheet, user) + " may not move a claim on this sheet");
         }
         ClaimStatus status = claim.getStatus();
         if (status != ClaimStatus.DRAFT && !status.isOpen()) {
