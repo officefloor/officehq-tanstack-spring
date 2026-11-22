@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import type { Person } from '../people/people';
 import { useDues } from '../due/due';
@@ -9,7 +10,10 @@ function PersonPeriodColumns({ sheet }: { user: string; sheet: string }) {
   return (
     <>
       {(periods.data ?? []).map((p) => (
-        <th key={p.id}>Due {p.name}</th>
+        <Fragment key={p.id}>
+          <th>Due {p.name}</th>
+          <th>Carried {p.name}</th>
+        </Fragment>
       ))}
     </>
   );
@@ -17,7 +21,8 @@ function PersonPeriodColumns({ sheet }: { user: string; sheet: string }) {
 
 /**
  * A person's due-total for every period on the sheet: their counted claims dated in it, or the
- * figure fixed when the period was closed (0.00 for a person added since).
+ * figure fixed when the period was closed (0.00 for a person added since); and beside it their
+ * carried figure: the dues of claims from periods ending before it still OPEN or PENDING at its end.
  */
 function PersonPeriodCells({ sheet, person }: { user: string; sheet: string; person: Person }) {
   const periods = usePeriods(sheet);
@@ -25,9 +30,14 @@ function PersonPeriodCells({ sheet, person }: { user: string; sheet: string; per
   return (
     <>
       {(periods.data ?? []).map((p) => (
-        <td key={p.id} data-testid={`person-period-${p.name}-due-total`}>
-          {dues.data ? (dues.data.peoplePeriods?.[person.id]?.[p.name] ?? '0.00') : ''}
-        </td>
+        <Fragment key={p.id}>
+          <td data-testid={`person-period-${p.name}-due-total`}>
+            {dues.data ? (dues.data.peoplePeriods?.[person.id]?.[p.name] ?? '0.00') : ''}
+          </td>
+          <td data-testid={`person-period-${p.name}-carried`}>
+            {dues.data ? (dues.data.peopleCarried?.[person.id]?.[p.name] ?? '0.00') : ''}
+          </td>
+        </Fragment>
       ))}
     </>
   );

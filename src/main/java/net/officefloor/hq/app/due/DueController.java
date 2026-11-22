@@ -42,7 +42,8 @@ public class DueController {
             Map<Long, Map<String, String>> peoplePeriods, Map<Long, Boolean> active,
             Map<Long, String> settledRecent, Map<Long, AgedView> aged, Map<Long, String> settled,
             Map<Long, String> open, String settledTotal, String openTotal, Map<String, String> tags,
-            Map<String, String> months, Map<String, String> classicPeriods, String classicTotal) {
+            Map<String, String> months, Map<String, String> classicPeriods, String classicTotal,
+            Map<Long, Map<String, String>> peopleCarried) {
     }
 
     /** A person's counted OPEN and PENDING claims' dues by age: 0-30, 31-60 and 61+ days. */
@@ -75,6 +76,8 @@ public class DueController {
         d.peopleOverdue().forEach((id, o) -> peopleOverdue.put(id, OverdueView.of(o)));
         Map<Long, Map<String, String>> peoplePeriods = new LinkedHashMap<>();
         d.peoplePeriods().forEach((id, byPeriod) -> peoplePeriods.put(id, shown(byPeriod)));
+        Map<Long, Map<String, String>> peopleCarried = new LinkedHashMap<>();
+        d.peopleCarried().forEach((id, byPeriod) -> peopleCarried.put(id, shown(byPeriod)));
         Map<Long, AgedView> aged = new LinkedHashMap<>();
         d.aged().forEach((id, a) -> aged.put(id, new AgedView(a.upTo30().setScale(2).toPlainString(),
                 a.upTo60().setScale(2).toPlainString(), a.over60().setScale(2).toPlainString())));
@@ -83,7 +86,7 @@ public class DueController {
                 peoplePeriods, d.active(), shown(d.settledRecent()), aged, shown(d.settled()), shown(d.open()),
                 d.settledTotal().setScale(2).toPlainString(), d.openTotal().setScale(2).toPlainString(),
                 shown(d.tags()), shown(d.months()), shown(d.classicPeriods()),
-                d.classicTotal().setScale(2).toPlainString());
+                d.classicTotal().setScale(2).toPlainString(), peopleCarried);
     }
 
     /** A rate preview: how many OPEN and PENDING claims would show a different due, and the summed difference. */

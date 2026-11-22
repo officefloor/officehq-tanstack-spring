@@ -112,6 +112,11 @@ import org.springframework.transaction.annotation.Transactional;
  * except that each claim counts by its status now (OPEN, PENDING and SETTLED count); a closed period
  * shows the figure fixed when it closed. The sheet's classic due-total is everyone's due-total added
  * up, skipping unknown ones, with no trimming.
+ * <p>
+ * A person's carried figure for a period is the sum of the dues of their claims that belong to a
+ * period (as for the period figures) ending before this period starts and that were OPEN or
+ * PENDING at the end of this period's last day by their status log, left out by a hold or a
+ * deferral as in the period figures; 0.00 with none.
  */
 @Service
 public class DueService {
@@ -129,7 +134,8 @@ public class DueService {
             Map<Long, BigDecimal> settledRecent, Map<Long, Aged> aged, Map<Long, BigDecimal> settled,
             Map<Long, BigDecimal> open, BigDecimal settledTotal, BigDecimal openTotal,
             Map<String, BigDecimal> tags, Map<String, BigDecimal> months,
-            Map<String, BigDecimal> classicPeriods, BigDecimal classicTotal) {
+            Map<String, BigDecimal> classicPeriods, BigDecimal classicTotal,
+            Map<Long, Map<String, BigDecimal>> peopleCarried) {
     }
 
     /**
@@ -277,6 +283,14 @@ public class DueService {
             }
             personPeriodDue.put(p.getId(), byPeriod);
         }
+        Map<Long, Map<String, BigDecimal>> personCarried = new LinkedHashMap<>();
+        for (Person p : persons) {
+            Map<String, BigDecimal> byPeriod = new LinkedHashMap<>();
+            for (Period period : sheetPeriods) {
+                byPeriod.put(period.getName(), BigDecimal.ZERO.setScale(2));
+            }
+            personCarried.put(p.getId(), byPeriod);
+        }
         Map<String, BigDecimal> classicPeriodDue = new LinkedHashMap<>();
         for (Period period : sheetPeriods) {
             classicPeriodDue.put(period.getName(), BigDecimal.ZERO.setScale(2));
@@ -330,6 +344,18 @@ public class DueService {
                 if (atEnd != null && atEnd.counts() && !ClaimService.leftOutByHold(c, personOf.get(c.getPersonId()), today)
                         && !c.isDeferredOn(today)) {
                     personPeriodDue.get(c.getPersonId()).merge(in.getName(), due, BigDecimal::add);
+                }
+            }
+            if (in != null && due != null && !ClaimService.leftOutByHold(c, personOf.get(c.getPersonId()), today)
+                    && !c.isDeferredOn(today)) {
+                for (Period later : sheetPeriods) {
+                    if (!in.getTo().isBefore(later.getFrom())) {
+                        continue;
+                    }
+                    ClaimStatus atEnd = statusOn(logs.get(c.getId()), later.getTo());
+                    if (atEnd != null && atEnd.isOpen()) {
+                        personCarried.get(c.getPersonId()).merge(later.getName(), due, BigDecimal::add);
+                    }
                 }
             }
             overdue.put(c.getId(), new Overdue(dueBy, late));
@@ -420,7 +446,7 @@ public class DueService {
         }
         return new Dues(claimDue, peopleDue, total, periodDue, overdue, peopleOverdue, totalOverdue, figures, excess,
                 personPeriodDue, active, settledRecent, aged, settled, open, settledTotal, openTotal, tagDue,
-                monthDue, classicPeriodDue, classicTotal);
+                monthDue, classicPeriodDue, classicTotal, personCarried);
     }
 
     /**

@@ -41,6 +41,8 @@ export type Dues = {
   classicPeriods: Record<string, string>;
   /** The sheet's classic due-total: everyone's due-total added up (not trimmed). */
   classicTotal: string;
+  /** Each person's carried figure by period name, by person id: dues of claims from earlier-ending periods still OPEN or PENDING at this period's end. */
+  peopleCarried: Record<string, Record<string, string>>;
 };
 
 /** How many counted claims are overdue and the sum of their dues. */
