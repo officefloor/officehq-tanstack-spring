@@ -1,0 +1,153 @@
+diff --git a/src/main/frontend/features/due/due.slot.tsx b/src/main/frontend/features/due/due.slot.tsx
+index aff13dd..5fbafce 100644
+--- a/src/main/frontend/features/due/due.slot.tsx
++++ b/src/main/frontend/features/due/due.slot.tsx
+@@ -21,6 +21,19 @@ function ActiveCell({ sheet, person }: { user: string; sheet: string; person: Pe
+   return <td data-testid="person-active">{dues.data ? (dues.data.active?.[person.id] ? 'yes' : 'no') : ''}</td>;
+ }
+ 
++/** A person's counted OPEN and PENDING claims' dues split by the claim's age on the sheet's today. */
++function AgedCells({ sheet, person }: { user: string; sheet: string; person: Person }) {
++  const dues = useDues(sheet);
++  const a = dues.data ? (dues.data.aged?.[person.id] ?? { upTo30: '0.00', upTo60: '0.00', over60: '0.00' }) : undefined;
++  return (
++    <>
++      <td data-testid="person-aged-0-30">{a?.upTo30 ?? ''}</td>
++      <td data-testid="person-aged-31-60">{a?.upTo60 ?? ''}</td>
++      <td data-testid="person-aged-61">{a?.over60 ?? ''}</td>
++    </>
++  );
++}
++
+ /** The sheet's due-total: everyone's due-total added up, skipping n/a, less the highest and lowest when three or more. */
+ function DueTotal({ sheet }: { user: string; sheet: string }) {
+   const dues = useDues(sheet);
+@@ -61,6 +74,17 @@ export const contributions = [
+   PersonCells.fill({ order: 15.5, Component: ExcessCell }),
+   PersonColumns.fill({ order: 15.7, Component: () => <th>Active</th> }),
+   PersonCells.fill({ order: 15.7, Component: ActiveCell }),
++  PersonColumns.fill({
++    order: 15.8,
++    Component: () => (
++      <>
++        <th>0–30 days</th>
++        <th>31–60 days</th>
++        <th>61+ days</th>
++      </>
++    ),
++  }),
++  PersonCells.fill({ order: 15.8, Component: AgedCells }),
+   SheetPanels.fill({ order: 25, Component: DueTotal }),
+   PersonColumns.fill({
+     order: 16,
+diff --git a/src/main/frontend/features/due/due.ts b/src/main/frontend/features/due/due.ts
+index bd8e458..fc6ea7c 100644
+--- a/src/main/frontend/features/due/due.ts
++++ b/src/main/frontend/features/due/due.ts
+@@ -23,6 +23,8 @@ export type Dues = {
+   active: Record<string, boolean>;
+   /** Each person's recent settled figure, by person id: their SETTLED claims' frozen dues dated within the 90 days up to and including the sheet's today. */
+   settledRecent: Record<string, string>;
++  /** Each person's counted OPEN and PENDING claims' dues by age on the sheet's today (0-30 days, also future-dated; 31-60; 61+), by person id. */
++  aged: Record<string, { upTo30: string; upTo60: string; over60: string }>;
+ };
+ 
+ /** How many counted claims are overdue and the sum of their dues. */
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueController.java b/src/main/java/net/officefloor/hq/app/due/DueController.java
+index b086463..5ea0162 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueController.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueController.java
+@@ -29,7 +29,11 @@ public class DueController {
+             Map<String, String> periods, Map<Long, ClaimOverdueView> claimOverdue,
+             Map<Long, OverdueView> peopleOverdue, OverdueView overdue, Map<Long, String> excess,
+             Map<Long, Map<String, String>> peoplePeriods, Map<Long, Boolean> active,
+-            Map<Long, String> settledRecent) {
++            Map<Long, String> settledRecent, Map<Long, AgedView> aged) {
++    }
++
++    /** A person's counted OPEN and PENDING claims' dues by age: 0-30, 31-60 and 61+ days. */
++    public record AgedView(String upTo30, String upTo60, String over60) {
+     }
+ 
+     /** A claim's due-by (YYYY-MM-DD) and whether it is overdue. */
+@@ -58,9 +62,12 @@ public class DueController {
+         d.peopleOverdue().forEach((id, o) -> peopleOverdue.put(id, OverdueView.of(o)));
+         Map<Long, Map<String, String>> peoplePeriods = new LinkedHashMap<>();
+         d.peoplePeriods().forEach((id, byPeriod) -> peoplePeriods.put(id, shown(byPeriod)));
++        Map<Long, AgedView> aged = new LinkedHashMap<>();
++        d.aged().forEach((id, a) -> aged.put(id, new AgedView(a.upTo30().setScale(2).toPlainString(),
++                a.upTo60().setScale(2).toPlainString(), a.over60().setScale(2).toPlainString())));
+         return new DueView(shown(d.claims()), shown(d.people()), d.total().toPlainString(),
+                 shown(d.periods()), claimOverdue, peopleOverdue, OverdueView.of(d.totalOverdue()), shown(d.excess()),
+-                peoplePeriods, d.active(), shown(d.settledRecent()));
++                peoplePeriods, d.active(), shown(d.settledRecent()), aged);
+     }
+ 
+     private static <K> Map<K, String> shown(Map<K, BigDecimal> values) {
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueService.java b/src/main/java/net/officefloor/hq/app/due/DueService.java
+index 205f3cf..133365a 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueService.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueService.java
+@@ -106,7 +106,26 @@ public class DueService {
+             Map<String, BigDecimal> periods, Map<Long, Overdue> overdue, Map<Long, OverdueTotals> peopleOverdue,
+             OverdueTotals totalOverdue, Map<Long, BigDecimal> figures, Map<Long, BigDecimal> excess,
+             Map<Long, Map<String, BigDecimal>> peoplePeriods, Map<Long, Boolean> active,
+-            Map<Long, BigDecimal> settledRecent) {
++            Map<Long, BigDecimal> settledRecent, Map<Long, Aged> aged) {
++    }
++
++    /**
++     * A person's counted OPEN and PENDING claims' dues split by the claim's age on the sheet's today
++     * (days from its date): 0 to 30 (also claims dated after today), 31 to 60, and 61 or more.
++     */
++    public record Aged(BigDecimal upTo30, BigDecimal upTo60, BigDecimal over60) {
++        static final Aged NONE = new Aged(BigDecimal.ZERO.setScale(2), BigDecimal.ZERO.setScale(2),
++                BigDecimal.ZERO.setScale(2));
++
++        Aged plus(long days, BigDecimal due) {
++            if (days <= 30) {
++                return new Aged(upTo30.add(due), upTo60, over60);
++            }
++            if (days <= 60) {
++                return new Aged(upTo30, upTo60.add(due), over60);
++            }
++            return new Aged(upTo30, upTo60, over60.add(due));
++        }
+     }
+ 
+     /**
+@@ -180,6 +199,7 @@ public class DueService {
+         LocalDate activeFrom = today.minusDays(ACTIVE_DAYS - 1);
+         LocalDate settledFrom = today.minusDays(SETTLED_RECENT_DAYS - 1);
+         Map<Long, BigDecimal> settledRecentOf = new HashMap<>();
++        Map<Long, Aged> agedOf = new HashMap<>();
+         List<Period> sheetPeriods = periods.list(sheet);
+         Map<Long, Map<String, BigDecimal>> personPeriodDue = new LinkedHashMap<>();
+         for (Person p : persons) {
+@@ -211,6 +231,10 @@ public class DueService {
+                     && !c.getDate().isAfter(today)) {
+                 activeIds.add(c.getPersonId());
+             }
++            if (counted && c.getStatus().isOpen() && due != null) {
++                long days = java.time.temporal.ChronoUnit.DAYS.between(c.getDate(), today);
++                agedOf.put(c.getPersonId(), agedOf.getOrDefault(c.getPersonId(), Aged.NONE).plus(days, due));
++            }
+             if (c.getStatus() == ClaimStatus.SETTLED && c.getSettledDue() != null
+                     && !c.getDate().isBefore(settledFrom) && !c.getDate().isAfter(today)) {
+                 settledRecentOf.merge(c.getPersonId(), c.getSettledDue(), BigDecimal::add);
+@@ -278,12 +302,14 @@ public class DueService {
+         totalOverdue = new OverdueTotals(totalOverdue.count(), trimmed(overdueFigures));
+         Map<Long, Boolean> active = new LinkedHashMap<>();
+         Map<Long, BigDecimal> settledRecent = new LinkedHashMap<>();
++        Map<Long, Aged> aged = new LinkedHashMap<>();
+         for (Person p : persons) {
++            aged.put(p.getId(), agedOf.getOrDefault(p.getId(), Aged.NONE));
+             active.put(p.getId(), activeIds.contains(p.getId()));
+             settledRecent.put(p.getId(), settledRecentOf.getOrDefault(p.getId(), BigDecimal.ZERO).setScale(2));
+         }
+         return new Dues(claimDue, peopleDue, total, periodDue, overdue, peopleOverdue, totalOverdue, figures, excess,
+-                personPeriodDue, active, settledRecent);
++                personPeriodDue, active, settledRecent, aged);
+     }
+ 
+     /**
