@@ -1,0 +1,64 @@
+{
+  "checkpoint": 187,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp187_cut-history",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "For every period whose to-date is on or before the sheet's today, each pool member's line shows\nthe member's cut as it stood at the end of that period (the pool, its members, the pot and the\nholds as they were then, with that day as the sheet's today), empty when there was none.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nFor every period whose to-date is on or before the sheet's today, each pool member's line shows\nthe member's cut as it stood at the end of that period (the pool, its members, the pot and the\nholds as they were then, with that day as the sheet's today), empty when there was none.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "241277223d3aab54609cb948e4beba5e5884d4ac",
+  "reset_sha": "",
+  "preagent_sha": "2121fb34a771a96935dbbb964d41cd0b97ad625f",
+  "prev_sha": "2121fb34a771a96935dbbb964d41cd0b97ad625f",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8222602000000001,
+    "input_tokens": 34,
+    "output_tokens": 7849,
+    "cache_read_tokens": 785121,
+    "cache_creation_tokens": 63515,
+    "num_turns": 17,
+    "duration_ms": 290633,
+    "duration_api_ms": 85263,
+    "model": "claude-opus-5-5",
+    "session_id": "cfd6c1fb-86ac-498b-ba38-61c872e7e0e7",
+    "stop_reason": "success",
+    "result_text": "Each pool member's line now shows their cut for every period that ended on or before the sheet's today, and `bin/e2e` passes all 4 tests.\n\n**How it works:** the app already keeps a copy of the sheet after every change, and its existing \"as of a date\" view rebuilds the sheet from those copies. So no server, database or audit changes were needed. For each ended period, the pools are read as they stood at the end of its to-date, with that day as the sheet's today. That uses the pool, its members, the pot and the holds from then. The member's cut from that view appears in `pool-cut-<period name>`. It is empty when the pool or member didn't exist yet, the pool wasn't balanced, or the member's dates didn't cover that day.\n\n**Changes (front end only):**\n- `api/http.ts`: new `getJsonAsOf(path, date)`, which reads with an explicit as-of date instead of the screen's own.\n- `features/pools/pools.ts`: `usePoolsAsOf` (stored under the pools query, so reloading the sheet re-reads it) and `cutAsOf`, which finds a member's cut in those older pools.\n- `features/pools/pools.slot.tsx`: a `PeriodCut` element per ended period on each member line. Adding a member also refreshes these historical figures, since a period ending today can change.\n\n**Limits:**\n- Each refresh makes one extra request per ended period, and the server handles as-of reads one at a time. That is fine at test scale but could slow down on a sheet with many periods.\n- The history assumes the sheet's today only moves forward. If it is moved back, later changes are recorded against the earlier date and show up in that period's figures.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8222602000000001,
+        "num_turns": 17,
+        "duration_ms": 290633,
+        "duration_api_ms": 85263,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp187.agent.jsonl",
+  "agent_diff_file": "cp187.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
