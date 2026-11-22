@@ -23,9 +23,9 @@ public class PoolController {
     public record PoolRequest(@NotBlank @Size(max = 100) String user, @Size(max = 100) String name) {
     }
 
-    /** Who adds the member, the person, and their share percent. */
+    /** Who adds the member, the person or the member pool's name, and the share percent. */
     public record PoolMemberRequest(@NotBlank @Size(max = 100) String user, Long personId,
-            @Size(max = 20) String share) {
+            @Size(max = 100) String memberPool, @Size(max = 20) String share) {
     }
 
     private final PoolService service;
@@ -54,7 +54,8 @@ public class PoolController {
     @ResponseStatus(HttpStatus.CREATED)
     public List<PoolService.PoolView> addMember(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @PathVariable @NotBlank @Size(max = 100) String pool, @RequestBody @Valid PoolMemberRequest request) {
-        service.addMember(sheet, request.user(), pool, request.personId(), request.share());
+        service.addMember(sheet, request.user(), pool, request.personId(), request.memberPool(),
+                request.share());
         return service.list(sheet);
     }
 }
