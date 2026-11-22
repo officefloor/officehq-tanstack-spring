@@ -143,6 +143,15 @@ public class AccessService {
         return value;
     }
 
+    /** Records the grade's own clerk limit (null: none, the sheet's applies) from the date (null: the
+     *  sheet's today), writing SETTING_CHANGED with key clerk-limit-<grade>. */
+    @Transactional
+    public BigDecimal setClerkLimit(String sheet, String user, Grade grade, BigDecimal limit, LocalDate from) {
+        BigDecimal value = limit == null ? null : limit.setScale(2);
+        record(sheet, user, DatedSettings.clerkLimitKey(grade), value == null ? null : value.toPlainString(), from);
+        return value;
+    }
+
     /** Records the floor from the date (null: the sheet's today), writing SETTING_CHANGED. */
     @Transactional
     public BigDecimal setFloor(String sheet, String user, BigDecimal floor, LocalDate from) {
@@ -462,12 +471,14 @@ public class AccessService {
 
     /**
      * Whether the user may settle a claim of the due outright: a clerk may not when it is above the
-     * clerk limit (the claim then goes PENDING for a steward). A steward settles anything; an
-     * unknown due (n/a) is within any limit.
+     * clerk limit in force for the person's grade (its own when set, else the sheet's; the claim
+     * then goes PENDING for a steward). A steward settles anything; an unknown due (n/a) is within
+     * any limit.
      */
     @Transactional(readOnly = true)
-    public boolean maySettle(String sheet, String user, BigDecimal due) {
-        BigDecimal limit = clerkLimit(sheet);
+    public boolean maySettle(String sheet, String user, Grade grade, BigDecimal due) {
+        requireSheet(sheet);
+        BigDecimal limit = sheetService.clerkLimit(sheet, grade);
         if (limit == null || due == null || due.compareTo(limit) <= 0) {
             return true;
         }

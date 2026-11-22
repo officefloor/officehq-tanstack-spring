@@ -126,6 +126,13 @@ public class SheetService {
         return settings(id).clerkLimitOn(today(id));
     }
 
+    /** The clerk limit in force on the sheet's today for a claim of the grade: the grade's own when
+     *  one is in force, else the sheet's; null when there is none. */
+    @Transactional(readOnly = true)
+    public BigDecimal clerkLimit(String id, Grade grade) {
+        return settings(id).clerkLimitOn(grade, today(id));
+    }
+
     /** The terms in force on the date for the grade: its own when in force, else the sheet's. */
     @Transactional(readOnly = true)
     public int terms(String id, Grade grade, LocalDate on) {

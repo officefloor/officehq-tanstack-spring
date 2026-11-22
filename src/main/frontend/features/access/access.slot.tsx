@@ -85,6 +85,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const [gradeTerms, setGradeTerms] = useState<Record<string, string>>({});
   const [gradeGrace, setGradeGrace] = useState<Record<string, string>>({});
   const [gradeGraceTouched, setGradeGraceTouched] = useState<Record<string, boolean>>({});
+  const [gradeLimit, setGradeLimit] = useState<Record<string, string>>({});
+  const [gradeLimitTouched, setGradeLimitTouched] = useState<Record<string, boolean>>({});
   const [gradeProof, setGradeProof] = useState<Record<string, string>>({});
   const [gradeProofTouched, setGradeProofTouched] = useState<Record<string, boolean>>({});
   const [latePct, setLatePct] = useState('');
@@ -136,6 +138,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
     setGradeTerms({});
     setGradeGrace({});
     setGradeGraceTouched({});
+    setGradeLimit({});
+    setGradeLimitTouched({});
     setGradeProof({});
     setGradeProofTouched({});
     setLatePct('');
@@ -197,10 +201,17 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
   const once = useSubmitOnce();
   const save = useMutation({
     onSettled: once.release,
-    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; gradeGrace: [string, string][]; gradeProof: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; rounding: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; fiscalStartMonth: string | null; entryDate: string | null; pot: string | null; alertThreshold: string | null; proofKinds: string | null; defaultGrade: string | null; parent: string | null; perms: [string, string][] }) => {
+    mutationFn: async (body: { from: Record<string, string>; limit: string | null; floor: string | null; terms: string | null; gradeTerms: [string, string][]; gradeGrace: [string, string][]; gradeProof: [string, string][]; gradeLimit: [string, string][]; latePct: string | null; policyDate: string | null; numberingFrom: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; rounding: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; fiscalStartMonth: string | null; entryDate: string | null; pot: string | null; alertThreshold: string | null; proofKinds: string | null; defaultGrade: string | null; parent: string | null; perms: [string, string][] }) => {
       let saved: Settings | undefined;
       if (body.limit !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit`, { user, value: body.limit, from: body.from['clerk-limit'] ?? '' });
+      }
+      for (const [grade, value] of body.gradeLimit) {
+        saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/clerk-limit/${encodeURIComponent(grade)}`, {
+          user,
+          value,
+          from: body.from[`clerk-limit-${grade}`] ?? '',
+        });
       }
       if (body.floor !== null) {
         saved = await putJson<Settings>(`${sheetPath(sheet)}/settings/floor`, { user, value: body.floor, from: body.from['floor'] ?? '' });
@@ -358,6 +369,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setError('Type a grade\'s grace days as a whole number of days, or leave it blank for none.');
       return;
     }
+    if (GRADES.some((grade) => !LIMIT.test((gradeLimit[grade] ?? '').trim()))) {
+      setError('Type a grade\'s clerk limit of 0.00 or more, with up to two decimals, or leave it blank for the sheet\'s.');
+      return;
+    }
     if (GRADES.some((grade) => !CAP.test((gradeProof[grade] ?? '').trim()))) {
       setError('Type a grade\'s proof threshold of 0.00 or more, with up to two decimals, or leave it blank for none.');
       return;
@@ -430,7 +445,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       setError('Type the proof kinds as a comma separated list of receipt and photo, or leave it blank for none.');
       return;
     }
-    const dated = ['clerk-limit', 'floor', 'terms', 'late-pct', 'cap', 'proof-threshold', 'note-threshold', 'review-threshold', 'rounding', ...GRADES.map((grade) => `terms-${grade}`), ...GRADES.map((grade) => `grace-${grade}`), ...GRADES.map((grade) => `proof-threshold-${grade}`)];
+    const dated = ['clerk-limit', 'floor', 'terms', 'late-pct', 'cap', 'proof-threshold', 'note-threshold', 'review-threshold', 'rounding', ...GRADES.map((grade) => `terms-${grade}`), ...GRADES.map((grade) => `grace-${grade}`), ...GRADES.map((grade) => `proof-threshold-${grade}`), ...GRADES.map((grade) => `clerk-limit-${grade}`)];
     const froms: Record<string, string> = {};
     for (const key of dated) {
       const d = fromOf(key);
@@ -457,6 +472,8 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       || froms[`grace-${grade}`] !== undefined).map((grade) => [grade, (gradeGrace[grade] ?? '').trim()] as [string, string]);
     const gp = GRADES.filter((grade) => gradeProofTouched[grade] || (gradeProof[grade] ?? '').trim() !== ''
       || froms[`proof-threshold-${grade}`] !== undefined).map((grade) => [grade, (gradeProof[grade] ?? '').trim()] as [string, string]);
+    const gl = GRADES.filter((grade) => gradeLimitTouched[grade] || (gradeLimit[grade] ?? '').trim() !== ''
+      || froms[`clerk-limit-${grade}`] !== undefined).map((grade) => [grade, (gradeLimit[grade] ?? '').trim()] as [string, string]);
     if (!once.take()) return;
     reset();
     save.mutate({
@@ -468,7 +485,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           && !noteTouched && nt === '' && froms['note-threshold'] === undefined
           && !reviewTouched && rt === '' && froms['review-threshold'] === undefined
           && !roundingTouched && rd === '' && froms['rounding'] === undefined
-          && !graceTouched && gd === '' && !escalateTouched && ea === '' && !reviewSlaTouched && rs === '' && fm === '' && !entryTouched && ed === '' && !potTouched && pt === '' && !alertTouched && at === '' && !proofKindsTouched && pk === '' && !defaultGradeTouched && dg === '' && !parentTouched && pa === '' && gg.length === 0 && gp.length === 0)
+          && !graceTouched && gd === '' && !escalateTouched && ea === '' && !reviewSlaTouched && rs === '' && fm === '' && !entryTouched && ed === '' && !potTouched && pt === '' && !alertTouched && at === '' && !proofKindsTouched && pk === '' && !defaultGradeTouched && dg === '' && !parentTouched && pa === '' && gg.length === 0 && gp.length === 0 && gl.length === 0)
         ? l : null,
       cap: capTouched || k !== '' || froms['cap'] !== undefined ? k : null,
       proofThreshold: proofTouched || q !== '' || froms['proof-threshold'] !== undefined ? q : null,
@@ -492,6 +509,7 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
       gradeTerms: g,
       gradeGrace: gg,
       gradeProof: gp,
+      gradeLimit: gl,
       latePct: p !== '' ? p : null,
     });
   };
@@ -513,6 +531,26 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           />
         </label>{' '}
         {fromField('clerk-limit')}{' '}
+        {GRADES.map((grade) => (
+          <span key={`clerk-limit-${grade}`}>
+            <label>
+              Clerk limit for grade {grade}{' '}
+              <input
+                data-testid={`setting-clerk-limit-${grade}`}
+                placeholder="0.00 (blank: the sheet's)"
+                value={gradeLimit[grade] ?? ''}
+                onKeyDown={() => setGradeLimitTouched((was) => ({ ...was, [grade]: true }))}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setGradeLimit((was) => ({ ...was, [grade]: value }));
+                  setGradeLimitTouched((was) => ({ ...was, [grade]: true }));
+                  setError('');
+                }}
+              />
+            </label>{' '}
+            {fromField(`clerk-limit-${grade}`)}{' '}
+          </span>
+        ))}
         <label>
           Floor{' '}
           <input
@@ -893,6 +931,14 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           {save.isPending ? '' : (settings.data?.clerkLimit ?? '')}
         </span>
       </p>
+      {GRADES.map((grade) => (
+        <p key={`clerk-limit-${grade}`}>
+          Clerk limit in force for grade {grade}:{' '}
+          <span data-testid={`setting-clerk-limit-${grade}-current`}>
+            {save.isPending ? '' : (settings.data?.gradeClerkLimit?.[grade] ?? '')}
+          </span>
+        </p>
+      ))}
       <p>
         Floor in force:{' '}
         <span data-testid="setting-floor-current">{save.isPending ? '' : (settings.data?.floor ?? '')}</span>

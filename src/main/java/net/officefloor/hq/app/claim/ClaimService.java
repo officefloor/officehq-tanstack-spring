@@ -484,7 +484,7 @@ public class ClaimService {
             if (!judgedOnOriginal) {
                 requireProof(sheet, person, claim, shownDue);
             }
-            if (!access.maySettle(sheet, user, shownDue)) {
+            if (!access.maySettle(sheet, user, person.gradeOn(sheets.today(sheet)), shownDue)) {
                 next = ClaimStatus.PENDING;
             }
         }

@@ -180,7 +180,8 @@ public class AccessController {
             String proofThreshold, Map<String, String> permissions, String graceDays, String noteThreshold,
             String entryDate, Map<String, String> gradeGrace, Map<String, String> gradeProofThreshold,
             String pot, String parent, String fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold,
-            String escalateAfter, String reviewSla, String proofKinds, String defaultGrade) {
+            String escalateAfter, String reviewSla, String proofKinds, String defaultGrade,
+            Map<String, String> gradeClerkLimit) {
         static SettingsView of(DatedSettings dated, LocalDate today, LocalDate policyDate,
                 LocalDate periodNumberingFrom, Map<String, String> permissions, Integer graceDays,
                 LocalDate entryDate, BigDecimal pot, String parent, int fiscalStartMonth,
@@ -193,6 +194,11 @@ public class AccessController {
             for (Grade g : Grade.values()) {
                 Integer grace = dated.graceOn(g, today);
                 graceByGrade.put(g.name(), grace == null ? "" : grace.toString());
+            }
+            Map<String, String> limitByGrade = new LinkedHashMap<>();
+            for (Grade g : Grade.values()) {
+                BigDecimal own = dated.gradeClerkLimitOn(g, today);
+                limitByGrade.put(g.name(), own == null ? "" : own.toPlainString());
             }
             Map<String, String> proofByGrade = new LinkedHashMap<>();
             for (Grade g : Grade.values()) {
@@ -220,7 +226,8 @@ public class AccessController {
                     reviewThreshold == null ? "" : reviewThreshold.toPlainString(),
                     escalateAfter == null ? "" : escalateAfter.toString(),
                     reviewSla == null ? "" : reviewSla.toString(),
-                    proofKinds == null ? "" : proofKinds, defaultGrade == null ? "" : defaultGrade);
+                    proofKinds == null ? "" : proofKinds, defaultGrade == null ? "" : defaultGrade,
+                    limitByGrade);
         }
     }
 
@@ -294,6 +301,17 @@ public class AccessController {
         String v = request.value();
         LocalDate from = fromDate(request.from());
         service.setClerkLimit(sheet, request.user(), v.isEmpty() ? null : new BigDecimal(v), from);
+        return settingsOf(sheet);
+    }
+
+    /** Records a grade's own clerk limit (blank: none, the sheet's applies) from a date; a clerk's
+     *  settle of a claim whose person has that grade on the sheet's today is judged against it. */
+    @PutMapping("/settings/clerk-limit/{grade}")
+    public SettingsView setGradeClerkLimit(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @PathVariable Grade grade, @RequestBody @Valid ClerkLimitRequest request) {
+        String v = request.value();
+        service.setClerkLimit(sheet, request.user(), grade, v.isEmpty() ? null : new BigDecimal(v),
+                fromDate(request.from()));
         return settingsOf(sheet);
     }
 

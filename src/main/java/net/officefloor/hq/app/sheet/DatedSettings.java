@@ -40,6 +40,11 @@ public final class DatedSettings {
         return "grace-" + grade.name();
     }
 
+    /** The key of a grade's own clerk limit. */
+    public static String clerkLimitKey(Grade grade) {
+        return CLERK_LIMIT + "-" + grade.name();
+    }
+
     /** The key of a grade's own proof threshold. */
     public static String proofThresholdKey(Grade grade) {
         return PROOF_THRESHOLD + "-" + grade.name();
@@ -75,6 +80,18 @@ public final class DatedSettings {
     /** The clerk limit in force on the date; null when there is none. */
     public BigDecimal clerkLimitOn(LocalDate date) {
         return money(on(CLERK_LIMIT, date).value());
+    }
+
+    /** The grade's own clerk limit in force on the date; null when none (blank or never recorded). */
+    public BigDecimal gradeClerkLimitOn(Grade grade, LocalDate date) {
+        return grade == null ? null : money(on(clerkLimitKey(grade), date).value());
+    }
+
+    /** The clerk limit in force on the date for a claim of the grade: the grade's own when one is
+     *  in force, else the sheet's; null when there is none. */
+    public BigDecimal clerkLimitOn(Grade grade, LocalDate date) {
+        BigDecimal own = gradeClerkLimitOn(grade, date);
+        return own != null ? own : clerkLimitOn(date);
     }
 
     /** The cap in force on the date; null when there is none. */
