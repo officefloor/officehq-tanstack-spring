@@ -35,7 +35,8 @@ public class PersonController {
             @NotNull @Pattern(regexp = "[ABC]") String grade,
             Long version,
             LocalDate gradeFrom,
-            @Min(0) @Max(36500) Integer terms) {
+            @Min(0) @Max(36500) Integer terms,
+            @Size(max = 200) String contact) {
     }
 
     /** A retirement: the date the person is retired from; a null date is the sheet's today. */
@@ -54,16 +55,16 @@ public class PersonController {
     public record GradeView(LocalDate from, String grade) {
     }
 
-    /** {@code grades} is every grade held, earliest first; {@code grade} is the grade in force on the sheet's today; {@code retiredFrom} is null while the person is not retired; {@code retired} is whether a date is set; {@code retiredNow} is whether the retirement date is reached on the sheet's today (the person's open claims not bound by a statement then count in no live total); {@code held} is whether the person has any hold; {@code holds} are their holds in the order made; {@code terms} is the person's own terms in days, or null when they have none. */
+    /** {@code grades} is every grade held, earliest first; {@code grade} is the grade in force on the sheet's today; {@code retiredFrom} is null while the person is not retired; {@code retired} is whether a date is set; {@code retiredNow} is whether the retirement date is reached on the sheet's today (the person's open claims not bound by a statement then count in no live total); {@code held} is whether the person has any hold; {@code holds} are their holds in the order made; {@code terms} is the person's own terms in days, or null when they have none; {@code contact} is the person's contact, or null when they have none. */
     public record PersonView(long id, String name, String grade, long version, boolean retired,
             LocalDate retiredFrom, boolean held, List<GradeView> grades, List<HoldView> holds, Integer terms,
-            boolean retiredNow) {
+            boolean retiredNow, String contact) {
         static PersonView of(Person p, LocalDate today) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.isHeld(),
                     p.gradeHistory().stream().map(g -> new GradeView(g.getFromDate(), g.getGrade())).toList(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFromDate(), h.getToDate())).toList(),
-                    p.getTerms(), p.retiredOn(today));
+                    p.getTerms(), p.retiredOn(today), p.getContact());
         }
     }
 
@@ -94,14 +95,14 @@ public class PersonController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonRequest request) {
-        return PersonView.of(service.add(sheetId.trim(), request.user().trim(), request.name(), request.grade(), request.terms()), service.today(sheetId.trim()));
+        return PersonView.of(service.add(sheetId.trim(), request.user().trim(), request.name(), request.grade(), request.terms(), request.contact()), service.today(sheetId.trim()));
     }
 
     @PutMapping("/{id}")
     public PersonView update(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody PersonRequest request) {
         return PersonView.of(service.update(sheetId.trim(), request.user().trim(), id, request.version(),
-                request.name(), request.grade(), request.gradeFrom(), request.terms()), service.today(sheetId.trim()));
+                request.name(), request.grade(), request.gradeFrom(), request.terms(), request.contact()), service.today(sheetId.trim()));
     }
 
     /** Retire the person from a date (the sheet's today when none is given). */

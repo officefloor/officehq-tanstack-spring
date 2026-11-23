@@ -35,7 +35,7 @@ public class BulkGradeService {
                 continue;
             }
             try {
-                people.update(sheetId, user, p.getId(), p.getVersion(), p.getName(), grade, from, p.getTerms());
+                people.update(sheetId, user, p.getId(), p.getVersion(), p.getName(), grade, from, p.getTerms(), p.getContact());
                 changed++;
             } catch (ResponseStatusException e) {
                 // refused: this person is left as they are

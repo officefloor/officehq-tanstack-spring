@@ -22,4 +22,7 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
 
     /** Whether another person on the sheet already has this name, ignoring case. */
     boolean existsBySheetIdAndNameIgnoreCaseAndIdNot(String sheetId, String name, Long id);
+
+    /** Whether another person on the sheet already has this contact. */
+    boolean existsBySheetIdAndContactAndIdNot(String sheetId, String contact, Long id);
 }

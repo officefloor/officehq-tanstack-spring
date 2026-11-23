@@ -37,23 +37,28 @@ public class PersonService {
     }
 
     @Transactional
-    public Person add(String sheetId, String user, String name, String grade, Integer terms) {
+    public Person add(String sheetId, String user, String name, String grade, Integer terms,
+            String contact) {
         sheets.requireWriter(sheetId, user);
         sheets.load(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         String trimmed = name.trim();
         requireUnique(sheetId, trimmed, -1L);
+        String key = contactKey(contact);
+        requireUniqueContact(sheetId, key, -1L);
         Person person = new Person(sheetId, trimmed, grade);
         person.setTerms(terms);
+        person.setContact(key);
         Person saved = people.saveAndFlush(person);
-        audit("PERSON_ADDED", sheetId, user, saved, terms == null ? "" : " terms=" + terms);
+        audit("PERSON_ADDED", sheetId, user, saved, (terms == null ? "" : " terms=" + terms)
+                + (key == null ? "" : " contact=" + key));
         rollup.recordChanges(sheetId, user, before);
         return saved;
     }
 
     @Transactional
     public Person update(String sheetId, String user, long id, Long version, String name, String grade,
-            LocalDate gradeFrom, Integer terms) {
+            LocalDate gradeFrom, Integer terms, String contact) {
         sheets.requireWriter(sheetId, user);
         Person person = people.findForUpdateByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
@@ -64,6 +69,8 @@ public class PersonService {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         String trimmed = name.trim();
         requireUnique(sheetId, trimmed, id);
+        String key = contactKey(contact);
+        requireUniqueContact(sheetId, key, id);
         person.setName(trimmed);
         LocalDate today = sheets.today(sheetId);
         // A save leaving the grade as the row showed it, with no from-date, records nothing.
@@ -74,8 +81,12 @@ public class PersonService {
         Integer had = person.getTerms();
         String termsChange = java.util.Objects.equals(had, terms) ? "" : " terms=" + (terms == null ? "" : terms);
         person.setTerms(terms);
+        // A contact the form gave differing from the one stored is recorded (blank when cleared).
+        String contactChange = java.util.Objects.equals(person.getContact(), key) ? ""
+                : " contact=" + (key == null ? "" : key);
+        person.setContact(key);
         Person saved = people.saveAndFlush(person);
-        audit("PERSON_EDITED", sheetId, user, saved, termsChange);
+        audit("PERSON_EDITED", sheetId, user, saved, termsChange + contactChange);
         rollup.recordChanges(sheetId, user, before);
         return saved;
     }
@@ -120,6 +131,21 @@ public class PersonService {
     private void audit(String event, String sheetId, String user, Person person, String extra) {
         audit.recordOnCommit(event + " sheet=" + sheetId + " by=" + user
                 + " name=" + person.getName() + " grade=" + person.gradeOn(sheets.today(sheetId)) + extra);
+    }
+
+    /** A contact as stored: trimmed and lower-cased; blank (or none) is null. */
+    private static String contactKey(String contact) {
+        if (contact == null || contact.isBlank()) {
+            return null;
+        }
+        return contact.trim().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** Refuses a contact already held by another person on the sheet. */
+    private void requireUniqueContact(String sheetId, String contact, long exceptId) {
+        if (contact != null && people.existsBySheetIdAndContactAndIdNot(sheetId, contact, exceptId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "That contact is already in use");
+        }
     }
 
     /** Refuses a name already used by another person on the sheet (ignoring case). */

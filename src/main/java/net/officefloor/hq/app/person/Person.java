@@ -61,6 +61,10 @@ public class Person {
     @Column(name = "terms")
     private Integer terms;
 
+    /** The person's contact, trimmed and lower-cased, or null when they have none. */
+    @Column(name = "contact")
+    private String contact;
+
     /** Bumped on every save; an edit made from an older version is refused. */
     @Version
     @Column(name = "version", nullable = false)
@@ -125,6 +129,14 @@ public class Person {
 
     public void setTerms(Integer terms) {
         this.terms = terms;
+    }
+
+    public String getContact() {
+        return contact;
+    }
+
+    public void setContact(String contact) {
+        this.contact = contact;
     }
 
     public long getVersion() {

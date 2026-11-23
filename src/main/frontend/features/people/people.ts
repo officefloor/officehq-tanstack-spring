@@ -25,6 +25,8 @@ export type Person = {
   /** Whether the person's retirement date is reached on the sheet's today: their open claims not
    *  bound by a statement then count in no live total, as a hold's would. */
   retiredNow: boolean;
+  /** The person's contact (trimmed, lower-cased), or null when they have none. */
+  contact: string | null;
 };
 
 /** The person's grade in force on a day (yyyy-mm-dd): the one with the latest from-date on or before it. */

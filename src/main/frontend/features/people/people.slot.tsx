@@ -92,8 +92,8 @@ function QuickAdd({ sheetId, user }: { sheetId: string; user: string }) {
 
 /** `gradeFrom` is the date the form's grade applies from; blank means the sheet's today. `terms`
  *  is the person's own terms in days; blank for none. */
-type Fields = { name: string; grade: string; gradeFrom: string; terms: string };
-const EMPTY: Fields = { name: '', grade: 'A', gradeFrom: '', terms: '' };
+type Fields = { name: string; grade: string; gradeFrom: string; terms: string; contact: string };
+const EMPTY: Fields = { name: '', grade: 'A', gradeFrom: '', terms: '', contact: '' };
 
 /** A person's own terms as entered: a whole number of days, 0 or more, or blank for none. */
 const TERMS = /^\d{1,5}$/;
@@ -122,6 +122,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
         grade: f.grade,
         gradeFrom: f.gradeFrom === '' ? null : f.gradeFrom,
         terms: terms === '' ? null : Number(terms),
+        contact: f.contact.trim() === '' ? null : f.contact,
       };
       return editingId === undefined
         ? postJson<Person>(base, body)
@@ -139,7 +140,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
         await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
         const current = queryClient.getQueryData<Person[]>(peopleKey(sheetId))?.find((p) => p.id === editingId);
         if (current) {
-          setFields({ name: current.name, grade: current.grade, gradeFrom: '', terms: termsText(current.terms) });
+          setFields({ name: current.name, grade: current.grade, gradeFrom: '', terms: termsText(current.terms), contact: current.contact ?? '' });
           setVersion(current.version);
         }
         setError('Someone else saved this person since you opened it. The form now shows their changes.');
@@ -147,7 +148,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
       }
       setError(
         e instanceof HttpError && e.status === 409
-          ? 'That name is already in use on this sheet.'
+          ? 'That name or contact is already in use on this sheet.'
           : 'That person could not be saved.',
       );
     },
@@ -179,7 +180,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
 
   const openEditor = (p: Person) => {
     setError('');
-    setFields({ name: p.name, grade: p.grade, gradeFrom: '', terms: termsText(p.terms) });
+    setFields({ name: p.name, grade: p.grade, gradeFrom: '', terms: termsText(p.terms), contact: p.contact ?? '' });
     setVersion(p.version);
     setEditingId(p.id);
   };
@@ -235,6 +236,14 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
             onChange={(e) => change({ terms: e.target.value })}
           />
         </label>{' '}
+        <label>
+          Contact{' '}
+          <input
+            data-testid="person-form-contact"
+            value={fields.contact}
+            onChange={(e) => change({ contact: e.target.value })}
+          />
+        </label>{' '}
         <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
           {editingId === undefined ? 'Add' : 'Save'}
         </button>
@@ -256,6 +265,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
             <th>Name</th>
             <th>Grade</th>
             <th>Terms</th>
+            <th>Contact</th>
             <th />
             <PeopleHead.Slot sheetId={sheetId} user={user} />
           </tr>
@@ -266,6 +276,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
               <td data-testid="person-name">{p.name}</td>
               <td data-testid="person-grade">{p.grade}</td>
               <td data-testid="person-terms">{termsText(p.terms)}</td>
+              <td data-testid="person-contact">{p.contact ?? ''}</td>
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>
                   Edit
