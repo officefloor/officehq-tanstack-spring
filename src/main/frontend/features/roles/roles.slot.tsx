@@ -15,15 +15,17 @@ type Edits = { clerkLimit: string | null; floor: string | null; terms: string | 
   periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null;
   /** Each grade's own terms as entered (blank: the grade uses the sheet's terms). */
   gradeTerms: Record<string, string | null>;
+  /** Each grade's grace days as entered (blank: none). */
+  gradeGrace: Record<string, string | null>;
   /** Each action's roles as entered in the permission matrix (blank: the standing rule). */
   perms: Record<string, string | null>;
   /** Each dated setting's from-date as entered, by key (clerk-limit, floor, terms, terms-A.., late-pct,
    *  cap, proof-threshold, note-threshold); blank: from the sheet's today. */
   from: Record<string, string> };
 const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null,
-  periodNumberingFrom: null, entryDate: null, graceDays: null, cap: null, proofThreshold: null, noteThreshold: null, gradeTerms: {}, perms: {}, from: {} };
+  periodNumberingFrom: null, entryDate: null, graceDays: null, cap: null, proofThreshold: null, noteThreshold: null, gradeTerms: {}, gradeGrace: {}, perms: {}, from: {} };
 type Send = { clerkLimit?: string | null; floor?: string; terms?: number; latePct?: string; policyDate?: string | null;
-  periodNumberingFrom?: string | null; entryDate?: string | null; graceDays?: number | null; cap?: string | null; proofThreshold?: string | null; noteThreshold?: string | null; gradeTerms?: Record<string, number | null>;
+  periodNumberingFrom?: string | null; entryDate?: string | null; graceDays?: number | null; cap?: string | null; proofThreshold?: string | null; noteThreshold?: string | null; gradeTerms?: Record<string, number | null>; gradeGrace?: Record<string, number | null>;
   /** Each action's roles to save (blank: the standing rule). */
   perms?: Record<string, string>;
   /** The from-date sent with each dated setting, by key; absent: the sheet's today. */
@@ -32,6 +34,12 @@ type Send = { clerkLimit?: string | null; floor?: string; terms?: number; latePc
 /** A grade's own terms as shown: its days, or blank when it uses the sheet's terms. */
 const gradeTermsShown = (settings: Settings | undefined, grade: string): string => {
   const days = settings?.gradeTerms?.[grade];
+  return days === null || days === undefined ? '' : String(days);
+};
+
+/** A grade's grace days as shown: its days in force on the sheet's today, or blank for none. */
+const gradeGraceShown = (settings: Settings | undefined, grade: string): string => {
+  const days = settings?.gradeGrace?.[grade];
   return days === null || days === undefined ? '' : String(days);
 };
 
@@ -79,6 +87,15 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
           const now = prev.gradeTerms[grade];
           return now !== null && now !== undefined && now.trim() === sent
             ? { ...prev, gradeTerms: { ...prev.gradeTerms, [grade]: null } } : prev;
+        });
+      }
+      for (const [grade, value] of Object.entries(send.gradeGrace ?? {})) {
+        saved = await postJson<Settings>(`${base}/grace/${grade}`, { user, value, from: send.from[`grace-${grade}`] ?? null });
+        const sent = value === null ? '' : String(value);
+        setEdits((prev) => {
+          const now = prev.gradeGrace[grade];
+          return now !== null && now !== undefined && now.trim() === sent
+            ? { ...prev, gradeGrace: { ...prev.gradeGrace, [grade]: null } } : prev;
         });
       }
       if (send.latePct !== undefined) {
@@ -171,6 +188,11 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     setError('');
   };
 
+  const changeGradeGrace = (grade: string, value: string) => {
+    setEdits((prev) => ({ ...prev, gradeGrace: { ...prev.gradeGrace, [grade]: value } }));
+    setError('');
+  };
+
   const changePerm = (action: string, value: string) => {
     setEdits((prev) => ({ ...prev, perms: { ...prev.perms, [action]: value } }));
     setError('');
@@ -195,6 +217,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       ['floor', edits.floor, settings?.floor ?? ''],
       ['terms', edits.terms, String(settings?.terms ?? '')],
       ...GRADES.map((g): [string, string | null, string] => [`terms-${g}`, edits.gradeTerms[g] ?? null, gradeTermsShown(settings, g)]),
+      ...GRADES.map((g): [string, string | null, string] => [`grace-${g}`, edits.gradeGrace[g] ?? null, gradeGraceShown(settings, g)]),
       ['late-pct', edits.latePct, settings?.latePct ?? ''],
       ['cap', edits.cap, settings?.cap ?? ''],
       ['proof-threshold', edits.proofThreshold, settings?.proofThreshold ?? ''],
@@ -243,6 +266,16 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         return;
       }
       send.gradeTerms = { ...(send.gradeTerms ?? {}), [grade]: value === '' ? null : Number(value) };
+    }
+    for (const grade of GRADES) {
+      const edited = taken[`grace-${grade}`];
+      if (edited === null) continue;
+      const value = edited.trim();
+      if (value !== '' && !DAYS.test(value)) {
+        setError(`Enter grade ${grade}'s grace as a whole number of days, 0 or more, or leave it blank for none.`);
+        return;
+      }
+      send.gradeGrace = { ...(send.gradeGrace ?? {}), [grade]: value === '' ? null : Number(value) };
     }
     if (taken['late-pct'] !== null) {
       const value = taken['late-pct'].trim();
@@ -331,6 +364,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       send.floor === undefined &&
       send.terms === undefined &&
       send.gradeTerms === undefined &&
+      send.gradeGrace === undefined &&
       send.latePct === undefined
     )
       return;
@@ -399,6 +433,24 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
               now: <span data-testid={`setting-terms-${grade}-current`}>{gradeTermsShown(settings, grade)}</span>
             </span>{' '}
             {fromField(`terms-${grade}`)}{' '}
+          </span>
+        ))}
+        {GRADES.map((grade) => (
+          <span key={`grace-${grade}`}>
+            <label>
+              Grade {grade} grace days (blank: none){' '}
+              <input
+                data-testid={`setting-grace-${grade}`}
+                inputMode="numeric"
+                value={edits.gradeGrace[grade] ?? gradeGraceShown(settings, grade)}
+                onFocus={() => (edits.gradeGrace[grade] ?? null) === null && changeGradeGrace(grade, gradeGraceShown(settings, grade))}
+                onChange={(e) => changeGradeGrace(grade, e.target.value)}
+              />
+            </label>{' '}
+            <span>
+              now: <span data-testid={`setting-grace-${grade}-current`}>{gradeGraceShown(settings, grade)}</span>
+            </span>{' '}
+            {fromField(`grace-${grade}`)}{' '}
           </span>
         ))}
         <label>

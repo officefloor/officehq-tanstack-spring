@@ -20,6 +20,9 @@ export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: st
   graceDays?: number | null;
   /** Each grade's own terms in days, or null when the grade uses the sheet's terms. */
   gradeTerms: Record<string, number | null>;
+  /** Each grade's grace days in force on the sheet's today, or null for none: a claim whose person's
+   *  grade on its date has grace then is overdue only once its due-by plus the grace is past. */
+  gradeGrace?: Record<string, number | null>;
   /** The cap (two decimals), or null when blank (no cap): a person's due-total is at most it. */
   cap: string | null;
   /** The proof threshold (two decimals), or null when blank (none): a claim whose due is above the
@@ -28,7 +31,7 @@ export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: st
   /** The note threshold (two decimals), or null when blank (none): a claim whose due is above the
    *  threshold in force on its date cannot be opened with an empty note. */
   noteThreshold?: string | null;
-  /** Every value recorded for each dated key (floor, late-pct, terms, terms-A.., clerk-limit, cap,
+  /** Every value recorded for each dated key (floor, late-pct, terms, terms-A.., grace-A.., clerk-limit, cap,
    *  proof-threshold, note-threshold),
    *  by from-date ascending; a null value is blank. */
   dated?: Record<string, DatedValue[]>;

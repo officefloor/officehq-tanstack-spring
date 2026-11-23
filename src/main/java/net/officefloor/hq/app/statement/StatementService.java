@@ -127,7 +127,7 @@ public class StatementService {
             c.bind(figure);
             counted++;
             if (figure != null) {
-                total = total.add(sheetThen.dueOf(was, figure));
+                total = total.add(sheetThen.dueOf(was, then.gradeOn(was.getDate()), figure));
                 anyFigure = true;
             }
         }
@@ -168,7 +168,7 @@ public class StatementService {
                 // The statement binds the rate figure (not the floored one); the late charge and the
                 // floor keep following the sheet's today, but the due-total recorded includes them
                 // as they stand now.
-                total = total.add(sheet.dueOf(c, figure));
+                total = total.add(sheet.dueOf(c, person.gradeOn(c.getDate()), figure));
                 anyFigure = true;
             }
         }

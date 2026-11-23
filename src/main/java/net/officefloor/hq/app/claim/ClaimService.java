@@ -416,7 +416,7 @@ public class ClaimService {
         Person person = person(sheetId, claim.getPersonId());
         String old = dueText(claim);
         BigDecimal figure = liveFigure(sheet, claim, person);
-        claim.setSettledDue(figure == null ? null : sheet.floored(claim, figure.add(sheet.lateChargeAsOpen(claim, figure))));
+        claim.setSettledDue(figure == null ? null : sheet.floored(claim, figure.add(sheet.lateChargeAsOpen(claim, person.gradeOn(claim.getDate()), figure))));
         Claim saved = claims.saveAndFlush(claim);
         logStatus(sheet, user, saved, person);
         audit.recordOnCommit(auditLine("CLAIM_RESETTLED", sheetId, user, person, saved, saved.getNumber())
@@ -656,7 +656,7 @@ public class ClaimService {
                 : rates.inForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
                         .map(r -> r.dueOn(claim.getAmount(), rounding))
                         .orElse(null);
-        return sheet.liveDue(claim, figure);
+        return sheet.liveDue(claim, person.gradeOn(claim.getDate()), figure);
     }
 
     /** Write a claim's new status to its log, with the sheet's today and the claim's due as it is
@@ -683,7 +683,7 @@ public class ClaimService {
                     .map(r -> r.dueOn(claim.getAmount(), rounding))
                     .orElse(null);
         }
-        return sheet.dueOf(claim, figure);
+        return sheet.dueOf(claim, person.gradeOn(claim.getDate()), figure);
     }
 
     private static String dueText(Claim claim) {

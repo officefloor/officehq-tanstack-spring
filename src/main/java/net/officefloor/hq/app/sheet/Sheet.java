@@ -31,6 +31,8 @@ public class Sheet {
     public static final String TERMS = "terms";
     public static final String CLERK_LIMIT = "clerk-limit";
     public static final String CAP = "cap";
+    /** A grade's grace days are keyed {@code grace-<grade>}; blank (null) is none. */
+    public static final String GRACE = "grace";
     public static final String PROOF_THRESHOLD = "proof-threshold";
     public static final String NOTE_THRESHOLD = "note-threshold";
 
@@ -212,6 +214,26 @@ public class Sheet {
         return v == null ? null : v.intValue();
     }
 
+    /** A grade's grace days in force on a day, or null for none. */
+    public Integer gradeGraceOn(String grade, LocalDate day) {
+        if (grade == null) {
+            return null;
+        }
+        BigDecimal v = valueOn(GRACE + "-" + grade, day, null);
+        return v == null ? null : v.intValue();
+    }
+
+    /** The day a claim's lateness counts from: its due-by plus the grace days of {@code grade} (its
+     *  person's grade on the claim's date) in force on the claim's date; its due-by when none. */
+    public LocalDate lateFrom(Claim claim, String grade) {
+        LocalDate dueBy = claim.getDueBy();
+        if (dueBy == null) {
+            return null;
+        }
+        Integer grace = gradeGraceOn(grade, claim.getDate());
+        return grace == null ? dueBy : dueBy.plusDays(grace);
+    }
+
     /** The terms in force for a grade on a day: its own, else the sheet's. */
     public int termsFor(String grade, LocalDate day) {
         Integer own = gradeTermsOn(grade, day);
@@ -225,14 +247,15 @@ public class Sheet {
     }
 
     /**
-     * The late charge on a claim with the given figure: when the claim is open (OPEN or PENDING) and its due-by is
-     * before the sheet's today, for each full 30 days it is overdue the late percent in force on that
-     * boundary date (due-by plus 30, 60, 90 ... days) of the figure, each rounded to two decimals by the claim's date
+     * The late charge on a claim with the given figure: when the claim is open (OPEN or PENDING) and its due-by
+     * plus its grace ({@link #lateFrom}; {@code grade} is its person's grade on the claim's date) is before the
+     * sheet's today, for each full 30 days it is overdue the late percent in force on that boundary date (due-by
+     * plus grace plus 30, 60, 90 ... days) of the figure, each rounded to two decimals by the claim's date
      * and added up (see {@link #roundingOn}); otherwise (or with no figure) 0.00.
      */
-    public BigDecimal lateCharge(Claim claim, BigDecimal figure) {
+    public BigDecimal lateCharge(Claim claim, String grade, BigDecimal figure) {
         // A deferred claim is not overdue, so bears no late charge while deferred.
-        return lateCharge(claim, figure, claim.getStatus().isOpen() && !claim.isDeferredOn(today));
+        return lateCharge(claim, grade, figure, claim.getStatus().isOpen() && !claim.isDeferredOn(today));
     }
 
     /**
@@ -240,17 +263,18 @@ public class Sheet {
      * greater of the floor in force on the claim's date and the figure plus its late charge as it
      * stands on the sheet's today. A correction (a negative amount) has no floor; null stays null.
      */
-    public BigDecimal liveDue(Claim claim, BigDecimal figure) {
-        return figure == null ? null : floored(claim, figure.add(lateCharge(claim, figure)));
+    public BigDecimal liveDue(Claim claim, String grade, BigDecimal figure) {
+        return figure == null ? null : floored(claim, figure.add(lateCharge(claim, grade, figure)));
     }
 
     /** A claim's shown due from its figure: a settled claim's frozen figure as it is (it bears no
      *  late charge and no floor), else its {@link #liveDue}. */
-    public BigDecimal dueOf(Claim claim, BigDecimal figure) {
+    public BigDecimal dueOf(Claim claim, String grade, BigDecimal figure) {
         if (figure == null) {
             return null;
         }
-        return claim.getSettledDue() != null ? figure.add(lateCharge(claim, figure)) : liveDue(claim, figure);
+        return claim.getSettledDue() != null ? figure.add(lateCharge(claim, grade, figure))
+                : liveDue(claim, grade, figure);
     }
 
     /** A due (figure plus late charge) raised to the floor in force on the claim's date; a correction
@@ -264,17 +288,18 @@ public class Sheet {
     }
 
     /** The late charge a claim with the given figure would bear as an open claim, whatever its status. */
-    public BigDecimal lateChargeAsOpen(Claim claim, BigDecimal figure) {
-        return lateCharge(claim, figure, true);
+    public BigDecimal lateChargeAsOpen(Claim claim, String grade, BigDecimal figure) {
+        return lateCharge(claim, grade, figure, true);
     }
 
-    private BigDecimal lateCharge(Claim claim, BigDecimal figure, boolean open) {
+    private BigDecimal lateCharge(Claim claim, String grade, BigDecimal figure, boolean open) {
         BigDecimal none = BigDecimal.ZERO.setScale(2);
         // A correction (a negative amount) carries no late charge.
         if (figure == null || today == null || !open || claim.isCorrection()) {
             return none;
         }
-        LocalDate dueBy = claim.getDueBy();
+        // Lateness counts from the due-by plus the grace of the claim's grade on its date.
+        LocalDate dueBy = lateFrom(claim, grade);
         if (!dueBy.isBefore(today)) {
             return none;
         }

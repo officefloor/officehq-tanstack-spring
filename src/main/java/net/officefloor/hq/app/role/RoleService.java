@@ -249,6 +249,21 @@ public class RoleService {
                 terms == null ? "" : terms.toString(), from);
     }
 
+    /** A grade's grace days in force on the sheet's today, or null for none. */
+    @Transactional(readOnly = true)
+    public Integer gradeGrace(String sheetId, String grade) {
+        return sheetRepository.findById(sheetId).map(s -> s.gradeGraceOn(grade, s.getToday())).orElse(null);
+    }
+
+    /** Record a grade's grace days from a date; null (blank) is none. A claim whose person's grade on
+     *  its date has grace in force on that date is overdue only once its due-by plus the grace is
+     *  past, and its late charge counts from there; the figures may move. */
+    @Transactional
+    public Sheet setGradeGrace(String sheetId, String user, String grade, Integer days, LocalDate from) {
+        return setDated(sheetId, user, Sheet.GRACE + "-" + grade, days == null ? null : BigDecimal.valueOf(days),
+                days == null ? "" : days.toString(), from);
+    }
+
     /** Record the sheet's terms in days from a date: a claim created from now on whose grade has no
      *  terms of its own takes its due-by from the terms in force on its date; existing claims keep theirs. */
     @Transactional

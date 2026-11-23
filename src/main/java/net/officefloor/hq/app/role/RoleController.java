@@ -73,6 +73,13 @@ public class RoleController {
             LocalDate from) {
     }
 
+    /** A grade's grace as entered: a whole number of days, 0 or more, or null (blank) for none. */
+    public record GradeGraceRequest(
+            @NotBlank @Size(max = 200) String user,
+            @Min(0) @Max(36500) Integer value,
+            LocalDate from) {
+    }
+
     /** The late percent as entered: 0.00 or more with up to two decimals; required. */
     public record LatePctRequest(
             @NotBlank @Size(max = 200) String user,
@@ -163,11 +170,12 @@ public class RoleController {
      *  {@code permissions} each action's roles (comma separated), blank for the standing rule;
      *  {@code graceDays} in days, or null when blank (auto close is off);
      *  {@code noteThreshold} with two decimals, or null for none;
-     *  {@code entryDate} as set, or null when blank (off: new claims take the sheet's today). */
+     *  {@code entryDate} as set, or null when blank (off: new claims take the sheet's today);
+     *  {@code gradeGrace} each grade's grace days, or null for none. */
     public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct,
             LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
             Map<String, List<DatedValue>> dated, String proofThreshold, Map<String, String> permissions,
-            Integer graceDays, String noteThreshold, LocalDate entryDate) {
+            Integer graceDays, String noteThreshold, LocalDate entryDate, Map<String, Integer> gradeGrace) {
     }
 
     /** A dated setting's value from its from-date: two decimals for money and percents, whole days
@@ -213,7 +221,8 @@ public class RoleController {
                 permissions(id),
                 service.graceDays(id),
                 noteThreshold == null ? null : noteThreshold.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                service.entryDate(id));
+                service.entryDate(id),
+                gradeGrace(id));
     }
 
     /** The sheet's settings as they stood at the end of {@code day}, each in force on that day. */
@@ -236,6 +245,10 @@ public class RoleController {
         for (String grade : GRADES) {
             gradeTerms.put(grade, s.gradeTermsOn(grade, day));
         }
+        Map<String, Integer> gradeGrace = new LinkedHashMap<>();
+        for (String grade : GRADES) {
+            gradeGrace.put(grade, s.gradeGraceOn(grade, day));
+        }
         return new SettingsView(limit == null ? null : limit.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                 history.listAsOf(sheetId, SheetRole.class, day).stream()
                         .sorted(Comparator.comparing(SheetRole::getUserName)).map(RoleView::of).toList(),
@@ -251,7 +264,8 @@ public class RoleController {
                 matrix,
                 s.getGraceDays(),
                 noteThreshold == null ? null : noteThreshold.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                s.getEntryDate());
+                s.getEntryDate(),
+                gradeGrace);
     }
 
     private Map<String, String> permissions(String sheetId) {
@@ -267,7 +281,7 @@ public class RoleController {
     private static Map<String, List<DatedValue>> dated(List<SheetSetting> settings) {
         Map<String, List<DatedValue>> dated = new TreeMap<>();
         for (SheetSetting s : settings) {
-            boolean days = s.getKey().startsWith(Sheet.TERMS);
+            boolean days = s.getKey().startsWith(Sheet.TERMS) || s.getKey().startsWith(Sheet.GRACE + "-");
             String value = s.getValue() == null ? null
                     : days ? Integer.toString(s.getValue().intValue())
                     : s.getValue().setScale(2, RoundingMode.UNNECESSARY).toPlainString();
@@ -283,6 +297,14 @@ public class RoleController {
             terms.put(grade, service.gradeTerms(sheetId, grade));
         }
         return terms;
+    }
+
+    private Map<String, Integer> gradeGrace(String sheetId) {
+        Map<String, Integer> grace = new LinkedHashMap<>();
+        for (String grade : GRADES) {
+            grace.put(grade, service.gradeGrace(sheetId, grade));
+        }
+        return grace;
     }
 
     @PostMapping("/roles")
@@ -332,6 +354,16 @@ public class RoleController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No such grade");
         }
         service.setGradeTerms(sheetId.trim(), request.user().trim(), grade, request.value(), request.from());
+        return settings(sheetId);
+    }
+
+    @PostMapping("/settings/grace/{grade}")
+    public SettingsView setGradeGrace(@PathVariable String sheetId, @PathVariable String grade,
+            @Valid @RequestBody GradeGraceRequest request) {
+        if (!GRADES.contains(grade)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No such grade");
+        }
+        service.setGradeGrace(sheetId.trim(), request.user().trim(), grade, request.value(), request.from());
         return settings(sheetId);
     }
 

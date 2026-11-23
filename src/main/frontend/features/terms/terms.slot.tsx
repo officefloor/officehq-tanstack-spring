@@ -11,11 +11,11 @@ import { dueBy, isOverdue, overdue, useLate } from './terms';
 
 /** A claim's due-by (fixed when it was created) and whether it is overdue. */
 function ClaimDueBy({ sheetId, user, claim }: { sheetId: string; user: string; person: Person; claim: Claim }) {
-  const today = useSheetToday(sheetId, user);
+  const late = useLate(sheetId, user);
   return (
     <span>
       due by <span data-testid="claim-due-by">{dueBy(claim)}</span>{' '}
-      overdue <span data-testid="claim-overdue">{isOverdue(claim, today) ? 'yes' : 'no'}</span>
+      overdue <span data-testid="claim-overdue">{isOverdue(claim, late) ? 'yes' : 'no'}</span>
     </span>
   );
 }
