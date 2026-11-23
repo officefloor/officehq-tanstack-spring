@@ -71,6 +71,10 @@ public class Person {
     @Column(name = "contact")
     private String contact;
 
+    /** The sheet the person was transferred from, or null when they were not transferred in. */
+    @Column(name = "origin_sheet")
+    private String originSheet;
+
     /** The person's place in the sheet's list: the list runs by position, lowest first. */
     @Column(name = "position", nullable = false)
     private long position;
@@ -153,6 +157,14 @@ public class Person {
 
     public void setTerms(Integer terms) {
         this.terms = terms;
+    }
+
+    public String getOriginSheet() {
+        return originSheet;
+    }
+
+    public void setOriginSheet(String originSheet) {
+        this.originSheet = originSheet;
     }
 
     public String getContact() {

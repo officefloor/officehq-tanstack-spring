@@ -33,6 +33,8 @@ export type Person = {
    *  (its ancestors and the sheets below them): every edit of them is refused until it renames
    *  them clear of the tree. */
   clashing: boolean;
+  /** The sheet the person was transferred from, or null when they were not transferred in. */
+  origin: string | null;
 };
 
 /** The person's grade in force on a day (yyyy-mm-dd): the one with the latest from-date on or before it. */
