@@ -5,6 +5,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import net.officefloor.hq.app.sheet.Sheet;
+import net.officefloor.hq.app.sheet.SheetRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,7 +14,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * The people import box: lines of name,grade,terms,contact (terms and contact may be absent or
- * blank; the contact keeps any further commas). Every line is checked first with the person form's
+ * blank; the contact keeps any further commas; a blank grade takes the sheet's default grade, A when
+ * that is blank). Every line is checked first with the person form's
  * rules, and a name or contact repeated within the paste (or two lines naming the same person)
  * refuses it; then each line is applied in order. A line whose name matches a person on the sheet
  * (by name or alias, ignoring case) updates that person exactly as the edit form would: the grade is
@@ -35,18 +38,21 @@ public class PersonImportService {
 
     private final PersonService people;
     private final PersonRepository repository;
+    private final SheetRepository sheets;
 
-    public PersonImportService(PersonService people, PersonRepository repository) {
+    public PersonImportService(PersonService people, PersonRepository repository, SheetRepository sheets) {
         this.people = people;
         this.repository = repository;
+        this.sheets = sheets;
     }
 
     @Transactional
     public Outcome importPeople(String sheetId, String user, String text) {
+        String defaultGrade = sheets.findById(sheetId).map(Sheet::defaultGradeOrA).orElse("A");
         List<Line> lines = new ArrayList<>();
         for (String raw : text.split("\\r?\\n")) {
             if (!raw.isBlank()) {
-                lines.add(parse(raw));
+                lines.add(parse(raw, defaultGrade));
             }
         }
         if (lines.isEmpty()) {
@@ -94,7 +100,7 @@ public class PersonImportService {
         return new Outcome(added, updated);
     }
 
-    private static Line parse(String raw) {
+    private static Line parse(String raw, String defaultGrade) {
         String[] parts = raw.split(",", 4);
         if (parts.length < 2) {
             throw refused("A line needs at least a name and a grade");
@@ -104,6 +110,9 @@ public class PersonImportService {
             throw refused("A line needs a name of at most 200 characters");
         }
         String grade = parts[1].trim();
+        if (grade.isEmpty()) {
+            grade = defaultGrade;
+        }
         if (!grade.matches("[ABC]")) {
             throw refused("Not a grade: " + grade);
         }

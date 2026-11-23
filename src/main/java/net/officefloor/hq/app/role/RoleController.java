@@ -188,6 +188,12 @@ public class RoleController {
             @Size(max = 200) String value) {
     }
 
+    /** The default grade as entered: one of the grades; null (blank) for A. */
+    public record DefaultGradeRequest(
+            @NotBlank @Size(max = 200) String user,
+            @Size(max = 200) String value) {
+    }
+
     /** The parent sheet id as entered; null (blank) for none. */
     public record ParentRequest(
             @NotBlank @Size(max = 200) String user,
@@ -237,14 +243,15 @@ public class RoleController {
      *  {@code reviewThreshold} with two decimals, or null for none;
      *  {@code escalateAfter} the escalation gap in days, or null when blank (off);
      *  {@code reviewSla} the review SLA in days, or null when blank (none);
-     *  {@code proofKinds} the proof kinds (comma separated), or null for none. */
+     *  {@code proofKinds} the proof kinds (comma separated), or null for none;
+     *  {@code defaultGrade} the default grade, or null when blank (A). */
     public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct,
             LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
             Map<String, List<DatedValue>> dated, String proofThreshold, Map<String, String> permissions,
             Integer graceDays, String noteThreshold, LocalDate entryDate, Map<String, Integer> gradeGrace,
             Map<String, String> gradeProofThreshold, String pot, String parent, int fiscalStartMonth,
             String alertThreshold, String rounding, String reviewThreshold, Integer escalateAfter,
-            Integer reviewSla, String proofKinds) {
+            Integer reviewSla, String proofKinds, String defaultGrade) {
     }
 
     /** A dated setting's value from its from-date: two decimals for money and percents, whole days
@@ -301,7 +308,8 @@ public class RoleController {
                 money(service.reviewThreshold(id)),
                 service.escalateAfter(id),
                 service.reviewSla(id),
-                service.proofKinds(id));
+                service.proofKinds(id),
+                service.defaultGrade(id));
     }
 
     /** The sheet's settings as they stood at the end of {@code day}, each in force on that day. */
@@ -359,7 +367,8 @@ public class RoleController {
                 money(s.reviewThresholdOn(day)),
                 s.getEscalateAfter(),
                 s.getReviewSla(),
-                s.getProofKinds());
+                s.getProofKinds(),
+                s.getDefaultGrade());
     }
 
     private Map<String, String> permissions(String sheetId) {
@@ -600,6 +609,12 @@ public class RoleController {
     @PostMapping("/settings/proof-kinds")
     public SettingsView setProofKinds(@PathVariable String sheetId, @Valid @RequestBody ProofKindsRequest request) {
         service.setProofKinds(sheetId.trim(), request.user().trim(), request.value());
+        return settings(sheetId);
+    }
+
+    @PostMapping("/settings/default-grade")
+    public SettingsView setDefaultGrade(@PathVariable String sheetId, @Valid @RequestBody DefaultGradeRequest request) {
+        service.setDefaultGrade(sheetId.trim(), request.user().trim(), request.value());
         return settings(sheetId);
     }
 

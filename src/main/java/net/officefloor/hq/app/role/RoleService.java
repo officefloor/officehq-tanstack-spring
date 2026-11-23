@@ -492,6 +492,28 @@ public class RoleService {
         return saved;
     }
 
+    /** The sheet's default grade, or null when blank (A). */
+    @Transactional(readOnly = true)
+    public String defaultGrade(String sheetId) {
+        return sheetRepository.findById(sheetId).map(Sheet::getDefaultGrade).orElse(null);
+    }
+
+    /** Set the sheet's default grade: one of the grades, or null (blank) for A. Not dated; changing
+     *  it changes no one. Anything else is refused. */
+    @Transactional
+    public Sheet setDefaultGrade(String sheetId, String user, String grade) {
+        String value = grade == null || grade.isBlank() ? null : grade.trim();
+        if (value != null && !java.util.List.of("A", "B", "C").contains(value)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a grade: " + value);
+        }
+        Sheet sheet = sheets.lock(sheetId, user);
+        sheet.setDefaultGrade(value);
+        Sheet saved = sheetRepository.saveAndFlush(sheet);
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=default-grade value="
+                + (value == null ? "" : value));
+        return saved;
+    }
+
     /** The sheet's parent sheet id, or null when none. */
     @Transactional(readOnly = true)
     public String parent(String sheetId) {

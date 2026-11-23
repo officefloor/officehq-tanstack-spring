@@ -173,6 +173,11 @@ public class Sheet {
     @Column(name = "proof_kinds")
     private String proofKinds;
 
+    /** The default grade (A, B or C) a quick-added person, or an imported line with a blank grade,
+     *  takes; null (blank) means A. Not dated. */
+    @Column(name = "default_grade")
+    private String defaultGrade;
+
     /** The parent sheet's id, or null for none: its rates stand in where this sheet has none in force. */
     @Column(name = "parent_id")
     private String parentId;
@@ -212,6 +217,7 @@ public class Sheet {
         copy.pot = pot;
         copy.alertThreshold = alertThreshold;
         copy.proofKinds = proofKinds;
+        copy.defaultGrade = defaultGrade;
         copy.fiscalStartMonth = fiscalStartMonth;
         copy.lastSettleBatch = lastSettleBatch;
         copy.clonedFrom = id;
@@ -516,6 +522,19 @@ public class Sheet {
 
     public void setProofKinds(String proofKinds) {
         this.proofKinds = proofKinds;
+    }
+
+    public String getDefaultGrade() {
+        return defaultGrade;
+    }
+
+    public void setDefaultGrade(String defaultGrade) {
+        this.defaultGrade = defaultGrade;
+    }
+
+    /** The grade a new person takes when none is given: the default grade, or A when blank. */
+    public String defaultGradeOrA() {
+        return defaultGrade == null || defaultGrade.isBlank() ? "A" : defaultGrade;
     }
 
     /** The proof kinds listed, in order; empty when none. */

@@ -39,6 +39,9 @@ export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: st
   /** The proof kinds (comma separated: receipt, photo), or null when blank (none): while set, a
    *  claim above the proof threshold needs a proof of each listed kind to settle. Not dated. */
   proofKinds?: string | null;
+  /** The default grade, or null when blank (A): a quick-added person, or an imported line with a
+   *  blank grade, takes it. Not dated; changing it changes no one. */
+  defaultGrade?: string | null;
   /** The parent sheet's id, or null when none: a grade with no rate in force on a date here takes
    *  the parent's (then its parent's, up to three levels up). */
   parent?: string | null;

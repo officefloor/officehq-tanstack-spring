@@ -12,7 +12,7 @@ import type { RoleView, Settings } from './roles';
 /** A setting's field: null until the field is taken up (focused or typed in), showing the value in
  *  force until then; a save sends only the settings that were taken up. */
 type Edits = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null;
-  periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; fiscalStartMonth: string | null; pot: string | null; alertThreshold: string | null; proofKinds: string | null; parent: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; rounding: string | null;
+  periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; fiscalStartMonth: string | null; pot: string | null; alertThreshold: string | null; proofKinds: string | null; defaultGrade: string | null; parent: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; rounding: string | null;
   /** Each grade's own terms as entered (blank: the grade uses the sheet's terms). */
   gradeTerms: Record<string, string | null>;
   /** Each grade's grace days as entered (blank: none). */
@@ -25,9 +25,9 @@ type Edits = { clerkLimit: string | null; floor: string | null; terms: string | 
    *  cap, proof-threshold, note-threshold, review-threshold, rounding); blank: from the sheet's today. */
   from: Record<string, string> };
 const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null,
-  periodNumberingFrom: null, entryDate: null, graceDays: null, escalateAfter: null, reviewSla: null, fiscalStartMonth: null, pot: null, alertThreshold: null, proofKinds: null, parent: null, cap: null, proofThreshold: null, noteThreshold: null, reviewThreshold: null, rounding: null, gradeTerms: {}, gradeGrace: {}, gradeProof: {}, perms: {}, from: {} };
+  periodNumberingFrom: null, entryDate: null, graceDays: null, escalateAfter: null, reviewSla: null, fiscalStartMonth: null, pot: null, alertThreshold: null, proofKinds: null, defaultGrade: null, parent: null, cap: null, proofThreshold: null, noteThreshold: null, reviewThreshold: null, rounding: null, gradeTerms: {}, gradeGrace: {}, gradeProof: {}, perms: {}, from: {} };
 type Send = { clerkLimit?: string | null; floor?: string; terms?: number; latePct?: string; policyDate?: string | null;
-  periodNumberingFrom?: string | null; entryDate?: string | null; graceDays?: number | null; escalateAfter?: number | null; reviewSla?: number | null; fiscalStartMonth?: number; pot?: string | null; alertThreshold?: string | null; proofKinds?: string | null; parent?: string | null; cap?: string | null; proofThreshold?: string | null; noteThreshold?: string | null; reviewThreshold?: string | null; rounding?: string | null; gradeTerms?: Record<string, number | null>; gradeGrace?: Record<string, number | null>;
+  periodNumberingFrom?: string | null; entryDate?: string | null; graceDays?: number | null; escalateAfter?: number | null; reviewSla?: number | null; fiscalStartMonth?: number; pot?: string | null; alertThreshold?: string | null; proofKinds?: string | null; defaultGrade?: string | null; parent?: string | null; cap?: string | null; proofThreshold?: string | null; noteThreshold?: string | null; reviewThreshold?: string | null; rounding?: string | null; gradeTerms?: Record<string, number | null>; gradeGrace?: Record<string, number | null>;
   gradeProof?: Record<string, string | null>;
   /** Each action's roles to save (blank: the standing rule). */
   perms?: Record<string, string>;
@@ -156,6 +156,11 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         saved = await postJson<Settings>(`${base}/proof-kinds`, { user, value: send.proofKinds });
         setEdits((prev) => (prev.proofKinds !== null && prev.proofKinds.trim() === (send.proofKinds ?? '')
           ? { ...prev, proofKinds: null } : prev));
+      }
+      if (send.defaultGrade !== undefined) {
+        saved = await postJson<Settings>(`${base}/default-grade`, { user, value: send.defaultGrade });
+        setEdits((prev) => (prev.defaultGrade !== null && prev.defaultGrade.trim() === (send.defaultGrade ?? '')
+          ? { ...prev, defaultGrade: null } : prev));
       }
       if (send.parent !== undefined) {
         saved = await postJson<Settings>(`${base}/parent`, { user, value: send.parent });
@@ -446,6 +451,14 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       }
       send.proofKinds = value === '' ? null : kinds.join(',');
     }
+    if (edits.defaultGrade !== null) {
+      const value = edits.defaultGrade.trim();
+      if (value !== '' && !(GRADES as readonly string[]).includes(value)) {
+        setError(`Enter a default grade of ${GRADES.join(', ')}, or leave it blank for A.`);
+        return;
+      }
+      send.defaultGrade = value === '' ? null : value;
+    }
     if (edits.parent !== null) {
       const value = edits.parent.trim();
       if (/\s/.test(value)) {
@@ -530,6 +543,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       send.pot === undefined &&
       send.alertThreshold === undefined &&
       send.proofKinds === undefined &&
+      send.defaultGrade === undefined &&
       send.parent === undefined &&
       send.entryDate === undefined &&
       send.policyDate === undefined &&
@@ -768,6 +782,18 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         </label>{' '}
         <span>
           now: <span data-testid="setting-proof-kinds-current">{settings?.proofKinds ?? ''}</span>
+        </span>{' '}
+        <label>
+          Default grade (a quick-added person, or an imported line with a blank grade, takes it; blank: A){' '}
+          <input
+            data-testid="setting-default-grade"
+            value={edits.defaultGrade ?? settings?.defaultGrade ?? ''}
+            onFocus={() => edits.defaultGrade === null && change({ defaultGrade: settings?.defaultGrade ?? '' })}
+            onChange={(e) => change({ defaultGrade: e.target.value })}
+          />
+        </label>{' '}
+        <span>
+          now: <span data-testid="setting-default-grade-current">{settings?.defaultGrade ?? ''}</span>
         </span>{' '}
         <label>
           Parent sheet (rates stand in where this sheet has none; blank: none){' '}
