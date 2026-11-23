@@ -1,0 +1,126 @@
+diff --git a/src/main/frontend/features/rates/rates.ts b/src/main/frontend/features/rates/rates.ts
+index e056032..2db96b0 100644
+--- a/src/main/frontend/features/rates/rates.ts
++++ b/src/main/frontend/features/rates/rates.ts
+@@ -187,7 +187,7 @@ export function useCap(sheetId: string): bigint | null {
+ export const capped = (sum: bigint | null, cap: bigint | null): bigint | null =>
+   sum === null || cap === null || sum <= cap ? sum : cap;
+ 
+-/** A live due (a figure plus its late charge) raised last to the floor in force on the claim's date;
++/** A live figure raised to the floor in force on the claim's date (before its late charge);
+  *  null (no rate) stays null. A correction (a negative amount) has no floor. */
+ export function floored(claim: Claim, d: bigint | null, floor: FloorOn): bigint | null {
+   if (d === null || hundredths(claim.amount) < 0n) return d;
+diff --git a/src/main/frontend/features/terms/terms.ts b/src/main/frontend/features/terms/terms.ts
+index 37cf7fb..59085bb 100644
+--- a/src/main/frontend/features/terms/terms.ts
++++ b/src/main/frontend/features/terms/terms.ts
+@@ -116,12 +116,13 @@ export function lateCharge(claim: Claim, figure: bigint | null, late: Late): big
+ }
+ 
+ /** A claim's due from its figure: a settled claim's frozen figure as it is; else the figure (the
+- *  rate figure, or the one a statement bound) plus its late charge, raised last to the floor in
+- *  force on the claim's date (a correction has no floor). Null stays null. */
++ *  rate figure, or the one a statement bound) raised first to the floor in force on the claim's date
++ *  (a correction has no floor), plus the late charge worked out on that floored figure. Null stays null. */
+ export function withLate(claim: Claim, figure: bigint | null, late: Late, floor: FloorOn): bigint | null {
+   if (figure === null) return null;
+   if (claim.settledDue !== null) return figure;
+-  return floored(claim, figure + lateCharge(claim, figure, late), floor);
++  const base = floored(claim, figure, floor) as bigint;
++  return base + lateCharge(claim, base, late);
+ }
+ 
+ /** The overdue claims that count (an open claim held by a hold does not), as a count and the sum of
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index a73a2a3..fb736db 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -775,7 +775,8 @@ public class ClaimService {
+         Person person = person(sheetId, claim.getPersonId());
+         String old = dueText(claim);
+         BigDecimal figure = liveFigure(sheet, claim, person);
+-        claim.setSettledDue(figure == null ? null : sheet.floored(claim, figure.add(sheet.lateChargeAsOpen(claim, person.gradeOn(claim.getDate()), figure))));
++        BigDecimal base = sheet.floored(claim, figure);
++        claim.setSettledDue(base == null ? null : base.add(sheet.lateChargeAsOpen(claim, person.gradeOn(claim.getDate()), base)));
+         Claim saved = claims.saveAndFlush(claim);
+         logStatus(sheet, user, saved, person);
+         audit.recordOnCommit(auditLine("CLAIM_RESETTLED", sheetId, user, person, saved, saved.getNumber())
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 3724f0f..649e00e 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -415,11 +415,16 @@ public class Sheet {
+ 
+     /**
+      * A claim's live due from its figure (the rate figure, or the figure a statement bound): the
+-     * greater of the floor in force on the claim's date and the figure plus its late charge as it
+-     * stands on the sheet's today. A correction (a negative amount) has no floor; null stays null.
++     * figure raised first to the floor in force on the claim's date, plus the late charge worked out
++     * on that floored figure as it stands on the sheet's today. A correction (a negative amount) has
++     * no floor; null stays null.
+      */
+     public BigDecimal liveDue(Claim claim, String grade, BigDecimal figure) {
+-        return figure == null ? null : floored(claim, figure.add(lateCharge(claim, grade, figure)));
++        if (figure == null) {
++            return null;
++        }
++        BigDecimal base = floored(claim, figure);
++        return base.add(lateCharge(claim, grade, base));
+     }
+ 
+     /** A claim's shown due from its figure: a settled claim's frozen figure as it is (it bears no
+@@ -432,8 +437,8 @@ public class Sheet {
+                 : liveDue(claim, grade, figure);
+     }
+ 
+-    /** A due (figure plus late charge) raised to the floor in force on the claim's date; a correction
+-     *  has no floor, and null stays null. */
++    /** A figure (before its late charge) raised to the floor in force on the claim's date; a
++     *  correction has no floor, and null stays null. */
+     public BigDecimal floored(Claim claim, BigDecimal due) {
+         if (due == null || claim.isCorrection()) {
+             return due;
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index a61497e..c2c1c66 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -149,8 +149,9 @@ public class StatementService {
+             }
+             BigDecimal figure = figure(was, net.officefloor.hq.app.rate.RateChain.forClaim(ratesThen, then.gradeOn(was.getDate()), was),
+                     RollupService.rounding(Optional.of(sheetThen), was, claimsThen.values()));
+-            // The claim is bound to its due as shown then, late charge included.
+-            c.bind(figure, boundLate(sheetThen, was, then.gradeOn(was.getDate()), figure));
++            // The claim is bound to its floored figure as shown then, with the late charge on it.
++            BigDecimal bound = boundFigure(sheetThen, was, figure);
++            c.bind(bound, boundLate(sheetThen, was, then.gradeOn(was.getDate()), bound));
+             counted++;
+             if (figure != null) {
+                 total = total.add(sheetThen.dueOf(was, then.gradeOn(was.getDate()), figure));
+@@ -190,9 +191,10 @@ public class StatementService {
+                     RollupService.rounding(Optional.of(sheet), c, personClaims));
+             String grade = person.gradeOn(c.getDate());
+             BigDecimal due = figure == null ? null : sheet.dueOf(c, grade, figure);
+-            // The statement binds the rate figure (not the floored one) and the late charge as shown
+-            // now (an already bound one stays as it is); the floor keeps following the sheet's today.
+-            c.bind(figure, boundLate(sheet, c, grade, figure));
++            // The statement binds the floored figure and the late charge on it as shown now (an
++            // already bound one stays as it is).
++            BigDecimal bound = boundFigure(sheet, c, figure);
++            c.bind(bound, boundLate(sheet, c, grade, bound));
+             counted++;
+             if (figure != null) {
+                 total = total.add(due);
+@@ -238,6 +240,12 @@ public class StatementService {
+         rollup.recordChanges(sheetId, user, before);
+     }
+ 
++    /** The figure a statement binds a claim to: its figure raised to the floor in force on its date
++     *  (a settled claim's frozen figure stays as it is; a correction has no floor). */
++    private static BigDecimal boundFigure(Sheet sheet, Claim c, BigDecimal figure) {
++        return figure == null || c.getSettledDue() != null ? figure : sheet.floored(c, figure);
++    }
++
+     /** The late charge a claim is bound to with its figure: the one it shows now (a settled
+      *  claim's frozen figure bears none to bind); null with no figure. */
+     private static BigDecimal boundLate(Sheet sheet, Claim c, String grade, BigDecimal figure) {
