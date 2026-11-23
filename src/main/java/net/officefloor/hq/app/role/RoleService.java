@@ -180,6 +180,20 @@ public class RoleService {
         return setDated(sheetId, user, Sheet.NOTE_THRESHOLD, value, value == null ? "" : value.toPlainString(), from);
     }
 
+    /** The sheet's review threshold (two decimals) in force on its today, or null for none. */
+    @Transactional(readOnly = true)
+    public BigDecimal reviewThreshold(String sheetId) {
+        return sheetRepository.findById(sheetId).map(Sheet::getReviewThreshold).orElse(null);
+    }
+
+    /** Record the sheet's review threshold (two decimals) from a date; null is none. A claim whose
+     *  due is above the threshold in force on its date goes to REVIEW when opened instead of OPEN. */
+    @Transactional
+    public Sheet setReviewThreshold(String sheetId, String user, BigDecimal threshold, LocalDate from) {
+        BigDecimal value = threshold == null ? null : threshold.setScale(2, RoundingMode.UNNECESSARY);
+        return setDated(sheetId, user, Sheet.REVIEW_THRESHOLD, value, value == null ? "" : value.toPlainString(), from);
+    }
+
     /** The sheet's rounding mode in force on its today, or null for none. */
     @Transactional(readOnly = true)
     public Sheet.Rounding rounding(String sheetId) {

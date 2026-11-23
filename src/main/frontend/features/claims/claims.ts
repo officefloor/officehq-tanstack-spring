@@ -68,8 +68,11 @@ export type ClaimLogLine = { status: ClaimStatus; by: string; on: string; due: s
 /** A claim's status: DRAFT → OPEN → SETTLED; DRAFT, OPEN or PENDING → VOID. A clerk settling
  *  above the clerk limit sends an OPEN claim to PENDING; a steward approves it (→ SETTLED) or
  *  rejects it (→ OPEN). A steward may void a SETTLED claim within 7 days of its settlement. A DRAFT
- *  may be DELETED (it counts nowhere), and restored to DRAFT on the sheet-today it was deleted. */
-export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID' | 'DELETED';
+ *  may be DELETED (it counts nowhere), and restored to DRAFT on the sheet-today it was deleted.
+ *  Opening a DRAFT whose due is above the review threshold in force on its date sends it to REVIEW
+ *  (no number yet, counts in no total, cannot be edited, settled or split, can be voided); a
+ *  steward's review makes it OPEN. */
+export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID' | 'DELETED' | 'REVIEW';
 
 /** Whether a claim is open: OPEN, or PENDING a steward's approval. An open claim goes overdue,
  *  bears the late charge and is taken out of the totals by a hold. */

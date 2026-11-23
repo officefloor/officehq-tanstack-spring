@@ -6,10 +6,12 @@ package net.officefloor.hq.app.claim;
  * (→ SETTLED) or rejects it (→ OPEN). VOID is final; a steward may still void a SETTLED claim within
  * a few days of its settlement (checked by the claim service, not by {@link #canMoveTo}). A DRAFT may
  * be DELETED (it counts nowhere), and restored to DRAFT on the same sheet-today; both are their own
- * actions.
+ * actions. A DRAFT whose due is above the review threshold in force on its date goes to REVIEW when
+ * opened instead of OPEN (no number yet); a steward's review makes it OPEN (its own action). A REVIEW
+ * claim counts in no total, cannot be edited, settled or split, and can be voided.
  */
 public enum ClaimStatus {
-    DRAFT, OPEN, PENDING, SETTLED, VOID, DELETED;
+    DRAFT, OPEN, PENDING, SETTLED, VOID, DELETED, REVIEW;
 
     /** Whether a claim in this status may move to {@code next} by a plain status change (open,
      *  settle, void). PENDING is reached only by settling; approving and rejecting a PENDING claim
@@ -18,8 +20,8 @@ public enum ClaimStatus {
         return switch (next) {
             case OPEN -> this == DRAFT;
             case SETTLED -> this == OPEN;
-            case VOID -> this == DRAFT || this == OPEN || this == PENDING;
-            case DRAFT, PENDING, DELETED -> false;
+            case VOID -> this == DRAFT || this == OPEN || this == PENDING || this == REVIEW;
+            case DRAFT, PENDING, DELETED, REVIEW -> false;
         };
     }
 

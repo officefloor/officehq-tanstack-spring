@@ -108,6 +108,13 @@ public class RoleController {
             LocalDate from) {
     }
 
+    /** The review threshold as entered: 0.00 or more with up to two decimals; null for none. */
+    public record ReviewThresholdRequest(
+            @NotBlank @Size(max = 200) String user,
+            @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value,
+            LocalDate from) {
+    }
+
     /** The rounding mode as entered: half-up or half-even, or blank (null) for none. */
     public record RoundingRequest(
             @NotBlank @Size(max = 200) String user,
@@ -208,13 +215,14 @@ public class RoleController {
      *  {@code parent} the parent sheet's id, or null for none;
      *  {@code fiscalStartMonth} the fiscal year start month, 1 to 12;
      *  {@code alertThreshold} with two decimals, or null when off;
-     *  {@code rounding} the rounding mode in force (half-up or half-even), or null for none. */
+     *  {@code rounding} the rounding mode in force (half-up or half-even), or null for none;
+     *  {@code reviewThreshold} with two decimals, or null for none. */
     public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct,
             LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
             Map<String, List<DatedValue>> dated, String proofThreshold, Map<String, String> permissions,
             Integer graceDays, String noteThreshold, LocalDate entryDate, Map<String, Integer> gradeGrace,
             Map<String, String> gradeProofThreshold, String pot, String parent, int fiscalStartMonth,
-            String alertThreshold, String rounding) {
+            String alertThreshold, String rounding, String reviewThreshold) {
     }
 
     /** A dated setting's value from its from-date: two decimals for money and percents, whole days
@@ -267,7 +275,8 @@ public class RoleController {
                 service.parent(id),
                 service.fiscalStartMonth(id),
                 money(service.alertThreshold(id)),
-                shown(service.rounding(id)));
+                shown(service.rounding(id)),
+                money(service.reviewThreshold(id)));
     }
 
     /** The sheet's settings as they stood at the end of {@code day}, each in force on that day. */
@@ -321,7 +330,8 @@ public class RoleController {
                 service.parent(sheetId),
                 s.getFiscalStartMonth(),
                 money(s.getAlertThreshold()),
-                shown(s.roundingModeOn(day)));
+                shown(s.roundingModeOn(day)),
+                money(s.reviewThresholdOn(day)));
     }
 
     private Map<String, String> permissions(String sheetId) {
@@ -473,6 +483,13 @@ public class RoleController {
     public SettingsView setNoteThreshold(@PathVariable String sheetId,
             @Valid @RequestBody NoteThresholdRequest request) {
         service.setNoteThreshold(sheetId.trim(), request.user().trim(), request.value(), request.from());
+        return settings(sheetId);
+    }
+
+    @PostMapping("/settings/review-threshold")
+    public SettingsView setReviewThreshold(@PathVariable String sheetId,
+            @Valid @RequestBody ReviewThresholdRequest request) {
+        service.setReviewThreshold(sheetId.trim(), request.user().trim(), request.value(), request.from());
         return settings(sheetId);
     }
 

@@ -44,11 +44,14 @@ export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: st
   /** The note threshold (two decimals), or null when blank (none): a claim whose due is above the
    *  threshold in force on its date cannot be opened with an empty note. */
   noteThreshold?: string | null;
+  /** The review threshold (two decimals), or null when blank (none): a claim whose due is above the
+   *  threshold in force on its date goes to REVIEW when opened, for a steward to review. */
+  reviewThreshold?: string | null;
   /** The rounding mode in force on the sheet's today (half-up or half-even), or null when blank
    *  (none): a claim whose date has one in force rounds its live figures by it, else by the policy date. */
   rounding?: string | null;
   /** Every value recorded for each dated key (floor, late-pct, terms, terms-A.., grace-A.., clerk-limit, cap,
-   *  proof-threshold, proof-threshold-A.., note-threshold, rounding),
+   *  proof-threshold, proof-threshold-A.., note-threshold, review-threshold, rounding),
    *  by from-date ascending; a null value is blank. */
   dated?: Record<string, DatedValue[]>;
   /** The permission matrix: each action's roles as a comma separated list, blank for the standing

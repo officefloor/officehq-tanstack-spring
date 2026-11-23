@@ -27,6 +27,7 @@ const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
 
 /** What a claim's controls do: move it to a status, or a steward's approve or reject. */
 type Move = { kind: 'status'; status: ClaimStatus; voidReason?: string } | { kind: 'approve' } | { kind: 'reject'; reason: string }
+  | { kind: 'review' }
   | { kind: 'reassign'; personId: number } | { kind: 'resettle' } | { kind: 'defer'; until: string }
   | { kind: 'proof' } | { kind: 'remind' } | { kind: 'split'; amount: string } | { kind: 'redate'; date: string }
   | { kind: 'comment'; text: string } | { kind: 'delete' } | { kind: 'restore' }
@@ -87,6 +88,9 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
     return 'This claim cannot be deferred: only an OPEN claim in an open period can be deferred, to a date after today.';
   }
   if (move.kind === 'reject') return 'This claim cannot be rejected: only a steward can reject a PENDING claim.';
+  if (move.kind === 'review') {
+    return 'This claim cannot be reviewed: only a steward can review a claim in REVIEW, in an open period.';
+  }
   if (move.status === 'SETTLED' && claim.openedBy === user) return 'You opened this claim, so someone else must settle it.';
   if (move.status === 'SETTLED' && claim.editedBy === user) return 'You last edited this claim, so someone else must settle it.';
   if (move.status === 'SETTLED' && claim.deferred) return 'This claim is deferred: it cannot be settled until its date.';
@@ -153,6 +157,8 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
         ? postJson<Claim>(`${base}/status`, { user, status: m.status, voidReason: m.voidReason ?? null })
         : m.kind === 'approve'
           ? postJson<Claim>(`${base}/approve`, { user })
+          : m.kind === 'review'
+          ? postJson<Claim>(`${base}/review`, { user })
           : m.kind === 'proof'
           ? postJson<Claim>(`${base}/proofs`, { user })
           : m.kind === 'delete'
@@ -272,6 +278,9 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
       </select>{' '}
       <button type="button" data-testid="claim-approve" disabled={move.isPending} onClick={() => run({ kind: 'approve' })}>
         Approve
+      </button>{' '}
+      <button type="button" data-testid="claim-review" disabled={move.isPending} onClick={() => run({ kind: 'review' })}>
+        Review
       </button>{' '}
       <input
         aria-label="Reject reason"

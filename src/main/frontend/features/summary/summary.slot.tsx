@@ -11,7 +11,7 @@ import { useLate } from '../terms/terms';
 import { useVoidReasons } from '../voidreasons/voidReasons';
 
 /** Every claim status the summary counts, in order. */
-export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
+export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'] as const;
 
 /** How many of the sheet's claims are in the given status, as the summary counts them. */
 export function statusCount(claims: readonly { status: string }[], status: string): number {

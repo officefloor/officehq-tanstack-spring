@@ -35,6 +35,7 @@ public class Sheet {
     public static final String GRACE = "grace";
     public static final String PROOF_THRESHOLD = "proof-threshold";
     public static final String NOTE_THRESHOLD = "note-threshold";
+    public static final String REVIEW_THRESHOLD = "review-threshold";
     /** The rounding mode; recorded by its {@link Rounding#code()}, blank (null) is none: the policy
      *  date then decides. */
     public static final String ROUNDING = "rounding";
@@ -537,6 +538,16 @@ public class Sheet {
     /** The note threshold in force on the sheet's today, or null for none. */
     public BigDecimal getNoteThreshold() {
         return valueOn(NOTE_THRESHOLD, today, null);
+    }
+
+    /** The review threshold in force on a day (a claim's date); null: none. */
+    public BigDecimal reviewThresholdOn(LocalDate day) {
+        return valueOn(REVIEW_THRESHOLD, day, null);
+    }
+
+    /** The review threshold in force on the sheet's today, or null for none. */
+    public BigDecimal getReviewThreshold() {
+        return valueOn(REVIEW_THRESHOLD, today, null);
     }
 
     /** The cap in force on the sheet's today; null: no cap. */
