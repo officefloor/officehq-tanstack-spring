@@ -49,11 +49,16 @@ public class ClaimService {
     private final VoidReasonService voidReasons;
     private final ClaimCommentRepository comments;
     private final ClaimLineRepository lines;
+    private final net.officefloor.hq.app.history.HistoryService history;
+    private final net.officefloor.hq.app.rate.RateChain rateChain;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateService rates, SheetService sheets,
             Audit audit, RollupService rollup, PeriodService periods, RoleService roles, ClaimLogRepository log,
             WatchService watches, HolidayService holidays, SheetTagService sheetTags, VoidReasonService voidReasons,
-            ClaimCommentRepository comments, ClaimLineRepository lines) {
+            ClaimCommentRepository comments, ClaimLineRepository lines,
+            net.officefloor.hq.app.history.HistoryService history, net.officefloor.hq.app.rate.RateChain rateChain) {
+        this.history = history;
+        this.rateChain = rateChain;
         this.lines = lines;
         this.comments = comments;
         this.voidReasons = voidReasons;
@@ -394,13 +399,27 @@ public class ClaimService {
      *  from the sheet's list of void reasons, which it needs while that list is not empty. */
     @Transactional
     public Claim changeStatus(String sheetId, String user, long id, ClaimStatus status, String voidReason) {
-        return changeStatus(sheetId, user, id, status, voidReason, false);
+        return changeStatus(sheetId, user, id, status, voidReason, false, null);
+    }
+
+    /** Move a claim to a new status; a settle may be taken as of a date ({@code settleOn}, null for
+     *  now) on or before the sheet's today: its due is frozen as it stood at the end of that day (see
+     *  {@link #dueAsOf}). A date after today, or a claim not yet made then, is refused. */
+    @Transactional
+    public Claim changeStatus(String sheetId, String user, long id, ClaimStatus status, String voidReason,
+            LocalDate settleOn) {
+        return changeStatus(sheetId, user, id, status, voidReason, false, status == ClaimStatus.SETTLED ? settleOn : null);
     }
 
     /** Move a claim to a new status; when {@code judgedElsewhere}, the four-eyes rules and the
      *  proof rule have already been judged on another claim (a part-settle's original). */
     private Claim changeStatus(String sheetId, String user, long id, ClaimStatus status, String voidReason,
             boolean judgedElsewhere) {
+        return changeStatus(sheetId, user, id, status, voidReason, judgedElsewhere, null);
+    }
+
+    private Claim changeStatus(String sheetId, String user, long id, ClaimStatus status, String voidReason,
+            boolean judgedElsewhere, LocalDate settleOn) {
         // Status changes on a sheet take turns, so the claim is read as the last change left it and
         // two users opening the same draft at once cannot both give it a number.
         sheets.lock(sheetId, user);
@@ -458,7 +477,8 @@ public class ClaimService {
         // Voiding keeps the claim's number (never given out again) and who opened it.
         Person person = person(sheetId, claim.getPersonId());
         if (status == ClaimStatus.SETTLED) {
-            BigDecimal due = settlingDue(sheetId, user, claim, person);
+            BigDecimal due = settleOn == null ? settlingDue(sheetId, user, claim, person)
+                    : dueAsOf(sheetId, claim, settleOn);
             if (!judgedElsewhere) {
                 requireProofIfAboveThreshold(sheetId, user, claim, person, due);
             }
@@ -491,6 +511,9 @@ public class ClaimService {
         }
         if (voidingSettled) {
             line += " reversed=" + reversed;
+        }
+        if (status == ClaimStatus.SETTLED && settleOn != null) {
+            line += " on=" + settleOn;
         }
         if (reason != null) {
             line += " reason=" + reason;
@@ -1136,6 +1159,41 @@ public class ClaimService {
      * charge as it stands on the sheet's today, raised last to the floor in force on the claim's
      * date (later rate or floor changes leave it alone once frozen). Null when no rate applies.
      */
+    /** A claim's due as it stood at the end of {@code day}, as the as-of view works it out: every
+     *  change made while the sheet's today was on or before the day counts, the day standing in for
+     *  the sheet's today. A day after the sheet's today, or one on which the claim (or its person)
+     *  was not yet on the sheet, is refused. Null when it had no figure then. */
+    private BigDecimal dueAsOf(String sheetId, Claim claim, LocalDate day) {
+        if (day.isAfter(sheets.today(sheetId))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A claim cannot be settled as of a date after today");
+        }
+        Map<String, Claim> claimsThen = history.asOf(sheetId, Claim.class, day);
+        Claim was = claimsThen.get(String.valueOf(claim.getId()));
+        Sheet sheetThen = history.sheetAsOf(sheetId, day);
+        Person then = was == null ? null
+                : history.asOf(sheetId, Person.class, day).get(String.valueOf(was.getPersonId()));
+        if (was == null || then == null || sheetThen == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The claim was not on the sheet on that date");
+        }
+        List<List<Rate>> ratesThen = new ArrayList<>();
+        ratesThen.add(List.copyOf(history.asOf(sheetId, Rate.class, day).values()));
+        for (String ancestor : rateChain.ancestors(sheetId)) {
+            ratesThen.add(List.copyOf(history.asOf(ancestor, Rate.class, day).values()));
+        }
+        String grade = then.gradeOn(was.getDate());
+        BigDecimal figure;
+        if (was.getSettledDue() != null) {
+            figure = was.getSettledDue();
+        } else if (was.isStated()) {
+            figure = was.getStatedDue();
+        } else {
+            RoundingMode rounding = RollupService.rounding(java.util.Optional.of(sheetThen), was, claimsThen.values());
+            figure = net.officefloor.hq.app.rate.RateChain.forClaim(ratesThen, grade, was)
+                    .map(r -> r.dueOn(was.getAmount(), rounding)).orElse(null);
+        }
+        return sheetThen.dueOf(was, grade, figure);
+    }
+
     private BigDecimal settlingDue(String sheetId, String user, Claim claim, Person person) {
         Sheet sheet = sheets.load(sheetId, user);
         // A correction rounds by the date of the claim it corrects.

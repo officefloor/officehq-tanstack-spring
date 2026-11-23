@@ -122,7 +122,7 @@ public class ClaimController {
     /** A status change: the status the claim is to move to; a void names its reason from the
      *  sheet's list (null for none). */
     public record StatusRequest(@NotBlank @Size(max = 200) String user, @NotNull ClaimStatus status,
-            @Size(max = 200) String voidReason) {
+            @Size(max = 200) String voidReason, LocalDate settleOn) {
     }
 
     /** A steward's approval of a PENDING claim. */
@@ -258,7 +258,7 @@ public class ClaimController {
     @PostMapping("/claims/{id}/status")
     public ClaimView changeStatus(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody StatusRequest request) {
-        return view(sheetId.trim(), service.changeStatus(sheetId.trim(), request.user().trim(), id, request.status(), request.voidReason()));
+        return view(sheetId.trim(), service.changeStatus(sheetId.trim(), request.user().trim(), id, request.status(), request.voidReason(), request.settleOn()));
     }
 
     /** Delete a DRAFT claim (it becomes DELETED); refused (409) otherwise. */

@@ -27,7 +27,7 @@ const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
 ];
 
 /** What a claim's controls do: move it to a status, or a steward's approve or reject. */
-type Move = { kind: 'status'; status: ClaimStatus; voidReason?: string } | { kind: 'approve' } | { kind: 'reject'; reason: string }
+type Move = { kind: 'status'; status: ClaimStatus; voidReason?: string; settleOn?: string } | { kind: 'approve' } | { kind: 'reject'; reason: string }
   | { kind: 'review' }
   | { kind: 'reassign'; personId: number } | { kind: 'resettle' } | { kind: 'defer'; until: string } | { kind: 'waive' } | { kind: 'hold' }
   | { kind: 'proof'; proofKind: string } | { kind: 'remind' } | { kind: 'split'; amount: string } | { kind: 'settlePart'; amount: string } | { kind: 'redate'; date: string }
@@ -106,6 +106,9 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
   if (move.kind === 'review') {
     return 'This claim cannot be reviewed: only a steward can review a claim in REVIEW, in an open period.';
   }
+  if (move.status === 'SETTLED' && move.settleOn !== undefined && claim.status === 'OPEN') {
+    return 'This claim cannot be settled as of that date: the date must be on or before today, and the claim must have been on the sheet then.';
+  }
   if (move.status === 'SETTLED' && claim.openedBy === user) return 'You opened this claim, so someone else must settle it.';
   if (move.status === 'SETTLED' && claim.editedBy === user) return 'You last edited this claim, so someone else must settle it.';
   if (move.status === 'SETTLED' && claim.deferred) return 'This claim is deferred: it cannot be settled until its date.';
@@ -158,6 +161,7 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
   const [redateTo, setRedateTo] = useState('');
   const [inlineAmount, setInlineAmount] = useState('');
   const [voidReason, setVoidReason] = useState('');
+  const [settleOn, setSettleOn] = useState('');
   const [proofKind, setProofKind] = useState('');
   const [commentText, setCommentText] = useState('');
   const [lineLabel, setLineLabel] = useState('');
@@ -171,7 +175,8 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
   const move = useMutation({
     mutationFn: (m: Move) =>
       m.kind === 'status'
-        ? postJson<Claim>(`${base}/status`, { user, status: m.status, voidReason: m.voidReason ?? null })
+        ? postJson<Claim>(`${base}/status`, { user, status: m.status, voidReason: m.voidReason ?? null,
+            settleOn: m.settleOn ?? null })
         : m.kind === 'approve'
           ? postJson<Claim>(`${base}/approve`, { user })
           : m.kind === 'review'
@@ -208,6 +213,7 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
     onSuccess: async (_c, m) => {
       if (m.kind === 'reject') setReason('');
       if (m.kind === 'status' && m.status === 'VOID') setVoidReason('');
+      if (m.kind === 'status' && m.status === 'SETTLED') setSettleOn('');
       if (m.kind === 'defer') setDeferUntil('');
       if (m.kind === 'split') setSplitAmount('');
       if (m.kind === 'settlePart') setPartAmount('');
@@ -265,12 +271,16 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
     <>
       <span data-testid="claim-status">{claim.status}</span>{' '}
       {ACTIONS.map((a) => (
+        <span key={a.action}>
         <button
-          key={a.action}
           type="button"
           data-testid={`claim-${a.action}`}
           disabled={move.isPending}
           onClick={() => {
+            if (a.status === 'SETTLED') {
+              run({ kind: 'status', status: 'SETTLED', settleOn: settleOn.trim() === '' ? undefined : settleOn.trim() });
+              return;
+            }
             if (a.status !== 'VOID') {
               run({ kind: 'status', status: a.status });
               return;
@@ -284,6 +294,22 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
         >
           {a.label}
         </button>
+        {a.status === 'SETTLED' && (
+          <>
+            {' '}
+            <input
+              type="date"
+              aria-label="Settle as of"
+              data-testid="claim-settle-date"
+              value={settleOn}
+              onChange={(e) => {
+                setSettleOn(e.target.value);
+                setError('');
+              }}
+            />
+          </>
+        )}{' '}
+        </span>
       ))}{' '}
       <select
         aria-label="Void reason"
