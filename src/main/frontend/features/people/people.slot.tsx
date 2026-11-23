@@ -90,8 +90,9 @@ function QuickAdd({ sheetId, user }: { sheetId: string; user: string }) {
   );
 }
 
-type Fields = { name: string; grade: string };
-const EMPTY: Fields = { name: '', grade: 'A' };
+/** `gradeFrom` is the date the form's grade applies from; blank means the sheet's today. */
+type Fields = { name: string; grade: string; gradeFrom: string };
+const EMPTY: Fields = { name: '', grade: 'A', gradeFrom: '' };
 
 /** The sheet's people: a form that adds a person (or edits the one opened), and the list. */
 function People({ sheetId, user }: { sheetId: string; user: string }) {
@@ -108,10 +109,12 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
 
   const base = `/api/sheets/${encodeURIComponent(sheetId)}/people`;
   const save = useMutation({
-    mutationFn: (f: Fields) =>
-      editingId === undefined
-        ? postJson<Person>(base, { user, ...f })
-        : putJson<Person>(`${base}/${editingId}`, { user, ...f, version }),
+    mutationFn: (f: Fields) => {
+      const body = { user, name: f.name, grade: f.grade, gradeFrom: f.gradeFrom === '' ? null : f.gradeFrom };
+      return editingId === undefined
+        ? postJson<Person>(base, body)
+        : putJson<Person>(`${base}/${editingId}`, { ...body, version });
+    },
     onSuccess: async () => {
       setFields(EMPTY);
       setVersion(undefined);
@@ -124,7 +127,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
         await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
         const current = queryClient.getQueryData<Person[]>(peopleKey(sheetId))?.find((p) => p.id === editingId);
         if (current) {
-          setFields({ name: current.name, grade: current.grade });
+          setFields({ name: current.name, grade: current.grade, gradeFrom: '' });
           setVersion(current.version);
         }
         setError('Someone else saved this person since you opened it. The form now shows their changes.');
@@ -156,7 +159,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
 
   const openEditor = (p: Person) => {
     setError('');
-    setFields({ name: p.name, grade: p.grade });
+    setFields({ name: p.name, grade: p.grade, gradeFrom: '' });
     setVersion(p.version);
     setEditingId(p.id);
   };
@@ -193,6 +196,15 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
               </option>
             ))}
           </select>
+        </label>{' '}
+        <label>
+          from{' '}
+          <input
+            type="date"
+            data-testid="person-form-grade-from"
+            value={fields.gradeFrom}
+            onChange={(e) => change({ gradeFrom: e.target.value })}
+          />
         </label>{' '}
         <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
           {editingId === undefined ? 'Add' : 'Save'}

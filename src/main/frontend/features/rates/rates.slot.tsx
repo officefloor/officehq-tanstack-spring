@@ -8,6 +8,7 @@ import { SheetMain } from '../../slots/defs/sheetMain';
 import { countsFor, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
 import { GRADES, usePeople } from '../people/people';
+import { gradeOn } from '../people/people';
 import type { Person } from '../people/people';
 import { useSheetToday } from '../sheet/sheetToday';
 import { useLate, withLate } from '../terms/terms';
@@ -144,7 +145,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
  *  claim with no rate on its date has no figure: the total is n/a when no claim has a figure and the
  *  grade has no rate on the sheet's today, otherwise the sum of the figures there are. */
 export function personDue(person: Person, claims: Claim[], rate: RateOn, today: string, floor: bigint, late: Late): bigint | null {
-  const pct = today ? rate(person.grade, today) : undefined;
+  const pct = today ? rate(gradeOn(person, today), today) : undefined;
   let total = 0n;
   let anyFigure = false;
   for (const c of claims) {

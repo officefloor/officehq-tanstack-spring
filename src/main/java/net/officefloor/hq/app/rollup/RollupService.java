@@ -76,7 +76,7 @@ public class RollupService {
         BigDecimal claimedTotal = ZERO;
         BigDecimal dueTotal = ZERO;
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
-            Optional<Rate> rate = today == null ? Optional.empty() : inForce(sheetRates, p.getGrade(), today);
+            Optional<Rate> rate = today == null ? Optional.empty() : inForce(sheetRates, p.gradeOn(today), today);
             BigDecimal claimed = ZERO;
             BigDecimal due = ZERO;
             boolean anyFigure = false;
@@ -85,7 +85,7 @@ public class RollupService {
                     continue;
                 }
                 claimed = claimed.add(c.getAmount());
-                BigDecimal figure = figure(c, inForce(sheetRates, p.getGrade(), c.getDate()), floor);
+                BigDecimal figure = figure(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate()), floor);
                 if (figure != null) {
                     due = due.add(figure).add(lateCharge(sheet, c, figure));
                     anyFigure = true;
@@ -118,7 +118,7 @@ public class RollupService {
             if (p == null || !p.counts(c.getStatus()) || c.getDate().isBefore(from) || c.getDate().isAfter(to)) {
                 continue;
             }
-            BigDecimal figure = figure(c, inForce(sheetRates, p.getGrade(), c.getDate()), floor);
+            BigDecimal figure = figure(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate()), floor);
             if (figure != null) {
                 total = total.add(figure).add(lateCharge(sheet, c, figure));
             }

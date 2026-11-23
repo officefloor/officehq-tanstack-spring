@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import type { Claim } from '../claims/claims';
+import { gradeOn } from '../people/people';
 import type { Person } from '../people/people';
 import { useSettings } from '../roles/roles';
 
@@ -98,7 +99,7 @@ export const figureOf = (v: string | null): bigint | null => (v === null ? null 
 export function claimDue(claim: Claim, person: Person, rate: RateOn, floor: bigint): bigint | null {
   if (claim.settledDue !== null) return hundredths(claim.settledDue);
   if (claim.stated) return figureOf(claim.statedDue);
-  return liveDue(claim.amount, rate(person.grade, claim.date), floor);
+  return liveDue(claim.amount, rate(gradeOn(person, claim.date), claim.date), floor);
 }
 
 
@@ -110,5 +111,5 @@ export function countingFigure(claim: Claim, person: Person, rate: RateOn, floor
   if (claim.settledDue !== null) return hundredths(claim.settledDue);
   if (claim.stated) return figureOf(claim.statedDue);
   if (claim.status === 'SETTLED') return null;
-  return liveDue(claim.amount, rate(person.grade, claim.date), floor);
+  return liveDue(claim.amount, rate(gradeOn(person, claim.date), claim.date), floor);
 }

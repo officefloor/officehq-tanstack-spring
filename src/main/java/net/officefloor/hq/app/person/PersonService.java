@@ -26,6 +26,11 @@ public class PersonService {
         this.audit = audit;
     }
 
+    /** The sheet's today: the day whose grade the list shows. */
+    public LocalDate today(String sheetId) {
+        return sheets.today(sheetId);
+    }
+
     @Transactional(readOnly = true)
     public List<Person> list(String sheetId) {
         return people.findBySheetIdOrderByIdAsc(sheetId);
@@ -44,7 +49,8 @@ public class PersonService {
     }
 
     @Transactional
-    public Person update(String sheetId, String user, long id, Long version, String name, String grade) {
+    public Person update(String sheetId, String user, long id, Long version, String name, String grade,
+            LocalDate gradeFrom) {
         Person person = people.findForUpdateByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         if (version == null || version != person.getVersion()) {
@@ -55,7 +61,11 @@ public class PersonService {
         String trimmed = name.trim();
         requireUnique(sheetId, trimmed, id);
         person.setName(trimmed);
-        person.setGrade(grade);
+        LocalDate today = sheets.today(sheetId);
+        // A save leaving the grade as the row showed it, with no from-date, records nothing.
+        if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
+            person.setGradeFrom(gradeFrom != null ? gradeFrom : today, grade);
+        }
         Person saved = people.saveAndFlush(person);
         audit("PERSON_EDITED", sheetId, user, saved);
         rollup.recordChanges(sheetId, user, before);
@@ -97,7 +107,7 @@ public class PersonService {
 
     private void audit(String event, String sheetId, String user, Person person) {
         audit.recordOnCommit(event + " sheet=" + sheetId + " by=" + user
-                + " name=" + person.getName() + " grade=" + person.getGrade());
+                + " name=" + person.getName() + " grade=" + person.gradeOn(sheets.today(sheetId)));
     }
 
     /** Refuses a name already used by another person on the sheet (ignoring case). */

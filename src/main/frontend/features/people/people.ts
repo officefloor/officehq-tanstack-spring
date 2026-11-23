@@ -12,7 +12,24 @@ export type Person = {
   retiredFrom: string | null;
   /** Whether the person is on hold: their OPEN claims then count in no live total. */
   held: boolean;
+  /** Every grade the person has held, earliest first; `from` null is from the start. `grade` is
+   *  the one in force on the sheet's today. */
+  grades: { from: string | null; grade: string }[];
 };
+
+/** The person's grade in force on a day (yyyy-mm-dd): the one with the latest from-date on or before it. */
+export function gradeOn(person: Person, day: string): string {
+  let grade = person.grade;
+  let best: string | null | undefined;
+  for (const g of person.grades ?? []) {
+    if ((g.from ?? '') > day) continue;
+    if (best === undefined || (g.from ?? '') >= (best ?? '')) {
+      best = g.from;
+      grade = g.grade;
+    }
+  }
+  return grade;
+}
 
 /** The search-param key of the "show retired" toggle: off unless set; loading a sheet leaves it. */
 export const SHOW_RETIRED = 'showRetired';

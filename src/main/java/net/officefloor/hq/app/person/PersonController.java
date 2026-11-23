@@ -28,7 +28,8 @@ public class PersonController {
             @NotBlank @Size(max = 200) String user,
             @NotBlank @Size(max = 200) String name,
             @NotNull @Pattern(regexp = "[ABC]") String grade,
-            Long version) {
+            Long version,
+            LocalDate gradeFrom) {
     }
 
     /** A retirement: the date the person is retired from; a null date is the sheet's today. */
@@ -39,12 +40,17 @@ public class PersonController {
     public record HoldRequest(@NotBlank @Size(max = 200) String user, @NotNull Boolean held) {
     }
 
-    /** {@code retiredFrom} is null while the person is not retired; {@code retired} is whether a date is set. */
+    /** A grade the person holds from a date; a null {@code from} is from the start. */
+    public record GradeView(LocalDate from, String grade) {
+    }
+
+    /** {@code grades} is every grade held, earliest first; {@code grade} is the grade in force on the sheet's today; {@code retiredFrom} is null while the person is not retired; {@code retired} is whether a date is set. */
     public record PersonView(long id, String name, String grade, long version, boolean retired,
-            LocalDate retiredFrom, boolean held) {
-        static PersonView of(Person p) {
-            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(), p.isRetired(),
-                    p.getRetiredFrom(), p.isHeld());
+            LocalDate retiredFrom, boolean held, List<GradeView> grades) {
+        static PersonView of(Person p, LocalDate today) {
+            return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.isRetired(),
+                    p.getRetiredFrom(), p.isHeld(),
+                    p.gradeHistory().stream().map(g -> new GradeView(g.getFromDate(), g.getGrade())).toList());
         }
     }
 
@@ -57,34 +63,36 @@ public class PersonController {
     /** The sheet's people, in the order they were added. */
     @GetMapping
     public List<PersonView> list(@PathVariable String sheetId) {
-        return service.list(sheetId.trim()).stream().map(PersonView::of).toList();
+        String sheet = sheetId.trim();
+        LocalDate today = service.today(sheet);
+        return service.list(sheet).stream().map(p -> PersonView.of(p, today)).toList();
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonRequest request) {
-        return PersonView.of(service.add(sheetId.trim(), request.user().trim(), request.name(), request.grade()));
+        return PersonView.of(service.add(sheetId.trim(), request.user().trim(), request.name(), request.grade()), service.today(sheetId.trim()));
     }
 
     @PutMapping("/{id}")
     public PersonView update(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody PersonRequest request) {
         return PersonView.of(service.update(sheetId.trim(), request.user().trim(), id, request.version(),
-                request.name(), request.grade()));
+                request.name(), request.grade(), request.gradeFrom()), service.today(sheetId.trim()));
     }
 
     /** Retire the person from a date (the sheet's today when none is given). */
     @PostMapping("/{id}/retire")
     public PersonView retire(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody RetireRequest request) {
-        return PersonView.of(service.retire(sheetId.trim(), request.user().trim(), id, request.from()));
+        return PersonView.of(service.retire(sheetId.trim(), request.user().trim(), id, request.from()), service.today(sheetId.trim()));
     }
 
     /** Put the person on hold or take them off it. */
     @PostMapping("/{id}/hold")
     public PersonView hold(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody HoldRequest request) {
-        return PersonView.of(service.hold(sheetId.trim(), request.user().trim(), id, request.held()));
+        return PersonView.of(service.hold(sheetId.trim(), request.user().trim(), id, request.held()), service.today(sheetId.trim()));
     }
 
     /** A save racing another save of the same person lost: refused as a stale edit. */

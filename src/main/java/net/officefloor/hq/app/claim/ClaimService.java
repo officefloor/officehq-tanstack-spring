@@ -121,7 +121,7 @@ public class ClaimService {
             // charge as it stands on the sheet's today is frozen in.
             BigDecimal floor = rollup.floor(sheetId);
             BigDecimal figure = claim.isStated() ? claim.getStatedDue()
-                    : rates.inForce(sheetId, person.getGrade(), claim.getDate())
+                    : rates.inForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
                             .map(r -> r.dueOn(claim.getAmount(), floor))
                             .orElse(null);
             BigDecimal due = figure == null ? null

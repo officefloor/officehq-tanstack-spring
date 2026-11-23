@@ -72,7 +72,7 @@ public class StatementService {
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         LocalDate today = sheets.today(sheetId);
-        Optional<Rate> rate = rates.inForce(sheetId, person.getGrade(), today);
+        Optional<Rate> rate = rates.inForce(sheetId, person.gradeOn(today), today);
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         boolean anyFigure = false;
         int counted = 0;
@@ -83,7 +83,7 @@ public class StatementService {
                 c.unbind();
                 continue;
             }
-            BigDecimal figure = figure(c, rates.inForce(sheetId, person.getGrade(), c.getDate()), floor);
+            BigDecimal figure = figure(c, rates.inForce(sheetId, person.gradeOn(c.getDate()), c.getDate()), floor);
             c.bind(figure);
             counted++;
             if (figure != null) {

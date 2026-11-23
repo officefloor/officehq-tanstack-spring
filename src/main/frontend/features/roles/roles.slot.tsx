@@ -27,23 +27,25 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
   const base = `/api/sheets/${encodeURIComponent(sheetId)}/settings`;
 
   const save = useMutation({
+    // Each saved field goes back to showing the value in force, unless it was typed in again while
+    // the save ran: that newer entry is kept for the next save.
     mutationFn: async (send: Send) => {
       let saved: Settings | undefined;
       if (send.clerkLimit !== undefined) {
         saved = await postJson<Settings>(`${base}/clerk-limit`, { user, value: send.clerkLimit });
-        setEdits((prev) => ({ ...prev, clerkLimit: null }));
+        setEdits((prev) => (prev.clerkLimit !== null && prev.clerkLimit.trim() === (send.clerkLimit ?? '') ? { ...prev, clerkLimit: null } : prev));
       }
       if (send.floor !== undefined) {
         saved = await postJson<Settings>(`${base}/floor`, { user, value: send.floor });
-        setEdits((prev) => ({ ...prev, floor: null }));
+        setEdits((prev) => (prev.floor !== null && prev.floor.trim() === (send.floor ?? '') ? { ...prev, floor: null } : prev));
       }
       if (send.terms !== undefined) {
         saved = await postJson<Settings>(`${base}/terms`, { user, value: send.terms });
-        setEdits((prev) => ({ ...prev, terms: null }));
+        setEdits((prev) => (prev.terms !== null && prev.terms.trim() === String(send.terms) ? { ...prev, terms: null } : prev));
       }
       if (send.latePct !== undefined) {
         saved = await postJson<Settings>(`${base}/late-pct`, { user, value: send.latePct });
-        setEdits((prev) => ({ ...prev, latePct: null }));
+        setEdits((prev) => (prev.latePct !== null && prev.latePct.trim() === (send.latePct ?? '') ? { ...prev, latePct: null } : prev));
       }
       return saved;
     },
