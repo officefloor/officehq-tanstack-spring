@@ -1,0 +1,181 @@
+diff --git a/src/main/frontend/features/consolidated/consolidated.slot.tsx b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+index ffc3a16..7de1782 100644
+--- a/src/main/frontend/features/consolidated/consolidated.slot.tsx
++++ b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+@@ -5,7 +5,8 @@ import { SheetMain } from '../../slots/defs/sheetMain';
+ import { GRADES } from '../people/people';
+ import { STATUSES } from '../summary/summary.slot';
+ 
+-/** The consolidated figures: the people, and each sheet's due- and overdue-totals added up
++/** The consolidated figures: the people (matching names or aliases counted once), and the due- and
++ *  overdue-totals of every person on the tree added up, trimmed once over the whole tree
+  *  (plain, two decimals); per grade, the due-totals of the people on it (retired left out) added
+  *  up (a grade nobody holds is absent); per status, the count of claims in it. */
+ type Consolidation = {
+@@ -20,8 +21,8 @@ const isConsolidated = (key: readonly unknown[]) => key[0] === 'sheet' && key[2]
+ 
+ /**
+  * The consolidated figures over the sheet and all its descendants (the sheets naming it as their
+- * parent, theirs, and so on): the people, and the due- and overdue-totals each sheet shows, added
+- * up. A sheet with no children shows its own figures. While the screen has an as-of date they are
++ * parent, theirs, and so on): the people, each counted once, and the due- and overdue-totals of
++ * all their people added up, the single highest and lowest figure over the tree left out. A sheet with no children shows its own figures. While the screen has an as-of date they are
+  * taken as of it: every sheet of the tree as it stood at the end of that date, that date its today
+  * (the server reads the date from the request). They are re-read each time the
+  * sheet's other reads settle, so they follow every change made on this screen.
+diff --git a/src/main/frontend/features/dashboard/dashboard.slot.tsx b/src/main/frontend/features/dashboard/dashboard.slot.tsx
+index 2617375..ba610e1 100644
+--- a/src/main/frontend/features/dashboard/dashboard.slot.tsx
++++ b/src/main/frontend/features/dashboard/dashboard.slot.tsx
+@@ -1,5 +1,7 @@
+ import { SheetMain } from '../../slots/defs/sheetMain';
+ import { useClaims } from '../claims/claims';
++import { useDelegations } from '../delegation/delegation';
++import { useSheetToday } from '../sheet/sheetToday';
+ import { useSettings } from '../roles/roles';
+ import { statusCount } from '../summary/summary.slot';
+ import { useSheetOverdue } from '../terms/terms.slot';
+@@ -9,8 +11,9 @@ const nameKey = (name: string) => name.trim().toLowerCase();
+ 
+ /**
+  * The steward's dashboard: over the sheet, the count of PENDING claims, of REVIEW claims and of
+- * overdue claims that count (as the overdue rollup counts them). A user who is not a steward sees
+- * the three cells empty. The settings (and so the user's role), the claims and the overdue rollup
++ * overdue claims that count (as the overdue rollup counts them). A user who is not a steward —
++ * neither given the role nor acting as one by a delegation covering the sheet's today — sees the
++ * three cells empty. The settings (and so the user's role), the claims and the overdue rollup
+  * are all read as of the screen's as-of date when one is set, so the dashboard then shows the
+  * counts as they stood then, for the role the user had then.
+  */
+@@ -19,7 +22,11 @@ function Dashboard({ sheetId, user }: { sheetId: string; user: string }) {
+   const claims = useClaims(sheetId).data ?? [];
+   const overdue = useSheetOverdue(sheetId, user);
+   const role = settings?.roles.find((r) => nameKey(r.user) === nameKey(user))?.role;
+-  const steward = role?.toLowerCase() === 'steward';
++  const today = useSheetToday(sheetId, user);
++  const delegations = useDelegations(sheetId).data ?? [];
++  const delegated =
++    today !== '' && delegations.some((d) => nameKey(d.user) === nameKey(user) && d.from <= today && today <= d.to);
++  const steward = role?.toLowerCase() === 'steward' || delegated;
+   return (
+     <section data-testid="steward-dashboard">
+       <span>
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 5827d48..cef2357 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -39,8 +39,10 @@ public class RollupService {
+     private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(2);
+ 
+     /** A person's figures; {@code due} is null when n/a; {@code overdue} is the due (with late
+-     *  charges) of their counting claims that are overdue. */
+-    public record Figures(String name, BigDecimal claimed, BigDecimal due, BigDecimal overdue) {
++     *  charges) of their counting claims that are overdue; {@code aliases} the other names they
++     *  are found by. */
++    public record Figures(String name, BigDecimal claimed, BigDecimal due, BigDecimal overdue,
++            List<String> aliases) {
+         boolean sameAs(Figures other) {
+             return other != null && claimed.compareTo(other.claimed) == 0
+                     && (due == null ? other.due == null : other.due != null && due.compareTo(other.due) == 0)
+@@ -166,7 +168,7 @@ public class RollupService {
+             // The due-total is held to the sheet's cap; n/a is not capped.
+             BigDecimal personDue = rate.isEmpty() && !anyFigure ? null : capped(sheet, due);
+             figures.put(p.getId(), new Figures(p.getName(), claimed.setScale(2), personDue,
+-                    overdue.setScale(2)));
++                    overdue.setScale(2), p.getAliases()));
+             overdueFigures.add(overdue);
+             claimedTotal = claimedTotal.add(claimed);
+             if (personDue != null) {
+@@ -182,7 +184,7 @@ public class RollupService {
+ 
+     /** The sheet's total of the people's figures: with three or more figures, the single highest
+      *  and the single lowest are left out. */
+-    static BigDecimal trimmedSum(List<BigDecimal> figures) {
++    public static BigDecimal trimmedSum(List<BigDecimal> figures) {
+         BigDecimal sum = figures.stream().reduce(ZERO, BigDecimal::add);
+         if (figures.size() < 3) {
+             return sum;
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 6aabc15..1bce0a0 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -96,9 +96,11 @@ public class SheetService {
+         return out;
+     }
+ 
+-    /** The consolidated figures over the sheet and its descendants: the people on them, and each
+-     *  sheet's due- and overdue-totals added up (plain, two decimals); per grade, the due-totals of
+-     *  the people on it (retired people left out, n/a adding nothing) added up; per status, the
++    /** The consolidated figures over the sheet and its descendants: the people on them (people
++     *  whose names or aliases match, as names are compared, counted once), and the due- and
++     *  overdue-totals of every person on them added up, the single highest and single lowest
++     *  figure over the whole tree left out when three or more have one (plain, two decimals); per grade,
++     *  the due-totals of the people on it (retired people left out, n/a adding nothing) added up; per status, the
+      *  count of claims in it. */
+     public record Consolidated(int people, String dueTotal, String overdueTotal,
+             java.util.Map<String, String> gradeDueTotals, java.util.Map<String, Integer> statusCounts) {
+@@ -115,19 +117,36 @@ public class SheetService {
+      *  standing in for each sheet's today. */
+     @Transactional(readOnly = true)
+     public Consolidated consolidated(String id, LocalDate day) {
+-        int count = 0;
+-        java.math.BigDecimal due = java.math.BigDecimal.ZERO.setScale(2);
+-        java.math.BigDecimal overdue = java.math.BigDecimal.ZERO.setScale(2);
+         java.util.Map<String, java.math.BigDecimal> gradeDue = new java.util.TreeMap<>();
+         java.util.Map<String, Integer> statusCounts = new java.util.LinkedHashMap<>();
+         for (net.officefloor.hq.app.claim.ClaimStatus s : net.officefloor.hq.app.claim.ClaimStatus.values()) {
+             statusCounts.put(s.name(), 0);
+         }
++        // The trim applies once over every person's figure in the tree; people whose names or
++        // aliases match (as names are compared) count as one person.
++        java.util.List<java.math.BigDecimal> dueFigures = new java.util.ArrayList<>();
++        java.util.List<java.math.BigDecimal> overdueFigures = new java.util.ArrayList<>();
++        java.util.List<java.util.Set<String>> persons = new java.util.ArrayList<>();
+         for (String sheet : withDescendants(id)) {
+             RollupService.Snapshot figures = day == null ? rollup.snapshot(sheet) : rollup.snapshotAsOf(sheet, day);
+-            count += figures.people().size();
+-            due = due.add(figures.dueTotal());
+-            overdue = overdue.add(figures.overdueTotal());
++            for (RollupService.Figures f : figures.people().values()) {
++                if (f.due() != null) {
++                    dueFigures.add(f.due());
++                }
++                overdueFigures.add(f.overdue());
++                java.util.Set<String> keys = new java.util.HashSet<>();
++                keys.add(nameKey(f.name()));
++                f.aliases().forEach(a -> keys.add(nameKey(a)));
++                java.util.Iterator<java.util.Set<String>> it = persons.iterator();
++                while (it.hasNext()) {
++                    java.util.Set<String> other = it.next();
++                    if (!java.util.Collections.disjoint(other, keys)) {
++                        keys.addAll(other);
++                        it.remove();
++                    }
++                }
++                persons.add(keys);
++            }
+             figures.gradeDue().forEach((g, d) -> {
+                 if (g != null) {
+                     gradeDue.merge(g, d, java.math.BigDecimal::add);
+@@ -135,6 +154,9 @@ public class SheetService {
+             });
+             figures.statusCounts().forEach((s, n) -> statusCounts.merge(s.name(), n, Integer::sum));
+         }
++        int count = persons.size();
++        java.math.BigDecimal due = RollupService.trimmedSum(dueFigures).setScale(2);
++        java.math.BigDecimal overdue = RollupService.trimmedSum(overdueFigures).setScale(2);
+         java.util.Map<String, String> gradeDueTotals = new java.util.TreeMap<>();
+         gradeDue.forEach((g, d) -> gradeDueTotals.put(g, d.setScale(2).toPlainString()));
+         return new Consolidated(count, due.toPlainString(), overdue.toPlainString(), gradeDueTotals, statusCounts);
+@@ -172,6 +194,11 @@ public class SheetService {
+         return out;
+     }
+ 
++    /** A name as names are compared: trimmed, case ignored. */
++    private static String nameKey(String name) {
++        return name == null ? "" : name.trim().toLowerCase(java.util.Locale.ROOT);
++    }
++
+     private static boolean matches(String name, String needle) {
+         return name != null && name.toLowerCase(java.util.Locale.ROOT).contains(needle);
+     }
