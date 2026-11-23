@@ -1,0 +1,64 @@
+{
+  "checkpoint": 15,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp15_statements",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Each person's row gains a statement button. Taking a statement records the person's due-total at\nthat moment (STATEMENT name=<name> due-total=<due-total> claims=<count of their claims that\ncount>), and binds every claim of theirs that counts at that moment to the figure it has then:\nfrom now on that claim shows and totals that bound figure, whatever later changes to rates or\ngrades would have made it, until the person's next statement rebinds all their counting claims\nto their figures as of that moment. A claim of theirs that does not count at a statement is left\nunbound (live again). A settled claim's frozen figure is unaffected. Show on each claim stated\nyes/no, and on the person their statement count, the last statement's due-total and its date\n(the sheet's today when it was taken).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nEach person's row gains a statement button. Taking a statement records the person's due-total at\nthat moment (STATEMENT name=<name> due-total=<due-total> claims=<count of their claims that\ncount>), and binds every claim of theirs that counts at that moment to the figure it has then:\nfrom now on that claim shows and totals that bound figure, whatever later changes to rates or\ngrades would have made it, until the person's next statement rebinds all their counting claims\nto their figures as of that moment. A claim of theirs that does not count at a statement is left\nunbound (live again). A settled claim's frozen figure is unaffected. Show on each claim stated\nyes/no, and on the person their statement count, the last statement's due-total and its date\n(the sheet's today when it was taken).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "568ea0cd87653b7047a5e6cbe61cf04f7114d220",
+  "reset_sha": "",
+  "preagent_sha": "7fa351380d3f9ea18eb362bacdb355bdb507b204",
+  "prev_sha": "7fa351380d3f9ea18eb362bacdb355bdb507b204",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.292526,
+    "input_tokens": 52,
+    "output_tokens": 17150,
+    "cache_read_tokens": 1561630,
+    "cache_creation_tokens": 79624,
+    "num_turns": 26,
+    "duration_ms": 376648,
+    "duration_api_ms": 151798,
+    "model": "claude-opus-5-5",
+    "session_id": "82e920a2-7e18-4c75-b200-171cf06af453",
+    "stop_reason": "success",
+    "result_text": "Each person's row now has a statement button, and `bin/e2e` passes all 4 tests in the spec.\n\n**What a statement does:**\n- It records the person's current due-total, the number of their claims that count, and the sheet's today. It writes the audit line `STATEMENT sheet=\u2026 by=\u2026 name=\u2026 due-total=\u2026 claims=\u2026`. If the person has no rate today and no fixed figure, the due-total is written as `n/a`.\n- Each claim of theirs that counts is bound to the figure it has in that total. From then on the claim's due, the person's due-total and the sheet's due-total use that figure, whatever later rate or grade changes would have made it.\n- Claims that don't count are unbound and go back to live figures. A bound claim that is voided afterwards still shows \"stated yes\" and its bound figure until the person's next statement, but it drops out of the totals.\n- Taking another statement rebinds each claim to the figure it shows at that moment. A claim that is already bound keeps its bound figure rather than being recalculated at the new rate, which is what the spec's 9.02 total requires.\n- A settled claim keeps its fixed settled figure in every case.\n\n**On screen:** each claim shows stated yes/no. Each person shows their statement count, the last statement's due-total and its date. The total and date are blank if they have never had a statement.\n\n**One change to existing behaviour:** voiding a claim no longer clears who opened it. The voided claim still loses its number, and the spec expects the voided claim to keep showing who opened it (e.g. \"uma\"). I updated the code comments to match. The old `V11` migration comment still says voiding clears it; I left it alone because migrations that have already run shouldn't be edited.\n\n**Choices where the request left room:**\n- A statement binds each claim to its figure at the rate in force on the sheet's today, as the due-total does, not at the rate on the claim's own date. That way the stated total always equals the sum of the bound figures. The spec doesn't test a case where the two rates differ.\n- Editing a bound claim's amount doesn't change its bound figure until the next statement.\n\n**Where it is:**\n- **Data:** migration `V13__statement.sql` adds a `statement` table and two new columns on `claim`: whether it is bound, and its bound figure.\n- **Server:** a new `statement` package with an entity, repository, service and controller (`GET \u2026/statements`, `POST \u2026/people/{id}/statements`). The due calculation moved onto `Rate.dueOn` so settling and statements share it.\n- **Front end:** a new `features/statements` slot, and the due logic in `rates.slot.tsx` now uses bound figures.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.292526,
+        "num_turns": 26,
+        "duration_ms": 376648,
+        "duration_api_ms": 151798,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp15.agent.jsonl",
+  "agent_diff_file": "cp15.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
