@@ -1,0 +1,178 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index c539ef8..5287300 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -84,9 +84,9 @@ export const isOpen = (c: Claim): boolean => c.status === 'OPEN' || c.status ===
+ /** Whether a claim counts toward claimed, due and every total: OPEN, PENDING and SETTLED do. */
+ export const counts = (c: Claim): boolean => isOpen(c) || c.status === 'SETTLED';
+ 
+-/** Whether a claim is bound by its person's last statement now: a PENDING claim is not (it shows
+- *  and totals its live figure), but is bound again if it goes back to OPEN. */
+-export const boundByStatement = (c: Claim): boolean => c.stated && c.status !== 'PENDING';
++/** Whether a claim is bound by its person's last statement now, whatever its status: it then
++ *  shows and totals the figure the statement bound it to. */
++export const boundByStatement = (c: Claim): boolean => c.stated;
+ 
+ /** Whether a claim counts toward its person's live totals (and the sheet's and a period's): as
+  *  {@link counts}, except that a deferred claim does not, nor does an open claim not bound by a
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index bc85f7a..2da21ca 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -276,7 +276,7 @@ function RatePreview({ sheetId, user }: { sheetId: string; user: string }) {
+ }
+ 
+ /** A person's due-total: the sum of the already-rounded figures of their claims that count (OPEN, PENDING and
+- *  SETTLED). A settled claim keeps its frozen figure; a claim bound by the person's last statement (not while PENDING)
++ *  SETTLED). A settled claim keeps its frozen figure; a claim bound by the person's last statement (PENDING too)
+  *  keeps the figure it was bound to; any other is live — its amount times the grade's
+  *  rate in force on the claim's date, rounded by the policy date. An overdue claim adds its late charge. Nothing that counts sums to 0.00. A live
+  *  claim with no rate on its date has no figure: the total is n/a when no claim has a figure and the
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index c19680a..6b12df2 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -448,7 +448,7 @@ public class ClaimService {
+         // Voiding keeps the claim's number (never given out again) and who opened it.
+         Person person = person(sheetId, claim.getPersonId());
+         if (status == ClaimStatus.SETTLED) {
+-            BigDecimal due = settlingDue(sheetId, user, claim, person, true);
++            BigDecimal due = settlingDue(sheetId, user, claim, person);
+             requireProofIfAboveThreshold(sheetId, user, claim, person, due);
+             if (aboveClerkLimit(sheetId, user, due)) {
+                 // A clerk settling above the limit sends the claim to a steward for approval; it
+@@ -586,7 +586,8 @@ public class ClaimService {
+         }
+     }
+ 
+-    /** A steward approves a PENDING claim: it becomes SETTLED, its due frozen as it stands now. The
++    /** A steward approves a PENDING claim: it becomes SETTLED, its due frozen as it stands now (the figure
++     *  a statement bound it to, if any). The
+      *  user who opened the claim cannot approve it. */
+     @Transactional
+     public Claim approve(String sheetId, String user, long id) {
+@@ -600,7 +601,7 @@ public class ClaimService {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who last edited a claim cannot approve it");
+         }
+         Person person = person(sheetId, claim.getPersonId());
+-        BigDecimal due = settlingDue(sheetId, user, claim, person, false);
++        BigDecimal due = settlingDue(sheetId, user, claim, person);
+         requireProofIfAboveThreshold(sheetId, user, claim, person, due);
+         claim.setSettledDue(due);
+         claim.setStatus(ClaimStatus.SETTLED);
+@@ -655,7 +656,7 @@ public class ClaimService {
+         return due != null && due.compareTo(threshold) > 0;
+     }
+ 
+-    /** A steward rejects a PENDING claim with a reason: it is OPEN again, bound again by its
++    /** A steward rejects a PENDING claim with a reason: it is OPEN again, still bound by its
+      *  person's last statement if that statement included it. */
+     @Transactional
+     public Claim reject(String sheetId, String user, long id, String reason) {
+@@ -983,7 +984,7 @@ public class ClaimService {
+         BigDecimal zero = BigDecimal.ZERO.setScale(2);
+         List<Claim> live = claims.findBySheetIdOrderByListSeqDescIdDesc(sheetId).stream()
+                 .filter(c -> c.getStatus().isOpen() && c.getSettledDue() == null)
+-                .filter(c -> !(c.isStated() && c.getStatus() != ClaimStatus.PENDING))
++                .filter(c -> !c.isStated())
+                 .toList();
+         if (live.isEmpty()) {
+             return new RatePreview(0, zero);
+@@ -1028,17 +1029,17 @@ public class ClaimService {
+     }
+ 
+     /**
+-     * The due a claim settles at now: the grade's rate figure on the claim's date (or, when
+-     * {@code honourStatement}, the figure a statement bound it to) plus an overdue claim's late
++     * The due a claim settles at now: the grade's rate figure on the claim's date (or, when bound,
++     * the figure a statement bound it to, whether OPEN or PENDING) plus an overdue claim's late
+      * charge as it stands on the sheet's today, raised last to the floor in force on the claim's
+      * date (later rate or floor changes leave it alone once frozen). Null when no rate applies.
+      */
+-    private BigDecimal settlingDue(String sheetId, String user, Claim claim, Person person, boolean honourStatement) {
++    private BigDecimal settlingDue(String sheetId, String user, Claim claim, Person person) {
+         Sheet sheet = sheets.load(sheetId, user);
+         // A correction rounds by the date of the claim it corrects.
+         RoundingMode rounding = sheet.roundingOn(claim.roundingDay(number -> claims
+                 .findBySheetIdAndPersonIdAndNumber(sheetId, claim.getPersonId(), number).map(Claim::getDate)));
+-        BigDecimal figure = honourStatement && claim.isStated() ? claim.getStatedDue()
++        BigDecimal figure = claim.isStated() ? claim.getStatedDue()
+                 : rates.forClaim(sheetId, person.gradeOn(claim.getDate()), claim)
+                         .map(r -> r.dueOn(claim.getAmount(), rounding))
+                         .orElse(null);
+@@ -1052,14 +1053,14 @@ public class ClaimService {
+                 shownDue(sheet, claim, person)));
+     }
+ 
+-    /** A claim's due as the screen shows it: its settled figure, else (not PENDING) the figure its
++    /** A claim's due as the screen shows it: its settled figure, else (OPEN or PENDING alike) the figure its
+      *  person's last statement bound it to, else its live figure; plus any late charge as it stands
+      *  on the sheet's today. Null when it has no figure. */
+     private BigDecimal shownDue(Sheet sheet, Claim claim, Person person) {
+         BigDecimal figure;
+         if (claim.getSettledDue() != null) {
+             figure = claim.getSettledDue();
+-        } else if (claim.isStated() && claim.getStatus() != ClaimStatus.PENDING) {
++        } else if (claim.isStated()) {
+             figure = claim.getStatedDue();
+         } else {
+             RoundingMode rounding = sheet.roundingOn(claim.roundingDay(number -> claims
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index 94a99e0..ef4e613 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -312,15 +312,14 @@ public class Person {
+     }
+ 
+     /** Whether this person's claim counts toward live totals on {@code today}: OPEN, PENDING and
+-     *  SETTLED do, except an open (OPEN or PENDING) claim not bound by a statement (a PENDING claim
+-     *  is not bound) that is dated within one of the person's holds, or whose person's retirement
++     *  SETTLED do, except an open (OPEN or PENDING) claim not bound by a statement that is dated within one of the person's holds, or whose person's retirement
+      *  date is reached. */
+     public boolean counts(Claim claim, LocalDate today) {
+         ClaimStatus status = claim.getStatus();
+         if (!status.counts()) {
+             return false;
+         }
+-        boolean bound = claim.isStated() && status != ClaimStatus.PENDING;
++        boolean bound = claim.isStated();
+         return !(status.isOpen() && !bound && leavesOut(claim, today));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index ca05102..e37dd62 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -370,7 +370,7 @@ public class RollupService {
+         }
+         // A hold leaves out, as the live rules say, a claim that is open now and not bound by a
+         // statement: one since settled or voided is no longer held back.
+-        boolean bound = c.isStated() && c.getStatus() != ClaimStatus.PENDING;
++        boolean bound = c.isStated();
+         return !(status.isOpen() && c.getStatus().isOpen() && !bound && p.leavesOut(c, today));
+     }
+ 
+@@ -411,8 +411,7 @@ public class RollupService {
+         if (c.getSettledDue() != null) {
+             return c.getSettledDue();
+         }
+-        // A PENDING claim is not bound by a statement: it shows and totals its live figure.
+-        if (c.isStated() && c.getStatus() != ClaimStatus.PENDING) {
++        if (c.isStated()) {
+             return c.getStatedDue();
+         }
+         return rate.map(r -> r.dueOn(c.getAmount(), rounding)).orElse(null);
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index 9ada945..3322d82 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -243,8 +243,7 @@ public class StatementService {
+         if (c.getSettledDue() != null) {
+             return c.getSettledDue();
+         }
+-        // A PENDING claim is not bound by a statement: it shows and totals its live figure.
+-        if (c.isStated() && c.getStatus() != ClaimStatus.PENDING) {
++        if (c.isStated()) {
+             return c.getStatedDue();
+         }
+         return rate.map(r -> r.dueOn(c.getAmount(), rounding)).orElse(null);
