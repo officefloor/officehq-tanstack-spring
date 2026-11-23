@@ -208,8 +208,9 @@ public class Sheet {
 
     /**
      * The late charge on a claim with the given figure: when the claim is open (OPEN or PENDING) and its due-by is
-     * before the sheet's today, the late percent of the figure for every full 30 days it is overdue,
-     * rounded to two decimals by the claim's date (see {@link #roundingOn}); otherwise (or with no figure) 0.00.
+     * before the sheet's today, for each full 30 days it is overdue the late percent in force on that
+     * boundary date (due-by plus 30, 60, 90 ... days) of the figure, each rounded to two decimals by the claim's date
+     * and added up (see {@link #roundingOn}); otherwise (or with no figure) 0.00.
      */
     public BigDecimal lateCharge(Claim claim, BigDecimal figure) {
         // A deferred claim is not overdue, so bears no late charge while deferred.
@@ -232,12 +233,16 @@ public class Sheet {
             return none;
         }
         long periods = ChronoUnit.DAYS.between(dueBy, today) / 30;
-        BigDecimal latePct = latePctOn(claim.getDate());
-        if (periods == 0 || latePct.signum() == 0) {
-            return none;
+        RoundingMode rounding = roundingOn(claim.getDate());
+        BigDecimal total = none;
+        for (long k = 1; k <= periods; k++) {
+            // Each full 30 days bears the late percent in force on its boundary date, rounded like the claim.
+            BigDecimal latePct = latePctOn(dueBy.plusDays(30 * k));
+            if (latePct.signum() != 0) {
+                total = total.add(figure.multiply(latePct).movePointLeft(2).setScale(2, rounding));
+            }
         }
-        return figure.multiply(latePct).multiply(BigDecimal.valueOf(periods)).movePointLeft(2)
-                .setScale(2, roundingOn(claim.getDate()));
+        return total;
     }
 
     /** Give out the sheet's next claim number. */
