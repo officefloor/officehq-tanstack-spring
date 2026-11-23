@@ -355,9 +355,11 @@ public class Sheet {
         return lastSettleBatch;
     }
 
-    /** Give out the sheet's next claim number. */
-    public long nextClaimNumber() {
-        return ++lastClaimNumber;
+    /** Give out the sheet's next claim number: the next after the given last number given out
+     *  anywhere in the sheet's tree (or on the sheet itself, should that be higher). */
+    public long nextClaimNumber(long lastInTree) {
+        lastClaimNumber = Math.max(lastClaimNumber, lastInTree) + 1;
+        return lastClaimNumber;
     }
 
     public Integer getGraceDays() {

@@ -183,13 +183,30 @@ public class SheetService {
         return new ResponseStatusException(HttpStatus.CONFLICT, "The sheet is archived");
     }
 
-    /** Give out the sheet's next claim number: 1 first, then 2, and so on, with no gaps. The sheet
-     *  stays locked until the caller's transaction ends, so two claims opened at once never share
-     *  a number. */
+    /** Give out the sheet's next claim number. The sheets of a tree share one sheet-wide sequence:
+     *  the number is the next after the last given anywhere in the sheet's tree (1 first). The
+     *  sheet, and the top of its tree, stay locked until the caller's transaction ends, so two
+     *  claims opened at once in the tree never share a number. */
     @Transactional
     public long nextClaimNumber(String id, String user) {
         Sheet sheet = lock(id, user);
-        long number = sheet.nextClaimNumber();
+        // Serialise numbering across the tree on its top sheet (each sheet is locked first, then
+        // the top, so the order is always the same).
+        String top = id;
+        java.util.Set<String> seen = new java.util.HashSet<>(java.util.List.of(id));
+        for (String at = sheet.getParentId(); at != null && seen.add(at); ) {
+            java.util.Optional<String> parent = sheets.findById(at).map(Sheet::getParentId);
+            if (parent.isEmpty()) {
+                break;
+            }
+            top = at;
+            at = parent.get();
+        }
+        if (!top.equals(id)) {
+            sheets.findLockedById(top);
+        }
+        Long last = sheets.maxLastClaimNumber(tree(id));
+        long number = sheet.nextClaimNumber(last == null ? 0 : last);
         sheets.saveAndFlush(sheet);
         return number;
     }

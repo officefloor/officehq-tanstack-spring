@@ -19,6 +19,10 @@ public interface SheetRepository extends JpaRepository<Sheet, String> {
     @Query("select s.archived from Sheet s where s.id = :id")
     Optional<Boolean> findArchivedById(@Param("id") String id);
 
+    /** The highest last claim number given out among the given sheets (null for none). */
+    @Query("select max(s.lastClaimNumber) from Sheet s where s.id in :ids")
+    Long maxLastClaimNumber(@Param("ids") java.util.Collection<String> ids);
+
     /** The ids of the sheets naming the given sheet as their parent (its children). */
     @Query("select s.id from Sheet s where s.parentId = :parentId order by s.id")
     List<String> findIdsByParentId(@Param("parentId") String parentId);
