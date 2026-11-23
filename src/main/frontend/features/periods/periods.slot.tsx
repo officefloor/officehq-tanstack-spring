@@ -17,7 +17,7 @@ import type { Period } from './periods';
 type Fields = { name: string; from: string; to: string };
 const EMPTY: Fields = { name: '', from: '', to: '' };
 
-/** A period's due-total: the figures of the claims that count whose date falls in it. */
+/** An open period's due-total (a closed one shows the total fixed at closing): the figures of the claims that count whose date falls in it. */
 function periodDue(period: Period, claims: Claim[], people: Person[], rate: RateOn): bigint {
   let total = 0n;
   for (const c of claims) {
@@ -27,6 +27,47 @@ function periodDue(period: Period, claims: Claim[], people: Person[], rate: Rate
     total += countingFigure(c, person, rate) ?? 0n;
   }
   return total;
+}
+
+/** A period's closed flag and the button that closes it; a refused close shows an error. */
+function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string; period: Period }) {
+  const [error, setError] = useState('');
+  const queryClient = useQueryClient();
+  const once = useSubmitOnce();
+  const close = useMutation({
+    mutationFn: () =>
+      postJson<Period>(
+        `/api/sheets/${encodeURIComponent(sheetId)}/periods/${encodeURIComponent(period.name)}/close`,
+        { user },
+      ),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+    },
+    onError: () => setError('That period could not be closed.'),
+  });
+  return (
+    <>
+      <td data-testid="period-closed">{period.closed ? 'yes' : 'no'}</td>
+      <td>
+        <button
+          type="button"
+          data-testid="period-close"
+          disabled={close.isPending || period.closed}
+          onClick={() => {
+            setError('');
+            once(() => close.mutateAsync());
+          }}
+        >
+          Close
+        </button>
+        {error && (
+          <span role="alert" data-testid="period-error">
+            {error}
+          </span>
+        )}
+      </td>
+    </>
+  );
 }
 
 /** The sheet's periods with each one's due-total, and the form that adds one. */
@@ -115,6 +156,8 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
             <th>From</th>
             <th>To</th>
             <th>Due total</th>
+            <th>Closed</th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
@@ -123,7 +166,10 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
               <td data-testid="period-name">{p.name}</td>
               <td data-testid="period-from">{p.from}</td>
               <td data-testid="period-to">{p.to}</td>
-              <td data-testid="period-due-total">{showHundredths(periodDue(p, claims, people, rate))}</td>
+              <td data-testid="period-due-total">
+                {p.closedTotal ?? showHundredths(periodDue(p, claims, people, rate))}
+              </td>
+              <PeriodClose sheetId={sheetId} user={user} period={p} />
             </tr>
           ))}
         </tbody>

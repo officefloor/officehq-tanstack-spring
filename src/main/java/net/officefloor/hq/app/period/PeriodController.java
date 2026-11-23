@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -31,10 +32,18 @@ public class PeriodController {
             @NotNull LocalDate to) {
     }
 
-    public record PeriodView(long id, String name, LocalDate from, LocalDate to) {
+    /** {@code closedTotal} is the due-total fixed at closing (two decimals), or null while open. */
+    public record PeriodView(long id, String name, LocalDate from, LocalDate to, boolean closed,
+            String closedTotal) {
         static PeriodView of(Period p) {
-            return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate());
+            return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(),
+                    p.getClosedTotal() == null ? null
+                            : p.getClosedTotal().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
         }
+    }
+
+    /** Who is acting on a period. */
+    public record ActionRequest(@NotBlank @Size(max = 200) String user) {
     }
 
     private final PeriodService service;
@@ -54,6 +63,13 @@ public class PeriodController {
     public PeriodView add(@PathVariable String sheetId, @Valid @RequestBody PeriodRequest request) {
         return PeriodView.of(service.add(sheetId.trim(), request.user().trim(), request.name(),
                 request.from(), request.to()));
+    }
+
+    /** Close a period, fixing its due-total; closing a closed period is refused (409). */
+    @PostMapping("/{name}/close")
+    public PeriodView close(@PathVariable String sheetId, @PathVariable String name,
+            @Valid @RequestBody ActionRequest request) {
+        return PeriodView.of(service.close(sheetId.trim(), request.user().trim(), name));
     }
 
     /** A concurrent add that hit the unique-name index is refused like any other duplicate. */

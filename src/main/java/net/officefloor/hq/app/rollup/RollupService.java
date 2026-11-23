@@ -99,6 +99,29 @@ public class RollupService {
         return new Snapshot(figures, claimedTotal.setScale(2), dueTotal.setScale(2));
     }
 
+    /** The due-total of a date range (inclusive): the figures of the counting claims dated in it,
+     *  each as it counts in its person's due-total; a claim with no figure adds nothing. */
+    @Transactional(readOnly = true)
+    public BigDecimal dueBetween(String sheetId, LocalDate from, LocalDate to) {
+        List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
+        Map<Long, Person> byId = new LinkedHashMap<>();
+        for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+            byId.put(p.getId(), p);
+        }
+        BigDecimal total = ZERO;
+        for (Claim c : claims.findBySheetIdOrderByIdDesc(sheetId)) {
+            Person p = byId.get(c.getPersonId());
+            if (p == null || !c.getStatus().counts() || c.getDate().isBefore(from) || c.getDate().isAfter(to)) {
+                continue;
+            }
+            BigDecimal figure = figure(c, inForce(sheetRates, p.getGrade(), c.getDate()));
+            if (figure != null) {
+                total = total.add(figure);
+            }
+        }
+        return total.setScale(2);
+    }
+
     /** Audit how the sheet's figures moved since {@code before}: a ROLLUP line per person whose
      *  figures changed (a new person counts as changed), then a TOTALS line if the totals changed. */
     @Transactional(readOnly = true)
