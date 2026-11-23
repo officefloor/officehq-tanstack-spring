@@ -1,0 +1,177 @@
+diff --git a/src/main/frontend/features/transfer/transferUndo.slot.tsx b/src/main/frontend/features/transfer/transferUndo.slot.tsx
+new file mode 100644
+index 0000000..2b32e0d
+--- /dev/null
++++ b/src/main/frontend/features/transfer/transferUndo.slot.tsx
+@@ -0,0 +1,54 @@
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
++import { useSubmitOnce } from '../../query/useSubmitOnce';
++import type { Person } from '../people/people';
++import { useRowError } from '../people/rowError';
++
++function TransferUndoHead() {
++  return <th>Undo transfer</th>;
++}
++
++/** Undo the transfer that brought the person to this sheet (a steward, on the day they arrived):
++ *  the person goes back to the sheet they came from. */
++function PersonTransferUndo({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
++  const { error, setError, act } = useRowError(person.id);
++  const queryClient = useQueryClient();
++  const once = useSubmitOnce();
++
++  const undo = useMutation({
++    mutationFn: () =>
++      postJson<Person>(`/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/transfer-undo`, { user }),
++    onSuccess: async () => {
++      // The person leaves with their claims: the sheet is re-read.
++      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
++    },
++    onError: () => setError('That transfer could not be undone.'),
++  });
++
++  return (
++    <td>
++      <button
++        type="button"
++        data-testid="person-transfer-undo"
++        disabled={undo.isPending}
++        onClick={() => {
++          act();
++          once(() => undo.mutateAsync());
++        }}
++      >
++        Undo transfer
++      </button>
++      {error && (
++        <span role="alert" data-testid="person-error">
++          {error}
++        </span>
++      )}
++    </td>
++  );
++}
++
++export const contributions = [
++  PeopleHead.fill({ order: 97, Component: TransferUndoHead }),
++  PersonRow.fill({ order: 97, Component: PersonTransferUndo }),
++];
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index ef4e613..24770e9 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -92,6 +92,10 @@ public class Person {
+     @Column(name = "origin_sheet")
+     private String originSheet;
+ 
++    /** The sheet's today when the person arrived by a transfer, or null when they did not. */
++    @Column(name = "arrived_on")
++    private java.time.LocalDate arrivedOn;
++
+     /** The person's place in the sheet's list: the list runs by position, lowest first. */
+     @Column(name = "position", nullable = false)
+     private long position;
+@@ -212,6 +216,14 @@ public class Person {
+         this.originSheet = originSheet;
+     }
+ 
++    public java.time.LocalDate getArrivedOn() {
++        return arrivedOn;
++    }
++
++    public void setArrivedOn(java.time.LocalDate arrivedOn) {
++        this.arrivedOn = arrivedOn;
++    }
++
+     public String getContact() {
+         return contact;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 9c7cc5d..55a0c5d 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -61,6 +61,10 @@ public class PersonController {
+     public record TransferRequest(@NotBlank @Size(max = 200) String user, @Size(max = 200) String toSheet) {
+     }
+ 
++    /** An undo of the transfer that brought the person to this sheet. */
++    public record TransferUndoRequest(@NotBlank @Size(max = 200) String user) {
++    }
++
+     /** A hold: {@code from} null is from the start, {@code to} null is no end. */
+     public record MoveRequest(@NotBlank @Size(max = 200) String user, @NotBlank String direction) {
+     }
+@@ -236,6 +240,14 @@ public class PersonController {
+                 service.today(target));
+     }
+ 
++    /** Undo the transfer that brought the person to this sheet: they go back to the sheet they came from. */
++    @PostMapping("/{id}/transfer-undo")
++    public PersonView transferUndo(@PathVariable String sheetId, @PathVariable long id,
++            @Valid @RequestBody TransferUndoRequest request) {
++        Person back = transfers.undo(sheetId.trim(), request.user().trim(), id);
++        return PersonView.of(back, service.today(back.getSheetId()));
++    }
++
+     /** A save racing another save of the same person lost: refused as a stale edit. */
+     @ExceptionHandler(OptimisticLockingFailureException.class)
+     @ResponseStatus(HttpStatus.PRECONDITION_FAILED)
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+index c728ee9..30a72a3 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+@@ -152,6 +152,7 @@ public class PersonTransferService {
+             from.getAliases().forEach(arrived::addAlias);
+             from.getPastRetirements().forEach(arrived::addPastRetirement);
+             arrived.setOriginSheet(sheetId);
++            arrived.setArrivedOn(sheets.today(target));
+             arrived.setPosition(people.nextPosition(target));
+             saved = people.saveAndFlush(arrived);
+         }
+@@ -282,6 +283,36 @@ public class PersonTransferService {
+         return saved;
+     }
+ 
++    /**
++     * Undo a transfer on the sheet it brought the person to: on the same sheet-today they arrived, a
++     * steward transfers them back to the sheet they came from by the transfer's own rules and lines,
++     * then this sheet audits PERSON_TRANSFER_UNDONE followed by its rollup lines. Anyone but a
++     * steward, any later day, or a person who did not arrive by transfer is refused.
++     */
++    @Transactional
++    public Person undo(String sheetId, String user, long personId) {
++        if (roles.roleOf(sheetId, user) != Role.STEWARD) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can undo a transfer");
++        }
++        Person person = people.findByIdAndSheetId(personId, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
++        String origin = person.getOriginSheet();
++        if (origin == null || person.getArrivedOn() == null) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "That person did not arrive by a transfer");
++        }
++        if (!person.getArrivedOn().equals(sheets.today(sheetId))) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT,
++                    "A transfer can only be undone on the day the person arrived");
++        }
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
++        String name = person.getName();
++        Person back = transfer(sheetId, user, personId, origin);
++        audit.recordOnCommit("PERSON_TRANSFER_UNDONE sheet=" + sheetId + " by=" + user + " name=" + name
++                + " to=" + origin);
++        rollup.recordChanges(sheetId, user, before);
++        return back;
++    }
++
+     /**
+      * The person on the other sheet whose name or alias matches the arriving person's name or any
+      * alias (ignoring case), whom the arriving person is merged into; null when none matches. Names
+diff --git a/src/main/resources/db/migration/V97__person_arrived_on.sql b/src/main/resources/db/migration/V97__person_arrived_on.sql
+new file mode 100644
+index 0000000..4bb2995
+--- /dev/null
++++ b/src/main/resources/db/migration/V97__person_arrived_on.sql
+@@ -0,0 +1,2 @@
++-- The sheet's today when the person arrived on it by a transfer (null: not transferred in).
++ALTER TABLE person ADD COLUMN arrived_on DATE;

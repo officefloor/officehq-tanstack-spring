@@ -1,0 +1,64 @@
+{
+  "checkpoint": 175,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp175_transfer-undo",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "On the sheet a transfer brought a person to, a steward can undo it on the same sheet-today they\narrived (a button on the row; any later day, anyone else, or a person who did not arrive by transfer\nis refused with an error on the row): the person is transferred back to the sheet they came from by\nexactly the transfer rules and lines, and this sheet then writes PERSON_TRANSFER_UNDONE name=<name>\nto=<sheet id>.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nOn the sheet a transfer brought a person to, a steward can undo it on the same sheet-today they\narrived (a button on the row; any later day, anyone else, or a person who did not arrive by transfer\nis refused with an error on the row): the person is transferred back to the sheet they came from by\nexactly the transfer rules and lines, and this sheet then writes PERSON_TRANSFER_UNDONE name=<name>\nto=<sheet id>.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "38cfc7317ac0951f166854385525a5ff499398a6",
+  "reset_sha": "",
+  "preagent_sha": "c5e5e8d1951a5bc7a5e2f061d38f84565aba875e",
+  "prev_sha": "c5e5e8d1951a5bc7a5e2f061d38f84565aba875e",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6118938,
+    "input_tokens": 32,
+    "output_tokens": 8142,
+    "cache_read_tokens": 583589,
+    "cache_creation_tokens": 41526,
+    "num_turns": 16,
+    "duration_ms": 313271,
+    "duration_api_ms": 82904,
+    "model": "claude-opus-5-5",
+    "session_id": "13109e47-aac6-461e-8620-2684c9f60027",
+    "stop_reason": "success",
+    "result_text": "A steward can now undo a transfer from a button on the person's row, on the sheet the transfer brought them to. `bin/e2e` passes all 4 tests in the spec.\n\n**What happens on undo:** the person is sent back to the sheet they came from using the existing transfer code, so the transfer's rules and audit lines apply unchanged. That includes the claim renumbering, which is why Ada's claim comes back as FY2026-2. Then this sheet writes `PERSON_TRANSFER_UNDONE name=<name> to=<origin>`, followed by its rollup lines.\n\n**What gets refused, with an error on the row:**\n- anyone who isn't a steward on this sheet;\n- any day after the sheet-today the person arrived;\n- a person who didn't arrive by transfer.\n\nA refusal writes nothing to the store or the audit file.\n\n**Changes:**\n- **Stored data:** a new migration (`V97__person_arrived_on.sql`) adds an `arrived_on` date to each person. A transfer sets it to the receiving sheet's today when it creates a new person there.\n- **Server:** `PersonTransferService.undo` does the checks and the transfer back. `PersonController` exposes it as `POST /api/sheets/{sheetId}/people/{id}/transfer-undo`.\n- **Front end:** a new `features/transfer/transferUndo.slot.tsx` adds the \"Undo transfer\" button (`person-transfer-undo`) to each row and shows refusals in `person-error`.\n\n**Limits:**\n- People who were transferred before this change have no arrival date, so their transfers can't be undone.\n- If the arriving person was merged into someone already on the sheet, no arrival date is set either, so that transfer can't be undone. I treated a merge as not arriving by transfer; the request doesn't say which way it should go.\n- The button appears on every row, and the server refuses when it doesn't apply.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6118938,
+        "num_turns": 16,
+        "duration_ms": 313271,
+        "duration_api_ms": 82904,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp175.agent.jsonl",
+  "agent_diff_file": "cp175.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
