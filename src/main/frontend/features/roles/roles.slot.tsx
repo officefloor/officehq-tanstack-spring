@@ -5,17 +5,19 @@ import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { SheetMain } from '../../slots/defs/sheetMain';
 import { AMOUNT } from '../claims/claims';
+import { PCT } from '../rates/rates';
 import { DAYS, ROLES, settingsKey, useSettings } from './roles';
 import type { RoleView, Settings } from './roles';
 
 /** A setting's field: null until the field is taken up (focused or typed in), showing the value in
  *  force until then; a save sends only the settings that were taken up. */
-type Edits = { clerkLimit: string | null; floor: string | null; terms: string | null };
-const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null };
-type Send = { clerkLimit?: string | null; floor?: string; terms?: number };
+type Edits = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null };
+const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null, latePct: null };
+type Send = { clerkLimit?: string | null; floor?: string; terms?: number; latePct?: string };
 
 /** The sheet's settings: the clerk limit (blank for no limit), the floor (a claim's live due is at
- *  least it) and the terms (days from a claim's date to its due-by). Saving sends each edited setting; one left untouched is not saved again. */
+ *  least it), the terms (days from a claim's date to its due-by) and the late percent (an overdue
+ *  claim gains it of its figure per full 30 days). Saving sends each edited setting; one left untouched is not saved again. */
 function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
   const settings = useSettings(sheetId).data;
   const [edits, setEdits] = useState<Edits>(UNEDITED);
@@ -38,6 +40,10 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       if (send.terms !== undefined) {
         saved = await postJson<Settings>(`${base}/terms`, { user, value: send.terms });
         setEdits((prev) => ({ ...prev, terms: null }));
+      }
+      if (send.latePct !== undefined) {
+        saved = await postJson<Settings>(`${base}/late-pct`, { user, value: send.latePct });
+        setEdits((prev) => ({ ...prev, latePct: null }));
       }
       return saved;
     },
@@ -81,7 +87,21 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       }
       send.terms = Number(value);
     }
-    if (send.clerkLimit === undefined && send.floor === undefined && send.terms === undefined) return;
+    if (edits.latePct !== null) {
+      const value = edits.latePct.trim();
+      if (!PCT.test(value)) {
+        setError('Enter a late percent of 0.00 or more with up to two decimals.');
+        return;
+      }
+      send.latePct = value;
+    }
+    if (
+      send.clerkLimit === undefined &&
+      send.floor === undefined &&
+      send.terms === undefined &&
+      send.latePct === undefined
+    )
+      return;
     once(() => save.mutateAsync(send));
   };
 
@@ -127,6 +147,19 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         </label>{' '}
         <span>
           now: <span data-testid="setting-terms-current">{settings?.terms ?? ''}</span>
+        </span>{' '}
+        <label>
+          Late percent (per full 30 days overdue){' '}
+          <input
+            data-testid="setting-late-pct"
+            inputMode="decimal"
+            value={edits.latePct ?? settings?.latePct ?? ''}
+            onFocus={() => edits.latePct === null && change({ latePct: settings?.latePct ?? '' })}
+            onChange={(e) => change({ latePct: e.target.value })}
+          />
+        </label>{' '}
+        <span>
+          now: <span data-testid="setting-late-pct-current">{settings?.latePct ?? ''}</span>
         </span>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings

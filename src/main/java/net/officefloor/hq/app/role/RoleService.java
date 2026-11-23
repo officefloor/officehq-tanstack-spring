@@ -62,6 +62,26 @@ public class RoleService {
         return sheetRepository.findById(sheetId).map(Sheet::getTerms).orElse(14);
     }
 
+    /** The sheet's late percent (two decimals). */
+    @Transactional(readOnly = true)
+    public BigDecimal latePct(String sheetId) {
+        return sheetRepository.findById(sheetId).map(Sheet::getLatePct).orElse(new BigDecimal("0.00"));
+    }
+
+    /** Set the sheet's late percent (two decimals): overdue claims' late charges move with it. */
+    @Transactional
+    public Sheet setLatePct(String sheetId, String user, BigDecimal latePct) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        BigDecimal value = latePct.setScale(2, RoundingMode.UNNECESSARY);
+        sheet.setLatePct(value);
+        Sheet saved = sheetRepository.saveAndFlush(sheet);
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=late-pct value="
+                + value.toPlainString());
+        rollup.recordChanges(sheetId, user, before);
+        return saved;
+    }
+
     /** Give a user name a role on the sheet; a role that is not one is refused. */
     @Transactional
     public SheetRole setRole(String sheetId, String user, String userName, String roleCode) {
@@ -105,13 +125,15 @@ public class RoleService {
         return saved;
     }
 
-    /** Set the sheet's terms in days. Due-by and overdue follow from it; no figure moves. */
+    /** Set the sheet's terms in days. Due-by and overdue follow from it, and so do late charges. */
     @Transactional
     public Sheet setTerms(String sheetId, String user, int terms) {
         Sheet sheet = sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         sheet.setTerms(terms);
         Sheet saved = sheetRepository.saveAndFlush(sheet);
         audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=terms value=" + terms);
+        rollup.recordChanges(sheetId, user, before);
         return saved;
     }
 }

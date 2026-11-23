@@ -5,8 +5,12 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimStatus;
 
 /** A sheet: the unit everything else in the app is kept under. */
 @Entity
@@ -41,6 +45,11 @@ public class Sheet {
     /** The sheet's terms in days: a claim's due-by is its date plus these; starts at 14. */
     @Column(name = "terms", nullable = false)
     private int terms = 14;
+
+    /** The late percent (two decimals): an overdue claim gains it of its figure per full 30 days
+     *  overdue; starts at 0.00. */
+    @Column(name = "late_pct", nullable = false, precision = 7, scale = 2)
+    private BigDecimal latePct = new BigDecimal("0.00");
 
     protected Sheet() {
     }
@@ -94,6 +103,41 @@ public class Sheet {
 
     public void setTerms(int terms) {
         this.terms = terms;
+    }
+
+    public BigDecimal getLatePct() {
+        return latePct;
+    }
+
+    public void setLatePct(BigDecimal latePct) {
+        this.latePct = latePct;
+    }
+
+    /** A claim's due-by: its date plus the sheet's terms. */
+    public LocalDate dueBy(LocalDate claimDate) {
+        return claimDate.plusDays(terms);
+    }
+
+    /**
+     * The late charge on a claim with the given figure: when the claim is OPEN and its due-by is
+     * before the sheet's today, the late percent of the figure for every full 30 days it is overdue,
+     * rounded half to even to two decimals; otherwise (or with no figure) 0.00.
+     */
+    public BigDecimal lateCharge(Claim claim, BigDecimal figure) {
+        BigDecimal none = BigDecimal.ZERO.setScale(2);
+        if (figure == null || today == null || claim.getStatus() != ClaimStatus.OPEN) {
+            return none;
+        }
+        LocalDate dueBy = dueBy(claim.getDate());
+        if (!dueBy.isBefore(today)) {
+            return none;
+        }
+        long periods = ChronoUnit.DAYS.between(dueBy, today) / 30;
+        if (periods == 0 || latePct.signum() == 0) {
+            return none;
+        }
+        return figure.multiply(latePct).multiply(BigDecimal.valueOf(periods)).movePointLeft(2)
+                .setScale(2, RoundingMode.HALF_EVEN);
     }
 
     /** Give out the sheet's next claim number. */

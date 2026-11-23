@@ -52,6 +52,12 @@ public class RoleController {
             @NotNull @Min(0) @Max(36500) Integer value) {
     }
 
+    /** The late percent as entered: 0.00 or more with up to two decimals; required. */
+    public record LatePctRequest(
+            @NotBlank @Size(max = 200) String user,
+            @NotNull @DecimalMin("0.00") @Digits(integer = 5, fraction = 2) BigDecimal value) {
+    }
+
     public record RoleView(String user, String role) {
         static RoleView of(SheetRole r) {
             return new RoleView(r.getUserName(), r.getRole().code());
@@ -59,8 +65,8 @@ public class RoleController {
     }
 
     /** The sheet's settings: {@code clerkLimit} with two decimals, or null for no limit;
-     *  {@code floor} with two decimals; {@code terms} in days. */
-    public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms) {
+     *  {@code floor} with two decimals; {@code terms} in days; {@code latePct} with two decimals. */
+    public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct) {
     }
 
     private final RoleService service;
@@ -76,7 +82,8 @@ public class RoleController {
         return new SettingsView(limit == null ? null : limit.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                 service.list(id).stream().map(RoleView::of).toList(),
                 service.floor(id).setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                service.terms(id));
+                service.terms(id),
+                service.latePct(id).setScale(2, RoundingMode.UNNECESSARY).toPlainString());
     }
 
     @PostMapping("/roles")
@@ -100,6 +107,12 @@ public class RoleController {
     @PostMapping("/settings/terms")
     public SettingsView setTerms(@PathVariable String sheetId, @Valid @RequestBody TermsRequest request) {
         service.setTerms(sheetId.trim(), request.user().trim(), request.value());
+        return settings(sheetId);
+    }
+
+    @PostMapping("/settings/late-pct")
+    public SettingsView setLatePct(@PathVariable String sheetId, @Valid @RequestBody LatePctRequest request) {
+        service.setLatePct(sheetId.trim(), request.user().trim(), request.value());
         return settings(sheetId);
     }
 

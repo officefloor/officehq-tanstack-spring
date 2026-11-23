@@ -6,8 +6,11 @@ export type RoleView = { user: string; role: string };
 
 /** The sheet's settings: the clerk limit (two decimals, null for no limit), the roles given, and the
  *  floor (two decimals) a claim's live due is raised to, and the terms in days (a claim's due-by is its
- *  date plus these). */
-export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: string; terms: number };
+ *  date plus these), and the late percent (two decimals) an overdue claim gains per full 30 days. */
+export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: string; terms: number; latePct: string };
+
+/** The late percent a new sheet starts with. */
+export const DEFAULT_LATE_PCT = '0.00';
 
 /** The terms a new sheet starts with, in days. */
 export const DEFAULT_TERMS = 14;

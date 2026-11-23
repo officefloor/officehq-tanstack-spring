@@ -7,7 +7,7 @@ import { usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import { showHundredths, useFloor, useRateOn } from '../rates/rates';
 import { useSheetToday } from '../sheet/sheetToday';
-import { dueBy, isOverdue, overdue, useTerms } from './terms';
+import { dueBy, isOverdue, overdue, useLate, useTerms } from './terms';
 
 /** A claim's due-by (its date plus the sheet's terms) and whether it is overdue. */
 function ClaimDueBy({ sheetId, user, claim }: { sheetId: string; user: string; person: Person; claim: Claim }) {
@@ -37,7 +37,8 @@ function PersonOverdue({ sheetId, user, person }: { sheetId: string; user: strin
   const today = useSheetToday(sheetId, user);
   const rate = useRateOn(sheetId);
   const floor = useFloor(sheetId);
-  const o = overdue(claims, person, terms, today, rate, floor);
+  const late = useLate(sheetId, user);
+  const o = overdue(claims, person, terms, today, rate, floor, late);
   return (
     <>
       <td data-testid="person-overdue-count">{o.count}</td>
@@ -54,10 +55,11 @@ function OverdueRollup({ sheetId, user }: { sheetId: string; user: string }) {
   const today = useSheetToday(sheetId, user);
   const rate = useRateOn(sheetId);
   const floor = useFloor(sheetId);
+  const late = useLate(sheetId, user);
   let count = 0;
   let total = 0n;
   for (const p of people) {
-    const o = overdue(claims, p, terms, today, rate, floor);
+    const o = overdue(claims, p, terms, today, rate, floor, late);
     count += o.count;
     total += o.total;
   }

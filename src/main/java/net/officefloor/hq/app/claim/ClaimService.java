@@ -117,10 +117,15 @@ public class ClaimService {
         if (status == ClaimStatus.SETTLED) {
             // Settling fixes the due as it stands now (the grade's rate in force on the claim's date);
             // raised to the sheet's floor; later rate or floor changes leave it alone.
+            // A claim bound by a statement settles at its bound figure; an overdue claim's late
+            // charge as it stands on the sheet's today is frozen in.
             BigDecimal floor = rollup.floor(sheetId);
-            BigDecimal due = rates.inForce(sheetId, person.getGrade(), claim.getDate())
-                    .map(r -> r.dueOn(claim.getAmount(), floor))
-                    .orElse(null);
+            BigDecimal figure = claim.isStated() ? claim.getStatedDue()
+                    : rates.inForce(sheetId, person.getGrade(), claim.getDate())
+                            .map(r -> r.dueOn(claim.getAmount(), floor))
+                            .orElse(null);
+            BigDecimal due = figure == null ? null
+                    : figure.add(sheets.load(sheetId, user).lateCharge(claim, figure));
             requireWithinLimit(sheetId, user, due);
             claim.setSettledDue(due);
         }

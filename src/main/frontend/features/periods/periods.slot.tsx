@@ -11,20 +11,22 @@ import { usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import { countingFigure, showHundredths, useFloor, useRateOn } from '../rates/rates';
 import type { RateOn } from '../rates/rates';
+import { useLate, withLate } from '../terms/terms';
+import type { Late } from '../terms/terms';
 import { periodOf, periodsKey, usePeriods } from './periods';
 import type { Period } from './periods';
 
 type Fields = { name: string; from: string; to: string };
 const EMPTY: Fields = { name: '', from: '', to: '' };
 
-/** An open period's due-total (a closed one shows the total fixed at closing): the figures of the claims that count whose date falls in it. */
-function periodDue(period: Period, claims: Claim[], people: Person[], rate: RateOn, floor: bigint): bigint {
+/** An open period's due-total (a closed one shows the total fixed at closing): the figures (with late charges) of the claims that count whose date falls in it. */
+function periodDue(period: Period, claims: Claim[], people: Person[], rate: RateOn, floor: bigint, late: Late): bigint {
   let total = 0n;
   for (const c of claims) {
     if (c.date < period.from || c.date > period.to) continue;
     const person = people.find((p) => p.id === c.personId);
     if (!person || !countsFor(c, person)) continue;
-    total += countingFigure(c, person, rate, floor) ?? 0n;
+    total += withLate(c, countingFigure(c, person, rate, floor), late) ?? 0n;
   }
   return total;
 }
@@ -77,6 +79,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
   const people = usePeople(sheetId).data ?? [];
   const rate = useRateOn(sheetId);
   const floor = useFloor(sheetId);
+  const late = useLate(sheetId, user);
   const [fields, setFields] = useState<Fields>(EMPTY);
   const [error, setError] = useState('');
   const queryClient = useQueryClient();
@@ -168,7 +171,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
               <td data-testid="period-from">{p.from}</td>
               <td data-testid="period-to">{p.to}</td>
               <td data-testid="period-due-total">
-                {p.closedTotal ?? showHundredths(periodDue(p, claims, people, rate, floor))}
+                {p.closedTotal ?? showHundredths(periodDue(p, claims, people, rate, floor, late))}
               </td>
               <PeriodClose sheetId={sheetId} user={user} period={p} />
             </tr>

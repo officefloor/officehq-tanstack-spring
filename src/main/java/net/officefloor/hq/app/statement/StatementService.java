@@ -15,6 +15,7 @@ import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateService;
 import net.officefloor.hq.app.rollup.RollupService;
+import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -76,6 +77,7 @@ public class StatementService {
         boolean anyFigure = false;
         int counted = 0;
         BigDecimal floor = rollup.floor(sheetId);
+        Sheet sheet = sheets.load(sheetId, user);
         for (Claim c : claims.findBySheetIdAndPersonId(sheetId, personId)) {
             if (!person.counts(c.getStatus())) {
                 c.unbind();
@@ -85,7 +87,9 @@ public class StatementService {
             c.bind(figure);
             counted++;
             if (figure != null) {
-                total = total.add(figure);
+                // The statement binds the figure; the late charge keeps following the sheet's today,
+                // but the due-total recorded includes it as it stands now.
+                total = total.add(figure).add(sheet.lateCharge(c, figure));
                 anyFigure = true;
             }
         }

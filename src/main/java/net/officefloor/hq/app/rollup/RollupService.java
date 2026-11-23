@@ -64,7 +64,8 @@ public class RollupService {
     /** The sheet's figures as they stand now. */
     @Transactional(readOnly = true)
     public Snapshot snapshot(String sheetId) {
-        LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
+        Optional<Sheet> sheet = sheets.findById(sheetId);
+        LocalDate today = sheet.map(Sheet::getToday).orElse(null);
         BigDecimal floor = floor(sheetId);
         List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
         Map<Long, List<Claim>> byPerson = new LinkedHashMap<>();
@@ -86,7 +87,7 @@ public class RollupService {
                 claimed = claimed.add(c.getAmount());
                 BigDecimal figure = figure(c, inForce(sheetRates, p.getGrade(), c.getDate()), floor);
                 if (figure != null) {
-                    due = due.add(figure);
+                    due = due.add(figure).add(lateCharge(sheet, c, figure));
                     anyFigure = true;
                 }
             }
@@ -106,6 +107,7 @@ public class RollupService {
     public BigDecimal dueBetween(String sheetId, LocalDate from, LocalDate to) {
         List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
         BigDecimal floor = floor(sheetId);
+        Optional<Sheet> sheet = sheets.findById(sheetId);
         Map<Long, Person> byId = new LinkedHashMap<>();
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
             byId.put(p.getId(), p);
@@ -118,7 +120,7 @@ public class RollupService {
             }
             BigDecimal figure = figure(c, inForce(sheetRates, p.getGrade(), c.getDate()), floor);
             if (figure != null) {
-                total = total.add(figure);
+                total = total.add(figure).add(lateCharge(sheet, c, figure));
             }
         }
         return total.setScale(2);
@@ -151,6 +153,10 @@ public class RollupService {
     @Transactional(readOnly = true)
     public BigDecimal floor(String sheetId) {
         return sheets.findById(sheetId).map(Sheet::getFloor).orElse(new BigDecimal("1.00"));
+    }
+
+    private static BigDecimal lateCharge(Optional<Sheet> sheet, Claim c, BigDecimal figure) {
+        return sheet.map(s -> s.lateCharge(c, figure)).orElse(ZERO);
     }
 
     private static Optional<Rate> inForce(List<Rate> sheetRates, String grade, LocalDate day) {
