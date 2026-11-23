@@ -719,7 +719,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
 
   return (
     <>
-      <td data-testid="person-claimed">{sumAmounts(mine.filter((c) => countsFor(c, person)).map((c) => c.amount))}</td>
+      <td data-testid="person-claimed">{sumAmounts(mine.filter((c) => countsFor(c, person) && !isCorrection(c)).map((c) => c.amount))}</td>
       <td>
         {/* While an editor opens, its fields wait for the claim the lock returns: typing then would be overwritten. */}
         <form data-testid="claim-form" onSubmit={submit}>
@@ -836,7 +836,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
 }
 
 /** The sheet's claimed-total: everyone's OPEN, PENDING and SETTLED claims added up (a held
- *  person's open claims left out). */
+ *  person's open claims, and corrections, left out). */
 function ClaimedTotal({ sheetId }: { sheetId: string; user: string }) {
   const claims = useClaims(sheetId);
   const people = usePeople(sheetId);
@@ -846,12 +846,15 @@ function ClaimedTotal({ sheetId }: { sheetId: string; user: string }) {
       <p>
         Claimed total:{' '}
         <strong data-testid="rollup-claimed-total">{sumAmounts(
-            (claims.data ?? []).filter((c) => countsFor(c, byId.get(c.personId))).map((c) => c.amount),
+            (claims.data ?? []).filter((c) => countsFor(c, byId.get(c.personId)) && !isCorrection(c)).map((c) => c.amount),
           )}</strong>
       </p>
     </section>
   );
 }
+
+/** Whether a claim corrects another: a correction is left out of claimed (its due still counts). */
+const isCorrection = (c: Claim): boolean => c.corrects !== null;
 
 export const contributions = [
   PeopleHead.fill({ order: 20, Component: ClaimsHead }),

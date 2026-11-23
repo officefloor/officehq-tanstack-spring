@@ -97,7 +97,10 @@ public class RollupService {
                 if (!p.counts(c, today) || c.isDeferredOn(today)) {
                     continue;
                 }
-                claimed = claimed.add(c.getAmount());
+                // A correction (a claim that corrects another) is left out of claimed; its due still counts.
+                if (c.getCorrects() == null) {
+                    claimed = claimed.add(c.getAmount());
+                }
                 BigDecimal figure = figure(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate()),
                         rounding(sheet, c, all));
                 if (figure != null) {
