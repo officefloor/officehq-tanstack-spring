@@ -7,7 +7,8 @@ import { useSheetToday } from '../sheet/sheetToday';
 import { overdue, useLate } from '../terms/terms';
 import { useSettings } from '../roles/roles';
 
-/** A person's score: their settled figures (hundredths) divided by 100, minus 5 for every overdue
+/** A person's score: their settled figures (hundredths) — SETTLED claims that
+ *  correct nothing — divided by 100, minus 5 for every overdue
  *  claim of theirs that counts, rounded half to even to a whole number. */
 export function personScore(settled: bigint, overdueCount: number): bigint {
   // settled is in hundredths: /100 to units, /100 again = /10000; 5 per overdue = 50000 in those units.
@@ -38,7 +39,7 @@ function PersonScore({ sheetId, user, person }: { sheetId: string; user: string;
   const floor = useFloor(sheetId);
   const late = useLate(sheetId, user);
   const today = useSheetToday(sheetId, user);
-  const { settled } = personSplit(person, claims, rate, floor, late);
+  const { scoreSettled: settled } = personSplit(person, claims, rate, floor, late);
   const o = overdue(claims, person, today, rate, floor, late);
   const settings = useSettings(sheetId).data;
   const score = personScore(settled, o.count);

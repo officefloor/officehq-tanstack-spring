@@ -44,7 +44,7 @@ public class RollupService {
     public record Figures(String name, BigDecimal claimed, BigDecimal due, BigDecimal overdue,
             List<String> aliases, BigDecimal settled, int overdueCount) {
 
-        /** The person's score: their settled figure divided by 100, minus 5 for every overdue
+        /** The person's score: their settled figure (SETTLED claims that correct nothing) divided by 100, minus 5 for every overdue
          *  claim of theirs that counts, rounded half to even to a whole number. */
         public BigDecimal score() {
             return settled.subtract(BigDecimal.valueOf(5L * overdueCount).multiply(BigDecimal.valueOf(100)))
@@ -170,7 +170,8 @@ public class RollupService {
                     BigDecimal withLate = dueOf(sheet, c, p.gradeOn(c.getDate()), figure);
                     due = due.add(withLate);
                     anyFigure = true;
-                    if (c.getStatus() == ClaimStatus.SETTLED) {
+                    // The score's settled figure leaves out corrections.
+                    if (c.getStatus() == ClaimStatus.SETTLED && c.getCorrects() == null) {
                         settled = settled.add(withLate);
                     }
                     if (isOverdue(sheet, c, p.gradeOn(c.getDate()), today)) {

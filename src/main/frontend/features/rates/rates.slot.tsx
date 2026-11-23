@@ -312,18 +312,22 @@ export function personExcess(person: Person, claims: Claim[], rate: RateOn, toda
 /** A person's settled-total and open-total: the figures of their claims that count (as in the
  *  due-total, late charges and floors included), split into SETTLED claims (at their frozen figures,
  *  corrections included) and OPEN or PENDING ones. The two add up to the untrimmed, uncapped
- *  due-total; a claim with no figure adds nothing. */
-export function personSplit(person: Person, claims: Claim[], rate: RateOn, floor: FloorOn, late: Late): { settled: bigint; open: bigint } {
+ *  due-total; a claim with no figure adds nothing. `scoreSettled` is the settled figures of the
+ *  SETTLED claims that correct nothing (corrections left out), as the score counts them. */
+export function personSplit(person: Person, claims: Claim[], rate: RateOn, floor: FloorOn, late: Late): { settled: bigint; open: bigint; scoreSettled: bigint } {
   let settled = 0n;
   let open = 0n;
+  let scoreSettled = 0n;
   for (const c of claims) {
     if (c.personId !== person.id || !countsFor(c, person)) continue;
     const figure = withLate(c, countingFigure(c, person, rate, late.roundsBy), late, floor);
     if (figure === null) continue;
-    if (c.status === 'SETTLED') settled += figure;
-    else if (isOpen(c)) open += figure;
+    if (c.status === 'SETTLED') {
+      settled += figure;
+      if (c.corrects === null || c.corrects === undefined || c.corrects === '') scoreSettled += figure;
+    } else if (isOpen(c)) open += figure;
   }
-  return { settled, open };
+  return { settled, open, scoreSettled };
 }
 
 function usePersonSplit(sheetId: string, user: string) {
