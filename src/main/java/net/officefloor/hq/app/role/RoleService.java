@@ -83,6 +83,27 @@ public class RoleService {
         return saved;
     }
 
+    /** The sheet's cap (two decimals), or null for no cap. */
+    @Transactional(readOnly = true)
+    public BigDecimal cap(String sheetId) {
+        return sheetRepository.findById(sheetId).map(Sheet::getCap).orElse(null);
+    }
+
+    /** Set the sheet's cap (two decimals); null clears it. Due-totals above it are held to it, so
+     *  the figures may move. */
+    @Transactional
+    public Sheet setCap(String sheetId, String user, BigDecimal cap) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        BigDecimal value = cap == null ? null : cap.setScale(2, RoundingMode.UNNECESSARY);
+        sheet.setCap(value);
+        Sheet saved = sheetRepository.saveAndFlush(sheet);
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=cap value="
+                + (value == null ? "" : value.toPlainString()));
+        rollup.recordChanges(sheetId, user, before);
+        return saved;
+    }
+
     /** The sheet's policy date as set, or null when blank (the sheet's today then applies). */
     @Transactional(readOnly = true)
     public LocalDate policyDate(String sheetId) {

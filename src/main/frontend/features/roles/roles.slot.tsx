@@ -12,13 +12,13 @@ import type { RoleView, Settings } from './roles';
 /** A setting's field: null until the field is taken up (focused or typed in), showing the value in
  *  force until then; a save sends only the settings that were taken up. */
 type Edits = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null;
-  periodNumberingFrom: string | null;
+  periodNumberingFrom: string | null; cap: string | null;
   /** Each grade's own terms as entered (blank: the grade uses the sheet's terms). */
   gradeTerms: Record<string, string | null> };
 const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null,
-  periodNumberingFrom: null, gradeTerms: {} };
+  periodNumberingFrom: null, cap: null, gradeTerms: {} };
 type Send = { clerkLimit?: string | null; floor?: string; terms?: number; latePct?: string; policyDate?: string | null;
-  periodNumberingFrom?: string | null; gradeTerms?: Record<string, number | null> };
+  periodNumberingFrom?: string | null; cap?: string | null; gradeTerms?: Record<string, number | null> };
 
 /** A grade's own terms as shown: its days, or blank when it uses the sheet's terms. */
 const gradeTermsShown = (settings: Settings | undefined, grade: string): string => {
@@ -84,6 +84,10 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         saved = await postJson<Settings>(`${base}/period-numbering-from`, { user, value: send.periodNumberingFrom });
         setEdits((prev) => (prev.periodNumberingFrom !== null && prev.periodNumberingFrom.trim() === (send.periodNumberingFrom ?? '')
           ? { ...prev, periodNumberingFrom: null } : prev));
+      }
+      if (send.cap !== undefined) {
+        saved = await postJson<Settings>(`${base}/cap`, { user, value: send.cap });
+        setEdits((prev) => (prev.cap !== null && prev.cap.trim() === (send.cap ?? '') ? { ...prev, cap: null } : prev));
       }
       return saved;
     },
@@ -166,7 +170,16 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       }
       send.periodNumberingFrom = value === '' ? null : value;
     }
+    if (edits.cap !== null) {
+      const value = edits.cap.trim();
+      if (value !== '' && !AMOUNT.test(value)) {
+        setError('Enter a cap of 0.00 or more with up to two decimals, or leave it blank for no cap.');
+        return;
+      }
+      send.cap = value === '' ? null : value;
+    }
     if (
+      send.cap === undefined &&
       send.periodNumberingFrom === undefined &&
       send.policyDate === undefined &&
       send.clerkLimit === undefined &&
@@ -277,6 +290,19 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         </label>{' '}
         <span>
           now: <span data-testid="setting-period-numbering-from-current">{settings?.periodNumberingFrom ?? ''}</span>
+        </span>{' '}
+        <label>
+          Cap (a due-total is at most; blank: none){' '}
+          <input
+            data-testid="setting-cap"
+            inputMode="decimal"
+            value={edits.cap ?? settings?.cap ?? ''}
+            onFocus={() => edits.cap === null && change({ cap: settings?.cap ?? '' })}
+            onChange={(e) => change({ cap: e.target.value })}
+          />
+        </label>{' '}
+        <span>
+          now: <span data-testid="setting-cap-current">{settings?.cap ?? ''}</span>
         </span>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings

@@ -95,7 +95,7 @@ public class StatementService {
                 anyFigure = true;
             }
         }
-        BigDecimal dueTotal = rate.isEmpty() && !anyFigure ? null : total;
+        BigDecimal dueTotal = rate.isEmpty() && !anyFigure ? null : sheet.capped(total);
         Statement saved = statements.saveAndFlush(new Statement(sheetId, personId, dueTotal, counted, today, user));
         claims.flush();
         audit.recordOnCommit("STATEMENT sheet=" + sheetId + " by=" + user + " name=" + person.getName()

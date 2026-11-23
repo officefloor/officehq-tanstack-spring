@@ -1,7 +1,7 @@
 import { SheetMain } from '../../slots/defs/sheetMain';
 import { useClaims } from '../claims/claims';
 import { gradeOn, usePeople } from '../people/people';
-import { showDue, useFloor, useRateOn } from '../rates/rates';
+import { showDue, useCap, useFloor, useRateOn } from '../rates/rates';
 import { personDue } from '../rates/rates.slot';
 import { useSheetToday } from '../sheet/sheetToday';
 import { useLate } from '../terms/terms';
@@ -28,6 +28,7 @@ function ExportPeople({ sheetId, user }: { sheetId: string; user: string }) {
   const today = useSheetToday(sheetId, user);
   const floor = useFloor(sheetId);
   const late = useLate(sheetId, user);
+  const cap = useCap(sheetId);
 
   const download = () => {
     const rows = [['name', 'grade', 'retired-from', 'due-total']];
@@ -36,7 +37,7 @@ function ExportPeople({ sheetId, user }: { sheetId: string; user: string }) {
         p.name,
         today ? gradeOn(p, today) : p.grade,
         p.retiredFrom ?? '',
-        showDue(personDue(p, claims.data ?? [], rate, today, floor, late)),
+        showDue(personDue(p, claims.data ?? [], rate, today, floor, late, cap)),
       ]);
     }
     const blob = new Blob([toCsv(rows)], { type: 'text/csv;charset=utf-8' });

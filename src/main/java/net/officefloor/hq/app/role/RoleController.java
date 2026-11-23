@@ -68,6 +68,12 @@ public class RoleController {
             @NotNull @DecimalMin("0.00") @Digits(integer = 5, fraction = 2) BigDecimal value) {
     }
 
+    /** The cap as entered: 0.00 or more with up to two decimals; null for no cap. */
+    public record CapRequest(
+            @NotBlank @Size(max = 200) String user,
+            @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value) {
+    }
+
     /** The policy date as entered: a date, or null (blank) for the sheet's today. */
     public record PolicyDateRequest(
             @NotBlank @Size(max = 200) String user,
@@ -90,9 +96,10 @@ public class RoleController {
      *  {@code floor} with two decimals; {@code terms} in days; {@code latePct} with two decimals;
      *  {@code policyDate} as set, or null when blank (the sheet's today applies);
      *  {@code periodNumberingFrom} as set, or null when blank (period numbering is off);
-     *  {@code gradeTerms} each grade's own terms in days, or null when it uses the sheet's terms. */
+     *  {@code gradeTerms} each grade's own terms in days, or null when it uses the sheet's terms;
+     *  {@code cap} with two decimals, or null for no cap. */
     public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct,
-            LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms) {
+            LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap) {
     }
 
     /** The grades a person can hold. */
@@ -108,6 +115,7 @@ public class RoleController {
     public SettingsView settings(@PathVariable String sheetId) {
         String id = sheetId.trim();
         BigDecimal limit = service.clerkLimit(id);
+        BigDecimal cap = service.cap(id);
         return new SettingsView(limit == null ? null : limit.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                 service.list(id).stream().map(RoleView::of).toList(),
                 service.floor(id).setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
@@ -115,7 +123,8 @@ public class RoleController {
                 service.latePct(id).setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                 service.policyDate(id),
                 service.periodNumberingFrom(id),
-                gradeTerms(id));
+                gradeTerms(id),
+                cap == null ? null : cap.setScale(2, RoundingMode.UNNECESSARY).toPlainString());
     }
 
     private Map<String, Integer> gradeTerms(String sheetId) {
@@ -163,6 +172,12 @@ public class RoleController {
     @PostMapping("/settings/late-pct")
     public SettingsView setLatePct(@PathVariable String sheetId, @Valid @RequestBody LatePctRequest request) {
         service.setLatePct(sheetId.trim(), request.user().trim(), request.value());
+        return settings(sheetId);
+    }
+
+    @PostMapping("/settings/cap")
+    public SettingsView setCap(@PathVariable String sheetId, @Valid @RequestBody CapRequest request) {
+        service.setCap(sheetId.trim(), request.user().trim(), request.value());
         return settings(sheetId);
     }
 

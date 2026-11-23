@@ -6,7 +6,7 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { useClaims } from '../claims/claims';
 import { usePeople } from '../people/people';
 import type { Person } from '../people/people';
-import { showHundredths, useFloor, useRateOn } from '../rates/rates';
+import { showHundredths, useCap, useFloor, useRateOn } from '../rates/rates';
 import { personDue } from '../rates/rates.slot';
 import { useSheetToday } from '../sheet/sheetToday';
 import { useLate } from '../terms/terms';
@@ -35,6 +35,7 @@ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: strin
   const today = useSheetToday(sheetId, user);
   const floor = useFloor(sheetId);
   const late = useLate(sheetId, user);
+  const cap = useCap(sheetId);
   const [chosen, setChosen] = useState('');
   const [error, setError] = useState('');
   const queryClient = useQueryClient();
@@ -55,7 +56,7 @@ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: strin
 
   const patrons = patronsOf(person, links, people);
   const backing = patrons.reduce(
-    (acc, p) => acc + (personDue(p, claims, rate, today, floor, late) ?? 0n),
+    (acc, p) => acc + (personDue(p, claims, rate, today, floor, late, cap) ?? 0n),
     0n,
   );
   const others = people.filter((p) => p.id !== person.id);

@@ -14,7 +14,9 @@ export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: st
    *  after it, a claim opened is numbered within its period (P1-1, or X-1 in no period). */
   periodNumberingFrom: string | null;
   /** Each grade's own terms in days, or null when the grade uses the sheet's terms. */
-  gradeTerms: Record<string, number | null> };
+  gradeTerms: Record<string, number | null>;
+  /** The cap (two decimals), or null when blank (no cap): a person's due-total is at most it. */
+  cap: string | null };
 
 /** The grades a person can hold, each of which may have terms of its own. */
 export const GRADES = ['A', 'B', 'C'] as const;

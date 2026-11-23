@@ -3,7 +3,7 @@ import { useClaims } from '../claims/claims';
 import { GRADES, gradeOn, usePeople } from '../people/people';
 import { usePeriods } from '../periods/periods';
 import { periodDue } from '../periods/periods.slot';
-import { showHundredths, useFloor, useRateOn } from '../rates/rates';
+import { showHundredths, useCap, useFloor, useRateOn } from '../rates/rates';
 import { personDue } from '../rates/rates.slot';
 import { useSheetToday } from '../sheet/sheetToday';
 import { useLate } from '../terms/terms';
@@ -29,6 +29,7 @@ function Summary({ sheetId, user }: { sheetId: string; user: string }) {
   const today = useSheetToday(sheetId, user);
   const floor = useFloor(sheetId);
   const late = useLate(sheetId, user);
+  const cap = useCap(sheetId);
 
   const active = people.filter((p) => !p.retired);
   const gradeToday = (p: (typeof people)[number]) => (today ? gradeOn(p, today) : p.grade);
@@ -47,7 +48,7 @@ function Summary({ sheetId, user }: { sheetId: string; user: string }) {
         <tbody>
           {GRADES.map((g) => {
             const onGrade = active.filter((p) => gradeToday(p) === g);
-            const total = onGrade.reduce((acc, p) => acc + (personDue(p, claims, rate, today, floor, late) ?? 0n), 0n);
+            const total = onGrade.reduce((acc, p) => acc + (personDue(p, claims, rate, today, floor, late, cap) ?? 0n), 0n);
             return (
               <tr key={g} data-testid={`summary-grade-${g}`}>
                 <td>{g}</td>

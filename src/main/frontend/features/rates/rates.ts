@@ -117,6 +117,16 @@ export function useFloor(sheetId: string): bigint {
   return floor === undefined ? DEFAULT_FLOOR : hundredths(floor);
 }
 
+/** The sheet's cap in hundredths, or null for no cap: a person's due-total is at most it. */
+export function useCap(sheetId: string): bigint | null {
+  const cap = useSettings(sheetId).data?.cap;
+  return cap === undefined || cap === null ? null : hundredths(cap);
+}
+
+/** A due-total held to the cap; n/a (null) is not capped. */
+export const capped = (sum: bigint | null, cap: bigint | null): bigint | null =>
+  sum === null || cap === null || sum <= cap ? sum : cap;
+
 /** A live due raised to the floor; null (no rate) stays null. A correction (a negative amount) has
  *  no floor. */
 export function liveDue(amount: string, rate: string | undefined, floor: bigint, rounding: Rounding = 'even'): bigint | null {

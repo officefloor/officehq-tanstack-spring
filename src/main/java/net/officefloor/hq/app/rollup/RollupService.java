@@ -95,7 +95,8 @@ public class RollupService {
                     anyFigure = true;
                 }
             }
-            BigDecimal personDue = rate.isEmpty() && !anyFigure ? null : due;
+            // The due-total is held to the sheet's cap; n/a is not capped.
+            BigDecimal personDue = rate.isEmpty() && !anyFigure ? null : capped(sheet, due);
             figures.put(p.getId(), new Figures(p.getName(), claimed.setScale(2), personDue));
             claimedTotal = claimedTotal.add(claimed);
             if (personDue != null) {
@@ -174,6 +175,10 @@ public class RollupService {
                 .filter(o -> Objects.equals(o.getPersonId(), c.getPersonId()) && Objects.equals(o.getNumber(), number))
                 .map(Claim::getDate)
                 .findFirst());
+    }
+
+    private static BigDecimal capped(Optional<Sheet> sheet, BigDecimal sum) {
+        return sheet.map(s -> s.capped(sum)).orElse(sum);
     }
 
     private static BigDecimal lateCharge(Optional<Sheet> sheet, Claim c, BigDecimal figure) {

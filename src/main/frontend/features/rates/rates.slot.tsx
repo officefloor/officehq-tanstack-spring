@@ -13,7 +13,7 @@ import type { Person } from '../people/people';
 import { useSheetToday } from '../sheet/sheetToday';
 import { useLate, withLate } from '../terms/terms';
 import type { Late } from '../terms/terms';
-import { NA, PCT, claimDue, countingFigure, hundredths, rateOn, ratesKey, showDue, showHundredths, useFloor, useRateOn, useRates } from './rates';
+import { NA, PCT, capped, claimDue, countingFigure, hundredths, rateOn, ratesKey, showDue, showHundredths, useCap, useFloor, useRateOn, useRates } from './rates';
 import type { Rate, RateOn } from './rates';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 
@@ -162,7 +162,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
  *  rate in force on the claim's date, rounded by the policy date. An overdue claim adds its late charge. Nothing that counts sums to 0.00. A live
  *  claim with no rate on its date has no figure: the total is n/a when no claim has a figure and the
  *  grade has no rate on the sheet's today, otherwise the sum of the figures there are. */
-export function personDue(person: Person, claims: Claim[], rate: RateOn, today: string, floor: bigint, late: Late): bigint | null {
+export function personFigures(person: Person, claims: Claim[], rate: RateOn, today: string, floor: bigint, late: Late): bigint | null {
   const pct = today ? rate(gradeOn(person, today), today) : undefined;
   let total = 0n;
   let anyFigure = false;
@@ -176,8 +176,26 @@ export function personDue(person: Person, claims: Claim[], rate: RateOn, today: 
   return pct === undefined && !anyFigure ? null : total;
 }
 
+/** A person's due-total as everything shows and adds it up: the sum of their figures
+ *  ({@link personFigures}) held to the sheet's cap; n/a is not capped. */
+export function personDue(person: Person, claims: Claim[], rate: RateOn, today: string, floor: bigint, late: Late,
+  cap: bigint | null): bigint | null {
+  return capped(personFigures(person, claims, rate, today, floor, late), cap);
+}
+
+/** A person's excess: how far the sum of their figures is above the cap, else 0.00. */
+export function personExcess(person: Person, claims: Claim[], rate: RateOn, today: string, floor: bigint, late: Late,
+  cap: bigint | null): bigint {
+  const sum = personFigures(person, claims, rate, today, floor, late);
+  return sum === null || cap === null || sum <= cap ? 0n : sum - cap;
+}
+
 function DueHead() {
   return <th>Due total</th>;
+}
+
+function ExcessHead() {
+  return <th>Excess</th>;
 }
 
 function PersonDueTotal({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
@@ -186,7 +204,18 @@ function PersonDueTotal({ sheetId, user, person }: { sheetId: string; user: stri
   const today = useSheetToday(sheetId, user);
   const floor = useFloor(sheetId);
   const late = useLate(sheetId, user);
-  return <td data-testid="person-due-total">{showDue(personDue(person, claims.data ?? [], rate, today, floor, late))}</td>;
+  const cap = useCap(sheetId);
+  return <td data-testid="person-due-total">{showDue(personDue(person, claims.data ?? [], rate, today, floor, late, cap))}</td>;
+}
+
+function PersonExcess({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+  const claims = useClaims(sheetId);
+  const rate = useRateOn(sheetId);
+  const today = useSheetToday(sheetId, user);
+  const floor = useFloor(sheetId);
+  const late = useLate(sheetId, user);
+  const cap = useCap(sheetId);
+  return <td data-testid="person-excess">{showHundredths(personExcess(person, claims.data ?? [], rate, today, floor, late, cap))}</td>;
 }
 
 function ClaimDue({ sheetId, user, person, claim }: { sheetId: string; user: string; person: Person; claim: Claim }) {
@@ -208,7 +237,8 @@ export function useSheetDueTotal(sheetId: string, user: string): bigint {
   const today = useSheetToday(sheetId, user);
   const floor = useFloor(sheetId);
   const late = useLate(sheetId, user);
-  return (people.data ?? []).reduce((acc, p) => acc + (personDue(p, claims.data ?? [], rate, today, floor, late) ?? 0n), 0n);
+  const cap = useCap(sheetId);
+  return (people.data ?? []).reduce((acc, p) => acc + (personDue(p, claims.data ?? [], rate, today, floor, late, cap) ?? 0n), 0n);
 }
 
 function DueTotal({ sheetId, user }: { sheetId: string; user: string }) {
@@ -226,6 +256,8 @@ export const contributions = [
   SheetMain.fill({ order: 5, Component: Rates }),
   PeopleHead.fill({ order: 30, Component: DueHead }),
   PersonRow.fill({ order: 30, Component: PersonDueTotal }),
+  PeopleHead.fill({ order: 31, Component: ExcessHead }),
+  PersonRow.fill({ order: 31, Component: PersonExcess }),
   ClaimRow.fill({ order: 10, Component: ClaimDue }),
   SheetMain.fill({ order: 25, Component: DueTotal }),
 ];
