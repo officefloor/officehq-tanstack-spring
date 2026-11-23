@@ -1,0 +1,141 @@
+diff --git a/src/main/frontend/features/bulk/bulkSettle.slot.tsx b/src/main/frontend/features/bulk/bulkSettle.slot.tsx
+new file mode 100644
+index 0000000..dbe0439
+--- /dev/null
++++ b/src/main/frontend/features/bulk/bulkSettle.slot.tsx
+@@ -0,0 +1,58 @@
++import { useState } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { SheetMain } from '../../slots/defs/sheetMain';
++import { useSubmitOnce } from '../../query/useSubmitOnce';
++import { claimsKey } from '../claims/claims';
++import { useClaimSelection } from './selection';
++
++type Result = { settled: number; refused: number };
++
++/** Settles every selected claim that can be settled (in list order, each as its Settle button
++ *  would; one sent to PENDING counts as settled), and shows how many were settled and refused. */
++function BulkSettle({ sheetId, user }: { sheetId: string; user: string }) {
++  const { ids, clear } = useClaimSelection(sheetId);
++  const [result, setResult] = useState<Result | null>(null);
++  const [error, setError] = useState('');
++  const queryClient = useQueryClient();
++  const once = useSubmitOnce();
++  const settle = useMutation({
++    mutationFn: (selected: number[]) =>
++      postJson<Result>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/bulk-settle`, { user, ids: selected }),
++    onSuccess: async (r) => {
++      clear();
++      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
++      setResult(r);
++    },
++    onError: () => setError('The selected claims could not be settled.'),
++  });
++  return (
++    <section data-testid="bulk-settle-actions">
++      <button
++        type="button"
++        data-testid="bulk-settle"
++        disabled={settle.isPending}
++        onClick={() => {
++          setError('');
++          setResult(null);
++          once(() => settle.mutateAsync(ids));
++        }}
++      >
++        Settle selected ({ids.length})
++      </button>
++      {result && (
++        <span>
++          {' '}Settled <span data-testid="bulk-settled">{result.settled}</span>, refused{' '}
++          <span data-testid="bulk-settle-refused">{result.refused}</span>
++        </span>
++      )}
++      {error && (
++        <span role="alert" data-testid="bulk-settle-error">
++          {error}
++        </span>
++      )}
++    </section>
++  );
++}
++
++export const contribution = SheetMain.fill({ order: 16, Component: BulkSettle });
+diff --git a/src/main/java/net/officefloor/hq/app/claim/BulkOpenController.java b/src/main/java/net/officefloor/hq/app/claim/BulkOpenController.java
+index c818285..ee54f0d 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/BulkOpenController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/BulkOpenController.java
+@@ -31,4 +31,11 @@ public class BulkOpenController {
+     public BulkOpenService.Result open(@PathVariable String sheetId, @Valid @RequestBody BulkOpenRequest request) {
+         return service.open(sheetId.trim(), request.user().trim(), request.ids());
+     }
++
++    /** Settle every selected claim that can be settled; answers how many were settled and refused. */
++    @PostMapping("/claims/bulk-settle")
++    public BulkOpenService.SettleResult settle(@PathVariable String sheetId,
++            @Valid @RequestBody BulkOpenRequest request) {
++        return service.settle(sheetId.trim(), request.user().trim(), request.ids());
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/BulkOpenService.java b/src/main/java/net/officefloor/hq/app/claim/BulkOpenService.java
+index 60df894..babbcea 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/BulkOpenService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/BulkOpenService.java
+@@ -12,7 +12,7 @@ import org.springframework.stereotype.Service;
+ import org.springframework.web.server.ResponseStatusException;
+ 
+ /**
+- * Opens many claims at once. Each claim is opened on its own, exactly as its Open button would, in
++ * Opens or settles many claims at once. Each claim is opened on its own, exactly as its Open button would, in
+  * list order (people in their list order, newest claim first within a person), so each takes the
+  * next number in that order; a claim that cannot be opened is refused and left as it is.
+  */
+@@ -31,8 +31,26 @@ public class BulkOpenService {
+         this.people = people;
+     }
+ 
++    /** How many of the selected claims were settled (to SETTLED or PENDING) and how many refused. */
++    public record SettleResult(int settled, int refused) {
++    }
++
+     /** Not one transaction: every claim opens (or is refused) in its own, through ClaimService. */
+     public Result open(String sheetId, String user, Collection<Long> ids) {
++        int[] counts = apply(sheetId, user, ids, ClaimStatus.OPEN);
++        return new Result(counts[0], counts[1]);
++    }
++
++    /** Settles every selected claim that can be settled, each exactly as its Settle button would
++     *  (a clerk above the limit sends it to PENDING, which counts as settled), in list order. */
++    public SettleResult settle(String sheetId, String user, Collection<Long> ids) {
++        int[] counts = apply(sheetId, user, ids, ClaimStatus.SETTLED);
++        return new SettleResult(counts[0], counts[1]);
++    }
++
++    /** Moves each selected claim to {@code status} in list order, each in its own transaction;
++     *  answers {went through, refused}. */
++    private int[] apply(String sheetId, String user, Collection<Long> ids, ClaimStatus status) {
+         LinkedHashSet<Long> selected = new LinkedHashSet<>(ids);
+         Map<Long, Integer> personOrder = new HashMap<>();
+         List<Person> listed = people.list(sheetId);
+@@ -56,16 +74,16 @@ public class BulkOpenService {
+                         .thenComparingInt(id -> listOrder.getOrDefault(id, Integer.MAX_VALUE))
+                         .thenComparing(Comparator.<Long>reverseOrder()))
+                 .toList();
+-        int opened = 0;
++        int done = 0;
+         int refused = 0;
+         for (Long id : ordered) {
+             try {
+-                claims.changeStatus(sheetId, user, id, ClaimStatus.OPEN);
+-                opened++;
++                claims.changeStatus(sheetId, user, id, status);
++                done++;
+             } catch (ResponseStatusException e) {
+                 refused++;
+             }
+         }
+-        return new Result(opened, refused);
++        return new int[] {done, refused};
+     }
+ }
