@@ -23,7 +23,10 @@ export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: st
   /** Every value recorded for each dated key (floor, late-pct, terms, terms-A.., clerk-limit, cap,
    *  proof-threshold),
    *  by from-date ascending; a null value is blank. */
-  dated?: Record<string, DatedValue[]> };
+  dated?: Record<string, DatedValue[]>;
+  /** The permission matrix: each action's roles as a comma separated list, blank for the standing
+   *  rule (open, settle, void and close by clerk and steward; reassign and reopen by steward). */
+  permissions?: Record<string, string> };
 
 /** A dated setting's value from its from-date (yyyy-mm-dd). */
 export type DatedValue = { from: string; value: string | null };
@@ -52,6 +55,16 @@ export const DAYS = /^\d{1,5}$/;
 
 /** The roles a user name can be given. */
 export const ROLES = ['clerk', 'steward'] as const;
+
+/** The actions the permission matrix governs; each is the setting perm-<action>. */
+export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
+
+/** A roles list as entered: blank, or roles separated by commas. */
+export function isRolesList(v: string): boolean {
+  const t = v.trim();
+  if (t === '') return true;
+  return t.split(',').every((r) => (ROLES as readonly string[]).includes(r.trim().toLowerCase()));
+}
 
 /** The query key for the sheet's settings; loading the sheet resets everything under ['sheet', id]. */
 export const settingsKey = (sheetId: string) => ['sheet', sheetId, 'settings'] as const;

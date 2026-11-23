@@ -92,6 +92,12 @@ public class RoleController {
             LocalDate from) {
     }
 
+    /** An action's roles as entered: a comma separated list of roles, or blank for the standing rule. */
+    public record PermissionRequest(
+            @NotBlank @Size(max = 200) String user,
+            @Size(max = 200) String value) {
+    }
+
     /** The policy date as entered: a date, or null (blank) for the sheet's today. */
     public record PolicyDateRequest(
             @NotBlank @Size(max = 200) String user,
@@ -117,10 +123,11 @@ public class RoleController {
      *  {@code gradeTerms} each grade's own terms in days, or null when it uses the sheet's terms;
      *  {@code cap} with two decimals, or null for no cap — each in force on the sheet's today;
      *  {@code proofThreshold} with two decimals, or null for none;
-     *  {@code dated} every value recorded for each dated key, by from-date ascending. */
+     *  {@code dated} every value recorded for each dated key, by from-date ascending;
+     *  {@code permissions} each action's roles (comma separated), blank for the standing rule. */
     public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct,
             LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
-            Map<String, List<DatedValue>> dated, String proofThreshold) {
+            Map<String, List<DatedValue>> dated, String proofThreshold, Map<String, String> permissions) {
     }
 
     /** A dated setting's value from its from-date: two decimals for money and percents, whole days
@@ -153,7 +160,14 @@ public class RoleController {
                 gradeTerms(id),
                 cap == null ? null : cap.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                 dated(id),
-                proofThreshold == null ? null : proofThreshold.setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+                proofThreshold == null ? null : proofThreshold.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                permissions(id));
+    }
+
+    private Map<String, String> permissions(String sheetId) {
+        Map<String, String> matrix = new LinkedHashMap<>();
+        service.permissions(sheetId).forEach((action, roles) -> matrix.put(action.code(), roles));
+        return matrix;
     }
 
     private Map<String, List<DatedValue>> dated(String sheetId) {
@@ -227,6 +241,15 @@ public class RoleController {
     public SettingsView setProofThreshold(@PathVariable String sheetId,
             @Valid @RequestBody ProofThresholdRequest request) {
         service.setProofThreshold(sheetId.trim(), request.user().trim(), request.value(), request.from());
+        return settings(sheetId);
+    }
+
+    @PostMapping("/settings/perm/{action}")
+    public SettingsView setPermission(@PathVariable String sheetId, @PathVariable String action,
+            @Valid @RequestBody PermissionRequest request) {
+        Permission permission = Permission.parse(action)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "No such action"));
+        service.setPermission(sheetId.trim(), request.user().trim(), permission, request.value());
         return settings(sheetId);
     }
 

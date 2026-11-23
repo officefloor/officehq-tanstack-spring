@@ -53,7 +53,12 @@ function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string;
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
     },
-    onError: () => setError('That period could not be closed.'),
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && e.status === 403
+          ? 'Your role may not close a period.'
+          : 'That period could not be closed.',
+      ),
   });
   const reopen = useMutation({
     mutationFn: () =>
@@ -67,7 +72,7 @@ function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string;
     onError: (e) =>
       setError(
         e instanceof HttpError && e.status === 403
-          ? 'Only a steward may reopen a period.'
+          ? 'Your role may not reopen a period.'
           : 'That period could not be reopened.',
       ),
   });

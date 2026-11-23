@@ -13,6 +13,7 @@ import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.RateService;
+import net.officefloor.hq.app.role.Permission;
 import net.officefloor.hq.app.role.Role;
 import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.rollup.RollupService;
@@ -146,6 +147,16 @@ public class ClaimService {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        Permission action = switch (status) {
+            case OPEN -> Permission.OPEN;
+            case SETTLED -> Permission.SETTLE;
+            case VOID -> Permission.VOID;
+            default -> null;
+        };
+        if (action != null) {
+            // The permission matrix decides which roles may open, settle or void a claim.
+            roles.requireAllowed(sheetId, user, action, "Your role may not " + action.code() + " a claim");
+        }
         periods.requireOpen(sheetId, claim.getDate());
         if (!claim.getStatus().canMoveTo(status)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -235,7 +246,7 @@ public class ClaimService {
     }
 
     /**
-     * A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. The claim keeps
+     * A user whose role may reassign (by default a steward) moves a DRAFT, OPEN or PENDING claim to another person on the sheet. The claim keeps
      * its number and date, loses any figure a statement bound it to (it is live again until its new
      * person's next statement) and is listed as its new person's newest claim. A settled or voided
      * claim cannot move, nor can a correction (it corrects a claim of its own person), nor a claim
@@ -247,9 +258,7 @@ public class ClaimService {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
-        if (roles.roleOf(sheetId, user) != Role.STEWARD) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can reassign a claim");
-        }
+        roles.requireAllowed(sheetId, user, Permission.REASSIGN, "Your role may not reassign a claim");
         ClaimStatus status = claim.getStatus();
         if (status != ClaimStatus.DRAFT && status != ClaimStatus.OPEN && status != ClaimStatus.PENDING) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A " + status + " claim cannot be reassigned");

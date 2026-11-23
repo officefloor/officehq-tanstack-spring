@@ -6,7 +6,7 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { SheetMain } from '../../slots/defs/sheetMain';
 import { AMOUNT } from '../claims/claims';
 import { PCT } from '../rates/rates';
-import { DAYS, GRADES, ROLES, settingsKey, useSettings } from './roles';
+import { DAYS, GRADES, PERM_ACTIONS, ROLES, isRolesList, settingsKey, useSettings } from './roles';
 import type { RoleView, Settings } from './roles';
 
 /** A setting's field: null until the field is taken up (focused or typed in), showing the value in
@@ -15,13 +15,17 @@ type Edits = { clerkLimit: string | null; floor: string | null; terms: string | 
   periodNumberingFrom: string | null; cap: string | null; proofThreshold: string | null;
   /** Each grade's own terms as entered (blank: the grade uses the sheet's terms). */
   gradeTerms: Record<string, string | null>;
+  /** Each action's roles as entered in the permission matrix (blank: the standing rule). */
+  perms: Record<string, string | null>;
   /** Each dated setting's from-date as entered, by key (clerk-limit, floor, terms, terms-A.., late-pct,
    *  cap, proof-threshold); blank: from the sheet's today. */
   from: Record<string, string> };
 const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null,
-  periodNumberingFrom: null, cap: null, proofThreshold: null, gradeTerms: {}, from: {} };
+  periodNumberingFrom: null, cap: null, proofThreshold: null, gradeTerms: {}, perms: {}, from: {} };
 type Send = { clerkLimit?: string | null; floor?: string; terms?: number; latePct?: string; policyDate?: string | null;
   periodNumberingFrom?: string | null; cap?: string | null; proofThreshold?: string | null; gradeTerms?: Record<string, number | null>;
+  /** Each action's roles to save (blank: the standing rule). */
+  perms?: Record<string, string>;
   /** The from-date sent with each dated setting, by key; absent: the sheet's today. */
   from: Record<string, string> };
 
@@ -100,6 +104,14 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         setEdits((prev) => (prev.proofThreshold !== null && prev.proofThreshold.trim() === (send.proofThreshold ?? '')
           ? { ...prev, proofThreshold: null } : prev));
       }
+      for (const [action, value] of Object.entries(send.perms ?? {})) {
+        saved = await postJson<Settings>(`${base}/perm/${action}`, { user, value });
+        setEdits((prev) => {
+          const now = prev.perms[action];
+          return now !== null && now !== undefined && now.trim() === value
+            ? { ...prev, perms: { ...prev.perms, [action]: null } } : prev;
+        });
+      }
       // A from-date sent goes back to blank, unless it was typed in again while the save ran.
       setEdits((prev) => {
         const from = { ...prev.from };
@@ -142,6 +154,13 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     setEdits((prev) => ({ ...prev, gradeTerms: { ...prev.gradeTerms, [grade]: value } }));
     setError('');
   };
+
+  const changePerm = (action: string, value: string) => {
+    setEdits((prev) => ({ ...prev, perms: { ...prev.perms, [action]: value } }));
+    setError('');
+  };
+
+  const permShown = (action: string): string => settings?.permissions?.[action] ?? '';
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -246,7 +265,18 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       }
       send.proofThreshold = value === '' ? null : value;
     }
+    for (const action of PERM_ACTIONS) {
+      const edited = edits.perms[action] ?? null;
+      if (edited === null) continue;
+      const value = edited.trim();
+      if (!isRolesList(value)) {
+        setError(`Enter who may ${action} as roles separated by commas (${ROLES.join(', ')}), or leave it blank for the standing rule.`);
+        return;
+      }
+      send.perms = { ...(send.perms ?? {}), [action]: value };
+    }
     if (
+      send.perms === undefined &&
       send.proofThreshold === undefined &&
       send.cap === undefined &&
       send.periodNumberingFrom === undefined &&
@@ -393,6 +423,26 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
           now: <span data-testid="setting-proof-threshold-current">{settings?.proofThreshold ?? ''}</span>
         </span>{' '}
         {fromField('proof-threshold')}{' '}
+        <fieldset data-testid="settings-permissions">
+          <legend>Who may (roles separated by commas; blank: the standing rule)</legend>
+          {PERM_ACTIONS.map((action) => (
+            <span key={action}>
+              <label>
+                {action}{' '}
+                <input
+                  data-testid={`setting-perm-${action}`}
+                  placeholder={action === 'reassign' || action === 'reopen' ? 'steward' : 'clerk,steward'}
+                  value={edits.perms[action] ?? permShown(action)}
+                  onFocus={() => (edits.perms[action] ?? null) === null && changePerm(action, permShown(action))}
+                  onChange={(e) => changePerm(action, e.target.value)}
+                />
+              </label>{' '}
+              <span>
+                now: <span data-testid={`setting-perm-${action}-current`}>{permShown(action)}</span>
+              </span>{' '}
+            </span>
+          ))}
+        </fieldset>
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>

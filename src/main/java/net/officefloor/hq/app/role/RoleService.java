@@ -3,7 +3,12 @@ package net.officefloor.hq.app.role;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.Sheet;
@@ -24,9 +29,11 @@ public class RoleService {
     private final SheetService sheets;
     private final Audit audit;
     private final RollupService rollup;
+    private final SheetPermissionRepository permissions;
 
     public RoleService(SheetRoleRepository roles, SheetRepository sheetRepository, SheetService sheets, Audit audit,
-            RollupService rollup) {
+            RollupService rollup, SheetPermissionRepository permissions) {
+        this.permissions = permissions;
         this.rollup = rollup;
         this.roles = roles;
         this.sheetRepository = sheetRepository;
@@ -218,5 +225,75 @@ public class RoleService {
         audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=period-numbering-from value="
                 + (from == null ? "" : from.toString()));
         return saved;
+    }
+
+    /** The permission matrix as set: each action's roles (comma separated), blank when the
+     *  standing rule applies. */
+    @Transactional(readOnly = true)
+    public Map<Permission, String> permissions(String sheetId) {
+        Map<Permission, String> matrix = new EnumMap<>(Permission.class);
+        for (Permission p : Permission.values()) {
+            matrix.put(p, "");
+        }
+        for (SheetPermission sp : permissions.findBySheetId(sheetId)) {
+            Permission.parse(sp.getAction()).ifPresent(p -> matrix.put(p, sp.getRoles()));
+        }
+        return matrix;
+    }
+
+    /** The roles that may take an action on the sheet: those set, else the standing rule. */
+    @Transactional(readOnly = true)
+    public Set<Role> allowedRoles(String sheetId, Permission action) {
+        String set = permissions.findBySheetIdAndAction(sheetId, action.code()).map(SheetPermission::getRoles)
+                .orElse("");
+        Set<Role> allowed = EnumSet.noneOf(Role.class);
+        for (String code : set.split(",")) {
+            Role.parse(code).ifPresent(allowed::add);
+        }
+        return allowed.isEmpty() ? action.standing() : allowed;
+    }
+
+    /** Refuses an action the user's role is not allowed on the sheet, with the given message. */
+    @Transactional(readOnly = true)
+    public void requireAllowed(String sheetId, String user, Permission action, String refusal) {
+        if (!allowedRoles(sheetId, action).contains(roleOf(sheetId, user))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, refusal);
+        }
+    }
+
+    /** Set the roles that may take an action: a comma separated list of roles, or blank for the
+     *  standing rule. A list naming something that is not a role is refused. */
+    @Transactional
+    public String setPermission(String sheetId, String user, Permission action, String rolesText) {
+        String value = normalise(rolesText);
+        sheets.lock(sheetId, user);
+        SheetPermission saved = permissions.findBySheetIdAndAction(sheetId, action.code())
+                .map(p -> {
+                    p.setRoles(value);
+                    return p;
+                })
+                .orElseGet(() -> new SheetPermission(sheetId, action, value));
+        permissions.saveAndFlush(saved);
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=" + action.key()
+                + " value=" + value);
+        return value;
+    }
+
+    /** A roles list as stored: each role's code, trimmed, in the order given, without repeats,
+     *  joined by commas; blank stays blank. */
+    private static String normalise(String rolesText) {
+        String text = rolesText == null ? "" : rolesText.trim();
+        if (text.isEmpty()) {
+            return "";
+        }
+        List<String> codes = new ArrayList<>();
+        for (String part : text.split(",")) {
+            Role role = Role.parse(part)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "No such role"));
+            if (!codes.contains(role.code())) {
+                codes.add(role.code());
+            }
+        }
+        return String.join(",", codes);
     }
 }

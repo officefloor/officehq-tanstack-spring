@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { postJson, putJson } from '../../api/http';
+import { HttpError, postJson, putJson } from '../../api/http';
 import { ClaimRow } from '../../slots/defs/claimRow';
 import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetMain } from '../../slots/defs/sheetMain';
@@ -27,7 +27,12 @@ type Move = { kind: 'status'; status: ClaimStatus } | { kind: 'approve' } | { ki
   | { kind: 'proof' };
 
 /** Why a move the server refused was refused, as the row shows it. */
-function refusal(move: Move, claim: Claim, user: string): string {
+function refusal(move: Move, claim: Claim, user: string, forbidden = false): string {
+  if (forbidden && move.kind === 'status') {
+    const verb = move.status === 'OPEN' ? 'open' : move.status === 'SETTLED' ? 'settle' : 'void';
+    return `Your role may not ${verb} a claim.`;
+  }
+  if (forbidden && move.kind === 'reassign') return 'Your role may not reassign a claim.';
   if (move.kind === 'proof') {
     return 'This claim cannot be given a proof: a SETTLED or VOID claim, or one in a closed period, cannot.';
   }
@@ -39,7 +44,7 @@ function refusal(move: Move, claim: Claim, user: string): string {
       : `This claim cannot be approved: only a steward can approve a PENDING claim.${needsProof}`;
   }
   if (move.kind === 'reassign') {
-    return 'This claim cannot be reassigned: only a steward can move a DRAFT, OPEN or PENDING claim to another person.';
+    return 'This claim cannot be reassigned: only a role allowed to reassign can move a DRAFT, OPEN or PENDING claim to another person.';
   }
   if (move.kind === 'resettle') {
     return 'This claim cannot be re-settled: only a steward can re-settle a SETTLED claim in an open period.';
@@ -84,7 +89,7 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: 
       if (m.kind === 'defer') setDeferUntil('');
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
-    onError: (_e, m) => setError(refusal(m, claim, user)),
+    onError: (e, m) => setError(refusal(m, claim, user, e instanceof HttpError && e.status === 403)),
   });
   const run = (m: Move) => {
     setError('');

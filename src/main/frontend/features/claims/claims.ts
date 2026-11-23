@@ -72,15 +72,16 @@ export function statusAsOf(c: Claim, day: string): ClaimStatus | null {
 
 /** Whether a claim counts toward its person's figure for a period ending on {@code day}: by the
  *  status it had at the end of that day ({@link statusAsOf}) — OPEN, PENDING and SETTLED do — and,
- *  as the live rules say, not while deferred, nor an open claim dated within one of its person's
- *  holds and not bound by a statement. */
+ *  as the live rules say, not while deferred, nor a claim open then and now, dated within one of its
+ *  person's holds and not bound by a statement. */
 export function countsAsOf(c: Claim, person: Person | undefined, day: string): boolean {
   const status = statusAsOf(c, day);
   if (status !== 'OPEN' && status !== 'PENDING' && status !== 'SETTLED') return false;
   if (c.deferred) return false;
-  const open = status === 'OPEN' || status === 'PENDING';
-  const bound = c.stated && status !== 'PENDING';
-  return !(person !== undefined && open && !bound && heldOn(person, c.date));
+  // A hold leaves out, as the live rules say, a claim open now (and then) and not bound by a
+  // statement: one since settled or voided is no longer held back.
+  const open = (status === 'OPEN' || status === 'PENDING') && isOpen(c);
+  return !(person !== undefined && open && !boundByStatement(c) && heldOn(person, c.date));
 }
 
 /** The query key for the sheet's claims; loading the sheet resets everything under ['sheet', id]. */

@@ -227,14 +227,16 @@ public class RollupService {
     }
 
     /** Whether a person's claim counts, taken at {@code status}: as {@link Person#counts}, by that
-     *  status (OPEN, PENDING and SETTLED do, except an open claim dated in a hold and not bound by a
-     *  statement). */
+     *  status (OPEN, PENDING and SETTLED do, except a claim open then and now, dated in a hold and
+     *  not bound by a statement). */
     private static boolean countsAsOf(Person p, Claim c, ClaimStatus status) {
         if (status == null || !status.counts()) {
             return false;
         }
-        boolean bound = c.isStated() && status != ClaimStatus.PENDING;
-        return !(status.isOpen() && !bound && p.heldOn(c.getDate()));
+        // A hold leaves out, as the live rules say, a claim that is open now and not bound by a
+        // statement: one since settled or voided is no longer held back.
+        boolean bound = c.isStated() && c.getStatus() != ClaimStatus.PENDING;
+        return !(status.isOpen() && c.getStatus().isOpen() && !bound && p.heldOn(c.getDate()));
     }
 
     /** Whether a claim is overdue: open (OPEN or PENDING) with its due-by before the sheet's today. */

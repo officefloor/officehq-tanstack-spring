@@ -3,7 +3,7 @@ package net.officefloor.hq.app.period;
 import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
-import net.officefloor.hq.app.role.Role;
+import net.officefloor.hq.app.role.Permission;
 import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -64,6 +64,7 @@ public class PeriodService {
     public Period close(String sheetId, String user, String name) {
         // Lock the sheet so no claim change slips into the period while its total is fixed.
         sheets.lock(sheetId, user);
+        roles.requireAllowed(sheetId, user, Permission.CLOSE, "Your role may not close a period");
         Period period = periods.findBySheetIdAndName(sheetId, name.trim())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such period"));
         if (period.isClosed()) {
@@ -76,14 +77,12 @@ public class PeriodService {
         return saved;
     }
 
-    /** Reopen a closed period, making its due-total live again. Only a steward may; refused when
+    /** Reopen a closed period, making its due-total live again. Only a role the permission matrix allows may (by default a steward); refused when
      *  the period is open. */
     @Transactional
     public Period reopen(String sheetId, String user, String name) {
         sheets.lock(sheetId, user);
-        if (roles.roleOf(sheetId, user) != Role.STEWARD) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward may reopen a period");
-        }
+        roles.requireAllowed(sheetId, user, Permission.REOPEN, "Your role may not reopen a period");
         Period period = periods.findBySheetIdAndName(sheetId, name.trim())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such period"));
         if (!period.isClosed()) {
