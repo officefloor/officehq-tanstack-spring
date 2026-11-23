@@ -73,6 +73,10 @@ public class Sheet {
     @Column(name = "grace_days")
     private Integer graceDays;
 
+    /** Archived: everything on the sheet stays visible and every change to it is refused. */
+    @Column(name = "archived", nullable = false)
+    private boolean archived;
+
     protected Sheet() {
     }
 
@@ -292,5 +296,13 @@ public class Sheet {
     public BigDecimal capped(BigDecimal sum) {
         BigDecimal cap = getCap();
         return sum == null || cap == null || sum.compareTo(cap) <= 0 ? sum : cap;
+    }
+
+    public boolean isArchived() {
+        return archived;
+    }
+
+    public void archive() {
+        this.archived = true;
     }
 }

@@ -13,4 +13,8 @@ public interface SheetRepository extends JpaRepository<Sheet, String> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from Sheet s where s.id = :id")
     Optional<Sheet> findLockedById(@Param("id") String id);
+
+    /** Whether the sheet is archived, read without loading the sheet itself (empty for a new id). */
+    @Query("select s.archived from Sheet s where s.id = :id")
+    Optional<Boolean> findArchivedById(@Param("id") String id);
 }

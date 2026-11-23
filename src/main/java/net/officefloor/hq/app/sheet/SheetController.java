@@ -28,9 +28,9 @@ public class SheetController {
     }
 
     /** A sheet as the screen sees it; {@code today} is ISO yyyy-MM-dd. */
-    public record SheetView(String id, LocalDate today) {
+    public record SheetView(String id, LocalDate today, boolean archived) {
         static SheetView of(Sheet sheet) {
-            return new SheetView(sheet.getId(), sheet.getToday());
+            return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived());
         }
     }
 
@@ -50,6 +50,15 @@ public class SheetController {
     @GetMapping("/{id}")
     public SheetView get(@PathVariable String id, @RequestParam String user) {
         return SheetView.of(service.load(id.trim(), user.trim()));
+    }
+
+    public record ArchiveRequest(@NotBlank @Size(max = 200) String user) {
+    }
+
+    /** Archive the sheet (a steward only). */
+    @PostMapping("/{id}/archive")
+    public SheetView archive(@PathVariable String id, @Valid @RequestBody ArchiveRequest request) {
+        return SheetView.of(service.archive(id.trim(), request.user().trim()));
     }
 
     /** Change the sheet's today. */

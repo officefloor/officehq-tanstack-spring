@@ -25,7 +25,18 @@ function SheetToday({ sheetId, user }: { sheetId: string; user: string }) {
     onError: () => setError('That date could not be set as the sheet\'s today.'),
   });
 
+  const archive = useMutation({
+    mutationFn: () =>
+      postJson<SheetView>(`/api/sheets/${encodeURIComponent(sheetId)}/archive`, { user }),
+    onSuccess: async (saved) => {
+      queryClient.setQueryData(sheetKey(sheetId), saved);
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+    onError: () => setError('The sheet could not be archived.'),
+  });
+
   const once = useSubmitOnce();
+  const archiveOnce = useSubmitOnce();
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError('');
@@ -59,6 +70,23 @@ function SheetToday({ sheetId, user }: { sheetId: string; user: string }) {
           Set
         </button>
       </form>
+      <p>
+        Archived:{' '}
+        <strong data-testid="sheet-archived">
+          {sheet.data ? (sheet.data.archived ? 'yes' : 'no') : ''}
+        </strong>{' '}
+        <button
+          type="button"
+          data-testid="sheet-archive"
+          disabled={archive.isPending}
+          onClick={() => {
+            setError('');
+            archiveOnce(() => archive.mutateAsync());
+          }}
+        >
+          Archive sheet
+        </button>
+      </p>
       {error && (
         <p role="alert" data-testid="sheet-error">
           {error}

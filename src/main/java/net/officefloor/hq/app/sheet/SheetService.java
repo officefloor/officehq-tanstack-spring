@@ -3,6 +3,7 @@ package net.officefloor.hq.app.sheet;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.role.Delegations;
 import net.officefloor.hq.app.role.Role;
 import net.officefloor.hq.app.role.SheetRole;
@@ -29,9 +30,11 @@ public class SheetService {
     private final SheetRoleRepository roles;
     private final ApplicationEventPublisher events;
     private final Delegations delegations;
+    private final Audit audit;
 
     public SheetService(SheetRepository sheets, RollupService rollup, SheetRoleRepository roles,
-            ApplicationEventPublisher events, Delegations delegations) {
+            ApplicationEventPublisher events, Delegations delegations, Audit audit) {
+        this.audit = audit;
         this.delegations = delegations;
         this.events = events;
         this.rollup = rollup;
@@ -51,11 +54,14 @@ public class SheetService {
         return sheets.findById(sheetId).map(Sheet::getToday).orElseGet(() -> LocalDate.now(clock));
     }
 
-    /** Refuses any change by a user whose role on the sheet is viewer: a viewer may change nothing
-     *  (unless acting as a steward by delegation).
+    /** Refuses any change to an archived sheet, and any change by a user whose role on the sheet
+     *  is viewer: a viewer may change nothing (unless acting as a steward by delegation).
      *  Every change to a sheet passes here (through {@link #lock} or directly) before it writes. */
     @Transactional(readOnly = true)
     public void requireWriter(String id, String user) {
+        if (sheets.findArchivedById(id).orElse(false)) {
+            throw archivedRefusal();
+        }
         boolean viewer = roles.findBySheetIdAndUserName(id, user).map(SheetRole::getRole)
                 .filter(r -> r == Role.VIEWER).isPresent();
         if (viewer && delegations.actingFor(id, user).isEmpty()) {
@@ -84,10 +90,33 @@ public class SheetService {
         requireWriter(id, user);
         // Lock before anything reads the sheet: a copy read earlier in the transaction would be
         // returned as it was, without the changes committed while this one waited for the lock.
-        return sheets.findLockedById(id).orElseGet(() -> {
+        Sheet sheet = sheets.findLockedById(id).orElseGet(() -> {
             create(id, user);
             return sheets.findLockedById(id).orElseThrow();
         });
+        if (sheet.isArchived()) {
+            throw archivedRefusal();
+        }
+        return sheet;
+    }
+
+    /** Archive the sheet: only a steward (in their own right or by delegation) may, and an archived
+     *  sheet cannot be archived again. Audited as SHEET_ARCHIVED. */
+    @Transactional
+    public Sheet archive(String id, String user) {
+        Sheet sheet = lock(id, user);
+        Role own = delegations.ownRole(id, user);
+        if (own != Role.STEWARD && delegations.actingFor(id, user).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward may archive the sheet");
+        }
+        sheet.archive();
+        Sheet saved = sheets.saveAndFlush(sheet);
+        audit.recordOnCommit("SHEET_ARCHIVED sheet=" + id + " by=" + user);
+        return saved;
+    }
+
+    private static ResponseStatusException archivedRefusal() {
+        return new ResponseStatusException(HttpStatus.CONFLICT, "The sheet is archived");
     }
 
     /** Give out the sheet's next claim number: 1 first, then 2, and so on, with no gaps. The sheet
