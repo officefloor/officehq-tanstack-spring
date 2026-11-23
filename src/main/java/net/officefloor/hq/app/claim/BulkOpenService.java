@@ -125,6 +125,26 @@ public class BulkOpenService {
         return new RedateResult(done, refused);
     }
 
+    /** How many of the selected claims were voided and how many refused. */
+    public record VoidResult(int voided, int refused) {
+    }
+
+    /** Voids every selected claim that can be voided, each exactly as its Void button would (with
+     *  the chosen reason, if any) and in its own transaction, in list order. */
+    public VoidResult voidAll(String sheetId, String user, Collection<Long> ids, String reason) {
+        int done = 0;
+        int refused = 0;
+        for (Long id : ordered(sheetId, ids)) {
+            try {
+                claims.changeStatus(sheetId, user, id, ClaimStatus.VOID, reason);
+                done++;
+            } catch (ResponseStatusException e) {
+                refused++;
+            }
+        }
+        return new VoidResult(done, refused);
+    }
+
     /** Moves each selected claim to {@code status} in list order, each in its own transaction;
      *  answers {went through, refused}. */
     private int[] apply(String sheetId, String user, Collection<Long> ids, ClaimStatus status) {

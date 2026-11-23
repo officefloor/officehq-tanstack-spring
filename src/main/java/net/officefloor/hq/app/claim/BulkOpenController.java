@@ -31,6 +31,11 @@ public class BulkOpenController {
             @NotNull @Size(max = 10000) List<@NotNull Long> ids, @NotNull LocalDate date) {
     }
 
+    /** The selected claims to void, by id, and the void reason (null when none is chosen). */
+    public record BulkVoidRequest(@NotBlank @Size(max = 200) String user,
+            @NotNull @Size(max = 10000) List<@NotNull Long> ids, @Size(max = 200) String reason) {
+    }
+
     private final BulkOpenService service;
 
     public BulkOpenController(BulkOpenService service) {
@@ -63,5 +68,12 @@ public class BulkOpenController {
     public BulkOpenService.RedateResult redate(@PathVariable String sheetId,
             @Valid @RequestBody BulkRedateRequest request) {
         return service.redate(sheetId.trim(), request.user().trim(), request.ids(), request.date());
+    }
+
+    /** Void every selected claim that can be voided; answers how many were voided and refused. */
+    @PostMapping("/claims/bulk-void")
+    public BulkOpenService.VoidResult voidAll(@PathVariable String sheetId,
+            @Valid @RequestBody BulkVoidRequest request) {
+        return service.voidAll(sheetId.trim(), request.user().trim(), request.ids(), request.reason());
     }
 }
