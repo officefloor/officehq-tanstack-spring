@@ -24,6 +24,8 @@ export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: st
   /** The review SLA in days, or null when blank (none): a claim in REVIEW whose review day plus
    *  these days is before the sheet's today is late for review. Not dated. */
   reviewSla?: number | null;
+  /** The most OPEN or PENDING claims a person may hold at once, or null when blank (none). Not dated. */
+  maxOpen?: number | null;
   /** The mid score threshold (a whole number), or null when blank. Not dated. */
   scoreMid?: number | null;
   /** The high score threshold (a whole number), or null when blank. Not dated. */

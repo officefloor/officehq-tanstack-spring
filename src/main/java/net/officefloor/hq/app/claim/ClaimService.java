@@ -460,6 +460,7 @@ public class ClaimService {
         if (status == ClaimStatus.OPEN) {
             requireFlagAllows(sheetId, user, claim);
             requireUnderPeriodCap(sheetId, claim);
+            requireUnderMaxOpen(sheetId, user, claim);
             requireNoteIfAboveThreshold(sheetId, user, claim);
             claim.setOpenedBy(user);
             if (aboveReviewThreshold(sheetId, user, claim)) {
@@ -1266,6 +1267,23 @@ public class ClaimService {
         if (held >= period.getClaimCap()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "The person already has " + period.getClaimCap() + " open claims in period " + period.getName());
+        }
+    }
+
+    /** Refuse opening a claim when the sheet sets a maximum of open claims per person and its
+     *  person already has that many OPEN or PENDING claims. */
+    private void requireUnderMaxOpen(String sheetId, String user, Claim claim) {
+        Integer max = sheets.lock(sheetId, user).getMaxOpen();
+        if (max == null) {
+            return;
+        }
+        long held = claims.findBySheetIdAndPersonId(sheetId, claim.getPersonId()).stream()
+                .filter(c -> !c.getId().equals(claim.getId()))
+                .filter(c -> c.getStatus() == ClaimStatus.OPEN || c.getStatus() == ClaimStatus.PENDING)
+                .count();
+        if (held >= max) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The person already has " + max + " open claims");
         }
     }
 

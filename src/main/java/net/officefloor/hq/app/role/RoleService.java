@@ -389,6 +389,23 @@ public class RoleService {
         return saved;
     }
 
+    /** The most OPEN or PENDING claims a person may hold at once, or null when blank (none). */
+    @Transactional(readOnly = true)
+    public Integer maxOpen(String sheetId) {
+        return sheetRepository.findById(sheetId).map(Sheet::getMaxOpen).orElse(null);
+    }
+
+    /** Set the sheet's maximum of open claims per person; null (blank) is none. */
+    @Transactional
+    public Sheet setMaxOpen(String sheetId, String user, Integer max) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        sheet.setMaxOpen(max);
+        Sheet saved = sheetRepository.saveAndFlush(sheet);
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=max-open value="
+                + (max == null ? "" : max.toString()));
+        return saved;
+    }
+
     /** The sheet's mid score threshold, or null when blank. */
     @Transactional(readOnly = true)
     public Integer scoreMid(String sheetId) {
