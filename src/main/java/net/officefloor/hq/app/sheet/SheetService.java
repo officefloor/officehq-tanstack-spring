@@ -42,6 +42,29 @@ public class SheetService {
         return sheets.save(sheet);
     }
 
+    /** Lock the sheet (creating it if new) until the caller's transaction ends. Changes that must
+     *  not interleave on one sheet, such as giving out claim numbers, take this lock first. */
+    @Transactional
+    public Sheet lock(String id, String user) {
+        // Lock before anything reads the sheet: a copy read earlier in the transaction would be
+        // returned as it was, without the changes committed while this one waited for the lock.
+        return sheets.findLockedById(id).orElseGet(() -> {
+            create(id, user);
+            return sheets.findLockedById(id).orElseThrow();
+        });
+    }
+
+    /** Give out the sheet's next claim number: 1 first, then 2, and so on, with no gaps. The sheet
+     *  stays locked until the caller's transaction ends, so two claims opened at once never share
+     *  a number. */
+    @Transactional
+    public long nextClaimNumber(String id, String user) {
+        Sheet sheet = lock(id, user);
+        long number = sheet.nextClaimNumber();
+        sheets.saveAndFlush(sheet);
+        return number;
+    }
+
     private Sheet create(String id, String user) {
         try {
             return sheets.saveAndFlush(new Sheet(id, user, Instant.now(clock), LocalDate.now(clock)));

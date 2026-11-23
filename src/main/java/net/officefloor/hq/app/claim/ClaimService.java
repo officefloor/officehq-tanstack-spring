@@ -61,11 +61,20 @@ public class ClaimService {
     /** Move a claim to a new status, if its current status allows it. */
     @Transactional
     public Claim changeStatus(String sheetId, String user, long id, ClaimStatus status) {
+        // Status changes on a sheet take turns, so the claim is read as the last change left it and
+        // two users opening the same draft at once cannot both give it a number.
+        sheets.lock(sheetId, user);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
         if (!claim.getStatus().canMoveTo(status)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "A " + claim.getStatus() + " claim cannot become " + status);
+        }
+        Long number = claim.getNumber();
+        if (status == ClaimStatus.OPEN) {
+            claim.setNumber(sheets.nextClaimNumber(sheetId, user));
+        } else if (status == ClaimStatus.VOID) {
+            claim.setNumber(null);
         }
         claim.setStatus(status);
         Claim saved = claims.saveAndFlush(claim);
@@ -75,7 +84,8 @@ public class ClaimService {
             case VOID -> "CLAIM_VOIDED";
             case DRAFT -> throw new IllegalStateException();
         };
-        audit(event, sheetId, user, person(sheetId, saved.getPersonId()), saved);
+        audit(event, sheetId, user, person(sheetId, saved.getPersonId()), saved,
+                status == ClaimStatus.VOID ? number : saved.getNumber());
         return saved;
     }
 
@@ -85,10 +95,16 @@ public class ClaimService {
     }
 
     private void audit(String event, String sheetId, String user, Person person, Claim claim) {
+        audit(event, sheetId, user, person, claim, claim.getNumber());
+    }
+
+    /** An audit line about a claim; a claim with a number carries it at the end. */
+    private void audit(String event, String sheetId, String user, Person person, Claim claim, Long number) {
         audit.recordOnCommit(event + " sheet=" + sheetId + " by=" + user
                 + " person=" + person.getName()
                 + " amount=" + claim.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString()
-                + " date=" + claim.getDate());
+                + " date=" + claim.getDate()
+                + (number != null ? " number=" + number : ""));
     }
 
     private LocalDate dateOrToday(String sheetId, LocalDate date) {

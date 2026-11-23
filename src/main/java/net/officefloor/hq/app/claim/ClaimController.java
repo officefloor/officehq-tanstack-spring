@@ -34,11 +34,12 @@ public class ClaimController {
     }
 
     /** A claim as the screen sees it; {@code amount} is a string with exactly two decimals. */
-    public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status) {
+    public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
+            Long number) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(),
                     c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote(),
-                    c.getStatus());
+                    c.getStatus(), c.getNumber());
         }
     }
 
