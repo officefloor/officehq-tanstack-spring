@@ -250,10 +250,12 @@ public class ClaimService {
         // A missing date takes the sheet's entry date while it is set, else the sheet's today.
         LocalDate day = date != null ? date : sheet.entryDateOrToday();
         requireNotRetired(person, day);
-        // The due-by is fixed now, from the person's own terms, else their grade's, else the sheet's;
-        // counted in business days past the weekends and the sheet's holidays as they stand now; the claim
-        // belongs to the period its due-by falls in.
-        int terms = sheet.termsFor(day, person.gradeOn(day), person.termsOn(day));
+        // The due-by is fixed now, from the person's own terms, else the terms of the grade they have,
+        // else the sheet's, each in force on the day the claim is created (the sheet's today); counted in
+        // business days past the weekends and the sheet's holidays as they stand now; the claim belongs to
+        // the period its due-by falls in.
+        LocalDate created = sheet.getToday() != null ? sheet.getToday() : day;
+        int terms = sheet.termsFor(created, person.gradeOn(created), person.termsOn(created));
         LocalDate dueBy = holidays.dueBy(sheetId, day, terms);
         periods.requireOpen(sheetId, dueBy);
         requireValidCorrection(sheetId, personId, amount, corrects, null);
@@ -934,7 +936,10 @@ public class ClaimService {
 
         Claim part = new Claim(sheetId, claim.getPersonId(), amount.setScale(2, RoundingMode.UNNECESSARY),
                 claim.getDate(), claim.getNote());
-        int partTerms = sheet.termsFor(claim.getDate(), person.gradeOn(claim.getDate()), person.termsOn(claim.getDate()));
+        // The part keeps the terms the original was fixed with when it was created.
+        LocalDate created = sheet.getToday() != null ? sheet.getToday() : claim.getDate();
+        int partTerms = claim.getTerms() != null ? claim.getTerms()
+                : sheet.termsFor(created, person.gradeOn(created), person.termsOn(created));
         part.setDueBy(holidays.dueBy(sheetId, claim.getDate(), partTerms));
         part.setTerms(partTerms);
         part.setListSeq(claims.nextListSeq());

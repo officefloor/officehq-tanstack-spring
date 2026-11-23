@@ -366,9 +366,10 @@ public class Sheet {
     }
 
     /** The terms a claim is fixed with when it is created: the person's own terms (when they have
-     *  some), else the terms of their grade, else the sheet's, each in force on the claim's date. */
-    public int termsFor(LocalDate claimDate, String grade, Integer personTerms) {
-        return personTerms != null ? personTerms : termsFor(grade, claimDate);
+     *  some), else the terms of their grade, else the sheet's, each in force on {@code day}, the day the
+     *  claim is created (the sheet's today then). */
+    public int termsFor(LocalDate day, String grade, Integer personTerms) {
+        return personTerms != null ? personTerms : termsFor(grade, day);
     }
 
     /**
