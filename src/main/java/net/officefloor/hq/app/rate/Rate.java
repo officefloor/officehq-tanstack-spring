@@ -68,6 +68,12 @@ public class Rate {
         return amount.multiply(rate).movePointLeft(2).setScale(2, java.math.RoundingMode.HALF_EVEN);
     }
 
+    /** The live due on an amount at this rate, raised to the sheet's floor when below it. */
+    public BigDecimal dueOn(BigDecimal amount, BigDecimal floor) {
+        BigDecimal due = dueOn(amount);
+        return floor != null && due.compareTo(floor) < 0 ? floor.setScale(2) : due;
+    }
+
     public BigDecimal getRate() {
         return rate;
     }

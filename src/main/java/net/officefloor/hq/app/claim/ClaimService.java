@@ -116,9 +116,10 @@ public class ClaimService {
         Person person = person(sheetId, claim.getPersonId());
         if (status == ClaimStatus.SETTLED) {
             // Settling fixes the due as it stands now (the grade's rate in force on the claim's date);
-            // later rate changes leave it alone.
+            // raised to the sheet's floor; later rate or floor changes leave it alone.
+            BigDecimal floor = rollup.floor(sheetId);
             BigDecimal due = rates.inForce(sheetId, person.getGrade(), claim.getDate())
-                    .map(r -> r.dueOn(claim.getAmount()))
+                    .map(r -> r.dueOn(claim.getAmount(), floor))
                     .orElse(null);
             requireWithinLimit(sheetId, user, due);
             claim.setSettledDue(due);

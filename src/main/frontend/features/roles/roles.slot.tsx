@@ -8,33 +8,68 @@ import { AMOUNT } from '../claims/claims';
 import { ROLES, settingsKey, useSettings } from './roles';
 import type { RoleView, Settings } from './roles';
 
-/** The sheet's settings: the clerk limit (blank for no limit). */
+/** A setting's field: null until the field is taken up (focused or typed in), showing the value in
+ *  force until then; a save sends only the settings that were taken up. */
+type Edits = { clerkLimit: string | null; floor: string | null };
+const UNEDITED: Edits = { clerkLimit: null, floor: null };
+
+/** The sheet's settings: the clerk limit (blank for no limit) and the floor (a claim's live due is at
+ *  least it). Saving sends each edited setting; one left untouched is not saved again. */
 function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
   const settings = useSettings(sheetId).data;
-  const [limit, setLimit] = useState('');
+  const [edits, setEdits] = useState<Edits>(UNEDITED);
   const [error, setError] = useState('');
   const queryClient = useQueryClient();
   const once = useSubmitOnce();
+  const base = `/api/sheets/${encodeURIComponent(sheetId)}/settings`;
 
   const save = useMutation({
-    mutationFn: (value: string | null) =>
-      postJson<Settings>(`/api/sheets/${encodeURIComponent(sheetId)}/settings/clerk-limit`, { user, value }),
-    onSuccess: async (saved) => {
-      queryClient.setQueryData(settingsKey(sheetId), saved);
+    mutationFn: async (send: { clerkLimit?: string | null; floor?: string }) => {
+      let saved: Settings | undefined;
+      if (send.clerkLimit !== undefined) {
+        saved = await postJson<Settings>(`${base}/clerk-limit`, { user, value: send.clerkLimit });
+        setEdits((prev) => ({ ...prev, clerkLimit: null }));
+      }
+      if (send.floor !== undefined) {
+        saved = await postJson<Settings>(`${base}/floor`, { user, value: send.floor });
+        setEdits((prev) => ({ ...prev, floor: null }));
+      }
+      return saved;
+    },
+    onSettled: async (saved) => {
+      if (saved) queryClient.setQueryData(settingsKey(sheetId), saved);
       await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
     },
-    onError: () => setError('That clerk limit could not be saved.'),
+    onError: () => setError('That setting could not be saved.'),
   });
+
+  const change = (e: Partial<Edits>) => {
+    setEdits((prev) => ({ ...prev, ...e }));
+    setError('');
+  };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError('');
-    const value = limit.trim();
-    if (value !== '' && !AMOUNT.test(value)) {
-      setError('Enter a limit of 0.00 or more with up to two decimals, or leave it blank for no limit.');
-      return;
+    const send: { clerkLimit?: string | null; floor?: string } = {};
+    if (edits.clerkLimit !== null) {
+      const value = edits.clerkLimit.trim();
+      if (value !== '' && !AMOUNT.test(value)) {
+        setError('Enter a limit of 0.00 or more with up to two decimals, or leave it blank for no limit.');
+        return;
+      }
+      send.clerkLimit = value === '' ? null : value;
     }
-    once(() => save.mutateAsync(value === '' ? null : value));
+    if (edits.floor !== null) {
+      const value = edits.floor.trim();
+      if (!AMOUNT.test(value)) {
+        setError('Enter a floor of 0.00 or more with up to two decimals.');
+        return;
+      }
+      send.floor = value;
+    }
+    if (send.clerkLimit === undefined && send.floor === undefined) return;
+    once(() => save.mutateAsync(send));
   };
 
   return (
@@ -46,15 +81,26 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
           <input
             data-testid="setting-clerk-limit"
             inputMode="decimal"
-            value={limit}
-            onChange={(e) => {
-              setLimit(e.target.value);
-              setError('');
-            }}
+            value={edits.clerkLimit ?? settings?.clerkLimit ?? ''}
+            onFocus={() => edits.clerkLimit === null && change({ clerkLimit: settings?.clerkLimit ?? '' })}
+            onChange={(e) => change({ clerkLimit: e.target.value })}
           />
         </label>{' '}
         <span>
           now: <span data-testid="setting-clerk-limit-current">{settings?.clerkLimit ?? ''}</span>
+        </span>{' '}
+        <label>
+          Floor (live due is at least){' '}
+          <input
+            data-testid="setting-floor"
+            inputMode="decimal"
+            value={edits.floor ?? settings?.floor ?? ''}
+            onFocus={() => edits.floor === null && change({ floor: settings?.floor ?? '' })}
+            onChange={(e) => change({ floor: e.target.value })}
+          />
+        </label>{' '}
+        <span>
+          now: <span data-testid="setting-floor-current">{settings?.floor ?? ''}</span>
         </span>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings

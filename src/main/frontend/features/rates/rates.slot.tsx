@@ -10,7 +10,7 @@ import type { Claim } from '../claims/claims';
 import { GRADES, usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import { useSheetToday } from '../sheet/sheetToday';
-import { NA, PCT, claimDue, countingFigure, hundredths, rateOn, ratesKey, showDue, showHundredths, useRateOn, useRates } from './rates';
+import { NA, PCT, claimDue, countingFigure, hundredths, rateOn, ratesKey, showDue, showHundredths, useFloor, useRateOn, useRates } from './rates';
 import type { Rate, RateOn } from './rates';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 
@@ -141,13 +141,13 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
  *  rate in force on the claim's date, rounded half to even. Nothing that counts sums to 0.00. A live
  *  claim with no rate on its date has no figure: the total is n/a when no claim has a figure and the
  *  grade has no rate on the sheet's today, otherwise the sum of the figures there are. */
-function personDue(person: Person, claims: Claim[], rate: RateOn, today: string): bigint | null {
+function personDue(person: Person, claims: Claim[], rate: RateOn, today: string, floor: bigint): bigint | null {
   const pct = today ? rate(person.grade, today) : undefined;
   let total = 0n;
   let anyFigure = false;
   for (const c of claims) {
     if (c.personId !== person.id || !countsFor(c, person)) continue;
-    const figure = countingFigure(c, person, rate);
+    const figure = countingFigure(c, person, rate, floor);
     if (figure === null) continue;
     total += figure;
     anyFigure = true;
@@ -163,14 +163,16 @@ function PersonDueTotal({ sheetId, user, person }: { sheetId: string; user: stri
   const claims = useClaims(sheetId);
   const rate = useRateOn(sheetId);
   const today = useSheetToday(sheetId, user);
-  return <td data-testid="person-due-total">{showDue(personDue(person, claims.data ?? [], rate, today))}</td>;
+  const floor = useFloor(sheetId);
+  return <td data-testid="person-due-total">{showDue(personDue(person, claims.data ?? [], rate, today, floor))}</td>;
 }
 
 function ClaimDue({ sheetId, person, claim }: { sheetId: string; user: string; person: Person; claim: Claim }) {
   const rate = useRateOn(sheetId);
+  const floor = useFloor(sheetId);
   return (
     <span>
-      due <span data-testid="claim-due">{showDue(claimDue(claim, person, rate))}</span>
+      due <span data-testid="claim-due">{showDue(claimDue(claim, person, rate, floor))}</span>
     </span>
   );
 }
@@ -181,7 +183,8 @@ function DueTotal({ sheetId, user }: { sheetId: string; user: string }) {
   const claims = useClaims(sheetId);
   const rate = useRateOn(sheetId);
   const today = useSheetToday(sheetId, user);
-  const total = (people.data ?? []).reduce((acc, p) => acc + (personDue(p, claims.data ?? [], rate, today) ?? 0n), 0n);
+  const floor = useFloor(sheetId);
+  const total = (people.data ?? []).reduce((acc, p) => acc + (personDue(p, claims.data ?? [], rate, today, floor) ?? 0n), 0n);
   return (
     <section data-testid="due-rollup">
       <p>

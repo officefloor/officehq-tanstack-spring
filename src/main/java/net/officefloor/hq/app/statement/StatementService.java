@@ -75,12 +75,13 @@ public class StatementService {
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         boolean anyFigure = false;
         int counted = 0;
+        BigDecimal floor = rollup.floor(sheetId);
         for (Claim c : claims.findBySheetIdAndPersonId(sheetId, personId)) {
             if (!person.counts(c.getStatus())) {
                 c.unbind();
                 continue;
             }
-            BigDecimal figure = figure(c, rates.inForce(sheetId, person.getGrade(), c.getDate()));
+            BigDecimal figure = figure(c, rates.inForce(sheetId, person.getGrade(), c.getDate()), floor);
             c.bind(figure);
             counted++;
             if (figure != null) {
@@ -100,8 +101,8 @@ public class StatementService {
 
     /** A counting claim's figure in its person's due-total now: a settled claim's frozen figure, else
      *  the figure the last statement bound it to, else its amount at the grade's rate in force on the
-     *  claim's date; null when it has none. */
-    private static BigDecimal figure(Claim c, Optional<Rate> rate) {
+     *  claim's date raised to the sheet's floor; null when it has none. */
+    private static BigDecimal figure(Claim c, Optional<Rate> rate, BigDecimal floor) {
         if (c.getSettledDue() != null) {
             return c.getSettledDue();
         }
@@ -111,6 +112,6 @@ public class StatementService {
         if (c.getStatus() == ClaimStatus.SETTLED) {
             return null;
         }
-        return rate.map(r -> r.dueOn(c.getAmount())).orElse(null);
+        return rate.map(r -> r.dueOn(c.getAmount(), floor)).orElse(null);
     }
 }

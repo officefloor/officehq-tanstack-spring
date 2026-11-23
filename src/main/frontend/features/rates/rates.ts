@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import type { Claim } from '../claims/claims';
 import type { Person } from '../people/people';
+import { useSettings } from '../roles/roles';
 
 /** A sheet's rate for one grade; `rate` is a percent string with exactly two decimals, in force from
  *  `from` (yyyy-mm-dd), or from the beginning of time when `from` is null. */
@@ -70,6 +71,21 @@ export function due(amount: string, rate: string | undefined): bigint | null {
 }
 
 
+/** The floor every live due starts at on a new sheet: 1.00, in hundredths. */
+export const DEFAULT_FLOOR = 100n;
+
+/** The sheet's floor in hundredths: a claim's live due is at least it. */
+export function useFloor(sheetId: string): bigint {
+  const floor = useSettings(sheetId).data?.floor;
+  return floor === undefined ? DEFAULT_FLOOR : hundredths(floor);
+}
+
+/** A live due raised to the floor; null (no rate) stays null. */
+export function liveDue(amount: string, rate: string | undefined, floor: bigint): bigint | null {
+  const d = due(amount, rate);
+  return d === null || d >= floor ? d : floor;
+}
+
 /** A due shown on screen: two decimals, or n/a when there is no rate. */
 export const showDue = (d: bigint | null): string => (d === null ? NA : showHundredths(d));
 
@@ -77,21 +93,22 @@ export const showDue = (d: bigint | null): string => (d === null ? NA : showHund
 export const figureOf = (v: string | null): bigint | null => (v === null ? null : hundredths(v));
 
 /** A claim's due: the figure fixed when it was settled, else the figure its person's last statement
- *  bound it to, else its amount times its person's grade rate in force on the claim's date (n/a when
- *  none applies). */
-export function claimDue(claim: Claim, person: Person, rate: RateOn): bigint | null {
+ *  bound it to, else its amount times its person's grade rate in force on the claim's date, raised
+ *  to the sheet's floor (n/a when no rate applies). */
+export function claimDue(claim: Claim, person: Person, rate: RateOn, floor: bigint): bigint | null {
   if (claim.settledDue !== null) return hundredths(claim.settledDue);
   if (claim.stated) return figureOf(claim.statedDue);
-  return due(claim.amount, rate(person.grade, claim.date));
+  return liveDue(claim.amount, rate(person.grade, claim.date), floor);
 }
 
 
 /** A counting claim's figure in a total: a settled claim's frozen figure, else the figure its
- *  person's last statement bound it to, else (unless settled with no frozen figure) its live due;
+ *  person's last statement bound it to, else (unless settled with no frozen figure) its live due
+ *  raised to the floor;
  *  null when it has none. */
-export function countingFigure(claim: Claim, person: Person, rate: RateOn): bigint | null {
+export function countingFigure(claim: Claim, person: Person, rate: RateOn, floor: bigint): bigint | null {
   if (claim.settledDue !== null) return hundredths(claim.settledDue);
   if (claim.stated) return figureOf(claim.statedDue);
   if (claim.status === 'SETTLED') return null;
-  return due(claim.amount, rate(person.grade, claim.date));
+  return liveDue(claim.amount, rate(person.grade, claim.date), floor);
 }

@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetRepository;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -20,8 +21,11 @@ public class RoleService {
     private final SheetRepository sheetRepository;
     private final SheetService sheets;
     private final Audit audit;
+    private final RollupService rollup;
 
-    public RoleService(SheetRoleRepository roles, SheetRepository sheetRepository, SheetService sheets, Audit audit) {
+    public RoleService(SheetRoleRepository roles, SheetRepository sheetRepository, SheetService sheets, Audit audit,
+            RollupService rollup) {
+        this.rollup = rollup;
         this.roles = roles;
         this.sheetRepository = sheetRepository;
         this.sheets = sheets;
@@ -44,6 +48,12 @@ public class RoleService {
     @Transactional(readOnly = true)
     public BigDecimal clerkLimit(String sheetId) {
         return sheetRepository.findById(sheetId).map(Sheet::getClerkLimit).orElse(null);
+    }
+
+    /** The sheet's floor: a claim's live due is at least it. */
+    @Transactional(readOnly = true)
+    public BigDecimal floor(String sheetId) {
+        return rollup.floor(sheetId);
     }
 
     /** Give a user name a role on the sheet; a role that is not one is refused. */
@@ -72,6 +82,20 @@ public class RoleService {
         Sheet saved = sheetRepository.saveAndFlush(sheet);
         audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=clerk-limit value="
                 + (value == null ? "" : value.toPlainString()));
+        return saved;
+    }
+
+    /** Set the sheet's floor (two decimals): live dues below it are raised to it, so the figures move. */
+    @Transactional
+    public Sheet setFloor(String sheetId, String user, BigDecimal floor) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        BigDecimal value = floor.setScale(2, RoundingMode.UNNECESSARY);
+        sheet.setFloor(value);
+        Sheet saved = sheetRepository.saveAndFlush(sheet);
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=floor value="
+                + value.toPlainString());
+        rollup.recordChanges(sheetId, user, before);
         return saved;
     }
 }

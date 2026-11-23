@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
@@ -37,14 +38,21 @@ public class RoleController {
             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value) {
     }
 
+    /** The floor as entered: 0.00 or more with up to two decimals; required. */
+    public record FloorRequest(
+            @NotBlank @Size(max = 200) String user,
+            @NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value) {
+    }
+
     public record RoleView(String user, String role) {
         static RoleView of(SheetRole r) {
             return new RoleView(r.getUserName(), r.getRole().code());
         }
     }
 
-    /** The sheet's settings: {@code clerkLimit} with two decimals, or null for no limit. */
-    public record SettingsView(String clerkLimit, List<RoleView> roles) {
+    /** The sheet's settings: {@code clerkLimit} with two decimals, or null for no limit;
+     *  {@code floor} with two decimals. */
+    public record SettingsView(String clerkLimit, List<RoleView> roles, String floor) {
     }
 
     private final RoleService service;
@@ -58,7 +66,8 @@ public class RoleController {
         String id = sheetId.trim();
         BigDecimal limit = service.clerkLimit(id);
         return new SettingsView(limit == null ? null : limit.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                service.list(id).stream().map(RoleView::of).toList());
+                service.list(id).stream().map(RoleView::of).toList(),
+                service.floor(id).setScale(2, RoundingMode.UNNECESSARY).toPlainString());
     }
 
     @PostMapping("/roles")
@@ -70,6 +79,12 @@ public class RoleController {
     @PostMapping("/settings/clerk-limit")
     public SettingsView setClerkLimit(@PathVariable String sheetId, @Valid @RequestBody ClerkLimitRequest request) {
         service.setClerkLimit(sheetId.trim(), request.user().trim(), request.value());
+        return settings(sheetId);
+    }
+
+    @PostMapping("/settings/floor")
+    public SettingsView setFloor(@PathVariable String sheetId, @Valid @RequestBody FloorRequest request) {
+        service.setFloor(sheetId.trim(), request.user().trim(), request.value());
         return settings(sheetId);
     }
 
