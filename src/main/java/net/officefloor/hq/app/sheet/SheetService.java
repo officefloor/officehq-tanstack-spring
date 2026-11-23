@@ -234,6 +234,11 @@ public class SheetService {
         RollupService.Snapshot before = rollup.snapshot(id);
         // Each person's due-total as it stood on the day being left, in list order.
         LocalDate left = sheet.getToday();
+        // While the score log is on, each person's score on the day being left, in list order.
+        if (sheet.isScoreLog()) {
+            before.people().values().forEach(f -> audit.recordOnCommit("SCORE sheet=" + id + " by=" + user
+                    + " name=" + f.name() + " score=" + f.score().toPlainString()));
+        }
         before.people().forEach((personId, f) -> {
             String due = f.due() == null ? "n/a" : f.due().toPlainString();
             snapshots.save(new PersonSnapshot(id, personId, left, due, today));

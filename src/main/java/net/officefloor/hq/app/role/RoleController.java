@@ -171,6 +171,12 @@ public class RoleController {
             @Min(-1000000000) @Max(1000000000) Integer value) {
     }
 
+    /** The score log switch as entered: "on", or blank (null) for off. */
+    public record ScoreLogRequest(
+            @NotBlank @Size(max = 200) String user,
+            @jakarta.validation.constraints.Pattern(regexp = "on|") String value) {
+    }
+
     public record GraceDaysRequest(
             @NotBlank @Size(max = 200) String user,
             @Min(0) @Max(36500) Integer value) {
@@ -253,7 +259,8 @@ public class RoleController {
      *  {@code defaultGrade} the default grade, or null when blank (A);
      *  {@code gradeClerkLimit} each grade's clerk limit with two decimals, or null for none;
      *  {@code scoreMid} the mid score threshold, or null when blank;
-     *  {@code scoreHigh} the high score threshold, or null when blank. */
+     *  {@code scoreHigh} the high score threshold, or null when blank;
+     *  {@code scoreLog} "on" while the score log switch is on, else null (blank). */
     public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct,
             LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
             Map<String, List<DatedValue>> dated, String proofThreshold, Map<String, String> permissions,
@@ -261,7 +268,7 @@ public class RoleController {
             Map<String, String> gradeProofThreshold, String pot, String parent, int fiscalStartMonth,
             String alertThreshold, String rounding, String reviewThreshold, Integer escalateAfter,
             Integer reviewSla, String proofKinds, String defaultGrade, Map<String, String> gradeClerkLimit,
-            Integer scoreMid, Integer scoreHigh) {
+            Integer scoreMid, Integer scoreHigh, String scoreLog) {
     }
 
     /** A dated setting's value from its from-date: two decimals for money and percents, whole days
@@ -322,7 +329,8 @@ public class RoleController {
                 service.defaultGrade(id),
                 gradeClerkLimit(id),
                 service.scoreMid(id),
-                service.scoreHigh(id));
+                service.scoreHigh(id),
+                service.scoreLog(id) ? "on" : null);
     }
 
     /** The sheet's settings as they stood at the end of {@code day}, each in force on that day. */
@@ -388,7 +396,8 @@ public class RoleController {
                 s.getDefaultGrade(),
                 gradeClerk,
                 s.getScoreMid(),
-                s.getScoreHigh());
+                s.getScoreHigh(),
+                s.isScoreLog() ? "on" : null);
     }
 
     private Map<String, String> permissions(String sheetId) {
@@ -627,6 +636,13 @@ public class RoleController {
     @PostMapping("/settings/score-high")
     public SettingsView setScoreHigh(@PathVariable String sheetId, @Valid @RequestBody ScoreThresholdRequest request) {
         service.setScoreHigh(sheetId.trim(), request.user().trim(), request.value());
+        return settings(sheetId);
+    }
+
+    @PostMapping("/settings/score-log")
+    public SettingsView setScoreLog(@PathVariable String sheetId, @Valid @RequestBody ScoreLogRequest request) {
+        service.setScoreLog(sheetId.trim(), request.user().trim(),
+                request.value() != null && !request.value().isEmpty());
         return settings(sheetId);
     }
 

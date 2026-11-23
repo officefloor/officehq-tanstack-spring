@@ -42,7 +42,15 @@ public class RollupService {
      *  charges) of their counting claims that are overdue; {@code aliases} the other names they
      *  are found by. */
     public record Figures(String name, BigDecimal claimed, BigDecimal due, BigDecimal overdue,
-            List<String> aliases) {
+            List<String> aliases, BigDecimal settled, int overdueCount) {
+
+        /** The person's score: their settled figure divided by 100, minus 5 for every overdue
+         *  claim of theirs that counts, rounded half to even to a whole number. */
+        public BigDecimal score() {
+            return settled.subtract(BigDecimal.valueOf(5L * overdueCount).multiply(BigDecimal.valueOf(100)))
+                    .divide(BigDecimal.valueOf(100)).setScale(0, RoundingMode.HALF_EVEN);
+        }
+
         boolean sameAs(Figures other) {
             return other != null && claimed.compareTo(other.claimed) == 0
                     && (due == null ? other.due == null : other.due != null && due.compareTo(other.due) == 0)
@@ -141,6 +149,8 @@ public class RollupService {
             BigDecimal claimed = ZERO;
             BigDecimal due = ZERO;
             BigDecimal overdue = ZERO;
+            BigDecimal settled = ZERO;
+            int overdueCount = 0;
             boolean anyFigure = false;
             for (Claim c : byPerson.getOrDefault(p.getId(), List.of())) {
                 if (c.isDeferredOn(today)) {
@@ -160,15 +170,21 @@ public class RollupService {
                     BigDecimal withLate = dueOf(sheet, c, p.gradeOn(c.getDate()), figure);
                     due = due.add(withLate);
                     anyFigure = true;
+                    if (c.getStatus() == ClaimStatus.SETTLED) {
+                        settled = settled.add(withLate);
+                    }
                     if (isOverdue(sheet, c, p.gradeOn(c.getDate()), today)) {
                         overdue = overdue.add(withLate);
                     }
+                }
+                if (isOverdue(sheet, c, p.gradeOn(c.getDate()), today)) {
+                    overdueCount++;
                 }
             }
             // The due-total is held to the sheet's cap; n/a is not capped.
             BigDecimal personDue = rate.isEmpty() && !anyFigure ? null : capped(sheet, due);
             figures.put(p.getId(), new Figures(p.getName(), claimed.setScale(2), personDue,
-                    overdue.setScale(2), p.getAliases()));
+                    overdue.setScale(2), p.getAliases(), settled, overdueCount));
             overdueFigures.add(overdue);
             claimedTotal = claimedTotal.add(claimed);
             if (personDue != null) {

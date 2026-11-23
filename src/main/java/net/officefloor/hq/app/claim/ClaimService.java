@@ -110,7 +110,7 @@ public class ClaimService {
 
     /**
      * Comment on a claim, in any status: the comment is kept with the user and the sheet's today and
-     * written as COMMENT_ADDED, ending with its text. A blank comment is refused, as is any change
+     * written as COMMENT_ADDED with its text (before any for=). A blank comment is refused, as is any change
      * by a viewer or on an archived sheet.
      */
     @Transactional
@@ -124,8 +124,8 @@ public class ClaimService {
         }
         Person person = person(sheetId, claim.getPersonId());
         comments.save(new ClaimComment(sheetId, claim.getId(), comment, user, sheet.getToday()));
-        audit.recordOnCommit(auditLine("COMMENT_ADDED", sheetId, user, person, claim, claim.getNumber()),
-                " text=" + comment);
+        audit.recordOnCommit(auditLine("COMMENT_ADDED", sheetId, user, person, claim, claim.getNumber())
+                + " text=" + comment);
         return claim;
     }
 

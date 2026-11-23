@@ -412,6 +412,23 @@ public class RoleService {
         return saved;
     }
 
+    /** Whether the sheet's score log switch is on. */
+    @Transactional(readOnly = true)
+    public boolean scoreLog(String sheetId) {
+        return sheetRepository.findById(sheetId).map(Sheet::isScoreLog).orElse(false);
+    }
+
+    /** Turn the sheet's score log switch on or off (blank). */
+    @Transactional
+    public Sheet setScoreLog(String sheetId, String user, boolean on) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        sheet.setScoreLog(on);
+        Sheet saved = sheetRepository.saveAndFlush(sheet);
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=score-log value="
+                + (on ? "on" : ""));
+        return saved;
+    }
+
     /** Set the sheet's high score threshold; null (blank) is none. */
     @Transactional
     public Sheet setScoreHigh(String sheetId, String user, Integer value) {

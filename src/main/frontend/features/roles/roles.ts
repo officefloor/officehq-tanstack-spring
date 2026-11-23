@@ -28,6 +28,8 @@ export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: st
   scoreMid?: number | null;
   /** The high score threshold (a whole number), or null when blank. Not dated. */
   scoreHigh?: number | null;
+  /** The score log switch: "on", or null when blank (off). Not dated. */
+  scoreLog?: string | null;
   /** Each grade's own terms in days, or null when the grade uses the sheet's terms. */
   gradeTerms: Record<string, number | null>;
   /** Each grade's grace days in force on the sheet's today, or null for none: a claim whose person's

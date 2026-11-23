@@ -12,7 +12,7 @@ import type { RoleView, Settings } from './roles';
 /** A setting's field: null until the field is taken up (focused or typed in), showing the value in
  *  force until then; a save sends only the settings that were taken up. */
 type Edits = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null;
-  periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; scoreMid: string | null; scoreHigh: string | null; fiscalStartMonth: string | null; pot: string | null; alertThreshold: string | null; proofKinds: string | null; defaultGrade: string | null; parent: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; rounding: string | null;
+  periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; scoreMid: string | null; scoreHigh: string | null; scoreLog: string | null; fiscalStartMonth: string | null; pot: string | null; alertThreshold: string | null; proofKinds: string | null; defaultGrade: string | null; parent: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; rounding: string | null;
   /** Each grade's own terms as entered (blank: the grade uses the sheet's terms). */
   gradeTerms: Record<string, string | null>;
   /** Each grade's grace days as entered (blank: none). */
@@ -27,9 +27,9 @@ type Edits = { clerkLimit: string | null; floor: string | null; terms: string | 
    *  cap, proof-threshold, note-threshold, review-threshold, rounding); blank: from the sheet's today. */
   from: Record<string, string> };
 const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null,
-  periodNumberingFrom: null, entryDate: null, graceDays: null, escalateAfter: null, reviewSla: null, scoreMid: null, scoreHigh: null, fiscalStartMonth: null, pot: null, alertThreshold: null, proofKinds: null, defaultGrade: null, parent: null, cap: null, proofThreshold: null, noteThreshold: null, reviewThreshold: null, rounding: null, gradeTerms: {}, gradeGrace: {}, gradeProof: {}, gradeClerk: {}, perms: {}, from: {} };
+  periodNumberingFrom: null, entryDate: null, graceDays: null, escalateAfter: null, reviewSla: null, scoreMid: null, scoreHigh: null, scoreLog: null, fiscalStartMonth: null, pot: null, alertThreshold: null, proofKinds: null, defaultGrade: null, parent: null, cap: null, proofThreshold: null, noteThreshold: null, reviewThreshold: null, rounding: null, gradeTerms: {}, gradeGrace: {}, gradeProof: {}, gradeClerk: {}, perms: {}, from: {} };
 type Send = { clerkLimit?: string | null; floor?: string; terms?: number; latePct?: string; policyDate?: string | null;
-  periodNumberingFrom?: string | null; entryDate?: string | null; graceDays?: number | null; escalateAfter?: number | null; reviewSla?: number | null; scoreMid?: number | null; scoreHigh?: number | null; fiscalStartMonth?: number; pot?: string | null; alertThreshold?: string | null; proofKinds?: string | null; defaultGrade?: string | null; parent?: string | null; cap?: string | null; proofThreshold?: string | null; noteThreshold?: string | null; reviewThreshold?: string | null; rounding?: string | null; gradeTerms?: Record<string, number | null>; gradeGrace?: Record<string, number | null>;
+  periodNumberingFrom?: string | null; entryDate?: string | null; graceDays?: number | null; escalateAfter?: number | null; reviewSla?: number | null; scoreMid?: number | null; scoreHigh?: number | null; scoreLog?: string; fiscalStartMonth?: number; pot?: string | null; alertThreshold?: string | null; proofKinds?: string | null; defaultGrade?: string | null; parent?: string | null; cap?: string | null; proofThreshold?: string | null; noteThreshold?: string | null; reviewThreshold?: string | null; rounding?: string | null; gradeTerms?: Record<string, number | null>; gradeGrace?: Record<string, number | null>;
   gradeProof?: Record<string, string | null>;
   gradeClerk?: Record<string, string | null>;
   /** Each action's roles to save (blank: the standing rule). */
@@ -167,6 +167,11 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         saved = await postJson<Settings>(`${base}/score-high`, { user, value: send.scoreHigh });
         const sent = send.scoreHigh === null ? '' : String(send.scoreHigh);
         setEdits((prev) => (prev.scoreHigh !== null && prev.scoreHigh.trim() === sent ? { ...prev, scoreHigh: null } : prev));
+      }
+      if (send.scoreLog !== undefined) {
+        saved = await postJson<Settings>(`${base}/score-log`, { user, value: send.scoreLog });
+        const sent = send.scoreLog;
+        setEdits((prev) => (prev.scoreLog !== null && prev.scoreLog.trim() === sent ? { ...prev, scoreLog: null } : prev));
       }
       if (send.fiscalStartMonth !== undefined) {
         saved = await postJson<Settings>(`${base}/fiscal-start-month`, { user, value: send.fiscalStartMonth });
@@ -317,6 +322,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
 
   const scoreMidShown = settings?.scoreMid === null || settings?.scoreMid === undefined ? '' : String(settings.scoreMid);
 
+  const scoreLogShown = settings?.scoreLog ?? '';
   const scoreHighShown = settings?.scoreHigh === null || settings?.scoreHigh === undefined ? '' : String(settings.scoreHigh);
 
   const fiscalShown = String(settings?.fiscalStartMonth ?? 1);
@@ -484,6 +490,14 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       }
       send.scoreHigh = value === '' ? null : Number(value);
     }
+    if (edits.scoreLog !== null) {
+      const value = edits.scoreLog.trim();
+      if (value !== '' && value !== 'on') {
+        setError('Enter the score log as on, or leave it blank for off.');
+        return;
+      }
+      send.scoreLog = value;
+    }
     if (edits.fiscalStartMonth !== null) {
       const value = edits.fiscalStartMonth.trim();
       if (!/^\d{1,2}$/.test(value) || Number(value) < 1 || Number(value) > 12) {
@@ -607,6 +621,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       send.reviewSla === undefined &&
       send.scoreMid === undefined &&
       send.scoreHigh === undefined &&
+      send.scoreLog === undefined &&
       send.fiscalStartMonth === undefined &&
       send.pot === undefined &&
       send.alertThreshold === undefined &&
@@ -844,6 +859,18 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         </label>{' '}
         <span>
           now: <span data-testid="setting-score-high-current">{scoreHighShown}</span>
+        </span>{' '}
+        <label>
+          Score log (on; blank: off){' '}
+          <input
+            data-testid="setting-score-log"
+            value={edits.scoreLog ?? scoreLogShown}
+            onFocus={() => edits.scoreLog === null && change({ scoreLog: scoreLogShown })}
+            onChange={(e) => change({ scoreLog: e.target.value })}
+          />
+        </label>{' '}
+        <span>
+          now: <span data-testid="setting-score-log-current">{scoreLogShown}</span>
         </span>{' '}
         <label>
           Fiscal year start month (1 to 12){' '}

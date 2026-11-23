@@ -163,6 +163,10 @@ public class Sheet {
     @Column(name = "score_high")
     private Integer scoreHigh;
 
+    /** The score log switch: while on, changing the sheet's today audits each person's score. */
+    @Column(name = "score_log", nullable = false)
+    private boolean scoreLog;
+
     /** The pot, two decimals, shared out over each balanced pool's members; null (blank) is none. */
     /** The fiscal year start month, 1 to 12 (1 unless set); not dated. */
     @Column(name = "fiscal_start_month", nullable = false)
@@ -224,6 +228,7 @@ public class Sheet {
         copy.reviewSla = reviewSla;
         copy.scoreMid = scoreMid;
         copy.scoreHigh = scoreHigh;
+        copy.scoreLog = scoreLog;
         copy.pot = pot;
         copy.alertThreshold = alertThreshold;
         copy.proofKinds = proofKinds;
@@ -526,6 +531,14 @@ public class Sheet {
 
     public void setScoreHigh(Integer scoreHigh) {
         this.scoreHigh = scoreHigh;
+    }
+
+    public boolean isScoreLog() {
+        return scoreLog;
+    }
+
+    public void setScoreLog(boolean scoreLog) {
+        this.scoreLog = scoreLog;
     }
 
     public Integer getEscalateAfter() {
