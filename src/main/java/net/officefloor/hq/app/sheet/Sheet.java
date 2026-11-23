@@ -150,6 +150,11 @@ public class Sheet {
     @Column(name = "escalate_after")
     private Integer escalateAfter;
 
+    /** Review SLA in days: a claim in REVIEW whose review day plus these days is before the sheet's
+     *  today is late for review; null (blank) means none. Not dated. */
+    @Column(name = "review_sla")
+    private Integer reviewSla;
+
     /** The pot, two decimals, shared out over each balanced pool's members; null (blank) is none. */
     /** The fiscal year start month, 1 to 12 (1 unless set); not dated. */
     @Column(name = "fiscal_start_month", nullable = false)
@@ -194,6 +199,7 @@ public class Sheet {
         copy.entryDate = entryDate;
         copy.graceDays = graceDays;
         copy.escalateAfter = escalateAfter;
+        copy.reviewSla = reviewSla;
         copy.pot = pot;
         copy.alertThreshold = alertThreshold;
         copy.fiscalStartMonth = fiscalStartMonth;
@@ -444,6 +450,14 @@ public class Sheet {
     public long nextClaimNumber(long lastInTree) {
         lastClaimNumber = Math.max(lastClaimNumber, lastInTree) + 1;
         return lastClaimNumber;
+    }
+
+    public Integer getReviewSla() {
+        return reviewSla;
+    }
+
+    public void setReviewSla(Integer reviewSla) {
+        this.reviewSla = reviewSla;
     }
 
     public Integer getEscalateAfter() {

@@ -159,6 +159,12 @@ public class RoleController {
             @Min(0) @Max(36500) Integer value) {
     }
 
+    /** The review SLA as entered: a whole number of days, 0 or more, or null (blank) for none. */
+    public record ReviewSlaRequest(
+            @NotBlank @Size(max = 200) String user,
+            @Min(0) @Max(36500) Integer value) {
+    }
+
     public record GraceDaysRequest(
             @NotBlank @Size(max = 200) String user,
             @Min(0) @Max(36500) Integer value) {
@@ -223,13 +229,15 @@ public class RoleController {
      *  {@code alertThreshold} with two decimals, or null when off;
      *  {@code rounding} the rounding mode in force (half-up or half-even), or null for none;
      *  {@code reviewThreshold} with two decimals, or null for none;
-     *  {@code escalateAfter} the escalation gap in days, or null when blank (off). */
+     *  {@code escalateAfter} the escalation gap in days, or null when blank (off);
+     *  {@code reviewSla} the review SLA in days, or null when blank (none). */
     public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct,
             LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
             Map<String, List<DatedValue>> dated, String proofThreshold, Map<String, String> permissions,
             Integer graceDays, String noteThreshold, LocalDate entryDate, Map<String, Integer> gradeGrace,
             Map<String, String> gradeProofThreshold, String pot, String parent, int fiscalStartMonth,
-            String alertThreshold, String rounding, String reviewThreshold, Integer escalateAfter) {
+            String alertThreshold, String rounding, String reviewThreshold, Integer escalateAfter,
+            Integer reviewSla) {
     }
 
     /** A dated setting's value from its from-date: two decimals for money and percents, whole days
@@ -284,7 +292,8 @@ public class RoleController {
                 money(service.alertThreshold(id)),
                 shown(service.rounding(id)),
                 money(service.reviewThreshold(id)),
-                service.escalateAfter(id));
+                service.escalateAfter(id),
+                service.reviewSla(id));
     }
 
     /** The sheet's settings as they stood at the end of {@code day}, each in force on that day. */
@@ -340,7 +349,8 @@ public class RoleController {
                 money(s.getAlertThreshold()),
                 shown(s.roundingModeOn(day)),
                 money(s.reviewThresholdOn(day)),
-                s.getEscalateAfter());
+                s.getEscalateAfter(),
+                s.getReviewSla());
     }
 
     private Map<String, String> permissions(String sheetId) {
@@ -543,6 +553,12 @@ public class RoleController {
     public SettingsView setEscalateAfter(@PathVariable String sheetId,
             @Valid @RequestBody EscalateAfterRequest request) {
         service.setEscalateAfter(sheetId.trim(), request.user().trim(), request.value());
+        return settings(sheetId);
+    }
+
+    @PostMapping("/settings/review-sla")
+    public SettingsView setReviewSla(@PathVariable String sheetId, @Valid @RequestBody ReviewSlaRequest request) {
+        service.setReviewSla(sheetId.trim(), request.user().trim(), request.value());
         return settings(sheetId);
     }
 

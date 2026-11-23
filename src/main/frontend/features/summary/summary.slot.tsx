@@ -9,6 +9,7 @@ import { personDue } from '../rates/rates.slot';
 import { useSheetToday } from '../sheet/sheetToday';
 import { useLate } from '../terms/terms';
 import { useVoidReasons } from '../voidreasons/voidReasons';
+import { isReviewLate, useReviewSla } from '../reviewsla/reviewSla';
 
 /** Every claim status the summary counts, in order. */
 export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'] as const;
@@ -35,6 +36,7 @@ function Summary({ sheetId, user }: { sheetId: string; user: string }) {
   const late = useLate(sheetId, user);
   const cap = useCap(sheetId);
   const voidReasons = useVoidReasons(sheetId).data ?? [];
+  const reviewSla = useReviewSla(sheetId);
 
   const active = people.filter((p) => !p.retired);
   // Each period's due-total in hundredths, and its change from the period starting just before it.
@@ -110,6 +112,12 @@ function Summary({ sheetId, user }: { sheetId: string; user: string }) {
               <td data-testid={`summary-status-${s}-count`}>{statusCount(claims, s)}</td>
             </tr>
           ))}
+          <tr data-testid="summary-review-late">
+            <td>REVIEW late</td>
+            <td data-testid="summary-review-late-count">
+              {claims.filter((c) => isReviewLate(c, reviewSla, today)).length}
+            </td>
+          </tr>
         </tbody>
       </table>
       <table data-testid="summary-void-reasons">

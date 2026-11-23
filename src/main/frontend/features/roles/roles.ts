@@ -21,6 +21,9 @@ export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: st
   /** The escalation gap in days, or null when blank (off): reminding a claim whose previous reminder
    *  was at least this many days before the sheet's today escalates it, once per claim. */
   escalateAfter?: number | null;
+  /** The review SLA in days, or null when blank (none): a claim in REVIEW whose review day plus
+   *  these days is before the sheet's today is late for review. Not dated. */
+  reviewSla?: number | null;
   /** Each grade's own terms in days, or null when the grade uses the sheet's terms. */
   gradeTerms: Record<string, number | null>;
   /** Each grade's grace days in force on the sheet's today, or null for none: a claim whose person's

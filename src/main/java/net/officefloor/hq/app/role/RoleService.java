@@ -350,6 +350,23 @@ public class RoleService {
         return saved;
     }
 
+    /** The sheet's review SLA in days, or null when blank (none). */
+    @Transactional(readOnly = true)
+    public Integer reviewSla(String sheetId) {
+        return sheetRepository.findById(sheetId).map(Sheet::getReviewSla).orElse(null);
+    }
+
+    /** Set the sheet's review SLA; null (blank) is none. */
+    @Transactional
+    public Sheet setReviewSla(String sheetId, String user, Integer days) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        sheet.setReviewSla(days);
+        Sheet saved = sheetRepository.saveAndFlush(sheet);
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=review-sla value="
+                + (days == null ? "" : days.toString()));
+        return saved;
+    }
+
     /** The sheet's escalation gap in days, or null when blank (off). */
     @Transactional(readOnly = true)
     public Integer escalateAfter(String sheetId) {

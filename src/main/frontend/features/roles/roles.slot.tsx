@@ -12,7 +12,7 @@ import type { RoleView, Settings } from './roles';
 /** A setting's field: null until the field is taken up (focused or typed in), showing the value in
  *  force until then; a save sends only the settings that were taken up. */
 type Edits = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null;
-  periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; escalateAfter: string | null; fiscalStartMonth: string | null; pot: string | null; alertThreshold: string | null; parent: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; rounding: string | null;
+  periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; fiscalStartMonth: string | null; pot: string | null; alertThreshold: string | null; parent: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; rounding: string | null;
   /** Each grade's own terms as entered (blank: the grade uses the sheet's terms). */
   gradeTerms: Record<string, string | null>;
   /** Each grade's grace days as entered (blank: none). */
@@ -25,9 +25,9 @@ type Edits = { clerkLimit: string | null; floor: string | null; terms: string | 
    *  cap, proof-threshold, note-threshold, review-threshold, rounding); blank: from the sheet's today. */
   from: Record<string, string> };
 const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null,
-  periodNumberingFrom: null, entryDate: null, graceDays: null, escalateAfter: null, fiscalStartMonth: null, pot: null, alertThreshold: null, parent: null, cap: null, proofThreshold: null, noteThreshold: null, reviewThreshold: null, rounding: null, gradeTerms: {}, gradeGrace: {}, gradeProof: {}, perms: {}, from: {} };
+  periodNumberingFrom: null, entryDate: null, graceDays: null, escalateAfter: null, reviewSla: null, fiscalStartMonth: null, pot: null, alertThreshold: null, parent: null, cap: null, proofThreshold: null, noteThreshold: null, reviewThreshold: null, rounding: null, gradeTerms: {}, gradeGrace: {}, gradeProof: {}, perms: {}, from: {} };
 type Send = { clerkLimit?: string | null; floor?: string; terms?: number; latePct?: string; policyDate?: string | null;
-  periodNumberingFrom?: string | null; entryDate?: string | null; graceDays?: number | null; escalateAfter?: number | null; fiscalStartMonth?: number; pot?: string | null; alertThreshold?: string | null; parent?: string | null; cap?: string | null; proofThreshold?: string | null; noteThreshold?: string | null; reviewThreshold?: string | null; rounding?: string | null; gradeTerms?: Record<string, number | null>; gradeGrace?: Record<string, number | null>;
+  periodNumberingFrom?: string | null; entryDate?: string | null; graceDays?: number | null; escalateAfter?: number | null; reviewSla?: number | null; fiscalStartMonth?: number; pot?: string | null; alertThreshold?: string | null; parent?: string | null; cap?: string | null; proofThreshold?: string | null; noteThreshold?: string | null; reviewThreshold?: string | null; rounding?: string | null; gradeTerms?: Record<string, number | null>; gradeGrace?: Record<string, number | null>;
   gradeProof?: Record<string, string | null>;
   /** Each action's roles to save (blank: the standing rule). */
   perms?: Record<string, string>;
@@ -132,6 +132,11 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         saved = await postJson<Settings>(`${base}/escalate-after`, { user, value: send.escalateAfter });
         const sent = send.escalateAfter === null ? '' : String(send.escalateAfter);
         setEdits((prev) => (prev.escalateAfter !== null && prev.escalateAfter.trim() === sent ? { ...prev, escalateAfter: null } : prev));
+      }
+      if (send.reviewSla !== undefined) {
+        saved = await postJson<Settings>(`${base}/review-sla`, { user, value: send.reviewSla });
+        const sent = send.reviewSla === null ? '' : String(send.reviewSla);
+        setEdits((prev) => (prev.reviewSla !== null && prev.reviewSla.trim() === sent ? { ...prev, reviewSla: null } : prev));
       }
       if (send.fiscalStartMonth !== undefined) {
         saved = await postJson<Settings>(`${base}/fiscal-start-month`, { user, value: send.fiscalStartMonth });
@@ -263,6 +268,8 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
 
   const escalateShown = settings?.escalateAfter === null || settings?.escalateAfter === undefined ? '' : String(settings.escalateAfter);
 
+  const reviewSlaShown = settings?.reviewSla === null || settings?.reviewSla === undefined ? '' : String(settings.reviewSla);
+
   const fiscalShown = String(settings?.fiscalStartMonth ?? 1);
 
   const permShown = (action: string): string => settings?.permissions?.[action] ?? '';
@@ -393,6 +400,14 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       }
       send.escalateAfter = value === '' ? null : Number(value);
     }
+    if (edits.reviewSla !== null) {
+      const value = edits.reviewSla.trim();
+      if (value !== '' && !DAYS.test(value)) {
+        setError('Enter the review SLA as a whole number of days, 0 or more, or leave it blank for none.');
+        return;
+      }
+      send.reviewSla = value === '' ? null : Number(value);
+    }
     if (edits.fiscalStartMonth !== null) {
       const value = edits.fiscalStartMonth.trim();
       if (!/^\d{1,2}$/.test(value) || Number(value) < 1 || Number(value) > 12) {
@@ -496,6 +511,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       send.periodNumberingFrom === undefined &&
       send.graceDays === undefined &&
       send.escalateAfter === undefined &&
+      send.reviewSla === undefined &&
       send.fiscalStartMonth === undefined &&
       send.pot === undefined &&
       send.alertThreshold === undefined &&
@@ -673,6 +689,19 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         </label>{' '}
         <span>
           now: <span data-testid="setting-escalate-after-current">{escalateShown}</span>
+        </span>{' '}
+        <label>
+          Review SLA (days a claim may wait in REVIEW; blank: none){' '}
+          <input
+            data-testid="setting-review-sla"
+            inputMode="numeric"
+            value={edits.reviewSla ?? reviewSlaShown}
+            onFocus={() => edits.reviewSla === null && change({ reviewSla: reviewSlaShown })}
+            onChange={(e) => change({ reviewSla: e.target.value })}
+          />
+        </label>{' '}
+        <span>
+          now: <span data-testid="setting-review-sla-current">{reviewSlaShown}</span>
         </span>{' '}
         <label>
           Fiscal year start month (1 to 12){' '}
