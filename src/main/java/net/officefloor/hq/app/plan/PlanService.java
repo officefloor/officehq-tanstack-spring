@@ -106,9 +106,9 @@ public class PlanService {
     }
 
     /** Make every plan's due DRAFT claims; answers how many were made. Not one transaction: each
-     *  claim is added (or refused and skipped) in its own. */
+     *  claim is added (or refused and skipped) in its own. A viewer, or anyone on an archived
+     *  sheet, is refused once there is a claim to make; with nothing due, none are made (0). */
     public int generate(String sheetId, String user) {
-        sheets.requireWriter(sheetId, user);
         LocalDate today = sheets.today(sheetId);
         if (today == null) {
             return 0;
@@ -120,6 +120,7 @@ public class PlanService {
                 if (planClaims.existsByPlanIdAndPlanDate(plan.getId(), day)) {
                     continue;
                 }
+                sheets.requireWriter(sheetId, user);
                 LocalDate date = day;
                 try {
                     transactions.executeWithoutResult(status -> {
