@@ -60,9 +60,12 @@ public class RollupService {
     private final SheetRepository sheets;
     private final Audit audit;
     private final ClaimLogRepository log;
+    private final net.officefloor.hq.app.history.HistoryService history;
 
     public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
-            SheetRepository sheets, Audit audit, ClaimLogRepository log, net.officefloor.hq.app.rate.RateChain chain) {
+            SheetRepository sheets, Audit audit, ClaimLogRepository log, net.officefloor.hq.app.rate.RateChain chain,
+            net.officefloor.hq.app.history.HistoryService history) {
+        this.history = history;
         this.chain = chain;
         this.log = log;
         this.people = people;
@@ -75,11 +78,41 @@ public class RollupService {
     /** The sheet's figures as they stand now. */
     @Transactional(readOnly = true)
     public Snapshot snapshot(String sheetId) {
-        Optional<Sheet> sheet = sheets.findById(sheetId);
+        return snapshot(sheets.findById(sheetId), chain.of(sheetId),
+                claims.findBySheetIdOrderByListSeqDescIdDesc(sheetId),
+                people.findBySheetIdOrderByPositionAscIdAsc(sheetId));
+    }
+
+    /** The sheet's figures as they stood at the end of {@code day}: its people, claims, settings and
+     *  rates as they stood then (see {@link HistoryService}), the day standing in for its today. The
+     *  sheets above it are as they are linked now, each one's rates as of the day. A sheet with
+     *  nothing recorded by then has no people. */
+    @Transactional(readOnly = true)
+    public Snapshot snapshotAsOf(String sheetId, LocalDate day) {
+        Sheet sheet = history.sheetAsOf(sheetId, day);
+        if (sheet == null) {
+            return new Snapshot(new LinkedHashMap<>(), ZERO, ZERO, ZERO);
+        }
+        List<List<Rate>> ratesThen = new ArrayList<>();
+        ratesThen.add(List.copyOf(history.asOf(sheetId, Rate.class, day).values()));
+        for (String ancestor : chain.ancestors(sheetId)) {
+            ratesThen.add(List.copyOf(history.asOf(ancestor, Rate.class, day).values()));
+        }
+        List<Claim> claimsThen = new ArrayList<>(history.asOf(sheetId, Claim.class, day).values());
+        claimsThen.sort(java.util.Comparator.comparing(Claim::getListSeq,
+                java.util.Comparator.nullsLast(java.util.Comparator.<Long>reverseOrder()))
+                .thenComparing(Claim::getId, java.util.Comparator.nullsLast(java.util.Comparator.<Long>reverseOrder())));
+        List<Person> peopleThen = new ArrayList<>(history.asOf(sheetId, Person.class, day).values());
+        peopleThen.sort(Person.LIST_ORDER);
+        return snapshot(Optional.of(sheet), ratesThen, claimsThen, peopleThen);
+    }
+
+    /** The figures of a sheet ({@code sheet}, whose today the figures are taken on) from its rate
+     *  chain, its claims (newest first) and its people (in list order). */
+    private static Snapshot snapshot(Optional<Sheet> sheet, List<List<Rate>> sheetRates, List<Claim> all,
+            List<Person> sheetPeople) {
         LocalDate today = sheet.map(Sheet::getToday).orElse(null);
-        List<List<Rate>> sheetRates = chain.of(sheetId);
         Map<Long, List<Claim>> byPerson = new LinkedHashMap<>();
-        List<Claim> all = claims.findBySheetIdOrderByListSeqDescIdDesc(sheetId);
         for (Claim c : all) {
             byPerson.computeIfAbsent(c.getPersonId(), k -> new ArrayList<>()).add(c);
         }
@@ -87,7 +120,7 @@ public class RollupService {
         BigDecimal claimedTotal = ZERO;
         List<BigDecimal> dueFigures = new ArrayList<>();
         List<BigDecimal> overdueFigures = new ArrayList<>();
-        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
+        for (Person p : sheetPeople) {
             Optional<Rate> rate = today == null ? Optional.empty() : inForce(sheetRates, p.gradeOn(today), today);
             BigDecimal claimed = ZERO;
             BigDecimal due = ZERO;
@@ -170,6 +203,52 @@ public class RollupService {
             Person p = byId.get(c.getPersonId());
             if (p == null || c.isDeferredOn(today) || c.getDueBy().isBefore(from) || c.getDueBy().isAfter(to)
                     || !countsAsOf(p, c, statusAsOf(c, logs.getOrDefault(c.getId(), List.of()), to), today)) {
+                continue;
+            }
+            BigDecimal figure = figure(c, net.officefloor.hq.app.rate.RateChain.forClaim(sheetRates, p.gradeOn(c.getDate()), c),
+                    rounding(sheet, c, all));
+            if (figure != null) {
+                totals.merge(p.getId(), dueOf(sheet, c, p.gradeOn(c.getDate()), figure), BigDecimal::add);
+            }
+        }
+        totals.replaceAll((id, t) -> t.setScale(2));
+        return totals;
+    }
+
+    /** Each person's carried figure for a period running {@code from}..{@code to} (inclusive), for
+     *  every person on the sheet (in the order they were added): the figures of their claims whose
+     *  due-by falls in a period ending before this one starts ({@code periodEndOf} gives the to-date
+     *  of the period a day falls in, if any), that were still OPEN or PENDING at the end of {@code to}
+     *  by their status log, and that counted then — each figure as it counts in their due-total now;
+     *  no such claims sum to 0.00. */
+    @Transactional(readOnly = true)
+    public Map<Long, BigDecimal> carriedByPerson(String sheetId, LocalDate from, LocalDate to,
+            java.util.function.Function<LocalDate, Optional<LocalDate>> periodEndOf) {
+        List<List<Rate>> sheetRates = chain.of(sheetId);
+        Optional<Sheet> sheet = sheets.findById(sheetId);
+        LocalDate today = sheet.map(Sheet::getToday).orElse(null);
+        Map<Long, Person> byId = new LinkedHashMap<>();
+        Map<Long, BigDecimal> totals = new LinkedHashMap<>();
+        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
+            byId.put(p.getId(), p);
+            totals.put(p.getId(), ZERO);
+        }
+        List<Claim> all = claims.findBySheetIdOrderByListSeqDescIdDesc(sheetId);
+        Map<Long, List<ClaimLogEntry>> logs = new java.util.HashMap<>();
+        for (ClaimLogEntry e : log.findBySheetIdOrderByIdAsc(sheetId)) {
+            logs.computeIfAbsent(e.getClaimId(), k -> new ArrayList<>()).add(e);
+        }
+        for (Claim c : all) {
+            Person p = byId.get(c.getPersonId());
+            if (p == null || c.isDeferredOn(today) || c.getDueBy() == null) {
+                continue;
+            }
+            Optional<LocalDate> ownEnd = periodEndOf.apply(c.getDueBy());
+            if (ownEnd.isEmpty() || !ownEnd.get().isBefore(from)) {
+                continue;
+            }
+            ClaimStatus status = statusAsOf(c, logs.getOrDefault(c.getId(), List.of()), to);
+            if (status == null || !status.isOpen() || !countsAsOf(p, c, status, today)) {
                 continue;
             }
             BigDecimal figure = figure(c, net.officefloor.hq.app.rate.RateChain.forClaim(sheetRates, p.gradeOn(c.getDate()), c),

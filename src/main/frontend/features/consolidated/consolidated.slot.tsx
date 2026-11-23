@@ -12,8 +12,9 @@ const isConsolidated = (key: readonly unknown[]) => key[0] === 'sheet' && key[2]
 /**
  * The consolidated figures over the sheet and all its descendants (the sheets naming it as their
  * parent, theirs, and so on): the people, and the due- and overdue-totals each sheet shows, added
- * up. A sheet with no children shows its own figures. Like the tree, they are not dated: they are
- * the figures as they stand now, whatever the screen's as-of date. They are re-read each time the
+ * up. A sheet with no children shows its own figures. While the screen has an as-of date they are
+ * taken as of it: every sheet of the tree as it stood at the end of that date, that date its today
+ * (the server reads the date from the request). They are re-read each time the
  * sheet's other reads settle, so they follow every change made on this screen.
  */
 function Consolidated({ sheetId }: { sheetId: string; user: string }) {

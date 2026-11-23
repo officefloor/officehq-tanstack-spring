@@ -432,6 +432,21 @@ export function personPeriodShown(period: Period, person: Person, claims: Claim[
   return showHundredths(personPeriodDue(period, person, claims, rate, floor, late));
 }
 
+/** A person's carried figure shown for a period: fixed at closing while the period is closed or soft-closed (0.00 for
+ *  a person added after), else live. */
+export function personCarriedShown(
+  period: Period,
+  periods: Period[],
+  person: Person,
+  claims: Claim[],
+  rate: RateOn,
+  floor: FloorOn,
+  late: Late,
+): string {
+  if (period.closed || period.soft) return period.personCarried?.[String(person.id)] ?? '0.00';
+  return showHundredths(personPeriodCarried(period, periods, person, claims, rate, floor, late));
+}
+
 /** A header cell per period on the sheet. */
 function PeriodsHead({ sheetId }: { sheetId: string; user: string }) {
   const periods = usePeriods(sheetId).data ?? [];
@@ -460,7 +475,7 @@ function PersonPeriods({ sheetId, user, person }: { sheetId: string; user: strin
         <Fragment key={p.id}>
           <td data-testid={`person-period-${p.name}-due-total`}>{personPeriodShown(p, person, claims, rate, floor, late)}</td>
           <td data-testid={`person-period-${p.name}-carried`}>
-            {showHundredths(personPeriodCarried(p, periods, person, claims, rate, floor, late))}
+            {personCarriedShown(p, periods, person, claims, rate, floor, late)}
           </td>
         </Fragment>
       ))}

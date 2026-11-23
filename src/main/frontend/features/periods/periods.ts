@@ -3,7 +3,7 @@ import { getJson } from '../../api/http';
 
 /** A period on the sheet: a unique name and an inclusive from and to date (yyyy-mm-dd); a closed
  *  period carries the due-total fixed when it was closed (two decimals), null while open, and each
- *  person's due-total for it fixed then, by person id (empty while open). */
+ *  person's due-total and carried figure for it fixed then, by person id (empty while open). */
 export type Period = {
   id: number;
   name: string;
@@ -14,6 +14,8 @@ export type Period = {
   soft: boolean;
   closedTotal: string | null;
   personTotals: Record<string, string>;
+  /** Each person's carried figure fixed at closing or soft-closing, by person id (empty while open). */
+  personCarried: Record<string, string>;
   /** The most OPEN or PENDING claims a person may have in the period; null for no cap. */
   cap: number | null;
 };

@@ -76,11 +76,12 @@ public class SheetController {
         return service.withDescendants(id.trim());
     }
 
-    /** The consolidated figures over the sheet and its descendants, as they stand now: like the
-     *  tree, they are not dated, so a screen's as-of date does not move them. */
+    /** The consolidated figures over the sheet and its descendants: as they stand now, or, while
+     *  the screen has an as-of date, each sheet of the tree as it stood at the end of that date (the
+     *  date standing in for its today). The tree itself is as it is linked now. */
     @GetMapping("/{id}/consolidated")
     public SheetService.Consolidated consolidated(@PathVariable String id) {
-        return service.consolidated(id.trim());
+        return service.consolidated(id.trim(), asOf.date().orElse(null));
     }
 
     /** The people on the sheet and the other sheets of its tree whose name or an alias contains

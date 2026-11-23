@@ -258,6 +258,7 @@ public class PersonTransferService {
         statements.deleteAll(fromStatements);
         statements.flush();
         jdbc.update("DELETE FROM period_person_total WHERE person_id = ?", from.getId());
+        jdbc.update("DELETE FROM period_person_carried WHERE person_id = ?", from.getId());
         String name = from.getName();
         people.delete(from);
         people.flush();

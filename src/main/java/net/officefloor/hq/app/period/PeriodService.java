@@ -140,16 +140,25 @@ public class PeriodService {
         if (period.isClosed() || period.isSoftClosed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "That period is already closed");
         }
-        period.softClose(rollup.dueByPersonBetween(sheetId, period.getFromDate(), period.getToDate()));
+        period.softClose(rollup.dueByPersonBetween(sheetId, period.getFromDate(), period.getToDate()),
+                carried(sheetId, period));
         Period saved = periods.saveAndFlush(period);
         audit.recordOnCommit("PERIOD_SOFT_CLOSED sheet=" + sheetId + " by=" + user
                 + " period=" + saved.getName() + " total=" + saved.getClosedTotal().toPlainString());
         return saved;
     }
 
+    /** Each person's carried figure for a period as it stands now (see {@link RollupService#carriedByPerson}). */
+    private java.util.Map<Long, java.math.BigDecimal> carried(String sheetId, Period period) {
+        List<Period> all = periods.findBySheetIdOrderByFromDateAsc(sheetId);
+        return rollup.carriedByPerson(sheetId, period.getFromDate(), period.getToDate(), day -> all.stream()
+                .filter(p -> p.contains(day)).findFirst().map(Period::getToDate));
+    }
+
     /** Close a period now: fix its due-total as it stands and audit it, with {@code tail} at the end. */
     private Period fix(String sheetId, String user, Period period, String tail) {
-        period.close(rollup.dueByPersonBetween(sheetId, period.getFromDate(), period.getToDate()));
+        period.close(rollup.dueByPersonBetween(sheetId, period.getFromDate(), period.getToDate()),
+                carried(sheetId, period));
         Period saved = periods.saveAndFlush(period);
         audit.recordOnCommit("PERIOD_CLOSED sheet=" + sheetId + " by=" + user
                 + " period=" + saved.getName() + " total=" + saved.getClosedTotal().toPlainString() + tail);

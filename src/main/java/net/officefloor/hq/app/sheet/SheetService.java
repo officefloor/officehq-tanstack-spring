@@ -96,18 +96,27 @@ public class SheetService {
         return out;
     }
 
-    /** The consolidated figures over the sheet and its descendants, as they stand now (not dated):
-     *  the people on them, and each sheet's due- and overdue-totals added up (plain, two decimals). */
+    /** The consolidated figures over the sheet and its descendants: the people on them, and each
+     *  sheet's due- and overdue-totals added up (plain, two decimals). */
     public record Consolidated(int people, String dueTotal, String overdueTotal) {
     }
 
+    /** The consolidated figures as they stand now. */
     @Transactional(readOnly = true)
     public Consolidated consolidated(String id) {
+        return consolidated(id, null);
+    }
+
+    /** The consolidated figures as they stand now ({@code day} null), or as of {@code day}: every
+     *  sheet of the tree (its descendants as linked now) as it stood at the end of that day, the day
+     *  standing in for each sheet's today. */
+    @Transactional(readOnly = true)
+    public Consolidated consolidated(String id, LocalDate day) {
         int count = 0;
         java.math.BigDecimal due = java.math.BigDecimal.ZERO.setScale(2);
         java.math.BigDecimal overdue = java.math.BigDecimal.ZERO.setScale(2);
         for (String sheet : withDescendants(id)) {
-            RollupService.Snapshot figures = rollup.snapshot(sheet);
+            RollupService.Snapshot figures = day == null ? rollup.snapshot(sheet) : rollup.snapshotAsOf(sheet, day);
             count += figures.people().size();
             due = due.add(figures.dueTotal());
             overdue = overdue.add(figures.overdueTotal());

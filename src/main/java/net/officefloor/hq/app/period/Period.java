@@ -51,6 +51,13 @@ public class Period {
     @Column(name = "total", precision = 14, scale = 2)
     private Map<Long, BigDecimal> personTotals = new LinkedHashMap<>();
 
+    /** Each person's carried figure for the period, fixed when it was closed; empty while it is open. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "period_person_carried", joinColumns = @JoinColumn(name = "period_id"))
+    @MapKeyColumn(name = "person_id")
+    @Column(name = "carried", precision = 14, scale = 2)
+    private Map<Long, BigDecimal> personCarried = new LinkedHashMap<>();
+
     /** Whether the period is soft-closed: its figures are fixed but its claims may still change. */
     @Column(name = "soft_closed", nullable = false)
     private boolean softClosed;
@@ -115,6 +122,10 @@ public class Period {
         return personTotals;
     }
 
+    public Map<Long, BigDecimal> getPersonCarried() {
+        return personCarried;
+    }
+
     /** Close the period, fixing each person's due-total for it; its own due-total is their sum. */
     public void close(Map<Long, BigDecimal> totals) {
         this.personTotals.clear();
@@ -123,9 +134,16 @@ public class Period {
         this.softClosed = false;
     }
 
-    /** Soft-close the period: fix the figures as {@link #close} does, but leave its claims changeable. */
-    public void softClose(Map<Long, BigDecimal> totals) {
+    /** Close the period as {@link #close(Map)} does, also fixing each person's carried figure for it. */
+    public void close(Map<Long, BigDecimal> totals, Map<Long, BigDecimal> carried) {
         close(totals);
+        this.personCarried.clear();
+        this.personCarried.putAll(carried);
+    }
+
+    /** Soft-close the period: fix the figures as {@link #close} does, but leave its claims changeable. */
+    public void softClose(Map<Long, BigDecimal> totals, Map<Long, BigDecimal> carried) {
+        close(totals, carried);
         this.softClosed = true;
     }
 
@@ -134,6 +152,7 @@ public class Period {
         this.closedTotal = null;
         this.softClosed = false;
         this.personTotals.clear();
+        this.personCarried.clear();
     }
 
     /** Whether a day falls inside this period. */
