@@ -1,0 +1,156 @@
+diff --git a/src/main/frontend/features/policy/policy.slot.tsx b/src/main/frontend/features/policy/policy.slot.tsx
+new file mode 100644
+index 0000000..5507cab
+--- /dev/null
++++ b/src/main/frontend/features/policy/policy.slot.tsx
+@@ -0,0 +1,50 @@
++import { useState } from 'react';
++import { getJson } from '../../api/http';
++import { SheetPanels } from '../../slots/defs/sheetPanels';
++
++/** One policy version: its number, from-date (null: from the start), the change that made it and its claim count. */
++type PolicyVersion = { version: number; from: string | null; key: string; value: string; claims: number };
++
++const policyVersionsPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}/policy-versions`;
++
++/**
++ * The policy viewer: on demand, the sheet's policy versions, oldest first, one line each as
++ * `<version> <from or start> <key>=<value> <count of claims whose policy version it is>`.
++ * Each press re-reads the store.
++ */
++function PolicyViewer({ sheet }: { user: string; sheet: string }) {
++  const [shown, setShown] = useState<{ sheet: string; versions: PolicyVersion[] } | null>(null);
++  const [error, setError] = useState('');
++
++  const show = () => {
++    setError('');
++    getJson<PolicyVersion[]>(policyVersionsPath(sheet))
++      .then((versions) => setShown({ sheet, versions }))
++      .catch(() => setError('The policy versions could not be read.'));
++  };
++
++  const versions = shown && shown.sheet === sheet ? shown.versions : [];
++
++  return (
++    <section data-testid="policy-panel">
++      <h2>Policy versions</h2>
++      <button type="button" data-testid="policy-show" onClick={show}>
++        Show policy versions
++      </button>
++      <ul>
++        {versions.map((v) => (
++          <li key={v.version} data-testid="policy-line">
++            {`${v.version} ${v.from ?? 'start'} ${v.key}=${v.value} ${v.claims}`}
++          </li>
++        ))}
++      </ul>
++      {error && (
++        <p role="alert" data-testid="policy-error">
++          {error}
++        </p>
++      )}
++    </section>
++  );
++}
++
++export const contribution = SheetPanels.fill({ order: 6.6, Component: PolicyViewer });
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 31771a5..0041f87 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -183,6 +183,31 @@ public class ClaimController {
+         this.templates = templates;
+     }
+ 
++    /**
++     * One policy version as the viewer shows it: its number (from 1, in the order made), its
++     * from-date (null: from the start), the setting it changed with its value (blank for none) and
++     * how many of the sheet's claims fall under it (their date's version in force).
++     */
++    public record PolicyVersionView(int version, LocalDate from, String key, String value, int claims) {
++    }
++
++    /** The sheet's policy versions, oldest first, each with the count of claims whose version it is. */
++    @GetMapping("/policy-versions")
++    public List<PolicyVersionView> policyVersions(@PathVariable @NotBlank @Size(max = 100) String sheet) {
++        net.officefloor.hq.app.sheet.PolicyVersions policies = service.policyVersions(sheet);
++        int[] counts = new int[policies.current() + 1];
++        for (Claim c : service.list(sheet)) {
++            counts[policies.on(c.getDate())]++;
++        }
++        List<net.officefloor.hq.app.sheet.PolicyVersions.Version> versions = policies.versions();
++        List<PolicyVersionView> out = new java.util.ArrayList<>();
++        for (int i = 0; i < versions.size(); i++) {
++            var v = versions.get(i);
++            out.add(new PolicyVersionView(i + 1, v.from(), v.key(), v.value() == null ? "" : v.value(), counts[i + 1]));
++        }
++        return out;
++    }
++
+     /** The sheet's claims, newest first. */
+     @GetMapping("/claims")
+     public List<ClaimView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/PolicyVersions.java b/src/main/java/net/officefloor/hq/app/sheet/PolicyVersions.java
+index 7273141..50299a4 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/PolicyVersions.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/PolicyVersions.java
+@@ -10,25 +10,34 @@ import java.util.Set;
+  * new version, numbered from 1 in the order made. Each version holds the from-date of its change
+  * (null: none, it counts on every date).
+  */
+-public record PolicyVersions(List<LocalDate> froms) {
++public record PolicyVersions(List<Version> versions) {
++
++    /** One version: the change that made it (the setting's key, its value, null for blank) and its from-date. */
++    public record Version(LocalDate from, String key, String value) {
++    }
+ 
+     /** The keys of the settings a policy version is made of. */
+     public static final Set<String> KEYS = Set.of(DatedSettings.ROUNDING, DatedSettings.FLOOR, DatedSettings.CAP,
+             DatedSettings.TERMS, DatedSettings.LATE_PCT, DatedSettings.CLERK_LIMIT);
+ 
+     public PolicyVersions {
+-        froms = java.util.Collections.unmodifiableList(new java.util.ArrayList<>(froms));
++        versions = java.util.Collections.unmodifiableList(new java.util.ArrayList<>(versions));
++    }
++
++    /** The from-dates of the versions, in the order made. */
++    public List<LocalDate> froms() {
++        return versions.stream().map(Version::from).toList();
+     }
+ 
+     /** The current version number: how many versions have been made (0: none). */
+     public int current() {
+-        return froms.size();
++        return versions.size();
+     }
+ 
+     /** The version in force on the date: how many versions have a from-date on or before it (or none). */
+     public int on(LocalDate date) {
+         int n = 0;
+-        for (LocalDate from : froms) {
++        for (LocalDate from : froms()) {
+             if (from == null || date == null || !from.isAfter(date)) {
+                 n++;
+             }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 6aa03f9..234c12d 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -94,13 +94,13 @@ public class SheetService {
+     @Transactional(readOnly = true)
+     public PolicyVersions policyVersions(String id) {
+         today(id);
+-        java.util.List<LocalDate> froms = new java.util.ArrayList<>();
++        java.util.List<PolicyVersions.Version> versions = new java.util.ArrayList<>();
+         for (DatedSettingChange c : datedChanges.findBySheetIdOrderByIdAsc(id)) {
+             if (PolicyVersions.KEYS.contains(c.getKey())) {
+-                froms.add(c.getFrom());
++                versions.add(new PolicyVersions.Version(c.getFrom(), c.getKey(), c.getValue()));
+             }
+         }
+-        return new PolicyVersions(froms);
++        return new PolicyVersions(versions);
+     }
+ 
+     /**
