@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.claim;
 
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -8,7 +9,10 @@ import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonService;
+import net.officefloor.hq.app.Audit;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
@@ -26,7 +30,13 @@ public class BulkOpenService {
     private final ClaimService claims;
     private final PersonService people;
 
-    public BulkOpenService(ClaimService claims, PersonService people) {
+    private final TransactionTemplate transactions;
+    private final Audit audit;
+
+    public BulkOpenService(ClaimService claims, PersonService people, PlatformTransactionManager transactionManager,
+            Audit audit) {
+        this.transactions = new TransactionTemplate(transactionManager);
+        this.audit = audit;
         this.claims = claims;
         this.people = people;
     }
@@ -41,23 +51,37 @@ public class BulkOpenService {
         return new Result(counts[0], counts[1]);
     }
 
-    /** Settles every selected claim that can be settled, each exactly as its Settle button would
-     *  (a clerk above the limit sends it to PENDING, which counts as settled), in list order. */
+    /** All or nothing: settles every selected claim, each exactly as its Settle button would (a
+     *  clerk above the limit sends it to PENDING, which counts as settled), in list order, in one
+     *  transaction. If any one of them is refused, none is settled, every one counts as refused and
+     *  nothing is written. A batch that goes through ends with one BATCH_SETTLED line. */
     public SettleResult settle(String sheetId, String user, Collection<Long> ids) {
-        // A bulk settle that settles at least one claim is a batch: its first settled claim gives
-        // out the sheet's next batch number, and every claim it settles carries that number.
-        Long batch = null;
-        int done = 0;
-        int refused = 0;
-        for (Long id : ordered(sheetId, ids)) {
-            try {
-                batch = claims.settleInBatch(sheetId, user, id, batch).getSettleBatch();
-                done++;
-            } catch (ResponseStatusException e) {
-                refused++;
+        List<Long> order = ordered(sheetId, ids);
+        SettleResult result = transactions.execute(status -> {
+            // The batch's first settled claim gives out the sheet's next batch number, and every
+            // claim it settles carries that number.
+            Long batch = null;
+            BigDecimal total = BigDecimal.ZERO.setScale(2);
+            for (Long id : order) {
+                Claim settled;
+                try {
+                    settled = claims.settleInBatch(sheetId, user, id, batch);
+                } catch (ResponseStatusException e) {
+                    status.setRollbackOnly();
+                    return new SettleResult(0, order.size());
+                }
+                batch = settled.getSettleBatch();
+                if (settled.getStatus() == ClaimStatus.SETTLED && settled.getSettledDue() != null) {
+                    total = total.add(settled.getSettledDue());
+                }
             }
-        }
-        return new SettleResult(done, refused);
+            if (batch != null) {
+                audit.recordOnCommit("BATCH_SETTLED sheet=" + sheetId + " by=" + user + " batch=" + batch
+                        + " count=" + order.size() + " total=" + total.toPlainString());
+            }
+            return new SettleResult(order.size(), 0);
+        });
+        return result;
     }
 
     /** How many of the selected claims were moved to another person and how many refused. */
