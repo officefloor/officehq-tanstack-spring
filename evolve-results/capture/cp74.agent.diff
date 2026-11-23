@@ -1,0 +1,956 @@
+diff --git a/src/main/frontend/api/http.ts b/src/main/frontend/api/http.ts
+index d3c53d3..4fe0864 100644
+--- a/src/main/frontend/api/http.ts
++++ b/src/main/frontend/api/http.ts
+@@ -10,8 +10,33 @@ export class HttpError extends Error {
+   }
+ }
+ 
++/** The search-param key of this screen's as-of date (yyyy-mm-dd); absent when none is set. */
++export const AS_OF = 'asOf';
++
++/** This screen's as-of date ('' when none): sent with every request, so every read shows the sheet
++ *  as it stood at the end of that date and the server refuses every change. Kept with the URL's
++ *  search param of the same name (features/asof). */
++let asOfDate = (() => {
++  try {
++    const raw = new URLSearchParams(window.location.search).get(AS_OF) ?? '';
++    return raw.replace(/^"|"$/g, '');
++  } catch {
++    return '';
++  }
++})();
++
++export function currentAsOf(): string {
++  return asOfDate;
++}
++
++export function setCurrentAsOf(date: string): void {
++  asOfDate = date;
++}
++
+ async function send<T>(path: string, init?: RequestInit): Promise<T> {
+-  const res = await fetch(path, init);
++  const headers = new Headers(init?.headers);
++  if (asOfDate !== '') headers.set('X-As-Of', asOfDate);
++  const res = await fetch(path, { ...init, headers });
+   if (!res.ok) {
+     throw new HttpError(`${init?.method ?? 'GET'} ${path} -> ${res.status}`, res.status);
+   }
+diff --git a/src/main/frontend/features/asof/asof.slot.tsx b/src/main/frontend/features/asof/asof.slot.tsx
+new file mode 100644
+index 0000000..92e2a13
+--- /dev/null
++++ b/src/main/frontend/features/asof/asof.slot.tsx
+@@ -0,0 +1,81 @@
++import { useState } from 'react';
++import type { FormEvent } from 'react';
++import { useQueryClient } from '@tanstack/react-query';
++import { AS_OF, currentAsOf, setCurrentAsOf } from '../../api/http';
++import { SheetMain } from '../../slots/defs/sheetMain';
++import { asString, useSearchParam } from '../../url/useSearchParam';
++
++/**
++ * This screen's as-of date: while one is set, every panel shows the sheet as it stood at the end of
++ * that date (the date standing in for the sheet's today) and every change is refused. The date is
++ * sent with every request (api/http.ts) and kept in the URL; it belongs to this screen only.
++ */
++function AsOfPanel({ sheetId }: { sheetId: string; user: string }) {
++  const [asOf, setAsOf] = useSearchParam(AS_OF, asString);
++  const [typed, setTyped] = useState('');
++  const [error, setError] = useState('');
++  const queryClient = useQueryClient();
++
++  // The URL is where the date lives; requests read it from the http module, kept in step here.
++  if (currentAsOf() !== asOf) setCurrentAsOf(asOf);
++
++  const apply = async (date: string) => {
++    setCurrentAsOf(date);
++    setAsOf(date === '' ? undefined : date);
++    // Everything on the sheet is re-read as of the new date (or as it is now).
++    await queryClient.resetQueries({ queryKey: ['sheet', sheetId] });
++  };
++
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    setError('');
++    const date = typed.trim();
++    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
++      setError('Enter a date (yyyy-mm-dd).');
++      return;
++    }
++    void apply(date);
++  };
++
++  return (
++    <section data-testid="asof-panel">
++      <p>
++        As of: <strong data-testid="sheet-asof">{asOf}</strong>
++      </p>
++      <form onSubmit={submit}>
++        <label>
++          Show as of{' '}
++          <input
++            type="date"
++            data-testid="asof-date"
++            value={typed}
++            onChange={(e) => {
++              setTyped(e.target.value);
++              setError('');
++            }}
++          />
++        </label>{' '}
++        <button type="submit" data-testid="asof-set">
++          Set
++        </button>{' '}
++        <button
++          type="button"
++          data-testid="asof-clear"
++          onClick={() => {
++            setError('');
++            void apply('');
++          }}
++        >
++          Clear
++        </button>
++      </form>
++      {error && (
++        <p role="alert" data-testid="asof-error">
++          {error}
++        </p>
++      )}
++    </section>
++  );
++}
++
++export const contribution = SheetMain.fill({ order: 1, Component: AsOfPanel });
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index e9f8a82..c153e6e 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -39,7 +39,11 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
+         queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+       ]);
+     },
+-    onError: () => setError('That statement could not be taken.'),
++    onError: () => {
++      // The date entered goes with the attempt: a refused one does not carry into the next press.
++      setAsOf('');
++      setError('That statement could not be taken.');
++    },
+   });
+   const cancel = useMutation({
+     mutationFn: () =>
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 61e5645..45ba388 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -1,5 +1,8 @@
+ package net.officefloor.hq.app.claim;
+ 
++import java.util.Comparator;
++import net.officefloor.hq.app.history.AsOf;
++import net.officefloor.hq.app.history.HistoryService;
+ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.Digits;
+ import jakarta.validation.constraints.NotBlank;
+@@ -116,9 +119,13 @@ public class ClaimController {
+     }
+ 
+     private final ClaimService service;
++    private final AsOf asOf;
++    private final HistoryService history;
+ 
+-    public ClaimController(ClaimService service) {
++    public ClaimController(ClaimService service, AsOf asOf, HistoryService history) {
+         this.service = service;
++        this.asOf = asOf;
++        this.history = history;
+     }
+ 
+     /** Every claim on the sheet, newest first. */
+@@ -126,6 +133,16 @@ public class ClaimController {
+     public List<ClaimView> list(@PathVariable String sheetId) {
+         String id = sheetId.trim();
+         Map<Long, List<ClaimLogEntry>> logs = service.logs(id);
++        LocalDate day = asOf.date().orElse(null);
++        if (day != null) {
++            // As of a day: each claim as it stood then, with the log lines given by then.
++            return history.listAsOf(id, Claim.class, day).stream()
++                    .sorted(Comparator.comparing(Claim::getListSeq, Comparator.nullsFirst(Comparator.reverseOrder()))
++                            .thenComparing(Claim::getId, Comparator.reverseOrder()))
++                    .map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of()).stream()
++                            .filter(e -> !e.getChangedOn().isAfter(day)).toList(), day))
++                    .toList();
++        }
+         LocalDate today = service.today(id);
+         return service.list(id).stream()
+                 .map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of()), today)).toList();
+diff --git a/src/main/java/net/officefloor/hq/app/history/AsOf.java b/src/main/java/net/officefloor/hq/app/history/AsOf.java
+new file mode 100644
+index 0000000..0bc3bd2
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/history/AsOf.java
+@@ -0,0 +1,41 @@
++package net.officefloor.hq.app.history;
++
++import jakarta.servlet.http.HttpServletRequest;
++import java.time.LocalDate;
++import java.time.format.DateTimeParseException;
++import java.util.Optional;
++import org.springframework.stereotype.Component;
++import org.springframework.web.context.request.RequestContextHolder;
++import org.springframework.web.context.request.ServletRequestAttributes;
++
++/**
++ * The as-of date of the screen making the current request, sent in the {@value #HEADER} header
++ * (yyyy-MM-dd). While a screen has one set, every read shows the sheet as it stood at the end of
++ * that date ({@link HistoryService}), the date standing in for the sheet's today, and every change
++ * is refused ({@link AsOfGuard}). It belongs to the one screen: other users are unaffected.
++ */
++@Component
++public class AsOf {
++
++    public static final String HEADER = "X-As-Of";
++
++    /** The current request's as-of date; empty when none is set (the sheet is shown as it is now). */
++    public Optional<LocalDate> date() {
++        if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs)) {
++            return Optional.empty();
++        }
++        return of(attrs.getRequest());
++    }
++
++    static Optional<LocalDate> of(HttpServletRequest request) {
++        String raw = request.getHeader(HEADER);
++        if (raw == null || raw.isBlank()) {
++            return Optional.empty();
++        }
++        try {
++            return Optional.of(LocalDate.parse(raw.trim()));
++        } catch (DateTimeParseException e) {
++            return Optional.empty();
++        }
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/history/AsOfGuard.java b/src/main/java/net/officefloor/hq/app/history/AsOfGuard.java
+new file mode 100644
+index 0000000..6954c70
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/history/AsOfGuard.java
+@@ -0,0 +1,37 @@
++package net.officefloor.hq.app.history;
++
++import jakarta.servlet.http.HttpServletRequest;
++import jakarta.servlet.http.HttpServletResponse;
++import org.springframework.context.annotation.Configuration;
++import org.springframework.http.HttpStatus;
++import org.springframework.web.servlet.HandlerInterceptor;
++import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
++import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * Refuses every change made from a screen showing the sheet as of a date ({@link AsOf}): any
++ * request other than a read is refused (409) before it reaches its handler, so nothing is written
++ * to the store or the audit file. Loading a sheet is not a change and still goes through.
++ */
++@Configuration
++public class AsOfGuard implements WebMvcConfigurer, HandlerInterceptor {
++
++    /** Loading (or starting) a sheet: allowed while an as-of date is set. */
++    private static final String LOAD = "/api/sheets/load";
++
++    @Override
++    public void addInterceptors(InterceptorRegistry registry) {
++        registry.addInterceptor(this).addPathPatterns("/api/**");
++    }
++
++    @Override
++    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
++        String method = request.getMethod();
++        boolean read = "GET".equals(method) || "HEAD".equals(method) || "OPTIONS".equals(method);
++        if (!read && !LOAD.equals(request.getRequestURI()) && AsOf.of(request).isPresent()) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "Nothing can be changed while the sheet is shown as of a date");
++        }
++        return true;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/history/HistoryService.java b/src/main/java/net/officefloor/hq/app/history/HistoryService.java
+index fd0e94a..0b36cff 100644
+--- a/src/main/java/net/officefloor/hq/app/history/HistoryService.java
++++ b/src/main/java/net/officefloor/hq/app/history/HistoryService.java
+@@ -2,12 +2,12 @@ package net.officefloor.hq.app.history;
+ 
+ import com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility;
+ import com.fasterxml.jackson.annotation.PropertyAccessor;
++import java.time.Instant;
+ import java.time.LocalDate;
++import java.util.ArrayList;
++import java.util.List;
+ import java.util.LinkedHashMap;
+ import java.util.Map;
+-import net.officefloor.hq.app.claim.Claim;
+-import net.officefloor.hq.app.person.Person;
+-import net.officefloor.hq.app.rate.Rate;
+ import net.officefloor.hq.app.sheet.Sheet;
+ import net.officefloor.hq.app.sheet.SheetSetting;
+ import org.springframework.jdbc.core.JdbcTemplate;
+@@ -17,8 +17,9 @@ import tools.jackson.databind.DeserializationFeature;
+ import tools.jackson.databind.json.JsonMapper;
+ 
+ /**
+- * The sheet's change history: a snapshot of each claim, person, rate, setting and the sheet itself
+- * after every change made to it, stamped with the sheet's today when the change was made. A sheet
++ * The sheet's change history: a snapshot of each entity kept per sheet (claims, people, rates,
++ * settings, periods, statements, roles, delegations, patrons, watches) and the sheet itself after
++ * every change made to it, stamped with the sheet's today when the change was made. A sheet
+  * "as of" a date is rebuilt from it: every change made while the sheet's today was on or before
+  * that date counts, every later change does not.
+  */
+@@ -51,19 +52,9 @@ public class HistoryService {
+             id = s.getId();
+             madeOn = s.getToday();
+         } else {
+-            if (entity instanceof Claim c) {
+-                sheetId = c.getSheetId();
+-                id = String.valueOf(c.getId());
+-            } else if (entity instanceof Person p) {
+-                sheetId = p.getSheetId();
+-                id = String.valueOf(p.getId());
+-            } else if (entity instanceof Rate r) {
+-                sheetId = r.getSheetId();
+-                id = String.valueOf(r.getId());
+-            } else if (entity instanceof SheetSetting s) {
+-                sheetId = s.getSheetId();
+-                id = String.valueOf(s.getId());
+-            } else {
++            sheetId = field(entity, "sheetId");
++            id = field(entity, "id");
++            if (sheetId == null) {
+                 return;
+             }
+             madeOn = jdbc.query("SELECT today FROM sheet WHERE id = ?",
+@@ -77,6 +68,23 @@ public class HistoryService {
+                 removed ? null : JSON.writeValueAsString(entity));
+     }
+ 
++    /** The value of a sheet entity's field ({@code sheetId}, {@code id}) as a string; null when it has none. */
++    private static String field(Object entity, String name) {
++        for (Class<?> c = entity.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
++            try {
++                java.lang.reflect.Field f = c.getDeclaredField(name);
++                f.setAccessible(true);
++                Object value = f.get(entity);
++                return value == null ? null : String.valueOf(value);
++            } catch (NoSuchFieldException e) {
++                // look in the superclass
++            } catch (IllegalAccessException e) {
++                return null;
++            }
++        }
++        return null;
++    }
++
+     /** Each entity of a type on the sheet as it stood at the end of {@code day}, by id: its last
+      *  snapshot made while the sheet's today was on or before the day; an entity not yet made then,
+      *  or removed by then, is absent. */
+@@ -108,4 +116,19 @@ public class HistoryService {
+         sheet.setToday(day);
+         return sheet;
+     }
++
++    /** Each entity of a type on the sheet as it stood at the end of {@code day}, in the order they
++     *  were made (see {@link #asOf}). */
++    @Transactional(readOnly = true)
++    public <T> List<T> listAsOf(String sheetId, Class<T> type, LocalDate day) {
++        return new ArrayList<>(asOf(sheetId, type, day).values());
++    }
++
++    /** The sheet as it stood at the end of {@code day} ({@link #sheetAsOf}); a sheet with nothing
++     *  recorded by then is a new, empty one (every setting at its start), the day its today. */
++    @Transactional(readOnly = true)
++    public Sheet sheetOrStartAsOf(String sheetId, LocalDate day) {
++        Sheet sheet = sheetAsOf(sheetId, day);
++        return sheet != null ? sheet : new Sheet(sheetId, "", Instant.EPOCH, day);
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/patron/Patron.java b/src/main/java/net/officefloor/hq/app/patron/Patron.java
+index c351d4b..cc26133 100644
+--- a/src/main/java/net/officefloor/hq/app/patron/Patron.java
++++ b/src/main/java/net/officefloor/hq/app/patron/Patron.java
+@@ -2,6 +2,8 @@ package net.officefloor.hq.app.patron;
+ 
+ import jakarta.persistence.Column;
+ import jakarta.persistence.Entity;
++import jakarta.persistence.EntityListeners;
++import net.officefloor.hq.app.history.HistoryListener;
+ import jakarta.persistence.GeneratedValue;
+ import jakarta.persistence.GenerationType;
+ import jakarta.persistence.Id;
+@@ -9,6 +11,7 @@ import jakarta.persistence.Table;
+ 
+ /** One of a person's patrons: another person on the same sheet the person has named. */
+ @Entity
++@EntityListeners(HistoryListener.class)
+ @Table(name = "person_patron")
+ public class Patron {
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/patron/PatronController.java b/src/main/java/net/officefloor/hq/app/patron/PatronController.java
+index 6ddcfa8..4be2446 100644
+--- a/src/main/java/net/officefloor/hq/app/patron/PatronController.java
++++ b/src/main/java/net/officefloor/hq/app/patron/PatronController.java
+@@ -4,7 +4,11 @@ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.NotNull;
+ import jakarta.validation.constraints.Size;
++import java.time.LocalDate;
++import java.util.Comparator;
+ import java.util.List;
++import net.officefloor.hq.app.history.AsOf;
++import net.officefloor.hq.app.history.HistoryService;
+ import org.springframework.dao.DataIntegrityViolationException;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.web.bind.annotation.ExceptionHandler;
+@@ -30,14 +34,23 @@ public class PatronController {
+     }
+ 
+     private final PatronService service;
++    private final AsOf asOf;
++    private final HistoryService history;
+ 
+-    public PatronController(PatronService service) {
++    public PatronController(PatronService service, AsOf asOf, HistoryService history) {
+         this.service = service;
++        this.asOf = asOf;
++        this.history = history;
+     }
+ 
+     /** Every patron link on the sheet, in the order they were named. */
+     @GetMapping("/patrons")
+     public List<PatronView> list(@PathVariable String sheetId) {
++        LocalDate day = asOf.date().orElse(null);
++        if (day != null) {
++            return history.listAsOf(sheetId.trim(), Patron.class, day).stream()
++                    .sorted(Comparator.comparing(Patron::getId)).map(PatronView::of).toList();
++        }
+         return service.list(sheetId.trim()).stream().map(PatronView::of).toList();
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/period/Period.java b/src/main/java/net/officefloor/hq/app/period/Period.java
+index 792a260..13a6a59 100644
+--- a/src/main/java/net/officefloor/hq/app/period/Period.java
++++ b/src/main/java/net/officefloor/hq/app/period/Period.java
+@@ -7,6 +7,8 @@ import jakarta.persistence.FetchType;
+ import jakarta.persistence.JoinColumn;
+ import jakarta.persistence.MapKeyColumn;
+ import jakarta.persistence.Entity;
++import jakarta.persistence.EntityListeners;
++import net.officefloor.hq.app.history.HistoryListener;
+ import jakarta.persistence.GeneratedValue;
+ import jakarta.persistence.GenerationType;
+ import jakarta.persistence.Id;
+@@ -18,6 +20,7 @@ import java.util.Map;
+ 
+ /** A named stretch of days on a sheet, from and to inclusive. */
+ @Entity
++@EntityListeners(HistoryListener.class)
+ @Table(name = "period")
+ public class Period {
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodController.java b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+index b5bf1d3..bd3a3af 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodController.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+@@ -7,6 +7,9 @@ import jakarta.validation.constraints.Pattern;
+ import jakarta.validation.constraints.Size;
+ import java.math.RoundingMode;
+ import java.time.LocalDate;
++import java.util.Comparator;
++import net.officefloor.hq.app.history.AsOf;
++import net.officefloor.hq.app.history.HistoryService;
+ import java.util.List;
+ import java.util.Map;
+ import java.util.TreeMap;
+@@ -54,14 +57,24 @@ public class PeriodController {
+     }
+ 
+     private final PeriodService service;
++    private final AsOf asOf;
++    private final HistoryService history;
+ 
+-    public PeriodController(PeriodService service) {
++    public PeriodController(PeriodService service, AsOf asOf, HistoryService history) {
+         this.service = service;
++        this.asOf = asOf;
++        this.history = history;
+     }
+ 
+     /** The sheet's periods, earliest first. */
+     @GetMapping
+     public List<PeriodView> list(@PathVariable String sheetId) {
++        LocalDate day = asOf.date().orElse(null);
++        if (day != null) {
++            return history.listAsOf(sheetId.trim(), Period.class, day).stream()
++                    .sorted(Comparator.comparing(Period::getFromDate))
++                    .map(PeriodView::of).toList();
++        }
+         return service.list(sheetId.trim()).stream().map(PeriodView::of).toList();
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 6523064..1c60225 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -8,7 +8,10 @@ import jakarta.validation.constraints.NotNull;
+ import jakarta.validation.constraints.Pattern;
+ import jakarta.validation.constraints.Size;
+ import java.time.LocalDate;
++import java.util.Comparator;
+ import java.util.List;
++import net.officefloor.hq.app.history.AsOf;
++import net.officefloor.hq.app.history.HistoryService;
+ import org.springframework.dao.DataIntegrityViolationException;
+ import org.springframework.dao.OptimisticLockingFailureException;
+ import org.springframework.http.HttpStatus;
+@@ -65,15 +68,25 @@ public class PersonController {
+     }
+ 
+     private final PersonService service;
++    private final AsOf asOf;
++    private final HistoryService history;
+ 
+-    public PersonController(PersonService service) {
++    public PersonController(PersonService service, AsOf asOf, HistoryService history) {
+         this.service = service;
++        this.asOf = asOf;
++        this.history = history;
+     }
+ 
+     /** The sheet's people, in the order they were added. */
+     @GetMapping
+     public List<PersonView> list(@PathVariable String sheetId) {
+         String sheet = sheetId.trim();
++        LocalDate day = asOf.date().orElse(null);
++        if (day != null) {
++            return history.listAsOf(sheet, Person.class, day).stream()
++                    .sorted(Comparator.comparing(Person::getId))
++                    .map(p -> PersonView.of(p, day)).toList();
++        }
+         LocalDate today = service.today(sheet);
+         return service.list(sheet).stream().map(p -> PersonView.of(p, today)).toList();
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateController.java b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+index c882720..4fd21e9 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateController.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+@@ -10,6 +10,9 @@ import jakarta.validation.constraints.Size;
+ import java.math.BigDecimal;
+ import java.math.RoundingMode;
+ import java.time.LocalDate;
++import java.util.Comparator;
++import net.officefloor.hq.app.history.AsOf;
++import net.officefloor.hq.app.history.HistoryService;
+ import java.util.List;
+ import org.springframework.dao.DataIntegrityViolationException;
+ import org.springframework.http.HttpStatus;
+@@ -44,14 +47,24 @@ public class RateController {
+     }
+ 
+     private final RateService service;
++    private final AsOf asOf;
++    private final HistoryService history;
+ 
+-    public RateController(RateService service) {
++    public RateController(RateService service, AsOf asOf, HistoryService history) {
+         this.service = service;
++        this.asOf = asOf;
++        this.history = history;
+     }
+ 
+     /** The sheet's rates, by grade then from-date (from the start first). */
+     @GetMapping
+     public List<RateView> list(@PathVariable String sheetId) {
++        LocalDate day = asOf.date().orElse(null);
++        if (day != null) {
++            return history.listAsOf(sheetId.trim(), Rate.class, day).stream()
++                    .sorted(Comparator.comparing(Rate::getGrade).thenComparing(RateService.BY_FROM))
++                    .map(RateView::of).toList();
++        }
+         return service.list(sheetId.trim()).stream().map(RateView::of).toList();
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateService.java b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+index b7d35fb..ea7f814 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateService.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+@@ -19,7 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
+ public class RateService {
+ 
+     /** Orders rates by from-date, a rate with none (from the start) first. */
+-    private static final Comparator<Rate> BY_FROM = Comparator.comparing(Rate::getFromDate,
++    static final Comparator<Rate> BY_FROM = Comparator.comparing(Rate::getFromDate,
+             Comparator.nullsFirst(Comparator.naturalOrder()));
+ 
+     private final RateRepository rates;
+diff --git a/src/main/java/net/officefloor/hq/app/role/Delegation.java b/src/main/java/net/officefloor/hq/app/role/Delegation.java
+index 3f0aaca..56438cc 100644
+--- a/src/main/java/net/officefloor/hq/app/role/Delegation.java
++++ b/src/main/java/net/officefloor/hq/app/role/Delegation.java
+@@ -2,6 +2,8 @@ package net.officefloor.hq.app.role;
+ 
+ import jakarta.persistence.Column;
+ import jakarta.persistence.Entity;
++import jakarta.persistence.EntityListeners;
++import net.officefloor.hq.app.history.HistoryListener;
+ import jakarta.persistence.GeneratedValue;
+ import jakarta.persistence.GenerationType;
+ import jakarta.persistence.Id;
+@@ -10,6 +12,7 @@ import java.time.LocalDate;
+ 
+ /** The steward role delegated by a steward to a user name on a sheet, from a date to a date, inclusive. */
+ @Entity
++@EntityListeners(HistoryListener.class)
+ @Table(name = "sheet_delegation")
+ public class Delegation {
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/role/RoleController.java b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+index d928ffc..35c417f 100644
+--- a/src/main/java/net/officefloor/hq/app/role/RoleController.java
++++ b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+@@ -12,6 +12,8 @@ import jakarta.validation.constraints.Size;
+ import java.math.BigDecimal;
+ import java.math.RoundingMode;
+ import java.time.LocalDate;
++import net.officefloor.hq.app.history.AsOf;
++import net.officefloor.hq.app.history.HistoryService;
+ import java.util.ArrayList;
+ import java.util.Comparator;
+ import java.util.LinkedHashMap;
+@@ -162,14 +164,22 @@ public class RoleController {
+     private static final List<String> GRADES = List.of("A", "B", "C");
+ 
+     private final RoleService service;
++    private final AsOf asOf;
++    private final HistoryService history;
+ 
+-    public RoleController(RoleService service) {
++    public RoleController(RoleService service, AsOf asOf, HistoryService history) {
+         this.service = service;
++        this.asOf = asOf;
++        this.history = history;
+     }
+ 
+     @GetMapping("/settings")
+     public SettingsView settings(@PathVariable String sheetId) {
+         String id = sheetId.trim();
++        LocalDate day = asOf.date().orElse(null);
++        if (day != null) {
++            return settingsAsOf(id, day);
++        }
+         BigDecimal limit = service.clerkLimit(id);
+         BigDecimal cap = service.cap(id);
+         BigDecimal proofThreshold = service.proofThreshold(id);
+@@ -188,6 +198,41 @@ public class RoleController {
+                 service.graceDays(id));
+     }
+ 
++    /** The sheet's settings as they stood at the end of {@code day}, each in force on that day. */
++    private SettingsView settingsAsOf(String sheetId, LocalDate day) {
++        Sheet s = history.sheetOrStartAsOf(sheetId, day);
++        BigDecimal limit = s.getClerkLimit();
++        BigDecimal cap = s.getCap();
++        BigDecimal proofThreshold = s.getProofThreshold();
++        Map<String, String> matrix = new LinkedHashMap<>();
++        Map<Permission, String> set = new java.util.EnumMap<>(Permission.class);
++        for (Permission p : Permission.values()) {
++            set.put(p, "");
++        }
++        for (SheetPermission sp : history.listAsOf(sheetId, SheetPermission.class, day)) {
++            Permission.parse(sp.getAction()).ifPresent(p -> set.put(p, sp.getRoles()));
++        }
++        set.forEach((action, roles) -> matrix.put(action.code(), roles));
++        Map<String, Integer> gradeTerms = new LinkedHashMap<>();
++        for (String grade : GRADES) {
++            gradeTerms.put(grade, s.gradeTermsOn(grade, day));
++        }
++        return new SettingsView(limit == null ? null : limit.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
++                history.listAsOf(sheetId, SheetRole.class, day).stream()
++                        .sorted(Comparator.comparing(SheetRole::getUserName)).map(RoleView::of).toList(),
++                s.floorOn(day).setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
++                s.termsOn(day),
++                s.latePctOn(day).setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
++                s.getPolicyDate(),
++                s.getPeriodNumberingFrom(),
++                gradeTerms,
++                cap == null ? null : cap.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
++                dated(List.copyOf(s.getSettings())),
++                proofThreshold == null ? null : proofThreshold.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
++                matrix,
++                s.getGraceDays());
++    }
++
+     private Map<String, String> permissions(String sheetId) {
+         Map<String, String> matrix = new LinkedHashMap<>();
+         service.permissions(sheetId).forEach((action, roles) -> matrix.put(action.code(), roles));
+@@ -195,8 +240,12 @@ public class RoleController {
+     }
+ 
+     private Map<String, List<DatedValue>> dated(String sheetId) {
++        return dated(service.dated(sheetId));
++    }
++
++    private static Map<String, List<DatedValue>> dated(List<SheetSetting> settings) {
+         Map<String, List<DatedValue>> dated = new TreeMap<>();
+-        for (SheetSetting s : service.dated(sheetId)) {
++        for (SheetSetting s : settings) {
+             boolean days = s.getKey().startsWith(Sheet.TERMS);
+             String value = s.getValue() == null ? null
+                     : days ? Integer.toString(s.getValue().intValue())
+@@ -223,6 +272,11 @@ public class RoleController {
+ 
+     @GetMapping("/delegations")
+     public List<DelegationView> delegations(@PathVariable String sheetId) {
++        LocalDate day = asOf.date().orElse(null);
++        if (day != null) {
++            return history.listAsOf(sheetId.trim(), Delegation.class, day).stream()
++                    .sorted(Comparator.comparing(Delegation::getId)).map(DelegationView::of).toList();
++        }
+         return service.delegations(sheetId.trim()).stream().map(DelegationView::of).toList();
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/role/SheetPermission.java b/src/main/java/net/officefloor/hq/app/role/SheetPermission.java
+index bbbe1de..5b6cc4a 100644
+--- a/src/main/java/net/officefloor/hq/app/role/SheetPermission.java
++++ b/src/main/java/net/officefloor/hq/app/role/SheetPermission.java
+@@ -2,6 +2,8 @@ package net.officefloor.hq.app.role;
+ 
+ import jakarta.persistence.Column;
+ import jakarta.persistence.Entity;
++import jakarta.persistence.EntityListeners;
++import net.officefloor.hq.app.history.HistoryListener;
+ import jakarta.persistence.GeneratedValue;
+ import jakarta.persistence.GenerationType;
+ import jakarta.persistence.Id;
+@@ -10,6 +12,7 @@ import jakarta.persistence.Table;
+ /** A sheet's entry in the permission matrix: the roles (comma separated codes) that may take an
+  *  action; blank keeps the standing rule. */
+ @Entity
++@EntityListeners(HistoryListener.class)
+ @Table(name = "sheet_permission")
+ public class SheetPermission {
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/role/SheetRole.java b/src/main/java/net/officefloor/hq/app/role/SheetRole.java
+index 5762458..2bd3143 100644
+--- a/src/main/java/net/officefloor/hq/app/role/SheetRole.java
++++ b/src/main/java/net/officefloor/hq/app/role/SheetRole.java
+@@ -2,6 +2,8 @@ package net.officefloor.hq.app.role;
+ 
+ import jakarta.persistence.Column;
+ import jakarta.persistence.Entity;
++import jakarta.persistence.EntityListeners;
++import net.officefloor.hq.app.history.HistoryListener;
+ import jakarta.persistence.GeneratedValue;
+ import jakarta.persistence.GenerationType;
+ import jakarta.persistence.Id;
+@@ -9,6 +11,7 @@ import jakarta.persistence.Table;
+ 
+ /** A role given to a user name on a sheet. */
+ @Entity
++@EntityListeners(HistoryListener.class)
+ @Table(name = "sheet_role")
+ public class SheetRole {
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index 655bc90..2e11543 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -5,6 +5,8 @@ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.NotNull;
+ import jakarta.validation.constraints.Size;
+ import java.time.LocalDate;
++import net.officefloor.hq.app.history.AsOf;
++import net.officefloor.hq.app.history.HistoryService;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+ import org.springframework.web.bind.annotation.PostMapping;
+@@ -35,21 +37,34 @@ public class SheetController {
+     }
+ 
+     private final SheetService service;
++    private final AsOf asOf;
++    private final HistoryService history;
+ 
+-    public SheetController(SheetService service) {
++    public SheetController(SheetService service, AsOf asOf, HistoryService history) {
+         this.service = service;
++        this.asOf = asOf;
++        this.history = history;
++    }
++
++    /** The sheet as the screen sees it: as it stood at the end of the screen's as-of date (that
++     *  date its today) while one is set, else as it is now. */
++    private SheetView view(Sheet sheet) {
++        return asOf.date().map(day -> {
++            Sheet then = history.sheetOrStartAsOf(sheet.getId(), day);
++            return new SheetView(sheet.getId(), day, then.isArchived());
++        }).orElseGet(() -> SheetView.of(sheet));
+     }
+ 
+     /** Load (or start) the sheet with the given id. */
+     @PostMapping("/load")
+     public SheetView load(@Valid @RequestBody LoadRequest request) {
+-        return SheetView.of(service.load(request.id().trim(), request.user().trim()));
++        return view(service.load(request.id().trim(), request.user().trim()));
+     }
+ 
+     /** Read the sheet as the store holds it now. */
+     @GetMapping("/{id}")
+     public SheetView get(@PathVariable String id, @RequestParam String user) {
+-        return SheetView.of(service.load(id.trim(), user.trim()));
++        return view(service.load(id.trim(), user.trim()));
+     }
+ 
+     public record ArchiveRequest(@NotBlank @Size(max = 200) String user) {
+diff --git a/src/main/java/net/officefloor/hq/app/statement/Statement.java b/src/main/java/net/officefloor/hq/app/statement/Statement.java
+index 47e36ec..99cdd1e 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/Statement.java
++++ b/src/main/java/net/officefloor/hq/app/statement/Statement.java
+@@ -2,6 +2,8 @@ package net.officefloor.hq.app.statement;
+ 
+ import jakarta.persistence.Column;
+ import jakarta.persistence.Entity;
++import jakarta.persistence.EntityListeners;
++import net.officefloor.hq.app.history.HistoryListener;
+ import jakarta.persistence.GeneratedValue;
+ import jakarta.persistence.GenerationType;
+ import jakarta.persistence.Id;
+@@ -11,6 +13,7 @@ import java.time.LocalDate;
+ 
+ /** A statement taken for a person: their due-total at that moment and the sheet's today then. */
+ @Entity
++@EntityListeners(HistoryListener.class)
+ @Table(name = "statement")
+ public class Statement {
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementController.java b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+index a2e2298..e9901b0 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementController.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+@@ -5,6 +5,9 @@ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.Size;
+ import java.math.RoundingMode;
+ import java.time.LocalDate;
++import java.util.Comparator;
++import net.officefloor.hq.app.history.AsOf;
++import net.officefloor.hq.app.history.HistoryService;
+ import java.util.List;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.web.bind.annotation.GetMapping;
+@@ -36,14 +39,23 @@ public class StatementController {
+     }
+ 
+     private final StatementService service;
++    private final AsOf asOf;
++    private final HistoryService history;
+ 
+-    public StatementController(StatementService service) {
++    public StatementController(StatementService service, AsOf asOf, HistoryService history) {
+         this.service = service;
++        this.asOf = asOf;
++        this.history = history;
+     }
+ 
+     /** Each person with a statement, with their count and last statement. */
+     @GetMapping("/statements")
+     public List<SummaryView> list(@PathVariable String sheetId) {
++        LocalDate day = asOf.date().orElse(null);
++        if (day != null) {
++            return StatementService.summarise(history.listAsOf(sheetId.trim(), Statement.class, day).stream()
++                    .sorted(Comparator.comparing(Statement::getId)).toList()).stream().map(SummaryView::of).toList();
++        }
+         return service.summaries(sheetId.trim()).stream().map(SummaryView::of).toList();
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index 8c581f8..b15f92f 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -60,8 +60,13 @@ public class StatementService {
+     /** Each person's statement count and last statement, for the people who have one. */
+     @Transactional(readOnly = true)
+     public List<Summary> summaries(String sheetId) {
++        return summarise(statements.findBySheetIdOrderByIdAsc(sheetId));
++    }
++
++    /** Each person's statement count and last statement, from statements in the order taken. */
++    public static List<Summary> summarise(List<Statement> taken) {
+         Map<Long, Summary> byPerson = new LinkedHashMap<>();
+-        for (Statement s : statements.findBySheetIdOrderByIdAsc(sheetId)) {
++        for (Statement s : taken) {
+             Summary was = byPerson.get(s.getPersonId());
+             byPerson.put(s.getPersonId(), new Summary(s.getPersonId(), was == null ? 1 : was.count() + 1, s));
+         }
+diff --git a/src/main/java/net/officefloor/hq/app/watch/Watch.java b/src/main/java/net/officefloor/hq/app/watch/Watch.java
+index e9a93db..c32d567 100644
+--- a/src/main/java/net/officefloor/hq/app/watch/Watch.java
++++ b/src/main/java/net/officefloor/hq/app/watch/Watch.java
+@@ -2,6 +2,8 @@ package net.officefloor.hq.app.watch;
+ 
+ import jakarta.persistence.Column;
+ import jakarta.persistence.Entity;
++import jakarta.persistence.EntityListeners;
++import net.officefloor.hq.app.history.HistoryListener;
+ import jakarta.persistence.GeneratedValue;
+ import jakarta.persistence.GenerationType;
+ import jakarta.persistence.Id;
+@@ -9,6 +11,7 @@ import jakarta.persistence.Table;
+ 
+ /** A user watching a person on a sheet. A later id means the user started watching later. */
+ @Entity
++@EntityListeners(HistoryListener.class)
+ @Table(name = "person_watch")
+ public class Watch {
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/watch/WatchController.java b/src/main/java/net/officefloor/hq/app/watch/WatchController.java
+index 7fe7009..92fec1d 100644
+--- a/src/main/java/net/officefloor/hq/app/watch/WatchController.java
++++ b/src/main/java/net/officefloor/hq/app/watch/WatchController.java
+@@ -4,7 +4,11 @@ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.NotNull;
+ import jakarta.validation.constraints.Size;
++import java.time.LocalDate;
++import java.util.Comparator;
+ import java.util.List;
++import net.officefloor.hq.app.history.AsOf;
++import net.officefloor.hq.app.history.HistoryService;
+ import org.springframework.dao.DataIntegrityViolationException;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.web.bind.annotation.ExceptionHandler;
+@@ -28,14 +32,24 @@ public class WatchController {
+     }
+ 
+     private final WatchService service;
++    private final AsOf asOf;
++    private final HistoryService history;
+ 
+-    public WatchController(WatchService service) {
++    public WatchController(WatchService service, AsOf asOf, HistoryService history) {
+         this.service = service;
++        this.asOf = asOf;
++        this.history = history;
+     }
+ 
+     /** The ids of the people the user watches on the sheet. */
+     @GetMapping("/watches")
+     public List<Long> list(@PathVariable String sheetId, @RequestParam String user) {
++        LocalDate day = asOf.date().orElse(null);
++        if (day != null) {
++            return history.listAsOf(sheetId.trim(), Watch.class, day).stream()
++                    .filter(w -> w.getUserName().equals(user.trim()))
++                    .sorted(Comparator.comparing(Watch::getId)).map(Watch::getPersonId).toList();
++        }
+         return service.watchedBy(sheetId.trim(), user.trim());
+     }
+ 
