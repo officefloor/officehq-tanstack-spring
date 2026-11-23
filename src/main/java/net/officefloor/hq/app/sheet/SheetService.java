@@ -1,16 +1,26 @@
 package net.officefloor.hq.app.sheet;
 
+import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Sheets. Each sheet carries its own "today" ({@link #today(String)}): any feature that decides
+ * something by date, or defaults a date, asks for the sheet's today here and never reads the real
+ * clock. The real clock is only used once, to start a new sheet's today at the real date.
+ */
 @Service
 public class SheetService {
 
     private final SheetRepository sheets;
+    private final Clock clock;
 
     public SheetService(SheetRepository sheets) {
         this.sheets = sheets;
+        this.clock = Clock.systemDefaultZone();
     }
 
     /** Load a sheet by id; an id never used before starts a new, empty sheet. */
@@ -18,9 +28,23 @@ public class SheetService {
         return sheets.findById(id).orElseGet(() -> create(id, user));
     }
 
+    /** The sheet's today: the date every date decision and default date on the sheet uses. */
+    @Transactional(readOnly = true)
+    public LocalDate today(String sheetId) {
+        return sheets.findById(sheetId).map(Sheet::getToday).orElseGet(() -> LocalDate.now(clock));
+    }
+
+    /** Change the sheet's today. */
+    @Transactional
+    public Sheet setToday(String id, String user, LocalDate today) {
+        Sheet sheet = load(id, user);
+        sheet.setToday(today);
+        return sheets.save(sheet);
+    }
+
     private Sheet create(String id, String user) {
         try {
-            return sheets.saveAndFlush(new Sheet(id, user, Instant.now()));
+            return sheets.saveAndFlush(new Sheet(id, user, Instant.now(clock), LocalDate.now(clock)));
         } catch (DataIntegrityViolationException raced) {
             // another user created it at the same moment
             return sheets.findById(id).orElseThrow(() -> raced);

@@ -18,7 +18,7 @@ export function SheetPicker() {
     mutationFn: (id: string) => postJson<SheetView>('/api/sheets/load', { id, user }),
     onSuccess: async (sheet) => {
       // Loading a sheet (even the active one) re-reads everything kept under it from the store.
-      queryClient.removeQueries({ queryKey: ['sheet', sheet.id] });
+      await queryClient.resetQueries({ queryKey: ['sheet', sheet.id] });
       setCurrent(sheet.id);
     },
     onError: () => setError('That sheet could not be loaded.'),
