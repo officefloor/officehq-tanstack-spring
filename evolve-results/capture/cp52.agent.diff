@@ -1,0 +1,154 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 6abf3c6..74d544b 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -58,6 +58,31 @@ export const boundByStatement = (c: Claim): boolean => c.stated && c.status !==
+ export const countsFor = (c: Claim, person: Person | undefined): boolean =>
+   counts(c) && !c.deferred && !(person !== undefined && isOpen(c) && !boundByStatement(c) && heldOn(person, c.date));
+ 
++/** The status a claim had at the end of a day (yyyy-mm-dd), as its status log records it (the log's
++ *  dates are the sheet's today when each change was made): the last line on or before the day; null
++ *  when the claim was added after it. A claim with no log at all is taken at its status now. */
++export function statusAsOf(c: Claim, day: string): ClaimStatus | null {
++  if (!c.log || c.log.length === 0) return c.status;
++  let status: ClaimStatus | null = null;
++  for (const line of c.log) {
++    if (line.on <= day) status = line.status;
++  }
++  return status;
++}
++
++/** Whether a claim counts toward its person's figure for a period ending on {@code day}: by the
++ *  status it had at the end of that day ({@link statusAsOf}) — OPEN, PENDING and SETTLED do — and,
++ *  as the live rules say, not while deferred, nor an open claim dated within one of its person's
++ *  holds and not bound by a statement. */
++export function countsAsOf(c: Claim, person: Person | undefined, day: string): boolean {
++  const status = statusAsOf(c, day);
++  if (status !== 'OPEN' && status !== 'PENDING' && status !== 'SETTLED') return false;
++  if (c.deferred) return false;
++  const open = status === 'OPEN' || status === 'PENDING';
++  const bound = c.stated && status !== 'PENDING';
++  return !(person !== undefined && open && !bound && heldOn(person, c.date));
++}
++
+ /** The query key for the sheet's claims; loading the sheet resets everything under ['sheet', id]. */
+ export const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'] as const;
+ 
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index cab6fe8..7a8eb9f 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -6,7 +6,7 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { ClaimRow } from '../../slots/defs/claimRow';
+ import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
+ import { SheetMain } from '../../slots/defs/sheetMain';
+-import { countsFor, useClaims } from '../claims/claims';
++import { countsAsOf, useClaims } from '../claims/claims';
+ import type { Claim } from '../claims/claims';
+ import { usePeople } from '../people/people';
+ import type { Person } from '../people/people';
+@@ -27,12 +27,13 @@ export function periodDue(period: Period, claims: Claim[], people: Person[], rat
+   return people.reduce((acc, p) => acc + personPeriodDue(period, p, claims, rate, floor, late), 0n);
+ }
+ 
+-/** A person's live due-total for a period: the figures (with late charges) of their claims that count whose date falls in it. */
++/** A person's live due-total for a period: the figures (with late charges, as shown now) of their claims dated in it that
++ *  counted at the end of the period's last day — by the status each then had ({@link countsAsOf}). */
+ export function personPeriodDue(period: Period, person: Person, claims: Claim[], rate: RateOn, floor: FloorOn, late: Late): bigint {
+   let total = 0n;
+   for (const c of claims) {
+     if (c.personId !== person.id || c.date < period.from || c.date > period.to) continue;
+-    if (!countsFor(c, person)) continue;
++    if (!countsAsOf(c, person, period.to)) continue;
+     total += withLate(c, countingFigure(c, person, rate, floor, late.roundsBy), late) ?? 0n;
+   }
+   return total;
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index a8bb280..f49fba5 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -12,6 +12,8 @@ import java.util.Objects;
+ import java.util.Optional;
+ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.claim.Claim;
++import net.officefloor.hq.app.claim.ClaimLogEntry;
++import net.officefloor.hq.app.claim.ClaimLogRepository;
+ import net.officefloor.hq.app.claim.ClaimRepository;
+ import net.officefloor.hq.app.claim.ClaimStatus;
+ import net.officefloor.hq.app.person.Person;
+@@ -56,9 +58,11 @@ public class RollupService {
+     private final RateRepository rates;
+     private final SheetRepository sheets;
+     private final Audit audit;
++    private final ClaimLogRepository log;
+ 
+     public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
+-            SheetRepository sheets, Audit audit) {
++            SheetRepository sheets, Audit audit, ClaimLogRepository log) {
++        this.log = log;
+         this.people = people;
+         this.claims = claims;
+         this.rates = rates;
+@@ -124,8 +128,10 @@ public class RollupService {
+     }
+ 
+     /** Each person's due-total for a date range (inclusive), for every person on the sheet (in the
+-     *  order they were added): the figures of their counting claims dated in it, each as it counts
+-     *  in their due-total; a claim with no figure adds nothing, and no claims sum to 0.00. */
++     *  order they were added): the figures of their claims dated in it that counted at the end of
++     *  the range's last day — by the status each then had, as its status log records it — each
++     *  figure as it counts in their due-total now; a claim with no figure adds nothing, and no
++     *  claims sum to 0.00. */
+     @Transactional(readOnly = true)
+     public Map<Long, BigDecimal> dueByPersonBetween(String sheetId, LocalDate from, LocalDate to) {
+         List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
+@@ -138,9 +144,14 @@ public class RollupService {
+             totals.put(p.getId(), ZERO);
+         }
+         List<Claim> all = claims.findBySheetIdOrderByListSeqDescIdDesc(sheetId);
++        Map<Long, List<ClaimLogEntry>> logs = new java.util.HashMap<>();
++        for (ClaimLogEntry e : log.findBySheetIdOrderByIdAsc(sheetId)) {
++            logs.computeIfAbsent(e.getClaimId(), k -> new ArrayList<>()).add(e);
++        }
+         for (Claim c : all) {
+             Person p = byId.get(c.getPersonId());
+-            if (p == null || !p.counts(c) || c.isDeferredOn(today) || c.getDate().isBefore(from) || c.getDate().isAfter(to)) {
++            if (p == null || c.isDeferredOn(today) || c.getDate().isBefore(from) || c.getDate().isAfter(to)
++                    || !countsAsOf(p, c, statusAsOf(c, logs.getOrDefault(c.getId(), List.of()), to))) {
+                 continue;
+             }
+             BigDecimal figure = figure(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate()), floorOn(sheet, c.getDate()),
+@@ -199,6 +210,33 @@ public class RollupService {
+                 .findFirst());
+     }
+ 
++    /** The status a claim had at the end of {@code day}, by its status log (oldest first): the last
++     *  line on or before the day; null when the claim was added after it. A claim with no log is
++     *  taken at its status now. */
++    private static ClaimStatus statusAsOf(Claim c, List<ClaimLogEntry> lines, LocalDate day) {
++        if (lines.isEmpty()) {
++            return c.getStatus();
++        }
++        ClaimStatus status = null;
++        for (ClaimLogEntry e : lines) {
++            if (!e.getChangedOn().isAfter(day)) {
++                status = e.getStatus();
++            }
++        }
++        return status;
++    }
++
++    /** Whether a person's claim counts, taken at {@code status}: as {@link Person#counts}, by that
++     *  status (OPEN, PENDING and SETTLED do, except an open claim dated in a hold and not bound by a
++     *  statement). */
++    private static boolean countsAsOf(Person p, Claim c, ClaimStatus status) {
++        if (status == null || !status.counts()) {
++            return false;
++        }
++        boolean bound = c.isStated() && status != ClaimStatus.PENDING;
++        return !(status.isOpen() && !bound && p.heldOn(c.getDate()));
++    }
++
+     /** Whether a claim is overdue: open (OPEN or PENDING) with its due-by before the sheet's today. */
+     private static boolean isOverdue(Claim c, LocalDate today) {
+         return today != null && c.getStatus().isOpen() && c.getDueBy() != null && c.getDueBy().isBefore(today);
