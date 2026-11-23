@@ -5,6 +5,7 @@ import { HttpError, postJson, putJson } from '../../api/http';
 import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetMain } from '../../slots/defs/sheetMain';
 import { asNumber, useSearchParam } from '../../url/useSearchParam';
+import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { GRADES, peopleKey, usePeople } from './people';
 import type { Person } from './people';
 
@@ -17,6 +18,8 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
   // Which person's editor is open lives in the URL.
   const [editingId, setEditingId] = useSearchParam('editPerson', asNumber);
   const [fields, setFields] = useState<Fields>(EMPTY);
+  // The version of the person the editor loaded; a save is refused if someone saved since.
+  const [version, setVersion] = useState<number | undefined>(undefined);
   const [error, setError] = useState('');
   const queryClient = useQueryClient();
 
@@ -25,19 +28,33 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
     mutationFn: (f: Fields) =>
       editingId === undefined
         ? postJson<Person>(base, { user, ...f })
-        : putJson<Person>(`${base}/${editingId}`, { user, ...f }),
+        : putJson<Person>(`${base}/${editingId}`, { user, ...f, version }),
     onSuccess: async () => {
       setFields(EMPTY);
+      setVersion(undefined);
       setEditingId(undefined);
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
     },
-    onError: (e) =>
+    onError: async (e) => {
+      if (e instanceof HttpError && e.status === 412) {
+        // Someone else saved this person since the editor loaded it: show what is stored now.
+        await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+        const current = queryClient.getQueryData<Person[]>(peopleKey(sheetId))?.find((p) => p.id === editingId);
+        if (current) {
+          setFields({ name: current.name, grade: current.grade });
+          setVersion(current.version);
+        }
+        setError('Someone else saved this person since you opened it. The form now shows their changes.');
+        return;
+      }
       setError(
         e instanceof HttpError && e.status === 409
           ? 'That name is already in use on this sheet.'
           : 'That person could not be saved.',
-      ),
+      );
+    },
   });
+  const once = useSubmitOnce();
 
   const change = (f: Partial<Fields>) => {
     setFields((prev) => ({ ...prev, ...f }));
@@ -51,18 +68,20 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
       setError('Enter a name.');
       return;
     }
-    save.mutate(fields);
+    once(() => save.mutateAsync(fields));
   };
 
   const openEditor = (p: Person) => {
     setError('');
     setFields({ name: p.name, grade: p.grade });
+    setVersion(p.version);
     setEditingId(p.id);
   };
 
   const cancel = () => {
     setError('');
     setFields(EMPTY);
+    setVersion(undefined);
     setEditingId(undefined);
   };
 

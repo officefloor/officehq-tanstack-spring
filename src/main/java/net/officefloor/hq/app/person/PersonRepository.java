@@ -2,7 +2,9 @@ package net.officefloor.hq.app.person;
 
 import java.util.List;
 import java.util.Optional;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 
 public interface PersonRepository extends JpaRepository<Person, Long> {
 
@@ -10,6 +12,10 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
     List<Person> findBySheetIdOrderByIdAsc(String sheetId);
 
     Optional<Person> findByIdAndSheetId(Long id, String sheetId);
+
+    /** The person to save an edit to: every save bumps its version, even one that changes nothing. */
+    @Lock(LockModeType.OPTIMISTIC_FORCE_INCREMENT)
+    Optional<Person> findForUpdateByIdAndSheetId(Long id, String sheetId);
 
     /** Whether another person on the sheet already has this name, ignoring case. */
     boolean existsBySheetIdAndNameIgnoreCaseAndIdNot(String sheetId, String name, Long id);

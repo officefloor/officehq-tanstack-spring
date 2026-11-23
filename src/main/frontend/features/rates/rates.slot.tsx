@@ -12,6 +12,7 @@ import type { Person } from '../people/people';
 import { useSheetToday } from '../sheet/sheetToday';
 import { NA, PCT, due, hundredths, rateOn, ratesKey, showDue, showHundredths, useRateOn, useRates } from './rates';
 import type { Rate, RateOn } from './rates';
+import { useSubmitOnce } from '../../query/useSubmitOnce';
 
 type Fields = { grade: string; pct: string; from: string };
 const EMPTY: Fields = { grade: 'A', pct: '', from: '' };
@@ -44,6 +45,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
     setError('');
   };
 
+  const once = useSubmitOnce();
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError('');
@@ -51,7 +53,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
       setError('Enter a percent of 0.00 or more, with up to two decimals.');
       return;
     }
-    save.mutate(fields);
+    once(() => save.mutateAsync(fields));
   };
 
   return (

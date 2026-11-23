@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,12 +26,13 @@ public class PersonController {
     public record PersonRequest(
             @NotBlank @Size(max = 200) String user,
             @NotBlank @Size(max = 200) String name,
-            @NotNull @Pattern(regexp = "[ABC]") String grade) {
+            @NotNull @Pattern(regexp = "[ABC]") String grade,
+            Long version) {
     }
 
-    public record PersonView(long id, String name, String grade) {
+    public record PersonView(long id, String name, String grade, long version) {
         static PersonView of(Person p) {
-            return new PersonView(p.getId(), p.getName(), p.getGrade());
+            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion());
         }
     }
 
@@ -55,7 +57,14 @@ public class PersonController {
     @PutMapping("/{id}")
     public PersonView update(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody PersonRequest request) {
-        return PersonView.of(service.update(sheetId.trim(), request.user().trim(), id, request.name(), request.grade()));
+        return PersonView.of(service.update(sheetId.trim(), request.user().trim(), id, request.version(),
+                request.name(), request.grade()));
+    }
+
+    /** A save racing another save of the same person lost: refused as a stale edit. */
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    @ResponseStatus(HttpStatus.PRECONDITION_FAILED)
+    public void stale() {
     }
 
     /** A concurrent save that hit the unique-name index is refused like any other duplicate. */

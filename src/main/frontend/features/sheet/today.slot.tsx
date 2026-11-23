@@ -5,6 +5,7 @@ import { postJson } from '../../api/http';
 import { SheetMain } from '../../slots/defs/sheetMain';
 import { sheetKey, useSheet } from './sheetToday';
 import type { SheetView } from './sheetToday';
+import { useSubmitOnce } from '../../query/useSubmitOnce';
 
 /** Shows the sheet's today and changes it. */
 function SheetToday({ sheetId, user }: { sheetId: string; user: string }) {
@@ -24,6 +25,7 @@ function SheetToday({ sheetId, user }: { sheetId: string; user: string }) {
     onError: () => setError('That date could not be set as the sheet\'s today.'),
   });
 
+  const once = useSubmitOnce();
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError('');
@@ -32,7 +34,7 @@ function SheetToday({ sheetId, user }: { sheetId: string; user: string }) {
       setError('Enter a date (yyyy-mm-dd).');
       return;
     }
-    save.mutate(today);
+    once(() => save.mutateAsync(today));
   };
 
   return (

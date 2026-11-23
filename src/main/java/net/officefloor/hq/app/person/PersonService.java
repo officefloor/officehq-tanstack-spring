@@ -38,9 +38,13 @@ public class PersonService {
     }
 
     @Transactional
-    public Person update(String sheetId, String user, long id, String name, String grade) {
-        Person person = people.findByIdAndSheetId(id, sheetId)
+    public Person update(String sheetId, String user, long id, Long version, String name, String grade) {
+        Person person = people.findForUpdateByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        if (version == null || version != person.getVersion()) {
+            throw new ResponseStatusException(HttpStatus.PRECONDITION_FAILED,
+                    "Someone else saved this person since it was loaded");
+        }
         String trimmed = name.trim();
         requireUnique(sheetId, trimmed, id);
         person.setName(trimmed);

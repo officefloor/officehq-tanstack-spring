@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from './session';
+import { useSubmitOnce } from '../../query/useSubmitOnce';
 
 type SheetView = { id: string };
 
@@ -24,6 +25,7 @@ export function SheetPicker() {
     onError: () => setError('That sheet could not be loaded.'),
   });
 
+  const once = useSubmitOnce();
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError('');
@@ -32,7 +34,7 @@ export function SheetPicker() {
       setError('Enter a sheet id to load.');
       return;
     }
-    load.mutate(id);
+    once(() => load.mutateAsync(id));
   };
 
   return (

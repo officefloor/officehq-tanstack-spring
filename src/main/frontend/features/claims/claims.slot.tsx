@@ -8,6 +8,7 @@ import { SheetMain } from '../../slots/defs/sheetMain';
 import type { Person } from '../people/people';
 import { AMOUNT, claimsKey, counts, sumAmounts, useClaims } from './claims';
 import type { Claim, ClaimStatus } from './claims';
+import { useSubmitOnce } from '../../query/useSubmitOnce';
 
 type Fields = { amount: string; date: string; note: string };
 const EMPTY: Fields = { amount: '', date: '', note: '' };
@@ -23,6 +24,7 @@ const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
 function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: string; claim: Claim }) {
   const [error, setError] = useState('');
   const queryClient = useQueryClient();
+  const once = useSubmitOnce();
   const move = useMutation({
     mutationFn: (status: ClaimStatus) =>
       postJson<Claim>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${claim.id}/status`, { user, status }),
@@ -47,7 +49,7 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: 
           disabled={move.isPending}
           onClick={() => {
             setError('');
-            move.mutate(a.status);
+            once(() => move.mutateAsync(a.status));
           }}
         >
           {a.label}
@@ -101,6 +103,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
     setError('');
   };
 
+  const once = useSubmitOnce();
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError('');
@@ -108,7 +111,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
       setError('Enter an amount of 0.00 or more, with up to two decimals.');
       return;
     }
-    save.mutate(fields);
+    once(() => save.mutateAsync(fields));
   };
 
   const openEditor = (c: Claim) => {
