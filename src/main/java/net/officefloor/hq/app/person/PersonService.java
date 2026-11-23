@@ -343,6 +343,27 @@ public class PersonService {
         return saved;
     }
 
+    /** Set the person's approver (blank: none): that user may approve or reject the person's
+     *  PENDING claims as a steward may. APPROVER_SET. A viewer is refused. */
+    @Transactional
+    public Person setApprover(String sheetId, String user, long id, String approver) {
+        sheets.lock(sheetId, user);
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        if (roles.roleOf(sheetId, user) == net.officefloor.hq.app.role.Role.VIEWER) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "A viewer cannot set an approver");
+        }
+        String name = approver == null ? "" : approver.trim();
+        if (name.contains(" ")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An approver is a single user name");
+        }
+        person.setApprover(name);
+        Person saved = people.saveAndFlush(person);
+        audit.recordOnCommit("APPROVER_SET sheet=" + sheetId + " by=" + user
+                + " name=" + saved.getName() + " user=" + name);
+        return saved;
+    }
+
     /** The names and aliases (lower-cased) used by the people on the other sheets of the sheet's
      *  tree (its ancestors and every sheet below any of them), leaving out one person (-1: none). */
     @Transactional(readOnly = true)

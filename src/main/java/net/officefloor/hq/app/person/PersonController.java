@@ -53,6 +53,10 @@ public class PersonController {
     public record FlagRequest(@NotBlank @Size(max = 200) String user, @Size(max = 1000) String reason, LocalDate until) {
     }
 
+    /** An approver for the person: a user name (blank: none). */
+    public record ApproverRequest(@NotBlank @Size(max = 200) String user, @Size(max = 200) String approver) {
+    }
+
     /** An alias to give the person. */
     public record AliasRequest(@NotBlank @Size(max = 200) String user, String alias) {
     }
@@ -97,7 +101,7 @@ public class PersonController {
             LocalDate retiredFrom, boolean held, List<GradeView> grades, List<HoldView> holds, Integer terms,
             boolean retiredNow, String contact, List<String> aliases, boolean clashing, String origin,
             List<PastRetirementView> pastRetirements, List<String> tags, List<SnapshotView> snapshots,
-            Integer startTerms, List<TermsView> datedTerms, String flag) {
+            Integer startTerms, List<TermsView> datedTerms, String flag, String approver) {
         static PersonView of(Person p, LocalDate today) {
             return of(p, today, java.util.Set.of());
         }
@@ -120,7 +124,7 @@ public class PersonController {
                     p.getTags() == null ? List.of() : List.of(p.getTags().split(",")), snapshots,
                     p.getTerms(),
                     p.datedTerms().stream().map(t -> new TermsView(t.getFromDate(), t.getTerms())).toList(),
-                    p.flagOn(today));
+                    p.flagOn(today), p.getApprover());
         }
     }
 
@@ -234,6 +238,14 @@ public class PersonController {
     public PersonView flag(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody FlagRequest request) {
         return PersonView.of(service.flag(sheetId.trim(), request.user().trim(), id, request.reason(), request.until()),
+                service.today(sheetId.trim()));
+    }
+
+    /** Set the person's approver: that user may approve or reject the person's PENDING claims. */
+    @PostMapping("/{id}/approver")
+    public PersonView approver(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody ApproverRequest request) {
+        return PersonView.of(service.setApprover(sheetId.trim(), request.user().trim(), id, request.approver()),
                 service.today(sheetId.trim()));
     }
 

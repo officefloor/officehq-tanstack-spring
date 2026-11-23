@@ -104,6 +104,10 @@ public class Person {
     @Column(name = "flag_until")
     private LocalDate flagUntil;
 
+    /** The user who may approve or reject the person's PENDING claims as a steward may, or null. */
+    @Column(name = "approver", length = 200)
+    private String approver;
+
     /** The person's place in the sheet's list: the list runs by position, lowest first. */
     @Column(name = "position", nullable = false)
     private long position;
@@ -352,6 +356,16 @@ public class Person {
             return false;
         }
         return !(status.isOpen() && !claim.isStated() && retiredOn(today));
+    }
+
+    /** The user who may approve or reject the person's PENDING claims, or null when none. */
+    public String getApprover() {
+        return approver;
+    }
+
+    /** Set (null or blank: clear) the user who may approve or reject the person's PENDING claims. */
+    public void setApprover(String approver) {
+        this.approver = approver == null || approver.isBlank() ? null : approver.trim();
     }
 
     /** Flag the person with a reason until a date (inclusive), replacing any earlier flag. */

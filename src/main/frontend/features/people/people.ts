@@ -34,6 +34,8 @@ export type Person = {
   /** A steward's flag reason while it is in force on the sheet's today (null: none then). While
    *  it is, only a steward may open the person's claims. */
   flag?: string | null;
+  /** The user who may approve or reject the person's PENDING claims as a steward may (null: none). */
+  approver?: string | null;
   /** Whether the person's retirement date is reached on the sheet's today: their open claims not
    *  bound by a statement then count in no live total, as a hold's would. */
   retiredNow: boolean;

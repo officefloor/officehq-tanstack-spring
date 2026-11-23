@@ -83,7 +83,7 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
       ? 'You opened this claim, so someone else must approve it.'
       : claim.editedBy === user
       ? 'You last edited this claim, so someone else must approve it.'
-      : `This claim cannot be approved: only a steward can approve a PENDING claim.${needsProof}`;
+      : `This claim cannot be approved: only a steward or the person\'s approver can approve a PENDING claim.${needsProof}`;
   }
   if (move.kind === 'reassign') {
     return 'This claim cannot be reassigned: only a role allowed to reassign can move a DRAFT, OPEN or PENDING claim to another person.';
@@ -102,7 +102,7 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
   if (move.kind === 'defer') {
     return 'This claim cannot be deferred: only an OPEN claim in an open period can be deferred, to a date after today.';
   }
-  if (move.kind === 'reject') return 'This claim cannot be rejected: only a steward can reject a PENDING claim.';
+  if (move.kind === 'reject') return 'This claim cannot be rejected: only a steward or the person\'s approver can reject a PENDING claim.';
   if (move.kind === 'review') {
     return 'This claim cannot be reviewed: only a steward can review a claim in REVIEW, in an open period.';
   }

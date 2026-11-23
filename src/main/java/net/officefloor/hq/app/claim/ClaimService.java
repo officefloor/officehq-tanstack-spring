@@ -1140,12 +1140,14 @@ public class ClaimService {
         return new RatePreview(count, diff.setScale(2, RoundingMode.HALF_EVEN));
     }
 
-    /** The PENDING claim a steward is to approve or reject, in an open period. */
+    /** The PENDING claim a steward (or the person's approver) is to approve or reject, in an open period. */
     private Claim pending(String sheetId, String user, long id) {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
-        if (roles.roleOf(sheetId, user) != Role.STEWARD) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can approve or reject a claim");
+        if (roles.roleOf(sheetId, user) != Role.STEWARD
+                && !user.equals(person(sheetId, claim.getPersonId()).getApprover())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Only a steward or the person's approver can approve or reject a claim");
         }
         if (claim.getStatus() != ClaimStatus.PENDING) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a PENDING claim can be approved or rejected");
