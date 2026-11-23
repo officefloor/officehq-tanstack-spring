@@ -1,0 +1,421 @@
+diff --git a/src/main/frontend/features/pools/cutTotals.slot.tsx b/src/main/frontend/features/pools/cutTotals.slot.tsx
+index 04be523..6d61431 100644
+--- a/src/main/frontend/features/pools/cutTotals.slot.tsx
++++ b/src/main/frontend/features/pools/cutTotals.slot.tsx
+@@ -2,21 +2,11 @@ import { SheetMain } from '../../slots/defs/sheetMain';
+ import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
+ import type { Person } from '../people/people';
+ import { usePeople } from '../people/people';
+-import { hundredths, showHundredths } from '../rates/rates';
+-import { usePools } from './pools';
+-import type { Pool } from './pools';
++import { showHundredths } from '../rates/rates';
++import { personCutTotal, usePools } from './pools';
+ 
+-/** A person's cut total: their cuts across every pool they are a member of, added up, as each
+- *  pool shows them (a pool that shows no cuts adds nothing). */
+-export function personCutTotal(personId: number, pools: readonly Pool[]): bigint {
+-  let total = 0n;
+-  for (const pool of pools) {
+-    for (const m of pool.members) {
+-      if (m.pool === null && m.personId === personId && m.cut !== null) total += hundredths(m.cut);
+-    }
+-  }
+-  return total;
+-}
++export { personCutTotal };
++import type { Pool } from './pools';
+ 
+ function CutHead() {
+   return <th>Cut total</th>;
+diff --git a/src/main/frontend/features/pools/pools.ts b/src/main/frontend/features/pools/pools.ts
+index 92a02cd..557dead 100644
+--- a/src/main/frontend/features/pools/pools.ts
++++ b/src/main/frontend/features/pools/pools.ts
+@@ -1,5 +1,6 @@
+ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
++import { hundredths } from '../rates/rates';
+ 
+ /** A pool member: a person (personId) or another pool (pool, its name), its name, its share
+  *  percent (two decimals), whether the person has a retirement date set (their share still counts
+@@ -54,3 +55,16 @@ export const SHARE = /^\d+(\.\d{1,2})?$/;
+ 
+ /** A date as typed: yyyy-mm-dd. */
+ export const DATE = /^\d{4}-\d{2}-\d{2}$/;
++
++/** A person's cut total: their cuts across every pool they are a member of, added up, as each
++ *  pool shows them (a pool that shows no cuts adds nothing), in hundredths. */
++export function personCutTotal(personId: number, pools: readonly Pool[]): bigint {
++  let total = 0n;
++  for (const pool of pools) {
++    for (const m of pool.members) {
++      if (m.pool === null && m.personId === personId && m.cut !== null) total += hundredths(m.cut);
++    }
++  }
++  return total;
++}
++
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index ae16f27..9dbfbf3 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -13,7 +13,7 @@ import type { Person } from '../people/people';
+ import { useSheetToday } from '../sheet/sheetToday';
+ import { useLate, withLate } from '../terms/terms';
+ import type { Late } from '../terms/terms';
+-import { NA, PCT, capped, claimDue, countingFigure, hundredths, rateOnChain, ratesKey, showDue, showHundredths, trimmedSum, useCap, useFloor, useRateChain, useRateOn, useRates } from './rates';
++import { NA, PCT, capped, claimDue, countingFigure, hundredths, rateOnChain, ratesKey, showDue, showHundredths, trimmedSum, useCap, type Cap, useFloor, useRateChain, useRateOn, useRates } from './rates';
+ import type { FloorOn } from './rates';
+ import type { Rate, RateOn } from './rates';
+ import { useSubmitOnce } from '../../query/useSubmitOnce';
+@@ -335,15 +335,17 @@ export function personParts(person: Person, claims: Claim[], people: Person[], r
+ /** A person's due-total as everything shows and adds it up: the sum of their figures
+  *  ({@link personFigures}) held to the sheet's cap; n/a is not capped. */
+ export function personDue(person: Person, claims: Claim[], rate: RateOn, today: string, floor: FloorOn, late: Late,
+-  cap: bigint | null, people: Person[] = []): bigint | null {
+-  return capped(personFigures(person, claims, rate, today, floor, late, people), cap);
++  cap: Cap, people: Person[] = []): bigint | null {
++  return capped(personFigures(person, claims, rate, today, floor, late, people), cap(person.id));
+ }
+ 
+-/** A person's excess: how far the sum of their figures is above the cap, else 0.00. */
++/** A person's excess: how far the sum of their figures is above their cap (the sheet's cap less
++ *  their cut total, not below 0.00), else 0.00. */
+ export function personExcess(person: Person, claims: Claim[], rate: RateOn, today: string, floor: FloorOn, late: Late,
+-  cap: bigint | null, people: Person[] = []): bigint {
++  cap: Cap, people: Person[] = []): bigint {
+   const sum = personFigures(person, claims, rate, today, floor, late, people);
+-  return sum === null || cap === null || sum <= cap ? 0n : sum - cap;
++  const held = cap(person.id);
++  return sum === null || held === null || sum <= held ? 0n : sum - held;
+ }
+ 
+ /** A person's settled-total and open-total: the figures of their claims that count (as in the
+diff --git a/src/main/frontend/features/rates/rates.ts b/src/main/frontend/features/rates/rates.ts
+index 2db96b0..545d348 100644
+--- a/src/main/frontend/features/rates/rates.ts
++++ b/src/main/frontend/features/rates/rates.ts
+@@ -5,6 +5,7 @@ import { boundByStatement } from '../claims/claims';
+ import { gradeOn } from '../people/people';
+ import type { Person } from '../people/people';
+ import { useSettings, valueOn } from '../roles/roles';
++import { personCutTotal, usePools } from '../pools/pools';
+ 
+ /** A sheet's rate for one grade; `rate` is a percent string with exactly two decimals, in force from
+  *  `from` (yyyy-mm-dd), or from the beginning of time when `from` is null, through `to` (inclusive),
+@@ -177,10 +178,20 @@ export function useFloor(sheetId: string): FloorOn {
+   };
+ }
+ 
+-/** The sheet's cap in hundredths, or null for no cap: a person's due-total is at most it. */
+-export function useCap(sheetId: string): bigint | null {
++/** Each person's cap in hundredths (by their id), or null for no cap: the sheet's cap less the
++ *  person's cut total, not below 0.00. A person's due-total is at most it. */
++export type Cap = (personId: number) => bigint | null;
++
++/** The sheet's cap as it holds each person ({@link Cap}). */
++export function useCap(sheetId: string): Cap {
+   const cap = useSettings(sheetId).data?.cap;
+-  return cap === undefined || cap === null ? null : hundredths(cap);
++  const pools = usePools(sheetId).data ?? [];
++  const sheetCap = cap === undefined || cap === null ? null : hundredths(cap);
++  return (personId: number) => {
++    if (sheetCap === null) return null;
++    const left = sheetCap - personCutTotal(personId, pools);
++    return left > 0n ? left : 0n;
++  };
+ }
+ 
+ /** A due-total held to the cap; n/a (null) is not capped. */
+diff --git a/src/main/java/net/officefloor/hq/app/crew/CrewService.java b/src/main/java/net/officefloor/hq/app/crew/CrewService.java
+index 8b6f302..6790379 100644
+--- a/src/main/java/net/officefloor/hq/app/crew/CrewService.java
++++ b/src/main/java/net/officefloor/hq/app/crew/CrewService.java
+@@ -20,9 +20,11 @@ public class CrewService {
+     private final SheetService sheets;
+     private final Audit audit;
+     private final net.officefloor.hq.app.pool.PoolRepository pools;
++    private final net.officefloor.hq.app.rollup.RollupService rollup;
+ 
+     public CrewService(CrewRepository crews, CrewMemberRepository members, PersonRepository people,
+-            SheetService sheets, Audit audit, net.officefloor.hq.app.pool.PoolRepository pools) {
++            SheetService sheets, Audit audit, net.officefloor.hq.app.pool.PoolRepository pools, net.officefloor.hq.app.rollup.RollupService rollup) {
++        this.rollup = rollup;
+         this.pools = pools;
+         this.crews = crews;
+         this.members = members;
+@@ -49,6 +51,7 @@ public class CrewService {
+     @Transactional
+     public Crew add(String sheetId, String user, String name, long leadId) {
+         sheets.lock(sheetId, user);
++        net.officefloor.hq.app.rollup.RollupService.Snapshot before = rollup.snapshot(sheetId);
+         String key = name == null ? "" : name.trim();
+         if (key.isEmpty()) {
+             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A crew needs a name");
+@@ -62,6 +65,8 @@ public class CrewService {
+         Person lead = person(sheetId, leadId);
+         Crew saved = crews.saveAndFlush(new Crew(sheetId, key, lead.getId()));
+         audit.recordOnCommit("CREW_ADDED sheet=" + sheetId + " by=" + user + " name=" + key + " lead=" + lead.getName());
++        // The cuts move with it, and each person's due-total is held to the cap less their cut total.
++        rollup.recordChanges(sheetId, user, before);
+         return saved;
+     }
+ 
+@@ -70,6 +75,7 @@ public class CrewService {
+     @Transactional
+     public CrewMember addMember(String sheetId, String user, String crewName, long personId) {
+         sheets.lock(sheetId, user);
++        net.officefloor.hq.app.rollup.RollupService.Snapshot before = rollup.snapshot(sheetId);
+         Crew crew = crews.findBySheetIdAndName(sheetId, crewName == null ? "" : crewName.trim())
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such crew"));
+         Person person = person(sheetId, personId);
+@@ -82,6 +88,8 @@ public class CrewService {
+         CrewMember saved = members.saveAndFlush(new CrewMember(crew.getId(), person.getId()));
+         audit.recordOnCommit("CREW_MEMBER_ADDED sheet=" + sheetId + " by=" + user + " crew=" + crew.getName()
+                 + " name=" + person.getName());
++        // The cuts move with it, and each person's due-total is held to the cap less their cut total.
++        rollup.recordChanges(sheetId, user, before);
+         return saved;
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolService.java b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+index 9cce901..1797f21 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolService.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+@@ -31,10 +31,12 @@ public class PoolService {
+     private final SheetRepository sheetRepository;
+     private final Audit audit;
+     private final net.officefloor.hq.app.crew.CrewRepository crews;
++    private final net.officefloor.hq.app.rollup.RollupService rollup;
+ 
+     public PoolService(PoolRepository pools, PoolMemberRepository members, PersonRepository people,
+             SheetService sheets, SheetRepository sheetRepository, Audit audit,
+-            net.officefloor.hq.app.crew.CrewRepository crews) {
++            net.officefloor.hq.app.crew.CrewRepository crews, net.officefloor.hq.app.rollup.RollupService rollup) {
++        this.rollup = rollup;
+         this.crews = crews;
+         this.sheetRepository = sheetRepository;
+         this.pools = pools;
+@@ -140,6 +142,7 @@ public class PoolService {
+     public PoolMember addMember(String sheetId, String user, String poolName, long personId, BigDecimal share,
+             LocalDate from, LocalDate to) {
+         sheets.lock(sheetId, user);
++        net.officefloor.hq.app.rollup.RollupService.Snapshot before = rollup.snapshot(sheetId);
+         Pool pool = pools.findBySheetIdAndName(sheetId, poolName == null ? "" : poolName.trim())
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such pool"));
+         Person person = people.findByIdAndSheetId(personId, sheetId)
+@@ -153,6 +156,8 @@ public class PoolService {
+         PoolMember saved = members.saveAndFlush(new PoolMember(pool.getId(), person.getId(), pct).dated(from, to));
+         audit.recordOnCommit("POOL_MEMBER_ADDED sheet=" + sheetId + " by=" + user + " pool=" + pool.getName()
+                 + " name=" + person.getName() + " share=" + pct.toPlainString() + datesField(from, to));
++        // The cuts move with it, and each person's due-total is held to the cap less their cut total.
++        rollup.recordChanges(sheetId, user, before);
+         return saved;
+     }
+ 
+@@ -187,6 +192,7 @@ public class PoolService {
+     public PoolMember addPoolMember(String sheetId, String user, String poolName, String memberName, BigDecimal share,
+             LocalDate from, LocalDate to) {
+         sheets.lock(sheetId, user);
++        net.officefloor.hq.app.rollup.RollupService.Snapshot before = rollup.snapshot(sheetId);
+         Pool pool = pools.findBySheetIdAndName(sheetId, poolName == null ? "" : poolName.trim())
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such pool"));
+         Pool member = pools.findBySheetIdAndName(sheetId, memberName == null ? "" : memberName.trim())
+@@ -223,6 +229,8 @@ public class PoolService {
+         PoolMember saved = members.saveAndFlush(PoolMember.ofPool(pool.getId(), member.getId(), pct).dated(from, to));
+         audit.recordOnCommit("POOL_MEMBER_ADDED sheet=" + sheetId + " by=" + user + " pool=" + pool.getName()
+                 + " name=" + member.getName() + " share=" + pct.toPlainString() + datesField(from, to));
++        // The cuts move with it, and each person's due-total is held to the cap less their cut total.
++        rollup.recordChanges(sheetId, user, before);
+         return saved;
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolViews.java b/src/main/java/net/officefloor/hq/app/pool/PoolViews.java
+index 04ca02b..2551816 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolViews.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolViews.java
+@@ -50,6 +50,22 @@ public class PoolViews {
+         return cuts;
+     }
+ 
++    /** Each person's cut total on the sheet now ({@code day} null) or at the end of {@code day}:
++     *  their cuts across every pool (and crew) they are a member of, added up, as each shows them
++     *  (one that shows no cuts adds nothing); a person with no cut is absent. */
++    @Transactional(readOnly = true)
++    public Map<Long, java.math.BigDecimal> cutTotals(String sheet, java.time.LocalDate day) {
++        Map<Long, java.math.BigDecimal> totals = new HashMap<>();
++        for (PoolView v : views(sheet, day)) {
++            for (MemberView m : v.members()) {
++                if (m.pool() == null && m.personId() != null && m.cut() != null) {
++                    totals.merge(m.personId(), new java.math.BigDecimal(m.cut()), java.math.BigDecimal::add);
++                }
++            }
++        }
++        return totals;
++    }
++
+     /** Who a member is across the sheet's history: its pool (or crew) and the person or pool in it. */
+     static String memberKey(PoolView v, MemberView m) {
+         return (v.crew() ? "crew:" : "pool:") + v.name() + "/"
+diff --git a/src/main/java/net/officefloor/hq/app/role/RoleService.java b/src/main/java/net/officefloor/hq/app/role/RoleService.java
+index 38ed762..a1516a8 100644
+--- a/src/main/java/net/officefloor/hq/app/role/RoleService.java
++++ b/src/main/java/net/officefloor/hq/app/role/RoleService.java
+@@ -522,11 +522,14 @@ public class RoleService {
+     @Transactional
+     public Sheet setPot(String sheetId, String user, BigDecimal pot) {
+         Sheet sheet = sheets.lock(sheetId, user);
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
+         BigDecimal value = pot == null ? null : pot.setScale(2, RoundingMode.UNNECESSARY);
+         sheet.setPot(value);
+         Sheet saved = sheetRepository.saveAndFlush(sheet);
+         audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=pot value="
+                 + (value == null ? "" : value.toPlainString()));
++        // The cuts move with the pot, and each person's due-total is held to the cap less their cut total.
++        rollup.recordChanges(sheetId, user, before);
+         return saved;
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 0c97111..8015f9a 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -22,6 +22,8 @@ import net.officefloor.hq.app.rate.Rate;
+ import net.officefloor.hq.app.rate.RateRepository;
+ import net.officefloor.hq.app.sheet.Sheet;
+ import net.officefloor.hq.app.sheet.SheetRepository;
++import net.officefloor.hq.app.pool.PoolViews;
++import org.springframework.beans.factory.ObjectProvider;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ 
+@@ -76,10 +78,13 @@ public class RollupService {
+     private final Audit audit;
+     private final ClaimLogRepository log;
+     private final net.officefloor.hq.app.history.HistoryService history;
++    /** The pools' views, for each person's cut total (looked up when used: the pools rely on the sheets, which rely on this). */
++    private final ObjectProvider<PoolViews> poolViews;
+ 
+     public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
+             SheetRepository sheets, Audit audit, ClaimLogRepository log, net.officefloor.hq.app.rate.RateChain chain,
+-            net.officefloor.hq.app.history.HistoryService history) {
++            net.officefloor.hq.app.history.HistoryService history, ObjectProvider<PoolViews> poolViews) {
++        this.poolViews = poolViews;
+         this.history = history;
+         this.chain = chain;
+         this.log = log;
+@@ -95,7 +100,8 @@ public class RollupService {
+     public Snapshot snapshot(String sheetId) {
+         return snapshot(sheets.findById(sheetId), chain.of(sheetId),
+                 claims.findBySheetIdOrderByListSeqDescIdDesc(sheetId),
+-                people.findBySheetIdOrderByPositionAscIdAsc(sheetId));
++                people.findBySheetIdOrderByPositionAscIdAsc(sheetId),
++                poolViews.getObject().cutTotals(sheetId, null));
+     }
+ 
+     /** The sheet's figures as they stood at the end of {@code day}: its people, claims, settings and
+@@ -119,13 +125,14 @@ public class RollupService {
+                 .thenComparing(Claim::getId, java.util.Comparator.nullsLast(java.util.Comparator.<Long>reverseOrder())));
+         List<Person> peopleThen = new ArrayList<>(history.asOf(sheetId, Person.class, day).values());
+         peopleThen.sort(Person.LIST_ORDER);
+-        return snapshot(Optional.of(sheet), ratesThen, claimsThen, peopleThen);
++        return snapshot(Optional.of(sheet), ratesThen, claimsThen, peopleThen,
++                poolViews.getObject().cutTotals(sheetId, day));
+     }
+ 
+     /** The figures of a sheet ({@code sheet}, whose today the figures are taken on) from its rate
+-     *  chain, its claims (newest first) and its people (in list order). */
++     *  chain, its claims (newest first), its people (in list order) and their cut totals (by id). */
+     private static Snapshot snapshot(Optional<Sheet> sheet, List<List<Rate>> sheetRates, List<Claim> all,
+-            List<Person> sheetPeople) {
++            List<Person> sheetPeople, Map<Long, BigDecimal> cutTotals) {
+         LocalDate today = sheet.map(Sheet::getToday).orElse(null);
+         Map<Long, List<Claim>> byPerson = new LinkedHashMap<>();
+         for (Claim c : all) {
+@@ -213,8 +220,8 @@ public class RollupService {
+                 anyFigure = true;
+             }
+             settled = settled.add(heldSettled.getOrDefault(p.getId(), ZERO));
+-            // The due-total is held to the sheet's cap; n/a is not capped.
+-            BigDecimal personDue = rate.isEmpty() && !anyFigure ? null : capped(sheet, due);
++            // The due-total is held to the sheet's cap less the person's cut total; n/a is not capped.
++            BigDecimal personDue = rate.isEmpty() && !anyFigure ? null : capped(sheet, due, cutTotals.get(p.getId()));
+             figures.put(p.getId(), new Figures(p.getName(), claimed.setScale(2), personDue,
+                     overdue.setScale(2), p.getAliases(), settled, overdueCount));
+             overdueFigures.add(overdue);
+@@ -455,8 +462,8 @@ public class RollupService {
+         return from.isBefore(today);
+     }
+ 
+-    private static BigDecimal capped(Optional<Sheet> sheet, BigDecimal sum) {
+-        return sheet.map(s -> s.capped(sum)).orElse(sum);
++    private static BigDecimal capped(Optional<Sheet> sheet, BigDecimal sum, BigDecimal cutTotal) {
++        return sheet.map(s -> s.capped(sum, cutTotal)).orElse(sum);
+     }
+ 
+     /** A claim's due from its figure: a settled claim's frozen figure, else the figure plus its late
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index f936879..8a7cb9f 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -736,11 +736,19 @@ public class Sheet {
+         return valueOn(CAP, today, null);
+     }
+ 
+-    /** A person's due-total held to the cap: the sum of their figures, or the cap when the sum is
+-     *  above it; n/a (null) is not capped. */
+-    public BigDecimal capped(BigDecimal sum) {
++    /** A person's due-total held to the cap less their cut total ({@code cutTotal}, null for
++     *  none), not below 0.00: the sum of their figures, or that when the sum is above it; n/a
++     *  (null) is not capped. */
++    public BigDecimal capped(BigDecimal sum, BigDecimal cutTotal) {
+         BigDecimal cap = getCap();
+-        return sum == null || cap == null || sum.compareTo(cap) <= 0 ? sum : cap;
++        if (sum == null || cap == null) {
++            return sum;
++        }
++        BigDecimal held = cutTotal == null ? cap : cap.subtract(cutTotal);
++        if (held.signum() < 0) {
++            held = BigDecimal.ZERO.setScale(2);
++        }
++        return sum.compareTo(held) <= 0 ? sum : held;
+     }
+ 
+     public boolean isArchived() {
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index c2c1c66..e72b0b2 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -50,10 +50,12 @@ public class StatementService {
+     private final RollupService rollup;
+     private final RoleService roles;
+     private final HistoryService history;
++    private final net.officefloor.hq.app.pool.PoolViews poolViews;
+ 
+     public StatementService(StatementRepository statements, ClaimRepository claims, PersonRepository people,
+             RateService rates, SheetService sheets, Audit audit, RollupService rollup, RoleService roles, HistoryService history,
+-            net.officefloor.hq.app.rate.RateChain rateChain) {
++            net.officefloor.hq.app.rate.RateChain rateChain, net.officefloor.hq.app.pool.PoolViews poolViews) {
++        this.poolViews = poolViews;
+         this.rateChain = rateChain;
+         this.history = history;
+         this.roles = roles;
+@@ -158,7 +160,7 @@ public class StatementService {
+                 anyFigure = true;
+             }
+         }
+-        BigDecimal dueTotal = rate.isEmpty() && !anyFigure ? null : sheetThen.capped(total);
++        BigDecimal dueTotal = rate.isEmpty() && !anyFigure ? null : sheetThen.capped(total, poolViews.cutTotals(sheetId, asOf).get(personId));
+         Statement saved = statements.saveAndFlush(new Statement(sheetId, personId, dueTotal, counted, asOf, user));
+         claims.flush();
+         audit.recordOnCommit("STATEMENT sheet=" + sheetId + " by=" + user + " name=" + person.getName()
+@@ -201,7 +203,7 @@ public class StatementService {
+                 anyFigure = true;
+             }
+         }
+-        BigDecimal dueTotal = rate.isEmpty() && !anyFigure ? null : sheet.capped(total);
++        BigDecimal dueTotal = rate.isEmpty() && !anyFigure ? null : sheet.capped(total, poolViews.cutTotals(sheetId, null).get(personId));
+         Statement saved = statements.saveAndFlush(new Statement(sheetId, personId, dueTotal, counted, today, user));
+         claims.flush();
+         audit.recordOnCommit("STATEMENT sheet=" + sheetId + " by=" + user + " name=" + person.getName()
