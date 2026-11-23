@@ -12,7 +12,7 @@ import type { RoleView, Settings } from './roles';
 /** A setting's field: null until the field is taken up (focused or typed in), showing the value in
  *  force until then; a save sends only the settings that were taken up. */
 type Edits = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null;
-  periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; fiscalStartMonth: string | null; pot: string | null; alertThreshold: string | null; proofKinds: string | null; defaultGrade: string | null; parent: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; rounding: string | null;
+  periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; scoreMid: string | null; scoreHigh: string | null; fiscalStartMonth: string | null; pot: string | null; alertThreshold: string | null; proofKinds: string | null; defaultGrade: string | null; parent: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; rounding: string | null;
   /** Each grade's own terms as entered (blank: the grade uses the sheet's terms). */
   gradeTerms: Record<string, string | null>;
   /** Each grade's grace days as entered (blank: none). */
@@ -27,9 +27,9 @@ type Edits = { clerkLimit: string | null; floor: string | null; terms: string | 
    *  cap, proof-threshold, note-threshold, review-threshold, rounding); blank: from the sheet's today. */
   from: Record<string, string> };
 const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null,
-  periodNumberingFrom: null, entryDate: null, graceDays: null, escalateAfter: null, reviewSla: null, fiscalStartMonth: null, pot: null, alertThreshold: null, proofKinds: null, defaultGrade: null, parent: null, cap: null, proofThreshold: null, noteThreshold: null, reviewThreshold: null, rounding: null, gradeTerms: {}, gradeGrace: {}, gradeProof: {}, gradeClerk: {}, perms: {}, from: {} };
+  periodNumberingFrom: null, entryDate: null, graceDays: null, escalateAfter: null, reviewSla: null, scoreMid: null, scoreHigh: null, fiscalStartMonth: null, pot: null, alertThreshold: null, proofKinds: null, defaultGrade: null, parent: null, cap: null, proofThreshold: null, noteThreshold: null, reviewThreshold: null, rounding: null, gradeTerms: {}, gradeGrace: {}, gradeProof: {}, gradeClerk: {}, perms: {}, from: {} };
 type Send = { clerkLimit?: string | null; floor?: string; terms?: number; latePct?: string; policyDate?: string | null;
-  periodNumberingFrom?: string | null; entryDate?: string | null; graceDays?: number | null; escalateAfter?: number | null; reviewSla?: number | null; fiscalStartMonth?: number; pot?: string | null; alertThreshold?: string | null; proofKinds?: string | null; defaultGrade?: string | null; parent?: string | null; cap?: string | null; proofThreshold?: string | null; noteThreshold?: string | null; reviewThreshold?: string | null; rounding?: string | null; gradeTerms?: Record<string, number | null>; gradeGrace?: Record<string, number | null>;
+  periodNumberingFrom?: string | null; entryDate?: string | null; graceDays?: number | null; escalateAfter?: number | null; reviewSla?: number | null; scoreMid?: number | null; scoreHigh?: number | null; fiscalStartMonth?: number; pot?: string | null; alertThreshold?: string | null; proofKinds?: string | null; defaultGrade?: string | null; parent?: string | null; cap?: string | null; proofThreshold?: string | null; noteThreshold?: string | null; reviewThreshold?: string | null; rounding?: string | null; gradeTerms?: Record<string, number | null>; gradeGrace?: Record<string, number | null>;
   gradeProof?: Record<string, string | null>;
   gradeClerk?: Record<string, string | null>;
   /** Each action's roles to save (blank: the standing rule). */
@@ -56,6 +56,9 @@ const gradeProofShown = (settings: Settings | undefined, grade: string): string 
 /** A grade's clerk limit as shown: in force on the sheet's today, or blank for none. */
 const gradeClerkShown = (settings: Settings | undefined, grade: string): string =>
   settings?.gradeClerkLimit?.[grade] ?? '';
+
+/** A score threshold as entered: a whole number, possibly negative. */
+const SCORE = /^-?\d{1,9}$/;
 
 /** A date as entered: yyyy-mm-dd, a real day. */
 function isDate(v: string): boolean {
@@ -154,6 +157,16 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         saved = await postJson<Settings>(`${base}/review-sla`, { user, value: send.reviewSla });
         const sent = send.reviewSla === null ? '' : String(send.reviewSla);
         setEdits((prev) => (prev.reviewSla !== null && prev.reviewSla.trim() === sent ? { ...prev, reviewSla: null } : prev));
+      }
+      if (send.scoreMid !== undefined) {
+        saved = await postJson<Settings>(`${base}/score-mid`, { user, value: send.scoreMid });
+        const sent = send.scoreMid === null ? '' : String(send.scoreMid);
+        setEdits((prev) => (prev.scoreMid !== null && prev.scoreMid.trim() === sent ? { ...prev, scoreMid: null } : prev));
+      }
+      if (send.scoreHigh !== undefined) {
+        saved = await postJson<Settings>(`${base}/score-high`, { user, value: send.scoreHigh });
+        const sent = send.scoreHigh === null ? '' : String(send.scoreHigh);
+        setEdits((prev) => (prev.scoreHigh !== null && prev.scoreHigh.trim() === sent ? { ...prev, scoreHigh: null } : prev));
       }
       if (send.fiscalStartMonth !== undefined) {
         saved = await postJson<Settings>(`${base}/fiscal-start-month`, { user, value: send.fiscalStartMonth });
@@ -301,6 +314,10 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
   const escalateShown = settings?.escalateAfter === null || settings?.escalateAfter === undefined ? '' : String(settings.escalateAfter);
 
   const reviewSlaShown = settings?.reviewSla === null || settings?.reviewSla === undefined ? '' : String(settings.reviewSla);
+
+  const scoreMidShown = settings?.scoreMid === null || settings?.scoreMid === undefined ? '' : String(settings.scoreMid);
+
+  const scoreHighShown = settings?.scoreHigh === null || settings?.scoreHigh === undefined ? '' : String(settings.scoreHigh);
 
   const fiscalShown = String(settings?.fiscalStartMonth ?? 1);
 
@@ -451,6 +468,22 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       }
       send.reviewSla = value === '' ? null : Number(value);
     }
+    if (edits.scoreMid !== null) {
+      const value = edits.scoreMid.trim();
+      if (value !== '' && !SCORE.test(value)) {
+        setError('Enter the mid score threshold as a whole number, or leave it blank for none.');
+        return;
+      }
+      send.scoreMid = value === '' ? null : Number(value);
+    }
+    if (edits.scoreHigh !== null) {
+      const value = edits.scoreHigh.trim();
+      if (value !== '' && !SCORE.test(value)) {
+        setError('Enter the high score threshold as a whole number, or leave it blank for none.');
+        return;
+      }
+      send.scoreHigh = value === '' ? null : Number(value);
+    }
     if (edits.fiscalStartMonth !== null) {
       const value = edits.fiscalStartMonth.trim();
       if (!/^\d{1,2}$/.test(value) || Number(value) < 1 || Number(value) > 12) {
@@ -572,6 +605,8 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       send.graceDays === undefined &&
       send.escalateAfter === undefined &&
       send.reviewSla === undefined &&
+      send.scoreMid === undefined &&
+      send.scoreHigh === undefined &&
       send.fiscalStartMonth === undefined &&
       send.pot === undefined &&
       send.alertThreshold === undefined &&
@@ -783,6 +818,32 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         </label>{' '}
         <span>
           now: <span data-testid="setting-review-sla-current">{reviewSlaShown}</span>
+        </span>{' '}
+        <label>
+          Score mid threshold (whole number; blank: none){' '}
+          <input
+            data-testid="setting-score-mid"
+            inputMode="numeric"
+            value={edits.scoreMid ?? scoreMidShown}
+            onFocus={() => edits.scoreMid === null && change({ scoreMid: scoreMidShown })}
+            onChange={(e) => change({ scoreMid: e.target.value })}
+          />
+        </label>{' '}
+        <span>
+          now: <span data-testid="setting-score-mid-current">{scoreMidShown}</span>
+        </span>{' '}
+        <label>
+          Score high threshold (whole number; blank: none){' '}
+          <input
+            data-testid="setting-score-high"
+            inputMode="numeric"
+            value={edits.scoreHigh ?? scoreHighShown}
+            onFocus={() => edits.scoreHigh === null && change({ scoreHigh: scoreHighShown })}
+            onChange={(e) => change({ scoreHigh: e.target.value })}
+          />
+        </label>{' '}
+        <span>
+          now: <span data-testid="setting-score-high-current">{scoreHighShown}</span>
         </span>{' '}
         <label>
           Fiscal year start month (1 to 12){' '}

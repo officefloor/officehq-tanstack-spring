@@ -24,6 +24,10 @@ export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: st
   /** The review SLA in days, or null when blank (none): a claim in REVIEW whose review day plus
    *  these days is before the sheet's today is late for review. Not dated. */
   reviewSla?: number | null;
+  /** The mid score threshold (a whole number), or null when blank. Not dated. */
+  scoreMid?: number | null;
+  /** The high score threshold (a whole number), or null when blank. Not dated. */
+  scoreHigh?: number | null;
   /** Each grade's own terms in days, or null when the grade uses the sheet's terms. */
   gradeTerms: Record<string, number | null>;
   /** Each grade's grace days in force on the sheet's today, or null for none: a claim whose person's

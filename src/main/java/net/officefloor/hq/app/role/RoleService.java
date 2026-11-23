@@ -389,6 +389,40 @@ public class RoleService {
         return saved;
     }
 
+    /** The sheet's mid score threshold, or null when blank. */
+    @Transactional(readOnly = true)
+    public Integer scoreMid(String sheetId) {
+        return sheetRepository.findById(sheetId).map(Sheet::getScoreMid).orElse(null);
+    }
+
+    /** The sheet's high score threshold, or null when blank. */
+    @Transactional(readOnly = true)
+    public Integer scoreHigh(String sheetId) {
+        return sheetRepository.findById(sheetId).map(Sheet::getScoreHigh).orElse(null);
+    }
+
+    /** Set the sheet's mid score threshold; null (blank) is none. */
+    @Transactional
+    public Sheet setScoreMid(String sheetId, String user, Integer value) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        sheet.setScoreMid(value);
+        Sheet saved = sheetRepository.saveAndFlush(sheet);
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=score-mid value="
+                + (value == null ? "" : value.toString()));
+        return saved;
+    }
+
+    /** Set the sheet's high score threshold; null (blank) is none. */
+    @Transactional
+    public Sheet setScoreHigh(String sheetId, String user, Integer value) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        sheet.setScoreHigh(value);
+        Sheet saved = sheetRepository.saveAndFlush(sheet);
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=score-high value="
+                + (value == null ? "" : value.toString()));
+        return saved;
+    }
+
     /** The sheet's escalation gap in days, or null when blank (off). */
     @Transactional(readOnly = true)
     public Integer escalateAfter(String sheetId) {

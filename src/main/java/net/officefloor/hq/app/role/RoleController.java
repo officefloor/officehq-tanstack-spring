@@ -165,6 +165,12 @@ public class RoleController {
             @Min(0) @Max(36500) Integer value) {
     }
 
+    /** A score threshold as entered: a whole number, or null (blank) for none. */
+    public record ScoreThresholdRequest(
+            @NotBlank @Size(max = 200) String user,
+            @Min(-1000000000) @Max(1000000000) Integer value) {
+    }
+
     public record GraceDaysRequest(
             @NotBlank @Size(max = 200) String user,
             @Min(0) @Max(36500) Integer value) {
@@ -245,14 +251,17 @@ public class RoleController {
      *  {@code reviewSla} the review SLA in days, or null when blank (none);
      *  {@code proofKinds} the proof kinds (comma separated), or null for none;
      *  {@code defaultGrade} the default grade, or null when blank (A);
-     *  {@code gradeClerkLimit} each grade's clerk limit with two decimals, or null for none. */
+     *  {@code gradeClerkLimit} each grade's clerk limit with two decimals, or null for none;
+     *  {@code scoreMid} the mid score threshold, or null when blank;
+     *  {@code scoreHigh} the high score threshold, or null when blank. */
     public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct,
             LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
             Map<String, List<DatedValue>> dated, String proofThreshold, Map<String, String> permissions,
             Integer graceDays, String noteThreshold, LocalDate entryDate, Map<String, Integer> gradeGrace,
             Map<String, String> gradeProofThreshold, String pot, String parent, int fiscalStartMonth,
             String alertThreshold, String rounding, String reviewThreshold, Integer escalateAfter,
-            Integer reviewSla, String proofKinds, String defaultGrade, Map<String, String> gradeClerkLimit) {
+            Integer reviewSla, String proofKinds, String defaultGrade, Map<String, String> gradeClerkLimit,
+            Integer scoreMid, Integer scoreHigh) {
     }
 
     /** A dated setting's value from its from-date: two decimals for money and percents, whole days
@@ -311,7 +320,9 @@ public class RoleController {
                 service.reviewSla(id),
                 service.proofKinds(id),
                 service.defaultGrade(id),
-                gradeClerkLimit(id));
+                gradeClerkLimit(id),
+                service.scoreMid(id),
+                service.scoreHigh(id));
     }
 
     /** The sheet's settings as they stood at the end of {@code day}, each in force on that day. */
@@ -375,7 +386,9 @@ public class RoleController {
                 s.getReviewSla(),
                 s.getProofKinds(),
                 s.getDefaultGrade(),
-                gradeClerk);
+                gradeClerk,
+                s.getScoreMid(),
+                s.getScoreHigh());
     }
 
     private Map<String, String> permissions(String sheetId) {
@@ -602,6 +615,18 @@ public class RoleController {
     @PostMapping("/settings/review-sla")
     public SettingsView setReviewSla(@PathVariable String sheetId, @Valid @RequestBody ReviewSlaRequest request) {
         service.setReviewSla(sheetId.trim(), request.user().trim(), request.value());
+        return settings(sheetId);
+    }
+
+    @PostMapping("/settings/score-mid")
+    public SettingsView setScoreMid(@PathVariable String sheetId, @Valid @RequestBody ScoreThresholdRequest request) {
+        service.setScoreMid(sheetId.trim(), request.user().trim(), request.value());
+        return settings(sheetId);
+    }
+
+    @PostMapping("/settings/score-high")
+    public SettingsView setScoreHigh(@PathVariable String sheetId, @Valid @RequestBody ScoreThresholdRequest request) {
+        service.setScoreHigh(sheetId.trim(), request.user().trim(), request.value());
         return settings(sheetId);
     }
 

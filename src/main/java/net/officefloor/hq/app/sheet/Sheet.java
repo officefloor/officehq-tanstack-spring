@@ -155,6 +155,14 @@ public class Sheet {
     @Column(name = "review_sla")
     private Integer reviewSla;
 
+    /** The mid score threshold, a whole number; null (blank) is none. Not dated. */
+    @Column(name = "score_mid")
+    private Integer scoreMid;
+
+    /** The high score threshold, a whole number; null (blank) is none. Not dated. */
+    @Column(name = "score_high")
+    private Integer scoreHigh;
+
     /** The pot, two decimals, shared out over each balanced pool's members; null (blank) is none. */
     /** The fiscal year start month, 1 to 12 (1 unless set); not dated. */
     @Column(name = "fiscal_start_month", nullable = false)
@@ -214,6 +222,8 @@ public class Sheet {
         copy.graceDays = graceDays;
         copy.escalateAfter = escalateAfter;
         copy.reviewSla = reviewSla;
+        copy.scoreMid = scoreMid;
+        copy.scoreHigh = scoreHigh;
         copy.pot = pot;
         copy.alertThreshold = alertThreshold;
         copy.proofKinds = proofKinds;
@@ -500,6 +510,22 @@ public class Sheet {
 
     public void setReviewSla(Integer reviewSla) {
         this.reviewSla = reviewSla;
+    }
+
+    public Integer getScoreMid() {
+        return scoreMid;
+    }
+
+    public void setScoreMid(Integer scoreMid) {
+        this.scoreMid = scoreMid;
+    }
+
+    public Integer getScoreHigh() {
+        return scoreHigh;
+    }
+
+    public void setScoreHigh(Integer scoreHigh) {
+        this.scoreHigh = scoreHigh;
     }
 
     public Integer getEscalateAfter() {
