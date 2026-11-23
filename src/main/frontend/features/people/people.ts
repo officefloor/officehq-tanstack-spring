@@ -10,6 +10,9 @@ export type Person = {
   version: number;
   retired: boolean;
   retiredFrom: string | null;
+  /** The person's past retirements, in the order they ended: from the date retired from to the
+   *  day they were unretired. A claim dated after `from` and before `to` is refused. */
+  pastRetirements: { from: string; to: string }[];
   /** Whether the person has any hold. */
   held: boolean;
   /** The person's holds, in the order made: `from` null is from the start, `to` null is no end

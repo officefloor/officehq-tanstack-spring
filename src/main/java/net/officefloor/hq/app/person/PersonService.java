@@ -191,6 +191,27 @@ public class PersonService {
         return saved;
     }
 
+    /** Unretire a retired person on the sheet's today: the retirement is kept as a past one, from
+     *  its from-date to today; PERSON_UNRETIRED, then the figures that moved. Anyone not retired is
+     *  refused. */
+    @Transactional
+    public Person unretire(String sheetId, String user, long id) {
+        sheets.lock(sheetId, user);
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        if (!person.isRetired()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "That person is not retired");
+        }
+        LocalDate today = sheets.today(sheetId);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        person.unretire(today);
+        Person saved = people.saveAndFlush(person);
+        audit.recordOnCommit("PERSON_UNRETIRED sheet=" + sheetId + " by=" + user
+                + " name=" + saved.getName() + " on=" + today);
+        rollup.recordChanges(sheetId, user, before);
+        return saved;
+    }
+
     /** Put a person on hold from a date (a missing date takes the sheet's today) to an optional
      *  to-date: PERSON_HELD, then the figures that moved. A to-date before the from-date is refused. */
     @Transactional

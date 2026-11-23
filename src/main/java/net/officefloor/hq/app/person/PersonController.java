@@ -66,14 +66,23 @@ public class PersonController {
     public record HoldView(LocalDate from, LocalDate to) {
     }
 
+    /** A past retirement: from the date retired from to the day unretired. */
+    public record PastRetirementView(LocalDate from, LocalDate to) {
+    }
+
+    /** An unretirement: who unretires the person (on the sheet's today). */
+    public record UnretireRequest(@NotBlank @Size(max = 200) String user) {
+    }
+
     /** A grade the person holds from a date; a null {@code from} is from the start. */
     public record GradeView(LocalDate from, String grade) {
     }
 
-    /** {@code grades} is every grade held, earliest first; {@code grade} is the grade in force on the sheet's today; {@code retiredFrom} is null while the person is not retired; {@code retired} is whether a date is set; {@code retiredNow} is whether the retirement date is reached on the sheet's today (the person's open claims not bound by a statement then count in no live total); {@code held} is whether the person has any hold; {@code holds} are their holds in the order made; {@code terms} is the person's own terms in days, or null when they have none; {@code contact} is the person's contact, or null when they have none; {@code origin} is the sheet the person was transferred from, or null when they were not transferred in. */
+    /** {@code grades} is every grade held, earliest first; {@code grade} is the grade in force on the sheet's today; {@code retiredFrom} is null while the person is not retired; {@code retired} is whether a date is set; {@code retiredNow} is whether the retirement date is reached on the sheet's today (the person's open claims not bound by a statement then count in no live total); {@code held} is whether the person has any hold; {@code holds} are their holds in the order made; {@code terms} is the person's own terms in days, or null when they have none; {@code contact} is the person's contact, or null when they have none; {@code origin} is the sheet the person was transferred from, or null when they were not transferred in; {@code pastRetirements} are the person's ended retirements, in the order they ended. */
     public record PersonView(long id, String name, String grade, long version, boolean retired,
             LocalDate retiredFrom, boolean held, List<GradeView> grades, List<HoldView> holds, Integer terms,
-            boolean retiredNow, String contact, List<String> aliases, boolean clashing, String origin) {
+            boolean retiredNow, String contact, List<String> aliases, boolean clashing, String origin,
+            List<PastRetirementView> pastRetirements) {
         static PersonView of(Person p, LocalDate today) {
             return of(p, today, java.util.Set.of());
         }
@@ -85,7 +94,9 @@ public class PersonController {
                     p.gradeHistory().stream().map(g -> new GradeView(g.getFromDate(), g.getGrade())).toList(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFromDate(), h.getToDate())).toList(),
                     p.getTerms(), p.retiredOn(today), p.getContact(), p.getAliases(),
-                    PersonService.clashes(p, treeNames), p.getOriginSheet());
+                    PersonService.clashes(p, treeNames), p.getOriginSheet(),
+                    p.getPastRetirements().stream()
+                            .map(r -> new PastRetirementView(r.getFromDate(), r.getToDate())).toList());
         }
     }
 
@@ -155,6 +166,13 @@ public class PersonController {
     public PersonView retire(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody RetireRequest request) {
         return PersonView.of(service.retire(sheetId.trim(), request.user().trim(), id, request.from()), service.today(sheetId.trim()));
+    }
+
+    /** Unretire the person on the sheet's today, keeping the retirement as a past one. */
+    @PostMapping("/{id}/unretire")
+    public PersonView unretire(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody UnretireRequest request) {
+        return PersonView.of(service.unretire(sheetId.trim(), request.user().trim(), id), service.today(sheetId.trim()));
     }
 
     /** Put the person on hold from a date (the sheet's today when none is given) to an optional to-date. */

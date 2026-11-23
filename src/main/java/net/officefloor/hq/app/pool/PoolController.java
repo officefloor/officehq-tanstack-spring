@@ -69,10 +69,15 @@ public class PoolController {
 
     private final PoolService service;
     private final PersonRepository people;
+    private final net.officefloor.hq.app.history.AsOf asOf;
+    private final net.officefloor.hq.app.history.HistoryService history;
 
-    public PoolController(PoolService service, PersonRepository people) {
+    public PoolController(PoolService service, PersonRepository people, net.officefloor.hq.app.history.AsOf asOf,
+            net.officefloor.hq.app.history.HistoryService history) {
         this.service = service;
         this.people = people;
+        this.asOf = asOf;
+        this.history = history;
     }
 
     /** The sheet's pools, by name, each with its members in the order they were added. A pool that
@@ -84,8 +89,12 @@ public class PoolController {
         String sheet = sheetId.trim();
         List<Pool> pools = service.list(sheet);
         BigDecimal sheetPot = service.pot(sheet);
-        java.time.LocalDate today = service.today(sheet);
-        Map<Long, Person> byId = people.findBySheetIdOrderByPositionAscIdAsc(sheet).stream()
+        // With an as-of date set, members are in force by that date and people are as they stood then.
+        java.time.LocalDate day = asOf.date().orElse(null);
+        java.time.LocalDate today = day != null ? day : service.today(sheet);
+        List<Person> listed = day != null ? history.listAsOf(sheet, Person.class, day)
+                : people.findBySheetIdOrderByPositionAscIdAsc(sheet);
+        Map<Long, Person> byId = listed.stream()
                 .collect(Collectors.toMap(Person::getId, Function.identity()));
         Map<Long, Pool> poolById = pools.stream().collect(Collectors.toMap(Pool::getId, Function.identity()));
         Map<Long, List<PoolMember>> byPool = service.members(pools).stream()

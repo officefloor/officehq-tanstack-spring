@@ -124,6 +124,7 @@ public class PersonTransferService {
         arrived.setTerms(from.getTerms());
         arrived.setContact(from.getContact());
         from.getAliases().forEach(arrived::addAlias);
+        from.getPastRetirements().forEach(arrived::addPastRetirement);
         arrived.setOriginSheet(sheetId);
         arrived.setPosition(people.nextPosition(target));
         Person saved = people.saveAndFlush(arrived);

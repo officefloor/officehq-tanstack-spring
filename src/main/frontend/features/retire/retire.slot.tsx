@@ -32,8 +32,9 @@ function RetiredHead() {
   return <th>Retired</th>;
 }
 
-/** Whether the person is retired and from when, and the control that retires them from a date
- *  (the sheet's today when left blank). */
+/** Whether the person is retired and from when, the control that retires them from a date (the
+ *  sheet's today when left blank), the one that unretires them on the sheet's today, and their
+ *  past retirements, one line each. */
 function PersonRetire({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
   const [date, setDate] = useState('');
   const { error, setError, act } = useRowError(person.id);
@@ -50,6 +51,14 @@ function PersonRetire({ sheetId, user, person }: { sheetId: string; user: string
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
     },
     onError: () => setError('That person could not be retired.'),
+  });
+  const unretire = useMutation({
+    mutationFn: () =>
+      postJson<Person>(`/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/unretire`, { user }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+    },
+    onError: () => setError('That person could not be unretired.'),
   });
   return (
     <td>
@@ -79,7 +88,23 @@ function PersonRetire({ sheetId, user, person }: { sheetId: string; user: string
         }}
       >
         Retire
+      </button>{' '}
+      <button
+        type="button"
+        data-testid="person-unretire"
+        disabled={unretire.isPending}
+        onClick={() => {
+          act();
+          once(() => unretire.mutateAsync());
+        }}
+      >
+        Unretire
       </button>
+      {(person.pastRetirements ?? []).map((r, i) => (
+        <div key={i} data-testid="person-retirement-line">
+          {r.from} to {r.to}
+        </div>
+      ))}
       {error && (
         <span role="alert" data-testid="person-error">
           {error}
