@@ -1,0 +1,187 @@
+diff --git a/src/main/frontend/features/patrons/patrons.slot.tsx b/src/main/frontend/features/patrons/patrons.slot.tsx
+index 8398fc3..c2a99cd 100644
+--- a/src/main/frontend/features/patrons/patrons.slot.tsx
++++ b/src/main/frontend/features/patrons/patrons.slot.tsx
+@@ -7,7 +7,7 @@ import { useClaims } from '../claims/claims';
+ import { usePeople } from '../people/people';
+ import type { Person } from '../people/people';
+ import type { Claim } from '../claims/claims';
+-import { hundredths, showHundredths } from '../rates/rates';
++import { hundredths, roundHalfEven, showHundredths } from '../rates/rates';
+ import { useSheetToday } from '../sheet/sheetToday';
+ import { patronsKey, usePatrons } from './patrons';
+ import type { PatronLink } from './patrons';
+@@ -16,12 +16,13 @@ function PatronsHead() {
+   return <th>Patrons</th>;
+ }
+ 
+-/** The person's patrons, in name order. */
+-function patronsOf(person: Person, links: PatronLink[], people: Person[]): Person[] {
+-  const ids = new Set(links.filter((l) => l.personId === person.id).map((l) => l.patronId));
++/** The person's patrons with their shares, in name order. */
++function patronsOf(person: Person, links: PatronLink[], people: Person[]): { patron: Person; share: string }[] {
++  const shares = new Map(links.filter((l) => l.personId === person.id).map((l) => [l.patronId, l.share]));
+   return people
+-    .filter((p) => ids.has(p.id))
+-    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
++    .filter((p) => shares.has(p.id))
++    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
++    .map((p) => ({ patron: p, share: shares.get(p.id) as string }));
+ }
+ 
+ /** The first day (yyyy-mm-dd) of the 90 days up to and including {@code today}. */
+@@ -42,8 +43,9 @@ function settledFigure(patron: Person, claims: Claim[], today: string): bigint {
+     .reduce((acc, c) => acc + hundredths(c.settledDue as string), 0n);
+ }
+ 
+-/** A person's patrons (names, sorted), their backing — the patrons' settled figures added up
+- *  (see settledFigure), 0.00 with no patrons — and the control that names another person on the sheet as a patron. */
++/** A person's patrons (each as <name> <share>, sorted by name), their backing — the sum over the
++ *  patrons of the patron's settled figure (see settledFigure) times their share divided by 100,
++ *  rounded half to even; 0.00 with no patrons — and the control that names another person on the sheet as a patron. */
+ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+   const people = usePeople(sheetId).data ?? [];
+   const links = usePatrons(sheetId).data ?? [];
+@@ -68,12 +70,14 @@ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: strin
+   });
+ 
+   const patrons = patronsOf(person, links, people);
+-  const backing = patrons.reduce((acc, p) => acc + settledFigure(p, claims, today), 0n);
++  const backing = roundHalfEven(
++    patrons.reduce((acc, p) => acc + settledFigure(p.patron, claims, today) * hundredths(p.share), 0n),
++  );
+   const others = people.filter((p) => p.id !== person.id);
+ 
+   return (
+     <td>
+-      <span data-testid="person-patrons">{patrons.map((p) => p.name).join(', ')}</span> backing{' '}
++      <span data-testid="person-patrons">{patrons.map((p) => `${p.patron.name} ${p.share}`).join(', ')}</span> backing{' '}
+       <span data-testid="person-backing">{showHundredths(backing)}</span>{' '}
+       <select
+         data-testid="person-patron-select"
+diff --git a/src/main/frontend/features/patrons/patrons.ts b/src/main/frontend/features/patrons/patrons.ts
+index 1eebd2f..2add24f 100644
+--- a/src/main/frontend/features/patrons/patrons.ts
++++ b/src/main/frontend/features/patrons/patrons.ts
+@@ -1,8 +1,9 @@
+ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ 
+-/** One patron link: the person (`personId`) has named another person (`patronId`) as a patron. */
+-export type PatronLink = { personId: number; patronId: number };
++/** One patron link: the person (`personId`) has named another person (`patronId`) as a patron, who
++ *  carries `share` (two decimals) of the person's 100.00. */
++export type PatronLink = { personId: number; patronId: number; share: string };
+ 
+ /** The query key for the sheet's patron links; loading the sheet resets everything under ['sheet', id]. */
+ export const patronsKey = (sheetId: string) => ['sheet', sheetId, 'patrons'] as const;
+diff --git a/src/main/java/net/officefloor/hq/app/patron/PatronController.java b/src/main/java/net/officefloor/hq/app/patron/PatronController.java
+index 4be2446..3161de4 100644
+--- a/src/main/java/net/officefloor/hq/app/patron/PatronController.java
++++ b/src/main/java/net/officefloor/hq/app/patron/PatronController.java
+@@ -4,9 +4,11 @@ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.NotNull;
+ import jakarta.validation.constraints.Size;
++import java.math.BigDecimal;
+ import java.time.LocalDate;
+ import java.util.Comparator;
+ import java.util.List;
++import java.util.Map;
+ import net.officefloor.hq.app.history.AsOf;
+ import net.officefloor.hq.app.history.HistoryService;
+ import org.springframework.dao.DataIntegrityViolationException;
+@@ -27,12 +29,19 @@ public class PatronController {
+     public record PatronRequest(@NotBlank @Size(max = 200) String user, @NotNull Long patronId) {
+     }
+ 
+-    public record PatronView(long personId, long patronId) {
+-        static PatronView of(Patron p) {
+-            return new PatronView(p.getPersonId(), p.getPatronId());
++    /** A patron link with the patron's share of 100.00 (see {@link PatronShares}). */
++    public record PatronView(long personId, long patronId, String share) {
++        static PatronView of(Patron p, Map<Long, BigDecimal> shares) {
++            BigDecimal share = shares.get(p.getId());
++            return new PatronView(p.getPersonId(), p.getPatronId(), share == null ? null : share.toPlainString());
+         }
+     }
+ 
++    private static List<PatronView> views(List<Patron> links) {
++        Map<Long, BigDecimal> shares = PatronShares.of(links);
++        return links.stream().map(p -> PatronView.of(p, shares)).toList();
++    }
++
+     private final PatronService service;
+     private final AsOf asOf;
+     private final HistoryService history;
+@@ -48,17 +57,19 @@ public class PatronController {
+     public List<PatronView> list(@PathVariable String sheetId) {
+         LocalDate day = asOf.date().orElse(null);
+         if (day != null) {
+-            return history.listAsOf(sheetId.trim(), Patron.class, day).stream()
+-                    .sorted(Comparator.comparing(Patron::getId)).map(PatronView::of).toList();
++            return views(history.listAsOf(sheetId.trim(), Patron.class, day).stream()
++                    .sorted(Comparator.comparing(Patron::getId)).toList());
+         }
+-        return service.list(sheetId.trim()).stream().map(PatronView::of).toList();
++        return views(service.list(sheetId.trim()));
+     }
+ 
+     @PostMapping("/people/{personId}/patrons")
+     @ResponseStatus(HttpStatus.CREATED)
+     public PatronView add(@PathVariable String sheetId, @PathVariable long personId,
+             @Valid @RequestBody PatronRequest request) {
+-        return PatronView.of(service.add(sheetId.trim(), request.user().trim(), personId, request.patronId()));
++        String sheet = sheetId.trim();
++        Patron saved = service.add(sheet, request.user().trim(), personId, request.patronId());
++        return PatronView.of(saved, PatronShares.of(service.list(sheet)));
+     }
+ 
+     /** A concurrent add that hit the unique index is refused like any other duplicate. */
+diff --git a/src/main/java/net/officefloor/hq/app/patron/PatronShares.java b/src/main/java/net/officefloor/hq/app/patron/PatronShares.java
+new file mode 100644
+index 0000000..c0ace1a
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/patron/PatronShares.java
+@@ -0,0 +1,41 @@
++package net.officefloor.hq.app.patron;
++
++import java.math.BigDecimal;
++import java.math.RoundingMode;
++import java.util.ArrayList;
++import java.util.Comparator;
++import java.util.HashMap;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++
++/**
++ * Each patron's share of a person's 100.00: split equally among the person's patrons in the order
++ * they were named, each share rounded half to even to two decimals, with the remainder (100.00 minus
++ * the shares added up) given to the first-named patron.
++ */
++public final class PatronShares {
++
++    public static final BigDecimal WHOLE = new BigDecimal("100.00");
++
++    private PatronShares() {
++    }
++
++    /** The share of every given link, by link id. */
++    public static Map<Long, BigDecimal> of(List<Patron> links) {
++        Map<Long, List<Patron>> byPerson = new LinkedHashMap<>();
++        for (Patron link : links) {
++            byPerson.computeIfAbsent(link.getPersonId(), k -> new ArrayList<>()).add(link);
++        }
++        Map<Long, BigDecimal> shares = new HashMap<>();
++        for (List<Patron> named : byPerson.values()) {
++            named.sort(Comparator.comparing(Patron::getId));
++            BigDecimal each = WHOLE.divide(BigDecimal.valueOf(named.size()), 2, RoundingMode.HALF_EVEN);
++            BigDecimal remainder = WHOLE.subtract(each.multiply(BigDecimal.valueOf(named.size())));
++            for (int i = 0; i < named.size(); i++) {
++                shares.put(named.get(i).getId(), i == 0 ? each.add(remainder) : each);
++            }
++        }
++        return shares;
++    }
++}
