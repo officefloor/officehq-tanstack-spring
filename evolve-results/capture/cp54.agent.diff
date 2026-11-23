@@ -1,0 +1,283 @@
+diff --git a/src/main/frontend/features/hold/hold.slot.tsx b/src/main/frontend/features/hold/hold.slot.tsx
+index 88e6ca2..1b3133c 100644
+--- a/src/main/frontend/features/hold/hold.slot.tsx
++++ b/src/main/frontend/features/hold/hold.slot.tsx
+@@ -5,6 +5,7 @@ import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
+ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { peopleKey } from '../people/people';
+ import type { Person } from '../people/people';
++import { useRowError } from '../people/rowError';
+ 
+ function HoldHead() {
+   return <th>Hold</th>;
+@@ -18,7 +19,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
+ function PersonHold({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+   const [from, setFrom] = useState('');
+   const [to, setTo] = useState('');
+-  const [error, setError] = useState('');
++  const { error, setError, act } = useRowError(person.id);
+   const queryClient = useQueryClient();
+   const once = useSubmitOnce();
+   const hold = useMutation({
+@@ -71,7 +72,7 @@ function PersonHold({ sheetId, user, person }: { sheetId: string; user: string;
+         data-testid="person-hold-toggle"
+         disabled={hold.isPending}
+         onClick={() => {
+-          setError('');
++          act();
+           const f = from.trim();
+           const t = to.trim();
+           if ((f !== '' && !DATE.test(f)) || (t !== '' && !DATE.test(t))) {
+diff --git a/src/main/frontend/features/people/rowError.ts b/src/main/frontend/features/people/rowError.ts
+new file mode 100644
+index 0000000..6d2821a
+--- /dev/null
++++ b/src/main/frontend/features/people/rowError.ts
+@@ -0,0 +1,30 @@
++import { useCallback, useEffect, useRef, useState } from 'react';
++
++// Several cells of a person's row (hold, statement, retire) each show their own refusal as
++// `person-error`. An error is removed as soon as the next action on that row is taken, by any of
++// them: an action announces itself here and every other cell of the same row clears its error.
++const actions = new EventTarget();
++
++type RowAction = { personId: number; source: object };
++
++/**
++ * A row cell's error, cleared when another cell of the same person's row takes an action.
++ * `act()` clears this cell's own error and announces the action to the rest of the row.
++ */
++export function useRowError(personId: number) {
++  const [error, setError] = useState('');
++  const self = useRef({});
++  useEffect(() => {
++    const listener = (e: Event) => {
++      const a = (e as CustomEvent<RowAction>).detail;
++      if (a.personId === personId && a.source !== self.current) setError('');
++    };
++    actions.addEventListener('row-action', listener);
++    return () => actions.removeEventListener('row-action', listener);
++  }, [personId]);
++  const act = useCallback(() => {
++    setError('');
++    actions.dispatchEvent(new CustomEvent<RowAction>('row-action', { detail: { personId, source: self.current } }));
++  }, [personId]);
++  return { error, setError, act };
++}
+diff --git a/src/main/frontend/features/retire/retire.slot.tsx b/src/main/frontend/features/retire/retire.slot.tsx
+index 751666a..bcae17a 100644
+--- a/src/main/frontend/features/retire/retire.slot.tsx
++++ b/src/main/frontend/features/retire/retire.slot.tsx
+@@ -7,6 +7,7 @@ import { asFlag, useSearchParam } from '../../url/useSearchParam';
+ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { SHOW_RETIRED, peopleKey } from '../people/people';
+ import type { Person } from '../people/people';
++import { useRowError } from '../people/rowError';
+ 
+ /** The "show retired" toggle: off when the screen first opens, kept in the URL so loading a sheet
+  *  leaves it as it is. */
+@@ -35,7 +36,7 @@ function RetiredHead() {
+  *  (the sheet's today when left blank). */
+ function PersonRetire({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+   const [date, setDate] = useState('');
+-  const [error, setError] = useState('');
++  const { error, setError, act } = useRowError(person.id);
+   const queryClient = useQueryClient();
+   const once = useSubmitOnce();
+   const retire = useMutation({
+@@ -68,7 +69,7 @@ function PersonRetire({ sheetId, user, person }: { sheetId: string; user: string
+         data-testid="person-retire"
+         disabled={retire.isPending}
+         onClick={() => {
+-          setError('');
++          act();
+           const from = date.trim();
+           if (from !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(from)) {
+             setError('Enter a date (yyyy-mm-dd).');
+diff --git a/src/main/frontend/features/roles/roles.ts b/src/main/frontend/features/roles/roles.ts
+index 34a0cf0..c6e2e9b 100644
+--- a/src/main/frontend/features/roles/roles.ts
++++ b/src/main/frontend/features/roles/roles.ts
+@@ -54,7 +54,7 @@ export const DEFAULT_TERMS = 14;
+ export const DAYS = /^\d{1,5}$/;
+ 
+ /** The roles a user name can be given. */
+-export const ROLES = ['clerk', 'steward'] as const;
++export const ROLES = ['clerk', 'steward', 'viewer'] as const;
+ 
+ /** The actions the permission matrix governs; each is the setting perm-<action>. */
+ export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index 66cf5fc..1ebc43e 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -1,4 +1,3 @@
+-import { useState } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { postJson } from '../../api/http';
+ import { ClaimRow } from '../../slots/defs/claimRow';
+@@ -9,6 +8,7 @@ import type { Claim } from '../claims/claims';
+ import type { Person } from '../people/people';
+ import { NA } from '../rates/rates';
+ import { statementsKey, useStatements } from './statements';
++import { useRowError } from '../people/rowError';
+ 
+ function StatementsHead() {
+   return <th>Statements</th>;
+@@ -17,7 +17,7 @@ function StatementsHead() {
+ /** A person's statement count, the last statement's due-total and date, and the button that takes one. */
+ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+   const summary = (useStatements(sheetId).data ?? []).find((s) => s.personId === person.id);
+-  const [error, setError] = useState('');
++  const { error, setError, act } = useRowError(person.id);
+   const queryClient = useQueryClient();
+   const once = useSubmitOnce();
+   const take = useMutation({
+@@ -41,7 +41,7 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
+         data-testid="person-statement"
+         disabled={take.isPending}
+         onClick={() => {
+-          setError('');
++          act();
+           once(() => take.mutateAsync());
+         }}
+       >
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 25ed34c..9b2e59b 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -38,6 +38,7 @@ public class PersonService {
+ 
+     @Transactional
+     public Person add(String sheetId, String user, String name, String grade) {
++        sheets.requireWriter(sheetId, user);
+         sheets.load(sheetId, user);
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         String trimmed = name.trim();
+@@ -51,6 +52,7 @@ public class PersonService {
+     @Transactional
+     public Person update(String sheetId, String user, long id, Long version, String name, String grade,
+             LocalDate gradeFrom) {
++        sheets.requireWriter(sheetId, user);
+         Person person = people.findForUpdateByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+         if (version == null || version != person.getVersion()) {
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateService.java b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+index 7bf1bc7..b7d35fb 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateService.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+@@ -63,6 +63,7 @@ public class RateService {
+         if (from != null && to != null && to.isBefore(from)) {
+             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A rate cannot end before it starts");
+         }
++        sheets.requireWriter(sheetId, user);
+         sheets.load(sheetId, user);
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         BigDecimal value = pct.setScale(2, RoundingMode.UNNECESSARY);
+diff --git a/src/main/java/net/officefloor/hq/app/role/Role.java b/src/main/java/net/officefloor/hq/app/role/Role.java
+index 7536196..389bb14 100644
+--- a/src/main/java/net/officefloor/hq/app/role/Role.java
++++ b/src/main/java/net/officefloor/hq/app/role/Role.java
+@@ -3,9 +3,10 @@ package net.officefloor.hq.app.role;
+ import java.util.Locale;
+ import java.util.Optional;
+ 
+-/** The role a user name has on a sheet; any name not given one is a clerk. */
++/** The role a user name has on a sheet; any name not given one is a clerk. A viewer sees the
++ *  sheet but may change nothing on it. */
+ public enum Role {
+-    CLERK, STEWARD;
++    CLERK, STEWARD, VIEWER;
+ 
+     /** The role as stored, shown and audited (lower case). */
+     public String code() {
+diff --git a/src/main/java/net/officefloor/hq/app/role/SheetRole.java b/src/main/java/net/officefloor/hq/app/role/SheetRole.java
+index e9e3209..5762458 100644
+--- a/src/main/java/net/officefloor/hq/app/role/SheetRole.java
++++ b/src/main/java/net/officefloor/hq/app/role/SheetRole.java
+@@ -22,7 +22,7 @@ public class SheetRole {
+     @Column(name = "user_name", nullable = false)
+     private String userName;
+ 
+-    /** The role's code: clerk or steward. */
++    /** The role's code: clerk, steward or viewer. */
+     @Column(name = "role", nullable = false)
+     private String role;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 1ffee13..47a715f 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -3,10 +3,15 @@ package net.officefloor.hq.app.sheet;
+ import java.time.Clock;
+ import java.time.Instant;
+ import java.time.LocalDate;
++import net.officefloor.hq.app.role.Role;
++import net.officefloor.hq.app.role.SheetRole;
++import net.officefloor.hq.app.role.SheetRoleRepository;
+ import net.officefloor.hq.app.rollup.RollupService;
+ import org.springframework.dao.DataIntegrityViolationException;
++import org.springframework.http.HttpStatus;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.server.ResponseStatusException;
+ 
+ /**
+  * Sheets. Each sheet carries its own "today" ({@link #today(String)}): any feature that decides
+@@ -19,9 +24,11 @@ public class SheetService {
+     private final SheetRepository sheets;
+     private final Clock clock;
+     private final RollupService rollup;
++    private final SheetRoleRepository roles;
+ 
+-    public SheetService(SheetRepository sheets, RollupService rollup) {
++    public SheetService(SheetRepository sheets, RollupService rollup, SheetRoleRepository roles) {
+         this.rollup = rollup;
++        this.roles = roles;
+         this.sheets = sheets;
+         this.clock = Clock.systemDefaultZone();
+     }
+@@ -37,9 +44,21 @@ public class SheetService {
+         return sheets.findById(sheetId).map(Sheet::getToday).orElseGet(() -> LocalDate.now(clock));
+     }
+ 
++    /** Refuses any change by a user whose role on the sheet is viewer: a viewer may change nothing.
++     *  Every change to a sheet passes here (through {@link #lock} or directly) before it writes. */
++    @Transactional(readOnly = true)
++    public void requireWriter(String id, String user) {
++        boolean viewer = roles.findBySheetIdAndUserName(id, user).map(SheetRole::getRole)
++                .filter(r -> r == Role.VIEWER).isPresent();
++        if (viewer) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "A viewer may change nothing");
++        }
++    }
++
+     /** Change the sheet's today. */
+     @Transactional
+     public Sheet setToday(String id, String user, LocalDate today) {
++        requireWriter(id, user);
+         Sheet sheet = load(id, user);
+         RollupService.Snapshot before = rollup.snapshot(id);
+         sheet.setToday(today);
+@@ -52,6 +71,7 @@ public class SheetService {
+      *  not interleave on one sheet, such as giving out claim numbers, take this lock first. */
+     @Transactional
+     public Sheet lock(String id, String user) {
++        requireWriter(id, user);
+         // Lock before anything reads the sheet: a copy read earlier in the transaction would be
+         // returned as it was, without the changes committed while this one waited for the lock.
+         return sheets.findLockedById(id).orElseGet(() -> {
+diff --git a/src/main/resources/db/migration/V40__role_viewer.sql b/src/main/resources/db/migration/V40__role_viewer.sql
+new file mode 100644
+index 0000000..f30ae49
+--- /dev/null
++++ b/src/main/resources/db/migration/V40__role_viewer.sql
+@@ -0,0 +1,8 @@
++-- A third role, viewer: sees the sheet and may change nothing. The role column's check is
++-- replaced (the original one is unnamed) by swapping in a column that also allows 'viewer'.
++ALTER TABLE sheet_role ADD COLUMN role_code VARCHAR(20);
++UPDATE sheet_role SET role_code = role;
++ALTER TABLE sheet_role DROP COLUMN role;
++ALTER TABLE sheet_role ALTER COLUMN role_code RENAME TO role;
++ALTER TABLE sheet_role ALTER COLUMN role SET NOT NULL;
++ALTER TABLE sheet_role ADD CONSTRAINT sheet_role_role CHECK (role IN ('clerk', 'steward', 'viewer'));
