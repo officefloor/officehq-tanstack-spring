@@ -42,10 +42,11 @@ public class PeriodController {
 
     /** {@code closed} is a full close and {@code soft} a soft close; {@code closedTotal} is the due-total fixed at either (two decimals), or null while open;
      *  {@code personTotals} each person's due-total fixed at closing, by person id (empty while open);
-     *  {@code personCarried} each person's carried figure fixed at closing, by person id (empty while open). */
+     *  {@code personCarried} each person's carried figure fixed at closing, by person id (empty while open);
+     *  {@code personOpenings} each person's opening balance for the period, by person id. */
     public record PeriodView(long id, String name, LocalDate from, LocalDate to, boolean closed,
             String closedTotal, Map<Long, String> personTotals, boolean soft, Integer cap,
-            Map<Long, String> personCarried) {
+            Map<Long, String> personCarried, Map<Long, String> personOpenings) {
         static PeriodView of(Period p) {
             Map<Long, String> totals = new TreeMap<>();
             p.getPersonTotals().forEach((person, total) ->
@@ -55,10 +56,15 @@ public class PeriodController {
                 p.getPersonCarried().forEach((person, figure) ->
                         carried.put(person, figure.setScale(2, RoundingMode.UNNECESSARY).toPlainString()));
             }
+            Map<Long, String> openings = new TreeMap<>();
+            if (p.getPersonOpenings() != null) {
+                p.getPersonOpenings().forEach((person, amount) ->
+                        openings.put(person, amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString()));
+            }
             return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(),
                     p.getClosedTotal() == null ? null
                             : p.getClosedTotal().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                    totals, p.isSoftClosed(), p.getClaimCap(), carried);
+                    totals, p.isSoftClosed(), p.getClaimCap(), carried, openings);
         }
     }
 

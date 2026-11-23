@@ -16,6 +16,8 @@ export type Period = {
   personTotals: Record<string, string>;
   /** Each person's carried figure fixed at closing or soft-closing, by person id (empty while open). */
   personCarried: Record<string, string>;
+  /** Each person's opening balance for the period (counted in their carried figure), by person id. */
+  personOpenings?: Record<string, string>;
   /** The most OPEN or PENDING claims a person may have in the period; null for no cap. */
   cap: number | null;
 };

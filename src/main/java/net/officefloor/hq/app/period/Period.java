@@ -58,6 +58,14 @@ public class Period {
     @Column(name = "carried", precision = 14, scale = 2)
     private Map<Long, BigDecimal> personCarried = new LinkedHashMap<>();
 
+    /** Each person's opening balance for the period (pasted amounts added together), counted in their
+     *  carried figure; kept when the period closes or reopens. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "period_person_opening", joinColumns = @JoinColumn(name = "period_id"))
+    @MapKeyColumn(name = "person_id")
+    @Column(name = "opening", precision = 14, scale = 2)
+    private Map<Long, BigDecimal> personOpenings = new LinkedHashMap<>();
+
     /** Whether the period is soft-closed: its figures are fixed but its claims may still change. */
     @Column(name = "soft_closed", nullable = false)
     private boolean softClosed;
@@ -124,6 +132,15 @@ public class Period {
 
     public Map<Long, BigDecimal> getPersonCarried() {
         return personCarried;
+    }
+
+    public Map<Long, BigDecimal> getPersonOpenings() {
+        return personOpenings;
+    }
+
+    /** Add an amount to a person's opening balance for the period. */
+    public void addOpening(Long personId, BigDecimal amount) {
+        personOpenings.merge(personId, amount.setScale(2), BigDecimal::add);
     }
 
     /** Close the period, fixing each person's due-total for it; its own due-total is their sum. */

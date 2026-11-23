@@ -10,7 +10,7 @@ import { countsAsOf, statusAsOf, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
 import { usePeople } from '../people/people';
 import type { Person } from '../people/people';
-import { countingFigure, showHundredths, useFloor, useRateOn } from '../rates/rates';
+import { countingFigure, hundredths, showHundredths, useFloor, useRateOn } from '../rates/rates';
 import type { FloorOn } from '../rates/rates';
 import type { RateOn } from '../rates/rates';
 import { useLate, withLate } from '../terms/terms';
@@ -42,7 +42,8 @@ export function personPeriodDue(period: Period, person: Person, claims: Claim[],
 
 /** A person's carried figure for a period: the figures (with late charges, as shown now) of their claims that count
  *  whose due-by falls in a period ending before this one starts, and that were still OPEN or PENDING at the end of this
- *  period's last day — by the status log ({@link statusAsOf}), as the period figures count. */
+ *  period's last day — by the status log ({@link statusAsOf}), as the period figures count — plus their opening balance
+ *  for the period. */
 export function personPeriodCarried(
   period: Period,
   periods: Period[],
@@ -52,7 +53,8 @@ export function personPeriodCarried(
   floor: FloorOn,
   late: Late,
 ): bigint {
-  let total = 0n;
+  const opening = period.personOpenings?.[String(person.id)];
+  let total = opening ? hundredths(opening) : 0n;
   for (const c of claims) {
     if (c.personId !== person.id) continue;
     const own = periodOf(periods, c.dueBy);

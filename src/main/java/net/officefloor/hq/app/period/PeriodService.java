@@ -151,8 +151,12 @@ public class PeriodService {
     /** Each person's carried figure for a period as it stands now (see {@link RollupService#carriedByPerson}). */
     private java.util.Map<Long, java.math.BigDecimal> carried(String sheetId, Period period) {
         List<Period> all = periods.findBySheetIdOrderByFromDateAsc(sheetId);
-        return rollup.carriedByPerson(sheetId, period.getFromDate(), period.getToDate(), day -> all.stream()
-                .filter(p -> p.contains(day)).findFirst().map(Period::getToDate));
+        java.util.Map<Long, java.math.BigDecimal> carried = rollup.carriedByPerson(sheetId, period.getFromDate(),
+                period.getToDate(), day -> all.stream().filter(p -> p.contains(day)).findFirst().map(Period::getToDate));
+        // A person's opening balance for the period counts in their carried figure.
+        carried.replaceAll((person, figure) -> figure.add(period.getPersonOpenings()
+                .getOrDefault(person, java.math.BigDecimal.ZERO)).setScale(2));
+        return carried;
     }
 
     /** Close a period now: fix its due-total as it stands and audit it, with {@code tail} at the end. */

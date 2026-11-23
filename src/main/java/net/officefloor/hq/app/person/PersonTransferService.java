@@ -264,6 +264,7 @@ public class PersonTransferService {
         statements.flush();
         jdbc.update("DELETE FROM period_person_total WHERE person_id = ?", from.getId());
         jdbc.update("DELETE FROM period_person_carried WHERE person_id = ?", from.getId());
+        jdbc.update("DELETE FROM period_person_opening WHERE person_id = ?", from.getId());
         String name = from.getName();
         crews.removed(from.getId());
         people.delete(from);
