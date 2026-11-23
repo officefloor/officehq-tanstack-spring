@@ -56,6 +56,10 @@ public class Plan {
     @Column(name = "pauses", length = 4000)
     private String pauses;
 
+    /** The plan's amount changes, oldest first: "date=amount" separated by commas. */
+    @Column(name = "amount_changes", length = 4000)
+    private String amountChanges;
+
     protected Plan() {
     }
 
@@ -150,6 +154,25 @@ public class Plan {
             }
         }
         return next;
+    }
+
+    /** Change the plan's amount on {@code day}: claims generated from then on are of the new amount. */
+    public void changeAmount(LocalDate day, BigDecimal newAmount) {
+        this.amount = newAmount;
+        String change = day + "=" + newAmount.toPlainString();
+        this.amountChanges = amountChanges == null || amountChanges.isEmpty() ? change : amountChanges + "," + change;
+    }
+
+    /** The plan's amount changes, oldest first, each as "date amount=amount". */
+    public java.util.List<String> amountChangeLines() {
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        if (amountChanges != null && !amountChanges.isEmpty()) {
+            for (String change : amountChanges.split(",")) {
+                int eq = change.indexOf('=');
+                lines.add(change.substring(0, eq) + " amount=" + change.substring(eq + 1));
+            }
+        }
+        return lines;
     }
 
     /** Whether the plan is paused now. */

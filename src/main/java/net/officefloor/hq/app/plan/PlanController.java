@@ -25,16 +25,20 @@ public class PlanController {
             LocalDate start, @Size(max = 100) String every, @Size(max = 100) String day, LocalDate end) {
     }
 
+    /** A plan's new amount, kept as typed so the service can refuse a bad one. */
+    public record AmountRequest(@NotBlank @Size(max = 200) String user, @Size(max = 100) String amount) {
+    }
+
     public record GenerateRequest(@NotBlank @Size(max = 200) String user) {
     }
 
     /** A plan as shown: amount with two decimals, every N days or (monthly) the day of the month
      *  (the other null), how many claims it has made so far, and its next dates: the first five plan
      *  dates after the sheet's today and on or before the end, leaving out those a pause skips;
-     *  and whether it is paused now. */
+     *  whether it is paused now; and its amount changes, oldest first, as "date amount=amount". */
     public record PlanView(long id, long personId, String amount, LocalDate start, Integer every, Integer day,
             LocalDate end,
-            int generated, List<LocalDate> nextDates, boolean paused) {
+            int generated, List<LocalDate> nextDates, boolean paused, List<String> changes) {
     }
 
     /** How many claims a generate made. */
@@ -98,6 +102,14 @@ public class PlanController {
         return paused(sheetId.trim(), request.user().trim(), planId, false);
     }
 
+    /** Change a plan's amount from the sheet's today; refused (400) for a bad amount. */
+    @PostMapping("/plans/{planId}/amount")
+    public PlanView amount(@PathVariable String sheetId, @PathVariable long planId,
+            @Valid @RequestBody AmountRequest request) {
+        Plan plan = service.changeAmount(sheetId.trim(), request.user().trim(), planId, request.amount());
+        return view(plan, service.generated(sheetId.trim()), sheets.today(sheetId.trim()));
+    }
+
     private PlanView paused(String sheetId, String user, long planId, boolean paused) {
         Plan plan = service.setPaused(sheetId, user, planId, paused);
         return view(plan, service.generated(sheetId), sheets.today(sheetId));
@@ -108,6 +120,6 @@ public class PlanController {
     private static PlanView view(Plan p, Map<Long, Integer> counts, LocalDate today) {
         return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2).toPlainString(), p.getStart(),
                 p.getEveryDays(), p.getDayOfMonth(), p.getEnd(), counts.getOrDefault(p.getId(), 0),
-                p.nextDates(today, NEXT_DATES), p.isPaused());
+                p.nextDates(today, NEXT_DATES), p.isPaused(), p.amountChangeLines());
     }
 }

@@ -105,6 +105,25 @@ public class PlanService {
         return saved;
     }
 
+    /** Change a plan's amount from the sheet's today: claims generated from then on are of the new
+     *  amount, claims already made keep theirs. Refused (400) for a bad amount (not above zero, or
+     *  more than two decimals); like any change, refused to a viewer and on an archived sheet.
+     *  Audited as PLAN_CHANGED. */
+    @Transactional
+    public Plan changeAmount(String sheetId, String user, long planId, String amountText) {
+        sheets.lock(sheetId, user);
+        Plan plan = plans.findById(planId).filter(p -> p.getSheetId().equals(sheetId))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such plan"));
+        BigDecimal amount = amount(amountText);
+        LocalDate today = sheets.today(sheetId);
+        plan.changeAmount(today != null ? today : LocalDate.now(), amount);
+        Plan saved = plans.saveAndFlush(plan);
+        String name = people.findByIdAndSheetId(plan.getPersonId(), sheetId).map(Person::getName).orElse("");
+        audit.recordOnCommit("PLAN_CHANGED sheet=" + sheetId + " by=" + user + " name=" + name
+                + " start=" + plan.getStart() + " amount=" + amount.toPlainString());
+        return saved;
+    }
+
     /** Pause (on) or resume (off) a plan on the sheet's today. Refused (400) to pause a paused plan
      *  or resume a running one; like any change, refused to a viewer and on an archived sheet.
      *  Audited as PLAN_PAUSED or PLAN_RESUMED. */

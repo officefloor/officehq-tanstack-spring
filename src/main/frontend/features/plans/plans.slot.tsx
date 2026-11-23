@@ -32,13 +32,47 @@ function PlanItem({ sheetId, user, person, plan: p }: { sheetId: string; user: s
     },
     onError: (_e, on) => setError(on ? 'That plan could not be paused.' : 'That plan could not be resumed.'),
   });
+  const [amount, setAmount] = useState(p.amount);
+  const change = useMutation({
+    mutationFn: (a: string) =>
+      postJson<Plan>(`/api/sheets/${encodeURIComponent(sheetId)}/plans/${p.id}/amount`, { user, amount: a }),
+    onSuccess: async (saved) => {
+      setAmount(saved.amount);
+      await queryClient.invalidateQueries({ queryKey: plansKey(sheetId) });
+    },
+    onError: () => setError('That amount could not be saved: it is above zero with at most two decimals.'),
+  });
   const press = (on: boolean) => {
     act();
     once(() => pause.mutateAsync(on));
   };
   return (
     <li data-testid={`plan-row-${p.id}`}>
-      <span data-testid="plan-amount">{p.amount}</span> from <span data-testid="plan-start">{p.start}</span>{' '}
+      <input
+        data-testid="plan-amount"
+        aria-label="Plan amount"
+        value={amount}
+        onChange={(e) => {
+          setAmount(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="plan-amount-save"
+        disabled={change.isPending}
+        onClick={() => {
+          act();
+          if (amount.trim() === '') {
+            setError('Enter an amount.');
+            return;
+          }
+          once(() => change.mutateAsync(amount));
+        }}
+      >
+        Save amount
+      </button>{' '}
+      from <span data-testid="plan-start">{p.start}</span>{' '}
       {p.day != null ? (
         <>
           monthly on day <span data-testid="plan-day">{p.day}</span>
@@ -62,6 +96,15 @@ function PlanItem({ sheetId, user, person, plan: p }: { sheetId: string; user: s
         <span role="alert" data-testid="plan-error">
           {error}
         </span>
+      )}
+      {(p.changes ?? []).length > 0 && (
+        <ol>
+          {p.changes.map((c, i) => (
+            <li key={i} data-testid="plan-change-line">
+              {c}
+            </li>
+          ))}
+        </ol>
       )}
     </li>
   );

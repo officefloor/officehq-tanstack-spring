@@ -6,12 +6,14 @@ import { getJson } from '../../api/http';
  *  (yyyy-mm-dd); `generated` is how many claims it has made so far;
  *  `nextDates` its first five dates after the sheet's today and on or before the end, leaving out
  *  those a pause skips (a pause covers its pause day up to the day before it was resumed);
- *  `paused` whether it is paused now. */
+ *  `paused` whether it is paused now; `changes` its amount changes, oldest first, as
+ *  "<date> amount=<amount>" (the new amount applies to claims generated from then on). */
 export type Plan = { id: number; personId: number; amount: string; start: string; every: number | null; day: number | null;
   end: string;
   generated: number;
   nextDates: string[];
-  paused: boolean };
+  paused: boolean;
+  changes: string[] };
 
 /** The query key for the sheet's plans; loading the sheet resets everything under ['sheet', id]. */
 export const plansKey = (sheetId: string) => ['sheet', sheetId, 'plans'] as const;
