@@ -1,0 +1,160 @@
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index 1ebc43e..73b7122 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -14,7 +14,7 @@ function StatementsHead() {
+   return <th>Statements</th>;
+ }
+ 
+-/** A person's statement count, the last statement's due-total and date, and the button that takes one. */
++/** A person's statement count, the last statement's due-total and date, the button that takes one, and the button that cancels the last. */
+ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+   const summary = (useStatements(sheetId).data ?? []).find((s) => s.personId === person.id);
+   const { error, setError, act } = useRowError(person.id);
+@@ -31,6 +31,17 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
+     },
+     onError: () => setError('That statement could not be taken.'),
+   });
++  const cancel = useMutation({
++    mutationFn: () =>
++      postJson<void>(`/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/statements/cancel`, { user }),
++    onSuccess: async () => {
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: statementsKey(sheetId) }),
++        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
++      ]);
++    },
++    onError: () => setError('That statement could not be cancelled.'),
++  });
+   return (
+     <td>
+       <span data-testid="person-statement-count">{summary?.count ?? 0}</span> stated{' '}
+@@ -46,6 +57,17 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
+         }}
+       >
+         Statement
++      </button>{' '}
++      <button
++        type="button"
++        data-testid="person-unstate"
++        disabled={cancel.isPending}
++        onClick={() => {
++          act();
++          once(() => cancel.mutateAsync());
++        }}
++      >
++        Cancel statement
+       </button>
+       {error && (
+         <span role="alert" data-testid="person-error">
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodService.java b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+index 6d30d19..0706ff8 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+@@ -144,7 +144,7 @@ public class PeriodService {
+             return;
+         }
+         List<Period> due = periods.findBySheetIdOrderByFromDateAsc(changed.sheetId()).stream()
+-                .filter(p -> !p.isClosed())
++                .filter(p -> !p.isClosed() && !p.isSoftClosed())
+                 .filter(p -> p.getToDate().plusDays(changed.graceDays()).isBefore(changed.today()))
+                 .sorted(Comparator.comparing(Period::getToDate))
+                 .toList();
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementController.java b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+index 14a3817..9a93b85 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementController.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+@@ -51,4 +51,12 @@ public class StatementController {
+             @Valid @RequestBody StatementRequest request) {
+         service.take(sheetId.trim(), request.user().trim(), personId);
+     }
++
++    /** Cancel the person's last statement. */
++    @PostMapping("/people/{personId}/statements/cancel")
++    @ResponseStatus(HttpStatus.NO_CONTENT)
++    public void cancel(@PathVariable String sheetId, @PathVariable long personId,
++            @Valid @RequestBody StatementRequest request) {
++        service.cancelLast(sheetId.trim(), request.user().trim(), personId);
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java b/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java
+index 90fe857..89a31c8 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java
+@@ -1,10 +1,14 @@
+ package net.officefloor.hq.app.statement;
+ 
+ import java.util.List;
++import java.util.Optional;
+ import org.springframework.data.jpa.repository.JpaRepository;
+ 
+ public interface StatementRepository extends JpaRepository<Statement, Long> {
+ 
+     /** The sheet's statements, oldest first. */
+     List<Statement> findBySheetIdOrderByIdAsc(String sheetId);
++
++    /** A person's last statement, if any. */
++    Optional<Statement> findFirstBySheetIdAndPersonIdOrderByIdDesc(String sheetId, Long personId);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index 75c9f68..396092e 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -14,6 +14,8 @@ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
+ import net.officefloor.hq.app.rate.Rate;
+ import net.officefloor.hq.app.rate.RateService;
++import net.officefloor.hq.app.role.Role;
++import net.officefloor.hq.app.role.RoleService;
+ import net.officefloor.hq.app.rollup.RollupService;
+ import net.officefloor.hq.app.sheet.Sheet;
+ import net.officefloor.hq.app.sheet.SheetService;
+@@ -37,9 +39,11 @@ public class StatementService {
+     private final SheetService sheets;
+     private final Audit audit;
+     private final RollupService rollup;
++    private final RoleService roles;
+ 
+     public StatementService(StatementRepository statements, ClaimRepository claims, PersonRepository people,
+-            RateService rates, SheetService sheets, Audit audit, RollupService rollup) {
++            RateService rates, SheetService sheets, Audit audit, RollupService rollup, RoleService roles) {
++        this.roles = roles;
+         this.rollup = rollup;
+         this.statements = statements;
+         this.claims = claims;
+@@ -106,6 +110,35 @@ public class StatementService {
+         return saved;
+     }
+ 
++    /**
++     * Cancel a person's last statement (a steward only): it is removed, and the claims it bound are
++     * live again; a figure an earlier statement bound is not restored. Refused when the person has
++     * no statement.
++     */
++    @Transactional
++    public void cancelLast(String sheetId, String user, long personId) {
++        sheets.lock(sheetId, user);
++        if (roles.roleOf(sheetId, user) != Role.STEWARD) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward may cancel a statement");
++        }
++        Person person = people.findByIdAndSheetId(personId, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
++        Statement last = statements.findFirstBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "No statement to cancel"));
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
++        for (Claim c : claims.findBySheetIdAndPersonId(sheetId, personId)) {
++            if (c.isStated()) {
++                c.unbind();
++            }
++        }
++        statements.delete(last);
++        statements.flush();
++        claims.flush();
++        audit.recordOnCommit("STATEMENT_CANCELLED sheet=" + sheetId + " by=" + user + " name=" + person.getName()
++                + " due-total=" + (last.getDueTotal() == null ? "n/a" : last.getDueTotal().toPlainString()));
++        rollup.recordChanges(sheetId, user, before);
++    }
++
+     /** A counting claim's figure in its person's due-total now: a settled claim's frozen figure, else
+      *  the figure the last statement bound it to, else (live: not settled, or settled with no figure) its amount at the grade's rate in force on the
+      *  claim's date (before late charge and floor); null when it has none. */
