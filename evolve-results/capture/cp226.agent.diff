@@ -1,0 +1,377 @@
+diff --git a/src/main/frontend/api/http.ts b/src/main/frontend/api/http.ts
+index 4fe0864..4d8602d 100644
+--- a/src/main/frontend/api/http.ts
++++ b/src/main/frontend/api/http.ts
+@@ -33,9 +33,33 @@ export function setCurrentAsOf(date: string): void {
+   asOfDate = date;
+ }
+ 
++/** The search-param key of this screen's preview date (yyyy-mm-dd); absent when none is set. */
++export const PREVIEW = 'preview';
++
++/** This screen's preview date ('' when none): sent with every read, so every figure is shown as if
++ *  the sheet's today were that date; a change is never previewed (it uses the sheet's real today).
++ *  Kept with the URL's search param of the same name (features/preview). */
++let previewDate = (() => {
++  try {
++    const raw = new URLSearchParams(window.location.search).get(PREVIEW) ?? '';
++    return raw.replace(/^"|"$/g, '');
++  } catch {
++    return '';
++  }
++})();
++
++export function currentPreview(): string {
++  return previewDate;
++}
++
++export function setCurrentPreview(date: string): void {
++  previewDate = date;
++}
++
+ async function send<T>(path: string, init?: RequestInit): Promise<T> {
+   const headers = new Headers(init?.headers);
+   if (asOfDate !== '') headers.set('X-As-Of', asOfDate);
++  if (previewDate !== '' && (init?.method ?? 'GET') === 'GET') headers.set('X-Preview', previewDate);
+   const res = await fetch(path, { ...init, headers });
+   if (!res.ok) {
+     throw new HttpError(`${init?.method ?? 'GET'} ${path} -> ${res.status}`, res.status);
+diff --git a/src/main/frontend/features/preview/preview.slot.tsx b/src/main/frontend/features/preview/preview.slot.tsx
+new file mode 100644
+index 0000000..70bf78d
+--- /dev/null
++++ b/src/main/frontend/features/preview/preview.slot.tsx
+@@ -0,0 +1,85 @@
++import { useState } from 'react';
++import type { FormEvent } from 'react';
++import { useQueryClient } from '@tanstack/react-query';
++import { PREVIEW, currentPreview, setCurrentPreview } from '../../api/http';
++import { SheetMain } from '../../slots/defs/sheetMain';
++import { asString, useSearchParam } from '../../url/useSearchParam';
++
++/**
++ * This screen's preview date: while one is set, every figure on the screen is shown as if the
++ * sheet's today were that date (overdue, late charges, holds, deferrals, retirements, the grade and
++ * rate in force), over the sheet's current records. Every change still uses the sheet's real today,
++ * and nothing a change of today does happens. The date is sent with every read (api/http.ts), taken
++ * as today by the screen's own figures (features/sheet/sheetToday.ts) and kept in the URL; it
++ * belongs to this screen only.
++ */
++function PreviewPanel({ sheetId }: { sheetId: string; user: string }) {
++  const [preview, setPreview] = useSearchParam(PREVIEW, asString);
++  const [typed, setTyped] = useState('');
++  const [error, setError] = useState('');
++  const queryClient = useQueryClient();
++
++  // The URL is where the date lives; requests read it from the http module, kept in step here.
++  if (currentPreview() !== preview) setCurrentPreview(preview);
++
++  const apply = async (date: string) => {
++    setCurrentPreview(date);
++    setPreview(date === '' ? undefined : date);
++    // Every figure is re-read against the previewed date (or the sheet's real today).
++    await queryClient.resetQueries({ queryKey: ['sheet', sheetId] });
++    await queryClient.invalidateQueries();
++  };
++
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    setError('');
++    const date = typed.trim();
++    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) {
++      setError('Enter a date (yyyy-mm-dd).');
++      return;
++    }
++    void apply(date);
++  };
++
++  return (
++    <section data-testid="preview-panel">
++      <p>
++        Preview: <strong data-testid="sheet-preview">{preview}</strong>
++      </p>
++      <form onSubmit={submit}>
++        <label>
++          Preview as of today{' '}
++          <input
++            type="date"
++            data-testid="preview-date"
++            value={typed}
++            onChange={(e) => {
++              setTyped(e.target.value);
++              setError('');
++            }}
++          />
++        </label>{' '}
++        <button type="submit" data-testid="preview-set">
++          Set
++        </button>{' '}
++        <button
++          type="button"
++          data-testid="preview-clear"
++          onClick={() => {
++            setError('');
++            void apply('');
++          }}
++        >
++          Clear
++        </button>
++      </form>
++      {error && (
++        <p role="alert" data-testid="preview-error">
++          {error}
++        </p>
++      )}
++    </section>
++  );
++}
++
++export const contribution = SheetMain.fill({ order: 1, Component: PreviewPanel });
+diff --git a/src/main/frontend/features/sheet/sheetToday.ts b/src/main/frontend/features/sheet/sheetToday.ts
+index 01f0469..b7cbbff 100644
+--- a/src/main/frontend/features/sheet/sheetToday.ts
++++ b/src/main/frontend/features/sheet/sheetToday.ts
+@@ -1,5 +1,6 @@
+ import { useQuery } from '@tanstack/react-query';
+-import { getJson } from '../../api/http';
++import { PREVIEW, getJson } from '../../api/http';
++import { asString, useSearchParam } from '../../url/useSearchParam';
+ 
+ /** `lastSettleBatch` is the number of the sheet's last bulk-settle batch (0 before any). */
+ export type SheetView = { id: string; today: string; archived: boolean; lastSettleBatch: number };
+@@ -21,7 +22,10 @@ export function useSheet(sheetId: string, user: string) {
+   });
+ }
+ 
+-/** The sheet's today (yyyy-mm-dd), or '' while it loads. */
++/** The sheet's today (yyyy-mm-dd) as this screen's figures take it, or '' while it loads: the
++ *  screen's preview date while one is set (features/preview), else the sheet's real today. */
+ export function useSheetToday(sheetId: string, user: string): string {
+-  return useSheet(sheetId, user).data?.today ?? '';
++  const [preview] = useSearchParam(PREVIEW, asString);
++  const today = useSheet(sheetId, user).data?.today ?? '';
++  return today !== '' && preview !== '' ? preview : today;
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Preview.java b/src/main/java/net/officefloor/hq/app/sheet/Preview.java
+new file mode 100644
+index 0000000..e8d27c8
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/sheet/Preview.java
+@@ -0,0 +1,50 @@
++package net.officefloor.hq.app.sheet;
++
++import jakarta.servlet.http.HttpServletRequest;
++import java.time.LocalDate;
++import java.time.format.DateTimeParseException;
++import java.util.Optional;
++import org.springframework.web.context.request.RequestContextHolder;
++import org.springframework.web.context.request.ServletRequestAttributes;
++
++/**
++ * The preview date of the screen making the current request, sent in the {@value #HEADER} header
++ * (yyyy-MM-dd). While a screen has one set, every read it makes shows the sheet's current records
++ * as if the sheet's today were that date ({@link Sheet#getToday()}): overdue, late charges, holds,
++ * deferrals, retirements, the grade and rate in force. A change is never previewed: it uses the
++ * sheet's real today, so nothing a change of today does (snapshots, scores, auto-closing) happens.
++ * It belongs to the one screen: other users are unaffected.
++ */
++public final class Preview {
++
++    public static final String HEADER = "X-Preview";
++
++    private Preview() {
++    }
++
++    /** The current request's preview date: present only on a read whose screen has one set. */
++    public static Optional<LocalDate> date() {
++        if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs)) {
++            return Optional.empty();
++        }
++        HttpServletRequest request = attrs.getRequest();
++        String method = request.getMethod();
++        if (!"GET".equals(method) && !"HEAD".equals(method)) {
++            return Optional.empty();
++        }
++        String raw = request.getHeader(HEADER);
++        if (raw == null || raw.isBlank()) {
++            return Optional.empty();
++        }
++        try {
++            return Optional.of(LocalDate.parse(raw.trim()));
++        } catch (DateTimeParseException e) {
++            return Optional.empty();
++        }
++    }
++
++    /** The date the current request takes as the sheet's today, given the sheet's real one. */
++    public static LocalDate over(LocalDate today) {
++        return date().orElse(today);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 8a7cb9f..e4ce3b6 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -261,7 +261,14 @@ public class Sheet {
+         return createdAt;
+     }
+ 
++    /** The sheet's today as the current request sees it: the screen's preview date while one is
++     *  set on a read ({@link Preview}), else the stored today. */
+     public LocalDate getToday() {
++        return Preview.over(today);
++    }
++
++    /** The sheet's real today, as stored: what every change uses, whatever a screen previews. */
++    public LocalDate getStoredToday() {
+         return today;
+     }
+ 
+@@ -326,13 +333,13 @@ public class Sheet {
+     /** The clerk limit in force on the sheet's today for a person of a grade: the grade's own when
+      *  one is set, else the sheet's; null: no limit. */
+     public BigDecimal clerkLimitFor(String grade) {
+-        BigDecimal own = gradeClerkLimitOn(grade, today);
++        BigDecimal own = gradeClerkLimitOn(grade, getToday());
+         return own != null ? own : getClerkLimit();
+     }
+ 
+     /** The clerk limit in force on the sheet's today; null: no limit. */
+     public BigDecimal getClerkLimit() {
+-        return valueOn(CLERK_LIMIT, today, null);
++        return valueOn(CLERK_LIMIT, getToday(), null);
+     }
+ 
+     /** The floor in force on a day (a claim's date). */
+@@ -360,7 +367,7 @@ public class Sheet {
+ 
+     /** The policy date in force: the one set, else the sheet's today. */
+     public LocalDate effectivePolicyDate() {
+-        return policyDate != null ? policyDate : today;
++        return policyDate != null ? policyDate : getToday();
+     }
+ 
+     /** The rounding mode in force on a day, or null when none is (blank). */
+@@ -435,7 +442,7 @@ public class Sheet {
+             return claim.getStatedLate();
+         }
+         // A deferred claim is not overdue, so bears no late charge while deferred.
+-        return lateCharge(claim, grade, figure, claim.getStatus().isOpen() && !claim.isDeferredOn(today));
++        return lateCharge(claim, grade, figure, claim.getStatus().isOpen() && !claim.isDeferredOn(getToday()));
+     }
+ 
+     /**
+@@ -481,15 +488,15 @@ public class Sheet {
+         BigDecimal none = BigDecimal.ZERO.setScale(2);
+         // A correction (a negative amount) carries no late charge.
+         // A claim whose late charge was waived bears none.
+-        if (figure == null || today == null || !open || claim.isCorrection() || claim.isWaived()) {
++        if (figure == null || getToday() == null || !open || claim.isCorrection() || claim.isWaived()) {
+             return none;
+         }
+         // Lateness counts from the due-by plus the grace of the claim's grade on its date.
+         LocalDate dueBy = lateFrom(claim, grade);
+-        if (!dueBy.isBefore(today)) {
++        if (!dueBy.isBefore(getToday())) {
+             return none;
+         }
+-        long periods = ChronoUnit.DAYS.between(dueBy, today) / 30;
++        long periods = ChronoUnit.DAYS.between(dueBy, getToday()) / 30;
+         RoundingMode rounding = roundingOn(claim.getDate());
+         BigDecimal total = none;
+         for (long k = 1; k <= periods; k++) {
+@@ -679,13 +686,13 @@ public class Sheet {
+ 
+     /** The date a new claim takes when none is given: the entry date while set, else the sheet's today. */
+     public LocalDate entryDateOrToday() {
+-        return entryDate != null ? entryDate : today;
++        return entryDate != null ? entryDate : getToday();
+     }
+ 
+     /** Whether a claim opened now is numbered within its period: the setting is a date and the
+      *  sheet's today is on or after it. */
+     public boolean periodNumberingOn() {
+-        return periodNumberingFrom != null && today != null && !today.isBefore(periodNumberingFrom);
++        return periodNumberingFrom != null && getToday() != null && !getToday().isBefore(periodNumberingFrom);
+     }
+ 
+     /** The proof threshold in force on a day (a claim's date); null: none. */
+@@ -708,7 +715,7 @@ public class Sheet {
+ 
+     /** The proof threshold in force on the sheet's today, or null for none. */
+     public BigDecimal getProofThreshold() {
+-        return valueOn(PROOF_THRESHOLD, today, null);
++        return valueOn(PROOF_THRESHOLD, getToday(), null);
+     }
+ 
+     /** The note threshold in force on a day (a claim's date); null: none. */
+@@ -718,7 +725,7 @@ public class Sheet {
+ 
+     /** The note threshold in force on the sheet's today, or null for none. */
+     public BigDecimal getNoteThreshold() {
+-        return valueOn(NOTE_THRESHOLD, today, null);
++        return valueOn(NOTE_THRESHOLD, getToday(), null);
+     }
+ 
+     /** The review threshold in force on a day (a claim's date); null: none. */
+@@ -728,12 +735,12 @@ public class Sheet {
+ 
+     /** The review threshold in force on the sheet's today, or null for none. */
+     public BigDecimal getReviewThreshold() {
+-        return valueOn(REVIEW_THRESHOLD, today, null);
++        return valueOn(REVIEW_THRESHOLD, getToday(), null);
+     }
+ 
+     /** The cap in force on the sheet's today; null: no cap. */
+     public BigDecimal getCap() {
+-        return valueOn(CAP, today, null);
++        return valueOn(CAP, getToday(), null);
+     }
+ 
+     /** A person's due-total held to the cap less their cut total ({@code cutTotal}, null for
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index 8ec18fb..d8cc7f8 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -32,7 +32,7 @@ public class SheetController {
+     /** A sheet as the screen sees it; {@code today} is ISO yyyy-MM-dd. */
+     public record SheetView(String id, LocalDate today, boolean archived, long lastSettleBatch) {
+         static SheetView of(Sheet sheet) {
+-            return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived(), sheet.getLastSettleBatch());
++            return new SheetView(sheet.getId(), sheet.getStoredToday(), sheet.isArchived(), sheet.getLastSettleBatch());
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index e72b0b2..6348d4c 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -199,7 +199,27 @@ public class StatementService {
+             c.bind(bound, boundLate(sheet, c, grade, bound));
+             counted++;
+             if (figure != null) {
+-                total = total.add(due);
++                // A shared claim's own person counts its due less its holders' parts.
++                total = total.add(c.ownPart(due));
++                anyFigure = true;
++            }
++        }
++        // The parts the person holds of other people's shared claims, as their due-total counts them.
++        List<Claim> all = claims.findBySheetIdOrderByListSeqDescIdDesc(sheetId);
++        Map<Long, Optional<Person>> owners = new java.util.HashMap<>();
++        for (Claim c : all) {
++            Optional<Claim.Share> held = c.getShareList().stream().filter(h -> h.personId() == personId).findFirst();
++            if (held.isEmpty() || c.getPersonId() == null || c.isDeferredOn(today)) {
++                continue;
++            }
++            Optional<Person> owner = owners.computeIfAbsent(c.getPersonId(), id -> people.findByIdAndSheetId(id, sheetId));
++            if (owner.isEmpty() || !owner.get().counts(c, today)) {
++                continue;
++            }
++            String grade = owner.get().gradeOn(c.getDate());
++            BigDecimal figure = figure(c, rates.forClaim(sheetId, grade, c), RollupService.rounding(Optional.of(sheet), c, all));
++            if (figure != null) {
++                total = total.add(Claim.partOf(sheet.dueOf(c, grade, figure), held.get().share()));
+                 anyFigure = true;
+             }
+         }
