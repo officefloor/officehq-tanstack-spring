@@ -1,0 +1,225 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index aab7473..6941dc4 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -27,7 +27,7 @@ const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
+ ];
+ 
+ /** What a claim's controls do: move it to a status, or a steward's approve or reject. */
+-type Move = { kind: 'status'; status: ClaimStatus; voidReason?: string } | { kind: 'approve' } | { kind: 'reject'; reason: string }
++type Move = { kind: 'status'; status: ClaimStatus; voidReason?: string; settleOn?: string } | { kind: 'approve' } | { kind: 'reject'; reason: string }
+   | { kind: 'review' }
+   | { kind: 'reassign'; personId: number } | { kind: 'resettle' } | { kind: 'defer'; until: string } | { kind: 'waive' } | { kind: 'hold' }
+   | { kind: 'proof'; proofKind: string } | { kind: 'remind' } | { kind: 'split'; amount: string } | { kind: 'settlePart'; amount: string } | { kind: 'redate'; date: string }
+@@ -106,6 +106,9 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
+   if (move.kind === 'review') {
+     return 'This claim cannot be reviewed: only a steward can review a claim in REVIEW, in an open period.';
+   }
++  if (move.status === 'SETTLED' && move.settleOn !== undefined && claim.status === 'OPEN') {
++    return 'This claim cannot be settled as of that date: the date must be on or before today, and the claim must have been on the sheet then.';
++  }
+   if (move.status === 'SETTLED' && claim.openedBy === user) return 'You opened this claim, so someone else must settle it.';
+   if (move.status === 'SETTLED' && claim.editedBy === user) return 'You last edited this claim, so someone else must settle it.';
+   if (move.status === 'SETTLED' && claim.deferred) return 'This claim is deferred: it cannot be settled until its date.';
+@@ -158,6 +161,7 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
+   const [redateTo, setRedateTo] = useState('');
+   const [inlineAmount, setInlineAmount] = useState('');
+   const [voidReason, setVoidReason] = useState('');
++  const [settleOn, setSettleOn] = useState('');
+   const [proofKind, setProofKind] = useState('');
+   const [commentText, setCommentText] = useState('');
+   const [lineLabel, setLineLabel] = useState('');
+@@ -171,7 +175,8 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
+   const move = useMutation({
+     mutationFn: (m: Move) =>
+       m.kind === 'status'
+-        ? postJson<Claim>(`${base}/status`, { user, status: m.status, voidReason: m.voidReason ?? null })
++        ? postJson<Claim>(`${base}/status`, { user, status: m.status, voidReason: m.voidReason ?? null,
++            settleOn: m.settleOn ?? null })
+         : m.kind === 'approve'
+           ? postJson<Claim>(`${base}/approve`, { user })
+           : m.kind === 'review'
+@@ -208,6 +213,7 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
+     onSuccess: async (_c, m) => {
+       if (m.kind === 'reject') setReason('');
+       if (m.kind === 'status' && m.status === 'VOID') setVoidReason('');
++      if (m.kind === 'status' && m.status === 'SETTLED') setSettleOn('');
+       if (m.kind === 'defer') setDeferUntil('');
+       if (m.kind === 'split') setSplitAmount('');
+       if (m.kind === 'settlePart') setPartAmount('');
+@@ -265,12 +271,16 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
+     <>
+       <span data-testid="claim-status">{claim.status}</span>{' '}
+       {ACTIONS.map((a) => (
++        <span key={a.action}>
+         <button
+-          key={a.action}
+           type="button"
+           data-testid={`claim-${a.action}`}
+           disabled={move.isPending}
+           onClick={() => {
++            if (a.status === 'SETTLED') {
++              run({ kind: 'status', status: 'SETTLED', settleOn: settleOn.trim() === '' ? undefined : settleOn.trim() });
++              return;
++            }
+             if (a.status !== 'VOID') {
+               run({ kind: 'status', status: a.status });
+               return;
+@@ -284,6 +294,22 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
+         >
+           {a.label}
+         </button>
++        {a.status === 'SETTLED' && (
++          <>
++            {' '}
++            <input
++              type="date"
++              aria-label="Settle as of"
++              data-testid="claim-settle-date"
++              value={settleOn}
++              onChange={(e) => {
++                setSettleOn(e.target.value);
++                setError('');
++              }}
++            />
++          </>
++        )}{' '}
++        </span>
+       ))}{' '}
+       <select
+         aria-label="Void reason"
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index c185e33..e924b00 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -122,7 +122,7 @@ public class ClaimController {
+     /** A status change: the status the claim is to move to; a void names its reason from the
+      *  sheet's list (null for none). */
+     public record StatusRequest(@NotBlank @Size(max = 200) String user, @NotNull ClaimStatus status,
+-            @Size(max = 200) String voidReason) {
++            @Size(max = 200) String voidReason, LocalDate settleOn) {
+     }
+ 
+     /** A steward's approval of a PENDING claim. */
+@@ -258,7 +258,7 @@ public class ClaimController {
+     @PostMapping("/claims/{id}/status")
+     public ClaimView changeStatus(@PathVariable String sheetId, @PathVariable long id,
+             @Valid @RequestBody StatusRequest request) {
+-        return view(sheetId.trim(), service.changeStatus(sheetId.trim(), request.user().trim(), id, request.status(), request.voidReason()));
++        return view(sheetId.trim(), service.changeStatus(sheetId.trim(), request.user().trim(), id, request.status(), request.voidReason(), request.settleOn()));
+     }
+ 
+     /** Delete a DRAFT claim (it becomes DELETED); refused (409) otherwise. */
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index ea89cd7..a73a2a3 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -49,11 +49,16 @@ public class ClaimService {
+     private final VoidReasonService voidReasons;
+     private final ClaimCommentRepository comments;
+     private final ClaimLineRepository lines;
++    private final net.officefloor.hq.app.history.HistoryService history;
++    private final net.officefloor.hq.app.rate.RateChain rateChain;
+ 
+     public ClaimService(ClaimRepository claims, PersonRepository people, RateService rates, SheetService sheets,
+             Audit audit, RollupService rollup, PeriodService periods, RoleService roles, ClaimLogRepository log,
+             WatchService watches, HolidayService holidays, SheetTagService sheetTags, VoidReasonService voidReasons,
+-            ClaimCommentRepository comments, ClaimLineRepository lines) {
++            ClaimCommentRepository comments, ClaimLineRepository lines,
++            net.officefloor.hq.app.history.HistoryService history, net.officefloor.hq.app.rate.RateChain rateChain) {
++        this.history = history;
++        this.rateChain = rateChain;
+         this.lines = lines;
+         this.comments = comments;
+         this.voidReasons = voidReasons;
+@@ -394,13 +399,27 @@ public class ClaimService {
+      *  from the sheet's list of void reasons, which it needs while that list is not empty. */
+     @Transactional
+     public Claim changeStatus(String sheetId, String user, long id, ClaimStatus status, String voidReason) {
+-        return changeStatus(sheetId, user, id, status, voidReason, false);
++        return changeStatus(sheetId, user, id, status, voidReason, false, null);
++    }
++
++    /** Move a claim to a new status; a settle may be taken as of a date ({@code settleOn}, null for
++     *  now) on or before the sheet's today: its due is frozen as it stood at the end of that day (see
++     *  {@link #dueAsOf}). A date after today, or a claim not yet made then, is refused. */
++    @Transactional
++    public Claim changeStatus(String sheetId, String user, long id, ClaimStatus status, String voidReason,
++            LocalDate settleOn) {
++        return changeStatus(sheetId, user, id, status, voidReason, false, status == ClaimStatus.SETTLED ? settleOn : null);
+     }
+ 
+     /** Move a claim to a new status; when {@code judgedElsewhere}, the four-eyes rules and the
+      *  proof rule have already been judged on another claim (a part-settle's original). */
+     private Claim changeStatus(String sheetId, String user, long id, ClaimStatus status, String voidReason,
+             boolean judgedElsewhere) {
++        return changeStatus(sheetId, user, id, status, voidReason, judgedElsewhere, null);
++    }
++
++    private Claim changeStatus(String sheetId, String user, long id, ClaimStatus status, String voidReason,
++            boolean judgedElsewhere, LocalDate settleOn) {
+         // Status changes on a sheet take turns, so the claim is read as the last change left it and
+         // two users opening the same draft at once cannot both give it a number.
+         sheets.lock(sheetId, user);
+@@ -458,7 +477,8 @@ public class ClaimService {
+         // Voiding keeps the claim's number (never given out again) and who opened it.
+         Person person = person(sheetId, claim.getPersonId());
+         if (status == ClaimStatus.SETTLED) {
+-            BigDecimal due = settlingDue(sheetId, user, claim, person);
++            BigDecimal due = settleOn == null ? settlingDue(sheetId, user, claim, person)
++                    : dueAsOf(sheetId, claim, settleOn);
+             if (!judgedElsewhere) {
+                 requireProofIfAboveThreshold(sheetId, user, claim, person, due);
+             }
+@@ -492,6 +512,9 @@ public class ClaimService {
+         if (voidingSettled) {
+             line += " reversed=" + reversed;
+         }
++        if (status == ClaimStatus.SETTLED && settleOn != null) {
++            line += " on=" + settleOn;
++        }
+         if (reason != null) {
+             line += " reason=" + reason;
+         }
+@@ -1136,6 +1159,41 @@ public class ClaimService {
+      * charge as it stands on the sheet's today, raised last to the floor in force on the claim's
+      * date (later rate or floor changes leave it alone once frozen). Null when no rate applies.
+      */
++    /** A claim's due as it stood at the end of {@code day}, as the as-of view works it out: every
++     *  change made while the sheet's today was on or before the day counts, the day standing in for
++     *  the sheet's today. A day after the sheet's today, or one on which the claim (or its person)
++     *  was not yet on the sheet, is refused. Null when it had no figure then. */
++    private BigDecimal dueAsOf(String sheetId, Claim claim, LocalDate day) {
++        if (day.isAfter(sheets.today(sheetId))) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A claim cannot be settled as of a date after today");
++        }
++        Map<String, Claim> claimsThen = history.asOf(sheetId, Claim.class, day);
++        Claim was = claimsThen.get(String.valueOf(claim.getId()));
++        Sheet sheetThen = history.sheetAsOf(sheetId, day);
++        Person then = was == null ? null
++                : history.asOf(sheetId, Person.class, day).get(String.valueOf(was.getPersonId()));
++        if (was == null || then == null || sheetThen == null) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "The claim was not on the sheet on that date");
++        }
++        List<List<Rate>> ratesThen = new ArrayList<>();
++        ratesThen.add(List.copyOf(history.asOf(sheetId, Rate.class, day).values()));
++        for (String ancestor : rateChain.ancestors(sheetId)) {
++            ratesThen.add(List.copyOf(history.asOf(ancestor, Rate.class, day).values()));
++        }
++        String grade = then.gradeOn(was.getDate());
++        BigDecimal figure;
++        if (was.getSettledDue() != null) {
++            figure = was.getSettledDue();
++        } else if (was.isStated()) {
++            figure = was.getStatedDue();
++        } else {
++            RoundingMode rounding = RollupService.rounding(java.util.Optional.of(sheetThen), was, claimsThen.values());
++            figure = net.officefloor.hq.app.rate.RateChain.forClaim(ratesThen, grade, was)
++                    .map(r -> r.dueOn(was.getAmount(), rounding)).orElse(null);
++        }
++        return sheetThen.dueOf(was, grade, figure);
++    }
++
+     private BigDecimal settlingDue(String sheetId, String user, Claim claim, Person person) {
+         Sheet sheet = sheets.load(sheetId, user);
+         // A correction rounds by the date of the claim it corrects.
