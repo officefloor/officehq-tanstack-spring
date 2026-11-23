@@ -112,6 +112,90 @@ function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string;
   );
 }
 
+/** The form that generates a period per calendar month between two dates, showing how many it made. */
+function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [made, setMade] = useState<number | null>(null);
+  const [error, setError] = useState('');
+  const queryClient = useQueryClient();
+  const once = useSubmitOnce();
+
+  const generate = useMutation({
+    mutationFn: (f: { from: string; to: string }) =>
+      postJson<{ made: number }>(`/api/sheets/${encodeURIComponent(sheetId)}/periods/generate`, {
+        user,
+        from: f.from === '' ? null : f.from,
+        to: f.to,
+      }),
+    onSuccess: async (r) => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+      setMade(r.made);
+    },
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && e.status === 400
+          ? 'The to-date must be on or after the from-date.'
+          : 'The periods could not be generated.',
+      ),
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setMade(null);
+    if (to === '') {
+      setError('Enter a to-date.');
+      return;
+    }
+    if (from !== '' && to < from) {
+      setError('The to-date must be on or after the from-date.');
+      return;
+    }
+    once(() => generate.mutateAsync({ from, to }));
+  };
+
+  return (
+    <form data-testid="period-generate-form" onSubmit={submit}>
+      <label>
+        From{' '}
+        <input
+          type="date"
+          data-testid="period-generate-from"
+          value={from}
+          onChange={(e) => {
+            setFrom(e.target.value);
+            setError('');
+          }}
+        />
+      </label>{' '}
+      <label>
+        To{' '}
+        <input
+          type="date"
+          data-testid="period-generate-to"
+          value={to}
+          onChange={(e) => {
+            setTo(e.target.value);
+            setError('');
+          }}
+        />
+      </label>{' '}
+      <button type="submit" data-testid="period-generate" disabled={generate.isPending}>
+        Generate monthly periods
+      </button>{' '}
+      <span>
+        made <span data-testid="period-generated">{made ?? ''}</span>
+      </span>
+      {error && (
+        <p role="alert" data-testid="period-generate-error">
+          {error}
+        </p>
+      )}
+    </form>
+  );
+}
+
 /** The sheet's periods with each one's due-total, and the form that adds one. */
 function Periods({ sheetId, user }: { sheetId: string; user: string }) {
   const periods = usePeriods(sheetId).data ?? [];
@@ -193,6 +277,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
           </p>
         )}
       </form>
+      <GeneratePeriods sheetId={sheetId} user={user} />
       <table data-testid="period-list">
         <thead>
           <tr>

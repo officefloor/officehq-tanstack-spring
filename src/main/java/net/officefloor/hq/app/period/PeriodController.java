@@ -72,6 +72,20 @@ public class PeriodController {
                 request.from(), request.to()));
     }
 
+    /** Months to generate periods for; a missing from-date is the sheet's today. */
+    public record GenerateRequest(@NotBlank @Size(max = 200) String user, LocalDate from, @NotNull LocalDate to) {
+    }
+
+    /** How many periods a generate made. */
+    public record GenerateView(int made) {
+    }
+
+    /** Generate a period per calendar month; a to-date before the from-date is refused (400). */
+    @PostMapping("/generate")
+    public GenerateView generate(@PathVariable String sheetId, @Valid @RequestBody GenerateRequest request) {
+        return new GenerateView(service.generate(sheetId.trim(), request.user().trim(), request.from(), request.to()));
+    }
+
     /** Close a period, fixing its due-total; closing a closed period is refused (409). */
     @PostMapping("/{name}/close")
     public PeriodView close(@PathVariable String sheetId, @PathVariable String name,

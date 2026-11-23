@@ -62,6 +62,36 @@ public class PeriodService {
         return saved;
     }
 
+    /** Generate one period per calendar month from the from-date's month to the to-date's month,
+     *  each from the first to the last day of its month and named yyyy-mm; a blank from-date is the
+     *  sheet's today. A month whose name is taken or whose days overlap a period on the sheet is left
+     *  out. Refused when the to-date is before the from-date. Returns how many were made. */
+    @Transactional
+    public int generate(String sheetId, String user, LocalDate from, LocalDate to) {
+        sheets.lock(sheetId, user);
+        LocalDate start = from != null ? from : sheets.today(sheetId);
+        if (to.isBefore(start)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The to-date is before the from-date");
+        }
+        List<Period> existing = new java.util.ArrayList<>(periods.findBySheetIdOrderByFromDateAsc(sheetId));
+        int made = 0;
+        for (java.time.YearMonth month = java.time.YearMonth.from(start);
+                !month.isAfter(java.time.YearMonth.from(to)); month = month.plusMonths(1)) {
+            String name = String.format("%04d-%02d", month.getYear(), month.getMonthValue());
+            LocalDate first = month.atDay(1);
+            LocalDate last = month.atEndOfMonth();
+            if (existing.stream().anyMatch(p -> p.getName().equalsIgnoreCase(name) || p.overlaps(first, last))) {
+                continue;
+            }
+            Period saved = periods.saveAndFlush(new Period(sheetId, name, first, last));
+            existing.add(saved);
+            audit.recordOnCommit("PERIOD_ADDED sheet=" + sheetId + " by=" + user
+                    + " period=" + saved.getName() + " from=" + saved.getFromDate() + " to=" + saved.getToDate());
+            made++;
+        }
+        return made;
+    }
+
     /** Close a period, fixing its due-total as it stands now. Refused when it is already closed. */
     @Transactional
     public Period close(String sheetId, String user, String name) {
