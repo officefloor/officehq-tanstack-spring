@@ -13,6 +13,7 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { periodOf, usePeriods } from '../periods/periods';
 import type { Period } from '../periods/periods';
 import { useVoidReasons } from '../voidreasons/voidReasons';
+import { useTemplates } from '../templates/templates';
 
 type Fields = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
 const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '', ref: '', tags: '' };
@@ -534,7 +535,35 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
     setError('');
   };
 
+  /** A DRAFT claim from a template: its amount and note as they are now, dated like a claim with
+   *  no date, by every rule of the claim form (the server decides). */
+  const templates = useTemplates(sheetId).data ?? [];
+  const [template, setTemplate] = useState('');
+  const fromTemplate = useMutation({
+    mutationFn: (name: string) =>
+      postJson<{ id: number }>(`${base}/people/${person.id}/claims/from-template`, { user, template: name }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && e.status === 403
+          ? 'Your role may not add a claim.'
+          : e instanceof HttpError && e.status === 404
+          ? 'That template is no longer on the sheet.'
+          : 'A claim could not be added from that template.',
+      ),
+  });
+
   const once = useSubmitOnce();
+  const addFromTemplate = () => {
+    setError('');
+    if (template === '') {
+      setError('Choose a template.');
+      return;
+    }
+    once(() => fromTemplate.mutateAsync(template));
+  };
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError('');
@@ -656,6 +685,25 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
             </p>
           )}
         </form>
+        <select
+          aria-label="Claim template"
+          data-testid="claim-template-select"
+          value={template}
+          onChange={(e) => {
+            setTemplate(e.target.value);
+            setError('');
+          }}
+        >
+          <option value="">Template…</option>
+          {templates.map((t) => (
+            <option key={t.name} value={t.name}>
+              {t.name}
+            </option>
+          ))}
+        </select>{' '}
+        <button type="button" data-testid="claim-template-add" disabled={fromTemplate.isPending} onClick={addFromTemplate}>
+          Add from template
+        </button>
         <ul data-testid="claim-list">
           {mine.map((c) => (
             <li key={c.id} data-testid={`claim-row-${c.id}`}>
