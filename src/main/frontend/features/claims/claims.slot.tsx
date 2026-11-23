@@ -450,12 +450,14 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
     <>
       <td data-testid="person-claimed">{sumAmounts(mine.filter((c) => countsFor(c, person)).map((c) => c.amount))}</td>
       <td>
+        {/* While an editor opens, its fields wait for the claim the lock returns: typing then would be overwritten. */}
         <form data-testid="claim-form" onSubmit={submit}>
           <input
             aria-label="Amount"
             placeholder="Amount"
             inputMode="decimal"
             data-testid="claim-form-amount"
+            disabled={opening !== undefined}
             value={fields.amount}
             onChange={(e) => change({ amount: e.target.value })}
           />{' '}
@@ -463,6 +465,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
             type="date"
             aria-label="Date"
             data-testid="claim-form-date"
+            disabled={opening !== undefined}
             value={fields.date}
             onChange={(e) => change({ date: e.target.value })}
           />{' '}
@@ -470,6 +473,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
             aria-label="Note"
             placeholder="Note"
             data-testid="claim-form-note"
+            disabled={opening !== undefined}
             value={fields.note}
             onChange={(e) => change({ note: e.target.value })}
           />{' '}
@@ -478,6 +482,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
             placeholder="Corrects #"
             inputMode="numeric"
             data-testid="claim-form-corrects"
+            disabled={opening !== undefined}
             value={fields.corrects}
             onChange={(e) => change({ corrects: e.target.value })}
           />{' '}

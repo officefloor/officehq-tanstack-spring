@@ -2,16 +2,19 @@ package net.officefloor.hq.app.sheet;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import net.officefloor.hq.app.history.HistoryListener;
 
 /** One dated value of a sheet's setting: the value holds from its from-date until the key's next
  *  later from-date. A null value is blank (no clerk limit, no cap, a grade using the sheet's terms). */
 @Entity
+@EntityListeners(HistoryListener.class)
 @Table(name = "sheet_setting")
 public class SheetSetting {
 

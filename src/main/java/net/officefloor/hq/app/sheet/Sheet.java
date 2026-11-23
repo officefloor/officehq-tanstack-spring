@@ -6,6 +6,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
@@ -16,9 +17,11 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.history.HistoryListener;
 
 /** A sheet: the unit everything else in the app is kept under. */
 @Entity
+@EntityListeners(HistoryListener.class)
 @Table(name = "sheet")
 public class Sheet {
 
@@ -121,6 +124,12 @@ public class Sheet {
             }
         }
         settings.add(new SheetSetting(id, key, from, value));
+    }
+
+    /** Replace the settings with the given ones: for a copy of the sheet rebuilt as it stood on a
+     *  past date (never on a managed sheet). */
+    public void restoreSettings(java.util.Collection<SheetSetting> asOf) {
+        this.settings = new ArrayList<>(asOf);
     }
 
     /** Whether a key has a value recorded from on or before the day. */

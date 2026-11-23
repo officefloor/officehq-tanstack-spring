@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { ClaimRow } from '../../slots/defs/claimRow';
@@ -14,16 +15,25 @@ function StatementsHead() {
   return <th>Statements</th>;
 }
 
-/** A person's statement count, the last statement's due-total and date, the button that takes one, and the button that cancels the last. */
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A person's statement count, the last statement's due-total and date, the button that takes one
+ *  (now, or as of the date entered beside it: on or before the sheet's today), and the button that
+ *  cancels the last. */
 function PersonStatements({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
   const summary = (useStatements(sheetId).data ?? []).find((s) => s.personId === person.id);
   const { error, setError, act } = useRowError(person.id);
   const queryClient = useQueryClient();
   const once = useSubmitOnce();
+  const [asOf, setAsOf] = useState('');
   const take = useMutation({
-    mutationFn: () =>
-      postJson<void>(`/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/statements`, { user }),
+    mutationFn: (date: string) =>
+      postJson<void>(`/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/statements`, {
+        user,
+        asOf: date === '' ? null : date,
+      }),
     onSuccess: async () => {
+      setAsOf('');
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: statementsKey(sheetId) }),
         queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
@@ -47,13 +57,28 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
       <span data-testid="person-statement-count">{summary?.count ?? 0}</span> stated{' '}
       <span data-testid="person-stated-total">{summary ? (summary.lastDueTotal ?? NA) : ''}</span> on{' '}
       <span data-testid="person-statement-date">{summary?.lastDate ?? ''}</span>{' '}
+      as of{' '}
+      <input
+        type="date"
+        data-testid="person-statement-asof"
+        value={asOf}
+        onChange={(e) => {
+          setAsOf(e.target.value);
+          setError('');
+        }}
+      />{' '}
       <button
         type="button"
         data-testid="person-statement"
         disabled={take.isPending}
         onClick={() => {
           act();
-          once(() => take.mutateAsync());
+          const date = asOf.trim();
+          if (date !== '' && !DATE.test(date)) {
+            setError('Enter a date (yyyy-mm-dd).');
+            return;
+          }
+          once(() => take.mutateAsync(date));
         }}
       >
         Statement

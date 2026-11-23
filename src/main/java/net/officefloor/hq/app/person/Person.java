@@ -6,6 +6,7 @@ import jakarta.persistence.ElementCollection;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -17,9 +18,11 @@ import java.util.ArrayList;
 import java.util.List;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimStatus;
+import net.officefloor.hq.app.history.HistoryListener;
 
 /** A person on a sheet: a name and a dated grade (A, B or C). */
 @Entity
+@EntityListeners(HistoryListener.class)
 @Table(name = "person")
 public class Person {
 

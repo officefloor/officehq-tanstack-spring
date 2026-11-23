@@ -2,15 +2,18 @@ package net.officefloor.hq.app.rate;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import net.officefloor.hq.app.history.HistoryListener;
 
 /** A sheet's rate for one grade: a percent with two decimals, in force from its from-date (none: from the start). */
 @Entity
+@EntityListeners(HistoryListener.class)
 @Table(name = "rate")
 public class Rate {
 

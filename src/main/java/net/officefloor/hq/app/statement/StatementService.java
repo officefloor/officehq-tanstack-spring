@@ -5,11 +5,13 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.claim.ClaimStatus;
+import net.officefloor.hq.app.history.HistoryService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
@@ -40,9 +42,11 @@ public class StatementService {
     private final Audit audit;
     private final RollupService rollup;
     private final RoleService roles;
+    private final HistoryService history;
 
     public StatementService(StatementRepository statements, ClaimRepository claims, PersonRepository people,
-            RateService rates, SheetService sheets, Audit audit, RollupService rollup, RoleService roles) {
+            RateService rates, SheetService sheets, Audit audit, RollupService rollup, RoleService roles, HistoryService history) {
+        this.history = history;
         this.roles = roles;
         this.rollup = rollup;
         this.statements = statements;
@@ -70,6 +74,69 @@ public class StatementService {
      */
     @Transactional
     public Statement take(String sheetId, String user, long personId) {
+        return take(sheetId, user, personId, null);
+    }
+
+    /**
+     * Take a statement for a person, now ({@code asOf} null) or as of a date on or before the sheet's
+     * today. As of a date, the person's claims that counted at the end of that date are bound to
+     * their figures as they stood then: every change made while the sheet's today was on or before
+     * the date counts, every later change does not, and the date stands in for the sheet's today in
+     * every figure. Their other claims are left unbound. A date after the sheet's today is refused,
+     * as is a date before the person was added.
+     */
+    @Transactional
+    public Statement take(String sheetId, String user, long personId, LocalDate asOf) {
+        if (asOf == null) {
+            return takeNow(sheetId, user, personId);
+        }
+        sheets.lock(sheetId, user);
+        Person person = people.findByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        LocalDate today = sheets.today(sheetId);
+        if (asOf.isAfter(today)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A statement cannot be taken after today");
+        }
+        Person then = history.asOf(sheetId, Person.class, asOf).get(String.valueOf(personId));
+        Sheet sheetThen = history.sheetAsOf(sheetId, asOf);
+        if (then == null || sheetThen == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The person was not on the sheet on that date");
+        }
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        List<Rate> ratesThen = List.copyOf(history.asOf(sheetId, Rate.class, asOf).values());
+        Map<String, Claim> claimsThen = history.asOf(sheetId, Claim.class, asOf);
+        Optional<Rate> rate = RateService.inForce(ratesThen, then.gradeOn(asOf), asOf);
+        BigDecimal total = BigDecimal.ZERO.setScale(2);
+        boolean anyFigure = false;
+        int counted = 0;
+        for (Claim c : claims.findBySheetIdAndPersonId(sheetId, personId)) {
+            Claim was = claimsThen.get(String.valueOf(c.getId()));
+            // A claim not yet made then, or then another person's, did not count in their statement.
+            if (was == null || !Objects.equals(was.getPersonId(), c.getPersonId())
+                    || !then.counts(was, asOf) || was.isDeferredOn(asOf)) {
+                c.unbind();
+                continue;
+            }
+            BigDecimal figure = figure(was, RateService.inForce(ratesThen, then.gradeOn(was.getDate()), was.getDate()),
+                    RollupService.rounding(Optional.of(sheetThen), was, claimsThen.values()));
+            c.bind(figure);
+            counted++;
+            if (figure != null) {
+                total = total.add(sheetThen.dueOf(was, figure));
+                anyFigure = true;
+            }
+        }
+        BigDecimal dueTotal = rate.isEmpty() && !anyFigure ? null : sheetThen.capped(total);
+        Statement saved = statements.saveAndFlush(new Statement(sheetId, personId, dueTotal, counted, asOf, user));
+        claims.flush();
+        audit.recordOnCommit("STATEMENT sheet=" + sheetId + " by=" + user + " name=" + person.getName()
+                + " due-total=" + (dueTotal == null ? "n/a" : dueTotal.toPlainString())
+                + " claims=" + counted + " asof=" + asOf);
+        rollup.recordChanges(sheetId, user, before);
+        return saved;
+    }
+
+    private Statement takeNow(String sheetId, String user, long personId) {
         // Statements and status changes on a sheet take turns, so the claims are read as they stand.
         sheets.lock(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);

@@ -19,7 +19,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/sheets/{sheetId}")
 public class StatementController {
 
-    public record StatementRequest(@NotBlank @Size(max = 200) String user) {
+    /** {@code asOf}, when given, is the date the statement is taken as of (on or before the
+     *  sheet's today); null takes it now. */
+    public record StatementRequest(@NotBlank @Size(max = 200) String user, LocalDate asOf) {
     }
 
     /** A person's statements: how many, and the last one's due-total (two decimals, null when n/a)
@@ -49,7 +51,7 @@ public class StatementController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void take(@PathVariable String sheetId, @PathVariable long personId,
             @Valid @RequestBody StatementRequest request) {
-        service.take(sheetId.trim(), request.user().trim(), personId);
+        service.take(sheetId.trim(), request.user().trim(), personId, request.asOf());
     }
 
     /** Cancel the person's last statement. */
