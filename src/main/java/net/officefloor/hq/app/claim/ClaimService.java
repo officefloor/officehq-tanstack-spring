@@ -382,6 +382,49 @@ public class ClaimService {
     }
 
     /**
+     * A steward re-dates an OPEN or PENDING claim. Its due-by stays as it was fixed and a figure a
+     * statement bound it to stays bound; its period follows the new date. When period numbering is
+     * on and the period changes, the claim takes the next number of its new period's sequence and
+     * its old number is never given out again. A date after the person's retirement, a claim in a
+     * closed period or a new date inside one is refused.
+     */
+    @Transactional
+    public Claim redate(String sheetId, String user, long id, LocalDate date) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (roles.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can re-date a claim");
+        }
+        if (claim.getStatus() != ClaimStatus.OPEN && claim.getStatus() != ClaimStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only an OPEN or PENDING claim can be re-dated");
+        }
+        if (date == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A new date is needed");
+        }
+        LocalDate old = claim.getDate();
+        periods.requireOpen(sheetId, old);
+        periods.requireOpen(sheetId, date);
+        Person person = person(sheetId, claim.getPersonId());
+        requireNotRetired(person, date);
+        String oldSeries = periods.periodOf(sheetId, old).map(Period::getName).orElse(NO_PERIOD_SERIES);
+        String newSeries = periods.periodOf(sheetId, date).map(Period::getName).orElse(NO_PERIOD_SERIES);
+        claim.setDate(date);
+        if (sheet.periodNumberingOn() && !oldSeries.equals(newSeries)) {
+            if (claim.getNumberSeries() != null && claim.getNumberSeq() != null) {
+                claims.retireNumber(sheetId, claim.getNumberSeries(), claim.getNumberSeq());
+            }
+            claim.setPeriodNumber(newSeries, nextSeq(sheetId, newSeries));
+        }
+        Claim saved = claims.saveAndFlush(claim);
+        audit.recordOnCommit(auditLine("CLAIM_REDATED", sheetId, user, person, saved, saved.getNumber())
+                + " old=" + old + " new=" + date);
+        rollup.recordChanges(sheetId, user, before);
+        return saved;
+    }
+
+    /**
      * Raise a claim's proofs count by one. A SETTLED or VOID claim, or one in a closed period, is
      * refused.
      */
@@ -548,8 +591,16 @@ public class ClaimService {
             return;
         }
         String series = periods.periodOf(sheetId, claim.getDate()).map(Period::getName).orElse(NO_PERIOD_SERIES);
+        claim.setPeriodNumber(series, nextSeq(sheetId, series));
+    }
+
+    /** The next place in a period-number series: past every number given out in it, including
+     *  those re-dated claims gave up. */
+    private long nextSeq(String sheetId, String series) {
         Long last = claims.maxNumberSeq(sheetId, series);
-        claim.setPeriodNumber(series, last == null ? 1 : last + 1);
+        Long retired = claims.maxRetiredNumberSeq(sheetId, series);
+        long max = Math.max(last == null ? 0 : last, retired == null ? 0 : retired);
+        return max + 1;
     }
 
     /** The series a claim dated in no period is numbered in under period numbering. */

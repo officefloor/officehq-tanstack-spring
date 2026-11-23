@@ -3,6 +3,7 @@ package net.officefloor.hq.app.claim;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -24,6 +25,17 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     /** The highest place given out in a period-number series on the sheet, or null for none. */
     @Query("select max(c.numberSeq) from Claim c where c.sheetId = :sheetId and c.numberSeries = :series")
     Long maxNumberSeq(@Param("sheetId") String sheetId, @Param("series") String series);
+
+    /** The highest place a re-dated claim gave up in a period-number series on the sheet, or null for none. */
+    @Query(value = "SELECT MAX(number_seq) FROM claim_number_retired WHERE sheet_id = :sheetId AND number_series = :series",
+            nativeQuery = true)
+    Long maxRetiredNumberSeq(@Param("sheetId") String sheetId, @Param("series") String series);
+
+    /** Keep a period number a re-dated claim gave up, so it is never given out again. */
+    @Modifying
+    @Query(value = "INSERT INTO claim_number_retired (sheet_id, number_series, number_seq) VALUES (:sheetId, :series, :seq)",
+            nativeQuery = true)
+    void retireNumber(@Param("sheetId") String sheetId, @Param("series") String series, @Param("seq") long seq);
 
     Optional<Claim> findByIdAndSheetId(Long id, String sheetId);
 }

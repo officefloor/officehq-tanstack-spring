@@ -97,6 +97,10 @@ public class ClaimController {
     public record DeferRequest(@NotBlank @Size(max = 200) String user, @NotNull LocalDate until) {
     }
 
+    /** A steward's re-dating of an OPEN or PENDING claim. */
+    public record RedateRequest(@NotBlank @Size(max = 200) String user, @NotNull LocalDate date) {
+    }
+
     /** A proof added to a claim. */
     public record ProofRequest(@NotBlank @Size(max = 200) String user) {
     }
@@ -182,6 +186,13 @@ public class ClaimController {
     public ClaimView defer(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody DeferRequest request) {
         return view(sheetId.trim(), service.defer(sheetId.trim(), request.user().trim(), id, request.until()));
+    }
+
+    /** A steward re-dates an OPEN or PENDING claim; refused (403/409) otherwise. */
+    @PostMapping("/claims/{id}/redate")
+    public ClaimView redate(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody RedateRequest request) {
+        return view(sheetId.trim(), service.redate(sheetId.trim(), request.user().trim(), id, request.date()));
     }
 
     /** Raise a claim's proofs count by one; refused (409) for a SETTLED or VOID claim or one in a closed period. */

@@ -24,7 +24,7 @@ const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
 /** What a claim's controls do: move it to a status, or a steward's approve or reject. */
 type Move = { kind: 'status'; status: ClaimStatus } | { kind: 'approve' } | { kind: 'reject'; reason: string }
   | { kind: 'reassign'; personId: number } | { kind: 'resettle' } | { kind: 'defer'; until: string }
-  | { kind: 'proof' } | { kind: 'split'; amount: string };
+  | { kind: 'proof' } | { kind: 'split'; amount: string } | { kind: 'redate'; date: string };
 
 /** Why a move the server refused was refused, as the row shows it. */
 function refusal(move: Move, claim: Claim, user: string, forbidden = false): string {
@@ -34,6 +34,9 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
   }
   if (forbidden && move.kind === 'reassign') return 'Your role may not reassign a claim.';
   if (forbidden && move.kind === 'split') return 'Your role may not split a claim: it may not open the new one.';
+  if (move.kind === 'redate') {
+    return 'This claim cannot be re-dated: only a steward can re-date an OPEN or PENDING claim, not in a closed period nor into one, and not after the person\'s retirement.';
+  }
   if (move.kind === 'split') {
     return 'This claim cannot be split: only an OPEN claim, not deferred and not in a closed period, can be split, by an amount more than 0.00 and less than its own.';
   }
@@ -73,6 +76,7 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: 
   const [to, setTo] = useState('');
   const [deferUntil, setDeferUntil] = useState('');
   const [splitAmount, setSplitAmount] = useState('');
+  const [redateTo, setRedateTo] = useState('');
   const people = usePeople(sheetId);
   const queryClient = useQueryClient();
   const once = useSubmitOnce();
@@ -89,6 +93,8 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: 
           ? postJson<Claim>(`${base}/resettle`, { user })
           : m.kind === 'defer'
           ? postJson<Claim>(`${base}/defer`, { user, until: m.until })
+          : m.kind === 'redate'
+          ? postJson<Claim>(`${base}/redate`, { user, date: m.date })
           : m.kind === 'split'
           ? postJson<Claim>(`${base}/split`, { user, amount: m.amount })
           : m.kind === 'reassign'
@@ -98,6 +104,7 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: 
       if (m.kind === 'reject') setReason('');
       if (m.kind === 'defer') setDeferUntil('');
       if (m.kind === 'split') setSplitAmount('');
+      if (m.kind === 'redate') setRedateTo('');
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
     onError: (e, m) => setError(refusal(m, claim, user, e instanceof HttpError && e.status === 403)),
@@ -209,6 +216,30 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: 
         }}
       >
         Defer
+      </button>{' '}
+      <input
+        type="date"
+        aria-label="Re-date to"
+        data-testid="claim-date-new"
+        value={redateTo}
+        onChange={(e) => {
+          setRedateTo(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-redate"
+        disabled={move.isPending}
+        onClick={() => {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(redateTo)) {
+            setError('Enter the new date for this claim.');
+            return;
+          }
+          run({ kind: 'redate', date: redateTo });
+        }}
+      >
+        Re-date
       </button>{' '}
       split from <span data-testid="claim-split-from">{claim.splitFrom ?? ''}</span>{' '}
       <input
