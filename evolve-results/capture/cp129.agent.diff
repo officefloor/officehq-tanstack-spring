@@ -1,0 +1,83 @@
+diff --git a/src/main/frontend/features/export/export.slot.tsx b/src/main/frontend/features/export/export.slot.tsx
+index dba6ec0..e62ea10 100644
+--- a/src/main/frontend/features/export/export.slot.tsx
++++ b/src/main/frontend/features/export/export.slot.tsx
+@@ -1,7 +1,9 @@
+ import { SheetMain } from '../../slots/defs/sheetMain';
+ import { useClaims } from '../claims/claims';
+ import { gradeOn, usePeople } from '../people/people';
+-import { showDue, useCap, useFloor, useRateOn } from '../rates/rates';
++import { claimDue, showDue, useCap, useFloor, useRateOn } from '../rates/rates';
++import { periodOf, usePeriods } from '../periods/periods';
++import { withLate } from '../terms/terms';
+ import { personDue } from '../rates/rates.slot';
+ import { useSheetToday } from '../sheet/sheetToday';
+ import { useLate } from '../terms/terms';
+@@ -30,6 +32,41 @@ function ExportPeople({ sheetId, user }: { sheetId: string; user: string }) {
+   const late = useLate(sheetId, user);
+   const cap = useCap(sheetId);
+ 
++  const periods = usePeriods(sheetId);
++
++  const save = (csv: string, name: string) => {
++    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
++    const url = URL.createObjectURL(blob);
++    const a = document.createElement('a');
++    a.href = url;
++    a.download = name;
++    document.body.appendChild(a);
++    a.click();
++    a.remove();
++    setTimeout(() => URL.revokeObjectURL(url), 1000);
++  };
++
++  /** Every claim as its row shows it: people in list order (retired included), each person's
++   *  claims oldest first (the list shows them newest first). */
++  const downloadClaims = () => {
++    const rows = [['person', 'number', 'date', 'amount', 'due', 'status', 'period']];
++    for (const p of people.data ?? []) {
++      const mine = (claims.data ?? []).filter((c) => c.personId === p.id).reverse();
++      for (const c of mine) {
++        rows.push([
++          p.name,
++          c.number ?? '',
++          c.date,
++          c.amount,
++          showDue(withLate(c, claimDue(c, p, rate, late.roundsBy), late, floor)),
++          c.status,
++          periodOf(periods.data ?? [], c.dueBy)?.name ?? '',
++        ]);
++      }
++    }
++    save(toCsv(rows), `claims-${sheetId}.csv`);
++  };
++
+   const download = () => {
+     const rows = [['name', 'grade', 'retired-from', 'due-total']];
+     for (const p of people.data ?? []) {
+@@ -40,21 +77,16 @@ function ExportPeople({ sheetId, user }: { sheetId: string; user: string }) {
+         showDue(personDue(p, claims.data ?? [], rate, today, floor, late, cap)),
+       ]);
+     }
+-    const blob = new Blob([toCsv(rows)], { type: 'text/csv;charset=utf-8' });
+-    const url = URL.createObjectURL(blob);
+-    const a = document.createElement('a');
+-    a.href = url;
+-    a.download = `people-${sheetId}.csv`;
+-    document.body.appendChild(a);
+-    a.click();
+-    a.remove();
+-    setTimeout(() => URL.revokeObjectURL(url), 1000);
++    save(toCsv(rows), `people-${sheetId}.csv`);
+   };
+ 
+   return (
+     <section data-testid="export-panel">
+       <button type="button" data-testid="export-people" onClick={download} disabled={!people.data}>
+         Export people (CSV)
++      </button>{' '}
++      <button type="button" data-testid="export-claims" onClick={downloadClaims} disabled={!people.data || !claims.data}>
++        Export claims (CSV)
+       </button>
+     </section>
+   );
