@@ -109,7 +109,7 @@ export function fiscalYearOf(day: string, startMonth: number): string {
 }
 
 /** The roles a user name can be given. */
-export const ROLES = ['clerk', 'steward', 'viewer'] as const;
+export const ROLES = ['clerk', 'steward', 'viewer', 'restricted'] as const;
 
 /** The actions the permission matrix governs; each is the setting perm-<action>. */
 export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;

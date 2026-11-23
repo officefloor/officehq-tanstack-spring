@@ -11,6 +11,32 @@ import type { Person } from './people';
 import { AMOUNT, claimsKey } from '../claims/claims';
 import { usePersonDueOf } from '../rates/rates.slot';
 import { useShowsColumn } from '../columns/columns';
+import { useSettings } from '../roles/roles';
+import { useCrews } from '../crews/crews';
+
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Which people the user may see on the list: everyone, unless their role on the sheet is
+ *  restricted — then only the person with their name and the people of every crew that person
+ *  leads or belongs to. Nothing is shown until the roles and crews are known. */
+function useSeesPerson(sheetId: string, user: string): (p: Person) => boolean {
+  const settings = useSettings(sheetId);
+  const crews = useCrews(sheetId);
+  if (!settings.data) return () => false;
+  const role = settings.data.roles.find((r) => r.user === user)?.role ?? 'clerk';
+  if (role !== 'restricted') return () => true;
+  if (!crews.data) return () => false;
+  const ids = new Set<number>();
+  for (const c of crews.data) {
+    const all = [c.lead, ...c.members];
+    if (all.some((m) => sameName(m.name, user))) {
+      for (const m of all) {
+        ids.add(m.personId);
+      }
+    }
+  }
+  return (p) => ids.has(p.id) || sameName(p.name, user);
+}
 
 /** How this screen orders the people list. Only the display changes: the stored list order, the
  *  rollups and every action that works in list order are untouched. Kept in the URL, so it is
@@ -150,6 +176,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
   const [sortRaw, setSort] = useSearchParam('sortBy', asString);
   const sortKey = asSortKey(sortRaw);
   const dueOf = usePersonDueOf(sheetId, user);
+  const sees = useSeesPerson(sheetId, user);
   // Which person's editor is open lives in the URL.
   const [editingId, setEditingId] = useSearchParam('editPerson', asNumber);
   const [fields, setFields] = useState<Fields>(EMPTY);
@@ -354,7 +381,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
           </tr>
         </thead>
         <tbody>
-          {sortPeople((people.data ?? []).filter((p) => showRetired || !p.retired), sortKey, dueOf).map((p) => (
+          {sortPeople((people.data ?? []).filter((p) => (showRetired || !p.retired) && sees(p)), sortKey, dueOf).map((p) => (
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name">{nameWithGrade(p)}</td>
               <td data-testid="person-grade">{p.grade}</td>
