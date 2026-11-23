@@ -34,10 +34,12 @@ public class SheetService {
     private final Delegations delegations;
     private final Audit audit;
     private final PersonSnapshotRepository snapshots;
+    private final net.officefloor.hq.app.person.PersonRepository people;
 
     public SheetService(SheetRepository sheets, RollupService rollup, SheetRoleRepository roles,
             ApplicationEventPublisher events, Delegations delegations, Audit audit,
-            PersonSnapshotRepository snapshots) {
+            PersonSnapshotRepository snapshots, net.officefloor.hq.app.person.PersonRepository people) {
+        this.people = people;
         this.snapshots = snapshots;
         this.audit = audit;
         this.delegations = delegations;
@@ -111,6 +113,41 @@ public class SheetService {
             overdue = overdue.add(figures.overdueTotal());
         }
         return new Consolidated(count, due.toPlainString(), overdue.toPlainString());
+    }
+
+    /** One person found by a tree search: their sheet, name and due-total (plain, two decimals,
+     *  or n/a). */
+    public record Found(String sheet, String name, String dueTotal) {
+    }
+
+    /** Every person on the sheet and every other sheet of its tree whose name or an alias contains
+     *  the text (case ignored; blank finds everyone): the sheet's own people first in list order,
+     *  then the other sheets' by sheet id, each sheet's in its list order. Not dated. */
+    @Transactional(readOnly = true)
+    public java.util.List<Found> search(String id, String text) {
+        String needle = text == null ? "" : text.trim().toLowerCase(java.util.Locale.ROOT);
+        java.util.List<String> order = new java.util.ArrayList<>();
+        order.add(id);
+        tree(id).stream().filter(s -> !s.equals(id)).sorted().forEach(order::add);
+        java.util.List<Found> out = new java.util.ArrayList<>();
+        for (String sheet : order) {
+            RollupService.Snapshot figures = rollup.snapshot(sheet);
+            java.util.Map<Long, net.officefloor.hq.app.person.Person> byId = new java.util.HashMap<>();
+            people.findBySheetIdOrderByPositionAscIdAsc(sheet).forEach(p -> byId.put(p.getId(), p));
+            figures.people().forEach((personId, f) -> {
+                net.officefloor.hq.app.person.Person p = byId.get(personId);
+                boolean matches = needle.isEmpty() || matches(p == null ? f.name() : p.getName(), needle)
+                        || (p != null && p.getAliases().stream().anyMatch(a -> matches(a, needle)));
+                if (matches) {
+                    out.add(new Found(sheet, f.name(), f.due() == null ? "n/a" : f.due().toPlainString()));
+                }
+            });
+        }
+        return out;
+    }
+
+    private static boolean matches(String name, String needle) {
+        return name != null && name.toLowerCase(java.util.Locale.ROOT).contains(needle);
     }
 
     /** The sheet's today: the date every date decision and default date on the sheet uses. */

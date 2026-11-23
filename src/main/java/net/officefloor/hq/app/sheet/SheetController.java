@@ -83,6 +83,14 @@ public class SheetController {
         return service.consolidated(id.trim());
     }
 
+    /** The people on the sheet and the other sheets of its tree whose name or an alias contains
+     *  the text (case ignored): the sheet's own first in list order, then the others' by sheet id. */
+    @GetMapping("/{id}/search")
+    public java.util.List<SheetService.Found> search(@PathVariable String id,
+            @RequestParam(defaultValue = "") String text) {
+        return service.search(id.trim(), text);
+    }
+
     public record ArchiveRequest(@NotBlank @Size(max = 200) String user) {
     }
 
