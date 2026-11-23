@@ -8,6 +8,7 @@ import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimService;
+import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -112,7 +113,8 @@ public class PlanService {
     }
 
     /** Change a plan's amount from the sheet's today: claims generated from then on are of the new
-     *  amount, claims already made keep theirs. Refused (400) for a bad amount (not above zero, or
+     *  amount, and the claims it made that are still DRAFT are edited to it as the claim form would
+     *  (CLAIM_EDITED); claims in any other status keep theirs. Refused (400) for a bad amount (not above zero, or
      *  more than two decimals); like any change, refused to a viewer and on an archived sheet.
      *  Audited as PLAN_CHANGED. */
     @Transactional
@@ -127,6 +129,26 @@ public class PlanService {
         String name = people.findByIdAndSheetId(plan.getPersonId(), sheetId).map(Person::getName).orElse("");
         audit.recordOnCommit("PLAN_CHANGED sheet=" + sheetId + " by=" + user + " name=" + name
                 + " start=" + plan.getStart() + " amount=" + amount.toPlainString());
+        // The plan's claims still DRAFT take the new amount, each edited as the claim form would edit
+        // it (CLAIM_EDITED), oldest plan date first; a draft the form refuses refuses the whole change.
+        String claimSheet = plan.getTargetSheetId() != null ? plan.getTargetSheetId() : sheetId;
+        Map<Long, Claim> byId = new HashMap<>();
+        for (Claim c : claims.list(claimSheet)) {
+            byId.put(c.getId(), c);
+        }
+        List<PlanClaim> links = new java.util.ArrayList<>(planClaims.findBySheetId(sheetId));
+        links.sort(java.util.Comparator.comparing(PlanClaim::getPlanDate).thenComparing(PlanClaim::getId));
+        for (PlanClaim link : links) {
+            if (!link.getPlanId().equals(plan.getId())) {
+                continue;
+            }
+            Claim claim = byId.get(link.getClaimId());
+            if (claim == null || claim.getStatus() != ClaimStatus.DRAFT || claim.getAmount().compareTo(amount) == 0) {
+                continue;
+            }
+            claims.update(claimSheet, user, claim.getId(), amount, claim.getDate(), claim.getNote(),
+                    claim.getCorrects(), claim.getRef(), claim.getTags());
+        }
         return saved;
     }
 

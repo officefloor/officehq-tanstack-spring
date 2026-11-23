@@ -38,9 +38,15 @@ function PlanItem({ sheetId, user, person, plan: p }: { sheetId: string; user: s
       postJson<Plan>(`/api/sheets/${encodeURIComponent(sheetId)}/plans/${p.id}/amount`, { user, amount: a }),
     onSuccess: async (saved) => {
       setAmount(saved.amount);
-      await queryClient.invalidateQueries({ queryKey: plansKey(sheetId) });
+      // The plan's DRAFT claims take the new amount, which can change the people's totals too.
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: plansKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
+      ]);
     },
-    onError: () => setError('That amount could not be saved: it is above zero with at most two decimals.'),
+    onError: () =>
+      setError('That amount could not be saved: it is above zero with at most two decimals, and the claim form must accept it on each of the plan\'s drafts.'),
   });
   const press = (on: boolean) => {
     act();
