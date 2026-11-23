@@ -1,0 +1,64 @@
+{
+  "checkpoint": 14,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp14_edit-conflict",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "When a person is edited, the form remembers which version of the person it loaded. If someone\nelse has saved that person in the meantime, saving is refused with an error on the form, nothing\nis stored, and the form shows the current values; opening the editor again and saving works.\nSubmitting any form twice before the first submit has answered stores one record, not two.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nWhen a person is edited, the form remembers which version of the person it loaded. If someone\nelse has saved that person in the meantime, saving is refused with an error on the form, nothing\nis stored, and the form shows the current values; opening the editor again and saving works.\nSubmitting any form twice before the first submit has answered stores one record, not two.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "56807ebc0c86a9e6b18f68b61e68cbdb2f3aba91",
+  "reset_sha": "",
+  "preagent_sha": "76f22ae39781cf80ffc3636336e85a16cf6a8608",
+  "prev_sha": "76f22ae39781cf80ffc3636336e85a16cf6a8608",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.0952828,
+    "input_tokens": 38,
+    "output_tokens": 13878,
+    "cache_read_tokens": 1068054,
+    "cache_creation_tokens": 75495,
+    "num_turns": 20,
+    "duration_ms": 367998,
+    "duration_api_ms": 137230,
+    "model": "claude-opus-5-5",
+    "session_id": "02c4499a-9412-45fd-ad40-ac4e2396690a",
+    "stop_reason": "success",
+    "result_text": "I've added the edit-conflict check and the double-submit guard. The main `edit conflict` test and `scenario 3` pass, but `bin/e2e` still fails overall: `scenario 1` and `scenario 2` fail.\n\n**What changed**\n- **Stored data:** a new migration (`V12__person_version.sql`) gives each person a `version` that goes up on every save, including a save that changes nothing.\n- **Server:** the people API now returns each person's `version`, and an edit must send back the version it loaded. If it doesn't match what's stored, the save is refused with HTTP 412 and nothing is written to the store or the audit file. Two saves racing each other are refused the same way.\n- **Front end, edit conflict:** opening the editor records the person's version. A refused save shows `person-form-error`, re-reads the sheet's people and fills the form with the current values and version. Opening the editor again and saving then works.\n- **Front end, double submit:** a new helper, `query/useSubmitOnce.ts`, drops a second submit that arrives before the first has answered. Disabling the button wasn't enough, because both clicks of a double-click land before the screen updates. It's on the person, claim, rate, sheet-today and sheet-load forms, and on the claim status buttons.\n\n**Why the two scenarios fail**\nBoth expect existing claim and rate behaviour to be different, and the code deliberately does it the current way:\n- **Scenario 1 (line 91):** it expects Ben's `person-due-total` to be `0.17`, which adds up each claim's due using the rate on that claim's own date. The app works it out at the rate in force on the sheet's today, which is in its `personDue` comment in `rates.slot.tsx`. So it shows `1.11`.\n- **Scenario 2 (line 268):** it expects a voided claim to keep its `claim-opened-by` (`uma`). The app clears \"opened by\" when a claim is voided, as `V11__claim_opened_by.sql` and `ClaimService` say.\n\nNeither has anything to do with person versions or double submits, so I left those rules alone rather than change them under this request. If you want the app to match the scenarios, the fixes are small: compute the due total from each claim's own date, and stop clearing \"opened by\" on void. Either one may break whatever earlier test set up the current behaviour.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.0952828,
+        "num_turns": 20,
+        "duration_ms": 367998,
+        "duration_api_ms": 137230,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp14.agent.jsonl",
+  "agent_diff_file": "cp14.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

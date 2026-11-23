@@ -1,0 +1,387 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 0aeae70..e187796 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -8,6 +8,7 @@ import { SheetMain } from '../../slots/defs/sheetMain';
+ import type { Person } from '../people/people';
+ import { AMOUNT, claimsKey, counts, sumAmounts, useClaims } from './claims';
+ import type { Claim, ClaimStatus } from './claims';
++import { useSubmitOnce } from '../../query/useSubmitOnce';
+ 
+ type Fields = { amount: string; date: string; note: string };
+ const EMPTY: Fields = { amount: '', date: '', note: '' };
+@@ -23,6 +24,7 @@ const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
+ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: string; claim: Claim }) {
+   const [error, setError] = useState('');
+   const queryClient = useQueryClient();
++  const once = useSubmitOnce();
+   const move = useMutation({
+     mutationFn: (status: ClaimStatus) =>
+       postJson<Claim>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${claim.id}/status`, { user, status }),
+@@ -47,7 +49,7 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user:
+           disabled={move.isPending}
+           onClick={() => {
+             setError('');
+-            move.mutate(a.status);
++            once(() => move.mutateAsync(a.status));
+           }}
+         >
+           {a.label}
+@@ -101,6 +103,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
+     setError('');
+   };
+ 
++  const once = useSubmitOnce();
+   const submit = (e: FormEvent) => {
+     e.preventDefault();
+     setError('');
+@@ -108,7 +111,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
+       setError('Enter an amount of 0.00 or more, with up to two decimals.');
+       return;
+     }
+-    save.mutate(fields);
++    once(() => save.mutateAsync(fields));
+   };
+ 
+   const openEditor = (c: Claim) => {
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index a67d889..3cd2b98 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -5,6 +5,7 @@ import { HttpError, postJson, putJson } from '../../api/http';
+ import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
+ import { SheetMain } from '../../slots/defs/sheetMain';
+ import { asNumber, useSearchParam } from '../../url/useSearchParam';
++import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { GRADES, peopleKey, usePeople } from './people';
+ import type { Person } from './people';
+ 
+@@ -17,6 +18,8 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
+   // Which person's editor is open lives in the URL.
+   const [editingId, setEditingId] = useSearchParam('editPerson', asNumber);
+   const [fields, setFields] = useState<Fields>(EMPTY);
++  // The version of the person the editor loaded; a save is refused if someone saved since.
++  const [version, setVersion] = useState<number | undefined>(undefined);
+   const [error, setError] = useState('');
+   const queryClient = useQueryClient();
+ 
+@@ -25,19 +28,33 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
+     mutationFn: (f: Fields) =>
+       editingId === undefined
+         ? postJson<Person>(base, { user, ...f })
+-        : putJson<Person>(`${base}/${editingId}`, { user, ...f }),
++        : putJson<Person>(`${base}/${editingId}`, { user, ...f, version }),
+     onSuccess: async () => {
+       setFields(EMPTY);
++      setVersion(undefined);
+       setEditingId(undefined);
+       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+     },
+-    onError: (e) =>
++    onError: async (e) => {
++      if (e instanceof HttpError && e.status === 412) {
++        // Someone else saved this person since the editor loaded it: show what is stored now.
++        await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
++        const current = queryClient.getQueryData<Person[]>(peopleKey(sheetId))?.find((p) => p.id === editingId);
++        if (current) {
++          setFields({ name: current.name, grade: current.grade });
++          setVersion(current.version);
++        }
++        setError('Someone else saved this person since you opened it. The form now shows their changes.');
++        return;
++      }
+       setError(
+         e instanceof HttpError && e.status === 409
+           ? 'That name is already in use on this sheet.'
+           : 'That person could not be saved.',
+-      ),
++      );
++    },
+   });
++  const once = useSubmitOnce();
+ 
+   const change = (f: Partial<Fields>) => {
+     setFields((prev) => ({ ...prev, ...f }));
+@@ -51,18 +68,20 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
+       setError('Enter a name.');
+       return;
+     }
+-    save.mutate(fields);
++    once(() => save.mutateAsync(fields));
+   };
+ 
+   const openEditor = (p: Person) => {
+     setError('');
+     setFields({ name: p.name, grade: p.grade });
++    setVersion(p.version);
+     setEditingId(p.id);
+   };
+ 
+   const cancel = () => {
+     setError('');
+     setFields(EMPTY);
++    setVersion(undefined);
+     setEditingId(undefined);
+   };
+ 
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index 1b39570..99f09e5 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -1,7 +1,8 @@
+ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ 
+-export type Person = { id: number; name: string; grade: string };
++/** `version` counts the person's saves; an edit sends the version it loaded. */
++export type Person = { id: number; name: string; grade: string; version: number };
+ 
+ export const GRADES = ['A', 'B', 'C'] as const;
+ 
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 4ceb62a..c710d07 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -12,6 +12,7 @@ import type { Person } from '../people/people';
+ import { useSheetToday } from '../sheet/sheetToday';
+ import { NA, PCT, due, hundredths, rateOn, ratesKey, showDue, showHundredths, useRateOn, useRates } from './rates';
+ import type { Rate, RateOn } from './rates';
++import { useSubmitOnce } from '../../query/useSubmitOnce';
+ 
+ type Fields = { grade: string; pct: string; from: string };
+ const EMPTY: Fields = { grade: 'A', pct: '', from: '' };
+@@ -44,6 +45,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
+     setError('');
+   };
+ 
++  const once = useSubmitOnce();
+   const submit = (e: FormEvent) => {
+     e.preventDefault();
+     setError('');
+@@ -51,7 +53,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
+       setError('Enter a percent of 0.00 or more, with up to two decimals.');
+       return;
+     }
+-    save.mutate(fields);
++    once(() => save.mutateAsync(fields));
+   };
+ 
+   return (
+diff --git a/src/main/frontend/features/session/SheetPicker.tsx b/src/main/frontend/features/session/SheetPicker.tsx
+index 39184f3..df30d46 100644
+--- a/src/main/frontend/features/session/SheetPicker.tsx
++++ b/src/main/frontend/features/session/SheetPicker.tsx
+@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { postJson } from '../../api/http';
+ import { useCurrentSheet, useCurrentUser } from './session';
++import { useSubmitOnce } from '../../query/useSubmitOnce';
+ 
+ type SheetView = { id: string };
+ 
+@@ -24,6 +25,7 @@ export function SheetPicker() {
+     onError: () => setError('That sheet could not be loaded.'),
+   });
+ 
++  const once = useSubmitOnce();
+   const submit = (e: FormEvent) => {
+     e.preventDefault();
+     setError('');
+@@ -32,7 +34,7 @@ export function SheetPicker() {
+       setError('Enter a sheet id to load.');
+       return;
+     }
+-    load.mutate(id);
++    once(() => load.mutateAsync(id));
+   };
+ 
+   return (
+diff --git a/src/main/frontend/features/sheet/today.slot.tsx b/src/main/frontend/features/sheet/today.slot.tsx
+index 0b0a7c3..37cb6ab 100644
+--- a/src/main/frontend/features/sheet/today.slot.tsx
++++ b/src/main/frontend/features/sheet/today.slot.tsx
+@@ -5,6 +5,7 @@ import { postJson } from '../../api/http';
+ import { SheetMain } from '../../slots/defs/sheetMain';
+ import { sheetKey, useSheet } from './sheetToday';
+ import type { SheetView } from './sheetToday';
++import { useSubmitOnce } from '../../query/useSubmitOnce';
+ 
+ /** Shows the sheet's today and changes it. */
+ function SheetToday({ sheetId, user }: { sheetId: string; user: string }) {
+@@ -24,6 +25,7 @@ function SheetToday({ sheetId, user }: { sheetId: string; user: string }) {
+     onError: () => setError('That date could not be set as the sheet\'s today.'),
+   });
+ 
++  const once = useSubmitOnce();
+   const submit = (e: FormEvent) => {
+     e.preventDefault();
+     setError('');
+@@ -32,7 +34,7 @@ function SheetToday({ sheetId, user }: { sheetId: string; user: string }) {
+       setError('Enter a date (yyyy-mm-dd).');
+       return;
+     }
+-    save.mutate(today);
++    once(() => save.mutateAsync(today));
+   };
+ 
+   return (
+diff --git a/src/main/frontend/query/useSubmitOnce.ts b/src/main/frontend/query/useSubmitOnce.ts
+new file mode 100644
+index 0000000..8d54249
+--- /dev/null
++++ b/src/main/frontend/query/useSubmitOnce.ts
+@@ -0,0 +1,22 @@
++import { useCallback, useRef } from 'react';
++
++/**
++ * Guards a form's submit so a second submit before the first has answered is dropped: a double
++ * click lands both clicks before React re-renders the disabled button, so `isPending` alone cannot
++ * stop it. Pass the mutation's `mutateAsync` call; its own onSuccess/onError still handle the
++ * outcome, the guard only swallows the rejected promise.
++ */
++export function useSubmitOnce() {
++  const busy = useRef(false);
++  return useCallback((start: () => Promise<unknown>) => {
++    if (busy.current) return;
++    busy.current = true;
++    start()
++      .catch(() => {
++        /* reported by the mutation's onError */
++      })
++      .finally(() => {
++        busy.current = false;
++      });
++  }, []);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index 7226024..9d7110c 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -6,6 +6,7 @@ import jakarta.persistence.GeneratedValue;
+ import jakarta.persistence.GenerationType;
+ import jakarta.persistence.Id;
+ import jakarta.persistence.Table;
++import jakarta.persistence.Version;
+ 
+ /** A person on a sheet: a name and a grade (A, B or C). */
+ @Entity
+@@ -25,6 +26,11 @@ public class Person {
+     @Column(name = "grade", nullable = false)
+     private String grade;
+ 
++    /** Bumped on every save; an edit made from an older version is refused. */
++    @Version
++    @Column(name = "version", nullable = false)
++    private long version;
++
+     protected Person() {
+     }
+ 
+@@ -57,4 +63,8 @@ public class Person {
+     public void setGrade(String grade) {
+         this.grade = grade;
+     }
++
++    public long getVersion() {
++        return version;
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 350e174..500f87e 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Pattern;
+ import jakarta.validation.constraints.Size;
+ import java.util.List;
+ import org.springframework.dao.DataIntegrityViolationException;
++import org.springframework.dao.OptimisticLockingFailureException;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.web.bind.annotation.ExceptionHandler;
+ import org.springframework.web.bind.annotation.GetMapping;
+@@ -25,12 +26,13 @@ public class PersonController {
+     public record PersonRequest(
+             @NotBlank @Size(max = 200) String user,
+             @NotBlank @Size(max = 200) String name,
+-            @NotNull @Pattern(regexp = "[ABC]") String grade) {
++            @NotNull @Pattern(regexp = "[ABC]") String grade,
++            Long version) {
+     }
+ 
+-    public record PersonView(long id, String name, String grade) {
++    public record PersonView(long id, String name, String grade, long version) {
+         static PersonView of(Person p) {
+-            return new PersonView(p.getId(), p.getName(), p.getGrade());
++            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion());
+         }
+     }
+ 
+@@ -55,7 +57,14 @@ public class PersonController {
+     @PutMapping("/{id}")
+     public PersonView update(@PathVariable String sheetId, @PathVariable long id,
+             @Valid @RequestBody PersonRequest request) {
+-        return PersonView.of(service.update(sheetId.trim(), request.user().trim(), id, request.name(), request.grade()));
++        return PersonView.of(service.update(sheetId.trim(), request.user().trim(), id, request.version(),
++                request.name(), request.grade()));
++    }
++
++    /** A save racing another save of the same person lost: refused as a stale edit. */
++    @ExceptionHandler(OptimisticLockingFailureException.class)
++    @ResponseStatus(HttpStatus.PRECONDITION_FAILED)
++    public void stale() {
+     }
+ 
+     /** A concurrent save that hit the unique-name index is refused like any other duplicate. */
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonRepository.java b/src/main/java/net/officefloor/hq/app/person/PersonRepository.java
+index b5ca1d2..d2223b5 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonRepository.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonRepository.java
+@@ -2,7 +2,9 @@ package net.officefloor.hq.app.person;
+ 
+ import java.util.List;
+ import java.util.Optional;
++import jakarta.persistence.LockModeType;
+ import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.Lock;
+ 
+ public interface PersonRepository extends JpaRepository<Person, Long> {
+ 
+@@ -11,6 +13,10 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
+ 
+     Optional<Person> findByIdAndSheetId(Long id, String sheetId);
+ 
++    /** The person to save an edit to: every save bumps its version, even one that changes nothing. */
++    @Lock(LockModeType.OPTIMISTIC_FORCE_INCREMENT)
++    Optional<Person> findForUpdateByIdAndSheetId(Long id, String sheetId);
++
+     /** Whether another person on the sheet already has this name, ignoring case. */
+     boolean existsBySheetIdAndNameIgnoreCaseAndIdNot(String sheetId, String name, Long id);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index ee0acd2..9bcf3c2 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -38,9 +38,13 @@ public class PersonService {
+     }
+ 
+     @Transactional
+-    public Person update(String sheetId, String user, long id, String name, String grade) {
+-        Person person = people.findByIdAndSheetId(id, sheetId)
++    public Person update(String sheetId, String user, long id, Long version, String name, String grade) {
++        Person person = people.findForUpdateByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
++        if (version == null || version != person.getVersion()) {
++            throw new ResponseStatusException(HttpStatus.PRECONDITION_FAILED,
++                    "Someone else saved this person since it was loaded");
++        }
+         String trimmed = name.trim();
+         requireUnique(sheetId, trimmed, id);
+         person.setName(trimmed);
+diff --git a/src/main/resources/db/migration/V12__person_version.sql b/src/main/resources/db/migration/V12__person_version.sql
+new file mode 100644
+index 0000000..921ed42
+--- /dev/null
++++ b/src/main/resources/db/migration/V12__person_version.sql
+@@ -0,0 +1,3 @@
++-- The person's version: bumped on every save, so an editor that loaded an older version is refused
++-- (optimistic locking) instead of overwriting someone else's save.
++ALTER TABLE person ADD COLUMN version BIGINT DEFAULT 0 NOT NULL;
