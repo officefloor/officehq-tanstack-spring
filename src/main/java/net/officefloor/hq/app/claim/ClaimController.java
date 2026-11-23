@@ -53,7 +53,8 @@ public class ClaimController {
             String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
             List<String> tags, String voidReason, List<CommentLine> comments, String editedBy,
             Long settleBatch, List<LineView> lines, Long added, boolean waived, String statedLate,
-            int proofReceipts, int proofPhotos, boolean held, List<ShareView> shares) {
+            int proofReceipts, int proofPhotos, boolean held, List<ShareView> shares,
+            String reviewAssignee) {
         /** {@code deferred} is whether the claim's deferral date is still after the sheet's
          *  {@code today} (whatever its status since), and
          *  {@code deferredUntil} the date it was last deferred until (null when never deferred). */
@@ -78,7 +79,7 @@ public class ClaimController {
                     c.getSettleBatch(), lines.stream().map(LineView::of).toList(), c.getAddedStamp(), c.isWaived(),
                     c.getStatedLate() == null ? null : c.getStatedLate().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     c.getProofReceipts(), c.getProofPhotos(), c.isHeld(),
-                    c.getShareList().stream().map(ShareView::of).toList());
+                    c.getShareList().stream().map(ShareView::of).toList(), c.getReviewAssignee());
         }
     }
 
@@ -180,6 +181,10 @@ public class ClaimController {
 
     /** A reminder written for an OPEN or PENDING claim. */
     public record RemindRequest(@NotBlank @Size(max = 200) String user) {
+    }
+
+    /** A claim in REVIEW assigned to a user. */
+    public record AssignReviewRequest(@NotBlank @Size(max = 200) String user, @Size(max = 200) String assignee) {
     }
 
     /** A split of an amount off an OPEN claim into a new OPEN claim. */
@@ -300,6 +305,14 @@ public class ClaimController {
     public ClaimView review(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody ApproveRequest request) {
         return view(sheetId.trim(), service.review(sheetId.trim(), request.user().trim(), id));
+    }
+
+    /** A steward assigns a claim in REVIEW to a user; refused (400/403/409) otherwise. */
+    @PostMapping("/claims/{id}/assign-review")
+    public ClaimView assignReview(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody AssignReviewRequest request) {
+        return view(sheetId.trim(), service.assignReview(sheetId.trim(), request.user().trim(), id,
+                request.assignee()));
     }
 
     /** A steward rejects a PENDING claim with a reason (it is OPEN again); refused (403/409) otherwise. */

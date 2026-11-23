@@ -70,6 +70,8 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** The people the claim is shared with, in the order shared, each with their share (a percent,
    *  two decimals): each holds that part of the claim's due; its own person keeps the rest. */
   shares: ClaimShare[];
+  /** The user a steward assigned the claim to while in REVIEW; null when never assigned. */
+  reviewAssignee: string | null;
 };
 
 /** A holder of a part of a claim: the person and their share (two decimals). */

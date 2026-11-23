@@ -75,6 +75,12 @@ public class HistoryService {
                 removed ? null : JSON.writeValueAsString(entity));
     }
 
+    /** Record a snapshot of an entity whose only change was to one of its collections, which fires
+     *  no update callback of its own; call it after the change is flushed, within its transaction. */
+    public void recordChanged(Object entity) {
+        record(entity, false);
+    }
+
     /** The sheet of the pool or crew ({@code table}) an entity belongs to through its {@code field}. */
     private String ownerSheet(Object entity, String field, String table) {
         String owner = field(entity, field);

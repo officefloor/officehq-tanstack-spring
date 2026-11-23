@@ -682,6 +682,33 @@ public class ClaimService {
         return saved;
     }
 
+    /**
+     * A steward assigns a claim in REVIEW to a user (trimmed): the claim shows them as its reviewer.
+     * REVIEW_ASSIGNED is written, ending with {@code user=<the assignee>}. A blank user, a claim in
+     * any other status, or anyone but a steward, is refused.
+     */
+    @Transactional
+    public Claim assignReview(String sheetId, String user, long id, String assignee) {
+        sheets.lock(sheetId, user);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (roles.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can assign a review");
+        }
+        if (assignee == null || assignee.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Name the user to assign the review to");
+        }
+        if (claim.getStatus() != ClaimStatus.REVIEW) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a claim in REVIEW can be assigned");
+        }
+        Person person = person(sheetId, claim.getPersonId());
+        claim.setReviewAssignee(assignee.trim());
+        Claim saved = claims.saveAndFlush(claim);
+        audit.recordOnCommit(auditLine("REVIEW_ASSIGNED", sheetId, user, person, saved, saved.getNumber())
+                + " user=" + saved.getReviewAssignee());
+        return saved;
+    }
+
     /** Whether a claim being opened has a due (as the screen shows it) above the review threshold in
      *  force on its date (a due of n/a is above no threshold). */
     private boolean aboveReviewThreshold(String sheetId, String user, Claim claim) {

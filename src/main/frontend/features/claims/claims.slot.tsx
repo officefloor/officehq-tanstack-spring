@@ -29,7 +29,7 @@ const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
 
 /** What a claim's controls do: move it to a status, or a steward's approve or reject. */
 type Move = { kind: 'status'; status: ClaimStatus; voidReason?: string; settleOn?: string } | { kind: 'approve' } | { kind: 'reject'; reason: string }
-  | { kind: 'review' }
+  | { kind: 'review' } | { kind: 'assignReview'; assignee: string }
   | { kind: 'reassign'; personId: number } | { kind: 'resettle' } | { kind: 'defer'; until: string } | { kind: 'waive' } | { kind: 'hold' }
   | { kind: 'proof'; proofKind: string } | { kind: 'remind' } | { kind: 'split'; amount: string } | { kind: 'settlePart'; amount: string } | { kind: 'redate'; date: string }
   | { kind: 'comment'; text: string } | { kind: 'delete' } | { kind: 'restore' }
@@ -108,6 +108,12 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
     return 'This claim cannot be deferred: only an OPEN claim in an open period can be deferred, to a date after today.';
   }
   if (move.kind === 'reject') return 'This claim cannot be rejected: only a steward or the person\'s approver can reject a PENDING claim.';
+  if (forbidden && move.kind === 'assignReview') return 'Only a steward can assign a claim\'s review.';
+  if (move.kind === 'assignReview') {
+    return move.assignee.trim() === ''
+      ? 'Name the user to assign this review to.'
+      : 'This review cannot be assigned: only a claim in REVIEW can be assigned.';
+  }
   if (move.kind === 'review') {
     return 'This claim cannot be reviewed: only a steward can review a claim in REVIEW, in an open period.';
   }
@@ -159,6 +165,7 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
   editor: EditorControls }) {
   const [error, setError] = useState('');
   const [reason, setReason] = useState('');
+  const [reviewUser, setReviewUser] = useState('');
   const [to, setTo] = useState('');
   const [deferUntil, setDeferUntil] = useState('');
   const [splitAmount, setSplitAmount] = useState('');
@@ -188,6 +195,8 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
           ? postJson<Claim>(`${base}/approve`, { user })
           : m.kind === 'review'
           ? postJson<Claim>(`${base}/review`, { user })
+          : m.kind === 'assignReview'
+          ? postJson<Claim>(`${base}/assign-review`, { user, assignee: m.assignee })
           : m.kind === 'proof'
           ? postJson<Claim>(`${base}/proofs`, { user, kind: m.proofKind === '' ? null : m.proofKind })
           : m.kind === 'delete'
@@ -221,6 +230,7 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
             : postJson<Claim>(`${base}/reject`, { user, reason: m.reason }),
     onSuccess: async (_c, m) => {
       if (m.kind === 'reject') setReason('');
+      if (m.kind === 'assignReview') setReviewUser('');
       if (m.kind === 'status' && m.status === 'VOID') setVoidReason('');
       if (m.kind === 'status' && m.status === 'SETTLED') setSettleOn('');
       if (m.kind === 'defer') setDeferUntil('');
@@ -345,6 +355,31 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
       </button>{' '}
       <button type="button" data-testid="claim-review" disabled={move.isPending} onClick={() => run({ kind: 'review' })}>
         Review
+      </button>{' '}
+      reviewer <span data-testid="claim-review-assigned">{claim.reviewAssignee ?? ''}</span>{' '}
+      <input
+        aria-label="Assign review to"
+        placeholder="Reviewer"
+        data-testid="claim-review-user"
+        value={reviewUser}
+        onChange={(e) => {
+          setReviewUser(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-review-assign"
+        disabled={move.isPending}
+        onClick={() => {
+          if (reviewUser.trim() === '') {
+            setError('Name the user to assign this review to.');
+            return;
+          }
+          run({ kind: 'assignReview', assignee: reviewUser.trim() });
+        }}
+      >
+        Assign review
       </button>{' '}
       <input
         aria-label="Reject reason"

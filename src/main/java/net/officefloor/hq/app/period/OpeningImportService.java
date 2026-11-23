@@ -2,8 +2,10 @@ package net.officefloor.hq.app.period;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.history.HistoryService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -32,8 +34,11 @@ public class OpeningImportService {
     private final PeriodRepository periods;
     private final SheetService sheets;
     private final Audit audit;
+    private final HistoryService history;
 
-    public OpeningImportService(PersonRepository people, PeriodRepository periods, SheetService sheets, Audit audit) {
+    public OpeningImportService(PersonRepository people, PeriodRepository periods, SheetService sheets, Audit audit,
+            HistoryService history) {
+        this.history = history;
         this.people = people;
         this.periods = periods;
         this.sheets = sheets;
@@ -60,6 +65,9 @@ public class OpeningImportService {
                     + " period=" + l.period().getName() + " amount=" + l.amount().toPlainString());
         }
         periods.flush();
+        // Only the periods' openings changed, which fires no update callback: journal them here so
+        // the sheet as of a date shows them.
+        new LinkedHashSet<>(lines.stream().map(Line::period).toList()).forEach(history::recordChanged);
         return lines.size();
     }
 

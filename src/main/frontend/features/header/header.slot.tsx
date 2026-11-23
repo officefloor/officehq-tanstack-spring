@@ -52,7 +52,8 @@ function useMyCrewTotal(sheetId: string, user: string, people: Person[]): string
 /**
  * The sheet's header counters, shown at all times: the people on the sheet (retired included),
  * the claims in each status (as the summary counts them), and the sheet's due- and overdue-totals
- * (as the rollups show them), and the signed-in user's own due- and overdue-totals and crew total.
+ * (as the rollups show them), and the signed-in user's own due- and overdue-totals, crew total and count of REVIEW claims
+ * assigned to them.
  */
 function Header({ sheetId, user }: { sheetId: string; user: string }) {
   const people = usePeople(sheetId).data ?? [];
@@ -61,6 +62,7 @@ function Header({ sheetId, user }: { sheetId: string; user: string }) {
   const overdue = useSheetOverdue(sheetId, user);
   const mine = useMyFigures(sheetId, user, people);
   const myCrew = useMyCrewTotal(sheetId, user, people);
+  const myReviews = claims.filter((c) => c.status === 'REVIEW' && c.reviewAssignee === user).length;
   return (
     <header data-testid="header">
       <span>
@@ -86,6 +88,9 @@ function Header({ sheetId, user }: { sheetId: string; user: string }) {
       </span>{' '}
       <span>
         My crew due total: <strong data-testid="my-crew-due-total">{myCrew}</strong>
+      </span>{' '}
+      <span>
+        My reviews: <strong data-testid="my-reviews-count">{myReviews}</strong>
       </span>
     </header>
   );

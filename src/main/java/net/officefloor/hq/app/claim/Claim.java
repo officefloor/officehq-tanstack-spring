@@ -137,6 +137,10 @@ public class Claim {
     @Column(name = "reminded_on")
     private LocalDate remindedOn;
 
+    /** The user a steward assigned the claim to while in REVIEW; null when never assigned. */
+    @Column(name = "review_assignee", length = 200)
+    private String reviewAssignee;
+
     /** Whether the claim was ever escalated (a claim is escalated at most once). */
     @Column(name = "escalated", nullable = false)
     private boolean escalated;
@@ -257,6 +261,14 @@ public class Claim {
 
     public void setWaived(boolean waived) {
         this.waived = waived;
+    }
+
+    public String getReviewAssignee() {
+        return reviewAssignee;
+    }
+
+    public void setReviewAssignee(String reviewAssignee) {
+        this.reviewAssignee = reviewAssignee;
     }
 
     public boolean isHeld() {
