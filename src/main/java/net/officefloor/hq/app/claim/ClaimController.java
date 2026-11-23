@@ -229,6 +229,20 @@ public class ClaimController {
         return view(sheetId.trim(), service.changeStatus(sheetId.trim(), request.user().trim(), id, request.status(), request.voidReason()));
     }
 
+    /** Delete a DRAFT claim (it becomes DELETED); refused (409) otherwise. */
+    @PostMapping("/claims/{id}/delete")
+    public ClaimView delete(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody EditorRequest request) {
+        return view(sheetId.trim(), service.delete(sheetId.trim(), request.user().trim(), id));
+    }
+
+    /** Restore a DELETED claim to DRAFT on the sheet-today it was deleted; refused (409) otherwise. */
+    @PostMapping("/claims/{id}/restore")
+    public ClaimView restore(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody EditorRequest request) {
+        return view(sheetId.trim(), service.restore(sheetId.trim(), request.user().trim(), id));
+    }
+
     /** A steward approves a PENDING claim (it becomes SETTLED); refused (403/409) otherwise. */
     @PostMapping("/claims/{id}/approve")
     public ClaimView approve(@PathVariable String sheetId, @PathVariable long id,

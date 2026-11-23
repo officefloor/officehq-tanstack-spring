@@ -57,6 +57,7 @@ public class HolidayService {
         Set<LocalDate> days = holidayDates(sheetId);
         for (Claim claim : claims.findBySheetIdOrderByListSeqDescIdDesc(sheetId)) {
             if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID
+                    || claim.getStatus() == ClaimStatus.DELETED
                     || claim.getDueBy() == null || claim.getDueBy().isBefore(date)) {
                 continue;
             }

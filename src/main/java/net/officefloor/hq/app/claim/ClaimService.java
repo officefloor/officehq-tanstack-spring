@@ -376,7 +376,7 @@ public class ClaimService {
             case PENDING -> "CLAIM_PENDING";
             case SETTLED -> "CLAIM_SETTLED";
             case VOID -> "CLAIM_VOIDED";
-            case DRAFT -> throw new IllegalStateException();
+            case DRAFT, DELETED -> throw new IllegalStateException();
         };
         String line = auditLine(event, sheetId, user, person, saved, saved.getNumber());
         if (status == ClaimStatus.SETTLED) {
@@ -392,6 +392,65 @@ public class ClaimService {
         if (status == ClaimStatus.SETTLED) {
             watches.notifyWatchers(sheetId, user, person, saved.getNumber());
         }
+        rollup.recordChanges(sheetId, user, before);
+        return saved;
+    }
+
+    /**
+     * Delete a DRAFT claim: it becomes DELETED, counts nowhere and cannot be edited, opened or voided.
+     * Its log gains a DELETED line and CLAIM_DELETED is written. Any other status, a claim in a closed
+     * period (by its due-by), or one another user's editor locks, is refused.
+     */
+    @Transactional
+    public Claim delete(String sheetId, String user, long id) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (claim.getStatus() != ClaimStatus.DRAFT) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a DRAFT claim can be deleted");
+        }
+        periods.requireOpen(sheetId, claim.getDueBy());
+        requireNotLockedByOther(claim, user);
+        Person person = person(sheetId, claim.getPersonId());
+        claim.setLockedBy(null);
+        claim.setStatus(ClaimStatus.DELETED);
+        Claim saved = claims.saveAndFlush(claim);
+        logStatus(sheet, user, saved, person);
+        audit("CLAIM_DELETED", sheetId, user, person, saved);
+        rollup.recordChanges(sheetId, user, before);
+        return saved;
+    }
+
+    /**
+     * Restore a DELETED claim to DRAFT, on the same sheet-today it was deleted (by its log's latest
+     * DELETED line); on a later day, or for a claim in any other status or in a closed period, it is
+     * refused. Its log gains a DRAFT line and CLAIM_RESTORED is written.
+     */
+    @Transactional
+    public Claim restore(String sheetId, String user, long id) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (claim.getStatus() != ClaimStatus.DELETED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a DELETED claim can be restored");
+        }
+        LocalDate deletedOn = log.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claim.getId()).stream()
+                .filter(e -> e.getStatus() == ClaimStatus.DELETED)
+                .map(ClaimLogEntry::getChangedOn)
+                .reduce((first, second) -> second)
+                .orElse(null);
+        if (deletedOn == null || !deletedOn.equals(sheet.getToday())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A deleted claim can be restored only on the day it was deleted");
+        }
+        periods.requireOpen(sheetId, claim.getDueBy());
+        Person person = person(sheetId, claim.getPersonId());
+        claim.setStatus(ClaimStatus.DRAFT);
+        Claim saved = claims.saveAndFlush(claim);
+        logStatus(sheet, user, saved, person);
+        audit("CLAIM_RESTORED", sheetId, user, person, saved);
         rollup.recordChanges(sheetId, user, before);
         return saved;
     }

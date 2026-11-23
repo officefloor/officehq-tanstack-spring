@@ -29,7 +29,7 @@ const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
 type Move = { kind: 'status'; status: ClaimStatus; voidReason?: string } | { kind: 'approve' } | { kind: 'reject'; reason: string }
   | { kind: 'reassign'; personId: number } | { kind: 'resettle' } | { kind: 'defer'; until: string }
   | { kind: 'proof' } | { kind: 'remind' } | { kind: 'split'; amount: string } | { kind: 'redate'; date: string }
-  | { kind: 'comment'; text: string };
+  | { kind: 'comment'; text: string } | { kind: 'delete' } | { kind: 'restore' };
 
 /** Why a move the server refused was refused, as the row shows it. */
 function refusal(move: Move, claim: Claim, user: string, forbidden = false): string {
@@ -39,6 +39,12 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
   }
   if (forbidden && move.kind === 'reassign') return 'Your role may not reassign a claim.';
   if (forbidden && move.kind === 'split') return 'Your role may not split a claim: it may not open the new one.';
+  if (move.kind === 'delete') {
+    return 'This claim cannot be deleted: only a DRAFT claim not in a closed period can be deleted.';
+  }
+  if (move.kind === 'restore') {
+    return 'This claim cannot be restored: only a DELETED claim can be restored, on the day it was deleted and not in a closed period.';
+  }
   if (move.kind === 'redate') {
     return 'This claim cannot be re-dated: only a steward can re-date an OPEN or PENDING claim not in a closed period, and not after the person\'s retirement.';
   }
@@ -140,6 +146,10 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
           ? postJson<Claim>(`${base}/approve`, { user })
           : m.kind === 'proof'
           ? postJson<Claim>(`${base}/proofs`, { user })
+          : m.kind === 'delete'
+          ? postJson<Claim>(`${base}/delete`, { user })
+          : m.kind === 'restore'
+          ? postJson<Claim>(`${base}/restore`, { user })
           : m.kind === 'remind'
           ? postJson<Claim>(`${base}/remind`, { user })
           : m.kind === 'comment'
@@ -301,6 +311,12 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
       </button>{' '}
       <button type="button" data-testid="claim-resettle" disabled={move.isPending} onClick={() => run({ kind: 'resettle' })}>
         Re-settle
+      </button>{' '}
+      <button type="button" data-testid="claim-delete" disabled={move.isPending} onClick={() => run({ kind: 'delete' })}>
+        Delete
+      </button>{' '}
+      <button type="button" data-testid="claim-restore" disabled={move.isPending} onClick={() => run({ kind: 'restore' })}>
+        Restore
       </button>{' '}
       proofs <span data-testid="claim-proofs">{claim.proofs}</span>{' '}
       <button type="button" data-testid="claim-proof" disabled={move.isPending} onClick={() => run({ kind: 'proof' })}>
