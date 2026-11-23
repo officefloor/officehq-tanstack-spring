@@ -29,7 +29,8 @@ const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
 type Move = { kind: 'status'; status: ClaimStatus; voidReason?: string } | { kind: 'approve' } | { kind: 'reject'; reason: string }
   | { kind: 'reassign'; personId: number } | { kind: 'resettle' } | { kind: 'defer'; until: string }
   | { kind: 'proof' } | { kind: 'remind' } | { kind: 'split'; amount: string } | { kind: 'redate'; date: string }
-  | { kind: 'comment'; text: string } | { kind: 'delete' } | { kind: 'restore' };
+  | { kind: 'comment'; text: string } | { kind: 'delete' } | { kind: 'restore' }
+  | { kind: 'line'; label: string; qty: string; unit: string };
 
 /** Why a move the server refused was refused, as the row shows it. */
 function refusal(move: Move, claim: Claim, user: string, forbidden = false): string {
@@ -50,6 +51,11 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
   }
   if (move.kind === 'split') {
     return 'This claim cannot be split: only an OPEN claim, not deferred and not in a closed period, can be split, by an amount more than 0.00 and less than its own.';
+  }
+  if (move.kind === 'line') {
+    if (forbidden) return 'Your role may not edit a claim.';
+    if (claim.lockedBy !== null && claim.lockedBy !== user) return LOCKED;
+    return 'This line cannot be added: only a DRAFT claim not in a closed period can have lines, each with a label, a whole quantity of at least 1 and a unit amount of two decimals.';
   }
   if (move.kind === 'comment') {
     return forbidden ? 'Your role may not comment on a claim.'
@@ -133,6 +139,9 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
   const [inlineAmount, setInlineAmount] = useState('');
   const [voidReason, setVoidReason] = useState('');
   const [commentText, setCommentText] = useState('');
+  const [lineLabel, setLineLabel] = useState('');
+  const [lineQty, setLineQty] = useState('');
+  const [lineUnit, setLineUnit] = useState('');
   const voidReasons = useVoidReasons(sheetId).data ?? [];
   const people = usePeople(sheetId);
   const queryClient = useQueryClient();
@@ -154,6 +163,8 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
           ? postJson<Claim>(`${base}/remind`, { user })
           : m.kind === 'comment'
           ? postJson<Claim>(`${base}/comments`, { user, text: m.text })
+          : m.kind === 'line'
+          ? postJson<Claim>(`${base}/lines`, { user, label: m.label, qty: m.qty, unit: m.unit })
           : m.kind === 'resettle'
           ? postJson<Claim>(`${base}/resettle`, { user })
           : m.kind === 'defer'
@@ -172,6 +183,11 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
       if (m.kind === 'split') setSplitAmount('');
       if (m.kind === 'redate') setRedateTo('');
       if (m.kind === 'comment') setCommentText('');
+      if (m.kind === 'line') {
+        setLineLabel('');
+        setLineQty('');
+        setLineUnit('');
+      }
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
     onError: (e, m) => setError(refusal(m, claim, user, e instanceof HttpError && e.status === 403)),
@@ -205,6 +221,8 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
           ? 'Another user is editing this claim: it cannot be saved until they have saved or cancelled.'
           : claim.status !== 'DRAFT'
           ? 'Only a draft claim can be edited. To change an open or pending claim, void it and add a new one.'
+          : claim.lines.length > 0 && claim.amount !== amount.trim()
+          ? 'This claim has lines: its amount is their total and cannot be typed.'
           : amount.startsWith('-')
             ? 'A negative amount is a correction: name the number of a settled claim of this person it corrects.'
             : NOT_EDITABLE,
@@ -333,6 +351,67 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
           </span>
         ))}
       </span>{' '}
+      <span data-testid="claim-lines">
+        {claim.lines.map((l, i) => (
+          <span key={i} data-testid="claim-lines-line">
+            {`${l.label} ${l.qty} x ${l.unit}`}
+          </span>
+        ))}
+      </span>{' '}
+      <input
+        data-testid="claim-line-label"
+        aria-label="Line label"
+        placeholder="Label"
+        value={lineLabel}
+        onChange={(e) => {
+          setLineLabel(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <input
+        data-testid="claim-line-qty"
+        aria-label="Line quantity"
+        placeholder="Qty"
+        inputMode="numeric"
+        value={lineQty}
+        onChange={(e) => {
+          setLineQty(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <input
+        data-testid="claim-line-unit"
+        aria-label="Line unit amount"
+        placeholder="Unit"
+        inputMode="decimal"
+        value={lineUnit}
+        onChange={(e) => {
+          setLineUnit(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-line-add"
+        disabled={move.isPending}
+        onClick={() => {
+          if (lineLabel.trim() === '') {
+            setError('A line needs a label.');
+            return;
+          }
+          if (!/^\d+$/.test(lineQty.trim()) || Number(lineQty.trim()) < 1) {
+            setError('A line\'s quantity is a whole number, at least 1.');
+            return;
+          }
+          if (!/^\d+(\.\d{1,2})?$/.test(lineUnit.trim())) {
+            setError('A line\'s unit amount is an amount with up to two decimals.');
+            return;
+          }
+          run({ kind: 'line', label: lineLabel.trim(), qty: lineQty.trim(), unit: lineUnit.trim() });
+        }}
+      >
+        Add line
+      </button>{' '}
       <input
         data-testid="claim-comment-text"
         aria-label="Comment"
@@ -538,6 +617,8 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
           ? 'Another user is editing this claim: it cannot be saved until they have saved or cancelled.'
           : editingId !== undefined && mine.find((c) => c.id === editingId)?.status !== 'DRAFT'
           ? 'Only a draft claim can be edited. To change an open or pending claim, void it and add a new one.'
+          : editingId !== undefined && (mine.find((c) => c.id === editingId)?.lines.length ?? 0) > 0
+          ? 'This claim has lines: its amount is their total and cannot be typed.'
           : f.amount.trim().startsWith('-')
             ? 'A negative amount is a correction: name the number of a settled claim of this person it corrects.'
             : f.ref.trim() !== '' && e instanceof HttpError && e.status === 409

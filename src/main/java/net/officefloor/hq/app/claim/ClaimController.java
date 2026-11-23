@@ -51,11 +51,16 @@ public class ClaimController {
             LocalDate dueBy, List<LogLine> log, boolean deferred, LocalDate deferredUntil, int proofs,
             String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
             List<String> tags, String voidReason, List<CommentLine> comments, String editedBy,
-            Long settleBatch) {
+            Long settleBatch, List<LineView> lines) {
         /** {@code deferred} is whether the claim's deferral date is still after the sheet's
          *  {@code today} (whatever its status since), and
          *  {@code deferredUntil} the date it was last deferred until (null when never deferred). */
         static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, LocalDate today) {
+            return of(c, log, comments, List.of(), today);
+        }
+
+        static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, List<ClaimLine> lines,
+                LocalDate today) {
             boolean deferred = c.getDeferredUntil() != null && today != null && today.isBefore(c.getDeferredUntil());
             return new ClaimView(c.getId(), c.getPersonId(),
                     c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote(),
@@ -68,8 +73,20 @@ public class ClaimController {
                     c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(),
                     c.getTags() == null ? List.of() : List.of(c.getTags().split(",")), c.getVoidReason(),
                     comments.stream().map(CommentLine::of).toList(), c.getEditedBy(),
-                    c.getSettleBatch());
+                    c.getSettleBatch(), lines.stream().map(LineView::of).toList());
         }
+    }
+
+    /** A line of a claim: its label, quantity and unit amount (two decimals). */
+    public record LineView(String label, int qty, String unit) {
+        static LineView of(ClaimLine l) {
+            return new LineView(l.getLabel(), l.getQty(), l.getUnit().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+        }
+    }
+
+    /** A line added to a draft claim, as typed: the server checks the quantity and unit amount. */
+    public record LineRequest(@NotBlank @Size(max = 200) String user, @Size(max = 200) String label,
+            @Size(max = 50) String qty, @Size(max = 50) String unit) {
     }
 
     /** A line of a claim's status log: the status, who gave it, the sheet's today then, and the
@@ -91,7 +108,7 @@ public class ClaimController {
     /** A claim as the screen sees it, with its status log and comments. */
     private ClaimView view(String sheetId, Claim c) {
         return ClaimView.of(c, service.logOf(sheetId, c.getId()), service.commentsOf(sheetId, c.getId()),
-                service.today(sheetId));
+                service.linesOf(sheetId, c.getId()), service.today(sheetId));
     }
 
     /** A comment written on a claim. */
@@ -163,6 +180,7 @@ public class ClaimController {
         String id = sheetId.trim();
         Map<Long, List<ClaimLogEntry>> logs = service.logs(id);
         Map<Long, List<ClaimComment>> comments = service.comments(id);
+        Map<Long, List<ClaimLine>> lines = service.lines(id);
         LocalDate day = asOf.date().orElse(null);
         if (day != null) {
             // As of a day: each claim as it stood then, with the log lines given by then.
@@ -172,13 +190,15 @@ public class ClaimController {
                     .map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of()).stream()
                             .filter(e -> !e.getChangedOn().isAfter(day)).toList(),
                             comments.getOrDefault(c.getId(), List.of()).stream()
-                            .filter(e -> !e.getWrittenOn().isAfter(day)).toList(), day))
+                            .filter(e -> !e.getWrittenOn().isAfter(day)).toList(),
+                            lines.getOrDefault(c.getId(), List.of()), day))
                     .toList();
         }
         LocalDate today = service.today(id);
         return service.list(id).stream()
                 .map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of()),
-                        comments.getOrDefault(c.getId(), List.of()), today)).toList();
+                        comments.getOrDefault(c.getId(), List.of()), lines.getOrDefault(c.getId(), List.of()),
+                        today)).toList();
     }
 
     @PostMapping("/people/{personId}/claims")
@@ -306,6 +326,14 @@ public class ClaimController {
     public ClaimView split(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody SplitRequest request) {
         return view(sheetId.trim(), service.split(sheetId.trim(), request.user().trim(), id, request.amount()));
+    }
+
+    /** Add a line to a draft claim; see {@link ClaimService#addLine}. */
+    @PostMapping("/claims/{id}/lines")
+    public ClaimView addLine(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody LineRequest request) {
+        return view(sheetId.trim(), service.addLine(sheetId.trim(), request.user().trim(), id, request.label(),
+                request.qty(), request.unit()));
     }
 
     /** Comment on a claim; a blank comment is refused (409). */

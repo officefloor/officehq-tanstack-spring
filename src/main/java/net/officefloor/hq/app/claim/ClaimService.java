@@ -48,11 +48,13 @@ public class ClaimService {
     private final SheetTagService sheetTags;
     private final VoidReasonService voidReasons;
     private final ClaimCommentRepository comments;
+    private final ClaimLineRepository lines;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateService rates, SheetService sheets,
             Audit audit, RollupService rollup, PeriodService periods, RoleService roles, ClaimLogRepository log,
             WatchService watches, HolidayService holidays, SheetTagService sheetTags, VoidReasonService voidReasons,
-            ClaimCommentRepository comments) {
+            ClaimCommentRepository comments, ClaimLineRepository lines) {
+        this.lines = lines;
         this.comments = comments;
         this.voidReasons = voidReasons;
         this.sheetTags = sheetTags;
@@ -120,6 +122,87 @@ public class ClaimService {
         audit.recordOnCommit(auditLine("COMMENT_ADDED", sheetId, user, person, claim, claim.getNumber()),
                 " text=" + comment);
         return claim;
+    }
+
+    /** The sheet's claims' lines, by claim id, each in the order added. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<ClaimLine>> lines(String sheetId) {
+        Map<Long, List<ClaimLine>> byClaim = new HashMap<>();
+        for (ClaimLine l : lines.findBySheetIdOrderByIdAsc(sheetId)) {
+            byClaim.computeIfAbsent(l.getClaimId(), k -> new ArrayList<>()).add(l);
+        }
+        return byClaim;
+    }
+
+    /** A claim's lines, in the order added. */
+    @Transactional(readOnly = true)
+    public List<ClaimLine> linesOf(String sheetId, long claimId) {
+        return lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId);
+    }
+
+    /**
+     * Add a line to a DRAFT claim: a label (trimmed, not blank), a whole quantity of at least 1 and a
+     * unit amount of no more than two decimals, not negative. The claim's amount becomes its lines'
+     * quantities times their unit amounts, added up. It counts as editing the claim (the user becomes
+     * the one who last edited it). Written as CLAIM_LINE_ADDED with the new amount, ending with
+     * label, qty and unit. Refused (409) for a claim that is not a DRAFT or whose due-by is in a
+     * closed period, (423) for one another user's editor locks, and as any change by a viewer or on
+     * an archived sheet.
+     */
+    @Transactional
+    public Claim addLine(String sheetId, String user, long id, String label, String qty, String unit) {
+        sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (claim.getStatus() != ClaimStatus.DRAFT) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a draft claim can have lines added");
+        }
+        periods.requireOpen(sheetId, claim.getDueBy());
+        requireNotLockedByOther(claim, user);
+        String name = label == null ? "" : label.trim();
+        if (name.isEmpty() || name.length() > 200) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A line needs a label");
+        }
+        int quantity;
+        try {
+            quantity = Integer.parseInt(qty == null ? "" : qty.trim());
+        } catch (NumberFormatException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A line's quantity is a whole number");
+        }
+        if (quantity < 1) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A line's quantity is at least 1");
+        }
+        BigDecimal each;
+        try {
+            each = new BigDecimal(unit == null ? "" : unit.trim());
+        } catch (NumberFormatException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A line's unit amount is a number");
+        }
+        if (each.signum() < 0 || each.stripTrailingZeros().scale() > 2 || each.precision() - each.scale() > 12) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A line's unit amount has no more than two decimals and is not negative");
+        }
+        each = each.setScale(2, RoundingMode.UNNECESSARY);
+        ClaimLine line = lines.saveAndFlush(new ClaimLine(sheetId, claim.getId(), name, quantity, each));
+        claim.setAmount(linesTotal(sheetId, claim.getId()));
+        claim.setEditedBy(user);
+        Claim saved = claims.saveAndFlush(claim);
+        Person person = person(sheetId, saved.getPersonId());
+        audit.recordOnCommit(auditLine("CLAIM_LINE_ADDED", sheetId, user, person, saved, saved.getNumber()),
+                " label=" + line.getLabel() + " qty=" + line.getQty() + " unit=" + line.getUnit().toPlainString());
+        rollup.recordChanges(sheetId, user, before);
+        return saved;
+    }
+
+    /** The total of a claim's lines (two decimals), or null when it has none. */
+    private BigDecimal linesTotal(String sheetId, long claimId) {
+        List<ClaimLine> own = lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId);
+        if (own.isEmpty()) {
+            return null;
+        }
+        return own.stream().map(ClaimLine::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.UNNECESSARY);
     }
 
     /** The sheet's today (null for a sheet never loaded). */
@@ -218,6 +301,11 @@ public class ClaimService {
         periods.requireOpen(sheetId, claim.getDueBy());
         requireNotRetired(person(sheetId, claim.getPersonId()), day);
         requireValidCorrection(sheetId, claim.getPersonId(), amount, corrects);
+        BigDecimal fromLines = linesTotal(sheetId, claim.getId());
+        if (fromLines != null && (amount == null || amount.compareTo(fromLines) != 0)) {
+            // A claim with lines has its lines' total as its amount: another amount is refused.
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A claim with lines has its lines' total as its amount");
+        }
         String reference = refOf(ref);
         if (reference != null && claims.existsBySheetIdAndRefIgnoreCaseAndIdNot(sheetId, reference, claim.getId())) {
             throw refUsed();

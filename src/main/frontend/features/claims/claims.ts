@@ -51,7 +51,12 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   voidReason: string | null;
   /** The claim's comments, oldest first. */
   comments: ClaimComment[];
+  /** The claim's lines, in the order added; with lines, its amount is their total. */
+  lines: ClaimLine[];
 };
+
+/** A line of a claim: its label, quantity and unit amount (two decimals). */
+export type ClaimLine = { label: string; qty: number; unit: string };
 
 /** A comment on a claim: who wrote it, the sheet's today when they did (yyyy-mm-dd), and its text. */
 export type ClaimComment = { by: string; on: string; text: string };

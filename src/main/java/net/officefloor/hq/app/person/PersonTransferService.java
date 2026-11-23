@@ -10,6 +10,8 @@ import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimComment;
+import net.officefloor.hq.app.claim.ClaimLine;
+import net.officefloor.hq.app.claim.ClaimLineRepository;
 import net.officefloor.hq.app.claim.ClaimCommentRepository;
 import net.officefloor.hq.app.claim.ClaimLogEntry;
 import net.officefloor.hq.app.claim.ClaimLogRepository;
@@ -55,6 +57,7 @@ public class PersonTransferService {
     private final ClaimRepository claims;
     private final ClaimLogRepository log;
     private final ClaimCommentRepository comments;
+    private final ClaimLineRepository claimLines;
     private final ClaimService claimService;
     private final SheetTagService sheetTags;
     private final StatementRepository statements;
@@ -72,7 +75,8 @@ public class PersonTransferService {
             ClaimCommentRepository comments, ClaimService claimService, SheetTagService sheetTags,
             StatementRepository statements, PatronRepository patrons, PoolMemberRepository poolMembers,
             WatchRepository watches, RoleService roles, SheetService sheets, RollupService rollup,
-            JdbcTemplate jdbc, Audit audit, PersonService personService) {
+            JdbcTemplate jdbc, Audit audit, PersonService personService, ClaimLineRepository claimLines) {
+        this.claimLines = claimLines;
         this.personService = personService;
         this.people = people;
         this.claims = claims;
@@ -153,7 +157,9 @@ public class PersonTransferService {
                 .sorted(Comparator.comparing(Claim::getListSeq).thenComparing(Claim::getId)).toList();
         Map<Long, List<ClaimLogEntry>> logs = new HashMap<>();
         Map<Long, List<ClaimComment>> notes = new HashMap<>();
+        Map<Long, List<ClaimLine>> itemLines = new HashMap<>();
         for (Claim c : moving) {
+            itemLines.put(c.getId(), claimLines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId()));
             logs.put(c.getId(), log.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId()));
             notes.put(c.getId(), comments.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId()));
         }
@@ -205,6 +211,9 @@ public class PersonTransferService {
             for (ClaimComment n : notes.get(c.getId())) {
                 comments.save(new ClaimComment(target, copy.getId(), n.getText(), n.getWrittenBy(), n.getWrittenOn()));
             }
+            for (ClaimLine l : itemLines.get(c.getId())) {
+                claimLines.save(new ClaimLine(target, copy.getId(), l.getLabel(), l.getQty(), l.getUnit()));
+            }
             if (copy.getTags() != null) {
                 for (String tag : copy.getTags().split(",")) {
                     if (!tag.isBlank()) {
@@ -215,14 +224,17 @@ public class PersonTransferService {
         }
         log.flush();
         comments.flush();
+        claimLines.flush();
 
         // The person leaves this sheet entirely.
         for (Claim c : moving) {
             log.deleteAll(logs.get(c.getId()));
             comments.deleteAll(notes.get(c.getId()));
+            claimLines.deleteAll(itemLines.get(c.getId()));
         }
         log.flush();
         comments.flush();
+        claimLines.flush();
         claims.deleteAll(moving);
         claims.flush();
         for (Patron link : patrons.findBySheetIdOrderByIdAsc(sheetId)) {

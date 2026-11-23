@@ -12,6 +12,8 @@ import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimComment;
+import net.officefloor.hq.app.claim.ClaimLine;
+import net.officefloor.hq.app.claim.ClaimLineRepository;
 import net.officefloor.hq.app.claim.ClaimCommentRepository;
 import net.officefloor.hq.app.claim.ClaimLogEntry;
 import net.officefloor.hq.app.claim.ClaimLogRepository;
@@ -88,6 +90,7 @@ public class SheetCloneService {
     private final ClaimRepository claims;
     private final ClaimLogRepository log;
     private final ClaimCommentRepository comments;
+    private final ClaimLineRepository claimLines;
     private final ClaimService claimService;
     private final SheetTagService sheetTags;
     private final RollupService rollup;
@@ -100,7 +103,9 @@ public class SheetCloneService {
             ClaimTemplateRepository templates, PersonRepository people, PatronRepository patrons,
             PoolRepository pools, PoolMemberRepository poolMembers, PeriodRepository periods,
             ClaimRepository claims, ClaimLogRepository log, ClaimCommentRepository comments,
-            ClaimService claimService, SheetTagService sheetTags, RollupService rollup, Audit audit) {
+            ClaimService claimService, SheetTagService sheetTags, RollupService rollup, Audit audit,
+            ClaimLineRepository claimLines) {
+        this.claimLines = claimLines;
         this.sheets = sheets;
         this.roleService = roleService;
         this.roles = roles;
@@ -255,6 +260,10 @@ public class SheetCloneService {
         for (ClaimComment n : comments.findBySheetIdOrderByIdAsc(sheetId)) {
             notes.computeIfAbsent(n.getClaimId(), k -> new ArrayList<>()).add(n);
         }
+        Map<Long, List<ClaimLine>> itemLines = new HashMap<>();
+        for (ClaimLine l : claimLines.findBySheetIdOrderByIdAsc(sheetId)) {
+            itemLines.computeIfAbsent(l.getClaimId(), k -> new ArrayList<>()).add(l);
+        }
 
         // The copies keep the claims' places in the list relative to each other.
         Map<Long, Claim> copies = new LinkedHashMap<>();
@@ -313,6 +322,9 @@ public class SheetCloneService {
             }
             for (ClaimComment n : notes.getOrDefault(c.getId(), List.of())) {
                 comments.save(new ClaimComment(target, copyId, n.getText(), n.getWrittenBy(), n.getWrittenOn()));
+            }
+            for (ClaimLine l : itemLines.getOrDefault(c.getId(), List.of())) {
+                claimLines.save(new ClaimLine(target, copyId, l.getLabel(), l.getQty(), l.getUnit()));
             }
         }
         flushAll();
