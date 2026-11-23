@@ -23,7 +23,8 @@ import org.springframework.web.server.ResponseStatusException;
  * monthly periods are generated exactly as {@link PeriodService#generateFiscalYear} does; then each
  * person's open figure at the end of the old year's last period — the due of their claims that
  * count whose period is one of the old year's, OPEN or PENDING at that period's end — is added to
- * their opening balance for the new year's first period (audited as OPENING_SET, in people order),
+ * their opening balance for the new year's first period (audited as OPENING_SET, in people order;
+ * a person whose due-total is n/a carries nothing and gets no line),
  * and ROLLOVER is audited. A period belongs to the fiscal year its from-date falls in. Refused when
  * the user is not a steward (403) or the old year has no periods (409).
  */
@@ -74,7 +75,13 @@ public class RolloverService {
         Optional<Period> first = periodService.periodOf(sheetId, newFirst);
         if (first.isPresent()) {
             Period target = first.get();
+            // A person whose due-total is n/a (no rate to figure it by) has no figure to carry.
+            Map<Long, RollupService.Figures> figures = rollup.snapshot(sheetId).people();
             for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
+                RollupService.Figures f = figures.get(person.getId());
+                if (f != null && f.due() == null) {
+                    continue;
+                }
                 BigDecimal amount = open.getOrDefault(person.getId(), BigDecimal.ZERO).setScale(2);
                 target.addOpening(person.getId(), amount);
                 audit.recordOnCommit("OPENING_SET sheet=" + sheetId + " by=" + user + " name=" + person.getName()

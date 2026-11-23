@@ -42,7 +42,7 @@ public class Claim {
     @Column(name = "status", nullable = false, length = 10)
     private ClaimStatus status = ClaimStatus.DRAFT;
 
-    /** The claim's number as shown, given when it is opened and kept if it is voided; none for a draft:
+    /** The claim's number as shown, given when it is settled (or approved) and kept if it is voided; none before that (claims numbered when opened, before this, keep their numbers):
      *  a sheet-wide number (1, 2, ... before fiscal-year numbering; FY2026-1, ... since) or, under period numbering, a period number (P1-1, X-1). */
     @Column(name = "claim_number")
     private String number;

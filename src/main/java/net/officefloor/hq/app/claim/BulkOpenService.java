@@ -18,8 +18,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Opens or settles many claims at once. Each claim is opened on its own, exactly as its Open button would, in
- * list order (people in their list order, newest claim first within a person), so each takes the
- * next number in that order; a claim that cannot be opened is refused and left as it is.
+ * list order (people in their list order, newest claim first within a person); each settled claim
+ * takes the next number in that order (an opened one has none until it is settled); a claim that cannot be opened is refused and left as it is.
  */
 @Service
 public class BulkOpenService {
