@@ -7,7 +7,7 @@ import { useClaims } from '../claims/claims';
 import { usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import type { Claim } from '../claims/claims';
-import { hundredths, showHundredths } from '../rates/rates';
+import { hundredths, roundHalfEven, showHundredths } from '../rates/rates';
 import { useSheetToday } from '../sheet/sheetToday';
 import { patronsKey, usePatrons } from './patrons';
 import type { PatronLink } from './patrons';
@@ -16,12 +16,13 @@ function PatronsHead() {
   return <th>Patrons</th>;
 }
 
-/** The person's patrons, in name order. */
-function patronsOf(person: Person, links: PatronLink[], people: Person[]): Person[] {
-  const ids = new Set(links.filter((l) => l.personId === person.id).map((l) => l.patronId));
+/** The person's patrons with their shares, in name order. */
+function patronsOf(person: Person, links: PatronLink[], people: Person[]): { patron: Person; share: string }[] {
+  const shares = new Map(links.filter((l) => l.personId === person.id).map((l) => [l.patronId, l.share]));
   return people
-    .filter((p) => ids.has(p.id))
-    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    .filter((p) => shares.has(p.id))
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .map((p) => ({ patron: p, share: shares.get(p.id) as string }));
 }
 
 /** The first day (yyyy-mm-dd) of the 90 days up to and including {@code today}. */
@@ -42,8 +43,9 @@ function settledFigure(patron: Person, claims: Claim[], today: string): bigint {
     .reduce((acc, c) => acc + hundredths(c.settledDue as string), 0n);
 }
 
-/** A person's patrons (names, sorted), their backing — the patrons' settled figures added up
- *  (see settledFigure), 0.00 with no patrons — and the control that names another person on the sheet as a patron. */
+/** A person's patrons (each as <name> <share>, sorted by name), their backing — the sum over the
+ *  patrons of the patron's settled figure (see settledFigure) times their share divided by 100,
+ *  rounded half to even; 0.00 with no patrons — and the control that names another person on the sheet as a patron. */
 function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
   const people = usePeople(sheetId).data ?? [];
   const links = usePatrons(sheetId).data ?? [];
@@ -68,12 +70,14 @@ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: strin
   });
 
   const patrons = patronsOf(person, links, people);
-  const backing = patrons.reduce((acc, p) => acc + settledFigure(p, claims, today), 0n);
+  const backing = roundHalfEven(
+    patrons.reduce((acc, p) => acc + settledFigure(p.patron, claims, today) * hundredths(p.share), 0n),
+  );
   const others = people.filter((p) => p.id !== person.id);
 
   return (
     <td>
-      <span data-testid="person-patrons">{patrons.map((p) => p.name).join(', ')}</span> backing{' '}
+      <span data-testid="person-patrons">{patrons.map((p) => `${p.patron.name} ${p.share}`).join(', ')}</span> backing{' '}
       <span data-testid="person-backing">{showHundredths(backing)}</span>{' '}
       <select
         data-testid="person-patron-select"

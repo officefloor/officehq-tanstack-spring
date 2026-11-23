@@ -4,9 +4,11 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import net.officefloor.hq.app.history.AsOf;
 import net.officefloor.hq.app.history.HistoryService;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -27,10 +29,17 @@ public class PatronController {
     public record PatronRequest(@NotBlank @Size(max = 200) String user, @NotNull Long patronId) {
     }
 
-    public record PatronView(long personId, long patronId) {
-        static PatronView of(Patron p) {
-            return new PatronView(p.getPersonId(), p.getPatronId());
+    /** A patron link with the patron's share of 100.00 (see {@link PatronShares}). */
+    public record PatronView(long personId, long patronId, String share) {
+        static PatronView of(Patron p, Map<Long, BigDecimal> shares) {
+            BigDecimal share = shares.get(p.getId());
+            return new PatronView(p.getPersonId(), p.getPatronId(), share == null ? null : share.toPlainString());
         }
+    }
+
+    private static List<PatronView> views(List<Patron> links) {
+        Map<Long, BigDecimal> shares = PatronShares.of(links);
+        return links.stream().map(p -> PatronView.of(p, shares)).toList();
     }
 
     private final PatronService service;
@@ -48,17 +57,19 @@ public class PatronController {
     public List<PatronView> list(@PathVariable String sheetId) {
         LocalDate day = asOf.date().orElse(null);
         if (day != null) {
-            return history.listAsOf(sheetId.trim(), Patron.class, day).stream()
-                    .sorted(Comparator.comparing(Patron::getId)).map(PatronView::of).toList();
+            return views(history.listAsOf(sheetId.trim(), Patron.class, day).stream()
+                    .sorted(Comparator.comparing(Patron::getId)).toList());
         }
-        return service.list(sheetId.trim()).stream().map(PatronView::of).toList();
+        return views(service.list(sheetId.trim()));
     }
 
     @PostMapping("/people/{personId}/patrons")
     @ResponseStatus(HttpStatus.CREATED)
     public PatronView add(@PathVariable String sheetId, @PathVariable long personId,
             @Valid @RequestBody PatronRequest request) {
-        return PatronView.of(service.add(sheetId.trim(), request.user().trim(), personId, request.patronId()));
+        String sheet = sheetId.trim();
+        Patron saved = service.add(sheet, request.user().trim(), personId, request.patronId());
+        return PatronView.of(saved, PatronShares.of(service.list(sheet)));
     }
 
     /** A concurrent add that hit the unique index is refused like any other duplicate. */
