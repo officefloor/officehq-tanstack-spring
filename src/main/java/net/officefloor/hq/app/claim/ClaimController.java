@@ -56,6 +56,14 @@ public class ClaimController {
     public record StatusRequest(@NotBlank @Size(max = 200) String user, @NotNull ClaimStatus status) {
     }
 
+    /** A steward's approval of a PENDING claim. */
+    public record ApproveRequest(@NotBlank @Size(max = 200) String user) {
+    }
+
+    /** A steward's rejection of a PENDING claim, with the reason for it. */
+    public record RejectRequest(@NotBlank @Size(max = 200) String user, @NotBlank @Size(max = 500) String reason) {
+    }
+
     private final ClaimService service;
 
     public ClaimController(ClaimService service) {
@@ -93,5 +101,19 @@ public class ClaimController {
     public ClaimView changeStatus(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody StatusRequest request) {
         return ClaimView.of(service.changeStatus(sheetId.trim(), request.user().trim(), id, request.status()));
+    }
+
+    /** A steward approves a PENDING claim (it becomes SETTLED); refused (403/409) otherwise. */
+    @PostMapping("/claims/{id}/approve")
+    public ClaimView approve(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody ApproveRequest request) {
+        return ClaimView.of(service.approve(sheetId.trim(), request.user().trim(), id));
+    }
+
+    /** A steward rejects a PENDING claim with a reason (it is OPEN again); refused (403/409) otherwise. */
+    @PostMapping("/claims/{id}/reject")
+    public ClaimView reject(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody RejectRequest request) {
+        return ClaimView.of(service.reject(sheetId.trim(), request.user().trim(), id, request.reason().trim()));
     }
 }

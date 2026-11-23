@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import type { Claim } from '../claims/claims';
+import { boundByStatement } from '../claims/claims';
 import { gradeOn } from '../people/people';
 import type { Person } from '../people/people';
 import { useSettings } from '../roles/roles';
@@ -131,7 +132,7 @@ export const figureOf = (v: string | null): bigint | null => (v === null ? null 
  *  to the sheet's floor (n/a when no rate applies), rounded as `roundsBy` gives for the claim. */
 export function claimDue(claim: Claim, person: Person, rate: RateOn, floor: bigint, roundsBy: RoundsBy): bigint | null {
   if (claim.settledDue !== null) return hundredths(claim.settledDue);
-  if (claim.stated) return figureOf(claim.statedDue);
+  if (boundByStatement(claim)) return figureOf(claim.statedDue);
   return liveDue(claim.amount, rate(gradeOn(person, claim.date), claim.date), floor, roundsBy(claim));
 }
 
@@ -142,6 +143,6 @@ export function claimDue(claim: Claim, person: Person, rate: RateOn, floor: bigi
  *  null when it has none. */
 export function countingFigure(claim: Claim, person: Person, rate: RateOn, floor: bigint, roundsBy: RoundsBy): bigint | null {
   if (claim.settledDue !== null) return hundredths(claim.settledDue);
-  if (claim.stated) return figureOf(claim.statedDue);
+  if (boundByStatement(claim)) return figureOf(claim.statedDue);
   return liveDue(claim.amount, rate(gradeOn(person, claim.date), claim.date), floor, roundsBy(claim));
 }

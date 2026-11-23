@@ -45,7 +45,7 @@ public class Person {
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
 
-    /** Whether the person is on hold: their OPEN claims then count in no live total. */
+    /** Whether the person is on hold: their open (OPEN or PENDING) claims then count in no live total. */
     @Column(name = "held", nullable = false)
     private boolean held;
 
@@ -136,9 +136,9 @@ public class Person {
         this.held = held;
     }
 
-    /** Whether this person's claim in {@code status} counts toward live totals: OPEN and SETTLED do,
-     *  except that a held person's OPEN claims do not. */
+    /** Whether this person's claim in {@code status} counts toward live totals: OPEN, PENDING and
+     *  SETTLED do, except that a held person's open (OPEN or PENDING) claims do not. */
     public boolean counts(ClaimStatus status) {
-        return status.counts() && !(held && status == ClaimStatus.OPEN);
+        return status.counts() && !(held && status.isOpen());
     }
 }

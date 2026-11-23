@@ -10,7 +10,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import net.officefloor.hq.app.claim.Claim;
-import net.officefloor.hq.app.claim.ClaimStatus;
 
 /** A sheet: the unit everything else in the app is kept under. */
 @Entity
@@ -149,14 +148,14 @@ public class Sheet {
     }
 
     /**
-     * The late charge on a claim with the given figure: when the claim is OPEN and its due-by is
+     * The late charge on a claim with the given figure: when the claim is open (OPEN or PENDING) and its due-by is
      * before the sheet's today, the late percent of the figure for every full 30 days it is overdue,
      * rounded to two decimals by the claim's date (see {@link #roundingOn}); otherwise (or with no figure) 0.00.
      */
     public BigDecimal lateCharge(Claim claim, BigDecimal figure) {
         BigDecimal none = BigDecimal.ZERO.setScale(2);
         // A correction (a negative amount) carries no late charge.
-        if (figure == null || today == null || claim.getStatus() != ClaimStatus.OPEN || claim.isCorrection()) {
+        if (figure == null || today == null || !claim.getStatus().isOpen() || claim.isCorrection()) {
             return none;
         }
         LocalDate dueBy = dueBy(claim.getDate());

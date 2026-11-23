@@ -13,6 +13,7 @@ import java.util.Optional;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
@@ -200,7 +201,8 @@ public class RollupService {
         if (c.getSettledDue() != null) {
             return c.getSettledDue();
         }
-        if (c.isStated()) {
+        // A PENDING claim is not bound by a statement: it shows and totals its live figure.
+        if (c.isStated() && c.getStatus() != ClaimStatus.PENDING) {
             return c.getStatedDue();
         }
         return rate.map(r -> r.dueOn(c.getAmount(), floor, rounding)).orElse(null);

@@ -10,7 +10,7 @@ export type Person = {
   version: number;
   retired: boolean;
   retiredFrom: string | null;
-  /** Whether the person is on hold: their OPEN claims then count in no live total. */
+  /** Whether the person is on hold: their open (OPEN or PENDING) claims then count in no live total. */
   held: boolean;
   /** Every grade the person has held, earliest first; `from` null is from the start. `grade` is
    *  the one in force on the sheet's today. */

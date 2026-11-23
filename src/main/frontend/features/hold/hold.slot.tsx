@@ -11,7 +11,7 @@ function HoldHead() {
 }
 
 /** Whether the person is on hold, and the button that puts them on hold or takes them off it.
- *  While held, their OPEN claims count in no live total. */
+ *  While held, their open (OPEN or PENDING) claims count in no live total. */
 function PersonHold({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
   const [error, setError] = useState('');
   const queryClient = useQueryClient();

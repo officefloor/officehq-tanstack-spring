@@ -19,16 +19,26 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** For a correction (a negative amount), the number of the settled claim it corrects; else null. */
   corrects: string | null };
 
-/** A claim's status: DRAFT → OPEN → SETTLED; DRAFT or OPEN → VOID. */
-export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
+/** A claim's status: DRAFT → OPEN → SETTLED; DRAFT, OPEN or PENDING → VOID. A clerk settling
+ *  above the clerk limit sends an OPEN claim to PENDING; a steward approves it (→ SETTLED) or
+ *  rejects it (→ OPEN). */
+export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';
 
-/** Whether a claim counts toward claimed, due and every total: only OPEN and SETTLED do. */
-export const counts = (c: Claim): boolean => c.status === 'OPEN' || c.status === 'SETTLED';
+/** Whether a claim is open: OPEN, or PENDING a steward's approval. An open claim goes overdue,
+ *  bears the late charge and is taken out of the totals by a hold. */
+export const isOpen = (c: Claim): boolean => c.status === 'OPEN' || c.status === 'PENDING';
+
+/** Whether a claim counts toward claimed, due and every total: OPEN, PENDING and SETTLED do. */
+export const counts = (c: Claim): boolean => isOpen(c) || c.status === 'SETTLED';
+
+/** Whether a claim is bound by its person's last statement now: a PENDING claim is not (it shows
+ *  and totals its live figure), but is bound again if it goes back to OPEN. */
+export const boundByStatement = (c: Claim): boolean => c.stated && c.status !== 'PENDING';
 
 /** Whether a claim counts toward its person's live totals (and the sheet's and a period's): as
- *  {@link counts}, except that a held person's OPEN claims do not. */
+ *  {@link counts}, except that a held person's open claims do not. */
 export const countsFor = (c: Claim, person: Person | undefined): boolean =>
-  counts(c) && !(person?.held && c.status === 'OPEN');
+  counts(c) && !(person?.held && isOpen(c));
 
 /** The query key for the sheet's claims; loading the sheet resets everything under ['sheet', id]. */
 export const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'] as const;

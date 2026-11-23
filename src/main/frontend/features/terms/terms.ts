@@ -1,5 +1,5 @@
 import type { Claim } from '../claims/claims';
-import { countsFor } from '../claims/claims';
+import { countsFor, isOpen } from '../claims/claims';
 import type { Person } from '../people/people';
 import { countingFigure } from '../rates/rates';
 import type { RateOn } from '../rates/rates';
@@ -23,9 +23,9 @@ export function addDays(day: string, days: number): string {
 /** A claim's due-by: its date plus the terms. */
 export const dueBy = (claim: Claim, terms: number): string => addDays(claim.date, terms);
 
-/** Whether a claim is overdue: OPEN with its due-by before the sheet's today. */
+/** Whether a claim is overdue: open (OPEN or PENDING) with its due-by before the sheet's today. */
 export const isOverdue = (claim: Claim, terms: number, today: string): boolean =>
-  claim.status === 'OPEN' && today !== '' && dueBy(claim, terms) < today;
+  isOpen(claim) && today !== '' && dueBy(claim, terms) < today;
 
 /** What a late charge depends on: the late percent (hundredths), the terms, the sheet's today and
  *  how each claim rounds. */

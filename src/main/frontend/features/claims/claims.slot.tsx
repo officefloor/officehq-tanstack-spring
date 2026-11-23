@@ -21,26 +21,46 @@ const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
   { action: 'void', label: 'Void', status: 'VOID' },
 ];
 
+/** What a claim's controls do: move it to a status, or a steward's approve or reject. */
+type Move = { kind: 'status'; status: ClaimStatus } | { kind: 'approve' } | { kind: 'reject'; reason: string };
+
+/** Why a move the server refused was refused, as the row shows it. */
+function refusal(move: Move, claim: Claim, user: string): string {
+  if (move.kind === 'approve') {
+    return claim.openedBy === user
+      ? 'You opened this claim, so someone else must approve it.'
+      : 'This claim cannot be approved: only a steward can approve a PENDING claim.';
+  }
+  if (move.kind === 'reject') return 'This claim cannot be rejected: only a steward can reject a PENDING claim.';
+  if (move.status === 'SETTLED' && claim.openedBy === user) return 'You opened this claim, so someone else must settle it.';
+  if (move.status === 'SETTLED') return 'This claim cannot be settled: its status or period does not allow it.';
+  return 'That status change is not allowed.';
+}
+
 /** A claim's status and the buttons that change it; a change the server refuses shows an error. */
 function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: string; claim: Claim }) {
   const [error, setError] = useState('');
+  const [reason, setReason] = useState('');
   const queryClient = useQueryClient();
   const once = useSubmitOnce();
+  const base = `/api/sheets/${encodeURIComponent(sheetId)}/claims/${claim.id}`;
   const move = useMutation({
-    mutationFn: (status: ClaimStatus) =>
-      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${claim.id}/status`, { user, status }),
-    onSuccess: async () => {
+    mutationFn: (m: Move) =>
+      m.kind === 'status'
+        ? postJson<Claim>(`${base}/status`, { user, status: m.status })
+        : m.kind === 'approve'
+          ? postJson<Claim>(`${base}/approve`, { user })
+          : postJson<Claim>(`${base}/reject`, { user, reason: m.reason }),
+    onSuccess: async (_c, m) => {
+      if (m.kind === 'reject') setReason('');
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
-    onError: (_e, status) =>
-      setError(
-        status === 'SETTLED' && claim.openedBy === user
-          ? 'You opened this claim, so someone else must settle it.'
-          : status === 'SETTLED'
-            ? 'This claim cannot be settled: its status or period does not allow it, or its due is above the clerk limit.'
-            : 'That status change is not allowed.',
-      ),
+    onError: (_e, m) => setError(refusal(m, claim, user)),
   });
+  const run = (m: Move) => {
+    setError('');
+    once(() => move.mutateAsync(m));
+  };
   return (
     <>
       <span data-testid="claim-status">{claim.status}</span>{' '}
@@ -50,14 +70,38 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: 
           type="button"
           data-testid={`claim-${a.action}`}
           disabled={move.isPending}
-          onClick={() => {
-            setError('');
-            once(() => move.mutateAsync(a.status));
-          }}
+          onClick={() => run({ kind: 'status', status: a.status })}
         >
           {a.label}
         </button>
-      ))}
+      ))}{' '}
+      <button type="button" data-testid="claim-approve" disabled={move.isPending} onClick={() => run({ kind: 'approve' })}>
+        Approve
+      </button>{' '}
+      <input
+        aria-label="Reject reason"
+        placeholder="Reason"
+        data-testid="claim-reject-reason"
+        value={reason}
+        onChange={(e) => {
+          setReason(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-reject"
+        disabled={move.isPending}
+        onClick={() => {
+          if (reason.trim() === '') {
+            setError('Enter the reason for rejecting this claim.');
+            return;
+          }
+          run({ kind: 'reject', reason: reason.trim() });
+        }}
+      >
+        Reject
+      </button>
       {error && (
         <span role="alert" data-testid="claim-error">
           {error}
@@ -103,7 +147,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
     onError: (_e, f) =>
       setError(
         editingId !== undefined && mine.find((c) => c.id === editingId)?.status !== 'DRAFT'
-          ? 'Only a draft claim can be edited. To change an open claim, void it and add a new one.'
+          ? 'Only a draft claim can be edited. To change an open or pending claim, void it and add a new one.'
           : f.amount.trim().startsWith('-')
             ? 'A negative amount is a correction: name the number of a settled claim of this person it corrects.'
             : 'That claim could not be saved.',
@@ -213,8 +257,8 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   );
 }
 
-/** The sheet's claimed-total: everyone's OPEN and SETTLED claims added up (a held person's OPEN
- *  claims left out). */
+/** The sheet's claimed-total: everyone's OPEN, PENDING and SETTLED claims added up (a held
+ *  person's open claims left out). */
 function ClaimedTotal({ sheetId }: { sheetId: string; user: string }) {
   const claims = useClaims(sheetId);
   const people = usePeople(sheetId);
