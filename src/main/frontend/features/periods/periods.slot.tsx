@@ -34,7 +34,7 @@ export function personPeriodDue(period: Period, person: Person, claims: Claim[],
   for (const c of claims) {
     if (c.personId !== person.id || c.date < period.from || c.date > period.to) continue;
     if (!countsAsOf(c, person, period.to)) continue;
-    total += withLate(c, countingFigure(c, person, rate, floor, late.roundsBy), late) ?? 0n;
+    total += withLate(c, countingFigure(c, person, rate, late.roundsBy), late, floor) ?? 0n;
   }
   return total;
 }

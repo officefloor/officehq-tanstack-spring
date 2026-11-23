@@ -96,10 +96,10 @@ public class RollupService {
                     continue;
                 }
                 claimed = claimed.add(c.getAmount());
-                BigDecimal figure = figure(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate()), floorOn(sheet, c.getDate()),
+                BigDecimal figure = figure(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate()),
                         rounding(sheet, c, all));
                 if (figure != null) {
-                    BigDecimal withLate = figure.add(lateCharge(sheet, c, figure));
+                    BigDecimal withLate = dueOf(sheet, c, figure);
                     due = due.add(withLate);
                     anyFigure = true;
                     if (isOverdue(c, today)) {
@@ -167,10 +167,10 @@ public class RollupService {
                     || !countsAsOf(p, c, statusAsOf(c, logs.getOrDefault(c.getId(), List.of()), to))) {
                 continue;
             }
-            BigDecimal figure = figure(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate()), floorOn(sheet, c.getDate()),
+            BigDecimal figure = figure(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate()),
                     rounding(sheet, c, all));
             if (figure != null) {
-                totals.merge(p.getId(), figure.add(lateCharge(sheet, c, figure)), BigDecimal::add);
+                totals.merge(p.getId(), dueOf(sheet, c, figure), BigDecimal::add);
             }
         }
         totals.replaceAll((id, t) -> t.setScale(2));
@@ -201,11 +201,6 @@ public class RollupService {
                     + " due-total=" + after.dueTotal().toPlainString()
                     + " overdue-total=" + after.overdueTotal().toPlainString());
         }
-    }
-
-    /** The floor in force on a claim's date: its live due is at least it. */
-    public static BigDecimal floorOn(Optional<Sheet> sheet, LocalDate day) {
-        return sheet.map(s -> s.floorOn(day)).orElse(Sheet.START_FLOOR);
     }
 
     /** How a claim's live figures round: by the sheet's policy date and the day the claim rounds by
@@ -261,8 +256,16 @@ public class RollupService {
         return sheet.map(s -> s.capped(sum)).orElse(sum);
     }
 
-    private static BigDecimal lateCharge(Optional<Sheet> sheet, Claim c, BigDecimal figure) {
-        return sheet.map(s -> s.lateCharge(c, figure)).orElse(ZERO);
+    /** A claim's due from its figure: a settled claim's frozen figure, else the figure plus its late
+     *  charge, raised last to the floor in force on its date (see {@link Sheet#dueOf}). */
+    private static BigDecimal dueOf(Optional<Sheet> sheet, Claim c, BigDecimal figure) {
+        if (sheet.isPresent()) {
+            return sheet.get().dueOf(c, figure);
+        }
+        if (c.getSettledDue() != null || c.isCorrection() || figure.compareTo(Sheet.START_FLOOR) >= 0) {
+            return figure;
+        }
+        return Sheet.START_FLOOR.setScale(2);
     }
 
     private static Optional<Rate> inForce(List<Rate> sheetRates, String grade, LocalDate day) {
@@ -271,8 +274,8 @@ public class RollupService {
 
     /** A counting claim's figure in its person's due-total: a settled claim's frozen figure, else the
      *  figure its person's last statement bound it to, else (live: not settled, or settled with no figure) its amount at the grade's rate in force on
-     *  the claim's date raised to the sheet's floor; null when it has none. */
-    private static BigDecimal figure(Claim c, Optional<Rate> rate, BigDecimal floor, RoundingMode rounding) {
+     *  the claim's date (before late charge and floor); null when it has none. */
+    private static BigDecimal figure(Claim c, Optional<Rate> rate, RoundingMode rounding) {
         if (c.getSettledDue() != null) {
             return c.getSettledDue();
         }
@@ -280,6 +283,6 @@ public class RollupService {
         if (c.isStated() && c.getStatus() != ClaimStatus.PENDING) {
             return c.getStatedDue();
         }
-        return rate.map(r -> r.dueOn(c.getAmount(), floor, rounding)).orElse(null);
+        return rate.map(r -> r.dueOn(c.getAmount(), rounding)).orElse(null);
     }
 }

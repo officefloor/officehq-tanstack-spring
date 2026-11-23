@@ -5,7 +5,7 @@ import { countingFigure } from '../rates/rates';
 import type { RateOn } from '../rates/rates';
 import { DEFAULT_LATE_PCT, useSettings, valueOn } from '../roles/roles';
 import type { FloorOn } from '../rates/rates';
-import { hundredths, roundBy, roundingOn } from '../rates/rates';
+import { floored, hundredths, roundBy, roundingOn } from '../rates/rates';
 import type { RoundsBy } from '../rates/rates';
 import { useClaims } from '../claims/claims';
 import { useSheetToday } from '../sheet/sheetToday';
@@ -85,9 +85,13 @@ export function lateCharge(claim: Claim, figure: bigint | null, late: Late): big
   return total;
 }
 
-/** A figure with its late charge added on top; null stays null. */
-export function withLate(claim: Claim, figure: bigint | null, late: Late): bigint | null {
-  return figure === null ? null : figure + lateCharge(claim, figure, late);
+/** A claim's due from its figure: a settled claim's frozen figure as it is; else the figure (the
+ *  rate figure, or the one a statement bound) plus its late charge, raised last to the floor in
+ *  force on the claim's date (a correction has no floor). Null stays null. */
+export function withLate(claim: Claim, figure: bigint | null, late: Late, floor: FloorOn): bigint | null {
+  if (figure === null) return null;
+  if (claim.settledDue !== null) return figure;
+  return floored(claim, figure + lateCharge(claim, figure, late), floor);
 }
 
 /** The overdue claims that count (an open claim held by a hold does not), as a count and the sum of
@@ -105,7 +109,7 @@ export function overdue(
   for (const c of claims) {
     if (c.personId !== person.id || !countsFor(c, person) || !isOverdue(c, today)) continue;
     count += 1;
-    total += withLate(c, countingFigure(c, person, rate, floor, late.roundsBy), late) ?? 0n;
+    total += withLate(c, countingFigure(c, person, rate, late.roundsBy), late, floor) ?? 0n;
   }
   return { count, total };
 }

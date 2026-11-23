@@ -228,6 +228,34 @@ public class Sheet {
         return lateCharge(claim, figure, claim.getStatus().isOpen() && !claim.isDeferredOn(today));
     }
 
+    /**
+     * A claim's live due from its figure (the rate figure, or the figure a statement bound): the
+     * greater of the floor in force on the claim's date and the figure plus its late charge as it
+     * stands on the sheet's today. A correction (a negative amount) has no floor; null stays null.
+     */
+    public BigDecimal liveDue(Claim claim, BigDecimal figure) {
+        return figure == null ? null : floored(claim, figure.add(lateCharge(claim, figure)));
+    }
+
+    /** A claim's shown due from its figure: a settled claim's frozen figure as it is (it bears no
+     *  late charge and no floor), else its {@link #liveDue}. */
+    public BigDecimal dueOf(Claim claim, BigDecimal figure) {
+        if (figure == null) {
+            return null;
+        }
+        return claim.getSettledDue() != null ? figure.add(lateCharge(claim, figure)) : liveDue(claim, figure);
+    }
+
+    /** A due (figure plus late charge) raised to the floor in force on the claim's date; a correction
+     *  has no floor, and null stays null. */
+    public BigDecimal floored(Claim claim, BigDecimal due) {
+        if (due == null || claim.isCorrection()) {
+            return due;
+        }
+        BigDecimal floor = floorOn(claim.getDate());
+        return floor != null && due.compareTo(floor) < 0 ? floor.setScale(2) : due;
+    }
+
     /** The late charge a claim with the given figure would bear as an open claim, whatever its status. */
     public BigDecimal lateChargeAsOpen(Claim claim, BigDecimal figure) {
         return lateCharge(claim, figure, true);

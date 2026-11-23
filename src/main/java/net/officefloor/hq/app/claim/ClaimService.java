@@ -311,7 +311,7 @@ public class ClaimService {
         Person person = person(sheetId, claim.getPersonId());
         String old = dueText(claim);
         BigDecimal figure = liveFigure(sheet, claim, person);
-        claim.setSettledDue(figure == null ? null : figure.add(sheet.lateChargeAsOpen(claim, figure)));
+        claim.setSettledDue(figure == null ? null : sheet.floored(claim, figure.add(sheet.lateChargeAsOpen(claim, figure))));
         Claim saved = claims.saveAndFlush(claim);
         logStatus(sheet, user, saved, person);
         audit.recordOnCommit(auditLine("CLAIM_RESETTLED", sheetId, user, person, saved, saved.getNumber())
@@ -432,14 +432,14 @@ public class ClaimService {
         }
     }
 
-    /** A claim's figure from the grade's rate in force on its date, raised to the sheet's floor,
-     *  ignoring any statement and late charge; null when no rate applies. */
+    /** A claim's figure from the grade's rate in force on its date, ignoring any statement, late
+     *  charge and floor; null when no rate applies. */
     private BigDecimal liveFigure(Sheet sheet, Claim claim, Person person) {
         RoundingMode rounding = sheet.roundingOn(claim.roundingDay(number -> claims
                 .findBySheetIdAndPersonIdAndNumber(sheet.getId(), claim.getPersonId(), number)
                 .map(Claim::getDate)));
         return rates.inForce(sheet.getId(), person.gradeOn(claim.getDate()), claim.getDate())
-                .map(r -> r.dueOn(claim.getAmount(), sheet.floorOn(claim.getDate()), rounding))
+                .map(r -> r.dueOn(claim.getAmount(), rounding))
                 .orElse(null);
     }
 
@@ -458,22 +458,21 @@ public class ClaimService {
     }
 
     /**
-     * The due a claim settles at now: the grade's rate in force on the claim's date, raised to the
-     * sheet's floor (later rate or floor changes leave it alone once frozen). A claim bound by a
-     * statement settles at its bound figure when {@code honourStatement}; an overdue claim's late
-     * charge as it stands on the sheet's today is frozen in. Null when no rate applies.
+     * The due a claim settles at now: the grade's rate figure on the claim's date (or, when
+     * {@code honourStatement}, the figure a statement bound it to) plus an overdue claim's late
+     * charge as it stands on the sheet's today, raised last to the floor in force on the claim's
+     * date (later rate or floor changes leave it alone once frozen). Null when no rate applies.
      */
     private BigDecimal settlingDue(String sheetId, String user, Claim claim, Person person, boolean honourStatement) {
         Sheet sheet = sheets.load(sheetId, user);
-        BigDecimal floor = sheet.floorOn(claim.getDate());
         // A correction rounds by the date of the claim it corrects.
         RoundingMode rounding = sheet.roundingOn(claim.roundingDay(number -> claims
                 .findBySheetIdAndPersonIdAndNumber(sheetId, claim.getPersonId(), number).map(Claim::getDate)));
         BigDecimal figure = honourStatement && claim.isStated() ? claim.getStatedDue()
                 : rates.inForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
-                        .map(r -> r.dueOn(claim.getAmount(), floor, rounding))
+                        .map(r -> r.dueOn(claim.getAmount(), rounding))
                         .orElse(null);
-        return figure == null ? null : figure.add(sheet.lateCharge(claim, figure));
+        return sheet.liveDue(claim, figure);
     }
 
     /** Write a claim's new status to its log, with the sheet's today and the claim's due as it is
@@ -497,10 +496,10 @@ public class ClaimService {
                     .findBySheetIdAndPersonIdAndNumber(sheet.getId(), claim.getPersonId(), number)
                     .map(Claim::getDate)));
             figure = rates.inForce(sheet.getId(), person.gradeOn(claim.getDate()), claim.getDate())
-                    .map(r -> r.dueOn(claim.getAmount(), sheet.floorOn(claim.getDate()), rounding))
+                    .map(r -> r.dueOn(claim.getAmount(), rounding))
                     .orElse(null);
         }
-        return figure == null ? null : figure.add(sheet.lateCharge(claim, figure));
+        return sheet.dueOf(claim, figure);
     }
 
     private static String dueText(Claim claim) {

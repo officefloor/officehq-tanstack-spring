@@ -134,11 +134,12 @@ export function useCap(sheetId: string): bigint | null {
 export const capped = (sum: bigint | null, cap: bigint | null): bigint | null =>
   sum === null || cap === null || sum <= cap ? sum : cap;
 
-/** A live due raised to the floor; null (no rate) stays null. A correction (a negative amount) has
- *  no floor. */
-export function liveDue(amount: string, rate: string | undefined, floor: bigint, rounding: Rounding = 'even'): bigint | null {
-  const d = due(amount, rate, rounding);
-  return d === null || d >= floor || hundredths(amount) < 0n ? d : floor;
+/** A live due (a figure plus its late charge) raised last to the floor in force on the claim's date;
+ *  null (no rate) stays null. A correction (a negative amount) has no floor. */
+export function floored(claim: Claim, d: bigint | null, floor: FloorOn): bigint | null {
+  if (d === null || hundredths(claim.amount) < 0n) return d;
+  const f = floor(claim.date);
+  return d >= f ? d : f;
 }
 
 /** A due shown on screen: two decimals, or n/a when there is no rate. */
@@ -147,24 +148,22 @@ export const showDue = (d: bigint | null): string => (d === null ? NA : showHund
 /** A due figure as a whole number of hundredths, or null for none. */
 export const figureOf = (v: string | null): bigint | null => (v === null ? null : hundredths(v));
 
-/** A claim's due: the figure fixed when it was settled, else the figure its person's last statement
- *  bound it to, else its amount times its person's grade rate in force on the claim's date, raised
- *  to the sheet's floor (n/a when no rate applies), rounded as `roundsBy` gives for the claim. */
-export function claimDue(claim: Claim, person: Person, rate: RateOn, floor: FloorOn, roundsBy: RoundsBy): bigint | null {
+/** A claim's figure: the due fixed when it was settled, else the rate figure its person's last
+ *  statement bound it to, else its amount times its person's grade rate in force on the claim's
+ *  date (n/a when no rate applies), rounded as `roundsBy` gives for the claim. The late charge and
+ *  then the floor go on top of a figure that is not settled (see `withLate`). */
+export function claimDue(claim: Claim, person: Person, rate: RateOn, roundsBy: RoundsBy): bigint | null {
   if (claim.settledDue !== null) return hundredths(claim.settledDue);
   if (boundByStatement(claim)) return figureOf(claim.statedDue);
-  return liveDue(claim.amount, rate(gradeOn(person, claim.date), claim.date), floor(claim.date), roundsBy(claim));
+  return due(claim.amount, rate(gradeOn(person, claim.date), claim.date), roundsBy(claim));
 }
 
 
-/** A counting claim's figure in a total: a settled claim's frozen figure, else the figure its
- *  person's last statement bound it to, else its live due (a claim settled with no figure is live)
- *  raised to the floor;
- *  null when it has none. */
-export function countingFigure(claim: Claim, person: Person, rate: RateOn, floor: FloorOn, roundsBy: RoundsBy): bigint | null {
-  if (claim.settledDue !== null) return hundredths(claim.settledDue);
-  if (boundByStatement(claim)) return figureOf(claim.statedDue);
-  return liveDue(claim.amount, rate(gradeOn(person, claim.date), claim.date), floor(claim.date), roundsBy(claim));
+/** A counting claim's figure in a total: a settled claim's frozen figure, else the rate figure its
+ *  person's last statement bound it to, else its rate figure (a claim settled with no figure is
+ *  live); null when it has none. The late charge and then the floor go on top (see `withLate`). */
+export function countingFigure(claim: Claim, person: Person, rate: RateOn, roundsBy: RoundsBy): bigint | null {
+  return claimDue(claim, person, rate, roundsBy);
 }
 
 /** A sheet total of the people's figures: with three or more figures, the single highest and the

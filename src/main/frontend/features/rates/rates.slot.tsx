@@ -169,7 +169,7 @@ export function personFigures(person: Person, claims: Claim[], rate: RateOn, tod
   let anyFigure = false;
   for (const c of claims) {
     if (c.personId !== person.id || !countsFor(c, person)) continue;
-    const figure = withLate(c, countingFigure(c, person, rate, floor, late.roundsBy), late);
+    const figure = withLate(c, countingFigure(c, person, rate, late.roundsBy), late, floor);
     if (figure === null) continue;
     total += figure;
     anyFigure = true;
@@ -225,7 +225,7 @@ function ClaimDue({ sheetId, user, person, claim }: { sheetId: string; user: str
   const late = useLate(sheetId, user);
   return (
     <span>
-      due <span data-testid="claim-due">{showDue(withLate(claim, claimDue(claim, person, rate, floor, late.roundsBy), late))}</span>
+      due <span data-testid="claim-due">{showDue(withLate(claim, claimDue(claim, person, rate, late.roundsBy), late, floor))}</span>
     </span>
   );
 }
