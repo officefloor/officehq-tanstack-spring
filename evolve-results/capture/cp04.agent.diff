@@ -1,0 +1,132 @@
+diff --git a/src/main/frontend/api/http.ts b/src/main/frontend/api/http.ts
+index 3aba447..d3c53d3 100644
+--- a/src/main/frontend/api/http.ts
++++ b/src/main/frontend/api/http.ts
+@@ -1,9 +1,19 @@
+ // The app's fetch surface. A non-2xx REJECTS, so useQuery/useMutation surface the failure instead
+ // of a silent `if (res.ok)` that leaves the UI showing stale data.
++/** A non-2xx response, carrying its HTTP status so callers can tell refusals apart. */
++export class HttpError extends Error {
++  constructor(
++    message: string,
++    readonly status: number,
++  ) {
++    super(message);
++  }
++}
++
+ async function send<T>(path: string, init?: RequestInit): Promise<T> {
+   const res = await fetch(path, init);
+   if (!res.ok) {
+-    throw new Error(`${init?.method ?? 'GET'} ${path} -> ${res.status}`);
++    throw new HttpError(`${init?.method ?? 'GET'} ${path} -> ${res.status}`, res.status);
+   }
+   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+ }
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 39bb865..b79f979 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -1,7 +1,7 @@
+ import { useState } from 'react';
+ import type { FormEvent } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+-import { postJson, putJson } from '../../api/http';
++import { HttpError, postJson, putJson } from '../../api/http';
+ import { SheetMain } from '../../slots/defs/sheetMain';
+ import { asNumber, useSearchParam } from '../../url/useSearchParam';
+ import { GRADES, peopleKey, usePeople } from './people';
+@@ -30,7 +30,12 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
+       setEditingId(undefined);
+       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+     },
+-    onError: () => setError('That person could not be saved.'),
++    onError: (e) =>
++      setError(
++        e instanceof HttpError && e.status === 409
++          ? 'That name is already in use on this sheet.'
++          : 'That person could not be saved.',
++      ),
+   });
+ 
+   const change = (f: Partial<Fields>) => {
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 72b76a6..0116aa2 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -6,7 +6,9 @@ import jakarta.validation.constraints.NotNull;
+ import jakarta.validation.constraints.Pattern;
+ import jakarta.validation.constraints.Size;
+ import java.util.List;
++import org.springframework.dao.DataIntegrityViolationException;
+ import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.ExceptionHandler;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+ import org.springframework.web.bind.annotation.PostMapping;
+@@ -55,4 +57,10 @@ public class PersonController {
+             @Valid @RequestBody PersonRequest request) {
+         return PersonView.of(service.update(sheetId.trim(), id, request.name(), request.grade()));
+     }
++
++    /** A concurrent save that hit the unique-name index is refused like any other duplicate. */
++    @ExceptionHandler(DataIntegrityViolationException.class)
++    @ResponseStatus(HttpStatus.CONFLICT)
++    public void duplicate() {
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonRepository.java b/src/main/java/net/officefloor/hq/app/person/PersonRepository.java
+index 0cccf6e..b5ca1d2 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonRepository.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonRepository.java
+@@ -10,4 +10,7 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
+     List<Person> findBySheetIdOrderByIdAsc(String sheetId);
+ 
+     Optional<Person> findByIdAndSheetId(Long id, String sheetId);
++
++    /** Whether another person on the sheet already has this name, ignoring case. */
++    boolean existsBySheetIdAndNameIgnoreCaseAndIdNot(String sheetId, String name, Long id);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 1982ed1..d5a2c83 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -27,15 +27,26 @@ public class PersonService {
+     @Transactional
+     public Person add(String sheetId, String user, String name, String grade) {
+         sheets.load(sheetId, user);
+-        return people.save(new Person(sheetId, name.trim(), grade));
++        String trimmed = name.trim();
++        requireUnique(sheetId, trimmed, -1L);
++        return people.save(new Person(sheetId, trimmed, grade));
+     }
+ 
+     @Transactional
+     public Person update(String sheetId, long id, String name, String grade) {
+         Person person = people.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+-        person.setName(name.trim());
++        String trimmed = name.trim();
++        requireUnique(sheetId, trimmed, id);
++        person.setName(trimmed);
+         person.setGrade(grade);
+         return people.save(person);
+     }
++
++    /** Refuses a name already used by another person on the sheet (ignoring case). */
++    private void requireUnique(String sheetId, String name, long exceptId) {
++        if (people.existsBySheetIdAndNameIgnoreCaseAndIdNot(sheetId, name, exceptId)) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "That name is already in use");
++        }
++    }
+ }
+diff --git a/src/main/resources/db/migration/V4__person_name_unique.sql b/src/main/resources/db/migration/V4__person_name_unique.sql
+new file mode 100644
+index 0000000..9187816
+--- /dev/null
++++ b/src/main/resources/db/migration/V4__person_name_unique.sql
+@@ -0,0 +1,4 @@
++-- A person's name is unique on its sheet, ignoring case and surrounding spaces.
++UPDATE person SET name = TRIM(name);
++ALTER TABLE person ADD COLUMN name_key VARCHAR(200) GENERATED ALWAYS AS (LOWER(TRIM(name)));
++CREATE UNIQUE INDEX person_sheet_name ON person (sheet_id, name_key);
