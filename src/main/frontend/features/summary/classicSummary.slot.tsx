@@ -41,7 +41,7 @@ function ClassicSummary({ sheetId, user }: { sheetId: string; user: string }) {
   const late = useLate(sheetId, user);
   const cap = useCap(sheetId);
 
-  const dueTotal = people.reduce((acc, p) => acc + (personDue(p, claims, rate, today, floor, late, cap) ?? 0n), 0n);
+  const dueTotal = people.reduce((acc, p) => acc + (personDue(p, claims, rate, today, floor, late, cap, people) ?? 0n), 0n);
 
   return (
     <section data-testid="classic-summary">

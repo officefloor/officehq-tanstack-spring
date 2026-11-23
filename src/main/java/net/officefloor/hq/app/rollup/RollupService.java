@@ -144,6 +144,30 @@ public class RollupService {
                 statusCounts.merge(c.getStatus(), 1, Integer::sum);
             }
         }
+        // The parts of shared claims their holders hold: each holder's part of the due of a claim that
+        // counts for its own person, and of a SETTLED one that corrects nothing (the score's figure).
+        Map<Long, BigDecimal> heldDue = new java.util.HashMap<>();
+        Map<Long, BigDecimal> heldSettled = new java.util.HashMap<>();
+        for (Person p : sheetPeople) {
+            for (Claim c : byPerson.getOrDefault(p.getId(), List.of())) {
+                if (c.getShareList().isEmpty() || c.isDeferredOn(today) || !p.counts(c, today)) {
+                    continue;
+                }
+                BigDecimal figure = figure(c, net.officefloor.hq.app.rate.RateChain.forClaim(sheetRates, p.gradeOn(c.getDate()), c),
+                        rounding(sheet, c, all));
+                if (figure == null) {
+                    continue;
+                }
+                BigDecimal withLate = dueOf(sheet, c, p.gradeOn(c.getDate()), figure);
+                for (Claim.Share h : c.getShareList()) {
+                    BigDecimal part = Claim.partOf(withLate, h.share());
+                    heldDue.merge(h.personId(), part, BigDecimal::add);
+                    if (c.getStatus() == ClaimStatus.SETTLED && c.getCorrects() == null) {
+                        heldSettled.merge(h.personId(), part, BigDecimal::add);
+                    }
+                }
+            }
+        }
         for (Person p : sheetPeople) {
             Optional<Rate> rate = today == null ? Optional.empty() : inForce(sheetRates, p.gradeOn(today), today);
             BigDecimal claimed = ZERO;
@@ -168,11 +192,13 @@ public class RollupService {
                         rounding(sheet, c, all));
                 if (figure != null) {
                     BigDecimal withLate = dueOf(sheet, c, p.gradeOn(c.getDate()), figure);
-                    due = due.add(withLate);
+                    // A shared claim's own person counts its due less its holders' parts.
+                    BigDecimal own = c.ownPart(withLate);
+                    due = due.add(own);
                     anyFigure = true;
                     // The score's settled figure leaves out corrections.
                     if (c.getStatus() == ClaimStatus.SETTLED && c.getCorrects() == null) {
-                        settled = settled.add(withLate);
+                        settled = settled.add(own);
                     }
                     if (isOverdue(sheet, c, p.gradeOn(c.getDate()), today)) {
                         overdue = overdue.add(withLate);
@@ -182,6 +208,11 @@ public class RollupService {
                     overdueCount++;
                 }
             }
+            if (heldDue.containsKey(p.getId())) {
+                due = due.add(heldDue.get(p.getId()));
+                anyFigure = true;
+            }
+            settled = settled.add(heldSettled.getOrDefault(p.getId(), ZERO));
             // The due-total is held to the sheet's cap; n/a is not capped.
             BigDecimal personDue = rate.isEmpty() && !anyFigure ? null : capped(sheet, due);
             figures.put(p.getId(), new Figures(p.getName(), claimed.setScale(2), personDue,

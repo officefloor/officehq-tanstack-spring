@@ -53,7 +53,7 @@ public class ClaimController {
             String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
             List<String> tags, String voidReason, List<CommentLine> comments, String editedBy,
             Long settleBatch, List<LineView> lines, Long added, boolean waived, String statedLate,
-            int proofReceipts, int proofPhotos, boolean held) {
+            int proofReceipts, int proofPhotos, boolean held, List<ShareView> shares) {
         /** {@code deferred} is whether the claim's deferral date is still after the sheet's
          *  {@code today} (whatever its status since), and
          *  {@code deferredUntil} the date it was last deferred until (null when never deferred). */
@@ -77,8 +77,21 @@ public class ClaimController {
                     comments.stream().map(CommentLine::of).toList(), c.getEditedBy(),
                     c.getSettleBatch(), lines.stream().map(LineView::of).toList(), c.getAddedStamp(), c.isWaived(),
                     c.getStatedLate() == null ? null : c.getStatedLate().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                    c.getProofReceipts(), c.getProofPhotos(), c.isHeld());
+                    c.getProofReceipts(), c.getProofPhotos(), c.isHeld(),
+                    c.getShareList().stream().map(ShareView::of).toList());
         }
+    }
+
+    /** A holder of a part of a claim: the person and their share (two decimals). */
+    public record ShareView(long personId, String share) {
+        static ShareView of(Claim.Share s) {
+            return new ShareView(s.personId(), s.share().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+        }
+    }
+
+    /** A share of a claim given to another person on the sheet. */
+    public record ShareRequest(@NotBlank @Size(max = 200) String user, @NotNull Long personId,
+            @NotNull @Digits(integer = 3, fraction = 2) BigDecimal share) {
     }
 
     /** A line of a claim: its label, quantity and unit amount (two decimals). */
@@ -308,6 +321,14 @@ public class ClaimController {
     public ClaimView resettle(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody ResettleRequest request) {
         return view(sheetId.trim(), service.resettle(sheetId.trim(), request.user().trim(), id));
+    }
+
+    /** Share a claim with another person; refused (409) as {@link ClaimService#share} says. */
+    @PostMapping("/claims/{id}/share")
+    public ClaimView share(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody ShareRequest request) {
+        return view(sheetId.trim(), service.share(sheetId.trim(), request.user().trim(), id, request.personId(),
+                request.share()));
     }
 
     /** Defer an OPEN claim to a date after the sheet's today; refused (409) otherwise. */

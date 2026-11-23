@@ -15,6 +15,7 @@ import type { Period } from '../periods/periods';
 import { useVoidReasons } from '../voidreasons/voidReasons';
 import { useTemplates } from '../templates/templates';
 import { useShowsColumn } from '../columns/columns';
+import { hundredths } from '../rates/rates';
 
 type Fields = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
 const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '', ref: '', tags: '' };
@@ -32,7 +33,8 @@ type Move = { kind: 'status'; status: ClaimStatus; voidReason?: string; settleOn
   | { kind: 'reassign'; personId: number } | { kind: 'resettle' } | { kind: 'defer'; until: string } | { kind: 'waive' } | { kind: 'hold' }
   | { kind: 'proof'; proofKind: string } | { kind: 'remind' } | { kind: 'split'; amount: string } | { kind: 'settlePart'; amount: string } | { kind: 'redate'; date: string }
   | { kind: 'comment'; text: string } | { kind: 'delete' } | { kind: 'restore' }
-  | { kind: 'line'; label: string; qty: string; unit: string };
+  | { kind: 'line'; label: string; qty: string; unit: string }
+  | { kind: 'share'; personId: number; share: string };
 
 /** Why a move the server refused was refused, as the row shows it. */
 function refusal(move: Move, claim: Claim, user: string, forbidden = false): string {
@@ -62,6 +64,9 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
     if (forbidden) return 'Your role may not edit a claim.';
     if (claim.lockedBy !== null && claim.lockedBy !== user) return LOCKED;
     return 'This line cannot be added: only a DRAFT claim not in a closed period can have lines, each with a label, a whole quantity of at least 1 and a unit amount of two decimals.';
+  }
+  if (move.kind === 'share') {
+    return 'This claim cannot be shared with that person: not with its own person, nor with one already holding a share, nor so the shares total more than 100.00; a SETTLED, VOID or DELETED claim cannot be shared.';
   }
   if (move.kind === 'comment') {
     return forbidden ? 'Your role may not comment on a claim.'
@@ -167,6 +172,8 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
   const [lineLabel, setLineLabel] = useState('');
   const [lineQty, setLineQty] = useState('');
   const [lineUnit, setLineUnit] = useState('');
+  const [shareWith, setShareWith] = useState('');
+  const [sharePct, setSharePct] = useState('');
   const voidReasons = useVoidReasons(sheetId).data ?? [];
   const people = usePeople(sheetId);
   const queryClient = useQueryClient();
@@ -195,6 +202,8 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
           ? postJson<Claim>(`${base}/lines`, { user, label: m.label, qty: m.qty, unit: m.unit })
           : m.kind === 'resettle'
           ? postJson<Claim>(`${base}/resettle`, { user })
+          : m.kind === 'share'
+          ? postJson<Claim>(`${base}/share`, { user, personId: m.personId, share: m.share })
           : m.kind === 'waive'
           ? postJson<Claim>(`${base}/waive`, { user })
           : m.kind === 'hold'
@@ -220,6 +229,10 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
       if (m.kind === 'redate') setRedateTo('');
       if (m.kind === 'comment') setCommentText('');
       if (m.kind === 'proof') setProofKind('');
+      if (m.kind === 'share') {
+        setShareWith('');
+        setSharePct('');
+      }
       if (m.kind === 'line') {
         setLineLabel('');
         setLineQty('');
@@ -502,6 +515,57 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
         }}
       >
         Comment
+      </button>{' '}
+      shared with <span data-testid="claim-shares">
+        {(claim.shares ?? [])
+          .map((h) => `${(people.data ?? []).find((p) => p.id === h.personId)?.name ?? ''} ${h.share}`)
+          .join(', ')}
+      </span>{' '}
+      <select
+        aria-label="Share with"
+        data-testid="claim-share-select"
+        value={shareWith}
+        onChange={(e) => {
+          setShareWith(e.target.value);
+          setError('');
+        }}
+      >
+        <option value="">Share with…</option>
+        {(people.data ?? []).map((p) => (
+          <option key={p.id} value={String(p.id)}>
+            {p.name}
+          </option>
+        ))}
+      </select>{' '}
+      <input
+        aria-label="Share percent"
+        placeholder="Share %"
+        inputMode="decimal"
+        data-testid="claim-share-pct"
+        value={sharePct}
+        onChange={(e) => {
+          setSharePct(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-share-add"
+        disabled={move.isPending}
+        onClick={() => {
+          if (shareWith === '') {
+            setError('Choose the person to share this claim with.');
+            return;
+          }
+          const pct = sharePct.trim();
+          if (!/^\d{1,3}(\.\d{1,2})?$/.test(pct) || hundredths(pct) <= 0n) {
+            setError('Enter a share percent more than 0.00, with up to two decimals.');
+            return;
+          }
+          run({ kind: 'share', personId: Number(shareWith), share: pct });
+        }}
+      >
+        Share
       </button>{' '}
       held <span data-testid="claim-held">{claim.held ? 'yes' : 'no'}</span>{' '}
       <button

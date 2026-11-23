@@ -818,6 +818,47 @@ public class ClaimService {
     }
 
     /**
+     * Share a claim with another person on the sheet: they hold {@code share} percent (two decimals,
+     * more than 0.00) of its due. The claim's own person, a person already holding a share, shares
+     * totalling more than 100.00, and a SETTLED, VOID or DELETED claim are refused.
+     */
+    @Transactional
+    public Claim share(String sheetId, String user, long id, long personId, BigDecimal share) {
+        sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID
+                || claim.getStatus() == ClaimStatus.DELETED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A SETTLED, VOID or DELETED claim cannot be shared");
+        }
+        if (share == null || share.scale() > 2 || share.signum() <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A share must be more than 0.00, with two decimals");
+        }
+        Person holder = person(sheetId, personId);
+        if (claim.getPersonId() == personId) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A claim cannot be shared with its own person");
+        }
+        BigDecimal total = share;
+        for (Claim.Share s : claim.getShareList()) {
+            if (s.personId() == personId) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "That person already holds a share of this claim");
+            }
+            total = total.add(s.share());
+        }
+        if (total.compareTo(new BigDecimal("100.00")) > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The shares would total more than 100.00");
+        }
+        Person person = person(sheetId, claim.getPersonId());
+        claim.addShare(personId, share);
+        Claim saved = claims.saveAndFlush(claim);
+        audit.recordOnCommit(auditLine("CLAIM_SHARED", sheetId, user, person, saved, null)
+                + " with=" + holder.getName() + " share=" + share.setScale(2).toPlainString());
+        rollup.recordChanges(sheetId, user, before);
+        return saved;
+    }
+
+    /**
      * A steward waives an OPEN or PENDING claim's late charge: from then on it bears none, whatever
      * its overdue state. Anyone else, any other status, or a claim already waived is refused.
      */

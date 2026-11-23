@@ -158,7 +158,57 @@ public class Claim {
     @Column(name = "void_reason", length = 200)
     private String voidReason;
 
+    /** The people the claim is shared with and their shares, in the order shared:
+     *  "personId:share,..." (shares with two decimals); null for none. */
+    @Column(name = "shares", length = 4000)
+    private String shares;
+
     protected Claim() {
+    }
+
+    /** A holder of a part of a claim: the person and their share (a percent, two decimals). */
+    public record Share(long personId, BigDecimal share) {
+    }
+
+    /** The claim's holders, in the order they were given their shares. */
+    public java.util.List<Share> getShareList() {
+        if (shares == null || shares.isBlank()) {
+            return java.util.List.of();
+        }
+        java.util.List<Share> out = new java.util.ArrayList<>();
+        for (String part : shares.split(",")) {
+            String[] kv = part.split(":");
+            out.add(new Share(Long.parseLong(kv[0]), new BigDecimal(kv[1]).setScale(2)));
+        }
+        return out;
+    }
+
+    /** Give a person a share of the claim, after its other holders. */
+    public void addShare(long personId, BigDecimal share) {
+        String entry = personId + ":" + share.setScale(2).toPlainString();
+        shares = shares == null || shares.isBlank() ? entry : shares + "," + entry;
+    }
+
+    public String getShares() {
+        return shares;
+    }
+
+    public void setShares(String shares) {
+        this.shares = shares;
+    }
+
+    /** A holder's part of a due: the due times the share divided by 100, rounded half to even. */
+    public static BigDecimal partOf(BigDecimal due, BigDecimal share) {
+        return due.multiply(share).divide(BigDecimal.valueOf(100)).setScale(2, java.math.RoundingMode.HALF_EVEN);
+    }
+
+    /** The part of a due its own person keeps: the due less every holder's part. */
+    public BigDecimal ownPart(BigDecimal due) {
+        BigDecimal own = due;
+        for (Share s : getShareList()) {
+            own = own.subtract(partOf(due, s.share()));
+        }
+        return own;
     }
 
     public String getVoidReason() {

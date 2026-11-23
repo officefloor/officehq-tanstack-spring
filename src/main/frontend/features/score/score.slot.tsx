@@ -1,6 +1,7 @@
 import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
 import { useClaims } from '../claims/claims';
 import type { Person } from '../people/people';
+import { usePeople } from '../people/people';
 import { roundHalfEven, useFloor, useRateOn } from '../rates/rates';
 import { personSplit } from '../rates/rates.slot';
 import { useSheetToday } from '../sheet/sheetToday';
@@ -39,7 +40,8 @@ function PersonScore({ sheetId, user, person }: { sheetId: string; user: string;
   const floor = useFloor(sheetId);
   const late = useLate(sheetId, user);
   const today = useSheetToday(sheetId, user);
-  const { scoreSettled: settled } = personSplit(person, claims, rate, floor, late);
+  const people = usePeople(sheetId).data ?? [];
+  const { scoreSettled: settled } = personSplit(person, claims, rate, floor, late, people);
   const o = overdue(claims, person, today, rate, floor, late);
   const settings = useSettings(sheetId).data;
   const score = personScore(settled, o.count);

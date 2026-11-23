@@ -8,6 +8,7 @@ import { peopleQuery } from '../people/people';
 import { statementsQuery } from '../statements/statements';
 import { claimsQuery } from '../claims/claims';
 import { notesQuery } from '../notes/notes';
+import { settingsQuery } from '../roles/roles';
 
 type SheetView = { id: string };
 
@@ -31,12 +32,14 @@ export function SheetPicker() {
       await queryClient.invalidateQueries({ predicate: other, refetchType: 'none' });
       // The sheet shows as active once its people, their statement figures and its claims are
       // read, so a row never shows a figure (or a claim's comments) it has not loaded yet; its notes
-      // too, so the notes list on screen is the stored one from the start.
+      // too, so the notes list on screen is the stored one from the start; and its settings, whose
+      // roles decide which people the list shows, so the rows are there as soon as it is active.
       await Promise.all([
         queryClient.prefetchQuery(peopleQuery(sheet.id)),
         queryClient.prefetchQuery(statementsQuery(sheet.id)),
         queryClient.prefetchQuery(claimsQuery(sheet.id)),
         queryClient.prefetchQuery(notesQuery(sheet.id)),
+        queryClient.prefetchQuery(settingsQuery(sheet.id)),
       ]);
       setCurrent(sheet.id);
     },

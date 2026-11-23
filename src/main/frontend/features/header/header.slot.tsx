@@ -32,7 +32,7 @@ function useMyFigures(sheetId: string, user: string, people: Person[]): { due: s
   const me = personFor(people, user);
   if (!me) return { due: '', overdue: '' };
   return {
-    due: showDue(personDue(me, claims, rate, today, floor, late, cap)),
+    due: showDue(personDue(me, claims, rate, today, floor, late, cap, people)),
     overdue: showHundredths(personOverdue(claims, me, today, rate, floor, late).total),
   };
 }

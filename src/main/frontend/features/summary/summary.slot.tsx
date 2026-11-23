@@ -64,7 +64,7 @@ function Summary({ sheetId, user }: { sheetId: string; user: string }) {
         <tbody>
           {GRADES.map((g) => {
             const onGrade = active.filter((p) => gradeToday(p) === g);
-            const total = onGrade.reduce((acc, p) => acc + (personDue(p, claims, rate, today, floor, late, cap) ?? 0n), 0n);
+            const total = onGrade.reduce((acc, p) => acc + (personDue(p, claims, rate, today, floor, late, cap, people) ?? 0n), 0n);
             return (
               <tr key={g} data-testid={`summary-grade-${g}`}>
                 <td>{g}</td>

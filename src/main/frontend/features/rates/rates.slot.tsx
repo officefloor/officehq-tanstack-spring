@@ -281,31 +281,68 @@ function RatePreview({ sheetId, user }: { sheetId: string; user: string }) {
  *  rate in force on the claim's date, rounded by the policy date. An overdue claim adds its late charge. Nothing that counts sums to 0.00. A live
  *  claim with no rate on its date has no figure: the total is n/a when no claim has a figure and the
  *  grade has no rate on the sheet's today, otherwise the sum of the figures there are. */
-export function personFigures(person: Person, claims: Claim[], rate: RateOn, today: string, floor: FloorOn, late: Late): bigint | null {
+export function personFigures(person: Person, claims: Claim[], rate: RateOn, today: string, floor: FloorOn, late: Late,
+  people: Person[] = []): bigint | null {
   const pct = today ? rate(gradeOn(person, today), today) : undefined;
   let total = 0n;
   let anyFigure = false;
-  for (const c of claims) {
-    if (c.personId !== person.id || !countsFor(c, person)) continue;
-    const figure = withLate(c, countingFigure(c, person, rate, late.roundsBy), late, floor);
-    if (figure === null) continue;
+  for (const { figure } of personParts(person, claims, people, rate, floor, late)) {
     total += figure;
     anyFigure = true;
   }
   return pct === undefined && !anyFigure ? null : total;
 }
 
+/** A holder's part of a due (hundredths): the due times the share (hundredths of a percent)
+ *  divided by 100, rounded half to even to hundredths. */
+export function sharePart(due: bigint, share: string): bigint {
+  const n = due * hundredths(share);
+  const d = 10000n;
+  const neg = n < 0n;
+  const a = neg ? -n : n;
+  let q = a / d;
+  const r = a % d;
+  if (r * 2n > d || (r * 2n === d && q % 2n === 1n)) q += 1n;
+  return neg ? -q : q;
+}
+
+/** The figures (with late charges) a person counts, each with its claim: of their own claims that
+ *  count, the due less the parts of the people it is shared with; of the claims shared with them
+ *  that count for their own person, their part. A claim with no figure adds nothing. */
+export function personParts(person: Person, claims: Claim[], people: Person[], rate: RateOn, floor: FloorOn,
+  late: Late): { claim: Claim; figure: bigint }[] {
+  const out: { claim: Claim; figure: bigint }[] = [];
+  for (const c of claims) {
+    const shares = c.shares ?? [];
+    if (c.personId === person.id) {
+      if (!countsFor(c, person)) continue;
+      const figure = withLate(c, countingFigure(c, person, rate, late.roundsBy), late, floor);
+      if (figure === null) continue;
+      out.push({ claim: c, figure: shares.reduce((own, h) => own - sharePart(figure, h.share), figure) });
+      continue;
+    }
+    const held = shares.find((h) => h.personId === person.id);
+    if (!held) continue;
+    const owner = people.find((p) => p.id === c.personId);
+    if (!owner || !countsFor(c, owner)) continue;
+    const figure = withLate(c, countingFigure(c, owner, rate, late.roundsBy), late, floor);
+    if (figure === null) continue;
+    out.push({ claim: c, figure: sharePart(figure, held.share) });
+  }
+  return out;
+}
+
 /** A person's due-total as everything shows and adds it up: the sum of their figures
  *  ({@link personFigures}) held to the sheet's cap; n/a is not capped. */
 export function personDue(person: Person, claims: Claim[], rate: RateOn, today: string, floor: FloorOn, late: Late,
-  cap: bigint | null): bigint | null {
-  return capped(personFigures(person, claims, rate, today, floor, late), cap);
+  cap: bigint | null, people: Person[] = []): bigint | null {
+  return capped(personFigures(person, claims, rate, today, floor, late, people), cap);
 }
 
 /** A person's excess: how far the sum of their figures is above the cap, else 0.00. */
 export function personExcess(person: Person, claims: Claim[], rate: RateOn, today: string, floor: FloorOn, late: Late,
-  cap: bigint | null): bigint {
-  const sum = personFigures(person, claims, rate, today, floor, late);
+  cap: bigint | null, people: Person[] = []): bigint {
+  const sum = personFigures(person, claims, rate, today, floor, late, people);
   return sum === null || cap === null || sum <= cap ? 0n : sum - cap;
 }
 
@@ -314,14 +351,12 @@ export function personExcess(person: Person, claims: Claim[], rate: RateOn, toda
  *  corrections included) and OPEN or PENDING ones. The two add up to the untrimmed, uncapped
  *  due-total; a claim with no figure adds nothing. `scoreSettled` is the settled figures of the
  *  SETTLED claims that correct nothing (corrections left out), as the score counts them. */
-export function personSplit(person: Person, claims: Claim[], rate: RateOn, floor: FloorOn, late: Late): { settled: bigint; open: bigint; scoreSettled: bigint } {
+export function personSplit(person: Person, claims: Claim[], rate: RateOn, floor: FloorOn, late: Late,
+  people: Person[] = []): { settled: bigint; open: bigint; scoreSettled: bigint } {
   let settled = 0n;
   let open = 0n;
   let scoreSettled = 0n;
-  for (const c of claims) {
-    if (c.personId !== person.id || !countsFor(c, person)) continue;
-    const figure = withLate(c, countingFigure(c, person, rate, late.roundsBy), late, floor);
-    if (figure === null) continue;
+  for (const { claim: c, figure } of personParts(person, claims, people, rate, floor, late)) {
     if (c.status === 'SETTLED') {
       settled += figure;
       if (c.corrects === null || c.corrects === undefined || c.corrects === '') scoreSettled += figure;
@@ -335,7 +370,8 @@ function usePersonSplit(sheetId: string, user: string) {
   const rate = useRateOn(sheetId);
   const floor = useFloor(sheetId);
   const late = useLate(sheetId, user);
-  return (person: Person) => personSplit(person, claims.data ?? [], rate, floor, late);
+  const people = usePeople(sheetId);
+  return (person: Person) => personSplit(person, claims.data ?? [], rate, floor, late, people.data ?? []);
 }
 
 function SettledHead() {
@@ -395,7 +431,8 @@ export function usePersonDueOf(sheetId: string, user: string): (person: Person) 
   const floor = useFloor(sheetId);
   const late = useLate(sheetId, user);
   const cap = useCap(sheetId);
-  return (person: Person) => personDue(person, claims.data ?? [], rate, today, floor, late, cap);
+  const people = usePeople(sheetId);
+  return (person: Person) => personDue(person, claims.data ?? [], rate, today, floor, late, cap, people.data ?? []);
 }
 
 function PersonDueTotal({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
@@ -406,8 +443,9 @@ function PersonDueTotal({ sheetId, user, person }: { sheetId: string; user: stri
   const floor = useFloor(sheetId);
   const late = useLate(sheetId, user);
   const cap = useCap(sheetId);
+  const people = usePeople(sheetId);
   if (!shows('due-total')) return <></>;
-  return <td data-testid="person-due-total">{showDue(personDue(person, claims.data ?? [], rate, today, floor, late, cap))}</td>;
+  return <td data-testid="person-due-total">{showDue(personDue(person, claims.data ?? [], rate, today, floor, late, cap, people.data ?? []))}</td>;
 }
 
 function PersonExcess({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
@@ -418,8 +456,9 @@ function PersonExcess({ sheetId, user, person }: { sheetId: string; user: string
   const floor = useFloor(sheetId);
   const late = useLate(sheetId, user);
   const cap = useCap(sheetId);
+  const people = usePeople(sheetId);
   if (!shows('excess')) return <></>;
-  return <td data-testid="person-excess">{showHundredths(personExcess(person, claims.data ?? [], rate, today, floor, late, cap))}</td>;
+  return <td data-testid="person-excess">{showHundredths(personExcess(person, claims.data ?? [], rate, today, floor, late, cap, people.data ?? []))}</td>;
 }
 
 function ClaimDue({ sheetId, user, person, claim }: { sheetId: string; user: string; person: Person; claim: Claim }) {
@@ -443,7 +482,7 @@ export function useSheetDueTotal(sheetId: string, user: string): bigint {
   const late = useLate(sheetId, user);
   const cap = useCap(sheetId);
   const figures = (people.data ?? [])
-    .map((p) => personDue(p, claims.data ?? [], rate, today, floor, late, cap))
+    .map((p) => personDue(p, claims.data ?? [], rate, today, floor, late, cap, people.data ?? []))
     .filter((d): d is bigint => d != null);
   return trimmedSum(figures);
 }

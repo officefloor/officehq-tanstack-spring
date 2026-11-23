@@ -132,9 +132,12 @@ export function isRolesList(v: string): boolean {
 /** The query key for the sheet's settings; loading the sheet resets everything under ['sheet', id]. */
 export const settingsKey = (sheetId: string) => ['sheet', sheetId, 'settings'] as const;
 
+/** The query for the sheet's settings and roles. */
+export const settingsQuery = (sheetId: string) => ({
+  queryKey: settingsKey(sheetId),
+  queryFn: () => getJson<Settings>(`/api/sheets/${encodeURIComponent(sheetId)}/settings`),
+});
+
 export function useSettings(sheetId: string) {
-  return useQuery({
-    queryKey: settingsKey(sheetId),
-    queryFn: () => getJson<Settings>(`/api/sheets/${encodeURIComponent(sheetId)}/settings`),
-  });
+  return useQuery(settingsQuery(sheetId));
 }

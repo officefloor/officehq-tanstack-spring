@@ -67,7 +67,13 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   comments: ClaimComment[];
   /** The claim's lines, in the order added; with lines, its amount is their total. */
   lines: ClaimLine[];
+  /** The people the claim is shared with, in the order shared, each with their share (a percent,
+   *  two decimals): each holds that part of the claim's due; its own person keeps the rest. */
+  shares: ClaimShare[];
 };
+
+/** A holder of a part of a claim: the person and their share (two decimals). */
+export type ClaimShare = { personId: number; share: string };
 
 /** A line of a claim: its label, quantity and unit amount (two decimals). */
 export type ClaimLine = { label: string; qty: number; unit: string };

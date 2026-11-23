@@ -79,7 +79,7 @@ function ExportPeople({ sheetId, user }: { sheetId: string; user: string }) {
         p.name,
         today ? gradeOn(p, today) : p.grade,
         p.retiredFrom ?? '',
-        showDue(personDue(p, claims.data ?? [], rate, today, floor, late, cap)),
+        showDue(personDue(p, claims.data ?? [], rate, today, floor, late, cap, people.data ?? [])),
       ]);
     }
     save(toCsv(rows), `people-${sheetId}.csv`);
