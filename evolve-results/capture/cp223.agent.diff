@@ -1,0 +1,362 @@
+diff --git a/src/main/frontend/features/grades/grades.slot.tsx b/src/main/frontend/features/grades/grades.slot.tsx
+new file mode 100644
+index 0000000..41cd523
+--- /dev/null
++++ b/src/main/frontend/features/grades/grades.slot.tsx
+@@ -0,0 +1,74 @@
++import { useState } from 'react';
++import type { FormEvent } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { SheetMain } from '../../slots/defs/sheetMain';
++import { useSubmitOnce } from '../../query/useSubmitOnce';
++import { GRADES } from '../people/people';
++import { gradesKey, useGrades } from './grades';
++import type { Grade } from './grades';
++
++/** The grades and the retiring of one: a retired grade stays with the people on it, but can no
++ *  longer be chosen for a new person or in an edit. Retiring a grade already retired is refused. */
++function Grades({ sheetId, user }: { sheetId: string; user: string }) {
++  const grades = useGrades(sheetId).data ?? [];
++  const [grade, setGrade] = useState<string>(GRADES[0]);
++  const [error, setError] = useState('');
++  const queryClient = useQueryClient();
++  const once = useSubmitOnce();
++
++  const retire = useMutation({
++    mutationFn: (g: string) =>
++      postJson<Grade[]>(`/api/sheets/${encodeURIComponent(sheetId)}/grades/retire`, { user, grade: g }),
++    onSuccess: (list) => queryClient.setQueryData(gradesKey(sheetId), list),
++    onError: () => setError('That grade could not be retired.'),
++  });
++
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    setError('');
++    once(() => retire.mutateAsync(grade));
++  };
++
++  return (
++    <section data-testid="grades-panel">
++      <h2>Grades</h2>
++      <table>
++        <tbody>
++          {grades.map((g) => (
++            <tr key={g.grade} data-testid={`grade-row-${g.grade}`}>
++              <td data-testid="grade-code">{g.grade}</td>
++              <td data-testid="grade-retired">{g.retired ? 'yes' : 'no'}</td>
++            </tr>
++          ))}
++        </tbody>
++      </table>
++      <form onSubmit={submit}>
++        <select
++          data-testid="grade-retire-select"
++          value={grade}
++          onChange={(e) => {
++            setGrade(e.target.value);
++            setError('');
++          }}
++        >
++          {GRADES.map((g) => (
++            <option key={g} value={g}>
++              {g}
++            </option>
++          ))}
++        </select>{' '}
++        <button type="submit" data-testid="grade-retire" disabled={retire.isPending}>
++          Retire grade
++        </button>
++        {error && (
++          <span role="alert" data-testid="grade-error">
++            {error}
++          </span>
++        )}
++      </form>
++    </section>
++  );
++}
++
++export const contribution = SheetMain.fill({ order: 7.25, Component: Grades });
+diff --git a/src/main/frontend/features/grades/grades.ts b/src/main/frontend/features/grades/grades.ts
+new file mode 100644
+index 0000000..ca9e1b5
+--- /dev/null
++++ b/src/main/frontend/features/grades/grades.ts
+@@ -0,0 +1,16 @@
++import { useQuery } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++
++/** One grade and whether it is retired on the sheet. */
++export type Grade = { grade: string; retired: boolean };
++
++/** The query key for the sheet's grades; loading the sheet resets everything under ['sheet', id]. */
++export const gradesKey = (sheetId: string) => ['sheet', sheetId, 'grades'] as const;
++
++/** Every grade, in order, each with whether it is retired. */
++export function useGrades(sheetId: string) {
++  return useQuery({
++    queryKey: gradesKey(sheetId),
++    queryFn: () => getJson<Grade[]>(`/api/sheets/${encodeURIComponent(sheetId)}/grades`),
++  });
++}
+diff --git a/src/main/java/net/officefloor/hq/app/grade/GradeController.java b/src/main/java/net/officefloor/hq/app/grade/GradeController.java
+new file mode 100644
+index 0000000..4a1ea1e
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/grade/GradeController.java
+@@ -0,0 +1,46 @@
++package net.officefloor.hq.app.grade;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Size;
++import java.util.List;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/sheets/{sheetId}/grades")
++public class GradeController {
++
++    public record RetireRequest(@NotBlank @Size(max = 200) String user, @NotNull @Size(max = 20) String grade) {
++    }
++
++    /** One grade and whether it is retired on the sheet. */
++    public record GradeView(String grade, boolean retired) {
++    }
++
++    private final GradeService service;
++
++    public GradeController(GradeService service) {
++        this.service = service;
++    }
++
++    /** Every grade, in order, each with whether it is retired. */
++    @GetMapping
++    public List<GradeView> list(@PathVariable String sheetId) {
++        return views(service.retired(sheetId.trim()));
++    }
++
++    @PostMapping("/retire")
++    public List<GradeView> retire(@PathVariable String sheetId, @Valid @RequestBody RetireRequest request) {
++        return views(service.retire(sheetId.trim(), request.user().trim(), request.grade()).retiredGradeList());
++    }
++
++    private static List<GradeView> views(List<String> retired) {
++        return GradeService.GRADES.stream().map(g -> new GradeView(g, retired.contains(g))).toList();
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/grade/GradeService.java b/src/main/java/net/officefloor/hq/app/grade/GradeService.java
+new file mode 100644
+index 0000000..7a0bb1f
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/grade/GradeService.java
+@@ -0,0 +1,53 @@
++package net.officefloor.hq.app.grade;
++
++import java.util.List;
++import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.sheet.Sheet;
++import net.officefloor.hq.app.sheet.SheetRepository;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.server.ResponseStatusException;
++
++/** The grades a person can hold on each sheet, and their retirement. */
++@Service
++public class GradeService {
++
++    /** The grades a person can hold. */
++    public static final List<String> GRADES = List.of("A", "B", "C");
++
++    private final SheetService sheets;
++    private final SheetRepository sheetRepository;
++    private final Audit audit;
++
++    public GradeService(SheetService sheets, SheetRepository sheetRepository, Audit audit) {
++        this.sheets = sheets;
++        this.sheetRepository = sheetRepository;
++        this.audit = audit;
++    }
++
++    /** The grades retired on the sheet, in the order retired. */
++    @Transactional(readOnly = true)
++    public List<String> retired(String sheetId) {
++        return sheetRepository.findById(sheetId).map(Sheet::retiredGradeList).orElse(List.of());
++    }
++
++    /** Retire a grade: GRADE_RETIRED. People on it keep it, but it can no longer be chosen. Anything
++     *  not a grade, or a grade already retired, is refused. */
++    @Transactional
++    public Sheet retire(String sheetId, String user, String grade) {
++        String value = grade == null ? "" : grade.trim();
++        if (!GRADES.contains(value)) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a grade: " + value);
++        }
++        Sheet sheet = sheets.lock(sheetId, user);
++        if (sheet.isGradeRetired(value)) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "Grade " + value + " is already retired");
++        }
++        sheet.retireGrade(value);
++        Sheet saved = sheetRepository.saveAndFlush(sheet);
++        audit.recordOnCommit("GRADE_RETIRED sheet=" + sheetId + " by=" + user + " grade=" + value);
++        return saved;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonImportService.java b/src/main/java/net/officefloor/hq/app/person/PersonImportService.java
+index 083b53f..2f4900e 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonImportService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonImportService.java
+@@ -48,7 +48,7 @@ public class PersonImportService {
+ 
+     @Transactional
+     public Outcome importPeople(String sheetId, String user, String text) {
+-        String defaultGrade = sheets.findById(sheetId).map(Sheet::defaultGradeOrA).orElse("A");
++        String defaultGrade = sheets.findById(sheetId).map(Sheet::gradeForNewPerson).orElse("A");
+         List<Line> lines = new ArrayList<>();
+         for (String raw : text.split("\\r?\\n")) {
+             if (!raw.isBlank()) {
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 18a53f9..7ebb60f 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -85,6 +85,7 @@ public class PersonService {
+         requireFreeInTree(sheetId, List.of(trimmed), -1L);
+         String key = contactKey(contact);
+         requireUniqueContact(sheetId, key, -1L);
++        requireNotRetired(sheetId, grade);
+         Person person = new Person(sheetId, trimmed, grade);
+         if (termsFrom != null) {
+             if (terms != null) {
+@@ -145,6 +146,7 @@ public class PersonService {
+         LocalDate today = sheets.today(sheetId);
+         // A save leaving the grade as the row showed it, with no from-date, records nothing.
+         if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
++            requireNotRetired(sheetId, grade);
+             person.setGradeFrom(gradeFrom != null ? gradeFrom : today, grade);
+         }
+         // Terms that change what the person had recorded are audited with the terms in force on the
+@@ -429,6 +431,13 @@ public class PersonService {
+         return contact.trim().toLowerCase(java.util.Locale.ROOT);
+     }
+ 
++    /** Refuses a grade retired on the sheet: it cannot be chosen for a new person or in an edit. */
++    private void requireNotRetired(String sheetId, String grade) {
++        if (sheets.isGradeRetired(sheetId, grade)) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "Grade " + grade + " is retired");
++        }
++    }
++
+     /** Refuses a contact already held by another person on the sheet. */
+     private void requireUniqueContact(String sheetId, String contact, long exceptId) {
+         if (contact != null && people.existsBySheetIdAndContactAndIdNot(sheetId, contact, exceptId)) {
+diff --git a/src/main/java/net/officefloor/hq/app/quickadd/QuickAddService.java b/src/main/java/net/officefloor/hq/app/quickadd/QuickAddService.java
+index 82e551b..f2bfbf6 100644
+--- a/src/main/java/net/officefloor/hq/app/quickadd/QuickAddService.java
++++ b/src/main/java/net/officefloor/hq/app/quickadd/QuickAddService.java
+@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
+ /**
+  * The quick-add bar: a draft claim, dated the sheet's today with an empty note, for a person named
+  * by typing. A name not on the sheet adds that person first, with the sheet's default grade (A when
+- * blank). The whole quick-add is
++ * blank or retired). The whole quick-add is
+  * one transaction: a refused claim leaves no new person behind and writes no audit record.
+  */
+ @Service
+@@ -38,7 +38,7 @@ public class QuickAddService {
+         String trimmed = name.trim();
+         Person person = people.findBySheetIdAndNameOrAlias(sheetId, trimmed)
+                 .orElseGet(() -> personService.add(sheetId, user, trimmed,
+-                        sheets.findById(sheetId).map(Sheet::defaultGradeOrA).orElse("A"), null, null));
++                        sheets.findById(sheetId).map(Sheet::gradeForNewPerson).orElse("A"), null, null));
+         return claimService.add(sheetId, user, person.getId(), amount, null, "");
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 8241a48..f936879 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -194,6 +194,10 @@ public class Sheet {
+     @Column(name = "default_grade")
+     private String defaultGrade;
+ 
++    /** The grades retired on the sheet (comma separated, in the order retired); null is none. */
++    @Column(name = "retired_grades")
++    private String retiredGrades;
++
+     /** The parent sheet's id, or null for none: its rates stand in where this sheet has none in force. */
+     @Column(name = "parent_id")
+     private String parentId;
+@@ -238,6 +242,7 @@ public class Sheet {
+         copy.alertThreshold = alertThreshold;
+         copy.proofKinds = proofKinds;
+         copy.defaultGrade = defaultGrade;
++        copy.retiredGrades = retiredGrades;
+         copy.fiscalStartMonth = fiscalStartMonth;
+         copy.lastSettleBatch = lastSettleBatch;
+         copy.clonedFrom = id;
+@@ -607,6 +612,30 @@ public class Sheet {
+         return defaultGrade == null || defaultGrade.isBlank() ? "A" : defaultGrade;
+     }
+ 
++    /** The grade a new person takes when none is given: the default grade, falling back to A when
++     *  blank or retired. */
++    public String gradeForNewPerson() {
++        String grade = defaultGradeOrA();
++        return isGradeRetired(grade) ? "A" : grade;
++    }
++
++    /** The grades retired on the sheet, in the order retired. */
++    public java.util.List<String> retiredGradeList() {
++        return retiredGrades == null || retiredGrades.isBlank() ? java.util.List.of()
++                : java.util.List.of(retiredGrades.split(","));
++    }
++
++    public boolean isGradeRetired(String grade) {
++        return retiredGradeList().contains(grade);
++    }
++
++    /** Retire a grade (one not already retired). */
++    public void retireGrade(String grade) {
++        java.util.List<String> list = new java.util.ArrayList<>(retiredGradeList());
++        list.add(grade);
++        retiredGrades = String.join(",", list);
++    }
++
+     /** The proof kinds listed, in order; empty when none. */
+     public java.util.List<String> proofKindList() {
+         return proofKinds == null || proofKinds.isBlank() ? java.util.List.of() : java.util.List.of(proofKinds.split(","));
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 4547c97..8a3dc24 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -260,6 +260,12 @@ public class SheetService {
+         return sheets.findById(sheetId).map(Sheet::getToday).orElseGet(() -> LocalDate.now(clock));
+     }
+ 
++    /** Whether the grade is retired on the sheet. */
++    @Transactional(readOnly = true)
++    public boolean isGradeRetired(String id, String grade) {
++        return sheets.findById(id).map(s -> s.isGradeRetired(grade)).orElse(false);
++    }
++
+     /** Refuses any change to an archived sheet, and any change by a user whose role on the sheet
+      *  is viewer: a viewer may change nothing (unless acting as a steward by delegation).
+      *  Every change to a sheet passes here (through {@link #lock} or directly) before it writes. */
+diff --git a/src/main/resources/db/migration/V118__sheet_retired_grades.sql b/src/main/resources/db/migration/V118__sheet_retired_grades.sql
+new file mode 100644
+index 0000000..819329f
+--- /dev/null
++++ b/src/main/resources/db/migration/V118__sheet_retired_grades.sql
+@@ -0,0 +1,3 @@
++-- The grades retired on the sheet (comma separated, in the order retired; null: none). A retired
++-- grade cannot be chosen for a new person nor given in an edit; people already on it keep it.
++ALTER TABLE sheet ADD COLUMN retired_grades VARCHAR(20);
