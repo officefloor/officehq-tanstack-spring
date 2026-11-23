@@ -19,8 +19,8 @@ import { fiscalYearOf, useSettings } from '../roles/roles';
 import { periodOf, periodsKey, usePeriods } from './periods';
 import type { Period } from './periods';
 
-type Fields = { name: string; from: string; to: string };
-const EMPTY: Fields = { name: '', from: '', to: '' };
+type Fields = { name: string; from: string; to: string; cap: string };
+const EMPTY: Fields = { name: '', from: '', to: '', cap: '' };
 
 /** An open period's due-total (a closed one shows the total fixed at closing): the figures (with late charges) of the
  *  claims that count whose due-by falls in it — the sum of every person's {@link personPeriodDue}. */
@@ -283,6 +283,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
         name: f.name.trim(),
         from: f.from === '' ? null : f.from,
         to: f.to,
+        cap: f.cap.trim() === '' ? null : Number(f.cap.trim()),
       }),
     onSuccess: async () => {
       setFields(EMPTY);
@@ -317,6 +318,11 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
       setError('The to-date must be on or after the from-date.');
       return;
     }
+    const cap = fields.cap.trim();
+    if (cap !== '' && (!/^\d+$/.test(cap) || Number(cap) < 1)) {
+      setError('Enter a cap as a whole number of at least 1, or leave it blank.');
+      return;
+    }
     once(() => save.mutateAsync(fields));
   };
 
@@ -335,6 +341,10 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
         <label>
           To{' '}
           <input type="date" data-testid="period-form-to" value={fields.to} onChange={(e) => change({ to: e.target.value })} />
+        </label>{' '}
+        <label>
+          Cap{' '}
+          <input inputMode="numeric" data-testid="period-form-cap" value={fields.cap} onChange={(e) => change({ cap: e.target.value })} />
         </label>{' '}
         <button type="submit" data-testid="period-form-submit" disabled={save.isPending}>
           Add period
@@ -356,6 +366,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
             <th>Closed</th>
             <th></th>
             <th>Fiscal year</th>
+            <th>Cap</th>
           </tr>
         </thead>
         <tbody>
@@ -369,6 +380,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
               </td>
               <PeriodClose sheetId={sheetId} user={user} period={p} />
               <td data-testid="period-fy">{fiscalYearOf(p.from, fiscalStart)}</td>
+              <td data-testid="period-cap">{p.cap ?? ''}</td>
             </tr>
           ))}
         </tbody>

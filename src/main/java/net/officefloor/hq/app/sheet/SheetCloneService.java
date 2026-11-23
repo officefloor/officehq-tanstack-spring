@@ -237,7 +237,9 @@ public class SheetCloneService {
 
         // Periods, all open.
         for (Period p : periods.findBySheetIdOrderByFromDateAsc(sheetId)) {
-            periods.save(new Period(target, p.getName(), p.getFromDate(), p.getToDate()));
+            Period copy = new Period(target, p.getName(), p.getFromDate(), p.getToDate());
+            copy.setClaimCap(p.getClaimCap());
+            periods.save(copy);
         }
         flushAll();
 

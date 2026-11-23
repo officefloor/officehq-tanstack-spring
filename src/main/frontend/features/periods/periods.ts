@@ -14,6 +14,8 @@ export type Period = {
   soft: boolean;
   closedTotal: string | null;
   personTotals: Record<string, string>;
+  /** The most OPEN or PENDING claims a person may have in the period; null for no cap. */
+  cap: number | null;
 };
 
 /** The query key for the sheet's periods; loading the sheet resets everything under ['sheet', id]. */

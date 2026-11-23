@@ -36,13 +36,14 @@ public class PeriodController {
             @NotBlank @Size(max = 200) String user,
             @NotBlank @Size(max = 200) @Pattern(regexp = "\\s*\\S+\\s*") String name,
             LocalDate from,
-            @NotNull LocalDate to) {
+            @NotNull LocalDate to,
+            @Min(1) Integer cap) {
     }
 
     /** {@code closed} is a full close and {@code soft} a soft close; {@code closedTotal} is the due-total fixed at either (two decimals), or null while open;
      *  {@code personTotals} each person's due-total fixed at closing, by person id (empty while open). */
     public record PeriodView(long id, String name, LocalDate from, LocalDate to, boolean closed,
-            String closedTotal, Map<Long, String> personTotals, boolean soft) {
+            String closedTotal, Map<Long, String> personTotals, boolean soft, Integer cap) {
         static PeriodView of(Period p) {
             Map<Long, String> totals = new TreeMap<>();
             p.getPersonTotals().forEach((person, total) ->
@@ -50,7 +51,7 @@ public class PeriodController {
             return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(),
                     p.getClosedTotal() == null ? null
                             : p.getClosedTotal().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                    totals, p.isSoftClosed());
+                    totals, p.isSoftClosed(), p.getClaimCap());
         }
     }
 
@@ -84,7 +85,7 @@ public class PeriodController {
     @ResponseStatus(HttpStatus.CREATED)
     public PeriodView add(@PathVariable String sheetId, @Valid @RequestBody PeriodRequest request) {
         return PeriodView.of(service.add(sheetId.trim(), request.user().trim(), request.name(),
-                request.from(), request.to()));
+                request.from(), request.to(), request.cap()));
     }
 
     /** Months to generate periods for; a missing from-date is the sheet's today. */

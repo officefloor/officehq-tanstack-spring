@@ -55,6 +55,10 @@ public class Period {
     @Column(name = "soft_closed", nullable = false)
     private boolean softClosed;
 
+    /** The most OPEN or PENDING claims a person may have in the period (at least 1); null for no cap. */
+    @Column(name = "claim_cap")
+    private Integer claimCap;
+
     protected Period() {
     }
 
@@ -63,6 +67,14 @@ public class Period {
         this.name = name;
         this.fromDate = fromDate;
         this.toDate = toDate;
+    }
+
+    public Integer getClaimCap() {
+        return claimCap;
+    }
+
+    public void setClaimCap(Integer claimCap) {
+        this.claimCap = claimCap;
     }
 
     public Long getId() {

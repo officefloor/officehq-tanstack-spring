@@ -430,6 +430,7 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who last edited a claim cannot settle it");
         }
         if (status == ClaimStatus.OPEN) {
+            requireUnderPeriodCap(sheetId, claim);
             requireNoteIfAboveThreshold(sheetId, user, claim);
             number(sheetId, user, claim);
             claim.setOpenedBy(user);
@@ -1013,6 +1014,24 @@ public class ClaimService {
 
     private static String dueText(Claim claim) {
         return claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString();
+    }
+
+    /** Refuse opening a claim when the period its due-by falls in caps open claims and its person
+     *  already has that many OPEN or PENDING claims in it. */
+    private void requireUnderPeriodCap(String sheetId, Claim claim) {
+        Period period = periods.periodOf(sheetId, claim.getDueBy()).orElse(null);
+        if (period == null || period.getClaimCap() == null) {
+            return;
+        }
+        long held = claims.findBySheetIdAndPersonId(sheetId, claim.getPersonId()).stream()
+                .filter(c -> !c.getId().equals(claim.getId()))
+                .filter(c -> c.getStatus() == ClaimStatus.OPEN || c.getStatus() == ClaimStatus.PENDING)
+                .filter(c -> c.getDueBy() != null && period.contains(c.getDueBy()))
+                .count();
+        if (held >= period.getClaimCap()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The person already has " + period.getClaimCap() + " open claims in period " + period.getName());
+        }
     }
 
     /** Give a claim being opened its number: while period numbering is on (a from-date set and the
