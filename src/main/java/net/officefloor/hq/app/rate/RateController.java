@@ -26,18 +26,19 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/sheets/{sheetId}/rates")
 public class RateController {
 
-    /** A rate as entered: a grade, an optional from-date and a percent of 0.00 or more with up to two decimals. */
+    /** A rate as entered: a grade, an optional from-date, an optional to-date (not before the from-date) and a percent of 0.00 or more with up to two decimals. */
     public record RateRequest(
             @NotBlank @Size(max = 200) String user,
             @NotNull @Pattern(regexp = "[ABC]") String grade,
             LocalDate from,
+            LocalDate to,
             @NotNull @DecimalMin("0.00") @Digits(integer = 5, fraction = 2) BigDecimal rate) {
     }
 
-    /** A rate as the screen sees it; {@code rate} is a string with exactly two decimals, {@code from} null from the start. */
-    public record RateView(String grade, LocalDate from, String rate) {
+    /** A rate as the screen sees it; {@code rate} is a string with exactly two decimals, {@code from} null from the start, {@code to} null with no end. */
+    public record RateView(String grade, LocalDate from, LocalDate to, String rate) {
         static RateView of(Rate r) {
-            return new RateView(r.getGrade(), r.getFromDate(),
+            return new RateView(r.getGrade(), r.getFromDate(), r.getToDate(),
                     r.getRate().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
         }
     }
@@ -56,7 +57,7 @@ public class RateController {
 
     @PostMapping
     public RateView set(@PathVariable String sheetId, @Valid @RequestBody RateRequest request) {
-        return RateView.of(service.set(sheetId.trim(), request.user().trim(), request.grade(), request.from(), request.rate()));
+        return RateView.of(service.set(sheetId.trim(), request.user().trim(), request.grade(), request.from(), request.to(), request.rate()));
     }
 
     /** Two users setting a new rate for the same grade and from-date at once: the loser is refused. */

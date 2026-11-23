@@ -181,17 +181,7 @@ public class RollupService {
     }
 
     private static Optional<Rate> inForce(List<Rate> sheetRates, String grade, LocalDate day) {
-        Rate best = null;
-        for (Rate r : sheetRates) {
-            if (!Objects.equals(r.getGrade(), grade) || !r.appliesOn(day)) {
-                continue;
-            }
-            if (best == null || r.getFromDate() != null
-                    && (best.getFromDate() == null || r.getFromDate().isAfter(best.getFromDate()))) {
-                best = r;
-            }
-        }
-        return Optional.ofNullable(best);
+        return net.officefloor.hq.app.rate.RateService.inForce(sheetRates, grade, day);
     }
 
     /** A counting claim's figure in its person's due-total: a settled claim's frozen figure, else the

@@ -31,13 +31,18 @@ public class Rate {
     @Column(name = "from_date")
     private LocalDate fromDate;
 
+    /** The last day the rate is in force (inclusive); null when it has no end. */
+    @Column(name = "to_date")
+    private LocalDate toDate;
+
     protected Rate() {
     }
 
-    public Rate(String sheetId, String grade, LocalDate fromDate, BigDecimal rate) {
+    public Rate(String sheetId, String grade, LocalDate fromDate, LocalDate toDate, BigDecimal rate) {
         this.sheetId = sheetId;
         this.grade = grade;
         this.fromDate = fromDate;
+        this.toDate = toDate;
         this.rate = rate;
     }
 
@@ -57,9 +62,23 @@ public class Rate {
         return fromDate;
     }
 
-    /** Whether the rate is in force on the given day (its from-date is on or before it). */
+    public LocalDate getToDate() {
+        return toDate;
+    }
+
+    public void setToDate(LocalDate toDate) {
+        this.toDate = toDate;
+    }
+
+    /** Whether the rate has started by the given day (its from-date is on or before it); the rate
+     *  that would apply on a day is the started one with the latest from-date. */
     public boolean appliesOn(LocalDate day) {
         return fromDate == null || !fromDate.isAfter(day);
+    }
+
+    /** Whether the rate has ended before the given day (its to-date is before it). */
+    public boolean endedBy(LocalDate day) {
+        return toDate != null && toDate.isBefore(day);
     }
 
     /** The due on an amount at this rate: amount times the percent, / 100, rounded to two decimals

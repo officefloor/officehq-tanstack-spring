@@ -7,8 +7,9 @@ import type { Person } from '../people/people';
 import { useSettings } from '../roles/roles';
 
 /** A sheet's rate for one grade; `rate` is a percent string with exactly two decimals, in force from
- *  `from` (yyyy-mm-dd), or from the beginning of time when `from` is null. */
-export type Rate = { grade: string; from: string | null; rate: string };
+ *  `from` (yyyy-mm-dd), or from the beginning of time when `from` is null, through `to` (inclusive),
+ *  or with no end when `to` is null. */
+export type Rate = { grade: string; from: string | null; to: string | null; rate: string };
 
 /** The query key for the sheet's rates; loading the sheet resets everything under ['sheet', id]. */
 export const ratesKey = (sheetId: string) => ['sheet', sheetId, 'rates'] as const;
@@ -25,7 +26,8 @@ export function useRates(sheetId: string) {
 export type RateOn = (grade: string, day: string) => string | undefined;
 
 /** The grade's rate in force on a day: the one with the latest from-date on or before it, a rate
- *  with no from-date applying from the beginning of time. */
+ *  with no from-date applying from the beginning of time; none when that rate's to-date is before
+ *  the day (an earlier rate does not take over). */
 export function rateOn(rates: Rate[], grade: string, day: string): string | undefined {
   // yyyy-mm-dd compares as text; no from-date ('') sorts before every date.
   let best: Rate | undefined;
@@ -33,6 +35,7 @@ export function rateOn(rates: Rate[], grade: string, day: string): string | unde
     if (r.grade !== grade || (r.from ?? '') > day) continue;
     if (best === undefined || (r.from ?? '') > (best.from ?? '')) best = r;
   }
+  if (best?.to != null && best.to < day) return undefined;
   return best?.rate;
 }
 

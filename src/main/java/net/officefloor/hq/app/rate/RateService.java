@@ -9,8 +9,10 @@ import java.util.Optional;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 /** The sheet's rates for each grade, each in force from its from-date. */
 @Service
@@ -39,17 +41,28 @@ public class RateService {
                 .toList();
     }
 
-    /** The grade's rate in force on a day: the one with the latest from-date on or before it. */
+    /** The grade's rate in force on a day: the one with the latest from-date on or before it,
+     *  unless that one's to-date is before the day (then none). */
     @Transactional(readOnly = true)
     public Optional<Rate> inForce(String sheetId, String grade, LocalDate day) {
-        return rates.findBySheetIdAndGrade(sheetId, grade).stream()
-                .filter(r -> r.appliesOn(day))
-                .max(BY_FROM);
+        return inForce(rates.findBySheetIdAndGrade(sheetId, grade), grade, day);
     }
 
-    /** Set the grade's rate from a from-date (null: from the start), replacing one already there. */
+    /** The grade's rate in force on a day among the given rates (see {@link #inForce(String, String, LocalDate)}). */
+    public static Optional<Rate> inForce(List<Rate> sheetRates, String grade, LocalDate day) {
+        return sheetRates.stream()
+                .filter(r -> r.getGrade().equals(grade) && r.appliesOn(day))
+                .max(BY_FROM)
+                .filter(r -> !r.endedBy(day));
+    }
+
+    /** Set the grade's rate from a from-date (null: from the start) through an optional to-date,
+     *  replacing one already there. A to-date before the from-date is refused. */
     @Transactional
-    public Rate set(String sheetId, String user, String grade, LocalDate from, BigDecimal pct) {
+    public Rate set(String sheetId, String user, String grade, LocalDate from, LocalDate to, BigDecimal pct) {
+        if (from != null && to != null && to.isBefore(from)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A rate cannot end before it starts");
+        }
         sheets.load(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         BigDecimal value = pct.setScale(2, RoundingMode.UNNECESSARY);
@@ -59,13 +72,15 @@ public class RateService {
         Rate rate = existing
                 .map(r -> {
                     r.setRate(value);
+                    r.setToDate(to);
                     return r;
                 })
-                .orElseGet(() -> new Rate(sheetId, grade, from, value));
+                .orElseGet(() -> new Rate(sheetId, grade, from, to, value));
         Rate saved = rates.saveAndFlush(rate);
         audit.recordOnCommit("RATE_SET sheet=" + sheetId + " by=" + user
                 + " grade=" + grade + " rate=" + value.toPlainString()
-                + (from != null ? " from=" + from : ""));
+                + (from != null ? " from=" + from : "")
+                + (to != null ? " to=" + to : ""));
         rollup.recordChanges(sheetId, user, before);
         return saved;
     }

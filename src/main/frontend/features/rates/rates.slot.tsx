@@ -17,8 +17,8 @@ import { NA, PCT, claimDue, countingFigure, hundredths, rateOn, ratesKey, showDu
 import type { Rate, RateOn } from './rates';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 
-type Fields = { grade: string; pct: string; from: string };
-const EMPTY: Fields = { grade: 'A', pct: '', from: '' };
+type Fields = { grade: string; pct: string; from: string; to: string };
+const EMPTY: Fields = { grade: 'A', pct: '', from: '', to: '' };
 
 /** The sheet's rates, the rate in force on the sheet's today for each grade, and the form that sets one. */
 function Rates({ sheetId, user }: { sheetId: string; user: string }) {
@@ -34,10 +34,11 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
         user,
         grade: f.grade,
         from: f.from.trim() === '' ? null : f.from.trim(),
+        to: f.to.trim() === '' ? null : f.to.trim(),
         rate: f.pct.trim(),
       }),
     onSuccess: async () => {
-      setFields((prev) => ({ ...prev, pct: '', from: '' }));
+      setFields((prev) => ({ ...prev, pct: '', from: '', to: '' }));
       await queryClient.invalidateQueries({ queryKey: ratesKey(sheetId) });
     },
     onError: () => setError('That rate could not be set.'),
@@ -54,6 +55,12 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
     setError('');
     if (!PCT.test(fields.pct.trim())) {
       setError('Enter a percent of 0.00 or more, with up to two decimals.');
+      return;
+    }
+    const from = fields.from.trim();
+    const to = fields.to.trim();
+    if (from !== '' && to !== '' && to < from) {
+      setError('A rate cannot end before it starts.');
       return;
     }
     once(() => save.mutateAsync(fields));
@@ -91,6 +98,15 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
             onChange={(e) => change({ from: e.target.value })}
           />
         </label>{' '}
+        <label>
+          To{' '}
+          <input
+            type="date"
+            data-testid="rate-form-to"
+            value={fields.to}
+            onChange={(e) => change({ to: e.target.value })}
+          />
+        </label>{' '}
         <button type="submit" data-testid="rate-form-submit" disabled={save.isPending}>
           Set rate
         </button>
@@ -121,6 +137,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
           <tr>
             <th>Grade</th>
             <th>From</th>
+            <th>To</th>
             <th>Rate (%)</th>
           </tr>
         </thead>
@@ -129,6 +146,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
             <tr key={`${r.grade}-${r.from ?? 'start'}`} data-testid={`rate-row-${r.grade}-${r.from ?? 'start'}`}>
               <td>{r.grade}</td>
               <td data-testid="rate-from">{r.from ?? 'start'}</td>
+              <td data-testid="rate-to">{r.to ?? ''}</td>
               <td data-testid="rate-pct">{r.rate}</td>
             </tr>
           ))}
