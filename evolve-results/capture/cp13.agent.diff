@@ -1,0 +1,124 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index bbca3fb..0aeae70 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -29,7 +29,12 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user:
+     onSuccess: async () => {
+       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+     },
+-    onError: () => setError('That status change is not allowed.'),
++    onError: (_e, status) =>
++      setError(
++        status === 'SETTLED' && claim.openedBy === user
++          ? 'You opened this claim, so someone else must settle it.'
++          : 'That status change is not allowed.',
++      ),
+   });
+   return (
+     <>
+@@ -161,6 +166,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
+               <span data-testid="claim-amount">{c.amount}</span>{' '}
+               <span data-testid="claim-date">{c.date}</span>{' '}
+               <span data-testid="claim-note">{c.note}</span>{' '}
++              <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
+               <ClaimRow.Slot sheetId={sheetId} user={user} person={person} claim={c} />{' '}
+               <ClaimStatusControls sheetId={sheetId} user={user} claim={c} />{' '}
+               <button type="button" data-testid="claim-edit" onClick={() => openEditor(c)}>
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 4d86427..b5746ce 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -6,7 +6,9 @@ export type Claim = { id: number; personId: number; amount: string; date: string
+   /** The claim's number on the sheet, given when it is opened; null for a draft or void claim. */
+   number: number | null;
+   /** The due fixed when the claim was settled (two decimals); null while its due is live. */
+-  settledDue: string | null };
++  settledDue: string | null;
++  /** The user who opened the claim; null for a draft or void claim. */
++  openedBy: string | null };
+ 
+ /** A claim's status: DRAFT → OPEN → SETTLED; DRAFT or OPEN → VOID. */
+ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 5f40864..71c029e 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -47,6 +47,10 @@ public class Claim {
+     @Column(name = "settled_due", precision = 14, scale = 2)
+     private BigDecimal settledDue;
+ 
++    /** The user who opened the claim; null for a draft or void claim. */
++    @Column(name = "opened_by", length = 200)
++    private String openedBy;
++
+     protected Claim() {
+     }
+ 
+@@ -117,4 +121,12 @@ public class Claim {
+     public void setSettledDue(BigDecimal settledDue) {
+         this.settledDue = settledDue;
+     }
++
++    public String getOpenedBy() {
++        return openedBy;
++    }
++
++    public void setOpenedBy(String openedBy) {
++        this.openedBy = openedBy;
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index eb8126d..75ef8d8 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -34,14 +34,16 @@ public class ClaimController {
+     }
+ 
+     /** A claim as the screen sees it; {@code amount} is a string with exactly two decimals;
+-     *  {@code settledDue} is the due fixed at settling (two decimals), or null while the due is live. */
++     *  {@code settledDue} is the due fixed at settling (two decimals), or null while the due is live;
++     *  {@code openedBy} is the user who opened the claim, or null for a draft or void claim. */
+     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
+-            Long number, String settledDue) {
++            Long number, String settledDue, String openedBy) {
+         static ClaimView of(Claim c) {
+             return new ClaimView(c.getId(), c.getPersonId(),
+                     c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote(),
+                     c.getStatus(), c.getNumber(),
+-                    c.getSettledDue() == null ? null : c.getSettledDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
++                    c.getSettledDue() == null ? null : c.getSettledDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
++                    c.getOpenedBy());
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 724ad9e..bbe26e3 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -75,11 +75,17 @@ public class ClaimService {
+             throw new ResponseStatusException(HttpStatus.CONFLICT,
+                     "A " + claim.getStatus() + " claim cannot become " + status);
+         }
++        if (status == ClaimStatus.SETTLED && user.equals(claim.getOpenedBy())) {
++            // Four eyes: whoever opened a claim cannot also settle it.
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who opened a claim cannot settle it");
++        }
+         Long number = claim.getNumber();
+         if (status == ClaimStatus.OPEN) {
+             claim.setNumber(sheets.nextClaimNumber(sheetId, user));
++            claim.setOpenedBy(user);
+         } else if (status == ClaimStatus.VOID) {
+             claim.setNumber(null);
++            claim.setOpenedBy(null);
+         }
+         Person person = person(sheetId, claim.getPersonId());
+         if (status == ClaimStatus.SETTLED) {
+diff --git a/src/main/resources/db/migration/V11__claim_opened_by.sql b/src/main/resources/db/migration/V11__claim_opened_by.sql
+new file mode 100644
+index 0000000..d93e3e1
+--- /dev/null
++++ b/src/main/resources/db/migration/V11__claim_opened_by.sql
+@@ -0,0 +1,3 @@
++-- Who opened a claim: the user who moved it from DRAFT to OPEN. Null for a draft; voiding a claim
++-- clears it (as it clears the number). The user who opened a claim cannot settle it.
++ALTER TABLE claim ADD COLUMN opened_by VARCHAR(200);
