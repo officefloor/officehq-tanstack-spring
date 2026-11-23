@@ -143,7 +143,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
  *  rate in force on the claim's date, rounded half to even. An overdue claim adds its late charge. Nothing that counts sums to 0.00. A live
  *  claim with no rate on its date has no figure: the total is n/a when no claim has a figure and the
  *  grade has no rate on the sheet's today, otherwise the sum of the figures there are. */
-function personDue(person: Person, claims: Claim[], rate: RateOn, today: string, floor: bigint, late: Late): bigint | null {
+export function personDue(person: Person, claims: Claim[], rate: RateOn, today: string, floor: bigint, late: Late): bigint | null {
   const pct = today ? rate(person.grade, today) : undefined;
   let total = 0n;
   let anyFigure = false;
