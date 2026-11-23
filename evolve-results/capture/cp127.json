@@ -1,0 +1,64 @@
+{
+  "checkpoint": 127,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp127_my-figures",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The header shows the signed-in user's own figures when a person on the sheet has the user's name\n(by name or alias, as names are compared): that person's due-total and overdue-total; nothing when\nthere is no such person.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe header shows the signed-in user's own figures when a person on the sheet has the user's name\n(by name or alias, as names are compared): that person's due-total and overdue-total; nothing when\nthere is no such person.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "8526804e6c5fd9a48acdd3f56e27b195a6641fd0",
+  "reset_sha": "",
+  "preagent_sha": "10c3b091d10ef4272ae0f2766f653e4b5252e5f6",
+  "prev_sha": "10c3b091d10ef4272ae0f2766f653e4b5252e5f6",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.3894322,
+    "input_tokens": 24,
+    "output_tokens": 3375,
+    "cache_read_tokens": 340101,
+    "cache_creation_tokens": 31727,
+    "num_turns": 12,
+    "duration_ms": 209990,
+    "duration_api_ms": 33486,
+    "model": "claude-opus-5-5",
+    "session_id": "c543e157-2092-4f41-a671-bc1b334440c0",
+    "stop_reason": "success",
+    "result_text": "The header now shows your own figures, and all 4 Playwright tests pass under `bin/e2e`.\n\n**What it does:** the header looks for a person on the sheet whose name or one of whose aliases matches the signed-in user. Matching ignores case and surrounding spaces, the same way the server compares names. If it finds one, it shows two new values:\n- **`my-due-total`**: that person's due-total, worked out the same way as in their row, with the cap applied. It shows `n/a` when they have no figure.\n- **`my-overdue-total`**: that person's overdue-total.\n\nBoth are empty when no one on the sheet matches. They use the same data as the other header counters, so they update when the sheet is reloaded.\n\n**Where:** the whole change is in `src/main/frontend/features/header/header.slot.tsx`, and it reuses the existing due and overdue calculations. The server and stored data are unchanged. Nothing new is written to the audit file, because this change doesn't record any events.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.3894322,
+        "num_turns": 12,
+        "duration_ms": 209990,
+        "duration_api_ms": 33486,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp127.agent.jsonl",
+  "agent_diff_file": "cp127.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
