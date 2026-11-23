@@ -162,6 +162,31 @@ public class SheetService {
         return new Consolidated(count, due.toPlainString(), overdue.toPlainString(), gradeDueTotals, statusCounts);
     }
 
+    /** This sheet compared with another, one line per grade (in grade order):
+     *  {@code <grade> <this sheet's due-total> <the other's>}, each the summary's due-total for the
+     *  grade (people not retired on it added up, n/a adding nothing; 0.00 for a grade nobody holds).
+     *  Taken now ({@code day} null) or as of {@code day}. A sheet that does not exist gives no lines. */
+    @Transactional(readOnly = true)
+    public java.util.List<String> compare(String id, String other, LocalDate day,
+            java.util.List<String> grades) {
+        if (other == null || other.isBlank() || !sheets.existsById(other) || !sheets.existsById(id)) {
+            return java.util.List.of();
+        }
+        java.util.Map<String, java.math.BigDecimal> mine = gradeDue(id, day);
+        java.util.Map<String, java.math.BigDecimal> theirs = gradeDue(other, day);
+        java.math.BigDecimal zero = java.math.BigDecimal.ZERO.setScale(2);
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        for (String g : grades) {
+            lines.add(g + " " + mine.getOrDefault(g, zero).setScale(2).toPlainString() + " "
+                    + theirs.getOrDefault(g, zero).setScale(2).toPlainString());
+        }
+        return lines;
+    }
+
+    private java.util.Map<String, java.math.BigDecimal> gradeDue(String id, LocalDate day) {
+        return (day == null ? rollup.snapshot(id) : rollup.snapshotAsOf(id, day)).gradeDue();
+    }
+
     /** One person found by a tree search: their sheet, name, grade in force on that sheet's today
      *  (null when unknown) and due-total (plain, two decimals, or n/a). */
     public record Found(String sheet, String name, String grade, String dueTotal) {
