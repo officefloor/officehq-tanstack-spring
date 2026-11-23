@@ -348,6 +348,17 @@ function ExcessHead() {
   return <th>Excess</th>;
 }
 
+/** Each person's due-total as the row shows it (null for n/a), for sorting the list by it. */
+export function usePersonDueOf(sheetId: string, user: string): (person: Person) => bigint | null {
+  const claims = useClaims(sheetId);
+  const rate = useRateOn(sheetId);
+  const today = useSheetToday(sheetId, user);
+  const floor = useFloor(sheetId);
+  const late = useLate(sheetId, user);
+  const cap = useCap(sheetId);
+  return (person: Person) => personDue(person, claims.data ?? [], rate, today, floor, late, cap);
+}
+
 function PersonDueTotal({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
   const claims = useClaims(sheetId);
   const rate = useRateOn(sheetId);
