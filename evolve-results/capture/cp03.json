@@ -1,0 +1,64 @@
+{
+  "checkpoint": 3,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp03_people",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Keep a list of people on the sheet. Each has a name (required; an empty name is refused with an\nerror on the form) and a grade, one of A, B or C. People are added through a form, and an\nexisting person can be edited through the same form (opening a person's editor fills the form\nwith their values). Show all the people in the order they were added, each with their name and\ngrade.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nKeep a list of people on the sheet. Each has a name (required; an empty name is refused with an\nerror on the form) and a grade, one of A, B or C. People are added through a form, and an\nexisting person can be edited through the same form (opening a person's editor fills the form\nwith their values). Show all the people in the order they were added, each with their name and\ngrade.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "ad8e4c0f6bbd852b160aa33ce00a443031e4cc52",
+  "reset_sha": "",
+  "preagent_sha": "7a916c59a9fd319356be12a782e30936cf71e799",
+  "prev_sha": "7a916c59a9fd319356be12a782e30936cf71e799",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.52941,
+    "input_tokens": 22,
+    "output_tokens": 6734,
+    "cache_read_tokens": 348210,
+    "cache_creation_tokens": 40625,
+    "num_turns": 12,
+    "duration_ms": 130116,
+    "duration_api_ms": 56604,
+    "model": "claude-opus-5-5",
+    "session_id": "cdf06ed2-8d22-4114-b4b1-c32e912f5d34",
+    "stop_reason": "success",
+    "result_text": "You can now keep a list of people on each sheet: add them, edit them, and see them listed in the order they were added. `bin/e2e` passes and the frontend type-checks cleanly.\n\n**Stored data and server**\n- `V3__person.sql` adds a `person` table, stored per sheet. Each row has an id, a name and a grade.\n- The new `person/` package has the Person entity, its repository, a service and `PersonController`. It provides three endpoints:\n  - `GET /api/sheets/{sheetId}/people` lists the people, oldest first.\n  - `POST` to the same path adds a person.\n  - `PUT /api/sheets/{sheetId}/people/{id}` edits one.\n- The server also refuses a blank name and any grade other than A, B or C. Names are saved with their leading and trailing spaces removed.\n\n**Front end** (`features/people/people.slot.tsx` and `people.ts`)\n- One form handles both adding and editing. A blank name is refused with the `person-form-error` message.\n- Each row shows the name and grade and has an edit button (`person-edit-<id>`). Pressing it fills the form with that person's values; saving or cancelling puts the form back to adding.\n- Which person is being edited is kept in the page address as `editPerson`, following the app's convention.\n- I added a `putJson` helper to `api/http.ts` for the edit request.\n\nOne thing to know: because names are trimmed, \" ada \" is stored and shown as \"ada\". The test still passes because its text check ignores spaces at the ends.\n\nNothing is written to the audit file, since the test doesn't expect any records for this change.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.52941,
+        "num_turns": 12,
+        "duration_ms": 130116,
+        "duration_api_ms": 56604,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp03.agent.jsonl",
+  "agent_diff_file": "cp03.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
