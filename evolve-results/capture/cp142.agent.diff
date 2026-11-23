@@ -1,0 +1,153 @@
+diff --git a/src/main/frontend/features/plans/plans.slot.tsx b/src/main/frontend/features/plans/plans.slot.tsx
+index 141d604..2085641 100644
+--- a/src/main/frontend/features/plans/plans.slot.tsx
++++ b/src/main/frontend/features/plans/plans.slot.tsx
+@@ -73,7 +73,8 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
+               </>
+             )}{' '}
+             to <span data-testid="plan-end">{p.end}</span>;
+-            made <span data-testid="plan-generated">{p.generated}</span>
++            made <span data-testid="plan-generated">{p.generated}</span>;
++            next <span data-testid="plan-next-dates">{(p.nextDates ?? []).join(', ')}</span>
+           </li>
+         ))}
+       </ul>
+diff --git a/src/main/frontend/features/plans/plans.ts b/src/main/frontend/features/plans/plans.ts
+index adcd2f7..552e48d 100644
+--- a/src/main/frontend/features/plans/plans.ts
++++ b/src/main/frontend/features/plans/plans.ts
+@@ -3,10 +3,12 @@ import { getJson } from '../../api/http';
+ 
+ /** A person's plan: a DRAFT claim of `amount` on `start` and every `every` days after, or (a
+  *  monthly plan, `every` null) on day `day` of every month from the start's month, up to `end`
+- *  (yyyy-mm-dd); `generated` is how many claims it has made so far. */
++ *  (yyyy-mm-dd); `generated` is how many claims it has made so far;
++ *  `nextDates` its first five dates after the sheet's today and on or before the end. */
+ export type Plan = { id: number; personId: number; amount: string; start: string; every: number | null; day: number | null;
+   end: string;
+-  generated: number };
++  generated: number;
++  nextDates: string[] };
+ 
+ /** The query key for the sheet's plans; loading the sheet resets everything under ['sheet', id]. */
+ export const plansKey = (sheetId: string) => ['sheet', sheetId, 'plans'] as const;
+diff --git a/src/main/java/net/officefloor/hq/app/plan/Plan.java b/src/main/java/net/officefloor/hq/app/plan/Plan.java
+index 901542f..6ccaf97 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/Plan.java
++++ b/src/main/java/net/officefloor/hq/app/plan/Plan.java
+@@ -112,6 +112,36 @@ public class Plan {
+         return dates;
+     }
+ 
++    /** Up to {@code count} of the plan's dates after {@code today} and on or before the end, in order. */
++    public java.util.List<LocalDate> nextDates(LocalDate today, int count) {
++        java.util.List<LocalDate> next = new java.util.ArrayList<>();
++        if (today == null) {
++            return next;
++        }
++        if (dayOfMonth != null) {
++            java.time.YearMonth month = java.time.YearMonth.from(start);
++            while (next.size() < count && !month.atDay(1).isAfter(end)) {
++                LocalDate day = month.atDay(Math.min(dayOfMonth, month.lengthOfMonth()));
++                if (!day.isBefore(start) && day.isAfter(today) && !day.isAfter(end)) {
++                    next.add(day);
++                }
++                month = month.plusMonths(1);
++            }
++        } else {
++            LocalDate day = start;
++            if (today.isAfter(start)) {
++                long steps = java.time.temporal.ChronoUnit.DAYS.between(start, today) / everyDays + 1;
++                day = start.plusDays(steps * everyDays);
++            }
++            for (; next.size() < count && !day.isAfter(end); day = day.plusDays(everyDays)) {
++                if (day.isAfter(today)) {
++                    next.add(day);
++                }
++            }
++        }
++        return next;
++    }
++
+     public LocalDate getEnd() {
+         return end;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanController.java b/src/main/java/net/officefloor/hq/app/plan/PlanController.java
+index 1ee1bc3..aebedbc 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/PlanController.java
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanController.java
+@@ -8,6 +8,7 @@ import java.util.List;
+ import java.util.Map;
+ import net.officefloor.hq.app.history.AsOf;
+ import net.officefloor.hq.app.history.HistoryService;
++import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+ import org.springframework.web.bind.annotation.PostMapping;
+@@ -28,10 +29,11 @@ public class PlanController {
+     }
+ 
+     /** A plan as shown: amount with two decimals, every N days or (monthly) the day of the month
+-     *  (the other null), how many claims it has made so far. */
++     *  (the other null), how many claims it has made so far, and its next dates: the first five plan
++     *  dates after the sheet's today and on or before the end. */
+     public record PlanView(long id, long personId, String amount, LocalDate start, Integer every, Integer day,
+             LocalDate end,
+-            int generated) {
++            int generated, List<LocalDate> nextDates) {
+     }
+ 
+     /** How many claims a generate made. */
+@@ -41,8 +43,10 @@ public class PlanController {
+     private final PlanService service;
+     private final AsOf asOf;
+     private final HistoryService history;
++    private final SheetService sheets;
+ 
+-    public PlanController(PlanService service, AsOf asOf, HistoryService history) {
++    public PlanController(PlanService service, AsOf asOf, HistoryService history, SheetService sheets) {
++        this.sheets = sheets;
+         this.service = service;
+         this.asOf = asOf;
+         this.history = history;
+@@ -53,14 +57,15 @@ public class PlanController {
+     public List<PlanView> list(@PathVariable String sheetId) {
+         String id = sheetId.trim();
+         LocalDate day = asOf.date().orElse(null);
++        LocalDate today = sheets.today(id);
+         if (day != null) {
+             Map<Long, Integer> counts = PlanService.countByPlan(history.listAsOf(id, PlanClaim.class, day));
+             return history.listAsOf(id, Plan.class, day).stream()
+                     .sorted(java.util.Comparator.comparing(Plan::getId))
+-                    .map(p -> view(p, counts)).toList();
++                    .map(p -> view(p, counts, today)).toList();
+         }
+         Map<Long, Integer> counts = service.generated(id);
+-        return service.list(id).stream().map(p -> view(p, counts)).toList();
++        return service.list(id).stream().map(p -> view(p, counts, today)).toList();
+     }
+ 
+     /** Add a plan to a person; refused (400) for a bad amount, interval or dates. */
+@@ -69,7 +74,7 @@ public class PlanController {
+             @Valid @RequestBody PlanRequest request) {
+         Plan plan = service.add(sheetId.trim(), request.user().trim(), personId, request.amount(), request.start(),
+                 request.every(), request.day(), request.end());
+-        return view(plan, Map.of());
++        return view(plan, Map.of(), sheets.today(sheetId.trim()));
+     }
+ 
+     /** Make the DRAFT claims every plan on the sheet is due. */
+@@ -78,8 +83,11 @@ public class PlanController {
+         return new GenerateResult(service.generate(sheetId.trim(), request.user().trim()));
+     }
+ 
+-    private static PlanView view(Plan p, Map<Long, Integer> counts) {
++    private static final int NEXT_DATES = 5;
++
++    private static PlanView view(Plan p, Map<Long, Integer> counts, LocalDate today) {
+         return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2).toPlainString(), p.getStart(),
+-                p.getEveryDays(), p.getDayOfMonth(), p.getEnd(), counts.getOrDefault(p.getId(), 0));
++                p.getEveryDays(), p.getDayOfMonth(), p.getEnd(), counts.getOrDefault(p.getId(), 0),
++                p.nextDates(today, NEXT_DATES));
+     }
+ }
