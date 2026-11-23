@@ -7,7 +7,7 @@ import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetMain } from '../../slots/defs/sheetMain';
 import { usePeople } from '../people/people';
 import type { Person } from '../people/people';
-import { AMOUNT, CLAIM_AMOUNT, CLAIM_NUMBER, claimsKey, countsFor, sumAmounts, useClaims } from './claims';
+import { AMOUNT, CLAIM_AMOUNT, CLAIM_NUMBER, claimsKey, countsFor, countsForClaimed, sumAmounts, useClaims } from './claims';
 import type { Claim, ClaimStatus } from './claims';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { periodOf, usePeriods } from '../periods/periods';
@@ -775,7 +775,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
     <>
       {shows('claimed') && (
         <>
-        <td data-testid="person-claimed">{sumAmounts(mine.filter((c) => countsFor(c, person) && !isCorrection(c)).map((c) => c.amount))}</td>
+        <td data-testid="person-claimed">{sumAmounts(mine.filter((c) => countsForClaimed(c, person) && !isCorrection(c)).map((c) => c.amount))}</td>
         </>
       )}
       <td>
@@ -894,7 +894,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
 }
 
 /** The sheet's claimed-total: everyone's OPEN, PENDING and SETTLED claims added up (a held
- *  person's open claims, and corrections, left out). */
+ *  claim still counts; a retired person's open claims, deferred claims and corrections are left out). */
 function ClaimedTotal({ sheetId }: { sheetId: string; user: string }) {
   const claims = useClaims(sheetId);
   const people = usePeople(sheetId);
@@ -904,7 +904,7 @@ function ClaimedTotal({ sheetId }: { sheetId: string; user: string }) {
       <p>
         Claimed total:{' '}
         <strong data-testid="rollup-claimed-total">{sumAmounts(
-            (claims.data ?? []).filter((c) => countsFor(c, byId.get(c.personId)) && !isCorrection(c)).map((c) => c.amount),
+            (claims.data ?? []).filter((c) => countsForClaimed(c, byId.get(c.personId)) && !isCorrection(c)).map((c) => c.amount),
           )}</strong>
       </p>
     </section>

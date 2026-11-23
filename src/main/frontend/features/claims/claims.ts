@@ -106,6 +106,13 @@ export const boundByStatement = (c: Claim): boolean => c.stated;
 export const countsFor = (c: Claim, person: Person | undefined): boolean =>
   counts(c) && !c.deferred && !(isOpen(c) && !boundByStatement(c) && (c.held || (person !== undefined && leavesOut(person, c.date))));
 
+/** Whether a claim counts toward its person's claimed (and the sheet's claimed-total): as
+ *  {@link countsFor}, except that a hold (the person's or the claim's) does not take it out —
+ *  only the due figures leave the totals while held. A deferred claim, or an open claim not bound
+ *  by a statement whose person's retirement date is reached, still does not count. */
+export const countsForClaimed = (c: Claim, person: Person | undefined): boolean =>
+  counts(c) && !c.deferred && !(isOpen(c) && !boundByStatement(c) && person !== undefined && person.retiredNow === true);
+
 /** The status a claim had at the end of a day (yyyy-mm-dd), as its status log records it (the log's
  *  dates are the sheet's today when each change was made): the last line on or before the day; null
  *  when the claim was added after it. A claim with no log at all is taken at its status now. */

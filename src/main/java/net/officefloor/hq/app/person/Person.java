@@ -343,6 +343,17 @@ public class Person {
         return !(status.isOpen() && !bound && leavesOut(claim, today));
     }
 
+    /** Whether this person's claim counts toward their claimed (and the sheet's claimed-total) on
+     *  {@code today}: as {@link #counts}, except that a hold (the person's or the claim's) does not
+     *  take it out — only its due leaves the totals while held. */
+    public boolean countsInClaimed(Claim claim, LocalDate today) {
+        ClaimStatus status = claim.getStatus();
+        if (!status.counts()) {
+            return false;
+        }
+        return !(status.isOpen() && !claim.isStated() && retiredOn(today));
+    }
+
     /** Flag the person with a reason until a date (inclusive), replacing any earlier flag. */
     public void flag(String reason, LocalDate until) {
         this.flagReason = reason;

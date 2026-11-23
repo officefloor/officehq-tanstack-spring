@@ -127,12 +127,16 @@ public class RollupService {
             BigDecimal overdue = ZERO;
             boolean anyFigure = false;
             for (Claim c : byPerson.getOrDefault(p.getId(), List.of())) {
-                if (!p.counts(c, today) || c.isDeferredOn(today)) {
+                if (c.isDeferredOn(today)) {
                     continue;
                 }
-                // A correction (a claim that corrects another) is left out of claimed; its due still counts.
-                if (c.getCorrects() == null) {
+                // A held claim stays in claimed; only its due leaves the totals while held. A
+                // correction (a claim that corrects another) is left out of claimed; its due still counts.
+                if (c.getCorrects() == null && p.countsInClaimed(c, today)) {
                     claimed = claimed.add(c.getAmount());
+                }
+                if (!p.counts(c, today)) {
+                    continue;
                 }
                 BigDecimal figure = figure(c, net.officefloor.hq.app.rate.RateChain.forClaim(sheetRates, p.gradeOn(c.getDate()), c),
                         rounding(sheet, c, all));
