@@ -1,0 +1,476 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 0410f45..a9d1523 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -13,6 +13,7 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { periodOf, usePeriods } from '../periods/periods';
+ import type { Period } from '../periods/periods';
+ import { useVoidReasons } from '../voidreasons/voidReasons';
++import { useTemplates } from '../templates/templates';
+ 
+ type Fields = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
+ const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '', ref: '', tags: '' };
+@@ -534,7 +535,35 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
+     setError('');
+   };
+ 
++  /** A DRAFT claim from a template: its amount and note as they are now, dated like a claim with
++   *  no date, by every rule of the claim form (the server decides). */
++  const templates = useTemplates(sheetId).data ?? [];
++  const [template, setTemplate] = useState('');
++  const fromTemplate = useMutation({
++    mutationFn: (name: string) =>
++      postJson<{ id: number }>(`${base}/people/${person.id}/claims/from-template`, { user, template: name }),
++    onSuccess: async () => {
++      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
++    },
++    onError: (e) =>
++      setError(
++        e instanceof HttpError && e.status === 403
++          ? 'Your role may not add a claim.'
++          : e instanceof HttpError && e.status === 404
++          ? 'That template is no longer on the sheet.'
++          : 'A claim could not be added from that template.',
++      ),
++  });
++
+   const once = useSubmitOnce();
++  const addFromTemplate = () => {
++    setError('');
++    if (template === '') {
++      setError('Choose a template.');
++      return;
++    }
++    once(() => fromTemplate.mutateAsync(template));
++  };
+   const submit = (e: FormEvent) => {
+     e.preventDefault();
+     setError('');
+@@ -656,6 +685,25 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
+             </p>
+           )}
+         </form>
++        <select
++          aria-label="Claim template"
++          data-testid="claim-template-select"
++          value={template}
++          onChange={(e) => {
++            setTemplate(e.target.value);
++            setError('');
++          }}
++        >
++          <option value="">Template…</option>
++          {templates.map((t) => (
++            <option key={t.name} value={t.name}>
++              {t.name}
++            </option>
++          ))}
++        </select>{' '}
++        <button type="button" data-testid="claim-template-add" disabled={fromTemplate.isPending} onClick={addFromTemplate}>
++          Add from template
++        </button>
+         <ul data-testid="claim-list">
+           {mine.map((c) => (
+             <li key={c.id} data-testid={`claim-row-${c.id}`}>
+diff --git a/src/main/frontend/features/templates/templates.slot.tsx b/src/main/frontend/features/templates/templates.slot.tsx
+new file mode 100644
+index 0000000..8377c76
+--- /dev/null
++++ b/src/main/frontend/features/templates/templates.slot.tsx
+@@ -0,0 +1,85 @@
++import { useState } from 'react';
++import type { FormEvent } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { putJson } from '../../api/http';
++import { SheetMain } from '../../slots/defs/sheetMain';
++import { useSubmitOnce } from '../../query/useSubmitOnce';
++import { AMOUNT } from '../claims/claims';
++import { templatesKey, useTemplates } from './templates';
++import type { ClaimTemplate } from './templates';
++
++type Fields = { name: string; amount: string; note: string };
++const EMPTY: Fields = { name: '', amount: '', note: '' };
++
++/** The sheet's claim templates and the form that saves one; saving a name again replaces it. A
++ *  blank name, or an amount the claim form would refuse, is refused. */
++function Templates({ sheetId, user }: { sheetId: string; user: string }) {
++  const templates = useTemplates(sheetId).data ?? [];
++  const [fields, setFields] = useState<Fields>(EMPTY);
++  const [error, setError] = useState('');
++  const queryClient = useQueryClient();
++  const once = useSubmitOnce();
++
++  const save = useMutation({
++    mutationFn: (f: Fields) =>
++      putJson<ClaimTemplate>(`/api/sheets/${encodeURIComponent(sheetId)}/templates`, {
++        user, name: f.name.trim(), amount: f.amount.trim(), note: f.note }),
++    onSuccess: async () => {
++      setFields(EMPTY);
++      await queryClient.invalidateQueries({ queryKey: templatesKey(sheetId) });
++    },
++    onError: () => setError('That template could not be saved.'),
++  });
++
++  const change = (f: Partial<Fields>) => {
++    setFields((prev) => ({ ...prev, ...f }));
++    setError('');
++  };
++
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    setError('');
++    if (fields.name.trim() === '') {
++      setError('Enter a name for the template.');
++      return;
++    }
++    if (!AMOUNT.test(fields.amount.trim())) {
++      setError('Enter an amount of 0 or more, with up to two decimals.');
++      return;
++    }
++    once(() => save.mutateAsync(fields));
++  };
++
++  return (
++    <section data-testid="templates-panel">
++      <h2>Claim templates</h2>
++      <ul>
++        {templates.map((t) => (
++          <li key={t.name} data-testid={`template-row-${t.name}`}>
++            <span data-testid="template-name">{t.name}</span>{' '}
++            <span data-testid="template-amount">{t.amount}</span>{' '}
++            <span data-testid="template-note">{t.note}</span>
++          </li>
++        ))}
++      </ul>
++      <form onSubmit={submit}>
++        <input aria-label="Template name" placeholder="Name" data-testid="template-form-name"
++          value={fields.name} onChange={(e) => change({ name: e.target.value })} />{' '}
++        <input aria-label="Template amount" placeholder="Amount" inputMode="decimal" data-testid="template-form-amount"
++          value={fields.amount} onChange={(e) => change({ amount: e.target.value })} />{' '}
++        <input aria-label="Template note" placeholder="Note" data-testid="template-form-note"
++          value={fields.note} onChange={(e) => change({ note: e.target.value })} />{' '}
++        <button type="submit" data-testid="template-form-submit" disabled={save.isPending}>
++          Save template
++        </button>
++        {error && (
++          <span role="alert" data-testid="template-form-error">
++            {error}
++          </span>
++        )}
++      </form>
++    </section>
++  );
++}
++
++export const contribution = SheetMain.fill({ order: 9, Component: Templates });
+diff --git a/src/main/frontend/features/templates/templates.ts b/src/main/frontend/features/templates/templates.ts
+new file mode 100644
+index 0000000..65779dc
+--- /dev/null
++++ b/src/main/frontend/features/templates/templates.ts
+@@ -0,0 +1,16 @@
++import { useQuery } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++
++/** A claim template: a name, an amount (two decimals) and a note. */
++export type ClaimTemplate = { name: string; amount: string; note: string };
++
++/** The query key for the sheet's templates; loading the sheet resets everything under ['sheet', id]. */
++export const templatesKey = (sheetId: string) => ['sheet', sheetId, 'templates'] as const;
++
++/** The sheet's claim templates, by name. */
++export function useTemplates(sheetId: string) {
++  return useQuery({
++    queryKey: templatesKey(sheetId),
++    queryFn: () => getJson<ClaimTemplate[]>(`/api/sheets/${encodeURIComponent(sheetId)}/templates`),
++  });
++}
+diff --git a/src/main/java/net/officefloor/hq/app/template/ClaimTemplate.java b/src/main/java/net/officefloor/hq/app/template/ClaimTemplate.java
+new file mode 100644
+index 0000000..0622128
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/template/ClaimTemplate.java
+@@ -0,0 +1,70 @@
++package net.officefloor.hq.app.template;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.EntityListeners;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++import java.math.BigDecimal;
++import net.officefloor.hq.app.history.HistoryListener;
++
++/** A claim template on a sheet: a name, and the amount and note a claim made from it starts with. */
++@Entity
++@EntityListeners(HistoryListener.class)
++@Table(name = "claim_template")
++public class ClaimTemplate {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "name", nullable = false, length = 200)
++    private String name;
++
++    @Column(name = "amount", nullable = false, precision = 14, scale = 2)
++    private BigDecimal amount;
++
++    @Column(name = "note", nullable = false, length = 1000)
++    private String note;
++
++    protected ClaimTemplate() {
++    }
++
++    public ClaimTemplate(String sheetId, String name, BigDecimal amount, String note) {
++        this.sheetId = sheetId;
++        this.name = name;
++        this.amount = amount;
++        this.note = note;
++    }
++
++    public Long getId() {
++        return id;
++    }
++
++    public String getSheetId() {
++        return sheetId;
++    }
++
++    public String getName() {
++        return name;
++    }
++
++    public BigDecimal getAmount() {
++        return amount;
++    }
++
++    public String getNote() {
++        return note;
++    }
++
++    /** Replace the template's amount and note (saving its name again). */
++    public void replace(BigDecimal amount, String note) {
++        this.amount = amount;
++        this.note = note;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/template/ClaimTemplateController.java b/src/main/java/net/officefloor/hq/app/template/ClaimTemplateController.java
+new file mode 100644
+index 0000000..7c01de5
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/template/ClaimTemplateController.java
+@@ -0,0 +1,93 @@
++package net.officefloor.hq.app.template;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.Digits;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Size;
++import java.math.BigDecimal;
++import java.math.RoundingMode;
++import java.time.LocalDate;
++import java.util.Comparator;
++import java.util.List;
++import net.officefloor.hq.app.claim.Claim;
++import net.officefloor.hq.app.history.AsOf;
++import net.officefloor.hq.app.history.HistoryService;
++import org.springframework.dao.DataIntegrityViolationException;
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.ExceptionHandler;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.PutMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.ResponseStatus;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/sheets/{sheetId}")
++public class ClaimTemplateController {
++
++    /** A template as saved: a name, an amount with up to two decimals, and a note (may be empty). */
++    public record TemplateRequest(@NotBlank @Size(max = 200) String user, @NotNull @Size(max = 200) String name,
++            @NotNull @Digits(integer = 12, fraction = 2) BigDecimal amount, @Size(max = 1000) String note) {
++    }
++
++    /** A template as the screen sees it; {@code amount} has exactly two decimals. */
++    public record TemplateView(String name, String amount, String note) {
++        static TemplateView of(ClaimTemplate t) {
++            return new TemplateView(t.getName(), t.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
++                    t.getNote());
++        }
++    }
++
++    /** A claim made from the named template. */
++    public record FromTemplateRequest(@NotBlank @Size(max = 200) String user, @NotBlank @Size(max = 200) String template) {
++    }
++
++    /** The claim made: its id. */
++    public record AddedClaim(long id) {
++    }
++
++    private final ClaimTemplateService service;
++    private final AsOf asOf;
++    private final HistoryService history;
++
++    public ClaimTemplateController(ClaimTemplateService service, AsOf asOf, HistoryService history) {
++        this.service = service;
++        this.asOf = asOf;
++        this.history = history;
++    }
++
++    /** The sheet's templates, by name. */
++    @GetMapping("/templates")
++    public List<TemplateView> list(@PathVariable String sheetId) {
++        LocalDate day = asOf.date().orElse(null);
++        if (day != null) {
++            return history.listAsOf(sheetId.trim(), ClaimTemplate.class, day).stream()
++                    .sorted(Comparator.comparing(ClaimTemplate::getName)).map(TemplateView::of).toList();
++        }
++        return service.list(sheetId.trim()).stream().map(TemplateView::of).toList();
++    }
++
++    @PutMapping("/templates")
++    public TemplateView save(@PathVariable String sheetId, @Valid @RequestBody TemplateRequest request) {
++        return TemplateView.of(service.save(sheetId.trim(), request.user().trim(), request.name(), request.amount(),
++                request.note()));
++    }
++
++    @PostMapping("/people/{personId}/claims/from-template")
++    @ResponseStatus(HttpStatus.CREATED)
++    public AddedClaim addClaim(@PathVariable String sheetId, @PathVariable long personId,
++            @Valid @RequestBody FromTemplateRequest request) {
++        Claim c = service.addClaim(sheetId.trim(), request.user().trim(), personId, request.template());
++        return new AddedClaim(c.getId());
++    }
++
++    /** A concurrent first save of the same name hit the unique index: refused. */
++    @ExceptionHandler(DataIntegrityViolationException.class)
++    @ResponseStatus(HttpStatus.CONFLICT)
++    public void duplicate() {
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/template/ClaimTemplateRepository.java b/src/main/java/net/officefloor/hq/app/template/ClaimTemplateRepository.java
+new file mode 100644
+index 0000000..966391c
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/template/ClaimTemplateRepository.java
+@@ -0,0 +1,13 @@
++package net.officefloor.hq.app.template;
++
++import java.util.List;
++import java.util.Optional;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface ClaimTemplateRepository extends JpaRepository<ClaimTemplate, Long> {
++
++    /** The sheet's templates, by name. */
++    List<ClaimTemplate> findBySheetIdOrderByNameAsc(String sheetId);
++
++    Optional<ClaimTemplate> findBySheetIdAndName(String sheetId, String name);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/template/ClaimTemplateService.java b/src/main/java/net/officefloor/hq/app/template/ClaimTemplateService.java
+new file mode 100644
+index 0000000..c83c9ee
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/template/ClaimTemplateService.java
+@@ -0,0 +1,73 @@
++package net.officefloor.hq.app.template;
++
++import java.math.BigDecimal;
++import java.math.RoundingMode;
++import java.util.List;
++import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.claim.Claim;
++import net.officefloor.hq.app.claim.ClaimService;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.server.ResponseStatusException;
++
++/** The claim templates on each sheet, and the claims made from them. */
++@Service
++public class ClaimTemplateService {
++
++    private final ClaimTemplateRepository templates;
++    private final ClaimService claims;
++    private final SheetService sheets;
++    private final Audit audit;
++
++    public ClaimTemplateService(ClaimTemplateRepository templates, ClaimService claims, SheetService sheets,
++            Audit audit) {
++        this.templates = templates;
++        this.claims = claims;
++        this.sheets = sheets;
++        this.audit = audit;
++    }
++
++    @Transactional(readOnly = true)
++    public List<ClaimTemplate> list(String sheetId) {
++        return templates.findBySheetIdOrderByNameAsc(sheetId);
++    }
++
++    /** Save a template under its (trimmed) name, replacing one already saved under it. A blank name,
++     *  or an amount the claim form would refuse (negative: a template corrects nothing; or with more
++     *  than two decimals), is refused. Audited as TEMPLATE_SAVED. */
++    @Transactional
++    public ClaimTemplate save(String sheetId, String user, String name, BigDecimal amount, String note) {
++        sheets.lock(sheetId, user);
++        String key = name == null ? "" : name.trim();
++        if (key.isEmpty()) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A template needs a name");
++        }
++        if (amount == null || amount.signum() < 0 || amount.stripTrailingZeros().scale() > 2) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A template's amount is 0 or more, with up to two decimals");
++        }
++        BigDecimal money = amount.setScale(2, RoundingMode.UNNECESSARY);
++        String text = note == null ? "" : note;
++        ClaimTemplate template = templates.findBySheetIdAndName(sheetId, key)
++                .map(t -> {
++                    t.replace(money, text);
++                    return t;
++                })
++                .orElseGet(() -> new ClaimTemplate(sheetId, key, money, text));
++        ClaimTemplate saved = templates.saveAndFlush(template);
++        audit.recordOnCommit("TEMPLATE_SAVED sheet=" + sheetId + " by=" + user + " name=" + key
++                + " amount=" + money.toPlainString() + " note=" + text);
++        return saved;
++    }
++
++    /** Add a DRAFT claim for a person with the template's amount and note as they are now, dated as
++     *  a claim with no date, by every rule of the claim form. An unknown template is refused (404). */
++    @Transactional
++    public Claim addClaim(String sheetId, String user, long personId, String name) {
++        String key = name == null ? "" : name.trim();
++        ClaimTemplate t = templates.findBySheetIdAndName(sheetId, key)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such template"));
++        return claims.add(sheetId, user, personId, t.getAmount(), null, t.getNote(), null, null, null);
++    }
++}
+diff --git a/src/main/resources/db/migration/V64__claim_template.sql b/src/main/resources/db/migration/V64__claim_template.sql
+new file mode 100644
+index 0000000..c79d1bb
+--- /dev/null
++++ b/src/main/resources/db/migration/V64__claim_template.sql
+@@ -0,0 +1,10 @@
++-- The sheet's claim templates: a name (trimmed, once per sheet), an amount and a note. A claim made
++-- from one copies its amount and note at that moment.
++CREATE TABLE claim_template (
++    id BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id VARCHAR(200) NOT NULL,
++    name VARCHAR(200) NOT NULL,
++    amount DECIMAL(14, 2) NOT NULL,
++    note VARCHAR(1000) NOT NULL,
++    CONSTRAINT claim_template_unique UNIQUE (sheet_id, name)
++);
