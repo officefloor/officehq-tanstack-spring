@@ -1,0 +1,64 @@
+{
+  "checkpoint": 79,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp79_entry-date",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet may have an entry date (settings, a date, blank means off, not dated; SETTING_CHANGED\nkey=entry-date value=<date>). While it is set, it is the default date of a new claim wherever the\nsheet's today was: the claim form, the quick-add bar, a pasted line with a blank date and a\ncorrection.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet may have an entry date (settings, a date, blank means off, not dated; SETTING_CHANGED\nkey=entry-date value=<date>). While it is set, it is the default date of a new claim wherever the\nsheet's today was: the claim form, the quick-add bar, a pasted line with a blank date and a\ncorrection.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "8f11b0627827dfae1a31e9f96ff69232587354cf",
+  "reset_sha": "",
+  "preagent_sha": "8cb45cf7a41198534c39ccd1901909cd397a5fa0",
+  "prev_sha": "8cb45cf7a41198534c39ccd1901909cd397a5fa0",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.0110276,
+    "input_tokens": 52,
+    "output_tokens": 10194,
+    "cache_read_tokens": 1334898,
+    "cache_creation_tokens": 67495,
+    "num_turns": 27,
+    "duration_ms": 398922,
+    "duration_api_ms": 101931,
+    "model": "claude-opus-5-5",
+    "session_id": "69a507c6-767e-4624-a38c-ddfd48725bbf",
+    "stop_reason": "success",
+    "result_text": "The sheet now has an entry date setting, and all 4 tests in `bin/e2e` pass.\n\n**Entry date**\n- **Where it's set:** a new \"Entry date\" field in the Settings panel (`setting-entry-date`, with the current value shown in `setting-entry-date-current`). Blank turns it off. It has no from-date. Saving writes `SETTING_CHANGED sheet=\u2026 by=\u2026 key=entry-date value=<date or blank>` to the audit file.\n- **What it does:** while it's set, a new claim with no date gets the entry date instead of the sheet's today. That covers the claim form, the quick-add bar, a pasted line with a blank date and a correction, because all four save through one method, `ClaimService.add`. The normal checks then run against that date, so a claim is refused if the entry date falls in a closed period or after the person's retirement. The test checks both.\n- **What it doesn't change:** editing an existing draft and leaving its date blank still gives it the sheet's today. The request only covers new claims.\n- **Storage:** a new `entry_date` column on the sheet (migration `V51__entry_date.sql`) and a new endpoint, `POST /settings/entry-date`. The settings response has an `entryDate` field, including when the sheet is viewed as of a past date.\n\n**A change outside the request:** scenario 1 has a viewer try to watch a person and expects it to be refused, but the app let any user watch. Watching saves to the store, and the rest of the app doesn't let viewers change anything. So `WatchService.set` now goes through the same `requireWriter` check as other changes. This means a viewer can't watch or unwatch anyone, and nobody can on an archived sheet.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.0110276,
+        "num_turns": 27,
+        "duration_ms": 398922,
+        "duration_api_ms": 101931,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp79.agent.jsonl",
+  "agent_diff_file": "cp79.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
