@@ -1,0 +1,64 @@
+{
+  "checkpoint": 57,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp57_split-claim",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "An OPEN claim can be split: an amount on the claim (more than 0.00 and less than the claim's\namount) and a button. The claim keeps the rest of its amount and loses any figure a statement\nbound it to; a new OPEN claim with the split-off amount, the same date and note, the next number,\nopened by the signed-in user and with a due-by fixed now from the terms in force on the date, is\nlisted under the person. Both show the original's number as split-from (the new claim; the\noriginal shows nothing). A PENDING, deferred or settled claim, or one in a closed period, cannot\nbe split, and a user whose role may not open a claim cannot split one (the new claim is theirs to\nopen). CLAIM_SPLIT is written naming the original with its remaining amount and ending\ninto=<new number>, then CLAIM_OPENED for the new claim, then the rollup lines.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nAn OPEN claim can be split: an amount on the claim (more than 0.00 and less than the claim's\namount) and a button. The claim keeps the rest of its amount and loses any figure a statement\nbound it to; a new OPEN claim with the split-off amount, the same date and note, the next number,\nopened by the signed-in user and with a due-by fixed now from the terms in force on the date, is\nlisted under the person. Both show the original's number as split-from (the new claim; the\noriginal shows nothing). A PENDING, deferred or settled claim, or one in a closed period, cannot\nbe split, and a user whose role may not open a claim cannot split one (the new claim is theirs to\nopen). CLAIM_SPLIT is written naming the original with its remaining amount and ending\ninto=<new number>, then CLAIM_OPENED for the new claim, then the rollup lines.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "5d24b33d255e815ded0d95695cd772c11e50cdf7",
+  "reset_sha": "",
+  "preagent_sha": "9c15071708e11241293560e7bda6395d294d7fbd",
+  "prev_sha": "9c15071708e11241293560e7bda6395d294d7fbd",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.933814,
+    "input_tokens": 34,
+    "output_tokens": 8045,
+    "cache_read_tokens": 818170,
+    "cache_creation_tokens": 76143,
+    "num_turns": 19,
+    "duration_ms": 202138,
+    "duration_api_ms": 75654,
+    "model": "claude-opus-5-5",
+    "session_id": "92479bda-f0ca-43ee-8f8b-08c8c70c66bf",
+    "stop_reason": "success",
+    "result_text": "An OPEN claim can now be split, and all 4 tests in `bin/e2e` pass.\n\n**How it works:** each claim row has a split amount box and a **Split** button. When a split goes through:\n- The original claim keeps the rest of its amount and loses any figure a statement had bound it to.\n- A new OPEN claim appears at the top of the person's list with:\n  - the split-off amount, plus the original's date and note\n  - the next number (under period numbering, the next number in that period's series)\n  - the signed-in user recorded as the one who opened it\n  - a due-by worked out from the terms in force on the date\n- The new claim shows the original's number as split-from; the original shows nothing there.\n- The audit file gets `CLAIM_SPLIT \u2026 into=<new number>` for the original, then `CLAIM_OPENED` for the new claim, then the rollup lines.\n\n**What gets refused** (the row's error shows and nothing is stored or audited):\n- a claim that isn't OPEN (draft, PENDING, settled or void)\n- a deferred claim, or one in a closed period\n- an amount that isn't more than 0.00 and less than the claim's amount\n- a user whose role may not open a claim\n\n**Changes:**\n- **Data:** new migration `V42__claim_split_from.sql` adds a `split_from` column to claims.\n- **Server:** a new `ClaimService.split` and a `POST /api/sheets/{sheetId}/claims/{id}/split` endpoint. Claims sent to the screen now include `splitFrom`.\n- **Screen:** `claims.slot.tsx` adds the `claim-split-amount` box, the `claim-split` button and the `claim-split-from` value. Refusals show in the existing `claim-error`.\n\nThe new claim also gets an OPEN line in its status log, the same as a claim opened normally. The request didn't mention this, so remove it if you'd rather the log stay empty.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.933814,
+        "num_turns": 19,
+        "duration_ms": 202138,
+        "duration_api_ms": 75654,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp57.agent.jsonl",
+  "agent_diff_file": "cp57.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
