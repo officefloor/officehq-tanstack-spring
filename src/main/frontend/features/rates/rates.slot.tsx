@@ -9,7 +9,7 @@ import { counts, sumAmounts, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
 import { GRADES, usePeople } from '../people/people';
 import type { Person } from '../people/people';
-import { NA, PCT, due, ratesKey, showDue, showHundredths, useRateByGrade } from './rates';
+import { NA, PCT, due, hundredths, ratesKey, showDue, showHundredths, useRateByGrade } from './rates';
 import type { Rate } from './rates';
 
 type Fields = { grade: string; pct: string };
@@ -104,8 +104,13 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
   );
 }
 
+/** A claim's due: the figure fixed when it was settled, else its amount times its person's grade rate. */
+function claimDue(claim: Claim, person: Person, byGrade: Map<string, string>): bigint | null {
+  return claim.settledDue !== null ? hundredths(claim.settledDue) : due(claim.amount, byGrade.get(person.grade));
+}
+
 /** A person's due-total: their claimed (OPEN and SETTLED claims) times their grade's rate, / 100,
- *  rounded half up. */
+ *  rounded half up. It stays live: only each settled claim's own due is fixed. */
 function personDue(person: Person, claims: Claim[], byGrade: Map<string, string>): bigint | null {
   const claimed = sumAmounts(claims.filter((c) => c.personId === person.id && counts(c)).map((c) => c.amount));
   return due(claimed, byGrade.get(person.grade));
@@ -125,7 +130,7 @@ function ClaimDue({ sheetId, person, claim }: { sheetId: string; user: string; p
   const byGrade = useRateByGrade(sheetId);
   return (
     <span>
-      due <span data-testid="claim-due">{showDue(due(claim.amount, byGrade.get(person.grade)))}</span>
+      due <span data-testid="claim-due">{showDue(claimDue(claim, person, byGrade))}</span>
     </span>
   );
 }

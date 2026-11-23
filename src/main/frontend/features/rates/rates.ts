@@ -27,7 +27,7 @@ export const PCT = /^\d+(\.\d{1,2})?$/;
 export const NA = 'n/a';
 
 /** A two-decimal string as a whole number of hundredths. */
-function hundredths(v: string): bigint {
+export function hundredths(v: string): bigint {
   const [whole, frac = ''] = v.split('.');
   return BigInt(whole) * 100n + BigInt((frac + '00').slice(0, 2));
 }

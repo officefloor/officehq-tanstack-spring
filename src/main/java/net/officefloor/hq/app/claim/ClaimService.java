@@ -7,6 +7,8 @@ import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.rate.Rate;
+import net.officefloor.hq.app.rate.RateRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -19,12 +21,15 @@ public class ClaimService {
 
     private final ClaimRepository claims;
     private final PersonRepository people;
+    private final RateRepository rates;
     private final SheetService sheets;
     private final Audit audit;
 
-    public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit) {
+    public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
+            Audit audit) {
         this.claims = claims;
         this.people = people;
+        this.rates = rates;
         this.sheets = sheets;
         this.audit = audit;
     }
@@ -76,6 +81,13 @@ public class ClaimService {
         } else if (status == ClaimStatus.VOID) {
             claim.setNumber(null);
         }
+        Person person = person(sheetId, claim.getPersonId());
+        if (status == ClaimStatus.SETTLED) {
+            // Settling fixes the due as it stands now; later rate changes leave it alone.
+            claim.setSettledDue(rates.findBySheetIdAndGrade(sheetId, person.getGrade())
+                    .map(r -> due(claim.getAmount(), r))
+                    .orElse(null));
+        }
         claim.setStatus(status);
         Claim saved = claims.saveAndFlush(claim);
         String event = switch (status) {
@@ -84,9 +96,18 @@ public class ClaimService {
             case VOID -> "CLAIM_VOIDED";
             case DRAFT -> throw new IllegalStateException();
         };
-        audit(event, sheetId, user, person(sheetId, saved.getPersonId()), saved,
+        String line = auditLine(event, sheetId, user, person, saved,
                 status == ClaimStatus.VOID ? number : saved.getNumber());
+        if (status == ClaimStatus.SETTLED) {
+            line += " due=" + (saved.getSettledDue() == null ? "n/a" : saved.getSettledDue().toPlainString());
+        }
+        audit.recordOnCommit(line);
         return saved;
+    }
+
+    /** An amount times a percent rate, / 100, rounded half up to two decimals. */
+    private static BigDecimal due(BigDecimal amount, Rate rate) {
+        return amount.multiply(rate.getRate()).movePointLeft(2).setScale(2, RoundingMode.HALF_UP);
     }
 
     private Person person(String sheetId, long personId) {
@@ -100,7 +121,12 @@ public class ClaimService {
 
     /** An audit line about a claim; a claim with a number carries it at the end. */
     private void audit(String event, String sheetId, String user, Person person, Claim claim, Long number) {
-        audit.recordOnCommit(event + " sheet=" + sheetId + " by=" + user
+        audit.recordOnCommit(auditLine(event, sheetId, user, person, claim, number));
+    }
+
+    private static String auditLine(String event, String sheetId, String user, Person person, Claim claim,
+            Long number) {
+        return (event + " sheet=" + sheetId + " by=" + user
                 + " person=" + person.getName()
                 + " amount=" + claim.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString()
                 + " date=" + claim.getDate()

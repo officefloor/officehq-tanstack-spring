@@ -4,7 +4,9 @@ import { getJson } from '../../api/http';
 /** A claim; `amount` is a decimal string with exactly two decimals, `date` is yyyy-mm-dd. */
 export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus;
   /** The claim's number on the sheet, given when it is opened; null for a draft or void claim. */
-  number: number | null };
+  number: number | null;
+  /** The due fixed when the claim was settled (two decimals); null while its due is live. */
+  settledDue: string | null };
 
 /** A claim's status: DRAFT → OPEN → SETTLED; DRAFT or OPEN → VOID. */
 export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
