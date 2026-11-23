@@ -1,0 +1,291 @@
+diff --git a/src/main/frontend/features/session/SheetPicker.tsx b/src/main/frontend/features/session/SheetPicker.tsx
+index 8832d99..39184f3 100644
+--- a/src/main/frontend/features/session/SheetPicker.tsx
++++ b/src/main/frontend/features/session/SheetPicker.tsx
+@@ -18,7 +18,7 @@ export function SheetPicker() {
+     mutationFn: (id: string) => postJson<SheetView>('/api/sheets/load', { id, user }),
+     onSuccess: async (sheet) => {
+       // Loading a sheet (even the active one) re-reads everything kept under it from the store.
+-      queryClient.removeQueries({ queryKey: ['sheet', sheet.id] });
++      await queryClient.resetQueries({ queryKey: ['sheet', sheet.id] });
+       setCurrent(sheet.id);
+     },
+     onError: () => setError('That sheet could not be loaded.'),
+diff --git a/src/main/frontend/features/sheet/sheetToday.ts b/src/main/frontend/features/sheet/sheetToday.ts
+new file mode 100644
+index 0000000..df42635
+--- /dev/null
++++ b/src/main/frontend/features/sheet/sheetToday.ts
+@@ -0,0 +1,26 @@
++import { useQuery } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++
++export type SheetView = { id: string; today: string };
++
++/** The query key for the sheet itself; loading the sheet resets everything under ['sheet', id]. */
++export const sheetKey = (sheetId: string) => ['sheet', sheetId, 'sheet'] as const;
++
++/**
++ * The sheet as the store holds it, including its "today" (yyyy-mm-dd). Every date decision and
++ * default date on the screen uses the sheet's today, never the real clock.
++ */
++export function useSheet(sheetId: string, user: string) {
++  return useQuery({
++    queryKey: sheetKey(sheetId),
++    queryFn: () =>
++      getJson<SheetView>(
++        `/api/sheets/${encodeURIComponent(sheetId)}?user=${encodeURIComponent(user)}`,
++      ),
++  });
++}
++
++/** The sheet's today (yyyy-mm-dd), or '' while it loads. */
++export function useSheetToday(sheetId: string, user: string): string {
++  return useSheet(sheetId, user).data?.today ?? '';
++}
+diff --git a/src/main/frontend/features/sheet/today.slot.tsx b/src/main/frontend/features/sheet/today.slot.tsx
+new file mode 100644
+index 0000000..0b0a7c3
+--- /dev/null
++++ b/src/main/frontend/features/sheet/today.slot.tsx
+@@ -0,0 +1,69 @@
++import { useState } from 'react';
++import type { FormEvent } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { SheetMain } from '../../slots/defs/sheetMain';
++import { sheetKey, useSheet } from './sheetToday';
++import type { SheetView } from './sheetToday';
++
++/** Shows the sheet's today and changes it. */
++function SheetToday({ sheetId, user }: { sheetId: string; user: string }) {
++  const sheet = useSheet(sheetId, user);
++  const [typed, setTyped] = useState('');
++  const [error, setError] = useState('');
++  const queryClient = useQueryClient();
++
++  const save = useMutation({
++    mutationFn: (today: string) =>
++      postJson<SheetView>(`/api/sheets/${encodeURIComponent(sheetId)}/today`, { user, today }),
++    onSuccess: async (saved) => {
++      queryClient.setQueryData(sheetKey(sheetId), saved);
++      // Everything on the sheet that depends on the date is re-read against the new today.
++      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
++    },
++    onError: () => setError('That date could not be set as the sheet\'s today.'),
++  });
++
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    setError('');
++    const today = typed.trim();
++    if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) {
++      setError('Enter a date (yyyy-mm-dd).');
++      return;
++    }
++    save.mutate(today);
++  };
++
++  return (
++    <section data-testid="sheet-today-panel">
++      <p>
++        Today: <strong data-testid="sheet-today">{sheet.data?.today ?? ''}</strong>
++      </p>
++      <form onSubmit={submit}>
++        <label>
++          Set today{' '}
++          <input
++            type="date"
++            data-testid="sheet-today-input"
++            value={typed}
++            onChange={(e) => {
++              setTyped(e.target.value);
++              setError('');
++            }}
++          />
++        </label>{' '}
++        <button type="submit" data-testid="sheet-today-save" disabled={save.isPending}>
++          Set
++        </button>
++      </form>
++      {error && (
++        <p role="alert" data-testid="sheet-error">
++          {error}
++        </p>
++      )}
++    </section>
++  );
++}
++
++export const contribution = SheetMain.fill({ order: 0, Component: SheetToday });
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 96e37eb..b3e92ad 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
+ import jakarta.persistence.Id;
+ import jakarta.persistence.Table;
+ import java.time.Instant;
++import java.time.LocalDate;
+ 
+ /** A sheet: the unit everything else in the app is kept under. */
+ @Entity
+@@ -20,13 +21,18 @@ public class Sheet {
+     @Column(name = "created_at", nullable = false)
+     private Instant createdAt;
+ 
++    /** The sheet's own "today": every date decision and default date on the sheet uses it. */
++    @Column(name = "today", nullable = false)
++    private LocalDate today;
++
+     protected Sheet() {
+     }
+ 
+-    public Sheet(String id, String createdBy, Instant createdAt) {
++    public Sheet(String id, String createdBy, Instant createdAt, LocalDate today) {
+         this.id = id;
+         this.createdBy = createdBy;
+         this.createdAt = createdAt;
++        this.today = today;
+     }
+ 
+     public String getId() {
+@@ -40,4 +46,12 @@ public class Sheet {
+     public Instant getCreatedAt() {
+         return createdAt;
+     }
++
++    public LocalDate getToday() {
++        return today;
++    }
++
++    public void setToday(LocalDate today) {
++        this.today = today;
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index d809850..489e958 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -2,10 +2,15 @@ package net.officefloor.hq.app.sheet;
+ 
+ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
+ import jakarta.validation.constraints.Size;
++import java.time.LocalDate;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
+ import org.springframework.web.bind.annotation.PostMapping;
+ import org.springframework.web.bind.annotation.RequestBody;
+ import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
+ import org.springframework.web.bind.annotation.RestController;
+ 
+ @RestController
+@@ -17,7 +22,16 @@ public class SheetController {
+             @NotBlank @Size(max = 200) String user) {
+     }
+ 
+-    public record SheetView(String id) {
++    public record TodayRequest(
++            @NotBlank @Size(max = 200) String user,
++            @NotNull LocalDate today) {
++    }
++
++    /** A sheet as the screen sees it; {@code today} is ISO yyyy-MM-dd. */
++    public record SheetView(String id, LocalDate today) {
++        static SheetView of(Sheet sheet) {
++            return new SheetView(sheet.getId(), sheet.getToday());
++        }
+     }
+ 
+     private final SheetService service;
+@@ -29,7 +43,18 @@ public class SheetController {
+     /** Load (or start) the sheet with the given id. */
+     @PostMapping("/load")
+     public SheetView load(@Valid @RequestBody LoadRequest request) {
+-        Sheet sheet = service.load(request.id().trim(), request.user().trim());
+-        return new SheetView(sheet.getId());
++        return SheetView.of(service.load(request.id().trim(), request.user().trim()));
++    }
++
++    /** Read the sheet as the store holds it now. */
++    @GetMapping("/{id}")
++    public SheetView get(@PathVariable String id, @RequestParam String user) {
++        return SheetView.of(service.load(id.trim(), user.trim()));
++    }
++
++    /** Change the sheet's today. */
++    @PostMapping("/{id}/today")
++    public SheetView setToday(@PathVariable String id, @Valid @RequestBody TodayRequest request) {
++        return SheetView.of(service.setToday(id.trim(), request.user().trim(), request.today()));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index ed2c2a7..1fe1c2c 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -1,16 +1,26 @@
+ package net.officefloor.hq.app.sheet;
+ 
++import java.time.Clock;
+ import java.time.Instant;
++import java.time.LocalDate;
+ import org.springframework.dao.DataIntegrityViolationException;
+ import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
+ 
++/**
++ * Sheets. Each sheet carries its own "today" ({@link #today(String)}): any feature that decides
++ * something by date, or defaults a date, asks for the sheet's today here and never reads the real
++ * clock. The real clock is only used once, to start a new sheet's today at the real date.
++ */
+ @Service
+ public class SheetService {
+ 
+     private final SheetRepository sheets;
++    private final Clock clock;
+ 
+     public SheetService(SheetRepository sheets) {
+         this.sheets = sheets;
++        this.clock = Clock.systemDefaultZone();
+     }
+ 
+     /** Load a sheet by id; an id never used before starts a new, empty sheet. */
+@@ -18,9 +28,23 @@ public class SheetService {
+         return sheets.findById(id).orElseGet(() -> create(id, user));
+     }
+ 
++    /** The sheet's today: the date every date decision and default date on the sheet uses. */
++    @Transactional(readOnly = true)
++    public LocalDate today(String sheetId) {
++        return sheets.findById(sheetId).map(Sheet::getToday).orElseGet(() -> LocalDate.now(clock));
++    }
++
++    /** Change the sheet's today. */
++    @Transactional
++    public Sheet setToday(String id, String user, LocalDate today) {
++        Sheet sheet = load(id, user);
++        sheet.setToday(today);
++        return sheets.save(sheet);
++    }
++
+     private Sheet create(String id, String user) {
+         try {
+-            return sheets.saveAndFlush(new Sheet(id, user, Instant.now()));
++            return sheets.saveAndFlush(new Sheet(id, user, Instant.now(clock), LocalDate.now(clock)));
+         } catch (DataIntegrityViolationException raced) {
+             // another user created it at the same moment
+             return sheets.findById(id).orElseThrow(() -> raced);
+diff --git a/src/main/resources/db/migration/V2__sheet_today.sql b/src/main/resources/db/migration/V2__sheet_today.sql
+new file mode 100644
+index 0000000..4762ece
+--- /dev/null
++++ b/src/main/resources/db/migration/V2__sheet_today.sql
+@@ -0,0 +1,5 @@
++-- Each sheet has its own "today": every date decision and default date in the sheet uses it, never
++-- the real clock. It starts as the real date when the sheet is created and is changed on screen.
++ALTER TABLE sheet ADD COLUMN today DATE;
++UPDATE sheet SET today = CAST(created_at AS DATE) WHERE today IS NULL;
++ALTER TABLE sheet ALTER COLUMN today SET NOT NULL;
