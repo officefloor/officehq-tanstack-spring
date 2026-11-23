@@ -88,7 +88,7 @@ public class RollupService {
             BigDecimal overdue = ZERO;
             boolean anyFigure = false;
             for (Claim c : byPerson.getOrDefault(p.getId(), List.of())) {
-                if (!p.counts(c)) {
+                if (!p.counts(c) || c.isDeferredOn(today)) {
                     continue;
                 }
                 claimed = claimed.add(c.getAmount());
@@ -130,6 +130,7 @@ public class RollupService {
     public Map<Long, BigDecimal> dueByPersonBetween(String sheetId, LocalDate from, LocalDate to) {
         List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
         Optional<Sheet> sheet = sheets.findById(sheetId);
+        LocalDate today = sheet.map(Sheet::getToday).orElse(null);
         Map<Long, Person> byId = new LinkedHashMap<>();
         Map<Long, BigDecimal> totals = new LinkedHashMap<>();
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
@@ -139,7 +140,7 @@ public class RollupService {
         List<Claim> all = claims.findBySheetIdOrderByListSeqDescIdDesc(sheetId);
         for (Claim c : all) {
             Person p = byId.get(c.getPersonId());
-            if (p == null || !p.counts(c) || c.getDate().isBefore(from) || c.getDate().isAfter(to)) {
+            if (p == null || !p.counts(c) || c.isDeferredOn(today) || c.getDate().isBefore(from) || c.getDate().isAfter(to)) {
                 continue;
             }
             BigDecimal figure = figure(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate()), floorOn(sheet, c.getDate()),

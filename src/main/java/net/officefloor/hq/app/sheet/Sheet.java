@@ -206,7 +206,8 @@ public class Sheet {
      * rounded to two decimals by the claim's date (see {@link #roundingOn}); otherwise (or with no figure) 0.00.
      */
     public BigDecimal lateCharge(Claim claim, BigDecimal figure) {
-        return lateCharge(claim, figure, claim.getStatus().isOpen());
+        // A deferred claim is not overdue, so bears no late charge while deferred.
+        return lateCharge(claim, figure, claim.getStatus().isOpen() && !claim.isDeferredOn(today));
     }
 
     /** The late charge a claim with the given figure would bear as an open claim, whatever its status. */

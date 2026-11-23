@@ -19,9 +19,10 @@ export function addDays(day: string, days: number): string {
 /** A claim's due-by: fixed when the claim was created, from the terms of its person's grade on its date. */
 export const dueBy = (claim: Claim): string => claim.dueBy;
 
-/** Whether a claim is overdue: open (OPEN or PENDING) with its due-by before the sheet's today. */
+/** Whether a claim is overdue: open (OPEN or PENDING), not deferred, with its due-by before the
+ *  sheet's today. */
 export const isOverdue = (claim: Claim, today: string): boolean =>
-  isOpen(claim) && today !== '' && dueBy(claim) < today;
+  isOpen(claim) && !claim.deferred && today !== '' && dueBy(claim) < today;
 
 /** What a late charge depends on: the late percent (hundredths), the sheet's today and how each
  *  claim rounds. */

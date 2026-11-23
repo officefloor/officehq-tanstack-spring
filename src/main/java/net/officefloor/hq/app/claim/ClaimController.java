@@ -42,15 +42,19 @@ public class ClaimController {
      *  decimals, or null when it had no figure). */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
-            LocalDate dueBy, List<LogLine> log) {
-        static ClaimView of(Claim c, List<ClaimLogEntry> log) {
+            LocalDate dueBy, List<LogLine> log, boolean deferred, LocalDate deferredUntil) {
+        /** {@code deferred} is whether the claim is deferred on the sheet's {@code today}, and
+         *  {@code deferredUntil} the date it is deferred until while it is (else null). */
+        static ClaimView of(Claim c, List<ClaimLogEntry> log, LocalDate today) {
+            boolean deferred = c.isDeferredOn(today);
             return new ClaimView(c.getId(), c.getPersonId(),
                     c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                    c.getCorrects(), c.getDueBy(), log.stream().map(LogLine::of).toList());
+                    c.getCorrects(), c.getDueBy(), log.stream().map(LogLine::of).toList(),
+                    deferred, deferred ? c.getDeferredUntil() : null);
         }
     }
 
@@ -65,7 +69,7 @@ public class ClaimController {
 
     /** A claim as the screen sees it, with its status log. */
     private ClaimView view(String sheetId, Claim c) {
-        return ClaimView.of(c, service.logOf(sheetId, c.getId()));
+        return ClaimView.of(c, service.logOf(sheetId, c.getId()), service.today(sheetId));
     }
 
     /** A status change: the status the claim is to move to. */
@@ -88,6 +92,10 @@ public class ClaimController {
     public record ReassignRequest(@NotBlank @Size(max = 200) String user, @NotNull Long personId) {
     }
 
+    /** A deferral of an OPEN claim to a date after the sheet's today. */
+    public record DeferRequest(@NotBlank @Size(max = 200) String user, @NotNull LocalDate until) {
+    }
+
     private final ClaimService service;
 
     public ClaimController(ClaimService service) {
@@ -99,7 +107,9 @@ public class ClaimController {
     public List<ClaimView> list(@PathVariable String sheetId) {
         String id = sheetId.trim();
         Map<Long, List<ClaimLogEntry>> logs = service.logs(id);
-        return service.list(id).stream().map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of()))).toList();
+        LocalDate today = service.today(id);
+        return service.list(id).stream()
+                .map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of()), today)).toList();
     }
 
     @PostMapping("/people/{personId}/claims")
@@ -155,5 +165,12 @@ public class ClaimController {
     public ClaimView resettle(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody ResettleRequest request) {
         return view(sheetId.trim(), service.resettle(sheetId.trim(), request.user().trim(), id));
+    }
+
+    /** Defer an OPEN claim to a date after the sheet's today; refused (409) otherwise. */
+    @PostMapping("/claims/{id}/defer")
+    public ClaimView defer(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody DeferRequest request) {
+        return view(sheetId.trim(), service.defer(sheetId.trim(), request.user().trim(), id, request.until()));
     }
 }

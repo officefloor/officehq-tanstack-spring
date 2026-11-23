@@ -79,7 +79,8 @@ public class StatementService {
         Sheet sheet = sheets.load(sheetId, user);
         List<Claim> personClaims = claims.findBySheetIdAndPersonId(sheetId, personId);
         for (Claim c : personClaims) {
-            if (!person.counts(c)) {
+            // A claim deferred past the sheet's today is left unbound, like any claim that does not count.
+            if (!person.counts(c) || c.isDeferredOn(today)) {
                 c.unbind();
                 continue;
             }

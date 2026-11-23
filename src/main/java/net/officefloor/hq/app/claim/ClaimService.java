@@ -66,6 +66,12 @@ public class ClaimService {
         return byClaim;
     }
 
+    /** The sheet's today (null for a sheet never loaded). */
+    @Transactional(readOnly = true)
+    public LocalDate today(String sheetId) {
+        return sheets.today(sheetId);
+    }
+
     /** A claim's status log, oldest first. */
     @Transactional(readOnly = true)
     public List<ClaimLogEntry> logOf(String sheetId, long claimId) {
@@ -144,6 +150,9 @@ public class ClaimService {
         if (!claim.getStatus().canMoveTo(status)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "A " + claim.getStatus() + " claim cannot become " + status);
+        }
+        if (status == ClaimStatus.SETTLED && claim.isDeferredOn(sheets.today(sheetId))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A deferred claim cannot be settled until its date");
         }
         if (status == ClaimStatus.SETTLED && user.equals(claim.getOpenedBy())) {
             // Four eyes: whoever opened a claim cannot also settle it.
@@ -287,6 +296,34 @@ public class ClaimService {
         logStatus(sheet, user, saved, person);
         audit.recordOnCommit(auditLine("CLAIM_RESETTLED", sheetId, user, person, saved, saved.getNumber())
                 + " old=" + old + " new=" + dueText(saved));
+        rollup.recordChanges(sheetId, user, before);
+        return saved;
+    }
+
+    /**
+     * Defer an OPEN claim to a date after the sheet's today: until the sheet's today reaches it, the
+     * claim counts in no total, is not overdue, cannot be settled and is left unbound by a
+     * statement. A claim that is not OPEN, a date not after today, or a claim in a closed period is
+     * refused.
+     */
+    @Transactional
+    public Claim defer(String sheetId, String user, long id, LocalDate until) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (claim.getStatus() != ClaimStatus.OPEN) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only an OPEN claim can be deferred");
+        }
+        if (until == null || !until.isAfter(sheet.getToday())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A claim can only be deferred to a date after today");
+        }
+        periods.requireOpen(sheetId, claim.getDate());
+        Person person = person(sheetId, claim.getPersonId());
+        claim.setDeferredUntil(until);
+        Claim saved = claims.saveAndFlush(claim);
+        audit.recordOnCommit(auditLine("CLAIM_DEFERRED", sheetId, user, person, saved, saved.getNumber())
+                + " until=" + until);
         rollup.recordChanges(sheetId, user, before);
         return saved;
     }

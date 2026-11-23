@@ -23,7 +23,12 @@ export type Claim = { id: number; personId: number; amount: string; date: string
    *  grade on its date; it does not change when the terms or the claim's date change later. */
   dueBy: string;
   /** The claim's status log, oldest first: one line per status it has had. */
-  log: ClaimLogLine[] };
+  log: ClaimLogLine[];
+  /** Whether the claim is deferred on the sheet's today: OPEN with a deferred-until date after it.
+   *  A deferred claim counts in no total, is not overdue and cannot be settled. */
+  deferred: boolean;
+  /** The date the claim is deferred until (yyyy-mm-dd) while it is deferred; else null. */
+  deferredUntil: string | null };
 
 /** A line of a claim's status log: the status, who gave it, the sheet's today when they did, and
  *  the claim's due as it was then (two decimals, or null when n/a). */
@@ -46,10 +51,10 @@ export const counts = (c: Claim): boolean => isOpen(c) || c.status === 'SETTLED'
 export const boundByStatement = (c: Claim): boolean => c.stated && c.status !== 'PENDING';
 
 /** Whether a claim counts toward its person's live totals (and the sheet's and a period's): as
- *  {@link counts}, except that an open claim dated within one of its person's holds, and not
- *  bound by a statement, does not. */
+ *  {@link counts}, except that a deferred claim does not, nor does an open claim dated within one
+ *  of its person's holds and not bound by a statement. */
 export const countsFor = (c: Claim, person: Person | undefined): boolean =>
-  counts(c) && !(person !== undefined && isOpen(c) && !boundByStatement(c) && heldOn(person, c.date));
+  counts(c) && !c.deferred && !(person !== undefined && isOpen(c) && !boundByStatement(c) && heldOn(person, c.date));
 
 /** The query key for the sheet's claims; loading the sheet resets everything under ['sheet', id]. */
 export const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'] as const;

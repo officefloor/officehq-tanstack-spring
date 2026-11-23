@@ -23,7 +23,7 @@ const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
 
 /** What a claim's controls do: move it to a status, or a steward's approve or reject. */
 type Move = { kind: 'status'; status: ClaimStatus } | { kind: 'approve' } | { kind: 'reject'; reason: string }
-  | { kind: 'reassign'; personId: number } | { kind: 'resettle' };
+  | { kind: 'reassign'; personId: number } | { kind: 'resettle' } | { kind: 'defer'; until: string };
 
 /** Why a move the server refused was refused, as the row shows it. */
 function refusal(move: Move, claim: Claim, user: string): string {
@@ -38,8 +38,12 @@ function refusal(move: Move, claim: Claim, user: string): string {
   if (move.kind === 'resettle') {
     return 'This claim cannot be re-settled: only a steward can re-settle a SETTLED claim in an open period.';
   }
+  if (move.kind === 'defer') {
+    return 'This claim cannot be deferred: only an OPEN claim in an open period can be deferred, to a date after today.';
+  }
   if (move.kind === 'reject') return 'This claim cannot be rejected: only a steward can reject a PENDING claim.';
   if (move.status === 'SETTLED' && claim.openedBy === user) return 'You opened this claim, so someone else must settle it.';
+  if (move.status === 'SETTLED' && claim.deferred) return 'This claim is deferred: it cannot be settled until its date.';
   if (move.status === 'SETTLED') return 'This claim cannot be settled: its status or period does not allow it.';
   return 'That status change is not allowed.';
 }
@@ -49,6 +53,7 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: 
   const [error, setError] = useState('');
   const [reason, setReason] = useState('');
   const [to, setTo] = useState('');
+  const [deferUntil, setDeferUntil] = useState('');
   const people = usePeople(sheetId);
   const queryClient = useQueryClient();
   const once = useSubmitOnce();
@@ -61,11 +66,14 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: 
           ? postJson<Claim>(`${base}/approve`, { user })
           : m.kind === 'resettle'
           ? postJson<Claim>(`${base}/resettle`, { user })
+          : m.kind === 'defer'
+          ? postJson<Claim>(`${base}/defer`, { user, until: m.until })
           : m.kind === 'reassign'
             ? postJson<Claim>(`${base}/reassign`, { user, personId: m.personId })
             : postJson<Claim>(`${base}/reject`, { user, reason: m.reason }),
     onSuccess: async (_c, m) => {
       if (m.kind === 'reject') setReason('');
+      if (m.kind === 'defer') setDeferUntil('');
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
     onError: (_e, m) => setError(refusal(m, claim, user)),
@@ -147,6 +155,32 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: 
       </button>{' '}
       <button type="button" data-testid="claim-resettle" disabled={move.isPending} onClick={() => run({ kind: 'resettle' })}>
         Re-settle
+      </button>{' '}
+      deferred <span data-testid="claim-deferred">{claim.deferred ? 'yes' : 'no'}</span>{' '}
+      until <span data-testid="claim-deferred-until">{claim.deferred ? (claim.deferredUntil ?? '') : ''}</span>{' '}
+      <input
+        type="date"
+        aria-label="Defer until"
+        data-testid="claim-defer-date"
+        value={deferUntil}
+        onChange={(e) => {
+          setDeferUntil(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-defer"
+        disabled={move.isPending}
+        onClick={() => {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(deferUntil)) {
+            setError('Enter the date to defer this claim until.');
+            return;
+          }
+          run({ kind: 'defer', until: deferUntil });
+        }}
+      >
+        Defer
       </button>
       {error && (
         <span role="alert" data-testid="claim-error">

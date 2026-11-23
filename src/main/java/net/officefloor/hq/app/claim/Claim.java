@@ -80,6 +80,10 @@ public class Claim {
     @Column(name = "list_seq", nullable = false)
     private Long listSeq;
 
+    /** The date an OPEN claim is deferred until; null when it was never deferred. */
+    @Column(name = "deferred_until")
+    private LocalDate deferredUntil;
+
     protected Claim() {
     }
 
@@ -237,5 +241,20 @@ public class Claim {
     public void unbind() {
         this.stated = false;
         this.statedDue = null;
+    }
+
+    public LocalDate getDeferredUntil() {
+        return deferredUntil;
+    }
+
+    public void setDeferredUntil(LocalDate deferredUntil) {
+        this.deferredUntil = deferredUntil;
+    }
+
+    /** Whether the claim is deferred on a day: OPEN with a deferred-until date after that day. Such
+     *  a claim counts in no total, is not overdue, cannot be settled and is left unbound by a
+     *  statement; from its deferred-until date on it is an OPEN claim like any other. */
+    public boolean isDeferredOn(LocalDate today) {
+        return status == ClaimStatus.OPEN && deferredUntil != null && today != null && today.isBefore(deferredUntil);
     }
 }
