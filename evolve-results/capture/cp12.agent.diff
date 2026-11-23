@@ -1,0 +1,82 @@
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 79dde82..4ceb62a 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -5,7 +5,7 @@ import { postJson } from '../../api/http';
+ import { ClaimRow } from '../../slots/defs/claimRow';
+ import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
+ import { SheetMain } from '../../slots/defs/sheetMain';
+-import { counts, sumAmounts, useClaims } from '../claims/claims';
++import { counts, useClaims } from '../claims/claims';
+ import type { Claim } from '../claims/claims';
+ import { GRADES, usePeople } from '../people/people';
+ import type { Person } from '../people/people';
+@@ -139,11 +139,23 @@ function claimDue(claim: Claim, person: Person, rate: RateOn): bigint | null {
+   return claim.settledDue !== null ? hundredths(claim.settledDue) : due(claim.amount, rate(person.grade, claim.date));
+ }
+ 
+-/** A person's due-total: their claimed (OPEN and SETTLED claims) times their grade's rate in force
+- *  on the sheet's today, / 100, rounded half up. It stays live: only each settled claim's own due is fixed. */
++/** A person's due-total: the sum of the already-rounded figures of their claims that count (OPEN and
++ *  SETTLED). A settled claim keeps its frozen figure; any other is live — its amount times the grade's
++ *  rate in force on the sheet's today, rounded half to even. Nothing that counts sums to 0.00. With no
++ *  rate today the live claims have no figure: the total is n/a unless a settled claim keeps a figure,
++ *  in which case it is the sum of the figures there are. */
+ function personDue(person: Person, claims: Claim[], rate: RateOn, today: string): bigint | null {
+-  const claimed = sumAmounts(claims.filter((c) => c.personId === person.id && counts(c)).map((c) => c.amount));
+-  return due(claimed, today ? rate(person.grade, today) : undefined);
++  const pct = today ? rate(person.grade, today) : undefined;
++  let total = 0n;
++  let anyFigure = false;
++  for (const c of claims) {
++    if (c.personId !== person.id || !counts(c)) continue;
++    const figure = c.status === 'SETTLED' ? (c.settledDue === null ? null : hundredths(c.settledDue)) : due(c.amount, pct);
++    if (figure === null) continue;
++    total += figure;
++    anyFigure = true;
++  }
++  return pct === undefined && !anyFigure ? null : total;
+ }
+ 
+ function DueHead() {
+diff --git a/src/main/frontend/features/rates/rates.ts b/src/main/frontend/features/rates/rates.ts
+index b66551e..2b9fad0 100644
+--- a/src/main/frontend/features/rates/rates.ts
++++ b/src/main/frontend/features/rates/rates.ts
+@@ -54,14 +54,17 @@ export function showHundredths(n: bigint): string {
+ }
+ 
+ /**
+- * An amount times a percent, divided by 100, in hundredths, rounded half up (a half rounds away
+- * from zero; both are 0 or more). Null when there is no rate.
++ * An amount times a percent, divided by 100, in hundredths, rounded half to even (an exact half
++ * rounds to the even hundredth: 1.025 → 1.02, 1.035 → 1.04; both are 0 or more). Null when there
++ * is no rate.
+  */
+ export function due(amount: string, rate: string | undefined): bigint | null {
+   if (rate === undefined) return null;
+   // hundredths × hundredths = 1/10000 units; /100 for the percent; back to hundredths: /10000 more
+   const product = hundredths(amount) * hundredths(rate);
+-  return (product + 5000n) / 10000n;
++  const q = product / 10000n;
++  const r = product % 10000n;
++  return r > 5000n || (r === 5000n && q % 2n === 1n) ? q + 1n : q;
+ }
+ 
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 67f8c15..724ad9e 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -106,9 +106,9 @@ public class ClaimService {
+         return saved;
+     }
+ 
+-    /** An amount times a percent rate, / 100, rounded half up to two decimals. */
++    /** An amount times a percent rate, / 100, rounded half to even to two decimals. */
+     private static BigDecimal due(BigDecimal amount, Rate rate) {
+-        return amount.multiply(rate.getRate()).movePointLeft(2).setScale(2, RoundingMode.HALF_UP);
++        return amount.multiply(rate.getRate()).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN);
+     }
+ 
+     private Person person(String sheetId, long personId) {
