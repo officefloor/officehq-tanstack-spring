@@ -1,0 +1,255 @@
+diff --git a/src/main/frontend/features/bulkgrade/bulkGrade.slot.tsx b/src/main/frontend/features/bulkgrade/bulkGrade.slot.tsx
+index 622b632..3a2916b 100644
+--- a/src/main/frontend/features/bulkgrade/bulkGrade.slot.tsx
++++ b/src/main/frontend/features/bulkgrade/bulkGrade.slot.tsx
+@@ -1,6 +1,6 @@
+ import { useState } from 'react';
+ import type { FormEvent } from 'react';
+-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { postJson } from '../../api/http';
+ import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
+ import { SheetMain } from '../../slots/defs/sheetMain';
+@@ -8,29 +8,7 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { GRADES, peopleKey } from '../people/people';
+ import type { Person } from '../people/people';
+ import { claimsKey } from '../claims/claims';
+-
+-/** The query key for the people selected on the sheet; held only in the client's cache, so loading
+- *  the sheet again (which resets everything under ['sheet', id]) clears the selection. */
+-const personSelectionKey = (sheetId: string) => ['sheet', sheetId, 'personSelection'] as const;
+-
+-/** The ids of the selected people, and setters to change them. */
+-function usePersonSelection(sheetId: string) {
+-  const queryClient = useQueryClient();
+-  const key = personSelectionKey(sheetId);
+-  const selection = useQuery({
+-    queryKey: key,
+-    queryFn: () => [] as number[],
+-    initialData: [] as number[],
+-    staleTime: Infinity,
+-    gcTime: Infinity,
+-  });
+-  const set = (id: number, on: boolean) =>
+-    queryClient.setQueryData<number[]>(key, (prev = []) =>
+-      on ? (prev.includes(id) ? prev : [...prev, id]) : prev.filter((x) => x !== id),
+-    );
+-  const clear = () => queryClient.setQueryData<number[]>(key, []);
+-  return { ids: selection.data, set, clear };
+-}
++import { usePersonSelection } from './personSelection';
+ 
+ function SelectHead() {
+   return <th>Select</th>;
+diff --git a/src/main/frontend/features/bulkgrade/bulkRetire.slot.tsx b/src/main/frontend/features/bulkgrade/bulkRetire.slot.tsx
+new file mode 100644
+index 0000000..5aa48d4
+--- /dev/null
++++ b/src/main/frontend/features/bulkgrade/bulkRetire.slot.tsx
+@@ -0,0 +1,82 @@
++import { useState } from 'react';
++import type { FormEvent } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { SheetMain } from '../../slots/defs/sheetMain';
++import { useSubmitOnce } from '../../query/useSubmitOnce';
++import { peopleKey } from '../people/people';
++import { claimsKey } from '../claims/claims';
++import { usePersonSelection } from './personSelection';
++
++type Result = { retired: number };
++
++/** Retires every selected person from a date (blank: the sheet's today), in list order, each as
++ *  the row's Retire would; shows how many were retired. */
++function BulkRetire({ sheetId, user }: { sheetId: string; user: string }) {
++  const { ids, clear } = usePersonSelection(sheetId);
++  const [from, setFrom] = useState('');
++  const [result, setResult] = useState<Result | null>(null);
++  const [error, setError] = useState('');
++  const queryClient = useQueryClient();
++  const once = useSubmitOnce();
++  const retire = useMutation({
++    mutationFn: (v: { ids: number[]; from: string }) =>
++      postJson<Result>(`/api/sheets/${encodeURIComponent(sheetId)}/people/bulk-retire`, {
++        user,
++        ids: v.ids,
++        from: v.from === '' ? null : v.from,
++      }),
++    onSuccess: async (r) => {
++      clear();
++      setFrom('');
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
++        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
++      ]);
++      setResult(r);
++    },
++    onError: () => setError('The selected people could not be retired.'),
++  });
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    setError('');
++    setResult(null);
++    const date = from.trim();
++    if (date !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
++      setError('Enter a date (yyyy-mm-dd).');
++      return;
++    }
++    once(() => retire.mutateAsync({ ids, from: date }));
++  };
++  return (
++    <form data-testid="bulk-retire-actions" onSubmit={submit}>
++      <label>
++        Retire selected from{' '}
++        <input
++          type="date"
++          data-testid="bulk-retire-date"
++          value={from}
++          onChange={(e) => {
++            setFrom(e.target.value);
++            setError('');
++          }}
++        />
++      </label>{' '}
++      <button type="submit" data-testid="bulk-retire" disabled={retire.isPending}>
++        Retire selected ({ids.length})
++      </button>
++      {result && (
++        <span>
++          {' '}Retired <span data-testid="bulk-retired">{result.retired}</span>
++        </span>
++      )}
++      {error && (
++        <span role="alert" data-testid="bulk-retire-error">
++          {error}
++        </span>
++      )}
++    </form>
++  );
++}
++
++export const contribution = SheetMain.fill({ order: 12, Component: BulkRetire });
+diff --git a/src/main/frontend/features/bulkgrade/personSelection.ts b/src/main/frontend/features/bulkgrade/personSelection.ts
+new file mode 100644
+index 0000000..e64cd48
+--- /dev/null
++++ b/src/main/frontend/features/bulkgrade/personSelection.ts
+@@ -0,0 +1,24 @@
++import { useQuery, useQueryClient } from '@tanstack/react-query';
++
++/** The query key for the people selected on the sheet; held only in the client's cache, so loading
++ *  the sheet again (which resets everything under ['sheet', id]) clears the selection. */
++const personSelectionKey = (sheetId: string) => ['sheet', sheetId, 'personSelection'] as const;
++
++/** The ids of the selected people, and setters to change them. */
++export function usePersonSelection(sheetId: string) {
++  const queryClient = useQueryClient();
++  const key = personSelectionKey(sheetId);
++  const selection = useQuery({
++    queryKey: key,
++    queryFn: () => [] as number[],
++    initialData: [] as number[],
++    staleTime: Infinity,
++    gcTime: Infinity,
++  });
++  const set = (id: number, on: boolean) =>
++    queryClient.setQueryData<number[]>(key, (prev = []) =>
++      on ? (prev.includes(id) ? prev : [...prev, id]) : prev.filter((x) => x !== id),
++    );
++  const clear = () => queryClient.setQueryData<number[]>(key, []);
++  return { ids: selection.data, set, clear };
++}
+diff --git a/src/main/java/net/officefloor/hq/app/person/BulkRetireController.java b/src/main/java/net/officefloor/hq/app/person/BulkRetireController.java
+new file mode 100644
+index 0000000..f1e0f60
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/person/BulkRetireController.java
+@@ -0,0 +1,36 @@
++package net.officefloor.hq.app.person;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Size;
++import java.time.LocalDate;
++import java.util.List;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/sheets/{sheetId}/people")
++public class BulkRetireController {
++
++    /** The selected people, by id, and the date they are retired from (null: the sheet's today). */
++    public record BulkRetireRequest(@NotBlank @Size(max = 200) String user,
++            @NotNull @Size(max = 10000) List<@NotNull Long> ids,
++            LocalDate from) {
++    }
++
++    private final BulkRetireService service;
++
++    public BulkRetireController(BulkRetireService service) {
++        this.service = service;
++    }
++
++    /** Retire every selected person from the date, in list order; answers how many were retired. */
++    @PostMapping("/bulk-retire")
++    public BulkRetireService.Result retire(@PathVariable String sheetId, @Valid @RequestBody BulkRetireRequest request) {
++        return service.retire(sheetId.trim(), request.user().trim(), request.ids(), request.from());
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/person/BulkRetireService.java b/src/main/java/net/officefloor/hq/app/person/BulkRetireService.java
+new file mode 100644
+index 0000000..4b4058a
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/person/BulkRetireService.java
+@@ -0,0 +1,46 @@
++package net.officefloor.hq.app.person;
++
++import java.time.LocalDate;
++import java.util.Collection;
++import java.util.HashSet;
++import java.util.Set;
++import org.springframework.stereotype.Service;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * Retires many people at once. Each selected person, in list order, is retired exactly as the
++ * row's Retire would retire them, each in its own transaction through {@link PersonService#retire},
++ * so each writes the same PERSON_RETIRED and rollup lines; a person whose retirement is refused is
++ * left as they are.
++ */
++@Service
++public class BulkRetireService {
++
++    /** How many of the selected people were retired. */
++    public record Result(int retired) {
++    }
++
++    private final PersonService people;
++
++    public BulkRetireService(PersonService people) {
++        this.people = people;
++    }
++
++    /** Not one transaction: every person is retired (or refused) in its own. */
++    public Result retire(String sheetId, String user, Collection<Long> ids, LocalDate from) {
++        Set<Long> selected = new HashSet<>(ids);
++        int retired = 0;
++        for (Person p : people.list(sheetId)) {
++            if (!selected.contains(p.getId())) {
++                continue;
++            }
++            try {
++                people.retire(sheetId, user, p.getId(), from);
++                retired++;
++            } catch (ResponseStatusException e) {
++                // refused: this person is left as they are
++            }
++        }
++        return new Result(retired);
++    }
++}
