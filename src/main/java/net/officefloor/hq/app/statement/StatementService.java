@@ -199,7 +199,27 @@ public class StatementService {
             c.bind(bound, boundLate(sheet, c, grade, bound));
             counted++;
             if (figure != null) {
-                total = total.add(due);
+                // A shared claim's own person counts its due less its holders' parts.
+                total = total.add(c.ownPart(due));
+                anyFigure = true;
+            }
+        }
+        // The parts the person holds of other people's shared claims, as their due-total counts them.
+        List<Claim> all = claims.findBySheetIdOrderByListSeqDescIdDesc(sheetId);
+        Map<Long, Optional<Person>> owners = new java.util.HashMap<>();
+        for (Claim c : all) {
+            Optional<Claim.Share> held = c.getShareList().stream().filter(h -> h.personId() == personId).findFirst();
+            if (held.isEmpty() || c.getPersonId() == null || c.isDeferredOn(today)) {
+                continue;
+            }
+            Optional<Person> owner = owners.computeIfAbsent(c.getPersonId(), id -> people.findByIdAndSheetId(id, sheetId));
+            if (owner.isEmpty() || !owner.get().counts(c, today)) {
+                continue;
+            }
+            String grade = owner.get().gradeOn(c.getDate());
+            BigDecimal figure = figure(c, rates.forClaim(sheetId, grade, c), RollupService.rounding(Optional.of(sheet), c, all));
+            if (figure != null) {
+                total = total.add(Claim.partOf(sheet.dueOf(c, grade, figure), held.get().share()));
                 anyFigure = true;
             }
         }

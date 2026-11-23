@@ -261,7 +261,14 @@ public class Sheet {
         return createdAt;
     }
 
+    /** The sheet's today as the current request sees it: the screen's preview date while one is
+     *  set on a read ({@link Preview}), else the stored today. */
     public LocalDate getToday() {
+        return Preview.over(today);
+    }
+
+    /** The sheet's real today, as stored: what every change uses, whatever a screen previews. */
+    public LocalDate getStoredToday() {
         return today;
     }
 
@@ -326,13 +333,13 @@ public class Sheet {
     /** The clerk limit in force on the sheet's today for a person of a grade: the grade's own when
      *  one is set, else the sheet's; null: no limit. */
     public BigDecimal clerkLimitFor(String grade) {
-        BigDecimal own = gradeClerkLimitOn(grade, today);
+        BigDecimal own = gradeClerkLimitOn(grade, getToday());
         return own != null ? own : getClerkLimit();
     }
 
     /** The clerk limit in force on the sheet's today; null: no limit. */
     public BigDecimal getClerkLimit() {
-        return valueOn(CLERK_LIMIT, today, null);
+        return valueOn(CLERK_LIMIT, getToday(), null);
     }
 
     /** The floor in force on a day (a claim's date). */
@@ -360,7 +367,7 @@ public class Sheet {
 
     /** The policy date in force: the one set, else the sheet's today. */
     public LocalDate effectivePolicyDate() {
-        return policyDate != null ? policyDate : today;
+        return policyDate != null ? policyDate : getToday();
     }
 
     /** The rounding mode in force on a day, or null when none is (blank). */
@@ -435,7 +442,7 @@ public class Sheet {
             return claim.getStatedLate();
         }
         // A deferred claim is not overdue, so bears no late charge while deferred.
-        return lateCharge(claim, grade, figure, claim.getStatus().isOpen() && !claim.isDeferredOn(today));
+        return lateCharge(claim, grade, figure, claim.getStatus().isOpen() && !claim.isDeferredOn(getToday()));
     }
 
     /**
@@ -481,15 +488,15 @@ public class Sheet {
         BigDecimal none = BigDecimal.ZERO.setScale(2);
         // A correction (a negative amount) carries no late charge.
         // A claim whose late charge was waived bears none.
-        if (figure == null || today == null || !open || claim.isCorrection() || claim.isWaived()) {
+        if (figure == null || getToday() == null || !open || claim.isCorrection() || claim.isWaived()) {
             return none;
         }
         // Lateness counts from the due-by plus the grace of the claim's grade on its date.
         LocalDate dueBy = lateFrom(claim, grade);
-        if (!dueBy.isBefore(today)) {
+        if (!dueBy.isBefore(getToday())) {
             return none;
         }
-        long periods = ChronoUnit.DAYS.between(dueBy, today) / 30;
+        long periods = ChronoUnit.DAYS.between(dueBy, getToday()) / 30;
         RoundingMode rounding = roundingOn(claim.getDate());
         BigDecimal total = none;
         for (long k = 1; k <= periods; k++) {
@@ -679,13 +686,13 @@ public class Sheet {
 
     /** The date a new claim takes when none is given: the entry date while set, else the sheet's today. */
     public LocalDate entryDateOrToday() {
-        return entryDate != null ? entryDate : today;
+        return entryDate != null ? entryDate : getToday();
     }
 
     /** Whether a claim opened now is numbered within its period: the setting is a date and the
      *  sheet's today is on or after it. */
     public boolean periodNumberingOn() {
-        return periodNumberingFrom != null && today != null && !today.isBefore(periodNumberingFrom);
+        return periodNumberingFrom != null && getToday() != null && !getToday().isBefore(periodNumberingFrom);
     }
 
     /** The proof threshold in force on a day (a claim's date); null: none. */
@@ -708,7 +715,7 @@ public class Sheet {
 
     /** The proof threshold in force on the sheet's today, or null for none. */
     public BigDecimal getProofThreshold() {
-        return valueOn(PROOF_THRESHOLD, today, null);
+        return valueOn(PROOF_THRESHOLD, getToday(), null);
     }
 
     /** The note threshold in force on a day (a claim's date); null: none. */
@@ -718,7 +725,7 @@ public class Sheet {
 
     /** The note threshold in force on the sheet's today, or null for none. */
     public BigDecimal getNoteThreshold() {
-        return valueOn(NOTE_THRESHOLD, today, null);
+        return valueOn(NOTE_THRESHOLD, getToday(), null);
     }
 
     /** The review threshold in force on a day (a claim's date); null: none. */
@@ -728,12 +735,12 @@ public class Sheet {
 
     /** The review threshold in force on the sheet's today, or null for none. */
     public BigDecimal getReviewThreshold() {
-        return valueOn(REVIEW_THRESHOLD, today, null);
+        return valueOn(REVIEW_THRESHOLD, getToday(), null);
     }
 
     /** The cap in force on the sheet's today; null: no cap. */
     public BigDecimal getCap() {
-        return valueOn(CAP, today, null);
+        return valueOn(CAP, getToday(), null);
     }
 
     /** A person's due-total held to the cap less their cut total ({@code cutTotal}, null for

@@ -33,9 +33,33 @@ export function setCurrentAsOf(date: string): void {
   asOfDate = date;
 }
 
+/** The search-param key of this screen's preview date (yyyy-mm-dd); absent when none is set. */
+export const PREVIEW = 'preview';
+
+/** This screen's preview date ('' when none): sent with every read, so every figure is shown as if
+ *  the sheet's today were that date; a change is never previewed (it uses the sheet's real today).
+ *  Kept with the URL's search param of the same name (features/preview). */
+let previewDate = (() => {
+  try {
+    const raw = new URLSearchParams(window.location.search).get(PREVIEW) ?? '';
+    return raw.replace(/^"|"$/g, '');
+  } catch {
+    return '';
+  }
+})();
+
+export function currentPreview(): string {
+  return previewDate;
+}
+
+export function setCurrentPreview(date: string): void {
+  previewDate = date;
+}
+
 async function send<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
   if (asOfDate !== '') headers.set('X-As-Of', asOfDate);
+  if (previewDate !== '' && (init?.method ?? 'GET') === 'GET') headers.set('X-Preview', previewDate);
   const res = await fetch(path, { ...init, headers });
   if (!res.ok) {
     throw new HttpError(`${init?.method ?? 'GET'} ${path} -> ${res.status}`, res.status);

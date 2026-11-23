@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { getJson } from '../../api/http';
+import { PREVIEW, getJson } from '../../api/http';
+import { asString, useSearchParam } from '../../url/useSearchParam';
 
 /** `lastSettleBatch` is the number of the sheet's last bulk-settle batch (0 before any). */
 export type SheetView = { id: string; today: string; archived: boolean; lastSettleBatch: number };
@@ -21,7 +22,10 @@ export function useSheet(sheetId: string, user: string) {
   });
 }
 
-/** The sheet's today (yyyy-mm-dd), or '' while it loads. */
+/** The sheet's today (yyyy-mm-dd) as this screen's figures take it, or '' while it loads: the
+ *  screen's preview date while one is set (features/preview), else the sheet's real today. */
 export function useSheetToday(sheetId: string, user: string): string {
-  return useSheet(sheetId, user).data?.today ?? '';
+  const [preview] = useSearchParam(PREVIEW, asString);
+  const today = useSheet(sheetId, user).data?.today ?? '';
+  return today !== '' && preview !== '' ? preview : today;
 }

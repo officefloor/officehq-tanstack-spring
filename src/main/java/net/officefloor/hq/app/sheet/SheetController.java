@@ -32,7 +32,7 @@ public class SheetController {
     /** A sheet as the screen sees it; {@code today} is ISO yyyy-MM-dd. */
     public record SheetView(String id, LocalDate today, boolean archived, long lastSettleBatch) {
         static SheetView of(Sheet sheet) {
-            return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived(), sheet.getLastSettleBatch());
+            return new SheetView(sheet.getId(), sheet.getStoredToday(), sheet.isArchived(), sheet.getLastSettleBatch());
         }
     }
 
