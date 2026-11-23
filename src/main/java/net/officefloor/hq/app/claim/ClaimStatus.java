@@ -3,7 +3,8 @@ package net.officefloor.hq.app.claim;
 /**
  * A claim's status: DRAFT → OPEN → SETTLED; DRAFT, OPEN or PENDING → VOID. A clerk settling an OPEN
  * claim whose due is above the clerk limit sends it to PENDING instead; a steward then approves it
- * (→ SETTLED) or rejects it (→ OPEN). SETTLED and VOID are final.
+ * (→ SETTLED) or rejects it (→ OPEN). VOID is final; a steward may still void a SETTLED claim within
+ * a few days of its settlement (checked by the claim service, not by {@link #canMoveTo}).
  */
 public enum ClaimStatus {
     DRAFT, OPEN, PENDING, SETTLED, VOID;

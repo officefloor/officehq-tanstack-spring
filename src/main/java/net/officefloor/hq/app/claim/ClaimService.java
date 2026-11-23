@@ -162,7 +162,12 @@ public class ClaimService {
             roles.requireAllowed(sheetId, user, action, "Your role may not " + action.code() + " a claim");
         }
         periods.requireOpen(sheetId, claim.getDate());
-        if (!claim.getStatus().canMoveTo(status)) {
+        boolean voidingSettled = status == ClaimStatus.VOID && claim.getStatus() == ClaimStatus.SETTLED;
+        String reversed = null;
+        if (voidingSettled) {
+            requireVoidableSettled(sheetId, user, claim);
+            reversed = dueText(claim);
+        } else if (!claim.getStatus().canMoveTo(status)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "A " + claim.getStatus() + " claim cannot become " + status);
         }
@@ -204,12 +209,39 @@ public class ClaimService {
         if (status == ClaimStatus.SETTLED) {
             line += " due=" + dueText(saved);
         }
+        if (voidingSettled) {
+            line += " reversed=" + reversed;
+        }
         audit.recordOnCommit(line);
         if (status == ClaimStatus.SETTLED) {
             watches.notifyWatchers(sheetId, user, person, saved.getNumber());
         }
         rollup.recordChanges(sheetId, user, before);
         return saved;
+    }
+
+    /** How many days after its settlement (by the sheet's today) a steward may still void a
+     *  SETTLED claim. */
+    static final int VOID_SETTLED_DAYS = 7;
+
+    /** A SETTLED claim may be voided only by a steward, and only within {@link #VOID_SETTLED_DAYS}
+     *  days of its settlement: the date of its status log's latest SETTLED line. Its period must be
+     *  open (checked by the caller). Voiding keeps its number and its frozen figure, which leaves
+     *  every total. */
+    private void requireVoidableSettled(String sheetId, String user, Claim claim) {
+        if (roles.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a steward can void a SETTLED claim");
+        }
+        LocalDate settledOn = log.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claim.getId()).stream()
+                .filter(e -> e.getStatus() == ClaimStatus.SETTLED)
+                .map(ClaimLogEntry::getChangedOn)
+                .reduce((first, second) -> second)
+                .orElse(null);
+        LocalDate today = sheets.today(sheetId);
+        if (settledOn == null || today.isAfter(settledOn.plusDays(VOID_SETTLED_DAYS))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A SETTLED claim can be voided only within " + VOID_SETTLED_DAYS + " days of its settlement");
+        }
     }
 
     /** A steward approves a PENDING claim: it becomes SETTLED, its due frozen as it stands now. The

@@ -60,6 +60,9 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
   if (move.status === 'SETTLED' && claim.openedBy === user) return 'You opened this claim, so someone else must settle it.';
   if (move.status === 'SETTLED' && claim.deferred) return 'This claim is deferred: it cannot be settled until its date.';
   if (move.status === 'SETTLED') return `This claim cannot be settled: its status or period does not allow it.${needsProof}`;
+  if (move.status === 'VOID' && claim.status === 'SETTLED') {
+    return 'This claim cannot be voided: only a steward can void a SETTLED claim, within 7 days of its settlement and in an open period.';
+  }
   return 'That status change is not allowed.';
 }
 
