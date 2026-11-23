@@ -49,6 +49,10 @@ public class PersonController {
     public record HoldRequest(@NotBlank @Size(max = 200) String user, LocalDate from, LocalDate to) {
     }
 
+    /** A flag: a reason and the last day it is in force (null: the sheet's today). */
+    public record FlagRequest(@NotBlank @Size(max = 200) String user, @Size(max = 1000) String reason, LocalDate until) {
+    }
+
     /** An alias to give the person. */
     public record AliasRequest(@NotBlank @Size(max = 200) String user, String alias) {
     }
@@ -93,7 +97,7 @@ public class PersonController {
             LocalDate retiredFrom, boolean held, List<GradeView> grades, List<HoldView> holds, Integer terms,
             boolean retiredNow, String contact, List<String> aliases, boolean clashing, String origin,
             List<PastRetirementView> pastRetirements, List<String> tags, List<SnapshotView> snapshots,
-            Integer startTerms, List<TermsView> datedTerms) {
+            Integer startTerms, List<TermsView> datedTerms, String flag) {
         static PersonView of(Person p, LocalDate today) {
             return of(p, today, java.util.Set.of());
         }
@@ -115,7 +119,8 @@ public class PersonController {
                             .map(r -> new PastRetirementView(r.getFromDate(), r.getToDate())).toList(),
                     p.getTags() == null ? List.of() : List.of(p.getTags().split(",")), snapshots,
                     p.getTerms(),
-                    p.datedTerms().stream().map(t -> new TermsView(t.getFromDate(), t.getTerms())).toList());
+                    p.datedTerms().stream().map(t -> new TermsView(t.getFromDate(), t.getTerms())).toList(),
+                    p.flagOn(today));
         }
     }
 
@@ -221,6 +226,15 @@ public class PersonController {
     public PersonView hold(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody HoldRequest request) {
         return PersonView.of(service.hold(sheetId.trim(), request.user().trim(), id, request.from(), request.to()), service.today(sheetId.trim()));
+    }
+
+    /** A steward flags the person with a reason until a date: while in force, only a steward may
+     *  open the person's claims. */
+    @PostMapping("/{id}/flag")
+    public PersonView flag(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody FlagRequest request) {
+        return PersonView.of(service.flag(sheetId.trim(), request.user().trim(), id, request.reason(), request.until()),
+                service.today(sheetId.trim()));
     }
 
     /** Merge the person into another: they leave the sheet, the other takes their claims and more. */

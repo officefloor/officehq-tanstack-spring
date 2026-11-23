@@ -430,6 +430,7 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who last edited a claim cannot settle it");
         }
         if (status == ClaimStatus.OPEN) {
+            requireFlagAllows(sheetId, user, claim);
             requireUnderPeriodCap(sheetId, claim);
             requireNoteIfAboveThreshold(sheetId, user, claim);
             claim.setOpenedBy(user);
@@ -1112,6 +1113,15 @@ public class ClaimService {
 
     private static String dueText(Claim claim) {
         return claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString();
+    }
+
+    /** Refuse opening a claim of a person flagged on the sheet's today to anyone but a steward. */
+    private void requireFlagAllows(String sheetId, String user, Claim claim) {
+        Person person = person(sheetId, claim.getPersonId());
+        if (person.flaggedOn(sheets.today(sheetId)) && roles.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Only a steward may open a claim of a flagged person");
+        }
     }
 
     /** Refuse opening a claim when the period its due-by falls in caps open claims and its person

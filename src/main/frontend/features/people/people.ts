@@ -31,6 +31,9 @@ export type Person = {
    *  claim's due-by uses those in force on its date: the latest from-date on or before it, else
    *  `startTerms`. */
   datedTerms: { from: string; terms: number | null }[];
+  /** A steward's flag reason while it is in force on the sheet's today (null: none then). While
+   *  it is, only a steward may open the person's claims. */
+  flag?: string | null;
   /** Whether the person's retirement date is reached on the sheet's today: their open claims not
    *  bound by a statement then count in no live total, as a hold's would. */
   retiredNow: boolean;

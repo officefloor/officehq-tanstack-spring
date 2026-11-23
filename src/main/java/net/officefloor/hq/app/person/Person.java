@@ -96,6 +96,14 @@ public class Person {
     @Column(name = "arrived_on")
     private java.time.LocalDate arrivedOn;
 
+    /** The reason a steward flagged the person, or null when they were never flagged. */
+    @Column(name = "flag_reason", length = 1000)
+    private String flagReason;
+
+    /** The last day (by the sheet's today) the flag is in force, or null when never flagged. */
+    @Column(name = "flag_until")
+    private LocalDate flagUntil;
+
     /** The person's place in the sheet's list: the list runs by position, lowest first. */
     @Column(name = "position", nullable = false)
     private long position;
@@ -333,5 +341,23 @@ public class Person {
         }
         boolean bound = claim.isStated();
         return !(status.isOpen() && !bound && leavesOut(claim, today));
+    }
+
+    /** Flag the person with a reason until a date (inclusive), replacing any earlier flag. */
+    public void flag(String reason, LocalDate until) {
+        this.flagReason = reason;
+        this.flagUntil = until;
+    }
+
+    /** The flag's reason while it is in force on {@code today} (on or before its until date),
+     *  else null. */
+    public String flagOn(LocalDate today) {
+        return flagReason != null && flagUntil != null && today != null && !today.isAfter(flagUntil)
+                ? flagReason : null;
+    }
+
+    /** Whether the person is flagged on {@code today}: only a steward may then open their claims. */
+    public boolean flaggedOn(LocalDate today) {
+        return flagOn(today) != null;
     }
 }

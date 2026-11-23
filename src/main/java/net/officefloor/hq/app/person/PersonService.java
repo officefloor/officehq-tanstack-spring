@@ -20,9 +20,12 @@ public class PersonService {
     private final RollupService rollup;
     private final net.officefloor.hq.app.claim.SheetTagService sheetTags;
     private final PersonSnapshotRepository snapshotRepository;
+    private final net.officefloor.hq.app.role.RoleService roles;
 
     public PersonService(PersonRepository people, SheetService sheets, Audit audit, RollupService rollup,
-            net.officefloor.hq.app.claim.SheetTagService sheetTags, PersonSnapshotRepository snapshotRepository) {
+            net.officefloor.hq.app.claim.SheetTagService sheetTags, PersonSnapshotRepository snapshotRepository,
+            net.officefloor.hq.app.role.RoleService roles) {
+        this.roles = roles;
         this.snapshotRepository = snapshotRepository;
         this.sheetTags = sheetTags;
         this.rollup = rollup;
@@ -315,6 +318,28 @@ public class PersonService {
         audit.recordOnCommit("PERSON_HELD sheet=" + sheetId + " by=" + user
                 + " name=" + saved.getName() + " from=" + day);
         rollup.recordChanges(sheetId, user, before);
+        return saved;
+    }
+
+    /** A steward flags a person with a reason until a date (a missing date takes the sheet's
+     *  today): PERSON_FLAGGED. Anyone else, or a blank reason, is refused. */
+    @Transactional
+    public Person flag(String sheetId, String user, long id, String reason, LocalDate until) {
+        sheets.lock(sheetId, user);
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        if (roles.roleOf(sheetId, user) != net.officefloor.hq.app.role.Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can flag a person");
+        }
+        String trimmed = reason == null ? "" : reason.trim();
+        if (trimmed.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A flag needs a reason");
+        }
+        LocalDate day = until != null ? until : sheets.today(sheetId);
+        person.flag(trimmed, day);
+        Person saved = people.saveAndFlush(person);
+        audit.recordOnCommit("PERSON_FLAGGED sheet=" + sheetId + " by=" + user
+                + " name=" + saved.getName() + " reason=" + trimmed + " until=" + day);
         return saved;
     }
 
