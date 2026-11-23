@@ -5,7 +5,7 @@ import { postJson } from '../../api/http';
 import { ClaimRow } from '../../slots/defs/claimRow';
 import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetMain } from '../../slots/defs/sheetMain';
-import { sumAmounts, useClaims } from '../claims/claims';
+import { counts, sumAmounts, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
 import { GRADES, usePeople } from '../people/people';
 import type { Person } from '../people/people';
@@ -104,9 +104,10 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
   );
 }
 
-/** A person's due-total: their claimed times their grade's rate, / 100, rounded half up. */
+/** A person's due-total: their claimed (OPEN and SETTLED claims) times their grade's rate, / 100,
+ *  rounded half up. */
 function personDue(person: Person, claims: Claim[], byGrade: Map<string, string>): bigint | null {
-  const claimed = sumAmounts(claims.filter((c) => c.personId === person.id).map((c) => c.amount));
+  const claimed = sumAmounts(claims.filter((c) => c.personId === person.id && counts(c)).map((c) => c.amount));
   return due(claimed, byGrade.get(person.grade));
 }
 

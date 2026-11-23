@@ -34,11 +34,16 @@ public class ClaimController {
     }
 
     /** A claim as the screen sees it; {@code amount} is a string with exactly two decimals. */
-    public record ClaimView(long id, long personId, String amount, LocalDate date, String note) {
+    public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(),
-                    c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote());
+                    c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote(),
+                    c.getStatus());
         }
+    }
+
+    /** A status change: the status the claim is to move to. */
+    public record StatusRequest(@NotBlank @Size(max = 200) String user, @NotNull ClaimStatus status) {
     }
 
     private final ClaimService service;
@@ -65,5 +70,12 @@ public class ClaimController {
     public ClaimView update(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody ClaimRequest request) {
         return ClaimView.of(service.update(sheetId.trim(), request.user().trim(), id, request.amount(), request.date(), request.note()));
+    }
+
+    /** Move a claim to a new status; a change the claim's status does not allow is refused (409). */
+    @PostMapping("/claims/{id}/status")
+    public ClaimView changeStatus(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody StatusRequest request) {
+        return ClaimView.of(service.changeStatus(sheetId.trim(), request.user().trim(), id, request.status()));
     }
 }

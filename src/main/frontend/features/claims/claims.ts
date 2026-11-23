@@ -2,7 +2,13 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 
 /** A claim; `amount` is a decimal string with exactly two decimals, `date` is yyyy-mm-dd. */
-export type Claim = { id: number; personId: number; amount: string; date: string; note: string };
+export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus };
+
+/** A claim's status: DRAFT → OPEN → SETTLED; DRAFT or OPEN → VOID. */
+export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
+
+/** Whether a claim counts toward claimed, due and every total: only OPEN and SETTLED do. */
+export const counts = (c: Claim): boolean => c.status === 'OPEN' || c.status === 'SETTLED';
 
 /** The query key for the sheet's claims; loading the sheet resets everything under ['sheet', id]. */
 export const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'] as const;

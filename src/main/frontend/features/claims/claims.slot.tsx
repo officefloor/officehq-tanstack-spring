@@ -6,11 +6,56 @@ import { ClaimRow } from '../../slots/defs/claimRow';
 import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetMain } from '../../slots/defs/sheetMain';
 import type { Person } from '../people/people';
-import { AMOUNT, claimsKey, sumAmounts, useClaims } from './claims';
-import type { Claim } from './claims';
+import { AMOUNT, claimsKey, counts, sumAmounts, useClaims } from './claims';
+import type { Claim, ClaimStatus } from './claims';
 
 type Fields = { amount: string; date: string; note: string };
 const EMPTY: Fields = { amount: '', date: '', note: '' };
+
+/** The status buttons, each the status it moves the claim to. */
+const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
+  { action: 'open', label: 'Open', status: 'OPEN' },
+  { action: 'settle', label: 'Settle', status: 'SETTLED' },
+  { action: 'void', label: 'Void', status: 'VOID' },
+];
+
+/** A claim's status and the buttons that change it; a change the server refuses shows an error. */
+function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: string; claim: Claim }) {
+  const [error, setError] = useState('');
+  const queryClient = useQueryClient();
+  const move = useMutation({
+    mutationFn: (status: ClaimStatus) =>
+      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${claim.id}/status`, { user, status }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+    onError: () => setError('That status change is not allowed.'),
+  });
+  return (
+    <>
+      <span data-testid="claim-status">{claim.status}</span>{' '}
+      {ACTIONS.map((a) => (
+        <button
+          key={a.action}
+          type="button"
+          data-testid={`claim-${a.action}`}
+          disabled={move.isPending}
+          onClick={() => {
+            setError('');
+            move.mutate(a.status);
+          }}
+        >
+          {a.label}
+        </button>
+      ))}
+      {error && (
+        <span role="alert" data-testid="claim-error">
+          {error}
+        </span>
+      )}
+    </>
+  );
+}
 
 function ClaimsHead() {
   return (
@@ -75,7 +120,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
 
   return (
     <>
-      <td data-testid="person-claimed">{sumAmounts(mine.map((c) => c.amount))}</td>
+      <td data-testid="person-claimed">{sumAmounts(mine.filter(counts).map((c) => c.amount))}</td>
       <td>
         <form data-testid="claim-form" onSubmit={submit}>
           <input
@@ -116,6 +161,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
               <span data-testid="claim-date">{c.date}</span>{' '}
               <span data-testid="claim-note">{c.note}</span>{' '}
               <ClaimRow.Slot sheetId={sheetId} user={user} person={person} claim={c} />{' '}
+              <ClaimStatusControls sheetId={sheetId} user={user} claim={c} />{' '}
               <button type="button" data-testid="claim-edit" onClick={() => openEditor(c)}>
                 Edit
               </button>
@@ -132,14 +178,14 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   );
 }
 
-/** The sheet's claimed-total: everyone's claims added up. */
+/** The sheet's claimed-total: everyone's OPEN and SETTLED claims added up. */
 function ClaimedTotal({ sheetId }: { sheetId: string; user: string }) {
   const claims = useClaims(sheetId);
   return (
     <section data-testid="claims-rollup">
       <p>
         Claimed total:{' '}
-        <strong data-testid="rollup-claimed-total">{sumAmounts((claims.data ?? []).map((c) => c.amount))}</strong>
+        <strong data-testid="rollup-claimed-total">{sumAmounts((claims.data ?? []).filter(counts).map((c) => c.amount))}</strong>
       </p>
     </section>
   );

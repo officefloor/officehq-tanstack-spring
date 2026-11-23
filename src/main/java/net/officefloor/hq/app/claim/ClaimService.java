@@ -58,6 +58,27 @@ public class ClaimService {
         return saved;
     }
 
+    /** Move a claim to a new status, if its current status allows it. */
+    @Transactional
+    public Claim changeStatus(String sheetId, String user, long id, ClaimStatus status) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (!claim.getStatus().canMoveTo(status)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A " + claim.getStatus() + " claim cannot become " + status);
+        }
+        claim.setStatus(status);
+        Claim saved = claims.saveAndFlush(claim);
+        String event = switch (status) {
+            case OPEN -> "CLAIM_OPENED";
+            case SETTLED -> "CLAIM_SETTLED";
+            case VOID -> "CLAIM_VOIDED";
+            case DRAFT -> throw new IllegalStateException();
+        };
+        audit(event, sheetId, user, person(sheetId, saved.getPersonId()), saved);
+        return saved;
+    }
+
     private Person person(String sheetId, long personId) {
         return people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
