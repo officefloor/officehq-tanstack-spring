@@ -1,0 +1,64 @@
+{
+  "checkpoint": 77,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp77_note-required",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet gains a note threshold (settings, dated like the floor; SETTING_CHANGED\nkey=note-threshold value=<amount>; blank means none). A claim whose due is above the threshold in\nforce on its date cannot be opened with an empty note: opening it, alone or by the bulk button, is\nrefused with an error on the claim.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet gains a note threshold (settings, dated like the floor; SETTING_CHANGED\nkey=note-threshold value=<amount>; blank means none). A claim whose due is above the threshold in\nforce on its date cannot be opened with an empty note: opening it, alone or by the bulk button, is\nrefused with an error on the claim.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "102220eb2a059cd304e72c444d593a09635c9cd5",
+  "reset_sha": "",
+  "preagent_sha": "d974133fe27cad67c51ee40793b21d63a82cde9d",
+  "prev_sha": "d974133fe27cad67c51ee40793b21d63a82cde9d",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.018299,
+    "input_tokens": 40,
+    "output_tokens": 8884,
+    "cache_read_tokens": 1089815,
+    "cache_creation_tokens": 77812,
+    "num_turns": 22,
+    "duration_ms": 196586,
+    "duration_api_ms": 82721,
+    "model": "claude-opus-5-5",
+    "session_id": "ad4ff410-aca8-4d1d-a6ed-26872d4304de",
+    "stop_reason": "success",
+    "result_text": "I added the note threshold, and all 4 tests in the Playwright spec pass under `bin/e2e`.\n\n**How it behaves**\n- **Setting:** it's a new dated setting called `note-threshold`, stored like the floor. Saving it writes `SETTING_CHANGED \u2026 key=note-threshold value=<amount>`, with `from=<date>` added when a from-date is given. A blank value means there is no threshold.\n- **The check:** when a claim with an empty note (or only spaces) is opened, the app compares its due, as shown on screen, with the threshold in force on the claim's date. If the due is above it, the open is refused with a 409 error, and nothing is written to the store or the audit file. A claim with no due figure is never refused by this check.\n- **Bulk open:** the bulk button opens each claim through the same path, so refused claims are counted under `bulk-refused`.\n\n**What changed**\n- **Server:**\n  - `Sheet.java` adds the setting and a lookup for the threshold in force on a date.\n  - `RoleService` and `RoleController` add saving and reading it, with a new `POST /settings/note-threshold` endpoint. The settings response gains a `noteThreshold` field.\n  - `ClaimService.changeStatus` runs the check before a claim is given its number.\n- **Front end:**\n  - The settings panel has a new field, `setting-note-threshold`, with its `-current` and `-from` companions, copied from the proof threshold field.\n  - When opening a claim with an empty note is refused, the row's `claim-error` now names the note threshold as a possible reason.\n- **Database:** no migration was needed, because dated settings are already stored one row per key in a shared table.\n\nThe due is compared with \"above\", so a due exactly equal to the threshold can still be opened without a note.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.018299,
+        "num_turns": 22,
+        "duration_ms": 196586,
+        "duration_api_ms": 82721,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp77.agent.jsonl",
+  "agent_diff_file": "cp77.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
