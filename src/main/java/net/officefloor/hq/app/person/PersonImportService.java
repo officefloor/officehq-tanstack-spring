@@ -48,7 +48,7 @@ public class PersonImportService {
 
     @Transactional
     public Outcome importPeople(String sheetId, String user, String text) {
-        String defaultGrade = sheets.findById(sheetId).map(Sheet::defaultGradeOrA).orElse("A");
+        String defaultGrade = sheets.findById(sheetId).map(Sheet::gradeForNewPerson).orElse("A");
         List<Line> lines = new ArrayList<>();
         for (String raw : text.split("\\r?\\n")) {
             if (!raw.isBlank()) {

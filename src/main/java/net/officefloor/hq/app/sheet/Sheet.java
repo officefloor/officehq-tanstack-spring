@@ -194,6 +194,10 @@ public class Sheet {
     @Column(name = "default_grade")
     private String defaultGrade;
 
+    /** The grades retired on the sheet (comma separated, in the order retired); null is none. */
+    @Column(name = "retired_grades")
+    private String retiredGrades;
+
     /** The parent sheet's id, or null for none: its rates stand in where this sheet has none in force. */
     @Column(name = "parent_id")
     private String parentId;
@@ -238,6 +242,7 @@ public class Sheet {
         copy.alertThreshold = alertThreshold;
         copy.proofKinds = proofKinds;
         copy.defaultGrade = defaultGrade;
+        copy.retiredGrades = retiredGrades;
         copy.fiscalStartMonth = fiscalStartMonth;
         copy.lastSettleBatch = lastSettleBatch;
         copy.clonedFrom = id;
@@ -605,6 +610,30 @@ public class Sheet {
     /** The grade a new person takes when none is given: the default grade, or A when blank. */
     public String defaultGradeOrA() {
         return defaultGrade == null || defaultGrade.isBlank() ? "A" : defaultGrade;
+    }
+
+    /** The grade a new person takes when none is given: the default grade, falling back to A when
+     *  blank or retired. */
+    public String gradeForNewPerson() {
+        String grade = defaultGradeOrA();
+        return isGradeRetired(grade) ? "A" : grade;
+    }
+
+    /** The grades retired on the sheet, in the order retired. */
+    public java.util.List<String> retiredGradeList() {
+        return retiredGrades == null || retiredGrades.isBlank() ? java.util.List.of()
+                : java.util.List.of(retiredGrades.split(","));
+    }
+
+    public boolean isGradeRetired(String grade) {
+        return retiredGradeList().contains(grade);
+    }
+
+    /** Retire a grade (one not already retired). */
+    public void retireGrade(String grade) {
+        java.util.List<String> list = new java.util.ArrayList<>(retiredGradeList());
+        list.add(grade);
+        retiredGrades = String.join(",", list);
     }
 
     /** The proof kinds listed, in order; empty when none. */

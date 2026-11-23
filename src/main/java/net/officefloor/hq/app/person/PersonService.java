@@ -85,6 +85,7 @@ public class PersonService {
         requireFreeInTree(sheetId, List.of(trimmed), -1L);
         String key = contactKey(contact);
         requireUniqueContact(sheetId, key, -1L);
+        requireNotRetired(sheetId, grade);
         Person person = new Person(sheetId, trimmed, grade);
         if (termsFrom != null) {
             if (terms != null) {
@@ -145,6 +146,7 @@ public class PersonService {
         LocalDate today = sheets.today(sheetId);
         // A save leaving the grade as the row showed it, with no from-date, records nothing.
         if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
+            requireNotRetired(sheetId, grade);
             person.setGradeFrom(gradeFrom != null ? gradeFrom : today, grade);
         }
         // Terms that change what the person had recorded are audited with the terms in force on the
@@ -427,6 +429,13 @@ public class PersonService {
             return null;
         }
         return contact.trim().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** Refuses a grade retired on the sheet: it cannot be chosen for a new person or in an edit. */
+    private void requireNotRetired(String sheetId, String grade) {
+        if (sheets.isGradeRetired(sheetId, grade)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Grade " + grade + " is retired");
+        }
     }
 
     /** Refuses a contact already held by another person on the sheet. */

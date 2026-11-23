@@ -260,6 +260,12 @@ public class SheetService {
         return sheets.findById(sheetId).map(Sheet::getToday).orElseGet(() -> LocalDate.now(clock));
     }
 
+    /** Whether the grade is retired on the sheet. */
+    @Transactional(readOnly = true)
+    public boolean isGradeRetired(String id, String grade) {
+        return sheets.findById(id).map(s -> s.isGradeRetired(grade)).orElse(false);
+    }
+
     /** Refuses any change to an archived sheet, and any change by a user whose role on the sheet
      *  is viewer: a viewer may change nothing (unless acting as a steward by delegation).
      *  Every change to a sheet passes here (through {@link #lock} or directly) before it writes. */

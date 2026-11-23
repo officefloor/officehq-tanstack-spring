@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The quick-add bar: a draft claim, dated the sheet's today with an empty note, for a person named
  * by typing. A name not on the sheet adds that person first, with the sheet's default grade (A when
- * blank). The whole quick-add is
+ * blank or retired). The whole quick-add is
  * one transaction: a refused claim leaves no new person behind and writes no audit record.
  */
 @Service
@@ -38,7 +38,7 @@ public class QuickAddService {
         String trimmed = name.trim();
         Person person = people.findBySheetIdAndNameOrAlias(sheetId, trimmed)
                 .orElseGet(() -> personService.add(sheetId, user, trimmed,
-                        sheets.findById(sheetId).map(Sheet::defaultGradeOrA).orElse("A"), null, null));
+                        sheets.findById(sheetId).map(Sheet::gradeForNewPerson).orElse("A"), null, null));
         return claimService.add(sheetId, user, person.getId(), amount, null, "");
     }
 }
