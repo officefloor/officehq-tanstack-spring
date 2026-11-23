@@ -141,7 +141,7 @@ public class RollupService {
     }
 
     /** Each person's due-total for a date range (inclusive), for every person on the sheet (in the
-     *  order they were added): the figures of their claims dated in it that counted at the end of
+     *  order they were added): the figures of their claims whose due-by falls in it that counted at the end of
      *  the range's last day — by the status each then had, as its status log records it — each
      *  figure as it counts in their due-total now; a claim with no figure adds nothing, and no
      *  claims sum to 0.00. */
@@ -163,7 +163,7 @@ public class RollupService {
         }
         for (Claim c : all) {
             Person p = byId.get(c.getPersonId());
-            if (p == null || c.isDeferredOn(today) || c.getDate().isBefore(from) || c.getDate().isAfter(to)
+            if (p == null || c.isDeferredOn(today) || c.getDueBy().isBefore(from) || c.getDueBy().isAfter(to)
                     || !countsAsOf(p, c, statusAsOf(c, logs.getOrDefault(c.getId(), List.of()), to), today)) {
                 continue;
             }

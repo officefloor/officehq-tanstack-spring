@@ -22,17 +22,17 @@ type Fields = { name: string; from: string; to: string };
 const EMPTY: Fields = { name: '', from: '', to: '' };
 
 /** An open period's due-total (a closed one shows the total fixed at closing): the figures (with late charges) of the
- *  claims that count whose date falls in it — the sum of every person's {@link personPeriodDue}. */
+ *  claims that count whose due-by falls in it — the sum of every person's {@link personPeriodDue}. */
 export function periodDue(period: Period, claims: Claim[], people: Person[], rate: RateOn, floor: FloorOn, late: Late): bigint {
   return people.reduce((acc, p) => acc + personPeriodDue(period, p, claims, rate, floor, late), 0n);
 }
 
-/** A person's live due-total for a period: the figures (with late charges, as shown now) of their claims dated in it that
+/** A person's live due-total for a period: the figures (with late charges, as shown now) of their claims whose due-by falls in it that
  *  counted at the end of the period's last day — by the status each then had ({@link countsAsOf}). */
 export function personPeriodDue(period: Period, person: Person, claims: Claim[], rate: RateOn, floor: FloorOn, late: Late): bigint {
   let total = 0n;
   for (const c of claims) {
-    if (c.personId !== person.id || c.date < period.from || c.date > period.to) continue;
+    if (c.personId !== person.id || c.dueBy < period.from || c.dueBy > period.to) continue;
     if (!countsAsOf(c, person, period.to)) continue;
     total += withLate(c, countingFigure(c, person, rate, late.roundsBy), late, floor) ?? 0n;
   }
@@ -334,12 +334,12 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
   );
 }
 
-/** The period a claim's date falls in (blank when none), and whether it was a late entry. */
+/** The period a claim's due-by falls in (blank when none), and whether it was a late entry. */
 function ClaimPeriod({ sheetId, claim }: { sheetId: string; user: string; person: Person; claim: Claim }) {
   const periods = usePeriods(sheetId).data ?? [];
   return (
     <span>
-      period <span data-testid="claim-period">{periodOf(periods, claim.date)?.name ?? ''}</span>{' '}
+      period <span data-testid="claim-period">{periodOf(periods, claim.dueBy)?.name ?? ''}</span>{' '}
       late entry <span data-testid="claim-late-entry">{claim.lateEntry ? 'yes' : 'no'}</span>
     </span>
   );

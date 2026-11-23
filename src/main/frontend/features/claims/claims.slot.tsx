@@ -37,7 +37,7 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
   if (forbidden && move.kind === 'reassign') return 'Your role may not reassign a claim.';
   if (forbidden && move.kind === 'split') return 'Your role may not split a claim: it may not open the new one.';
   if (move.kind === 'redate') {
-    return 'This claim cannot be re-dated: only a steward can re-date an OPEN or PENDING claim, not in a closed period nor into one, and not after the person\'s retirement.';
+    return 'This claim cannot be re-dated: only a steward can re-date an OPEN or PENDING claim not in a closed period, and not after the person\'s retirement.';
   }
   if (move.kind === 'split') {
     return 'This claim cannot be split: only an OPEN claim, not deferred and not in a closed period, can be split, by an amount more than 0.00 and less than its own.';
@@ -74,7 +74,7 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
   return 'That status change is not allowed.';
 }
 
-const NOT_EDITABLE = 'This claim cannot be edited: only a draft claim, not in a closed period, can be edited.';
+const NOT_EDITABLE = 'This claim cannot be edited: only a draft claim, not due by a date in a closed period, can be edited.';
 const LOCKED = 'Another user is editing this claim: try again once they have saved or cancelled.';
 
 /** Why the server refused to open a claim's editor, as the row shows it. */
@@ -88,7 +88,7 @@ function editRefusal(e: unknown): string {
  *  in the end): not a draft, in a closed period, or locked by another user's editor; null when it
  *  may be. */
 function knownEditRefusal(c: Claim, user: string, periods: Period[]): string | null {
-  if (c.status !== 'DRAFT' || periodOf(periods, c.date)?.closed) return NOT_EDITABLE;
+  if (c.status !== 'DRAFT' || periodOf(periods, c.dueBy)?.closed) return NOT_EDITABLE;
   if (c.lockedBy !== null && c.lockedBy !== user) return LOCKED;
   return null;
 }

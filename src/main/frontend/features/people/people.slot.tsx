@@ -36,7 +36,7 @@ function QuickAdd({ sheetId, user }: { sheetId: string; user: string }) {
     onError: (e) => {
       setError(
         e instanceof HttpError && e.status === 409
-          ? 'That claim could not be added: its date is in a closed period, or the name is in use.'
+          ? 'That claim could not be added: its due-by is in a closed period, or the name is in use.'
           : 'That claim could not be added.',
       );
     },

@@ -170,7 +170,7 @@ public class PeriodService {
         return saved;
     }
 
-    /** Refuse a change to a claim dated inside a closed period. */
+    /** Refuse a change to a claim whose period day (its due-by) is inside a closed period. */
     @Transactional(readOnly = true)
     public void requireOpen(String sheetId, LocalDate day) {
         if (day != null && periods.findBySheetIdOrderByFromDateAsc(sheetId).stream()
