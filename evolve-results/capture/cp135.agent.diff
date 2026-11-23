@@ -1,0 +1,91 @@
+diff --git a/src/main/frontend/features/export/export.slot.tsx b/src/main/frontend/features/export/export.slot.tsx
+index e62ea10..0a3c3bf 100644
+--- a/src/main/frontend/features/export/export.slot.tsx
++++ b/src/main/frontend/features/export/export.slot.tsx
+@@ -7,6 +7,7 @@ import { withLate } from '../terms/terms';
+ import { personDue } from '../rates/rates.slot';
+ import { useSheetToday } from '../sheet/sheetToday';
+ import { useLate } from '../terms/terms';
++import { usePools } from '../pools/pools';
+ 
+ /** A CSV field: wrapped in double quotes (inner quotes doubled) when it holds a comma, a quote or a line break. */
+ export function csvField(value: string): string {
+@@ -33,6 +34,7 @@ function ExportPeople({ sheetId, user }: { sheetId: string; user: string }) {
+   const cap = useCap(sheetId);
+ 
+   const periods = usePeriods(sheetId);
++  const pools = usePools(sheetId);
+ 
+   const save = (csv: string, name: string) => {
+     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+@@ -80,6 +82,19 @@ function ExportPeople({ sheetId, user }: { sheetId: string; user: string }) {
+     save(toCsv(rows), `people-${sheetId}.csv`);
+   };
+ 
++  /** Every pool member: pools in the order added, members in the order added, a pool member as
++   *  pool:<name>, the cut as the pool shows it (blank when none). Re-read so the cuts are current. */
++  const downloadPools = async () => {
++    const { data } = await pools.refetch();
++    const rows = [['pool', 'member', 'share', 'cut']];
++    for (const p of [...(data ?? [])].sort((a, b) => a.added - b.added)) {
++      for (const m of p.members) {
++        rows.push([p.name, m.pool !== null ? `pool:${m.pool}` : m.name, m.share, m.cut ?? '']);
++      }
++    }
++    save(toCsv(rows), `pools-${sheetId}.csv`);
++  };
++
+   return (
+     <section data-testid="export-panel">
+       <button type="button" data-testid="export-people" onClick={download} disabled={!people.data}>
+@@ -87,6 +102,9 @@ function ExportPeople({ sheetId, user }: { sheetId: string; user: string }) {
+       </button>{' '}
+       <button type="button" data-testid="export-claims" onClick={downloadClaims} disabled={!people.data || !claims.data}>
+         Export claims (CSV)
++      </button>{' '}
++      <button type="button" data-testid="export-pools" onClick={() => void downloadPools()}>
++        Export pools (CSV)
+       </button>
+     </section>
+   );
+diff --git a/src/main/frontend/features/pools/pools.ts b/src/main/frontend/features/pools/pools.ts
+index 4f33dd6..1ca9267 100644
+--- a/src/main/frontend/features/pools/pools.ts
++++ b/src/main/frontend/features/pools/pools.ts
+@@ -25,9 +25,9 @@ export type PoolMember = {
+ /** The key a member is shown under in its row's data-testid: the person's id, or pool-<name>. */
+ export const memberKey = (m: PoolMember) => (m.pool !== null ? `pool-${m.pool}` : String(m.personId));
+ 
+-/** A pool: its name, its total share (two decimals), whether that total is exactly 100.00, and its
+- *  members in the order they were added. */
+-export type Pool = { name: string; totalShare: string; balanced: boolean; members: PoolMember[] };
++/** A pool: its name, its total share (two decimals), whether that total is exactly 100.00, its
++ *  members in the order they were added, and a number ordering pools by when they were added. */
++export type Pool = { name: string; totalShare: string; balanced: boolean; members: PoolMember[]; added: number };
+ 
+ /** The query key for the sheet's pools; loading the sheet resets everything under ['sheet', id]. */
+ export const poolsKey = (sheetId: string) => ['sheet', sheetId, 'pools'] as const;
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolController.java b/src/main/java/net/officefloor/hq/app/pool/PoolController.java
+index f4bf104..144de37 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolController.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolController.java
+@@ -57,8 +57,8 @@ public class PoolController {
+     }
+ 
+     /** A pool as the screen sees it: {@code totalShare} is its members' shares, a retired member's
+-     *  counting as given and a member whose dates do not include the sheet's today not counting; {@code balanced} is whether that total is exactly 100.00. */
+-    public record PoolView(String name, String totalShare, boolean balanced, List<MemberView> members) {
++     *  counting as given and a member whose dates do not include the sheet's today not counting; {@code balanced} is whether that total is exactly 100.00; {@code added} orders pools by when they were added (ascending). */
++    public record PoolView(String name, String totalShare, boolean balanced, List<MemberView> members, long added) {
+     }
+ 
+     /** What was added: its id. */
+@@ -168,7 +168,7 @@ public class PoolController {
+                         retiredFlags.get(i), cut, str(m.getFromDate()), str(m.getToDate())));
+             }
+         }
+-        PoolView view = new PoolView(p.getName(), total.setScale(2).toPlainString(), balanced, members);
++        PoolView view = new PoolView(p.getName(), total.setScale(2).toPlainString(), balanced, members, p.getId());
+         views.put(p.getId(), view);
+         return view;
+     }
