@@ -1,0 +1,176 @@
+diff --git a/src/main/frontend/features/consolidated/consolidated.slot.tsx b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+new file mode 100644
+index 0000000..716f629
+--- /dev/null
++++ b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+@@ -0,0 +1,83 @@
++import { useCallback, useEffect, useState } from 'react';
++import { useQuery } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++import { SheetMain } from '../../slots/defs/sheetMain';
++import { usePeople } from '../people/people';
++import { showHundredths } from '../rates/rates';
++import { useSheetDueTotal } from '../rates/rates.slot';
++import { useSheetOverdue } from '../terms/terms.slot';
++
++/** One sheet's own figures, as its header shows them. */
++type Figures = { people: number; due: bigint; overdue: bigint };
++
++/** The sheet's id and its descendants' ids (the sheet first), as the parent links stand now. */
++function useConsolidation(sheetId: string) {
++  return useQuery({
++    queryKey: ['sheet', sheetId, 'consolidation'],
++    queryFn: () => getJson<string[]>(`/api/sheets/${encodeURIComponent(sheetId)}/consolidation`),
++  });
++}
++
++/** Reads one sheet's own figures, each worked out as that sheet shows it, and reports them. */
++function SheetFigures({
++  sheetId,
++  user,
++  onFigures,
++}: {
++  sheetId: string;
++  user: string;
++  onFigures: (sheetId: string, figures: Figures | null) => void;
++}) {
++  const people = usePeople(sheetId);
++  const due = useSheetDueTotal(sheetId, user);
++  const overdue = useSheetOverdue(sheetId, user).total;
++  const count = people.data?.length;
++  useEffect(() => {
++    onFigures(sheetId, count === undefined ? null : { people: count, due, overdue });
++  }, [sheetId, count, due, overdue, onFigures]);
++  useEffect(() => () => onFigures(sheetId, null), [sheetId, onFigures]);
++  return null;
++}
++
++/**
++ * The consolidated figures over the sheet and all its descendants (the sheets naming it as their
++ * parent, theirs, and so on): the people, and the due- and overdue-totals each sheet shows, added
++ * up. A sheet with no children shows its own figures.
++ */
++function Consolidated({ sheetId, user }: { sheetId: string; user: string }) {
++  const tree = useConsolidation(sheetId).data;
++  const [figures, setFigures] = useState<Record<string, Figures | null>>({});
++  const onFigures = useCallback((id: string, f: Figures | null) => {
++    setFigures((prev) => (prev[id] === f ? prev : { ...prev, [id]: f }));
++  }, []);
++
++  const ids = tree ?? [];
++  const all = ids.map((id) => figures[id]);
++  const ready = tree !== undefined && all.every((f) => f != null);
++  let people = 0;
++  let due = 0n;
++  let overdue = 0n;
++  if (ready) {
++    for (const f of all) {
++      people += f!.people;
++      due += f!.due;
++      overdue += f!.overdue;
++    }
++  }
++  return (
++    <section data-testid="consolidated">
++      {ids.map((id) => (
++        <SheetFigures key={id} sheetId={id} user={user} onFigures={onFigures} />
++      ))}
++      <p>
++        Consolidated — people:{' '}
++        <strong data-testid="consolidated-people-count">{ready ? people : ''}</strong>, due total:{' '}
++        <strong data-testid="consolidated-due-total">{ready ? showHundredths(due) : ''}</strong>, overdue
++        total:{' '}
++        <strong data-testid="consolidated-overdue-total">{ready ? showHundredths(overdue) : ''}</strong>
++      </p>
++    </section>
++  );
++}
++
++export const contribution = SheetMain.fill({ order: 2, Component: Consolidated });
+diff --git a/src/main/frontend/features/session/SheetPicker.tsx b/src/main/frontend/features/session/SheetPicker.tsx
+index 9056767..5144084 100644
+--- a/src/main/frontend/features/session/SheetPicker.tsx
++++ b/src/main/frontend/features/session/SheetPicker.tsx
+@@ -23,6 +23,11 @@ export function SheetPicker() {
+     onSuccess: async (sheet) => {
+       // Loading a sheet (even the active one) re-reads everything kept under it from the store.
+       await queryClient.resetQueries({ queryKey: ['sheet', sheet.id] });
++      // Other sheets' data (read for the consolidated figures over a sheet's descendants) is
++      // re-read from the store too: what is not on screen is dropped, the rest marked stale.
++      const other = (q: { queryKey: readonly unknown[] }) => q.queryKey[0] === 'sheet' && q.queryKey[1] !== sheet.id;
++      queryClient.removeQueries({ type: 'inactive', predicate: other });
++      await queryClient.invalidateQueries({ predicate: other, refetchType: 'none' });
+       // The sheet shows as active once its people, their statement figures and its claims are
+       // read, so a row never shows a figure (or a claim's comments) it has not loaded yet.
+       await Promise.all([
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index 8332b8a..bcfbd94 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -67,6 +67,13 @@ public class SheetController {
+         return view(service.load(id.trim(), user.trim()));
+     }
+ 
++    /** The sheet's id and its descendants' ids (the sheets below it by their parent), the sheet
++     *  first. The parent link is not dated: the tree is as it is linked now. */
++    @GetMapping("/{id}/consolidation")
++    public java.util.List<String> consolidation(@PathVariable String id) {
++        return service.withDescendants(id.trim());
++    }
++
+     public record ArchiveRequest(@NotBlank @Size(max = 200) String user) {
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java b/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
+index f7acb01..10bef14 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
+@@ -1,6 +1,7 @@
+ package net.officefloor.hq.app.sheet;
+ 
+ import jakarta.persistence.LockModeType;
++import java.util.List;
+ import java.util.Optional;
+ import org.springframework.data.jpa.repository.JpaRepository;
+ import org.springframework.data.jpa.repository.Lock;
+@@ -17,4 +18,8 @@ public interface SheetRepository extends JpaRepository<Sheet, String> {
+     /** Whether the sheet is archived, read without loading the sheet itself (empty for a new id). */
+     @Query("select s.archived from Sheet s where s.id = :id")
+     Optional<Boolean> findArchivedById(@Param("id") String id);
++
++    /** The ids of the sheets naming the given sheet as their parent (its children). */
++    @Query("select s.id from Sheet s where s.parentId = :parentId order by s.id")
++    List<String> findIdsByParentId(@Param("parentId") String parentId);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index fdbacc0..ecbede1 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -48,6 +48,27 @@ public class SheetService {
+         return sheets.findById(id).orElseGet(() -> create(id, user));
+     }
+ 
++    /** The sheet and all its descendants (its children, their children, and so on), the sheet
++     *  first; each sheet once, even should the parent links loop. */
++    @Transactional(readOnly = true)
++    public java.util.List<String> withDescendants(String id) {
++        java.util.List<String> out = new java.util.ArrayList<>();
++        java.util.Set<String> seen = new java.util.HashSet<>();
++        java.util.ArrayDeque<String> todo = new java.util.ArrayDeque<>();
++        todo.add(id);
++        seen.add(id);
++        while (!todo.isEmpty()) {
++            String at = todo.poll();
++            out.add(at);
++            for (String child : sheets.findIdsByParentId(at)) {
++                if (seen.add(child)) {
++                    todo.add(child);
++                }
++            }
++        }
++        return out;
++    }
++
+     /** The sheet's today: the date every date decision and default date on the sheet uses. */
+     @Transactional(readOnly = true)
+     public LocalDate today(String sheetId) {
