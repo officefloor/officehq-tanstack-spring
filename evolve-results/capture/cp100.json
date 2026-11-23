@@ -1,0 +1,92 @@
+{
+  "checkpoint": 100,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp100_batch-all-or-nothing",
+  "phase": "mid",
+  "type": "mutative",
+  "mutates": [
+    45,
+    48,
+    58,
+    62,
+    65,
+    67,
+    68,
+    95,
+    98
+  ],
+  "replaced_tests": [
+    "cp45_bulk-settle.spec.ts::bulk settle",
+    "cp48_dated-settings.spec.ts::dated settings scenario 2",
+    "cp58_watch-and-notify.spec.ts::watch and notify scenario 1",
+    "cp62_archive-sheet.spec.ts::archive sheet scenario 2",
+    "cp65_void-settled.spec.ts::void settled scenario 3",
+    "cp67_active-people.spec.ts::active people scenario 1",
+    "cp67_active-people.spec.ts::active people scenario 3",
+    "cp68_backing-recent-settled.spec.ts::backing recent settled scenario 1",
+    "cp68_backing-recent-settled.spec.ts::backing recent settled scenario 2",
+    "cp95_rate-preview.spec.ts::rate preview scenario 1",
+    "cp98_settle-batches.spec.ts::settle batches"
+  ],
+  "request": {
+    "spec": "A bulk settle is now all-or-nothing: if any selected claim cannot be settled by the signed-in\nuser (any refusal the single settle would give; going to PENDING is not a refusal), none of them is\nsettled, every one counts as refused and nothing is written. Otherwise every selected claim is\nsettled in list order as before, and after the claims' own lines one line BATCH_SETTLED\nbatch=<batch number> count=<claims in the batch> total=<the frozen figures of those SETTLED, added\nup> is written.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA bulk settle is now all-or-nothing: if any selected claim cannot be settled by the signed-in\nuser (any refusal the single settle would give; going to PENDING is not a refusal), none of them is\nsettled, every one counts as refused and nothing is written. Otherwise every selected claim is\nsettled in list order as before, and after the claims' own lines one line BATCH_SETTLED\nbatch=<batch number> count=<claims in the batch> total=<the frozen figures of those SETTLED, added\nup> is written.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "d7285bc75b2d2358ae113e7be0e562956a94fd27",
+  "reset_sha": "",
+  "preagent_sha": "057c8cd4f4671e75834193a55eedf5539fa05667",
+  "prev_sha": "057c8cd4f4671e75834193a55eedf5539fa05667",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.48624860000000003,
+    "input_tokens": 6,
+    "output_tokens": 578,
+    "cache_read_tokens": 94041,
+    "cache_creation_tokens": 1291,
+    "num_turns": 2,
+    "duration_ms": 6754,
+    "duration_api_ms": 53648,
+    "model": "claude-opus-5-5",
+    "session_id": "47746744-1ccd-4837-9439-80936b375ae2",
+    "stop_reason": "success",
+    "result_text": "Bulk settle is now all-or-nothing, and all 4 tests in `bin/e2e` pass.\n\nThe change is in `claim/BulkOpenService.java`:\n\n- **One transaction for the whole batch.** Each selected claim is settled in list order, just as its own Settle button would do it.\n- **Any refusal cancels everything.** If the single settle would refuse any one claim, the whole batch is rolled back. The result is settled 0, with every selected claim counted as refused. Because audit lines are only written once a transaction commits, a refused batch also leaves nothing in the audit file, and the batch number it would have used is not given out.\n- **A claim that goes to PENDING is not a refusal.** It stays in the batch and counts towards `count`, but its figure is not added to `total`.\n- **The batch line comes last.** When a batch goes through, `BATCH_SETTLED sheet=\u2026 by=\u2026 batch=<n> count=<n> total=<sum>` is written after the claims' own lines and their ROLLUP/TOTALS lines. `total` adds up the frozen figures of the claims that ended up SETTLED.\n\nThe front end already showed the settled and refused counts, so it needed no change. Apart from the service, I only updated a doc comment in `BulkOpenController.java`.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.48624860000000003,
+        "num_turns": 2,
+        "duration_ms": 6754,
+        "duration_api_ms": 53648,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp100.agent.jsonl",
+  "agent_diff_file": "cp100.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": {
+    "probe_cost_usd": 1.6569022000000002,
+    "probe_input_tokens": 40,
+    "probe_cache_read_tokens": 1774051,
+    "probe_recall": 0.45098039215686275,
+    "probe_text": "# What the sheet shows and the rules behind it\n\nNothing was changed. All figures are kept in hundredths. The server works in `BigDecimal` and the browser in `bigint`.\n\n## 1. Figures and the rules behind them\n\n### Claim row\n| Shown (`data-testid`) | How it is worked out |\n|---|---|\n| `claim-amount`, `claim-date`, `claim-note`, `claim-ref`, `claim-tags`, `claim-corrects`, `claim-opened-by`, `claim-batch`, `claim-split-from`, `claim-proofs`, `claim-reminded` | Stored as entered. A missing date takes the sheet's `entryDate`, else its `today` (`Sheet.entryDateOrToday`). Tags are trimmed, lower-cased, de-duplicated, sorted (`tagsOf`). A `ref` must be unique on the sheet, ignoring case. |\n| `claim-number` | Given when the claim is opened (`ClaimService.number`) and kept when it is voided. A draft has none. Numbering is sheet-wide (1, 2, \u2026) unless `periodNumberingOn()` (a from-date is set and today is on or after it). Then it is `<period>-n`, using the period the claim's **due-by** falls in, or `X-n` when it is in no period. |\n| `claim-status` | `ClaimStatus`: DRAFT\u2192OPEN\u2192SETTLED, and DRAFT/OPEN/PENDING\u2192VOID (`canMoveTo`). PENDING is reached only by a clerk settling above the limit. `counts()` = OPEN, PENDING or SETTLED. `isOpen()` = OPEN or PENDING. |\n| `claim-due` | `withLate(claim, claimDue(...))` in `rates.ts`/`terms.ts`. On the server this is `ClaimService.shownDue` \u2192 `Sheet.dueOf`. Step by step:<br>\u2022 **figure**: the frozen `settledDue`, else `statedDue` if `boundByStatement` (stated and not PENDING), else `amount \u00d7 rate% / 100`. The rate is the person's grade **on the claim's date** (`gradeOn`), at the rate in force on that date (`rateOn`/`inForce`: latest from-date \u2264 day; none if that rate's to-date has passed). No rate gives `n/a`.<br>\u2022 **rounding**: half-up if the rounding day is before the policy date (blank means today), else half-even (`roundingOn`). A correction rounds by the date of the claim it corrects (`roundingDay`).<br>\u2022 **late charge** (`lateCharge`): only while open, not deferred and not a correction, and only once `lateFrom` (due-by plus the grade's `grace-<grade>` days in force on the claim date) is before today. For each full 30 days it adds the `late-pct` in force on that boundary date \u00d7 (figure + charges so far). This compounds, and each step is rounded.<br>\u2022 **floor** (`floored`): raised last to the `floor` in force on the claim date (starts at 1.00). There is no floor for a correction.<br>\u2022 A settled claim shows its frozen figure as it is. |\n| `claim-due-by` | Fixed when the claim is created: `holidays.dueBy(date, terms)`, counted in business days that skip weekends and sheet holidays. The terms are the person's own `terms`, else `terms-<grade>`, else the sheet `terms` (start 14), each in force on the claim date (`Sheet.termsFor`). It is recalculated only when a holiday is added, and then only for claims that are not settled or void and whose due-by is on or after that holiday. |\n| `claim-overdue` | `isOverdue`: open, not deferred, and `lateFrom` is before today. |\n| `claim-deferred` / `-until` | `isDeferredOn(today)`: OPEN with `deferredUntil` after today. A deferred claim counts in no total, is not overdue, cannot be settled or split, and a statement leaves it unbound. |\n| `claim-stated` | Whether the last statement bound the claim. |\n| `claim-period`, late entry | The period that **due-by** falls in, not the claim date. `lateEntry` is set when the claim (or a split part) was added into a soft-closed period. |\n| `claim-log` lines | Status, user, sheet today, and the claim's shown due at that moment (`logStatus`). |\n\n### Person row\n- **`person-claimed`**: the sum of amounts of claims where `countsFor` is true. That means `counts()`, not deferred, and not an open claim that is unbound by a statement **and** either `heldOn(date)` (dated inside a hold) or `retiredNow` (the retirement date has been reached on today).\n- **`person-due-total`**: `personDue`, which is `capped(personFigures)`. It sums `withLate(countingFigure)` over the counting claims. It shows `n/a` only when no claim has a figure **and** the person's grade **today** has no rate today. It is then held to the `cap` in force on today.\n- **`person-excess`**: how far the uncapped sum is above the cap, else 0.00.\n- **`person-settled-total` / `person-open-total`**: the same figures split by SETTLED vs. OPEN/PENDING. Neither is capped.\n- **`person-overdue-count` / `-total`**: counting claims that are overdue, with their late charges included.\n- **`person-aged-0-30` / `31-60` / `61`**: counting open claims grouped by age (today minus the claim date). A claim dated in the future goes in 0\u201330.\n- **`person-active`**: has a counting open claim dated within the last 30 days, today included.\n- **`person-grade`**: the grade on today. Grades are dated: an edit with no from-date records today, and only if the grade actually changed.\n- **`person-terms`**, **`person-contact`** (lower-cased and unique), **`person-hold`** / `person-hold-line`, **`person-retired`** / `-from`.\n- Retired people are hidden unless `show-retired` is on. Claims dated after `retiredFrom` are refused (`acceptsClaimOn`).\n- **Statement**: `person-statement-count`, `person-stated-total`, `person-statement-date`.\n  - `StatementService.take` binds each counting claim to its **raw figure**, before the late charge and floor. The late charge and floor keep moving afterwards.\n  - It records the capped due-total, with late charge and floor as they stand at that moment.\n  - Taking a statement \"as of\" a date rebuilds the person, rates, claims and sheet as they stood then from history.\n  - A PENDING claim ignores its binding, and falls back under it if it returns to OPEN.\n  - Moving a claim to another person (`reassign`) or splitting it clears the binding.\n  - `cancelLast` is steward-only. It clears every binding and does not restore earlier ones.\n- **Per-period cell**: the person's due for each period. A closed or soft-closed period shows the figure fixed at closing, or 0.00 for a person added later. An open period is live (`personPeriodDue`).\n\n### Sheet totals\n- **`rollup-claimed-total`**: the sum of every counting amount. Not trimmed.\n- **`rollup-due-total`** and **`rollup-overdue-total`**: built from each person's figure (capped due-totals, with `n/a` skipped) using `trimmedSum`. With 3 or more figures, the single highest and single lowest are dropped. `rollup-overdue-count` is not trimmed.\n- **`rollup-settled-total` / `rollup-open-total`** and **`month-<yyyy-mm>-due-total`** (grouped by claim date): untrimmed and uncapped.\n- **`period-due-total`**: covers claims whose **due-by** is inside the period. A claim counts if its status at the end of the period's last day (`statusAsOf`, from the status log) was OPEN, PENDING or SETTLED, and hold, retirement and deferral apply as they do live. Each claim is valued at its **current** figure. A closed period shows the `closedTotal` fixed at closing.\n- **Summary**:\n  - per grade: count, due-total and active count of non-retired people on that grade today;\n  - per period: its due-total;\n  - per status: claim counts;\n  - per void reason: counts.\n- **Rate preview**: OPEN/PENDING claims that are not settled and not bound, belonging to people on the grade on the claim date. It reports how many would show a different due and the sum of the differences (`n/a` counts as 0).\n\n### What freezes and when\n- **Settling** freezes `settledDue` (`settlingDue`): the statement figure or rate figure, plus the late charge as of today, raised to the floor. If there is no rate it stays null, and the claim stays live.\n- **Approve** freezes again at the live rate figure. Statements are ignored.\n- **Re-settle** (steward only) re-freezes at today's unbound figure, plus `lateChargeAsOpen` and the floor.\n- **Closing or soft-closing** a period freezes `closedTotal` and per-person totals from `RollupService.dueByPersonBetween`.\n- Rate, floor, late-pct, grace and policy-date changes move only live figures, never settled ones.\n\n### Who may do what (server is authoritative)\n- **Roles**: anyone not given a role is a clerk; there are also steward and viewer. A delegation makes someone a steward while today is inside it (`roleOf`). Their audit lines then end with `for=<steward>`.\n- **Viewers and archived sheets**: a viewer, or anyone on an archived sheet, may change nothing (`requireWriter`/`lock`).\n- **Screens shown \"as of\" a date** refuse every write (`AsOfGuard`).\n- **Permission matrix** (`perm-<action>`; the standing defaults apply while blank): open, settle, void and close are clerk and steward; reassign and reopen are steward. Split needs the OPEN permission.\n- **Steward-only actions**: approve, reject, re-settle, re-date (OPEN or PENDING), cancel a statement, archive, delegate (only a steward in their own right), and void a SETTLED claim (only within 7 days of its last SETTLED log line).\n- **Four eyes**: whoever opened or last edited a claim cannot settle or approve it.\n- **Clerk limit**: a clerk settling a due above the `clerk-limit` sends the claim to PENDING instead.\n- **Thresholds**:\n  - Proof: settling or approving a due above the `proof-threshold` (the grade's own if set, else the sheet's, in force on the claim date) needs at least one proof.\n  - Note: opening a claim with a blank note and a due above the `note-threshold` is refused.\n- **Void reason**: voiding needs a reason while the sheet's list is not empty.\n- **Corrections**: a negative amount must name a SETTLED claim of the same person. It has no floor and no late charge, and cannot be reassigned.\n- **Editing**: only a DRAFT can be edited, and only through a lock. Another user's lock gives a 423. Locks are released when the sheet's today changes.\n- **Closed periods**: a closed period, matched by **due-by**, blocks every claim change. A soft-closed period does not. Reminders work once per sheet-today.\n- **Person edits** use an optimistic `version`; a stale save gets a 412. Names are unique ignoring case.\n\n### Dates, holds, imports, bulk actions\n- **Sheet `today`** drives every date decision.\n- **Changing today**:\n  - It writes `SNAPSHOT` lines.\n  - It releases claim locks.\n  - With grace days set, it auto-closes any open period whose to-date plus grace is before the new today (`auto=yes`).\n- **Hold / retirement**: removes the person's open, unbound claims from the live totals. Settled or statement-bound claims stay.\n- **Paste** (the import): `name, amount[, date[, note #ref]]`, one claim per line. It is all-or-nothing and goes through `ClaimService.add` with no corrections or tags. Duplicate refs within the paste are refused. Unknown names are refused.\n- **Quick add**: creates the person at grade A if the name is new, then adds a draft dated by the entry date or today.\n- **Bulk actions**:\n  - Bulk open and bulk reassign go claim by claim, each in its own transaction.\n  - Bulk settle is all-or-nothing, with one batch number and a `BATCH_SETTLED` line.\n  - Bulk grade goes person by person.\n- **Holiday added**: recalculates due-by as described above.\n\n## 2. How hard it was to follow\n\nIt is scattered and duplicated. The due rules are written twice: once in Java (`Sheet`, `RollupService`, `StatementService`, `ClaimService.shownDue`/`settlingDue`/`liveFigure`, with three separate copies of `figure`) and once in TypeScript (`rates.ts`, `terms.ts`, `claims.ts`, `people.ts` and about eight slot components). The screen shows figures worked out in the browser, while the audit file and frozen values come from the server, and the \"which claims count\" rule has several subtly different versions. A new developer would have to read around 15 files and keep both copies in step by hand."
+  },
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
