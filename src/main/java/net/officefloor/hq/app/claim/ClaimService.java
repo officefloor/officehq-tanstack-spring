@@ -253,7 +253,7 @@ public class ClaimService {
         // The due-by is fixed now, from the person's own terms, else their grade's, else the sheet's;
         // counted in business days past the weekends and the sheet's holidays as they stand now; the claim
         // belongs to the period its due-by falls in.
-        int terms = sheet.termsFor(day, person.gradeOn(day), person.getTerms());
+        int terms = sheet.termsFor(day, person.gradeOn(day), person.termsOn(day));
         LocalDate dueBy = holidays.dueBy(sheetId, day, terms);
         periods.requireOpen(sheetId, dueBy);
         requireValidCorrection(sheetId, personId, amount, corrects, null);
@@ -902,7 +902,7 @@ public class ClaimService {
 
         Claim part = new Claim(sheetId, claim.getPersonId(), amount.setScale(2, RoundingMode.UNNECESSARY),
                 claim.getDate(), claim.getNote());
-        int partTerms = sheet.termsFor(claim.getDate(), person.gradeOn(claim.getDate()), person.getTerms());
+        int partTerms = sheet.termsFor(claim.getDate(), person.gradeOn(claim.getDate()), person.termsOn(claim.getDate()));
         part.setDueBy(holidays.dueBy(sheetId, claim.getDate(), partTerms));
         part.setTerms(partTerms);
         part.setListSeq(claims.nextListSeq());

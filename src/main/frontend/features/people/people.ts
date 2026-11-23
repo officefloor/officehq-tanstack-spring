@@ -22,9 +22,15 @@ export type Person = {
   /** Every grade the person has held, earliest first; `from` null is from the start. `grade` is
    *  the one in force on the sheet's today. */
   grades: { from: string | null; grade: string }[];
-  /** The person's own terms in days, or null when they have none (their grade's, else the
-   *  sheet's, terms apply to their new claims). */
+  /** The person's own terms in days in force on the sheet's today, or null when they have none
+   *  then (their grade's, else the sheet's, terms apply). */
   terms: number | null;
+  /** The person's own terms from the beginning of time, or null when none. */
+  startTerms: number | null;
+  /** The person's own terms recorded from later dates, earliest first (`terms` null: none). A
+   *  claim's due-by uses those in force on its date: the latest from-date on or before it, else
+   *  `startTerms`. */
+  datedTerms: { from: string; terms: number | null }[];
   /** Whether the person's retirement date is reached on the sheet's today: their open claims not
    *  bound by a statement then count in no live total, as a hold's would. */
   retiredNow: boolean;

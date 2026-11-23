@@ -141,6 +141,7 @@ public class PersonTransferService {
             Person arrived = new Person(target, from.getName(), from.gradeHistory().get(0).getGrade());
             from.gradeHistory().stream().skip(1).forEach(g -> arrived.setGradeFrom(g.getFromDate(), g.getGrade()));
             arrived.setTerms(from.getTerms());
+            from.datedTerms().forEach(t -> arrived.setTermsFrom(t.getFromDate(), t.getTerms()));
             arrived.setContact(from.getContact());
             arrived.setTags(from.getTags());
             if (from.getTags() != null) {

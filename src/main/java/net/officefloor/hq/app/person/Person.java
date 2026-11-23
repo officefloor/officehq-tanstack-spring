@@ -70,9 +70,15 @@ public class Person {
     @Column(name = "alias", nullable = false)
     private java.util.Set<String> aliases = new java.util.HashSet<>();
 
-    /** The person's own terms in days, or null when they have none of their own. */
+    /** The person's own terms in days from the beginning of time, or null when they have none of
+     *  their own then. */
     @Column(name = "terms")
     private Integer terms;
+
+    /** The person's own terms recorded later, each in force from its from-date (null terms: none). */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "person_terms", joinColumns = @JoinColumn(name = "person_id"))
+    private List<PersonTerms> datedTerms = new ArrayList<>();
 
     /** The person's contact, trimmed and lower-cased, or null when they have none. */
     @Column(name = "contact")
@@ -162,12 +168,40 @@ public class Person {
         return aliases.stream().anyMatch(a -> a.equalsIgnoreCase(alias));
     }
 
+    /** The person's own terms from the beginning of time (null: none). */
     public Integer getTerms() {
         return terms;
     }
 
+    /** Record the person's own terms from the beginning of time (null: none), keeping those
+     *  recorded from later dates. */
     public void setTerms(Integer terms) {
         this.terms = terms;
+    }
+
+    /** The person's own terms in force on a day: those with the latest from-date on or before it,
+     *  else those from the beginning of time; null when they have none of their own then. */
+    public Integer termsOn(LocalDate day) {
+        PersonTerms best = null;
+        for (PersonTerms t : datedTerms) {
+            if (day != null && !t.getFromDate().isAfter(day)
+                    && (best == null || t.getFromDate().isAfter(best.getFromDate()))) {
+                best = t;
+            }
+        }
+        return best == null ? terms : best.getTerms();
+    }
+
+    /** The person's own terms recorded from later dates, earliest first. */
+    public List<PersonTerms> datedTerms() {
+        return datedTerms.stream().sorted(java.util.Comparator.comparing(PersonTerms::getFromDate)).toList();
+    }
+
+    /** Record the person's own terms (null: none) from a date, replacing any already recorded
+     *  from that same date. */
+    public void setTermsFrom(LocalDate from, Integer terms) {
+        datedTerms.removeIf(t -> t.getFromDate().equals(from));
+        datedTerms.add(new PersonTerms(from, terms));
     }
 
     public String getOriginSheet() {

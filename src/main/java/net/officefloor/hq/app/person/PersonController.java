@@ -36,6 +36,7 @@ public class PersonController {
             Long version,
             LocalDate gradeFrom,
             @Min(0) @Max(36500) Integer terms,
+            LocalDate termsFrom,
             @Size(max = 200) String contact,
             @Size(max = 1000) String tags) {
     }
@@ -75,15 +76,20 @@ public class PersonController {
     public record UnretireRequest(@NotBlank @Size(max = 200) String user) {
     }
 
+    /** The person's own terms from a date (null terms: none of their own from then). */
+    public record TermsView(LocalDate from, Integer terms) {
+    }
+
     /** A grade the person holds from a date; a null {@code from} is from the start. */
     public record GradeView(LocalDate from, String grade) {
     }
 
-    /** {@code grades} is every grade held, earliest first; {@code grade} is the grade in force on the sheet's today; {@code retiredFrom} is null while the person is not retired; {@code retired} is whether a date is set; {@code retiredNow} is whether the retirement date is reached on the sheet's today (the person's open claims not bound by a statement then count in no live total); {@code held} is whether the person has any hold; {@code holds} are their holds in the order made; {@code terms} is the person's own terms in days, or null when they have none; {@code contact} is the person's contact, or null when they have none; {@code origin} is the sheet the person was transferred from, or null when they were not transferred in; {@code pastRetirements} are the person's ended retirements, in the order they ended; {@code tags} are the person's tags, sorted; {@code snapshots} are the person's snapshot lines, oldest first (only in the list of the sheet's people, empty elsewhere). */
+    /** {@code grades} is every grade held, earliest first; {@code grade} is the grade in force on the sheet's today; {@code retiredFrom} is null while the person is not retired; {@code retired} is whether a date is set; {@code retiredNow} is whether the retirement date is reached on the sheet's today (the person's open claims not bound by a statement then count in no live total); {@code held} is whether the person has any hold; {@code holds} are their holds in the order made; {@code terms} is the person's own terms in days in force on the sheet's today, or null when they have none then; {@code startTerms} are their own terms from the beginning of time (null: none); {@code datedTerms} are their own terms recorded from later dates, earliest first; {@code contact} is the person's contact, or null when they have none; {@code origin} is the sheet the person was transferred from, or null when they were not transferred in; {@code pastRetirements} are the person's ended retirements, in the order they ended; {@code tags} are the person's tags, sorted; {@code snapshots} are the person's snapshot lines, oldest first (only in the list of the sheet's people, empty elsewhere). */
     public record PersonView(long id, String name, String grade, long version, boolean retired,
             LocalDate retiredFrom, boolean held, List<GradeView> grades, List<HoldView> holds, Integer terms,
             boolean retiredNow, String contact, List<String> aliases, boolean clashing, String origin,
-            List<PastRetirementView> pastRetirements, List<String> tags, List<SnapshotView> snapshots) {
+            List<PastRetirementView> pastRetirements, List<String> tags, List<SnapshotView> snapshots,
+            Integer startTerms, List<TermsView> datedTerms) {
         static PersonView of(Person p, LocalDate today) {
             return of(p, today, java.util.Set.of());
         }
@@ -99,11 +105,13 @@ public class PersonController {
                     p.getRetiredFrom(), p.isHeld(),
                     p.gradeHistory().stream().map(g -> new GradeView(g.getFromDate(), g.getGrade())).toList(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFromDate(), h.getToDate())).toList(),
-                    p.getTerms(), p.retiredOn(today), p.getContact(), p.getAliases(),
+                    p.termsOn(today), p.retiredOn(today), p.getContact(), p.getAliases(),
                     PersonService.clashes(p, treeNames), p.getOriginSheet(),
                     p.getPastRetirements().stream()
                             .map(r -> new PastRetirementView(r.getFromDate(), r.getToDate())).toList(),
-                    p.getTags() == null ? List.of() : List.of(p.getTags().split(",")), snapshots);
+                    p.getTags() == null ? List.of() : List.of(p.getTags().split(",")), snapshots,
+                    p.getTerms(),
+                    p.datedTerms().stream().map(t -> new TermsView(t.getFromDate(), t.getTerms())).toList());
         }
     }
 
@@ -149,7 +157,7 @@ public class PersonController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonRequest request) {
-        return PersonView.of(service.add(sheetId.trim(), request.user().trim(), request.name(), request.grade(), request.terms(), request.contact(), request.tags()), service.today(sheetId.trim()),
+        return PersonView.of(service.add(sheetId.trim(), request.user().trim(), request.name(), request.grade(), request.terms(), request.termsFrom(), request.contact(), request.tags()), service.today(sheetId.trim()),
                 service.treeNames(sheetId.trim(), -1L));
     }
 
@@ -157,7 +165,7 @@ public class PersonController {
     public PersonView update(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody PersonRequest request) {
         return PersonView.of(service.update(sheetId.trim(), request.user().trim(), id, request.version(),
-                request.name(), request.grade(), request.gradeFrom(), request.terms(), request.contact(), request.tags()), service.today(sheetId.trim()),
+                request.name(), request.grade(), request.gradeFrom(), request.terms(), request.termsFrom(), request.contact(), request.tags()), service.today(sheetId.trim()),
                 service.treeNames(sheetId.trim(), -1L));
     }
 

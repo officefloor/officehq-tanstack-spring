@@ -66,6 +66,14 @@ public class PersonService {
     @Transactional
     public Person add(String sheetId, String user, String name, String grade, Integer terms,
             String contact, String tags) {
+        return add(sheetId, user, name, grade, terms, null, contact, tags);
+    }
+
+    /** Add a person, as above; with {@code termsFrom} their terms are recorded from that date
+     *  (none of their own before it), else from the beginning of time. */
+    @Transactional
+    public Person add(String sheetId, String user, String name, String grade, Integer terms,
+            LocalDate termsFrom, String contact, String tags) {
         sheets.requireWriter(sheetId, user);
         sheets.load(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
@@ -75,13 +83,20 @@ public class PersonService {
         String key = contactKey(contact);
         requireUniqueContact(sheetId, key, -1L);
         Person person = new Person(sheetId, trimmed, grade);
-        person.setTerms(terms);
+        if (termsFrom != null) {
+            if (terms != null) {
+                person.setTermsFrom(termsFrom, terms);
+            }
+        } else {
+            person.setTerms(terms);
+        }
+        Integer shown = person.termsOn(sheets.today(sheetId));
         person.setContact(key);
         person.setTags(net.officefloor.hq.app.claim.ClaimService.tagsOf(tags));
         person.setPosition(people.nextPosition(sheetId));
         Person saved = people.saveAndFlush(person);
         recordTags(sheetId, saved.getTags());
-        audit("PERSON_ADDED", sheetId, user, saved, (terms == null ? "" : " terms=" + terms)
+        audit("PERSON_ADDED", sheetId, user, saved, (shown == null ? "" : " terms=" + shown)
                 + (key == null ? "" : " contact=" + key));
         rollup.recordChanges(sheetId, user, before);
         return saved;
@@ -97,6 +112,15 @@ public class PersonService {
     @Transactional
     public Person update(String sheetId, String user, long id, Long version, String name, String grade,
             LocalDate gradeFrom, Integer terms, String contact, String tags) {
+        return update(sheetId, user, id, version, name, grade, gradeFrom, terms, null, contact, tags);
+    }
+
+    /** Save a person, as above: with {@code termsFrom} the terms (null: none) are recorded from that
+     *  date, keeping those already recorded (replacing any from that same date); without it they are
+     *  recorded from the beginning of time. */
+    @Transactional
+    public Person update(String sheetId, String user, long id, Long version, String name, String grade,
+            LocalDate gradeFrom, Integer terms, LocalDate termsFrom, String contact, String tags) {
         sheets.requireWriter(sheetId, user);
         Person person = people.findForUpdateByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
@@ -120,10 +144,21 @@ public class PersonService {
         if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
             person.setGradeFrom(gradeFrom != null ? gradeFrom : today, grade);
         }
-        // Terms the form gave differing from those the person had are recorded (blank when cleared).
-        Integer had = person.getTerms();
-        String termsChange = java.util.Objects.equals(had, terms) ? "" : " terms=" + (terms == null ? "" : terms);
-        person.setTerms(terms);
+        // Terms that change what the person had recorded are audited with the terms in force on the
+        // sheet's today (blank when none).
+        boolean termsChanged;
+        if (termsFrom != null) {
+            termsChanged = person.datedTerms().stream().noneMatch(t -> t.getFromDate().equals(termsFrom)
+                    && java.util.Objects.equals(t.getTerms(), terms));
+            if (termsChanged) {
+                person.setTermsFrom(termsFrom, terms);
+            }
+        } else {
+            termsChanged = !java.util.Objects.equals(person.getTerms(), terms);
+            person.setTerms(terms);
+        }
+        Integer inForce = person.termsOn(today);
+        String termsChange = termsChanged ? " terms=" + (inForce == null ? "" : inForce) : "";
         // A contact the form gave differing from the one stored is recorded (blank when cleared).
         String contactChange = java.util.Objects.equals(person.getContact(), key) ? ""
                 : " contact=" + (key == null ? "" : key);

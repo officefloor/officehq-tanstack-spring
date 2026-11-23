@@ -200,6 +200,7 @@ public class SheetCloneService {
             Person copy = new Person(target, p.getName(), grades.get(0).getGrade());
             grades.stream().skip(1).forEach(g -> copy.setGradeFrom(g.getFromDate(), g.getGrade()));
             copy.setTerms(p.getTerms());
+            p.datedTerms().forEach(t -> copy.setTermsFrom(t.getFromDate(), t.getTerms()));
             copy.setContact(p.getContact());
             copy.setTags(p.getTags());
             p.getAliases().forEach(copy::addAlias);

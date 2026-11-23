@@ -119,9 +119,21 @@ function QuickAdd({ sheetId, user }: { sheetId: string; user: string }) {
 }
 
 /** `gradeFrom` is the date the form's grade applies from; blank means the sheet's today. `terms`
- *  is the person's own terms in days; blank for none. */
-type Fields = { name: string; grade: string; gradeFrom: string; terms: string; contact: string; tags: string };
-const EMPTY: Fields = { name: '', grade: 'A', gradeFrom: '', terms: '', contact: '', tags: '' };
+ *  is the person's own terms in days; blank for none. `termsFrom` is the date the terms apply
+ *  from (keeping those recorded from other dates); blank means from the beginning of time. */
+type Fields = { name: string; grade: string; gradeFrom: string; terms: string; termsFrom: string; contact: string; tags: string };
+const EMPTY: Fields = { name: '', grade: 'A', gradeFrom: '', terms: '', termsFrom: '', contact: '', tags: '' };
+
+/** The editor's fields for a person: their terms from the beginning of time (the from-date is blank). */
+const fieldsOf = (p: Person): Fields => ({
+  name: p.name,
+  grade: p.grade,
+  gradeFrom: '',
+  terms: termsText(p.startTerms !== undefined ? p.startTerms : p.terms),
+  termsFrom: '',
+  contact: p.contact ?? '',
+  tags: tagsText(p.tags),
+});
 
 /** A person's own terms as entered: a whole number of days, 0 or more, or blank for none. */
 const TERMS = /^\d{1,5}$/;
@@ -156,6 +168,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
         grade: f.grade,
         gradeFrom: f.gradeFrom === '' ? null : f.gradeFrom,
         terms: terms === '' ? null : Number(terms),
+        termsFrom: f.termsFrom === '' ? null : f.termsFrom,
         contact: f.contact.trim() === '' ? null : f.contact,
         tags: f.tags,
       };
@@ -175,7 +188,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
         await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
         const current = queryClient.getQueryData<Person[]>(peopleKey(sheetId))?.find((p) => p.id === editingId);
         if (current) {
-          setFields({ name: current.name, grade: current.grade, gradeFrom: '', terms: termsText(current.terms), contact: current.contact ?? '', tags: tagsText(current.tags) });
+          setFields(fieldsOf(current));
           setVersion(current.version);
         }
         setError('Someone else saved this person since you opened it. The form now shows their changes.');
@@ -215,7 +228,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
 
   const openEditor = (p: Person) => {
     setError('');
-    setFields({ name: p.name, grade: p.grade, gradeFrom: '', terms: termsText(p.terms), contact: p.contact ?? '', tags: tagsText(p.tags) });
+    setFields(fieldsOf(p));
     setVersion(p.version);
     setEditingId(p.id);
   };
@@ -269,6 +282,15 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
             inputMode="numeric"
             value={fields.terms}
             onChange={(e) => change({ terms: e.target.value })}
+          />
+        </label>{' '}
+        <label>
+          from{' '}
+          <input
+            type="date"
+            data-testid="person-form-terms-from"
+            value={fields.termsFrom}
+            onChange={(e) => change({ termsFrom: e.target.value })}
           />
         </label>{' '}
         <label>
