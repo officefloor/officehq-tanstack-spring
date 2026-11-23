@@ -8,7 +8,10 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
+import net.officefloor.hq.app.history.AsOf;
+import net.officefloor.hq.app.history.HistoryService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
@@ -65,15 +68,25 @@ public class PersonController {
     }
 
     private final PersonService service;
+    private final AsOf asOf;
+    private final HistoryService history;
 
-    public PersonController(PersonService service) {
+    public PersonController(PersonService service, AsOf asOf, HistoryService history) {
         this.service = service;
+        this.asOf = asOf;
+        this.history = history;
     }
 
     /** The sheet's people, in the order they were added. */
     @GetMapping
     public List<PersonView> list(@PathVariable String sheetId) {
         String sheet = sheetId.trim();
+        LocalDate day = asOf.date().orElse(null);
+        if (day != null) {
+            return history.listAsOf(sheet, Person.class, day).stream()
+                    .sorted(Comparator.comparing(Person::getId))
+                    .map(p -> PersonView.of(p, day)).toList();
+        }
         LocalDate today = service.today(sheet);
         return service.list(sheet).stream().map(p -> PersonView.of(p, today)).toList();
     }

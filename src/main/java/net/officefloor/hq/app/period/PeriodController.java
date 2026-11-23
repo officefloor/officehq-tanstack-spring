@@ -7,6 +7,9 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.Comparator;
+import net.officefloor.hq.app.history.AsOf;
+import net.officefloor.hq.app.history.HistoryService;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -54,14 +57,24 @@ public class PeriodController {
     }
 
     private final PeriodService service;
+    private final AsOf asOf;
+    private final HistoryService history;
 
-    public PeriodController(PeriodService service) {
+    public PeriodController(PeriodService service, AsOf asOf, HistoryService history) {
         this.service = service;
+        this.asOf = asOf;
+        this.history = history;
     }
 
     /** The sheet's periods, earliest first. */
     @GetMapping
     public List<PeriodView> list(@PathVariable String sheetId) {
+        LocalDate day = asOf.date().orElse(null);
+        if (day != null) {
+            return history.listAsOf(sheetId.trim(), Period.class, day).stream()
+                    .sorted(Comparator.comparing(Period::getFromDate))
+                    .map(PeriodView::of).toList();
+        }
         return service.list(sheetId.trim()).stream().map(PeriodView::of).toList();
     }
 

@@ -39,7 +39,11 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
         queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
       ]);
     },
-    onError: () => setError('That statement could not be taken.'),
+    onError: () => {
+      // The date entered goes with the attempt: a refused one does not carry into the next press.
+      setAsOf('');
+      setError('That statement could not be taken.');
+    },
   });
   const cancel = useMutation({
     mutationFn: () =>

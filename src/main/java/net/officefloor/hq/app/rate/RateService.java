@@ -19,7 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class RateService {
 
     /** Orders rates by from-date, a rate with none (from the start) first. */
-    private static final Comparator<Rate> BY_FROM = Comparator.comparing(Rate::getFromDate,
+    static final Comparator<Rate> BY_FROM = Comparator.comparing(Rate::getFromDate,
             Comparator.nullsFirst(Comparator.naturalOrder()));
 
     private final RateRepository rates;

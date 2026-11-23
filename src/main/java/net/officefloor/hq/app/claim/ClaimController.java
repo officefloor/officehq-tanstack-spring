@@ -1,5 +1,8 @@
 package net.officefloor.hq.app.claim;
 
+import java.util.Comparator;
+import net.officefloor.hq.app.history.AsOf;
+import net.officefloor.hq.app.history.HistoryService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
@@ -116,9 +119,13 @@ public class ClaimController {
     }
 
     private final ClaimService service;
+    private final AsOf asOf;
+    private final HistoryService history;
 
-    public ClaimController(ClaimService service) {
+    public ClaimController(ClaimService service, AsOf asOf, HistoryService history) {
         this.service = service;
+        this.asOf = asOf;
+        this.history = history;
     }
 
     /** Every claim on the sheet, newest first. */
@@ -126,6 +133,16 @@ public class ClaimController {
     public List<ClaimView> list(@PathVariable String sheetId) {
         String id = sheetId.trim();
         Map<Long, List<ClaimLogEntry>> logs = service.logs(id);
+        LocalDate day = asOf.date().orElse(null);
+        if (day != null) {
+            // As of a day: each claim as it stood then, with the log lines given by then.
+            return history.listAsOf(id, Claim.class, day).stream()
+                    .sorted(Comparator.comparing(Claim::getListSeq, Comparator.nullsFirst(Comparator.reverseOrder()))
+                            .thenComparing(Claim::getId, Comparator.reverseOrder()))
+                    .map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of()).stream()
+                            .filter(e -> !e.getChangedOn().isAfter(day)).toList(), day))
+                    .toList();
+        }
         LocalDate today = service.today(id);
         return service.list(id).stream()
                 .map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of()), today)).toList();

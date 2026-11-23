@@ -12,6 +12,8 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import net.officefloor.hq.app.history.AsOf;
+import net.officefloor.hq.app.history.HistoryService;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -162,14 +164,22 @@ public class RoleController {
     private static final List<String> GRADES = List.of("A", "B", "C");
 
     private final RoleService service;
+    private final AsOf asOf;
+    private final HistoryService history;
 
-    public RoleController(RoleService service) {
+    public RoleController(RoleService service, AsOf asOf, HistoryService history) {
         this.service = service;
+        this.asOf = asOf;
+        this.history = history;
     }
 
     @GetMapping("/settings")
     public SettingsView settings(@PathVariable String sheetId) {
         String id = sheetId.trim();
+        LocalDate day = asOf.date().orElse(null);
+        if (day != null) {
+            return settingsAsOf(id, day);
+        }
         BigDecimal limit = service.clerkLimit(id);
         BigDecimal cap = service.cap(id);
         BigDecimal proofThreshold = service.proofThreshold(id);
@@ -188,6 +198,41 @@ public class RoleController {
                 service.graceDays(id));
     }
 
+    /** The sheet's settings as they stood at the end of {@code day}, each in force on that day. */
+    private SettingsView settingsAsOf(String sheetId, LocalDate day) {
+        Sheet s = history.sheetOrStartAsOf(sheetId, day);
+        BigDecimal limit = s.getClerkLimit();
+        BigDecimal cap = s.getCap();
+        BigDecimal proofThreshold = s.getProofThreshold();
+        Map<String, String> matrix = new LinkedHashMap<>();
+        Map<Permission, String> set = new java.util.EnumMap<>(Permission.class);
+        for (Permission p : Permission.values()) {
+            set.put(p, "");
+        }
+        for (SheetPermission sp : history.listAsOf(sheetId, SheetPermission.class, day)) {
+            Permission.parse(sp.getAction()).ifPresent(p -> set.put(p, sp.getRoles()));
+        }
+        set.forEach((action, roles) -> matrix.put(action.code(), roles));
+        Map<String, Integer> gradeTerms = new LinkedHashMap<>();
+        for (String grade : GRADES) {
+            gradeTerms.put(grade, s.gradeTermsOn(grade, day));
+        }
+        return new SettingsView(limit == null ? null : limit.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                history.listAsOf(sheetId, SheetRole.class, day).stream()
+                        .sorted(Comparator.comparing(SheetRole::getUserName)).map(RoleView::of).toList(),
+                s.floorOn(day).setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                s.termsOn(day),
+                s.latePctOn(day).setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                s.getPolicyDate(),
+                s.getPeriodNumberingFrom(),
+                gradeTerms,
+                cap == null ? null : cap.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                dated(List.copyOf(s.getSettings())),
+                proofThreshold == null ? null : proofThreshold.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                matrix,
+                s.getGraceDays());
+    }
+
     private Map<String, String> permissions(String sheetId) {
         Map<String, String> matrix = new LinkedHashMap<>();
         service.permissions(sheetId).forEach((action, roles) -> matrix.put(action.code(), roles));
@@ -195,8 +240,12 @@ public class RoleController {
     }
 
     private Map<String, List<DatedValue>> dated(String sheetId) {
+        return dated(service.dated(sheetId));
+    }
+
+    private static Map<String, List<DatedValue>> dated(List<SheetSetting> settings) {
         Map<String, List<DatedValue>> dated = new TreeMap<>();
-        for (SheetSetting s : service.dated(sheetId)) {
+        for (SheetSetting s : settings) {
             boolean days = s.getKey().startsWith(Sheet.TERMS);
             String value = s.getValue() == null ? null
                     : days ? Integer.toString(s.getValue().intValue())
@@ -223,6 +272,11 @@ public class RoleController {
 
     @GetMapping("/delegations")
     public List<DelegationView> delegations(@PathVariable String sheetId) {
+        LocalDate day = asOf.date().orElse(null);
+        if (day != null) {
+            return history.listAsOf(sheetId.trim(), Delegation.class, day).stream()
+                    .sorted(Comparator.comparing(Delegation::getId)).map(DelegationView::of).toList();
+        }
         return service.delegations(sheetId.trim()).stream().map(DelegationView::of).toList();
     }
 

@@ -60,8 +60,13 @@ public class StatementService {
     /** Each person's statement count and last statement, for the people who have one. */
     @Transactional(readOnly = true)
     public List<Summary> summaries(String sheetId) {
+        return summarise(statements.findBySheetIdOrderByIdAsc(sheetId));
+    }
+
+    /** Each person's statement count and last statement, from statements in the order taken. */
+    public static List<Summary> summarise(List<Statement> taken) {
         Map<Long, Summary> byPerson = new LinkedHashMap<>();
-        for (Statement s : statements.findBySheetIdOrderByIdAsc(sheetId)) {
+        for (Statement s : taken) {
             Summary was = byPerson.get(s.getPersonId());
             byPerson.put(s.getPersonId(), new Summary(s.getPersonId(), was == null ? 1 : was.count() + 1, s));
         }

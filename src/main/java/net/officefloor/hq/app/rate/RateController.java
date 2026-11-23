@@ -10,6 +10,9 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.Comparator;
+import net.officefloor.hq.app.history.AsOf;
+import net.officefloor.hq.app.history.HistoryService;
 import java.util.List;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -44,14 +47,24 @@ public class RateController {
     }
 
     private final RateService service;
+    private final AsOf asOf;
+    private final HistoryService history;
 
-    public RateController(RateService service) {
+    public RateController(RateService service, AsOf asOf, HistoryService history) {
         this.service = service;
+        this.asOf = asOf;
+        this.history = history;
     }
 
     /** The sheet's rates, by grade then from-date (from the start first). */
     @GetMapping
     public List<RateView> list(@PathVariable String sheetId) {
+        LocalDate day = asOf.date().orElse(null);
+        if (day != null) {
+            return history.listAsOf(sheetId.trim(), Rate.class, day).stream()
+                    .sorted(Comparator.comparing(Rate::getGrade).thenComparing(RateService.BY_FROM))
+                    .map(RateView::of).toList();
+        }
         return service.list(sheetId.trim()).stream().map(RateView::of).toList();
     }
 

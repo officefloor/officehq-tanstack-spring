@@ -4,7 +4,11 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
+import net.officefloor.hq.app.history.AsOf;
+import net.officefloor.hq.app.history.HistoryService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -30,14 +34,23 @@ public class PatronController {
     }
 
     private final PatronService service;
+    private final AsOf asOf;
+    private final HistoryService history;
 
-    public PatronController(PatronService service) {
+    public PatronController(PatronService service, AsOf asOf, HistoryService history) {
         this.service = service;
+        this.asOf = asOf;
+        this.history = history;
     }
 
     /** Every patron link on the sheet, in the order they were named. */
     @GetMapping("/patrons")
     public List<PatronView> list(@PathVariable String sheetId) {
+        LocalDate day = asOf.date().orElse(null);
+        if (day != null) {
+            return history.listAsOf(sheetId.trim(), Patron.class, day).stream()
+                    .sorted(Comparator.comparing(Patron::getId)).map(PatronView::of).toList();
+        }
         return service.list(sheetId.trim()).stream().map(PatronView::of).toList();
     }
 

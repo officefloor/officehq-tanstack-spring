@@ -2,12 +2,12 @@ package net.officefloor.hq.app.history;
 
 import com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility;
 import com.fasterxml.jackson.annotation.PropertyAccessor;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import net.officefloor.hq.app.claim.Claim;
-import net.officefloor.hq.app.person.Person;
-import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetSetting;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -17,8 +17,9 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The sheet's change history: a snapshot of each claim, person, rate, setting and the sheet itself
- * after every change made to it, stamped with the sheet's today when the change was made. A sheet
+ * The sheet's change history: a snapshot of each entity kept per sheet (claims, people, rates,
+ * settings, periods, statements, roles, delegations, patrons, watches) and the sheet itself after
+ * every change made to it, stamped with the sheet's today when the change was made. A sheet
  * "as of" a date is rebuilt from it: every change made while the sheet's today was on or before
  * that date counts, every later change does not.
  */
@@ -51,19 +52,9 @@ public class HistoryService {
             id = s.getId();
             madeOn = s.getToday();
         } else {
-            if (entity instanceof Claim c) {
-                sheetId = c.getSheetId();
-                id = String.valueOf(c.getId());
-            } else if (entity instanceof Person p) {
-                sheetId = p.getSheetId();
-                id = String.valueOf(p.getId());
-            } else if (entity instanceof Rate r) {
-                sheetId = r.getSheetId();
-                id = String.valueOf(r.getId());
-            } else if (entity instanceof SheetSetting s) {
-                sheetId = s.getSheetId();
-                id = String.valueOf(s.getId());
-            } else {
+            sheetId = field(entity, "sheetId");
+            id = field(entity, "id");
+            if (sheetId == null) {
                 return;
             }
             madeOn = jdbc.query("SELECT today FROM sheet WHERE id = ?",
@@ -75,6 +66,23 @@ public class HistoryService {
         jdbc.update("INSERT INTO history (sheet_id, entity, entity_id, made_on, payload) VALUES (?, ?, ?, ?, ?)",
                 sheetId, entity.getClass().getSimpleName(), id, madeOn,
                 removed ? null : JSON.writeValueAsString(entity));
+    }
+
+    /** The value of a sheet entity's field ({@code sheetId}, {@code id}) as a string; null when it has none. */
+    private static String field(Object entity, String name) {
+        for (Class<?> c = entity.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            try {
+                java.lang.reflect.Field f = c.getDeclaredField(name);
+                f.setAccessible(true);
+                Object value = f.get(entity);
+                return value == null ? null : String.valueOf(value);
+            } catch (NoSuchFieldException e) {
+                // look in the superclass
+            } catch (IllegalAccessException e) {
+                return null;
+            }
+        }
+        return null;
     }
 
     /** Each entity of a type on the sheet as it stood at the end of {@code day}, by id: its last
@@ -107,5 +115,20 @@ public class HistoryService {
         sheet.restoreSettings(asOf(sheetId, SheetSetting.class, day).values());
         sheet.setToday(day);
         return sheet;
+    }
+
+    /** Each entity of a type on the sheet as it stood at the end of {@code day}, in the order they
+     *  were made (see {@link #asOf}). */
+    @Transactional(readOnly = true)
+    public <T> List<T> listAsOf(String sheetId, Class<T> type, LocalDate day) {
+        return new ArrayList<>(asOf(sheetId, type, day).values());
+    }
+
+    /** The sheet as it stood at the end of {@code day} ({@link #sheetAsOf}); a sheet with nothing
+     *  recorded by then is a new, empty one (every setting at its start), the day its today. */
+    @Transactional(readOnly = true)
+    public Sheet sheetOrStartAsOf(String sheetId, LocalDate day) {
+        Sheet sheet = sheetAsOf(sheetId, day);
+        return sheet != null ? sheet : new Sheet(sheetId, "", Instant.EPOCH, day);
     }
 }

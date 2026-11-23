@@ -2,6 +2,8 @@ package net.officefloor.hq.app.statement;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
+import net.officefloor.hq.app.history.HistoryListener;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -11,6 +13,7 @@ import java.time.LocalDate;
 
 /** A statement taken for a person: their due-total at that moment and the sheet's today then. */
 @Entity
+@EntityListeners(HistoryListener.class)
 @Table(name = "statement")
 public class Statement {
 

@@ -2,6 +2,8 @@ package net.officefloor.hq.app.role;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
+import net.officefloor.hq.app.history.HistoryListener;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -9,6 +11,7 @@ import jakarta.persistence.Table;
 
 /** A role given to a user name on a sheet. */
 @Entity
+@EntityListeners(HistoryListener.class)
 @Table(name = "sheet_role")
 public class SheetRole {
 

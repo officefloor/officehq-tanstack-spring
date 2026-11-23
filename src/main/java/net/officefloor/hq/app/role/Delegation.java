@@ -2,6 +2,8 @@ package net.officefloor.hq.app.role;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
+import net.officefloor.hq.app.history.HistoryListener;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -10,6 +12,7 @@ import java.time.LocalDate;
 
 /** The steward role delegated by a steward to a user name on a sheet, from a date to a date, inclusive. */
 @Entity
+@EntityListeners(HistoryListener.class)
 @Table(name = "sheet_delegation")
 public class Delegation {
 

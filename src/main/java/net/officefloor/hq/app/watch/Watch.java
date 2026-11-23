@@ -2,6 +2,8 @@ package net.officefloor.hq.app.watch;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
+import net.officefloor.hq.app.history.HistoryListener;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -9,6 +11,7 @@ import jakarta.persistence.Table;
 
 /** A user watching a person on a sheet. A later id means the user started watching later. */
 @Entity
+@EntityListeners(HistoryListener.class)
 @Table(name = "person_watch")
 public class Watch {
 

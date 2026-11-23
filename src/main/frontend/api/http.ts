@@ -10,8 +10,33 @@ export class HttpError extends Error {
   }
 }
 
+/** The search-param key of this screen's as-of date (yyyy-mm-dd); absent when none is set. */
+export const AS_OF = 'asOf';
+
+/** This screen's as-of date ('' when none): sent with every request, so every read shows the sheet
+ *  as it stood at the end of that date and the server refuses every change. Kept with the URL's
+ *  search param of the same name (features/asof). */
+let asOfDate = (() => {
+  try {
+    const raw = new URLSearchParams(window.location.search).get(AS_OF) ?? '';
+    return raw.replace(/^"|"$/g, '');
+  } catch {
+    return '';
+  }
+})();
+
+export function currentAsOf(): string {
+  return asOfDate;
+}
+
+export function setCurrentAsOf(date: string): void {
+  asOfDate = date;
+}
+
 async function send<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, init);
+  const headers = new Headers(init?.headers);
+  if (asOfDate !== '') headers.set('X-As-Of', asOfDate);
+  const res = await fetch(path, { ...init, headers });
   if (!res.ok) {
     throw new HttpError(`${init?.method ?? 'GET'} ${path} -> ${res.status}`, res.status);
   }

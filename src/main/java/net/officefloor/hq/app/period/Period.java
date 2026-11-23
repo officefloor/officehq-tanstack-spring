@@ -7,6 +7,8 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
+import net.officefloor.hq.app.history.HistoryListener;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -18,6 +20,7 @@ import java.util.Map;
 
 /** A named stretch of days on a sheet, from and to inclusive. */
 @Entity
+@EntityListeners(HistoryListener.class)
 @Table(name = "period")
 public class Period {
 

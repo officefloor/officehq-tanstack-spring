@@ -2,6 +2,8 @@ package net.officefloor.hq.app.patron;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
+import net.officefloor.hq.app.history.HistoryListener;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -9,6 +11,7 @@ import jakarta.persistence.Table;
 
 /** One of a person's patrons: another person on the same sheet the person has named. */
 @Entity
+@EntityListeners(HistoryListener.class)
 @Table(name = "person_patron")
 public class Patron {
 

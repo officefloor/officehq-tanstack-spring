@@ -5,6 +5,9 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.Comparator;
+import net.officefloor.hq.app.history.AsOf;
+import net.officefloor.hq.app.history.HistoryService;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -36,14 +39,23 @@ public class StatementController {
     }
 
     private final StatementService service;
+    private final AsOf asOf;
+    private final HistoryService history;
 
-    public StatementController(StatementService service) {
+    public StatementController(StatementService service, AsOf asOf, HistoryService history) {
         this.service = service;
+        this.asOf = asOf;
+        this.history = history;
     }
 
     /** Each person with a statement, with their count and last statement. */
     @GetMapping("/statements")
     public List<SummaryView> list(@PathVariable String sheetId) {
+        LocalDate day = asOf.date().orElse(null);
+        if (day != null) {
+            return StatementService.summarise(history.listAsOf(sheetId.trim(), Statement.class, day).stream()
+                    .sorted(Comparator.comparing(Statement::getId)).toList()).stream().map(SummaryView::of).toList();
+        }
         return service.summaries(sheetId.trim()).stream().map(SummaryView::of).toList();
     }
 

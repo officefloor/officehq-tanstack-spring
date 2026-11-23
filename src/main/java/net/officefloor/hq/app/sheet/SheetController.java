@@ -5,6 +5,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import net.officefloor.hq.app.history.AsOf;
+import net.officefloor.hq.app.history.HistoryService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -35,21 +37,34 @@ public class SheetController {
     }
 
     private final SheetService service;
+    private final AsOf asOf;
+    private final HistoryService history;
 
-    public SheetController(SheetService service) {
+    public SheetController(SheetService service, AsOf asOf, HistoryService history) {
         this.service = service;
+        this.asOf = asOf;
+        this.history = history;
+    }
+
+    /** The sheet as the screen sees it: as it stood at the end of the screen's as-of date (that
+     *  date its today) while one is set, else as it is now. */
+    private SheetView view(Sheet sheet) {
+        return asOf.date().map(day -> {
+            Sheet then = history.sheetOrStartAsOf(sheet.getId(), day);
+            return new SheetView(sheet.getId(), day, then.isArchived());
+        }).orElseGet(() -> SheetView.of(sheet));
     }
 
     /** Load (or start) the sheet with the given id. */
     @PostMapping("/load")
     public SheetView load(@Valid @RequestBody LoadRequest request) {
-        return SheetView.of(service.load(request.id().trim(), request.user().trim()));
+        return view(service.load(request.id().trim(), request.user().trim()));
     }
 
     /** Read the sheet as the store holds it now. */
     @GetMapping("/{id}")
     public SheetView get(@PathVariable String id, @RequestParam String user) {
-        return SheetView.of(service.load(id.trim(), user.trim()));
+        return view(service.load(id.trim(), user.trim()));
     }
 
     public record ArchiveRequest(@NotBlank @Size(max = 200) String user) {
