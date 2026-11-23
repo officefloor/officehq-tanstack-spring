@@ -74,6 +74,13 @@ public class SheetController {
         return service.withDescendants(id.trim());
     }
 
+    /** The consolidated figures over the sheet and its descendants, as they stand now: like the
+     *  tree, they are not dated, so a screen's as-of date does not move them. */
+    @GetMapping("/{id}/consolidated")
+    public SheetService.Consolidated consolidated(@PathVariable String id) {
+        return service.consolidated(id.trim());
+    }
+
     public record ArchiveRequest(@NotBlank @Size(max = 200) String user) {
     }
 

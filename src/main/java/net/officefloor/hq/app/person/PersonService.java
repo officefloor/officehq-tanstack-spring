@@ -44,6 +44,7 @@ public class PersonService {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         String trimmed = name.trim();
         requireUnique(sheetId, trimmed, -1L);
+        requireFreeInTree(sheetId, List.of(trimmed), -1L);
         String key = contactKey(contact);
         requireUniqueContact(sheetId, key, -1L);
         Person person = new Person(sheetId, trimmed, grade);
@@ -69,6 +70,11 @@ public class PersonService {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         String trimmed = name.trim();
         requireUnique(sheetId, trimmed, id);
+        // A person clashing with the tree may only be saved once the save renames them clear of it
+        // (and none of their aliases clashes).
+        java.util.List<String> names = new java.util.ArrayList<>(person.getAliases());
+        names.add(trimmed);
+        requireFreeInTree(sheetId, names, id);
         String key = contactKey(contact);
         requireUniqueContact(sheetId, key, id);
         person.setName(trimmed);
@@ -108,6 +114,7 @@ public class PersonService {
         if (people.findBySheetIdAndNameOrAlias(sheetId, trimmed).isPresent()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "That name is already in use");
         }
+        requireFreeInTree(sheetId, List.of(trimmed), id);
         person.addAlias(trimmed);
         Person saved = people.saveAndFlush(person);
         audit.recordOnCommit("PERSON_ALIAS_ADDED sheet=" + sheetId + " by=" + user
@@ -150,6 +157,49 @@ public class PersonService {
                 + " name=" + saved.getName() + " from=" + day);
         rollup.recordChanges(sheetId, user, before);
         return saved;
+    }
+
+    /** The names and aliases (lower-cased) used by the people on the other sheets of the sheet's
+     *  tree (its ancestors and every sheet below any of them), leaving out one person (-1: none). */
+    @Transactional(readOnly = true)
+    public java.util.Set<String> treeNames(String sheetId, long exceptId) {
+        java.util.Set<String> others = new java.util.LinkedHashSet<>(sheets.tree(sheetId));
+        others.remove(sheetId);
+        java.util.Set<String> out = new java.util.HashSet<>();
+        if (others.isEmpty()) {
+            return out;
+        }
+        for (Person p : people.findBySheetIdIn(others)) {
+            if (p.getId() == exceptId) {
+                continue;
+            }
+            out.add(nameKey(p.getName()));
+            p.getAliases().forEach(a -> out.add(nameKey(a)));
+        }
+        return out;
+    }
+
+    /** Whether the person's name or any alias is in the given (lower-cased) names. */
+    public static boolean clashes(Person person, java.util.Set<String> names) {
+        if (names.isEmpty()) {
+            return false;
+        }
+        return names.contains(nameKey(person.getName()))
+                || person.getAliases().stream().anyMatch(a -> names.contains(nameKey(a)));
+    }
+
+    /** Refuses names any other sheet of the sheet's tree already uses as a name or alias. */
+    public void requireFreeInTree(String sheetId, java.util.Collection<String> names, long exceptId) {
+        java.util.Set<String> used = treeNames(sheetId, exceptId);
+        for (String n : names) {
+            if (used.contains(nameKey(n))) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "That name is already in use in the sheet's tree");
+            }
+        }
+    }
+
+    private static String nameKey(String name) {
+        return name.trim().toLowerCase(java.util.Locale.ROOT);
     }
 
     private void audit(String event, String sheetId, String user, Person person, String extra) {

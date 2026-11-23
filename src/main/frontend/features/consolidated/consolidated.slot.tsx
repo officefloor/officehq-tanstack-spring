@@ -1,80 +1,42 @@
-import { useCallback, useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { useIsFetching, useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { SheetMain } from '../../slots/defs/sheetMain';
-import { usePeople } from '../people/people';
-import { showHundredths } from '../rates/rates';
-import { useSheetDueTotal } from '../rates/rates.slot';
-import { useSheetOverdue } from '../terms/terms.slot';
 
-/** One sheet's own figures, as its header shows them. */
-type Figures = { people: number; due: bigint; overdue: bigint };
+/** The consolidated figures: the people, and each sheet's due- and overdue-totals added up
+ *  (plain, two decimals). */
+type Consolidation = { people: number; dueTotal: string; overdueTotal: string };
 
-/** The sheet's id and its descendants' ids (the sheet first), as the parent links stand now. */
-function useConsolidation(sheetId: string) {
-  return useQuery({
-    queryKey: ['sheet', sheetId, 'consolidation'],
-    queryFn: () => getJson<string[]>(`/api/sheets/${encodeURIComponent(sheetId)}/consolidation`),
-  });
-}
-
-/** Reads one sheet's own figures, each worked out as that sheet shows it, and reports them. */
-function SheetFigures({
-  sheetId,
-  user,
-  onFigures,
-}: {
-  sheetId: string;
-  user: string;
-  onFigures: (sheetId: string, figures: Figures | null) => void;
-}) {
-  const people = usePeople(sheetId);
-  const due = useSheetDueTotal(sheetId, user);
-  const overdue = useSheetOverdue(sheetId, user).total;
-  const count = people.data?.length;
-  useEffect(() => {
-    onFigures(sheetId, count === undefined ? null : { people: count, due, overdue });
-  }, [sheetId, count, due, overdue, onFigures]);
-  useEffect(() => () => onFigures(sheetId, null), [sheetId, onFigures]);
-  return null;
-}
+const isConsolidated = (key: readonly unknown[]) => key[0] === 'sheet' && key[2] === 'consolidated';
 
 /**
  * The consolidated figures over the sheet and all its descendants (the sheets naming it as their
  * parent, theirs, and so on): the people, and the due- and overdue-totals each sheet shows, added
- * up. A sheet with no children shows its own figures.
+ * up. A sheet with no children shows its own figures. Like the tree, they are not dated: they are
+ * the figures as they stand now, whatever the screen's as-of date. They are re-read each time the
+ * sheet's other reads settle, so they follow every change made on this screen.
  */
-function Consolidated({ sheetId, user }: { sheetId: string; user: string }) {
-  const tree = useConsolidation(sheetId).data;
-  const [figures, setFigures] = useState<Record<string, Figures | null>>({});
-  const onFigures = useCallback((id: string, f: Figures | null) => {
-    setFigures((prev) => (prev[id] === f ? prev : { ...prev, [id]: f }));
-  }, []);
-
-  const ids = tree ?? [];
-  const all = ids.map((id) => figures[id]);
-  const ready = tree !== undefined && all.every((f) => f != null);
-  let people = 0;
-  let due = 0n;
-  let overdue = 0n;
-  if (ready) {
-    for (const f of all) {
-      people += f!.people;
-      due += f!.due;
-      overdue += f!.overdue;
-    }
-  }
+function Consolidated({ sheetId }: { sheetId: string; user: string }) {
+  const fetching = useIsFetching({
+    predicate: (q) => q.queryKey[0] === 'sheet' && !isConsolidated(q.queryKey),
+  });
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    if (fetching === 0) setRound((r) => r + 1);
+  }, [fetching]);
+  const figures = useQuery({
+    queryKey: ['sheet', sheetId, 'consolidated', round],
+    queryFn: () => getJson<Consolidation>(`/api/sheets/${encodeURIComponent(sheetId)}/consolidated`),
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === sheetId ? prev : undefined),
+  }).data;
   return (
     <section data-testid="consolidated">
-      {ids.map((id) => (
-        <SheetFigures key={id} sheetId={id} user={user} onFigures={onFigures} />
-      ))}
       <p>
         Consolidated — people:{' '}
-        <strong data-testid="consolidated-people-count">{ready ? people : ''}</strong>, due total:{' '}
-        <strong data-testid="consolidated-due-total">{ready ? showHundredths(due) : ''}</strong>, overdue
+        <strong data-testid="consolidated-people-count">{figures ? figures.people : ''}</strong>, due total:{' '}
+        <strong data-testid="consolidated-due-total">{figures ? figures.dueTotal : ''}</strong>, overdue
         total:{' '}
-        <strong data-testid="consolidated-overdue-total">{ready ? showHundredths(overdue) : ''}</strong>
+        <strong data-testid="consolidated-overdue-total">{figures ? figures.overdueTotal : ''}</strong>
       </p>
     </section>
   );

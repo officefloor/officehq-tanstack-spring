@@ -70,13 +70,19 @@ public class PersonController {
     /** {@code grades} is every grade held, earliest first; {@code grade} is the grade in force on the sheet's today; {@code retiredFrom} is null while the person is not retired; {@code retired} is whether a date is set; {@code retiredNow} is whether the retirement date is reached on the sheet's today (the person's open claims not bound by a statement then count in no live total); {@code held} is whether the person has any hold; {@code holds} are their holds in the order made; {@code terms} is the person's own terms in days, or null when they have none; {@code contact} is the person's contact, or null when they have none. */
     public record PersonView(long id, String name, String grade, long version, boolean retired,
             LocalDate retiredFrom, boolean held, List<GradeView> grades, List<HoldView> holds, Integer terms,
-            boolean retiredNow, String contact, List<String> aliases) {
+            boolean retiredNow, String contact, List<String> aliases, boolean clashing) {
         static PersonView of(Person p, LocalDate today) {
+            return of(p, today, java.util.Set.of());
+        }
+
+        /** {@code clashing} is whether the person's name or an alias is used on another sheet of the tree. */
+        static PersonView of(Person p, LocalDate today, java.util.Set<String> treeNames) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.isHeld(),
                     p.gradeHistory().stream().map(g -> new GradeView(g.getFromDate(), g.getGrade())).toList(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFromDate(), h.getToDate())).toList(),
-                    p.getTerms(), p.retiredOn(today), p.getContact(), p.getAliases());
+                    p.getTerms(), p.retiredOn(today), p.getContact(), p.getAliases(),
+                    PersonService.clashes(p, treeNames));
         }
     }
 
@@ -100,26 +106,29 @@ public class PersonController {
     public List<PersonView> list(@PathVariable String sheetId) {
         String sheet = sheetId.trim();
         LocalDate day = asOf.date().orElse(null);
+        java.util.Set<String> treeNames = service.treeNames(sheet, -1L);
         if (day != null) {
             return history.listAsOf(sheet, Person.class, day).stream()
                     .sorted(Comparator.comparing(Person::getId))
-                    .map(p -> PersonView.of(p, day)).toList();
+                    .map(p -> PersonView.of(p, day, treeNames)).toList();
         }
         LocalDate today = service.today(sheet);
-        return service.list(sheet).stream().map(p -> PersonView.of(p, today)).toList();
+        return service.list(sheet).stream().map(p -> PersonView.of(p, today, treeNames)).toList();
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonRequest request) {
-        return PersonView.of(service.add(sheetId.trim(), request.user().trim(), request.name(), request.grade(), request.terms(), request.contact()), service.today(sheetId.trim()));
+        return PersonView.of(service.add(sheetId.trim(), request.user().trim(), request.name(), request.grade(), request.terms(), request.contact()), service.today(sheetId.trim()),
+                service.treeNames(sheetId.trim(), -1L));
     }
 
     @PutMapping("/{id}")
     public PersonView update(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody PersonRequest request) {
         return PersonView.of(service.update(sheetId.trim(), request.user().trim(), id, request.version(),
-                request.name(), request.grade(), request.gradeFrom(), request.terms(), request.contact()), service.today(sheetId.trim()));
+                request.name(), request.grade(), request.gradeFrom(), request.terms(), request.contact()), service.today(sheetId.trim()),
+                service.treeNames(sheetId.trim(), -1L));
     }
 
     /** Give the person an alias. */
@@ -127,7 +136,7 @@ public class PersonController {
     public PersonView addAlias(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody AliasRequest request) {
         return PersonView.of(service.addAlias(sheetId.trim(), request.user().trim(), id, request.alias()),
-                service.today(sheetId.trim()));
+                service.today(sheetId.trim()), service.treeNames(sheetId.trim(), -1L));
     }
 
     /** Retire the person from a date (the sheet's today when none is given). */

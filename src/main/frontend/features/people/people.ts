@@ -29,6 +29,10 @@ export type Person = {
   contact: string | null;
   /** The person's aliases, sorted as names are compared (ignoring case). */
   aliases: string[];
+  /** Whether the person's name or an alias is already used on another sheet of the sheet's tree
+   *  (its ancestors and the sheets below them): every edit of them is refused until it renames
+   *  them clear of the tree. */
+  clashing: boolean;
 };
 
 /** The person's grade in force on a day (yyyy-mm-dd): the one with the latest from-date on or before it. */

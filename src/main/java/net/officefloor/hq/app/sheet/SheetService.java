@@ -69,6 +69,45 @@ public class SheetService {
         return out;
     }
 
+    /** The sheet's tree: the sheet, its ancestors (by their parent links), and the descendants of
+     *  each of them, among the sheets that exist; each sheet once, even should the links loop. */
+    @Transactional(readOnly = true)
+    public java.util.Set<String> tree(String id) {
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        java.util.List<String> tops = new java.util.ArrayList<>();
+        tops.add(id);
+        String at = sheets.findById(id).map(Sheet::getParentId).orElse(null);
+        while (at != null && !tops.contains(at) && sheets.existsById(at)) {
+            tops.add(at);
+            at = sheets.findById(at).map(Sheet::getParentId).orElse(null);
+        }
+        for (String top : tops) {
+            if (!out.contains(top)) {
+                out.addAll(withDescendants(top));
+            }
+        }
+        return out;
+    }
+
+    /** The consolidated figures over the sheet and its descendants, as they stand now (not dated):
+     *  the people on them, and each sheet's due- and overdue-totals added up (plain, two decimals). */
+    public record Consolidated(int people, String dueTotal, String overdueTotal) {
+    }
+
+    @Transactional(readOnly = true)
+    public Consolidated consolidated(String id) {
+        int count = 0;
+        java.math.BigDecimal due = java.math.BigDecimal.ZERO.setScale(2);
+        java.math.BigDecimal overdue = java.math.BigDecimal.ZERO.setScale(2);
+        for (String sheet : withDescendants(id)) {
+            RollupService.Snapshot figures = rollup.snapshot(sheet);
+            count += figures.people().size();
+            due = due.add(figures.dueTotal());
+            overdue = overdue.add(figures.overdueTotal());
+        }
+        return new Consolidated(count, due.toPlainString(), overdue.toPlainString());
+    }
+
     /** The sheet's today: the date every date decision and default date on the sheet uses. */
     @Transactional(readOnly = true)
     public LocalDate today(String sheetId) {

@@ -37,4 +37,7 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
 
     /** Whether another person on the sheet already has this contact. */
     boolean existsBySheetIdAndContactAndIdNot(String sheetId, String contact, Long id);
+
+    /** The people on any of these sheets. */
+    List<Person> findBySheetIdIn(java.util.Collection<String> sheetIds);
 }

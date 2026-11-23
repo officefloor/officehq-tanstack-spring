@@ -62,12 +62,14 @@ public class PersonTransferService {
     private final RollupService rollup;
     private final JdbcTemplate jdbc;
     private final Audit audit;
+    private final PersonService personService;
 
     public PersonTransferService(PersonRepository people, ClaimRepository claims, ClaimLogRepository log,
             ClaimCommentRepository comments, ClaimService claimService, SheetTagService sheetTags,
             StatementRepository statements, PatronRepository patrons, PoolMemberRepository poolMembers,
             WatchRepository watches, RoleService roles, SheetService sheets, RollupService rollup,
-            JdbcTemplate jdbc, Audit audit) {
+            JdbcTemplate jdbc, Audit audit, PersonService personService) {
+        this.personService = personService;
         this.people = people;
         this.claims = claims;
         this.log = log;
@@ -232,6 +234,8 @@ public class PersonTransferService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "That name is already on the other sheet");
             }
         }
+        // Nor may they arrive using a name any other sheet of the target's tree already uses.
+        personService.requireFreeInTree(target, names, person.getId());
         if (person.getContact() != null && people.existsBySheetIdAndContactAndIdNot(target, person.getContact(), -1L)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "That contact is already on the other sheet");
         }
