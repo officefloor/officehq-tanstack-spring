@@ -121,6 +121,17 @@ public class PersonService {
         return saved;
     }
 
+    /** Give a person a grade from the sheet's today, keeping everything else they have: saved as
+     *  the person form would (PERSON_EDITED, then the figures that moved). */
+    @Transactional
+    public Person setGrade(String sheetId, String user, long id, Long version, String grade) {
+        sheets.requireWriter(sheetId, user);
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        return update(sheetId, user, id, version, person.getName(), grade, null, person.getTerms(),
+                person.getContact(), null);
+    }
+
     /** Swap a person with the one above (up) or below (down) in the list: PERSON_MOVED with their
      *  new position (counting from 1). The top person cannot move up nor the bottom one down. */
     @Transactional

@@ -147,6 +147,19 @@ public class PersonController {
                 service.treeNames(sheetId.trim(), -1L));
     }
 
+    /** A grade chosen on the person's row, with the version of the person the row was loaded at. */
+    public record GradeRequest(@NotBlank @Size(max = 200) String user,
+            @NotNull @Pattern(regexp = "[ABC]") String grade, Long version) {
+    }
+
+    /** Give the person a grade from the sheet's today, saved exactly as the person form would. */
+    @PostMapping("/{id}/grade")
+    public PersonView grade(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody GradeRequest request) {
+        return PersonView.of(service.setGrade(sheetId.trim(), request.user().trim(), id, request.version(),
+                request.grade()), service.today(sheetId.trim()), service.treeNames(sheetId.trim(), -1L));
+    }
+
     /** Give the person an alias. */
     @PostMapping("/{id}/aliases")
     public PersonView addAlias(@PathVariable String sheetId, @PathVariable long id,
