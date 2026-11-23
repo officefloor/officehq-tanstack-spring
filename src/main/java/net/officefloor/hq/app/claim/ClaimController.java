@@ -353,6 +353,14 @@ public class ClaimController {
         return view(sheetId.trim(), service.remind(sheetId.trim(), request.user().trim(), id));
     }
 
+    /** Part-settle an OPEN claim: split an amount off and settle the new claim at once; the new
+     *  claim is returned. A split or settle that would be refused refuses the whole action. */
+    @PostMapping("/claims/{id}/settle-part")
+    public ClaimView settlePart(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody SplitRequest request) {
+        return view(sheetId.trim(), service.partSettle(sheetId.trim(), request.user().trim(), id, request.amount()));
+    }
+
     /** Split an amount off an OPEN claim into a new OPEN claim; the new claim is returned. Refused
      *  (403/409) otherwise. */
     @PostMapping("/claims/{id}/split")

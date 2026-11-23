@@ -30,7 +30,7 @@ const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
 type Move = { kind: 'status'; status: ClaimStatus; voidReason?: string } | { kind: 'approve' } | { kind: 'reject'; reason: string }
   | { kind: 'review' }
   | { kind: 'reassign'; personId: number } | { kind: 'resettle' } | { kind: 'defer'; until: string } | { kind: 'waive' } | { kind: 'hold' }
-  | { kind: 'proof'; proofKind: string } | { kind: 'remind' } | { kind: 'split'; amount: string } | { kind: 'redate'; date: string }
+  | { kind: 'proof'; proofKind: string } | { kind: 'remind' } | { kind: 'split'; amount: string } | { kind: 'settlePart'; amount: string } | { kind: 'redate'; date: string }
   | { kind: 'comment'; text: string } | { kind: 'delete' } | { kind: 'restore' }
   | { kind: 'line'; label: string; qty: string; unit: string };
 
@@ -41,6 +41,10 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
     return `Your role may not ${verb} a claim.`;
   }
   if (forbidden && move.kind === 'reassign') return 'Your role may not reassign a claim.';
+  if (forbidden && move.kind === 'settlePart') return 'Your role may not part-settle a claim: it may not split or settle it.';
+  if (move.kind === 'settlePart') {
+    return 'This claim cannot be part-settled: the split and the settle must both be allowed (an OPEN claim you did not open or last edit, with proof when its due needs it, by an amount more than 0.00 and less than its own).';
+  }
   if (forbidden && move.kind === 'split') return 'Your role may not split a claim: it may not open the new one.';
   if (move.kind === 'delete') {
     return 'This claim cannot be deleted: only a DRAFT claim not in a closed period can be deleted.';
@@ -150,6 +154,7 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
   const [to, setTo] = useState('');
   const [deferUntil, setDeferUntil] = useState('');
   const [splitAmount, setSplitAmount] = useState('');
+  const [partAmount, setPartAmount] = useState('');
   const [redateTo, setRedateTo] = useState('');
   const [inlineAmount, setInlineAmount] = useState('');
   const [voidReason, setVoidReason] = useState('');
@@ -193,6 +198,8 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
           ? postJson<Claim>(`${base}/defer`, { user, until: m.until })
           : m.kind === 'redate'
           ? postJson<Claim>(`${base}/redate`, { user, date: m.date })
+          : m.kind === 'settlePart'
+          ? postJson<Claim>(`${base}/settle-part`, { user, amount: m.amount })
           : m.kind === 'split'
           ? postJson<Claim>(`${base}/split`, { user, amount: m.amount })
           : m.kind === 'reassign'
@@ -203,6 +210,7 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
       if (m.kind === 'status' && m.status === 'VOID') setVoidReason('');
       if (m.kind === 'defer') setDeferUntil('');
       if (m.kind === 'split') setSplitAmount('');
+      if (m.kind === 'settlePart') setPartAmount('');
       if (m.kind === 'redate') setRedateTo('');
       if (m.kind === 'comment') setCommentText('');
       if (m.kind === 'proof') setProofKind('');
@@ -562,6 +570,31 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
         }}
       >
         Split
+      </button>{' '}
+      <input
+        aria-label="Part-settle amount"
+        placeholder="Part-settle amount"
+        inputMode="decimal"
+        data-testid="claim-settle-part-amount"
+        value={partAmount}
+        onChange={(e) => {
+          setPartAmount(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-settle-part"
+        disabled={move.isPending}
+        onClick={() => {
+          if (!AMOUNT.test(partAmount.trim())) {
+            setError('Enter the amount to settle, with up to two decimals.');
+            return;
+          }
+          run({ kind: 'settlePart', amount: partAmount.trim() });
+        }}
+      >
+        Settle part
       </button>{' '}
       <button
         type="button"
