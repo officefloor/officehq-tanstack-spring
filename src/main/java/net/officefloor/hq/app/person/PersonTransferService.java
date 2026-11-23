@@ -24,6 +24,7 @@ import net.officefloor.hq.app.role.Role;
 import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
+import net.officefloor.hq.app.statement.Statement;
 import net.officefloor.hq.app.statement.StatementRepository;
 import net.officefloor.hq.app.watch.WatchRepository;
 import org.springframework.http.HttpStatus;
@@ -38,7 +39,8 @@ import org.springframework.web.server.ResponseStatusException;
  * claims with their status, dates, notes, tags, frozen figures, logs and comments. Each claim that
  * had a number receives the other sheet's next number, in the order the claims were opened (by the
  * sheet's today when each was opened, then by the order they were added); figures a statement
- * bound are lost, statements are not carried, and references are not carried. When the person's
+ * bound are kept, statements are carried (counted with those of a person they merge into, whose
+ * last statement stays theirs, or, having none, becomes the arriving person's), and references are not carried. When the person's
  * name or an alias matches a person already on the other sheet they are merged into that person,
  * as a merge does (claims listed after theirs, name and aliases joined to theirs, audited
  * PERSON_MERGED after the arrival); otherwise a contact already on the other sheet refuses it. The person then leaves this sheet
@@ -171,6 +173,9 @@ public class PersonTransferService {
             copy.setTags(c.getTags());
             copy.setVoidReason(c.getVoidReason());
             copy.setListSeq(claims.nextListSeq());
+            if (c.isStated()) {
+                copy.bind(c.getStatedDue());
+            }
             copies.put(c.getId(), copy);
         }
 
@@ -230,7 +235,15 @@ public class PersonTransferService {
         poolMembers.flush();
         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(from.getId()));
         watches.flush();
-        statements.deleteAll(statements.findBySheetIdAndPersonId(sheetId, from.getId()));
+        // Their statements go with them: counted with the person they merge into, whose last
+        // statement stays their own (or, having none, becomes the arriving person's).
+        List<Statement> fromStatements = statements.findBySheetIdAndPersonId(sheetId, from.getId()).stream()
+                .sorted(Comparator.comparing(Statement::getId)).toList();
+        boolean savedHasOwn = !statements.findBySheetIdAndPersonId(target, saved.getId()).isEmpty();
+        List<Statement> arrivingStatements = fromStatements.stream()
+                .map(s -> s.movedTo(target, saved.getId(), savedHasOwn)).toList();
+        statements.saveAllAndFlush(arrivingStatements);
+        statements.deleteAll(fromStatements);
         statements.flush();
         jdbc.update("DELETE FROM period_person_total WHERE person_id = ?", from.getId());
         String name = from.getName();

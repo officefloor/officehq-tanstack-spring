@@ -14,6 +14,7 @@ import net.officefloor.hq.app.role.Role;
 import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
+import net.officefloor.hq.app.statement.Statement;
 import net.officefloor.hq.app.statement.StatementRepository;
 import net.officefloor.hq.app.watch.WatchRepository;
 import org.springframework.http.HttpStatus;
@@ -24,11 +25,12 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * A steward merges a person into another on the same sheet. The merged person's claims move to the
  * other (numbers and dates kept, listed after the other's claims in the order they were added, each
- * losing any figure a statement bound); their name and aliases become the other's aliases; their
+ * keeping any figure a statement bound); their name and aliases become the other's aliases; their
  * patrons are added to the other's (never the other themselves, never twice) and anyone naming them
  * as patron names the other instead (never twice, never themselves); their pool memberships move to
- * the other (shares added where the other is already a member). Their statements, holds, watchers
- * and contact are dropped, and the merged person is removed. Audited as PERSON_MERGED, then the
+ * the other (shares added where the other is already a member). Their statements move to the other
+ * (the other's count becomes both together; the other's last statement stays theirs, or, having
+ * none, becomes the merged person's). Their holds, watchers and contact are dropped, and the merged person is removed. Audited as PERSON_MERGED, then the
  * figures that moved. Anyone but a steward, a merge into the same person, or either person retired
  * is refused.
  */
@@ -81,7 +83,7 @@ public class PersonMergeService {
         List<Claim> moving = claims.findBySheetIdAndPersonId(sheetId, from.getId()).stream()
                 .sorted(Comparator.comparing(Claim::getId)).toList();
         for (Claim claim : moving) {
-            claim.unbind();
+            // A figure a statement bound the claim to goes with it.
             claim.moveTo(into.getId(), claims.nextListSeq());
         }
         claims.saveAllAndFlush(moving);
@@ -123,9 +125,16 @@ public class PersonMergeService {
             poolMembers.flush();
         }
 
-        // Statements and watchers are dropped; holds and contact go with the person.
-        statements.deleteAll(statements.findBySheetIdAndPersonId(sheetId, from.getId()));
+        // Statements move to the other, counted with theirs; their last statement stays their own
+        // (absorbed ones are never last) unless they have none. Watchers are dropped.
+        List<Statement> fromStatements = statements.findBySheetIdAndPersonId(sheetId, from.getId()).stream()
+                .sorted(Comparator.comparing(Statement::getId)).toList();
+        boolean intoHasOwn = !statements.findBySheetIdAndPersonId(sheetId, into.getId()).isEmpty();
+        List<Statement> movedStatements = fromStatements.stream()
+                .map(s -> s.movedTo(sheetId, into.getId(), intoHasOwn)).toList();
+        statements.deleteAll(fromStatements);
         statements.flush();
+        statements.saveAllAndFlush(movedStatements);
         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(from.getId()));
         watches.flush();
         String fromName = from.getName();

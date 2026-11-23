@@ -71,9 +71,18 @@ public class StatementService {
         Map<Long, Summary> byPerson = new LinkedHashMap<>();
         for (Statement s : taken) {
             Summary was = byPerson.get(s.getPersonId());
-            byPerson.put(s.getPersonId(), new Summary(s.getPersonId(), was == null ? 1 : was.count() + 1, s));
+            // An absorbed statement (one that came with a merged person) counts but is not the last,
+            // unless the person has no statement of their own.
+            Statement last = was == null || !s.isAbsorbed() || was.last().isAbsorbed() ? s : was.last();
+            byPerson.put(s.getPersonId(), new Summary(s.getPersonId(), was == null ? 1 : was.count() + 1, last));
         }
         return List.copyOf(byPerson.values());
+    }
+
+    /** A person's last statement: their own last, else (having none of their own) the last absorbed. */
+    public static Optional<Statement> lastOf(List<Statement> taken) {
+        return summarise(taken.stream().sorted(java.util.Comparator.comparing(Statement::getId)).toList())
+                .stream().findFirst().map(Summary::last);
     }
 
     /**
@@ -203,7 +212,7 @@ public class StatementService {
         }
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
-        Statement last = statements.findFirstBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId)
+        Statement last = lastOf(statements.findBySheetIdAndPersonId(sheetId, personId))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "No statement to cancel"));
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         for (Claim c : claims.findBySheetIdAndPersonId(sheetId, personId)) {

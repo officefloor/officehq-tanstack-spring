@@ -40,6 +40,10 @@ public class Statement {
     @Column(name = "taken_by", nullable = false)
     private String takenBy;
 
+    /** Came with a person merged into one who had their own statements: counted, never their last. */
+    @Column(name = "absorbed", nullable = false)
+    private boolean absorbed;
+
     protected Statement() {
     }
 
@@ -51,6 +55,18 @@ public class Statement {
         this.claimCount = claimCount;
         this.statedOn = statedOn;
         this.takenBy = takenBy;
+    }
+
+    /** A copy of this statement for a person (on a sheet) it moves to; absorbed when that person
+     *  already has statements of their own. */
+    public Statement movedTo(String toSheet, Long toPerson, boolean absorbedThere) {
+        Statement copy = new Statement(toSheet, toPerson, dueTotal, claimCount, statedOn, takenBy);
+        copy.absorbed = absorbed || absorbedThere;
+        return copy;
+    }
+
+    public boolean isAbsorbed() {
+        return absorbed;
     }
 
     public Long getId() {
