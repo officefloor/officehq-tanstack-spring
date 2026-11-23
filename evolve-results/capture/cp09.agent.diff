@@ -1,0 +1,219 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index b029f23..bbca3fb 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -157,6 +157,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
+         <ul data-testid="claim-list">
+           {mine.map((c) => (
+             <li key={c.id} data-testid={`claim-row-${c.id}`}>
++              <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
+               <span data-testid="claim-amount">{c.amount}</span>{' '}
+               <span data-testid="claim-date">{c.date}</span>{' '}
+               <span data-testid="claim-note">{c.note}</span>{' '}
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 58be9c3..3771157 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -2,7 +2,9 @@ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ 
+ /** A claim; `amount` is a decimal string with exactly two decimals, `date` is yyyy-mm-dd. */
+-export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus };
++export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus;
++  /** The claim's number on the sheet, given when it is opened; null for a draft or void claim. */
++  number: number | null };
+ 
+ /** A claim's status: DRAFT → OPEN → SETTLED; DRAFT or OPEN → VOID. */
+ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 41e9fe8..b62ff74 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -39,6 +39,10 @@ public class Claim {
+     @Column(name = "status", nullable = false, length = 10)
+     private ClaimStatus status = ClaimStatus.DRAFT;
+ 
++    /** The claim's number on the sheet, given when it is opened; none for a draft or void claim. */
++    @Column(name = "claim_number")
++    private Long number;
++
+     protected Claim() {
+     }
+ 
+@@ -93,4 +97,12 @@ public class Claim {
+     public void setStatus(ClaimStatus status) {
+         this.status = status;
+     }
++
++    public Long getNumber() {
++        return number;
++    }
++
++    public void setNumber(Long number) {
++        this.number = number;
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 7c64441..2eacf4a 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -34,11 +34,12 @@ public class ClaimController {
+     }
+ 
+     /** A claim as the screen sees it; {@code amount} is a string with exactly two decimals. */
+-    public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status) {
++    public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
++            Long number) {
+         static ClaimView of(Claim c) {
+             return new ClaimView(c.getId(), c.getPersonId(),
+                     c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote(),
+-                    c.getStatus());
++                    c.getStatus(), c.getNumber());
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 48f93a5..0ba6418 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -61,12 +61,21 @@ public class ClaimService {
+     /** Move a claim to a new status, if its current status allows it. */
+     @Transactional
+     public Claim changeStatus(String sheetId, String user, long id, ClaimStatus status) {
++        // Status changes on a sheet take turns, so the claim is read as the last change left it and
++        // two users opening the same draft at once cannot both give it a number.
++        sheets.lock(sheetId, user);
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+         if (!claim.getStatus().canMoveTo(status)) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT,
+                     "A " + claim.getStatus() + " claim cannot become " + status);
+         }
++        Long number = claim.getNumber();
++        if (status == ClaimStatus.OPEN) {
++            claim.setNumber(sheets.nextClaimNumber(sheetId, user));
++        } else if (status == ClaimStatus.VOID) {
++            claim.setNumber(null);
++        }
+         claim.setStatus(status);
+         Claim saved = claims.saveAndFlush(claim);
+         String event = switch (status) {
+@@ -75,7 +84,8 @@ public class ClaimService {
+             case VOID -> "CLAIM_VOIDED";
+             case DRAFT -> throw new IllegalStateException();
+         };
+-        audit(event, sheetId, user, person(sheetId, saved.getPersonId()), saved);
++        audit(event, sheetId, user, person(sheetId, saved.getPersonId()), saved,
++                status == ClaimStatus.VOID ? number : saved.getNumber());
+         return saved;
+     }
+ 
+@@ -85,10 +95,16 @@ public class ClaimService {
+     }
+ 
+     private void audit(String event, String sheetId, String user, Person person, Claim claim) {
++        audit(event, sheetId, user, person, claim, claim.getNumber());
++    }
++
++    /** An audit line about a claim; a claim with a number carries it at the end. */
++    private void audit(String event, String sheetId, String user, Person person, Claim claim, Long number) {
+         audit.recordOnCommit(event + " sheet=" + sheetId + " by=" + user
+                 + " person=" + person.getName()
+                 + " amount=" + claim.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString()
+-                + " date=" + claim.getDate());
++                + " date=" + claim.getDate()
++                + (number != null ? " number=" + number : ""));
+     }
+ 
+     private LocalDate dateOrToday(String sheetId, LocalDate date) {
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index b3e92ad..87b5398 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -25,6 +25,10 @@ public class Sheet {
+     @Column(name = "today", nullable = false)
+     private LocalDate today;
+ 
++    /** The last claim number given out on the sheet (0 before any claim is opened). */
++    @Column(name = "last_claim_number", nullable = false)
++    private long lastClaimNumber;
++
+     protected Sheet() {
+     }
+ 
+@@ -54,4 +58,9 @@ public class Sheet {
+     public void setToday(LocalDate today) {
+         this.today = today;
+     }
++
++    /** Give out the sheet's next claim number. */
++    public long nextClaimNumber() {
++        return ++lastClaimNumber;
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java b/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
+index f185178..966e439 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
+@@ -1,6 +1,16 @@
+ package net.officefloor.hq.app.sheet;
+ 
++import jakarta.persistence.LockModeType;
++import java.util.Optional;
+ import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.Lock;
++import org.springframework.data.jpa.repository.Query;
++import org.springframework.data.repository.query.Param;
+ 
+ public interface SheetRepository extends JpaRepository<Sheet, String> {
++
++    /** The sheet, locked for update until the transaction ends. */
++    @Lock(LockModeType.PESSIMISTIC_WRITE)
++    @Query("select s from Sheet s where s.id = :id")
++    Optional<Sheet> findLockedById(@Param("id") String id);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 1fe1c2c..332aedd 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -42,6 +42,29 @@ public class SheetService {
+         return sheets.save(sheet);
+     }
+ 
++    /** Lock the sheet (creating it if new) until the caller's transaction ends. Changes that must
++     *  not interleave on one sheet, such as giving out claim numbers, take this lock first. */
++    @Transactional
++    public Sheet lock(String id, String user) {
++        // Lock before anything reads the sheet: a copy read earlier in the transaction would be
++        // returned as it was, without the changes committed while this one waited for the lock.
++        return sheets.findLockedById(id).orElseGet(() -> {
++            create(id, user);
++            return sheets.findLockedById(id).orElseThrow();
++        });
++    }
++
++    /** Give out the sheet's next claim number: 1 first, then 2, and so on, with no gaps. The sheet
++     *  stays locked until the caller's transaction ends, so two claims opened at once never share
++     *  a number. */
++    @Transactional
++    public long nextClaimNumber(String id, String user) {
++        Sheet sheet = lock(id, user);
++        long number = sheet.nextClaimNumber();
++        sheets.saveAndFlush(sheet);
++        return number;
++    }
++
+     private Sheet create(String id, String user) {
+         try {
+             return sheets.saveAndFlush(new Sheet(id, user, Instant.now(clock), LocalDate.now(clock)));
+diff --git a/src/main/resources/db/migration/V8__claim_number.sql b/src/main/resources/db/migration/V8__claim_number.sql
+new file mode 100644
+index 0000000..bba71d4
+--- /dev/null
++++ b/src/main/resources/db/migration/V8__claim_number.sql
+@@ -0,0 +1,5 @@
++-- Claim numbers: an OPEN or SETTLED claim carries the sheet's next number (1, 2, ...), given when
++-- it is opened, with no gaps and never reused. A draft has none; voiding a claim clears it.
++-- The sheet keeps the last number it gave out.
++ALTER TABLE sheet ADD COLUMN last_claim_number BIGINT NOT NULL DEFAULT 0;
++ALTER TABLE claim ADD COLUMN claim_number BIGINT;
