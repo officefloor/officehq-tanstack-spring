@@ -7,12 +7,12 @@ import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetMain } from '../../slots/defs/sheetMain';
 import { usePeople } from '../people/people';
 import type { Person } from '../people/people';
-import { AMOUNT, claimsKey, countsFor, sumAmounts, useClaims } from './claims';
+import { CLAIM_AMOUNT, CLAIM_NUMBER, claimsKey, countsFor, sumAmounts, useClaims } from './claims';
 import type { Claim, ClaimStatus } from './claims';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 
-type Fields = { amount: string; date: string; note: string };
-const EMPTY: Fields = { amount: '', date: '', note: '' };
+type Fields = { amount: string; date: string; note: string; corrects: string };
+const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '' };
 
 /** The status buttons, each the status it moves the claim to. */
 const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
@@ -88,7 +88,9 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   const base = `/api/sheets/${encodeURIComponent(sheetId)}`;
   const save = useMutation({
     mutationFn: (f: Fields) => {
-      const body = { user, amount: f.amount.trim(), date: f.date || null, note: f.note };
+      const corrects = f.corrects.trim();
+      const body = { user, amount: f.amount.trim(), date: f.date || null, note: f.note,
+        corrects: corrects === '' ? null : Number(corrects) };
       return editingId === undefined
         ? postJson<Claim>(`${base}/people/${person.id}/claims`, body)
         : putJson<Claim>(`${base}/claims/${editingId}`, body);
@@ -98,11 +100,13 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
       setEditingId(undefined);
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
-    onError: () =>
+    onError: (_e, f) =>
       setError(
         editingId !== undefined && mine.find((c) => c.id === editingId)?.status !== 'DRAFT'
           ? 'Only a draft claim can be edited. To change an open claim, void it and add a new one.'
-          : 'That claim could not be saved.',
+          : f.amount.trim().startsWith('-')
+            ? 'A negative amount is a correction: name the number of a settled claim of this person it corrects.'
+            : 'That claim could not be saved.',
       ),
   });
 
@@ -115,8 +119,12 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError('');
-    if (!AMOUNT.test(fields.amount.trim())) {
-      setError('Enter an amount of 0.00 or more, with up to two decimals.');
+    if (!CLAIM_AMOUNT.test(fields.amount.trim())) {
+      setError('Enter an amount with up to two decimals.');
+      return;
+    }
+    if (!CLAIM_NUMBER.test(fields.corrects.trim())) {
+      setError('Enter the number of the claim this corrects, or leave it blank.');
       return;
     }
     once(() => save.mutateAsync(fields));
@@ -124,7 +132,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
 
   const openEditor = (c: Claim) => {
     setError('');
-    setFields({ amount: c.amount, date: c.date, note: c.note });
+    setFields({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects === null ? '' : String(c.corrects) });
     setEditingId(c.id);
   };
 
@@ -161,6 +169,14 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
             value={fields.note}
             onChange={(e) => change({ note: e.target.value })}
           />{' '}
+          <input
+            aria-label="Corrects claim number"
+            placeholder="Corrects #"
+            inputMode="numeric"
+            data-testid="claim-form-corrects"
+            value={fields.corrects}
+            onChange={(e) => change({ corrects: e.target.value })}
+          />{' '}
           <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
             {editingId === undefined ? 'Add claim' : 'Save claim'}
           </button>
@@ -177,6 +193,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
               <span data-testid="claim-amount">{c.amount}</span>{' '}
               <span data-testid="claim-date">{c.date}</span>{' '}
               <span data-testid="claim-note">{c.note}</span>{' '}
+              <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
               <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
               <ClaimRow.Slot sheetId={sheetId} user={user} person={person} claim={c} />{' '}
               <ClaimStatusControls sheetId={sheetId} user={user} claim={c} />{' '}

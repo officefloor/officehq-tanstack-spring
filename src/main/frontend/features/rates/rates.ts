@@ -48,27 +48,36 @@ export const NA = 'n/a';
 
 /** A two-decimal string as a whole number of hundredths. */
 export function hundredths(v: string): bigint {
-  const [whole, frac = ''] = v.split('.');
-  return BigInt(whole) * 100n + BigInt((frac + '00').slice(0, 2));
+  const negative = v.trim().startsWith('-');
+  const [whole, frac = ''] = v.trim().replace(/^[-+]/, '').split('.');
+  const n = BigInt(whole || '0') * 100n + BigInt((frac + '00').slice(0, 2));
+  return negative ? -n : n;
 }
 
 /** A whole number of hundredths shown with two decimals. */
 export function showHundredths(n: bigint): string {
-  return `${n / 100n}.${(n % 100n).toString().padStart(2, '0')}`;
+  const a = n < 0n ? -n : n;
+  return `${n < 0n ? '-' : ''}${a / 100n}.${(a % 100n).toString().padStart(2, '0')}`;
+}
+
+/** A product in 1/10000 units back to hundredths, rounded half to even (symmetric about zero). */
+export function roundHalfEven(product: bigint): bigint {
+  const a = product < 0n ? -product : product;
+  const q = a / 10000n;
+  const r = a % 10000n;
+  const rounded = r > 5000n || (r === 5000n && q % 2n === 1n) ? q + 1n : q;
+  return product < 0n ? -rounded : rounded;
 }
 
 /**
  * An amount times a percent, divided by 100, in hundredths, rounded half to even (an exact half
- * rounds to the even hundredth: 1.025 → 1.02, 1.035 → 1.04; both are 0 or more). Null when there
- * is no rate.
+ * rounds to the even hundredth: 1.025 → 1.02, 1.035 → 1.04; a negative amount rounds the same way
+ * about zero). Null when there is no rate.
  */
 export function due(amount: string, rate: string | undefined): bigint | null {
   if (rate === undefined) return null;
   // hundredths × hundredths = 1/10000 units; /100 for the percent; back to hundredths: /10000 more
-  const product = hundredths(amount) * hundredths(rate);
-  const q = product / 10000n;
-  const r = product % 10000n;
-  return r > 5000n || (r === 5000n && q % 2n === 1n) ? q + 1n : q;
+  return roundHalfEven(hundredths(amount) * hundredths(rate));
 }
 
 
@@ -81,10 +90,11 @@ export function useFloor(sheetId: string): bigint {
   return floor === undefined ? DEFAULT_FLOOR : hundredths(floor);
 }
 
-/** A live due raised to the floor; null (no rate) stays null. */
+/** A live due raised to the floor; null (no rate) stays null. A correction (a negative amount) has
+ *  no floor. */
 export function liveDue(amount: string, rate: string | undefined, floor: bigint): bigint | null {
   const d = due(amount, rate);
-  return d === null || d >= floor ? d : floor;
+  return d === null || d >= floor || hundredths(amount) < 0n ? d : floor;
 }
 
 /** A due shown on screen: two decimals, or n/a when there is no rate. */

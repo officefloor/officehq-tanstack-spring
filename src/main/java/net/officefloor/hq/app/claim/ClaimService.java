@@ -52,6 +52,14 @@ public class ClaimService {
     /** Add a claim for a person; a missing date takes the sheet's today. */
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note) {
+        return add(sheetId, user, personId, amount, date, note, null);
+    }
+
+    /** Add a claim for a person; a missing date takes the sheet's today. A negative amount is a
+     *  correction, allowed only when {@code corrects} names a settled claim of the same person. */
+    @Transactional
+    public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note,
+            Long corrects) {
         // Take turns with closing a period, so a claim cannot slip into one as it closes.
         sheets.lock(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
@@ -59,7 +67,10 @@ public class ClaimService {
         LocalDate day = dateOrToday(sheetId, date);
         requireNotRetired(person, day);
         periods.requireOpen(sheetId, day);
-        Claim saved = claims.saveAndFlush(new Claim(sheetId, personId, amount, day, noteOf(note)));
+        requireValidCorrection(sheetId, personId, amount, corrects);
+        Claim claim = new Claim(sheetId, personId, amount, day, noteOf(note));
+        claim.setCorrects(corrects);
+        Claim saved = claims.saveAndFlush(claim);
         audit("CLAIM_ADDED", sheetId, user, person, saved);
         rollup.recordChanges(sheetId, user, before);
         return saved;
@@ -67,7 +78,8 @@ public class ClaimService {
 
     /** Change a claim's amount, date and note; a missing date takes the sheet's today. */
     @Transactional
-    public Claim update(String sheetId, String user, long id, BigDecimal amount, LocalDate date, String note) {
+    public Claim update(String sheetId, String user, long id, BigDecimal amount, LocalDate date, String note,
+            Long corrects) {
         sheets.lock(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
@@ -81,7 +93,9 @@ public class ClaimService {
         periods.requireOpen(sheetId, claim.getDate());
         periods.requireOpen(sheetId, day);
         requireNotRetired(person(sheetId, claim.getPersonId()), day);
+        requireValidCorrection(sheetId, claim.getPersonId(), amount, corrects);
         claim.setAmount(amount);
+        claim.setCorrects(corrects);
         claim.setDate(day);
         claim.setNote(noteOf(note));
         Claim saved = claims.saveAndFlush(claim);
@@ -155,6 +169,24 @@ public class ClaimService {
         BigDecimal limit = roles.clerkLimit(sheetId);
         if (limit != null && due.compareTo(limit) > 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The claim's due is above the clerk limit");
+        }
+    }
+
+    /** A negative amount (a correction) must name, by number, a SETTLED claim of the same person;
+     *  a claim of 0.00 or more corrects nothing. */
+    private void requireValidCorrection(String sheetId, long personId, BigDecimal amount, Long corrects) {
+        if (amount.signum() >= 0) {
+            if (corrects != null) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a negative amount can correct a claim");
+            }
+            return;
+        }
+        boolean settled = corrects != null && claims.findBySheetIdAndPersonIdAndNumber(sheetId, personId, corrects)
+                .filter(c -> c.getStatus() == ClaimStatus.SETTLED)
+                .isPresent();
+        if (!settled) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A negative amount must correct a settled claim of the same person");
         }
     }
 

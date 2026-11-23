@@ -4,7 +4,7 @@ import type { Person } from '../people/people';
 import { countingFigure } from '../rates/rates';
 import type { RateOn } from '../rates/rates';
 import { DEFAULT_LATE_PCT, DEFAULT_TERMS, useSettings } from '../roles/roles';
-import { hundredths } from '../rates/rates';
+import { hundredths, roundHalfEven } from '../rates/rates';
 import { useSheetToday } from '../sheet/sheetToday';
 
 /** The sheet's terms in days: a claim's due-by is its date plus these. */
@@ -51,13 +51,11 @@ function daysBetween(from: string, to: string): number {
 /** An overdue claim's late charge on its figure (hundredths): the late percent of the figure for
  *  every full 30 days past its due-by, rounded half to even; 0 when not overdue or no figure. */
 export function lateCharge(claim: Claim, figure: bigint | null, late: Late): bigint {
-  if (figure === null || late.pct === 0n || !isOverdue(claim, late.terms, late.today)) return 0n;
+  // A correction (a negative amount) carries no late charge.
+  if (figure === null || late.pct === 0n || hundredths(claim.amount) < 0n || !isOverdue(claim, late.terms, late.today)) return 0n;
   const periods = BigInt(Math.floor(daysBetween(dueBy(claim, late.terms), late.today) / 30));
   // hundredths × hundredths × periods = 1/10000 units of the result × 100; back to hundredths
-  const product = figure * late.pct * periods;
-  const q = product / 10000n;
-  const r = product % 10000n;
-  return r > 5000n || (r === 5000n && q % 2n === 1n) ? q + 1n : q;
+  return roundHalfEven(figure * late.pct * periods);
 }
 
 /** A figure with its late charge added on top; null stays null. */

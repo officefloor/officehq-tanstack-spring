@@ -125,7 +125,8 @@ public class Sheet {
      */
     public BigDecimal lateCharge(Claim claim, BigDecimal figure) {
         BigDecimal none = BigDecimal.ZERO.setScale(2);
-        if (figure == null || today == null || claim.getStatus() != ClaimStatus.OPEN) {
+        // A correction (a negative amount) carries no late charge.
+        if (figure == null || today == null || claim.getStatus() != ClaimStatus.OPEN || claim.isCorrection()) {
             return none;
         }
         LocalDate dueBy = dueBy(claim.getDate());

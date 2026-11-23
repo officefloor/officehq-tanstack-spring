@@ -12,5 +12,8 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     /** A person's claims on the sheet. */
     List<Claim> findBySheetIdAndPersonId(String sheetId, Long personId);
 
+    /** The person's claim with a given number on the sheet. */
+    Optional<Claim> findBySheetIdAndPersonIdAndNumber(String sheetId, Long personId, Long number);
+
     Optional<Claim> findByIdAndSheetId(Long id, String sheetId);
 }

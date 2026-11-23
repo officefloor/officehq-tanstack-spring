@@ -71,7 +71,8 @@ public class Rate {
     /** The live due on an amount at this rate, raised to the sheet's floor when below it. */
     public BigDecimal dueOn(BigDecimal amount, BigDecimal floor) {
         BigDecimal due = dueOn(amount);
-        return floor != null && due.compareTo(floor) < 0 ? floor.setScale(2) : due;
+        // A correction (a negative amount) has no floor.
+        return amount.signum() < 0 ? due : floor != null && due.compareTo(floor) < 0 ? floor.setScale(2) : due;
     }
 
     public BigDecimal getRate() {
