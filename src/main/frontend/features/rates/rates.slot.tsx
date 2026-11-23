@@ -10,7 +10,7 @@ import type { Claim } from '../claims/claims';
 import { GRADES, usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import { useSheetToday } from '../sheet/sheetToday';
-import { NA, PCT, due, hundredths, rateOn, ratesKey, showDue, showHundredths, useRateOn, useRates } from './rates';
+import { NA, PCT, claimDue, countingFigure, hundredths, rateOn, ratesKey, showDue, showHundredths, useRateOn, useRates } from './rates';
 import type { Rate, RateOn } from './rates';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 
@@ -135,18 +135,6 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
   );
 }
 
-/** A due figure as a whole number of hundredths, or null for none. */
-const figureOf = (v: string | null): bigint | null => (v === null ? null : hundredths(v));
-
-/** A claim's due: the figure fixed when it was settled, else the figure its person's last statement
- *  bound it to, else its amount times its person's grade rate in force on the claim's date (n/a when
- *  none applies). */
-function claimDue(claim: Claim, person: Person, rate: RateOn): bigint | null {
-  if (claim.settledDue !== null) return hundredths(claim.settledDue);
-  if (claim.stated) return figureOf(claim.statedDue);
-  return due(claim.amount, rate(person.grade, claim.date));
-}
-
 /** A person's due-total: the sum of the already-rounded figures of their claims that count (OPEN and
  *  SETTLED). A settled claim keeps its frozen figure; a claim bound by the person's last statement
  *  keeps the figure it was bound to; any other is live — its amount times the grade's
@@ -159,14 +147,7 @@ function personDue(person: Person, claims: Claim[], rate: RateOn, today: string)
   let anyFigure = false;
   for (const c of claims) {
     if (c.personId !== person.id || !counts(c)) continue;
-    const figure =
-      c.settledDue !== null
-        ? hundredths(c.settledDue)
-        : c.stated
-          ? figureOf(c.statedDue)
-          : c.status === 'SETTLED'
-            ? null
-            : due(c.amount, rate(person.grade, c.date));
+    const figure = countingFigure(c, person, rate);
     if (figure === null) continue;
     total += figure;
     anyFigure = true;

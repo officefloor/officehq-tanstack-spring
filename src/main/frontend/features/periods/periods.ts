@@ -1,0 +1,21 @@
+import { useQuery } from '@tanstack/react-query';
+import { getJson } from '../../api/http';
+
+/** A period on the sheet: a unique name and an inclusive from and to date (yyyy-mm-dd). */
+export type Period = { id: number; name: string; from: string; to: string };
+
+/** The query key for the sheet's periods; loading the sheet resets everything under ['sheet', id]. */
+export const periodsKey = (sheetId: string) => ['sheet', sheetId, 'periods'] as const;
+
+/** The sheet's periods, earliest first. */
+export function usePeriods(sheetId: string) {
+  return useQuery({
+    queryKey: periodsKey(sheetId),
+    queryFn: () => getJson<Period[]>(`/api/sheets/${encodeURIComponent(sheetId)}/periods`),
+  });
+}
+
+/** The period whose dates contain a day (yyyy-mm-dd compares as text), or undefined for none. */
+export function periodOf(periods: Period[], day: string): Period | undefined {
+  return periods.find((p) => p.from <= day && day <= p.to);
+}

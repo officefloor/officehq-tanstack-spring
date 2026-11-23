@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
+import type { Claim } from '../claims/claims';
+import type { Person } from '../people/people';
 
 /** A sheet's rate for one grade; `rate` is a percent string with exactly two decimals, in force from
  *  `from` (yyyy-mm-dd), or from the beginning of time when `from` is null. */
@@ -70,3 +72,26 @@ export function due(amount: string, rate: string | undefined): bigint | null {
 
 /** A due shown on screen: two decimals, or n/a when there is no rate. */
 export const showDue = (d: bigint | null): string => (d === null ? NA : showHundredths(d));
+
+/** A due figure as a whole number of hundredths, or null for none. */
+export const figureOf = (v: string | null): bigint | null => (v === null ? null : hundredths(v));
+
+/** A claim's due: the figure fixed when it was settled, else the figure its person's last statement
+ *  bound it to, else its amount times its person's grade rate in force on the claim's date (n/a when
+ *  none applies). */
+export function claimDue(claim: Claim, person: Person, rate: RateOn): bigint | null {
+  if (claim.settledDue !== null) return hundredths(claim.settledDue);
+  if (claim.stated) return figureOf(claim.statedDue);
+  return due(claim.amount, rate(person.grade, claim.date));
+}
+
+
+/** A counting claim's figure in a total: a settled claim's frozen figure, else the figure its
+ *  person's last statement bound it to, else (unless settled with no frozen figure) its live due;
+ *  null when it has none. */
+export function countingFigure(claim: Claim, person: Person, rate: RateOn): bigint | null {
+  if (claim.settledDue !== null) return hundredths(claim.settledDue);
+  if (claim.stated) return figureOf(claim.statedDue);
+  if (claim.status === 'SETTLED') return null;
+  return due(claim.amount, rate(person.grade, claim.date));
+}
