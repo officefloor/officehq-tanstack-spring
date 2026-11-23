@@ -7,6 +7,7 @@ import { personDue, usePersonDueOf, useSheetDueTotal } from '../rates/rates.slot
 import { useCrews } from '../crews/crews';
 import { crewDueTotal } from '../crews/crews.slot';
 import { useSheetToday } from '../sheet/sheetToday';
+import { useWatches } from '../watch/watch';
 import { STATUSES, statusCount } from '../summary/summary.slot';
 import { overdue as personOverdue, useLate } from '../terms/terms';
 import { useSheetOverdue } from '../terms/terms.slot';
@@ -49,11 +50,25 @@ function useMyCrewTotal(sheetId: string, user: string, people: Person[]): string
   return showHundredths(led.reduce((sum, c) => sum + crewDueTotal(c, people, dueOf), 0n));
 }
 
+/** The signed-in user's watched total: the due-totals of the people they watch, added up
+ *  (0.00 when they watch no one). */
+function useWatchedTotal(sheetId: string, user: string, people: Person[]): string {
+  const watched = useWatches(sheetId, user).data ?? [];
+  const dueOf = usePersonDueOf(sheetId, user);
+  let total = 0n;
+  for (const p of people) {
+    if (!watched.includes(p.id)) continue;
+    const d = dueOf(p);
+    if (d !== null) total += d;
+  }
+  return showHundredths(total);
+}
+
 /**
  * The sheet's header counters, shown at all times: the people on the sheet (retired included),
  * the claims in each status (as the summary counts them), and the sheet's due- and overdue-totals
- * (as the rollups show them), and the signed-in user's own due- and overdue-totals, crew total and count of REVIEW claims
- * assigned to them.
+ * (as the rollups show them), and the signed-in user's own due- and overdue-totals, crew total, count of REVIEW claims
+ * assigned to them, and the due-totals of the people they watch added up.
  */
 function Header({ sheetId, user }: { sheetId: string; user: string }) {
   const people = usePeople(sheetId).data ?? [];
@@ -62,6 +77,7 @@ function Header({ sheetId, user }: { sheetId: string; user: string }) {
   const overdue = useSheetOverdue(sheetId, user);
   const mine = useMyFigures(sheetId, user, people);
   const myCrew = useMyCrewTotal(sheetId, user, people);
+  const watchedTotal = useWatchedTotal(sheetId, user, people);
   const myReviews = claims.filter((c) => c.status === 'REVIEW' && c.reviewAssignee === user).length;
   return (
     <header data-testid="header">
@@ -91,6 +107,9 @@ function Header({ sheetId, user }: { sheetId: string; user: string }) {
       </span>{' '}
       <span>
         My reviews: <strong data-testid="my-reviews-count">{myReviews}</strong>
+      </span>{' '}
+      <span>
+        Watched due total: <strong data-testid="watched-due-total">{watchedTotal}</strong>
       </span>
     </header>
   );
