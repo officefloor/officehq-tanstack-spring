@@ -1,0 +1,364 @@
+diff --git a/src/main/frontend/features/patrons/patrons.slot.tsx b/src/main/frontend/features/patrons/patrons.slot.tsx
+new file mode 100644
+index 0000000..a4859f1
+--- /dev/null
++++ b/src/main/frontend/features/patrons/patrons.slot.tsx
+@@ -0,0 +1,109 @@
++import { useState } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
++import { useSubmitOnce } from '../../query/useSubmitOnce';
++import { useClaims } from '../claims/claims';
++import { usePeople } from '../people/people';
++import type { Person } from '../people/people';
++import { showHundredths, useFloor, useRateOn } from '../rates/rates';
++import { personDue } from '../rates/rates.slot';
++import { useSheetToday } from '../sheet/sheetToday';
++import { useLate } from '../terms/terms';
++import { patronsKey, usePatrons } from './patrons';
++import type { PatronLink } from './patrons';
++
++function PatronsHead() {
++  return <th>Patrons</th>;
++}
++
++/** The person's patrons, in name order. */
++function patronsOf(person: Person, links: PatronLink[], people: Person[]): Person[] {
++  const ids = new Set(links.filter((l) => l.personId === person.id).map((l) => l.patronId));
++  return people
++    .filter((p) => ids.has(p.id))
++    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
++}
++
++/** A person's patrons (names, sorted), their backing — the patrons' due-totals added up, skipping
++ *  n/a, 0.00 with no patrons — and the control that names another person on the sheet as a patron. */
++function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
++  const people = usePeople(sheetId).data ?? [];
++  const links = usePatrons(sheetId).data ?? [];
++  const claims = useClaims(sheetId).data ?? [];
++  const rate = useRateOn(sheetId);
++  const today = useSheetToday(sheetId, user);
++  const floor = useFloor(sheetId);
++  const late = useLate(sheetId, user);
++  const [chosen, setChosen] = useState('');
++  const [error, setError] = useState('');
++  const queryClient = useQueryClient();
++  const once = useSubmitOnce();
++
++  const add = useMutation({
++    mutationFn: (patronId: number) =>
++      postJson<PatronLink>(`/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/patrons`, {
++        user,
++        patronId,
++      }),
++    onSuccess: async () => {
++      setChosen('');
++      await queryClient.invalidateQueries({ queryKey: patronsKey(sheetId) });
++    },
++    onError: () => setError('That patron could not be added.'),
++  });
++
++  const patrons = patronsOf(person, links, people);
++  const backing = patrons.reduce(
++    (acc, p) => acc + (personDue(p, claims, rate, today, floor, late) ?? 0n),
++    0n,
++  );
++  const others = people.filter((p) => p.id !== person.id);
++
++  return (
++    <td>
++      <span data-testid="person-patrons">{patrons.map((p) => p.name).join(', ')}</span> backing{' '}
++      <span data-testid="person-backing">{showHundredths(backing)}</span>{' '}
++      <select
++        data-testid="person-patron-select"
++        value={chosen}
++        onChange={(e) => {
++          setError('');
++          setChosen(e.target.value);
++        }}
++      >
++        <option value="">Patron…</option>
++        {others.map((p) => (
++          <option key={p.id} value={String(p.id)}>
++            {p.name}
++          </option>
++        ))}
++      </select>
++      <button
++        type="button"
++        data-testid="person-patron-add"
++        disabled={add.isPending}
++        onClick={() => {
++          setError('');
++          if (chosen === '') {
++            setError('Choose a patron first.');
++            return;
++          }
++          once(() => add.mutateAsync(Number(chosen)));
++        }}
++      >
++        Add patron
++      </button>
++      {error && (
++        <span role="alert" data-testid="person-patron-error">
++          {error}
++        </span>
++      )}
++    </td>
++  );
++}
++
++export const contributions = [
++  PeopleHead.fill({ order: 70, Component: PatronsHead }),
++  PersonRow.fill({ order: 70, Component: PersonPatrons }),
++];
+diff --git a/src/main/frontend/features/patrons/patrons.ts b/src/main/frontend/features/patrons/patrons.ts
+new file mode 100644
+index 0000000..1eebd2f
+--- /dev/null
++++ b/src/main/frontend/features/patrons/patrons.ts
+@@ -0,0 +1,16 @@
++import { useQuery } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++
++/** One patron link: the person (`personId`) has named another person (`patronId`) as a patron. */
++export type PatronLink = { personId: number; patronId: number };
++
++/** The query key for the sheet's patron links; loading the sheet resets everything under ['sheet', id]. */
++export const patronsKey = (sheetId: string) => ['sheet', sheetId, 'patrons'] as const;
++
++/** Every patron link on the sheet, in the order they were named. */
++export function usePatrons(sheetId: string) {
++  return useQuery({
++    queryKey: patronsKey(sheetId),
++    queryFn: () => getJson<PatronLink[]>(`/api/sheets/${encodeURIComponent(sheetId)}/patrons`),
++  });
++}
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 7d76625..011b482 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -143,7 +143,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
+  *  rate in force on the claim's date, rounded half to even. An overdue claim adds its late charge. Nothing that counts sums to 0.00. A live
+  *  claim with no rate on its date has no figure: the total is n/a when no claim has a figure and the
+  *  grade has no rate on the sheet's today, otherwise the sum of the figures there are. */
+-function personDue(person: Person, claims: Claim[], rate: RateOn, today: string, floor: bigint, late: Late): bigint | null {
++export function personDue(person: Person, claims: Claim[], rate: RateOn, today: string, floor: bigint, late: Late): bigint | null {
+   const pct = today ? rate(person.grade, today) : undefined;
+   let total = 0n;
+   let anyFigure = false;
+diff --git a/src/main/java/net/officefloor/hq/app/patron/Patron.java b/src/main/java/net/officefloor/hq/app/patron/Patron.java
+new file mode 100644
+index 0000000..c351d4b
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/patron/Patron.java
+@@ -0,0 +1,52 @@
++package net.officefloor.hq.app.patron;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++
++/** One of a person's patrons: another person on the same sheet the person has named. */
++@Entity
++@Table(name = "person_patron")
++public class Patron {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "person_id", nullable = false)
++    private Long personId;
++
++    @Column(name = "patron_id", nullable = false)
++    private Long patronId;
++
++    protected Patron() {
++    }
++
++    public Patron(String sheetId, Long personId, Long patronId) {
++        this.sheetId = sheetId;
++        this.personId = personId;
++        this.patronId = patronId;
++    }
++
++    public Long getId() {
++        return id;
++    }
++
++    public String getSheetId() {
++        return sheetId;
++    }
++
++    public Long getPersonId() {
++        return personId;
++    }
++
++    public Long getPatronId() {
++        return patronId;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/patron/PatronController.java b/src/main/java/net/officefloor/hq/app/patron/PatronController.java
+new file mode 100644
+index 0000000..6ddcfa8
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/patron/PatronController.java
+@@ -0,0 +1,56 @@
++package net.officefloor.hq.app.patron;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Size;
++import java.util.List;
++import org.springframework.dao.DataIntegrityViolationException;
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.ExceptionHandler;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.ResponseStatus;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/sheets/{sheetId}")
++public class PatronController {
++
++    public record PatronRequest(@NotBlank @Size(max = 200) String user, @NotNull Long patronId) {
++    }
++
++    public record PatronView(long personId, long patronId) {
++        static PatronView of(Patron p) {
++            return new PatronView(p.getPersonId(), p.getPatronId());
++        }
++    }
++
++    private final PatronService service;
++
++    public PatronController(PatronService service) {
++        this.service = service;
++    }
++
++    /** Every patron link on the sheet, in the order they were named. */
++    @GetMapping("/patrons")
++    public List<PatronView> list(@PathVariable String sheetId) {
++        return service.list(sheetId.trim()).stream().map(PatronView::of).toList();
++    }
++
++    @PostMapping("/people/{personId}/patrons")
++    @ResponseStatus(HttpStatus.CREATED)
++    public PatronView add(@PathVariable String sheetId, @PathVariable long personId,
++            @Valid @RequestBody PatronRequest request) {
++        return PatronView.of(service.add(sheetId.trim(), request.user().trim(), personId, request.patronId()));
++    }
++
++    /** A concurrent add that hit the unique index is refused like any other duplicate. */
++    @ExceptionHandler(DataIntegrityViolationException.class)
++    @ResponseStatus(HttpStatus.CONFLICT)
++    public void duplicate() {
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/patron/PatronRepository.java b/src/main/java/net/officefloor/hq/app/patron/PatronRepository.java
+new file mode 100644
+index 0000000..9882221
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/patron/PatronRepository.java
+@@ -0,0 +1,12 @@
++package net.officefloor.hq.app.patron;
++
++import java.util.List;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface PatronRepository extends JpaRepository<Patron, Long> {
++
++    /** The sheet's patron links, in the order they were named. */
++    List<Patron> findBySheetIdOrderByIdAsc(String sheetId);
++
++    boolean existsByPersonIdAndPatronId(Long personId, Long patronId);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/patron/PatronService.java b/src/main/java/net/officefloor/hq/app/patron/PatronService.java
+new file mode 100644
+index 0000000..9fd13cc
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/patron/PatronService.java
+@@ -0,0 +1,53 @@
++package net.officefloor.hq.app.patron;
++
++import java.util.List;
++import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonRepository;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.server.ResponseStatusException;
++
++/** The patrons each person on a sheet has named. */
++@Service
++public class PatronService {
++
++    private final PatronRepository patrons;
++    private final PersonRepository people;
++    private final SheetService sheets;
++    private final Audit audit;
++
++    public PatronService(PatronRepository patrons, PersonRepository people, SheetService sheets, Audit audit) {
++        this.patrons = patrons;
++        this.people = people;
++        this.sheets = sheets;
++        this.audit = audit;
++    }
++
++    @Transactional(readOnly = true)
++    public List<Patron> list(String sheetId) {
++        return patrons.findBySheetIdOrderByIdAsc(sheetId);
++    }
++
++    /** Name another person on the sheet as the person's patron: never themselves, never twice. */
++    @Transactional
++    public Patron add(String sheetId, String user, long personId, long patronId) {
++        sheets.lock(sheetId, user);
++        Person person = people.findByIdAndSheetId(personId, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
++        Person patron = people.findByIdAndSheetId(patronId, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such patron"));
++        if (person.getId().equals(patron.getId())) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "A person cannot be their own patron");
++        }
++        if (patrons.existsByPersonIdAndPatronId(person.getId(), patron.getId())) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "That person is already a patron");
++        }
++        Patron saved = patrons.saveAndFlush(new Patron(sheetId, person.getId(), patron.getId()));
++        audit.recordOnCommit("PATRON_ADDED sheet=" + sheetId + " by=" + user
++                + " name=" + person.getName() + " patron=" + patron.getName());
++        return saved;
++    }
++}
+diff --git a/src/main/resources/db/migration/V23__person_patron.sql b/src/main/resources/db/migration/V23__person_patron.sql
+new file mode 100644
+index 0000000..5621f2f
+--- /dev/null
++++ b/src/main/resources/db/migration/V23__person_patron.sql
+@@ -0,0 +1,11 @@
++-- A person may name other people on the same sheet as their patrons, each at most once and never
++-- themselves.
++CREATE TABLE person_patron (
++    id BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id VARCHAR(200) NOT NULL,
++    person_id BIGINT NOT NULL REFERENCES person (id),
++    patron_id BIGINT NOT NULL REFERENCES person (id),
++    CONSTRAINT person_patron_unique UNIQUE (person_id, patron_id),
++    CONSTRAINT person_patron_not_self CHECK (person_id <> patron_id)
++);
++CREATE INDEX person_patron_sheet ON person_patron (sheet_id);
