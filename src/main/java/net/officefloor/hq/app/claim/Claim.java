@@ -87,6 +87,11 @@ public class Claim {
     @Column(name = "list_seq", nullable = false)
     private Long listSeq;
 
+    /** The terms (in business days) the claim's due-by was fixed with; it is worked out again with
+     *  these when a holiday is added. */
+    @Column(name = "terms")
+    private Integer terms;
+
     /** The date an OPEN claim is deferred until; null when it was never deferred. */
     @Column(name = "deferred_until")
     private LocalDate deferredUntil;
@@ -215,6 +220,14 @@ public class Claim {
 
     public void setDueBy(LocalDate dueBy) {
         this.dueBy = dueBy;
+    }
+
+    public Integer getTerms() {
+        return terms;
+    }
+
+    public void setTerms(Integer terms) {
+        this.terms = terms;
     }
 
     public Long getListSeq() {
