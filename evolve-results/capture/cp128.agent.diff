@@ -1,0 +1,124 @@
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+index 32794ca..bbd2e3a 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+@@ -38,8 +38,10 @@ import org.springframework.web.server.ResponseStatusException;
+  * claims with their status, dates, notes, tags, frozen figures, logs and comments. Each claim that
+  * had a number receives the other sheet's next number, in the order the claims were opened (by the
+  * sheet's today when each was opened, then by the order they were added); figures a statement
+- * bound are lost, statements are not carried, and references are not carried. A name, alias or
+- * contact already on the other sheet refuses the transfer. The person then leaves this sheet
++ * bound are lost, statements are not carried, and references are not carried. When the person's
++ * name or an alias matches a person already on the other sheet they are merged into that person,
++ * as a merge does (claims listed after theirs, name and aliases joined to theirs, audited
++ * PERSON_MERGED after the arrival); otherwise a contact already on the other sheet refuses it. The person then leaves this sheet
+  * entirely: their claims, patron links (either way), pool memberships, watches, holds and
+  * statements are dropped. Audited on each sheet as PERSON_TRANSFERRED, each followed by that
+  * sheet's rollup lines. Anyone but a steward, a retired person, or this sheet's own id is refused.
+@@ -113,21 +115,30 @@ public class PersonTransferService {
+         if (from.isRetired()) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "A retired person cannot be transferred");
+         }
+-        requireFree(target, from);
++        Person match = matchOn(target, from);
++        requireFree(target, from, match != null);
+ 
+         RollupService.Snapshot sourceBefore = rollup.snapshot(sheetId);
+         RollupService.Snapshot targetBefore = rollup.snapshot(target);
+ 
+-        // The person, as they arrive.
+-        Person arrived = new Person(target, from.getName(), from.gradeHistory().get(0).getGrade());
+-        from.gradeHistory().stream().skip(1).forEach(g -> arrived.setGradeFrom(g.getFromDate(), g.getGrade()));
+-        arrived.setTerms(from.getTerms());
+-        arrived.setContact(from.getContact());
+-        from.getAliases().forEach(arrived::addAlias);
+-        from.getPastRetirements().forEach(arrived::addPastRetirement);
+-        arrived.setOriginSheet(sheetId);
+-        arrived.setPosition(people.nextPosition(target));
+-        Person saved = people.saveAndFlush(arrived);
++        Person saved;
++        if (match != null) {
++            // Merged into the person already there: their name and aliases become that person's aliases.
++            match.addAlias(from.getName());
++            from.getAliases().forEach(match::addAlias);
++            saved = people.saveAndFlush(match);
++        } else {
++            // The person, as they arrive.
++            Person arrived = new Person(target, from.getName(), from.gradeHistory().get(0).getGrade());
++            from.gradeHistory().stream().skip(1).forEach(g -> arrived.setGradeFrom(g.getFromDate(), g.getGrade()));
++            arrived.setTerms(from.getTerms());
++            arrived.setContact(from.getContact());
++            from.getAliases().forEach(arrived::addAlias);
++            from.getPastRetirements().forEach(arrived::addPastRetirement);
++            arrived.setOriginSheet(sheetId);
++            arrived.setPosition(people.nextPosition(target));
++            saved = people.saveAndFlush(arrived);
++        }
+ 
+         // Their claims, in list order (oldest first) so they keep their places relative to each other.
+         List<Claim> moving = claims.findBySheetIdAndPersonId(sheetId, from.getId()).stream()
+@@ -223,23 +234,54 @@ public class PersonTransferService {
+         audit.recordOnCommit("PERSON_TRANSFERRED sheet=" + sheetId + " by=" + user + " name=" + name + " to=" + target);
+         rollup.recordChanges(sheetId, user, sourceBefore);
+         audit.recordOnCommit("PERSON_TRANSFERRED sheet=" + target + " by=" + user + " name=" + name + " from=" + sheetId);
++        if (match != null) {
++            audit.recordOnCommit("PERSON_MERGED sheet=" + target + " by=" + user + " from=" + name
++                    + " into=" + saved.getName());
++        }
+         rollup.recordChanges(target, user, targetBefore);
+         return saved;
+     }
+ 
+-    /** Refuses the transfer when the person's name, any alias or contact is already on the sheet. */
+-    private void requireFree(String target, Person person) {
++    /**
++     * The person on the other sheet whose name or alias matches the arriving person's name or any
++     * alias (ignoring case), whom the arriving person is merged into; null when none matches. Names
++     * matching more than one person there, or a retired person there, refuse the transfer.
++     */
++    private Person matchOn(String target, Person person) {
++        Person match = null;
++        for (String n : names(person)) {
++            Person found = people.findBySheetIdAndNameOrAlias(target, n).orElse(null);
++            if (found == null) {
++                continue;
++            }
++            if (match != null && !match.getId().equals(found.getId())) {
++                throw new ResponseStatusException(HttpStatus.CONFLICT,
++                        "That person's names match more than one person on the other sheet");
++            }
++            match = found;
++        }
++        if (match != null && match.isRetired()) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "A retired person cannot be merged");
++        }
++        return match;
++    }
++
++    private static List<String> names(Person person) {
+         List<String> names = new ArrayList<>();
+         names.add(person.getName());
+         names.addAll(person.getAliases());
+-        for (String n : names) {
+-            if (people.findBySheetIdAndNameOrAlias(target, n).isPresent()) {
+-                throw new ResponseStatusException(HttpStatus.CONFLICT, "That name is already on the other sheet");
+-            }
+-        }
+-        // Nor may they arrive using a name any other sheet of the target's tree already uses.
+-        personService.requireFreeInTree(target, names, person.getId());
+-        if (person.getContact() != null && people.existsBySheetIdAndContactAndIdNot(target, person.getContact(), -1L)) {
++        return names;
++    }
++
++    /**
++     * Refuses the transfer when the person's name or any alias is used elsewhere in the other sheet's
++     * tree, or (when they arrive as a new person) their contact is already on the other sheet.
++     */
++    private void requireFree(String target, Person person, boolean merging) {
++        // They may not arrive using a name any other sheet of the target's tree already uses.
++        personService.requireFreeInTree(target, names(person), person.getId());
++        if (!merging && person.getContact() != null
++                && people.existsBySheetIdAndContactAndIdNot(target, person.getContact(), -1L)) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "That contact is already on the other sheet");
+         }
+     }
