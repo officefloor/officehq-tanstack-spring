@@ -1,8 +1,10 @@
 package net.officefloor.hq.app.rollup;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -11,7 +13,6 @@ import java.util.Optional;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
-import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
@@ -69,7 +70,8 @@ public class RollupService {
         BigDecimal floor = floor(sheetId);
         List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
         Map<Long, List<Claim>> byPerson = new LinkedHashMap<>();
-        for (Claim c : claims.findBySheetIdOrderByIdDesc(sheetId)) {
+        List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
+        for (Claim c : all) {
             byPerson.computeIfAbsent(c.getPersonId(), k -> new ArrayList<>()).add(c);
         }
         Map<Long, Figures> figures = new LinkedHashMap<>();
@@ -85,7 +87,8 @@ public class RollupService {
                     continue;
                 }
                 claimed = claimed.add(c.getAmount());
-                BigDecimal figure = figure(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate()), floor);
+                BigDecimal figure = figure(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate()), floor,
+                        rounding(sheet, c, all));
                 if (figure != null) {
                     due = due.add(figure).add(lateCharge(sheet, c, figure));
                     anyFigure = true;
@@ -113,12 +116,14 @@ public class RollupService {
             byId.put(p.getId(), p);
         }
         BigDecimal total = ZERO;
-        for (Claim c : claims.findBySheetIdOrderByIdDesc(sheetId)) {
+        List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
+        for (Claim c : all) {
             Person p = byId.get(c.getPersonId());
             if (p == null || !p.counts(c.getStatus()) || c.getDate().isBefore(from) || c.getDate().isAfter(to)) {
                 continue;
             }
-            BigDecimal figure = figure(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate()), floor);
+            BigDecimal figure = figure(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate()), floor,
+                    rounding(sheet, c, all));
             if (figure != null) {
                 total = total.add(figure).add(lateCharge(sheet, c, figure));
             }
@@ -155,6 +160,21 @@ public class RollupService {
         return sheets.findById(sheetId).map(Sheet::getFloor).orElse(new BigDecimal("1.00"));
     }
 
+    /** How a claim's live figures round: by the sheet's policy date and the day the claim rounds by
+     *  (a correction's is the date of the claim it corrects, found among {@code claims}). */
+    public static RoundingMode rounding(Optional<Sheet> sheet, Claim c, Collection<Claim> claims) {
+        return sheet.map(s -> s.roundingOn(roundingDay(c, claims))).orElse(RoundingMode.HALF_EVEN);
+    }
+
+    /** The day a claim rounds by: a correction's is the date of its person's claim with the number
+     *  it corrects; any other claim's its own date. */
+    public static LocalDate roundingDay(Claim c, Collection<Claim> claims) {
+        return c.roundingDay(number -> claims.stream()
+                .filter(o -> Objects.equals(o.getPersonId(), c.getPersonId()) && Objects.equals(o.getNumber(), number))
+                .map(Claim::getDate)
+                .findFirst());
+    }
+
     private static BigDecimal lateCharge(Optional<Sheet> sheet, Claim c, BigDecimal figure) {
         return sheet.map(s -> s.lateCharge(c, figure)).orElse(ZERO);
     }
@@ -174,18 +194,15 @@ public class RollupService {
     }
 
     /** A counting claim's figure in its person's due-total: a settled claim's frozen figure, else the
-     *  figure its person's last statement bound it to, else its amount at the grade's rate in force on
+     *  figure its person's last statement bound it to, else (live: not settled, or settled with no figure) its amount at the grade's rate in force on
      *  the claim's date raised to the sheet's floor; null when it has none. */
-    private static BigDecimal figure(Claim c, Optional<Rate> rate, BigDecimal floor) {
+    private static BigDecimal figure(Claim c, Optional<Rate> rate, BigDecimal floor, RoundingMode rounding) {
         if (c.getSettledDue() != null) {
             return c.getSettledDue();
         }
         if (c.isStated()) {
             return c.getStatedDue();
         }
-        if (c.getStatus() == ClaimStatus.SETTLED) {
-            return null;
-        }
-        return rate.map(r -> r.dueOn(c.getAmount(), floor)).orElse(null);
+        return rate.map(r -> r.dueOn(c.getAmount(), floor, rounding)).orElse(null);
     }
 }

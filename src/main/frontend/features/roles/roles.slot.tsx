@@ -11,13 +11,21 @@ import type { RoleView, Settings } from './roles';
 
 /** A setting's field: null until the field is taken up (focused or typed in), showing the value in
  *  force until then; a save sends only the settings that were taken up. */
-type Edits = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null };
-const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null, latePct: null };
-type Send = { clerkLimit?: string | null; floor?: string; terms?: number; latePct?: string };
+type Edits = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null };
+const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null };
+type Send = { clerkLimit?: string | null; floor?: string; terms?: number; latePct?: string; policyDate?: string | null };
+
+/** A date as entered: yyyy-mm-dd, a real day. */
+function isDate(v: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
 
 /** The sheet's settings: the clerk limit (blank for no limit), the floor (a claim's live due is at
  *  least it), the terms (days from a claim's date to its due-by) and the late percent (an overdue
- *  claim gains it of its figure per full 30 days). Saving sends each edited setting; one left untouched is not saved again. */
+ *  claim gains it of its figure per full 30 days) and the policy date (a claim dated before it rounds
+ *  half up, one on or after it half to even; blank: the sheet's today). Saving sends each edited setting; one left untouched is not saved again. */
 function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
   const settings = useSettings(sheetId).data;
   const [edits, setEdits] = useState<Edits>(UNEDITED);
@@ -46,6 +54,10 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       if (send.latePct !== undefined) {
         saved = await postJson<Settings>(`${base}/late-pct`, { user, value: send.latePct });
         setEdits((prev) => (prev.latePct !== null && prev.latePct.trim() === (send.latePct ?? '') ? { ...prev, latePct: null } : prev));
+      }
+      if (send.policyDate !== undefined) {
+        saved = await postJson<Settings>(`${base}/policy-date`, { user, value: send.policyDate });
+        setEdits((prev) => (prev.policyDate !== null && prev.policyDate.trim() === (send.policyDate ?? '') ? { ...prev, policyDate: null } : prev));
       }
       return saved;
     },
@@ -97,7 +109,16 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       }
       send.latePct = value;
     }
+    if (edits.policyDate !== null) {
+      const value = edits.policyDate.trim();
+      if (value !== '' && !isDate(value)) {
+        setError('Enter a policy date as yyyy-mm-dd, or leave it blank for the sheet\'s today.');
+        return;
+      }
+      send.policyDate = value === '' ? null : value;
+    }
     if (
+      send.policyDate === undefined &&
       send.clerkLimit === undefined &&
       send.floor === undefined &&
       send.terms === undefined &&
@@ -162,6 +183,19 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         </label>{' '}
         <span>
           now: <span data-testid="setting-late-pct-current">{settings?.latePct ?? ''}</span>
+        </span>{' '}
+        <label>
+          Policy date (earlier claims round half up){' '}
+          <input
+            data-testid="setting-policy-date"
+            placeholder="yyyy-mm-dd"
+            value={edits.policyDate ?? settings?.policyDate ?? ''}
+            onFocus={() => edits.policyDate === null && change({ policyDate: settings?.policyDate ?? '' })}
+            onChange={(e) => change({ policyDate: e.target.value })}
+          />
+        </label>{' '}
+        <span>
+          now: <span data-testid="setting-policy-date-current">{settings?.policyDate ?? ''}</span>
         </span>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings

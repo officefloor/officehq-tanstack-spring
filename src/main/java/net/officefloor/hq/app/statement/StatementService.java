@@ -9,7 +9,6 @@ import java.util.Optional;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
-import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
@@ -78,12 +77,14 @@ public class StatementService {
         int counted = 0;
         BigDecimal floor = rollup.floor(sheetId);
         Sheet sheet = sheets.load(sheetId, user);
-        for (Claim c : claims.findBySheetIdAndPersonId(sheetId, personId)) {
+        List<Claim> personClaims = claims.findBySheetIdAndPersonId(sheetId, personId);
+        for (Claim c : personClaims) {
             if (!person.counts(c.getStatus())) {
                 c.unbind();
                 continue;
             }
-            BigDecimal figure = figure(c, rates.inForce(sheetId, person.gradeOn(c.getDate()), c.getDate()), floor);
+            BigDecimal figure = figure(c, rates.inForce(sheetId, person.gradeOn(c.getDate()), c.getDate()), floor,
+                    RollupService.rounding(Optional.of(sheet), c, personClaims));
             c.bind(figure);
             counted++;
             if (figure != null) {
@@ -104,18 +105,15 @@ public class StatementService {
     }
 
     /** A counting claim's figure in its person's due-total now: a settled claim's frozen figure, else
-     *  the figure the last statement bound it to, else its amount at the grade's rate in force on the
+     *  the figure the last statement bound it to, else (live: not settled, or settled with no figure) its amount at the grade's rate in force on the
      *  claim's date raised to the sheet's floor; null when it has none. */
-    private static BigDecimal figure(Claim c, Optional<Rate> rate, BigDecimal floor) {
+    private static BigDecimal figure(Claim c, Optional<Rate> rate, BigDecimal floor, java.math.RoundingMode rounding) {
         if (c.getSettledDue() != null) {
             return c.getSettledDue();
         }
         if (c.isStated()) {
             return c.getStatedDue();
         }
-        if (c.getStatus() == ClaimStatus.SETTLED) {
-            return null;
-        }
-        return rate.map(r -> r.dueOn(c.getAmount(), floor)).orElse(null);
+        return rate.map(r -> r.dueOn(c.getAmount(), floor, rounding)).orElse(null);
     }
 }

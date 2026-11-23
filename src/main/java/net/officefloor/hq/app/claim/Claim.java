@@ -150,6 +150,12 @@ public class Claim {
         this.corrects = corrects;
     }
 
+    /** The day the claim rounds by: a correction's is the date of the claim it corrects (looked up
+     *  by number among its person's claims), any other claim's its own date. */
+    public LocalDate roundingDay(java.util.function.Function<Long, java.util.Optional<LocalDate>> dateOfNumber) {
+        return corrects == null ? date : dateOfNumber.apply(corrects).orElse(date);
+    }
+
     /** Whether the claim is a correction: its amount is negative. */
     public boolean isCorrection() {
         return amount.signum() < 0;

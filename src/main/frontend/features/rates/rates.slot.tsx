@@ -141,7 +141,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
 /** A person's due-total: the sum of the already-rounded figures of their claims that count (OPEN and
  *  SETTLED). A settled claim keeps its frozen figure; a claim bound by the person's last statement
  *  keeps the figure it was bound to; any other is live — its amount times the grade's
- *  rate in force on the claim's date, rounded half to even. An overdue claim adds its late charge. Nothing that counts sums to 0.00. A live
+ *  rate in force on the claim's date, rounded by the policy date. An overdue claim adds its late charge. Nothing that counts sums to 0.00. A live
  *  claim with no rate on its date has no figure: the total is n/a when no claim has a figure and the
  *  grade has no rate on the sheet's today, otherwise the sum of the figures there are. */
 export function personDue(person: Person, claims: Claim[], rate: RateOn, today: string, floor: bigint, late: Late): bigint | null {
@@ -150,7 +150,7 @@ export function personDue(person: Person, claims: Claim[], rate: RateOn, today: 
   let anyFigure = false;
   for (const c of claims) {
     if (c.personId !== person.id || !countsFor(c, person)) continue;
-    const figure = withLate(c, countingFigure(c, person, rate, floor), late);
+    const figure = withLate(c, countingFigure(c, person, rate, floor, late.roundsBy), late);
     if (figure === null) continue;
     total += figure;
     anyFigure = true;
@@ -177,7 +177,7 @@ function ClaimDue({ sheetId, user, person, claim }: { sheetId: string; user: str
   const late = useLate(sheetId, user);
   return (
     <span>
-      due <span data-testid="claim-due">{showDue(withLate(claim, claimDue(claim, person, rate, floor), late))}</span>
+      due <span data-testid="claim-due">{showDue(withLate(claim, claimDue(claim, person, rate, floor, late.roundsBy), late))}</span>
     </span>
   );
 }

@@ -51,6 +51,11 @@ public class Sheet {
     @Column(name = "late_pct", nullable = false, precision = 7, scale = 2)
     private BigDecimal latePct = new BigDecimal("0.00");
 
+    /** The policy date: a claim dated before it rounds half up, one on or after it half to even;
+     *  null (blank) means the sheet's today. */
+    @Column(name = "policy_date")
+    private LocalDate policyDate;
+
     protected Sheet() {
     }
 
@@ -113,6 +118,26 @@ public class Sheet {
         this.latePct = latePct;
     }
 
+    public LocalDate getPolicyDate() {
+        return policyDate;
+    }
+
+    public void setPolicyDate(LocalDate policyDate) {
+        this.policyDate = policyDate;
+    }
+
+    /** The policy date in force: the one set, else the sheet's today. */
+    public LocalDate effectivePolicyDate() {
+        return policyDate != null ? policyDate : today;
+    }
+
+    /** How a claim rounding by the given day rounds: half up when the day is before the policy date,
+     *  else half to even. */
+    public RoundingMode roundingOn(LocalDate day) {
+        LocalDate policy = effectivePolicyDate();
+        return policy != null && day != null && day.isBefore(policy) ? RoundingMode.HALF_UP : RoundingMode.HALF_EVEN;
+    }
+
     /** A claim's due-by: its date plus the sheet's terms. */
     public LocalDate dueBy(LocalDate claimDate) {
         return claimDate.plusDays(terms);
@@ -121,7 +146,7 @@ public class Sheet {
     /**
      * The late charge on a claim with the given figure: when the claim is OPEN and its due-by is
      * before the sheet's today, the late percent of the figure for every full 30 days it is overdue,
-     * rounded half to even to two decimals; otherwise (or with no figure) 0.00.
+     * rounded to two decimals by the claim's date (see {@link #roundingOn}); otherwise (or with no figure) 0.00.
      */
     public BigDecimal lateCharge(Claim claim, BigDecimal figure) {
         BigDecimal none = BigDecimal.ZERO.setScale(2);
@@ -138,7 +163,7 @@ public class Sheet {
             return none;
         }
         return figure.multiply(latePct).multiply(BigDecimal.valueOf(periods)).movePointLeft(2)
-                .setScale(2, RoundingMode.HALF_EVEN);
+                .setScale(2, roundingOn(claim.getDate()));
     }
 
     /** Give out the sheet's next claim number. */

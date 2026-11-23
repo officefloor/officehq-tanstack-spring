@@ -4,7 +4,9 @@ import type { Person } from '../people/people';
 import { countingFigure } from '../rates/rates';
 import type { RateOn } from '../rates/rates';
 import { DEFAULT_LATE_PCT, DEFAULT_TERMS, useSettings } from '../roles/roles';
-import { hundredths, roundHalfEven } from '../rates/rates';
+import { hundredths, roundBy, roundingOn } from '../rates/rates';
+import type { RoundsBy } from '../rates/rates';
+import { useClaims } from '../claims/claims';
 import { useSheetToday } from '../sheet/sheetToday';
 
 /** The sheet's terms in days: a claim's due-by is its date plus these. */
@@ -25,17 +27,38 @@ export const dueBy = (claim: Claim, terms: number): string => addDays(claim.date
 export const isOverdue = (claim: Claim, terms: number, today: string): boolean =>
   claim.status === 'OPEN' && today !== '' && dueBy(claim, terms) < today;
 
-/** What a late charge depends on: the late percent (hundredths), the terms and the sheet's today. */
-export type Late = { pct: bigint; terms: number; today: string };
+/** What a late charge depends on: the late percent (hundredths), the terms, the sheet's today and
+ *  how each claim rounds. */
+export type Late = { pct: bigint; terms: number; today: string; roundsBy: RoundsBy };
 
-/** The sheet's late percent, terms and today. */
+/** The day a claim rounds by: a correction's is the date of its person's claim with the number it
+ *  corrects, any other claim's its own date. */
+export function roundingDay(claim: Claim, claims: Claim[]): string {
+  if (claim.corrects === null || claim.corrects === undefined) return claim.date;
+  const corrected = claims.find((c) => c.personId === claim.personId && c.number === claim.corrects);
+  return corrected ? corrected.date : claim.date;
+}
+
+/** How each claim's live figures round: half up when the day it rounds by is before the sheet's
+ *  policy date (blank: the sheet's today), else half to even. */
+export function useRoundsBy(sheetId: string, user: string): RoundsBy {
+  const policy = useSettings(sheetId).data?.policyDate ?? null;
+  const today = useSheetToday(sheetId, user);
+  const claims = useClaims(sheetId).data ?? [];
+  const policyDate = policy ?? today;
+  return (claim) => roundingOn(roundingDay(claim, claims), policyDate);
+}
+
+/** The sheet's late percent, terms and today, and how each claim rounds. */
 export function useLate(sheetId: string, user: string): Late {
   const settings = useSettings(sheetId).data;
   const today = useSheetToday(sheetId, user);
+  const roundsBy = useRoundsBy(sheetId, user);
   return {
     pct: hundredths(settings?.latePct ?? DEFAULT_LATE_PCT),
     terms: settings?.terms ?? DEFAULT_TERMS,
     today,
+    roundsBy,
   };
 }
 
@@ -49,13 +72,13 @@ function daysBetween(from: string, to: string): number {
 }
 
 /** An overdue claim's late charge on its figure (hundredths): the late percent of the figure for
- *  every full 30 days past its due-by, rounded half to even; 0 when not overdue or no figure. */
+ *  every full 30 days past its due-by, rounded as the claim rounds by the policy date; 0 when not overdue or no figure. */
 export function lateCharge(claim: Claim, figure: bigint | null, late: Late): bigint {
   // A correction (a negative amount) carries no late charge.
   if (figure === null || late.pct === 0n || hundredths(claim.amount) < 0n || !isOverdue(claim, late.terms, late.today)) return 0n;
   const periods = BigInt(Math.floor(daysBetween(dueBy(claim, late.terms), late.today) / 30));
   // hundredths × hundredths × periods = 1/10000 units of the result × 100; back to hundredths
-  return roundHalfEven(figure * late.pct * periods);
+  return roundBy(figure * late.pct * periods, late.roundsBy(claim));
 }
 
 /** A figure with its late charge added on top; null stays null. */
@@ -79,7 +102,7 @@ export function overdue(
   for (const c of claims) {
     if (c.personId !== person.id || !countsFor(c, person) || !isOverdue(c, terms, today)) continue;
     count += 1;
-    total += withLate(c, countingFigure(c, person, rate, floor), late) ?? 0n;
+    total += withLate(c, countingFigure(c, person, rate, floor, late.roundsBy), late) ?? 0n;
   }
   return { count, total };
 }

@@ -62,15 +62,16 @@ public class Rate {
         return fromDate == null || !fromDate.isAfter(day);
     }
 
-    /** The due on an amount at this rate: amount times the percent, / 100, rounded half to even to
-     *  two decimals. */
-    public BigDecimal dueOn(BigDecimal amount) {
-        return amount.multiply(rate).movePointLeft(2).setScale(2, java.math.RoundingMode.HALF_EVEN);
+    /** The due on an amount at this rate: amount times the percent, / 100, rounded to two decimals
+     *  the given way (half up or half to even, symmetric about zero). */
+    public BigDecimal dueOn(BigDecimal amount, java.math.RoundingMode rounding) {
+        return amount.multiply(rate).movePointLeft(2).setScale(2, rounding);
     }
 
-    /** The live due on an amount at this rate, raised to the sheet's floor when below it. */
-    public BigDecimal dueOn(BigDecimal amount, BigDecimal floor) {
-        BigDecimal due = dueOn(amount);
+    /** The live due on an amount at this rate, rounded the given way, raised to the sheet's floor
+     *  when below it. */
+    public BigDecimal dueOn(BigDecimal amount, BigDecimal floor, java.math.RoundingMode rounding) {
+        BigDecimal due = dueOn(amount, rounding);
         // A correction (a negative amount) has no floor.
         return amount.signum() < 0 ? due : floor != null && due.compareTo(floor) < 0 ? floor.setScale(2) : due;
     }

@@ -11,6 +11,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.List;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -58,6 +59,12 @@ public class RoleController {
             @NotNull @DecimalMin("0.00") @Digits(integer = 5, fraction = 2) BigDecimal value) {
     }
 
+    /** The policy date as entered: a date, or null (blank) for the sheet's today. */
+    public record PolicyDateRequest(
+            @NotBlank @Size(max = 200) String user,
+            LocalDate value) {
+    }
+
     public record RoleView(String user, String role) {
         static RoleView of(SheetRole r) {
             return new RoleView(r.getUserName(), r.getRole().code());
@@ -65,8 +72,10 @@ public class RoleController {
     }
 
     /** The sheet's settings: {@code clerkLimit} with two decimals, or null for no limit;
-     *  {@code floor} with two decimals; {@code terms} in days; {@code latePct} with two decimals. */
-    public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct) {
+     *  {@code floor} with two decimals; {@code terms} in days; {@code latePct} with two decimals;
+     *  {@code policyDate} as set, or null when blank (the sheet's today applies). */
+    public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct,
+            LocalDate policyDate) {
     }
 
     private final RoleService service;
@@ -83,7 +92,8 @@ public class RoleController {
                 service.list(id).stream().map(RoleView::of).toList(),
                 service.floor(id).setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                 service.terms(id),
-                service.latePct(id).setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+                service.latePct(id).setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                service.policyDate(id));
     }
 
     @PostMapping("/roles")
@@ -113,6 +123,12 @@ public class RoleController {
     @PostMapping("/settings/late-pct")
     public SettingsView setLatePct(@PathVariable String sheetId, @Valid @RequestBody LatePctRequest request) {
         service.setLatePct(sheetId.trim(), request.user().trim(), request.value());
+        return settings(sheetId);
+    }
+
+    @PostMapping("/settings/policy-date")
+    public SettingsView setPolicyDate(@PathVariable String sheetId, @Valid @RequestBody PolicyDateRequest request) {
+        service.setPolicyDate(sheetId.trim(), request.user().trim(), request.value());
         return settings(sheetId);
     }
 

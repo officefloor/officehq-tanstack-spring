@@ -69,15 +69,38 @@ export function roundHalfEven(product: bigint): bigint {
   return product < 0n ? -rounded : rounded;
 }
 
+/** A product in 1/10000 units back to hundredths, rounded half up (away from zero, symmetric). */
+export function roundHalfUp(product: bigint): bigint {
+  const a = product < 0n ? -product : product;
+  const q = a / 10000n;
+  const rounded = a % 10000n >= 5000n ? q + 1n : q;
+  return product < 0n ? -rounded : rounded;
+}
+
+/** How a claim's live figures round: half up, or half to even. */
+export type Rounding = 'up' | 'even';
+
+/** A product in 1/10000 units back to hundredths, rounded the given way. */
+export const roundBy = (product: bigint, rounding: Rounding): bigint =>
+  rounding === 'up' ? roundHalfUp(product) : roundHalfEven(product);
+
+/** How a claim rounding by a day rounds against the policy date in force (yyyy-mm-dd): half up
+ *  when the day is before it, else half to even. */
+export const roundingOn = (day: string, policyDate: string): Rounding =>
+  policyDate !== '' && day < policyDate ? 'up' : 'even';
+
+/** The rounding each claim's live figures take. */
+export type RoundsBy = (claim: Claim) => Rounding;
+
 /**
- * An amount times a percent, divided by 100, in hundredths, rounded half to even (an exact half
- * rounds to the even hundredth: 1.025 → 1.02, 1.035 → 1.04; a negative amount rounds the same way
+ * An amount times a percent, divided by 100, in hundredths, rounded the given way (half to even by
+ * default: 1.025 → 1.02, 1.035 → 1.04; half up: 1.025 → 1.03; a negative amount rounds the same way
  * about zero). Null when there is no rate.
  */
-export function due(amount: string, rate: string | undefined): bigint | null {
+export function due(amount: string, rate: string | undefined, rounding: Rounding = 'even'): bigint | null {
   if (rate === undefined) return null;
   // hundredths × hundredths = 1/10000 units; /100 for the percent; back to hundredths: /10000 more
-  return roundHalfEven(hundredths(amount) * hundredths(rate));
+  return roundBy(hundredths(amount) * hundredths(rate), rounding);
 }
 
 
@@ -92,8 +115,8 @@ export function useFloor(sheetId: string): bigint {
 
 /** A live due raised to the floor; null (no rate) stays null. A correction (a negative amount) has
  *  no floor. */
-export function liveDue(amount: string, rate: string | undefined, floor: bigint): bigint | null {
-  const d = due(amount, rate);
+export function liveDue(amount: string, rate: string | undefined, floor: bigint, rounding: Rounding = 'even'): bigint | null {
+  const d = due(amount, rate, rounding);
   return d === null || d >= floor || hundredths(amount) < 0n ? d : floor;
 }
 
@@ -105,21 +128,20 @@ export const figureOf = (v: string | null): bigint | null => (v === null ? null 
 
 /** A claim's due: the figure fixed when it was settled, else the figure its person's last statement
  *  bound it to, else its amount times its person's grade rate in force on the claim's date, raised
- *  to the sheet's floor (n/a when no rate applies). */
-export function claimDue(claim: Claim, person: Person, rate: RateOn, floor: bigint): bigint | null {
+ *  to the sheet's floor (n/a when no rate applies), rounded as `roundsBy` gives for the claim. */
+export function claimDue(claim: Claim, person: Person, rate: RateOn, floor: bigint, roundsBy: RoundsBy): bigint | null {
   if (claim.settledDue !== null) return hundredths(claim.settledDue);
   if (claim.stated) return figureOf(claim.statedDue);
-  return liveDue(claim.amount, rate(gradeOn(person, claim.date), claim.date), floor);
+  return liveDue(claim.amount, rate(gradeOn(person, claim.date), claim.date), floor, roundsBy(claim));
 }
 
 
 /** A counting claim's figure in a total: a settled claim's frozen figure, else the figure its
- *  person's last statement bound it to, else (unless settled with no frozen figure) its live due
+ *  person's last statement bound it to, else its live due (a claim settled with no figure is live)
  *  raised to the floor;
  *  null when it has none. */
-export function countingFigure(claim: Claim, person: Person, rate: RateOn, floor: bigint): bigint | null {
+export function countingFigure(claim: Claim, person: Person, rate: RateOn, floor: bigint, roundsBy: RoundsBy): bigint | null {
   if (claim.settledDue !== null) return hundredths(claim.settledDue);
   if (claim.stated) return figureOf(claim.statedDue);
-  if (claim.status === 'SETTLED') return null;
-  return liveDue(claim.amount, rate(gradeOn(person, claim.date), claim.date), floor);
+  return liveDue(claim.amount, rate(gradeOn(person, claim.date), claim.date), floor, roundsBy(claim));
 }

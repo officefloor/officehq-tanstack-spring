@@ -12,6 +12,7 @@ import net.officefloor.hq.app.rate.RateService;
 import net.officefloor.hq.app.role.Role;
 import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.rollup.RollupService;
+import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -134,12 +135,15 @@ public class ClaimService {
             // A claim bound by a statement settles at its bound figure; an overdue claim's late
             // charge as it stands on the sheet's today is frozen in.
             BigDecimal floor = rollup.floor(sheetId);
+            Sheet sheet = sheets.load(sheetId, user);
+            // A correction rounds by the date of the claim it corrects.
+            RoundingMode rounding = sheet.roundingOn(claim.roundingDay(number -> claims
+                    .findBySheetIdAndPersonIdAndNumber(sheetId, claim.getPersonId(), number).map(Claim::getDate)));
             BigDecimal figure = claim.isStated() ? claim.getStatedDue()
                     : rates.inForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
-                            .map(r -> r.dueOn(claim.getAmount(), floor))
+                            .map(r -> r.dueOn(claim.getAmount(), floor, rounding))
                             .orElse(null);
-            BigDecimal due = figure == null ? null
-                    : figure.add(sheets.load(sheetId, user).lateCharge(claim, figure));
+            BigDecimal due = figure == null ? null : figure.add(sheet.lateCharge(claim, figure));
             requireWithinLimit(sheetId, user, due);
             claim.setSettledDue(due);
         }

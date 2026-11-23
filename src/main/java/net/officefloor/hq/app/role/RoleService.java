@@ -2,6 +2,7 @@ package net.officefloor.hq.app.role;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
@@ -78,6 +79,26 @@ public class RoleService {
         Sheet saved = sheetRepository.saveAndFlush(sheet);
         audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=late-pct value="
                 + value.toPlainString());
+        rollup.recordChanges(sheetId, user, before);
+        return saved;
+    }
+
+    /** The sheet's policy date as set, or null when blank (the sheet's today then applies). */
+    @Transactional(readOnly = true)
+    public LocalDate policyDate(String sheetId) {
+        return sheetRepository.findById(sheetId).map(Sheet::getPolicyDate).orElse(null);
+    }
+
+    /** Set the sheet's policy date; null (blank) makes it the sheet's today. Live figures re-round
+     *  by it, so the figures may move; settled and stated figures stay as they are. */
+    @Transactional
+    public Sheet setPolicyDate(String sheetId, String user, LocalDate policyDate) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        sheet.setPolicyDate(policyDate);
+        Sheet saved = sheetRepository.saveAndFlush(sheet);
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=policy-date value="
+                + (policyDate == null ? "" : policyDate.toString()));
         rollup.recordChanges(sheetId, user, before);
         return saved;
     }

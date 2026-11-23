@@ -26,7 +26,7 @@ export function periodDue(period: Period, claims: Claim[], people: Person[], rat
     if (c.date < period.from || c.date > period.to) continue;
     const person = people.find((p) => p.id === c.personId);
     if (!person || !countsFor(c, person)) continue;
-    total += withLate(c, countingFigure(c, person, rate, floor), late) ?? 0n;
+    total += withLate(c, countingFigure(c, person, rate, floor, late.roundsBy), late) ?? 0n;
   }
   return total;
 }
