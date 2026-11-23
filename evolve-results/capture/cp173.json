@@ -1,0 +1,64 @@
+{
+  "checkpoint": 173,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp173_opening-balances",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Opening balances can be pasted as lines of name,period,amount (a person on the sheet by name or\nalias, a period on the sheet, an amount of two decimals, 0.00 or more). All lines are checked\nfirst; any error refuses the whole paste. Each line adds its amount to the person's carried figure\nfor that period (OPENING_SET name=<name> period=<period> amount=<amount>). Show how many lines went\nthrough.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nOpening balances can be pasted as lines of name,period,amount (a person on the sheet by name or\nalias, a period on the sheet, an amount of two decimals, 0.00 or more). All lines are checked\nfirst; any error refuses the whole paste. Each line adds its amount to the person's carried figure\nfor that period (OPENING_SET name=<name> period=<period> amount=<amount>). Show how many lines went\nthrough.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "8c630f3d0ea6715c22788034d96f2191bc145001",
+  "reset_sha": "",
+  "preagent_sha": "ba21c3e8a15842a27ad7bac6e0fa0d68ab426dce",
+  "prev_sha": "ba21c3e8a15842a27ad7bac6e0fa0d68ab426dce",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8617228,
+    "input_tokens": 38,
+    "output_tokens": 10954,
+    "cache_read_tokens": 860774,
+    "cache_creation_tokens": 58792,
+    "num_turns": 20,
+    "duration_ms": 295389,
+    "duration_api_ms": 102290,
+    "model": "claude-opus-5-5",
+    "session_id": "a8032d75-bd0a-4dfc-b4bf-cf5eb81a82e3",
+    "stop_reason": "success",
+    "result_text": "You can now paste opening balances on the sheet, and all 4 tests in `bin/e2e` pass.\n\n**How it behaves**\n- There is a new \"Import opening balances\" box. Each line is `name,period,amount`. The name can be a person's name or alias, in any case (so `benny` matches Ben's alias `Benny`). The period must be on the sheet, and the amount must be 0.00 or more with at most two decimals.\n- Every line is checked before anything is written. One bad line \u2014 like `1.005`, `-1.00`, an unknown period or an unknown person \u2014 refuses the whole paste, shows the error, and writes nothing to the store or the audit file. Blank lines are skipped.\n- Each accepted line adds its amount to that person's opening balance for the period. Pasting twice for the same person and period adds the amounts together. Each line writes `OPENING_SET sheet=\u2026 by=\u2026 name=<name> period=<period> amount=<amount>` in paste order, using the person's real name even when the paste used an alias. The box then shows how many lines went through.\n- While a period is open, the opening balance counts in the person's live carried figure. When the period is closed or soft-closed, it is included in the carried figure that gets fixed at that point.\n- **Closed periods:** a paste into a period that is already closed is accepted and audited, but the shown carried figure does not change until the period is reopened. The test expects this: a 9.00 paste into closed P2 goes through, but Ada's P2 carried stays at 5.50.\n\n**Changes**\n- New table `period_person_opening` (migration `V95`), stored as an opening-balances map on each period.\n- New `OpeningImportService` and `OpeningImportController`, at `POST /api/sheets/{id}/openings/import`.\n- Closing a period now adds each person's opening balance into their carried figure. The periods API returns the opening balances.\n- New `features/openings/openings.slot.tsx` for the box. The live carried figure in `periods.slot.tsx` now adds the opening balance.\n- Transferring a person to another sheet now deletes their opening balances, the same way their fixed period totals are already deleted.\n\n**Decisions to check**\n- **Who can paste:** I added no role check. Any signed-in user can paste on a sheet that isn't archived.\n- **Merging and cloning:** opening balances don't follow a person when they are merged into someone else on the same sheet, and cloning a sheet doesn't copy them. Merging doesn't move the fixed period figures either, so I left it consistent.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8617228,
+        "num_turns": 20,
+        "duration_ms": 295389,
+        "duration_api_ms": 102290,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp173.agent.jsonl",
+  "agent_diff_file": "cp173.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
