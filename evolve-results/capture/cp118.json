@@ -1,0 +1,64 @@
+{
+  "checkpoint": 118,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp118_import-rates",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Rates can be pasted as lines of grade,rate,from,to (the last two may be absent or blank) into a\nrate import box. Every line is checked first with the rate form's rules; if any fails, an error\nshows and nothing is set; otherwise every line is set in order exactly as the form would set it\n(replacing a rate for the same grade and from-date, writing RATE_SET). Show how many were set.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nRates can be pasted as lines of grade,rate,from,to (the last two may be absent or blank) into a\nrate import box. Every line is checked first with the rate form's rules; if any fails, an error\nshows and nothing is set; otherwise every line is set in order exactly as the form would set it\n(replacing a rate for the same grade and from-date, writing RATE_SET). Show how many were set.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "7d1cf7e83d06db9b5f2ddb0cabd3d58b596ed0b9",
+  "reset_sha": "",
+  "preagent_sha": "0c6ba2ae6571c6619a8de0d67554df0724b77716",
+  "prev_sha": "0c6ba2ae6571c6619a8de0d67554df0724b77716",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.521724,
+    "input_tokens": 20,
+    "output_tokens": 5756,
+    "cache_read_tokens": 321980,
+    "cache_creation_tokens": 42766,
+    "num_turns": 10,
+    "duration_ms": 212194,
+    "duration_api_ms": 49125,
+    "model": "claude-opus-5-5",
+    "session_id": "918a93fc-1501-4512-b7c5-731c2f1d67f8",
+    "stop_reason": "success",
+    "result_text": "I added the rate import box, and all 4 Playwright tests pass with `bin/e2e`.\n\n**How it behaves:** you paste lines of `grade,rate,from,to` (the last two can be left out or blank). Every line is checked against the same rules as the rate form before anything is saved:\n- The grade must be A, B or C.\n- The rate must be 0 or more, with up to two decimals.\n- Each date must be in yyyy-mm-dd form.\n- The to-date can't be before the from-date.\n\nA box with no lines in it is refused. If any line fails, an error shows and nothing is set. Otherwise each line goes through the rate form's own save logic, in order. So it replaces any rate with the same grade and from-date, writes a `RATE_SET` record, and writes the usual per-person and sheet-total records after each line. The whole import runs as a single database transaction and audit records are only written when it commits, so if any line is refused (e.g. for permissions), nothing is saved and nothing is written to the audit file. The box then shows how many rates were set.\n\n**What I changed:**\n- **Server:** two new files, `RateImportService.java` (checks the lines, then sets each one) and `RateImportController.java` (handles `POST /api/sheets/{id}/rates/import`), both in `src/main/java/net/officefloor/hq/app/rate/`.\n- **Front end:** `src/main/frontend/features/importrates/importRates.slot.tsx`, which sits just below the Rates panel. It uses the test IDs the spec expects: `import-rates`, `import-rates-submit`, `import-rates-set` and `import-rates-error`. After a successful import it reloads the sheet's rates so the dues on screen update.\n\nThe stored data and its schema didn't need any changes.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.521724,
+        "num_turns": 10,
+        "duration_ms": 212194,
+        "duration_api_ms": 49125,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp118.agent.jsonl",
+  "agent_diff_file": "cp118.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
