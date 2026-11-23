@@ -11,6 +11,7 @@ import type { Claim } from '../claims/claims';
 import { usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import { countingFigure, showHundredths, useFloor, useRateOn } from '../rates/rates';
+import type { FloorOn } from '../rates/rates';
 import type { RateOn } from '../rates/rates';
 import { useLate, withLate } from '../terms/terms';
 import type { Late } from '../terms/terms';
@@ -22,12 +23,12 @@ const EMPTY: Fields = { name: '', from: '', to: '' };
 
 /** An open period's due-total (a closed one shows the total fixed at closing): the figures (with late charges) of the
  *  claims that count whose date falls in it — the sum of every person's {@link personPeriodDue}. */
-export function periodDue(period: Period, claims: Claim[], people: Person[], rate: RateOn, floor: bigint, late: Late): bigint {
+export function periodDue(period: Period, claims: Claim[], people: Person[], rate: RateOn, floor: FloorOn, late: Late): bigint {
   return people.reduce((acc, p) => acc + personPeriodDue(period, p, claims, rate, floor, late), 0n);
 }
 
 /** A person's live due-total for a period: the figures (with late charges) of their claims that count whose date falls in it. */
-export function personPeriodDue(period: Period, person: Person, claims: Claim[], rate: RateOn, floor: bigint, late: Late): bigint {
+export function personPeriodDue(period: Period, person: Person, claims: Claim[], rate: RateOn, floor: FloorOn, late: Late): bigint {
   let total = 0n;
   for (const c of claims) {
     if (c.personId !== person.id || c.date < period.from || c.date > period.to) continue;
@@ -227,7 +228,7 @@ function ClaimPeriod({ sheetId, claim }: { sheetId: string; user: string; person
 
 /** A person's due-total shown for a period: fixed at closing while the period is closed (0.00 for a
  *  person added after), else live. */
-export function personPeriodShown(period: Period, person: Person, claims: Claim[], rate: RateOn, floor: bigint, late: Late): string {
+export function personPeriodShown(period: Period, person: Person, claims: Claim[], rate: RateOn, floor: FloorOn, late: Late): string {
   if (period.closed) return period.personTotals[String(person.id)] ?? '0.00';
   return showHundredths(personPeriodDue(period, person, claims, rate, floor, late));
 }

@@ -71,7 +71,6 @@ public class RollupService {
     public Snapshot snapshot(String sheetId) {
         Optional<Sheet> sheet = sheets.findById(sheetId);
         LocalDate today = sheet.map(Sheet::getToday).orElse(null);
-        BigDecimal floor = floor(sheetId);
         List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
         Map<Long, List<Claim>> byPerson = new LinkedHashMap<>();
         List<Claim> all = claims.findBySheetIdOrderByListSeqDescIdDesc(sheetId);
@@ -93,7 +92,7 @@ public class RollupService {
                     continue;
                 }
                 claimed = claimed.add(c.getAmount());
-                BigDecimal figure = figure(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate()), floor,
+                BigDecimal figure = figure(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate()), floorOn(sheet, c.getDate()),
                         rounding(sheet, c, all));
                 if (figure != null) {
                     BigDecimal withLate = figure.add(lateCharge(sheet, c, figure));
@@ -130,7 +129,6 @@ public class RollupService {
     @Transactional(readOnly = true)
     public Map<Long, BigDecimal> dueByPersonBetween(String sheetId, LocalDate from, LocalDate to) {
         List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
-        BigDecimal floor = floor(sheetId);
         Optional<Sheet> sheet = sheets.findById(sheetId);
         Map<Long, Person> byId = new LinkedHashMap<>();
         Map<Long, BigDecimal> totals = new LinkedHashMap<>();
@@ -144,7 +142,7 @@ public class RollupService {
             if (p == null || !p.counts(c) || c.getDate().isBefore(from) || c.getDate().isAfter(to)) {
                 continue;
             }
-            BigDecimal figure = figure(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate()), floor,
+            BigDecimal figure = figure(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate()), floorOn(sheet, c.getDate()),
                     rounding(sheet, c, all));
             if (figure != null) {
                 totals.merge(p.getId(), figure.add(lateCharge(sheet, c, figure)), BigDecimal::add);
@@ -180,10 +178,9 @@ public class RollupService {
         }
     }
 
-    /** The sheet's floor: a claim's live due is at least it. */
-    @Transactional(readOnly = true)
-    public BigDecimal floor(String sheetId) {
-        return sheets.findById(sheetId).map(Sheet::getFloor).orElse(new BigDecimal("1.00"));
+    /** The floor in force on a claim's date: its live due is at least it. */
+    public static BigDecimal floorOn(Optional<Sheet> sheet, LocalDate day) {
+        return sheet.map(s -> s.floorOn(day)).orElse(Sheet.START_FLOOR);
     }
 
     /** How a claim's live figures round: by the sheet's policy date and the day the claim rounds by

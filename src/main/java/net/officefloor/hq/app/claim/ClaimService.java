@@ -298,7 +298,7 @@ public class ClaimService {
                 .findBySheetIdAndPersonIdAndNumber(sheet.getId(), claim.getPersonId(), number)
                 .map(Claim::getDate)));
         return rates.inForce(sheet.getId(), person.gradeOn(claim.getDate()), claim.getDate())
-                .map(r -> r.dueOn(claim.getAmount(), rollup.floor(sheet.getId()), rounding))
+                .map(r -> r.dueOn(claim.getAmount(), sheet.floorOn(claim.getDate()), rounding))
                 .orElse(null);
     }
 
@@ -323,8 +323,8 @@ public class ClaimService {
      * charge as it stands on the sheet's today is frozen in. Null when no rate applies.
      */
     private BigDecimal settlingDue(String sheetId, String user, Claim claim, Person person, boolean honourStatement) {
-        BigDecimal floor = rollup.floor(sheetId);
         Sheet sheet = sheets.load(sheetId, user);
+        BigDecimal floor = sheet.floorOn(claim.getDate());
         // A correction rounds by the date of the claim it corrects.
         RoundingMode rounding = sheet.roundingOn(claim.roundingDay(number -> claims
                 .findBySheetIdAndPersonIdAndNumber(sheetId, claim.getPersonId(), number).map(Claim::getDate)));
@@ -356,7 +356,7 @@ public class ClaimService {
                     .findBySheetIdAndPersonIdAndNumber(sheet.getId(), claim.getPersonId(), number)
                     .map(Claim::getDate)));
             figure = rates.inForce(sheet.getId(), person.gradeOn(claim.getDate()), claim.getDate())
-                    .map(r -> r.dueOn(claim.getAmount(), rollup.floor(sheet.getId()), rounding))
+                    .map(r -> r.dueOn(claim.getAmount(), sheet.floorOn(claim.getDate()), rounding))
                     .orElse(null);
         }
         return figure == null ? null : figure.add(sheet.lateCharge(claim, figure));

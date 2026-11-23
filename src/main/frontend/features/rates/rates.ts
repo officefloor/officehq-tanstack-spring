@@ -4,7 +4,7 @@ import type { Claim } from '../claims/claims';
 import { boundByStatement } from '../claims/claims';
 import { gradeOn } from '../people/people';
 import type { Person } from '../people/people';
-import { useSettings } from '../roles/roles';
+import { useSettings, valueOn } from '../roles/roles';
 
 /** A sheet's rate for one grade; `rate` is a percent string with exactly two decimals, in force from
  *  `from` (yyyy-mm-dd), or from the beginning of time when `from` is null, through `to` (inclusive),
@@ -111,10 +111,17 @@ export function due(amount: string, rate: string | undefined, rounding: Rounding
 /** The floor every live due starts at on a new sheet: 1.00, in hundredths. */
 export const DEFAULT_FLOOR = 100n;
 
-/** The sheet's floor in hundredths: a claim's live due is at least it. */
-export function useFloor(sheetId: string): bigint {
-  const floor = useSettings(sheetId).data?.floor;
-  return floor === undefined ? DEFAULT_FLOOR : hundredths(floor);
+/** The floor in force on a day (a claim's date), in hundredths. */
+export type FloorOn = (day: string) => bigint;
+
+/** The sheet's floor in hundredths on a claim's date: a claim's live due is at least the floor in
+ *  force on its date (the latest from-date on or before it, else 1.00). */
+export function useFloor(sheetId: string): FloorOn {
+  const settings = useSettings(sheetId).data;
+  return (day) => {
+    const floor = valueOn(settings, 'floor', day, null);
+    return floor === null ? DEFAULT_FLOOR : hundredths(floor);
+  };
 }
 
 /** The sheet's cap in hundredths, or null for no cap: a person's due-total is at most it. */
@@ -143,10 +150,10 @@ export const figureOf = (v: string | null): bigint | null => (v === null ? null 
 /** A claim's due: the figure fixed when it was settled, else the figure its person's last statement
  *  bound it to, else its amount times its person's grade rate in force on the claim's date, raised
  *  to the sheet's floor (n/a when no rate applies), rounded as `roundsBy` gives for the claim. */
-export function claimDue(claim: Claim, person: Person, rate: RateOn, floor: bigint, roundsBy: RoundsBy): bigint | null {
+export function claimDue(claim: Claim, person: Person, rate: RateOn, floor: FloorOn, roundsBy: RoundsBy): bigint | null {
   if (claim.settledDue !== null) return hundredths(claim.settledDue);
   if (boundByStatement(claim)) return figureOf(claim.statedDue);
-  return liveDue(claim.amount, rate(gradeOn(person, claim.date), claim.date), floor, roundsBy(claim));
+  return liveDue(claim.amount, rate(gradeOn(person, claim.date), claim.date), floor(claim.date), roundsBy(claim));
 }
 
 
@@ -154,8 +161,8 @@ export function claimDue(claim: Claim, person: Person, rate: RateOn, floor: bigi
  *  person's last statement bound it to, else its live due (a claim settled with no figure is live)
  *  raised to the floor;
  *  null when it has none. */
-export function countingFigure(claim: Claim, person: Person, rate: RateOn, floor: bigint, roundsBy: RoundsBy): bigint | null {
+export function countingFigure(claim: Claim, person: Person, rate: RateOn, floor: FloorOn, roundsBy: RoundsBy): bigint | null {
   if (claim.settledDue !== null) return hundredths(claim.settledDue);
   if (boundByStatement(claim)) return figureOf(claim.statedDue);
-  return liveDue(claim.amount, rate(gradeOn(person, claim.date), claim.date), floor, roundsBy(claim));
+  return liveDue(claim.amount, rate(gradeOn(person, claim.date), claim.date), floor(claim.date), roundsBy(claim));
 }

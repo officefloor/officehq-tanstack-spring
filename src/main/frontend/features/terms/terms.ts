@@ -3,7 +3,8 @@ import { countsFor, isOpen } from '../claims/claims';
 import type { Person } from '../people/people';
 import { countingFigure } from '../rates/rates';
 import type { RateOn } from '../rates/rates';
-import { DEFAULT_LATE_PCT, useSettings } from '../roles/roles';
+import { DEFAULT_LATE_PCT, useSettings, valueOn } from '../roles/roles';
+import type { FloorOn } from '../rates/rates';
 import { hundredths, roundBy, roundingOn } from '../rates/rates';
 import type { RoundsBy } from '../rates/rates';
 import { useClaims } from '../claims/claims';
@@ -24,7 +25,7 @@ export const isOverdue = (claim: Claim, today: string): boolean =>
 
 /** What a late charge depends on: the late percent (hundredths), the sheet's today and how each
  *  claim rounds. */
-export type Late = { pct: bigint; today: string; roundsBy: RoundsBy };
+export type Late = { pct: (day: string) => bigint; today: string; roundsBy: RoundsBy };
 
 /** The day a claim rounds by: a correction's is the date of its person's claim with the number it
  *  corrects, any other claim's its own date. */
@@ -50,7 +51,8 @@ export function useLate(sheetId: string, user: string): Late {
   const today = useSheetToday(sheetId, user);
   const roundsBy = useRoundsBy(sheetId, user);
   return {
-    pct: hundredths(settings?.latePct ?? DEFAULT_LATE_PCT),
+    // The late percent in force on a claim's date (the latest from-date on or before it, else 0.00).
+    pct: (day) => hundredths(valueOn(settings, 'late-pct', day, null) ?? DEFAULT_LATE_PCT),
     today,
     roundsBy,
   };
@@ -69,10 +71,11 @@ function daysBetween(from: string, to: string): number {
  *  every full 30 days past its due-by, rounded as the claim rounds by the policy date; 0 when not overdue or no figure. */
 export function lateCharge(claim: Claim, figure: bigint | null, late: Late): bigint {
   // A correction (a negative amount) carries no late charge.
-  if (figure === null || late.pct === 0n || hundredths(claim.amount) < 0n || !isOverdue(claim, late.today)) return 0n;
+  const pct = late.pct(claim.date);
+  if (figure === null || pct === 0n || hundredths(claim.amount) < 0n || !isOverdue(claim, late.today)) return 0n;
   const periods = BigInt(Math.floor(daysBetween(dueBy(claim), late.today) / 30));
   // hundredths × hundredths × periods = 1/10000 units of the result × 100; back to hundredths
-  return roundBy(figure * late.pct * periods, late.roundsBy(claim));
+  return roundBy(figure * pct * periods, late.roundsBy(claim));
 }
 
 /** A figure with its late charge added on top; null stays null. */
@@ -87,7 +90,7 @@ export function overdue(
   person: Person,
   today: string,
   rate: RateOn,
-  floor: bigint,
+  floor: FloorOn,
   late: Late,
 ): { count: number; total: bigint } {
   let count = 0;

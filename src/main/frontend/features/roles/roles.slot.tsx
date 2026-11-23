@@ -14,11 +14,16 @@ import type { RoleView, Settings } from './roles';
 type Edits = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null;
   periodNumberingFrom: string | null; cap: string | null;
   /** Each grade's own terms as entered (blank: the grade uses the sheet's terms). */
-  gradeTerms: Record<string, string | null> };
+  gradeTerms: Record<string, string | null>;
+  /** Each dated setting's from-date as entered, by key (clerk-limit, floor, terms, terms-A.., late-pct,
+   *  cap); blank: from the sheet's today. */
+  from: Record<string, string> };
 const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null,
-  periodNumberingFrom: null, cap: null, gradeTerms: {} };
+  periodNumberingFrom: null, cap: null, gradeTerms: {}, from: {} };
 type Send = { clerkLimit?: string | null; floor?: string; terms?: number; latePct?: string; policyDate?: string | null;
-  periodNumberingFrom?: string | null; cap?: string | null; gradeTerms?: Record<string, number | null> };
+  periodNumberingFrom?: string | null; cap?: string | null; gradeTerms?: Record<string, number | null>;
+  /** The from-date sent with each dated setting, by key; absent: the sheet's today. */
+  from: Record<string, string> };
 
 /** A grade's own terms as shown: its days, or blank when it uses the sheet's terms. */
 const gradeTermsShown = (settings: Settings | undefined, grade: string): string => {
@@ -52,19 +57,19 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     mutationFn: async (send: Send) => {
       let saved: Settings | undefined;
       if (send.clerkLimit !== undefined) {
-        saved = await postJson<Settings>(`${base}/clerk-limit`, { user, value: send.clerkLimit });
+        saved = await postJson<Settings>(`${base}/clerk-limit`, { user, value: send.clerkLimit, from: send.from['clerk-limit'] ?? null });
         setEdits((prev) => (prev.clerkLimit !== null && prev.clerkLimit.trim() === (send.clerkLimit ?? '') ? { ...prev, clerkLimit: null } : prev));
       }
       if (send.floor !== undefined) {
-        saved = await postJson<Settings>(`${base}/floor`, { user, value: send.floor });
+        saved = await postJson<Settings>(`${base}/floor`, { user, value: send.floor, from: send.from['floor'] ?? null });
         setEdits((prev) => (prev.floor !== null && prev.floor.trim() === (send.floor ?? '') ? { ...prev, floor: null } : prev));
       }
       if (send.terms !== undefined) {
-        saved = await postJson<Settings>(`${base}/terms`, { user, value: send.terms });
+        saved = await postJson<Settings>(`${base}/terms`, { user, value: send.terms, from: send.from['terms'] ?? null });
         setEdits((prev) => (prev.terms !== null && prev.terms.trim() === String(send.terms) ? { ...prev, terms: null } : prev));
       }
       for (const [grade, value] of Object.entries(send.gradeTerms ?? {})) {
-        saved = await postJson<Settings>(`${base}/terms/${grade}`, { user, value });
+        saved = await postJson<Settings>(`${base}/terms/${grade}`, { user, value, from: send.from[`terms-${grade}`] ?? null });
         const sent = value === null ? '' : String(value);
         setEdits((prev) => {
           const now = prev.gradeTerms[grade];
@@ -73,7 +78,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         });
       }
       if (send.latePct !== undefined) {
-        saved = await postJson<Settings>(`${base}/late-pct`, { user, value: send.latePct });
+        saved = await postJson<Settings>(`${base}/late-pct`, { user, value: send.latePct, from: send.from['late-pct'] ?? null });
         setEdits((prev) => (prev.latePct !== null && prev.latePct.trim() === (send.latePct ?? '') ? { ...prev, latePct: null } : prev));
       }
       if (send.policyDate !== undefined) {
@@ -86,9 +91,15 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
           ? { ...prev, periodNumberingFrom: null } : prev));
       }
       if (send.cap !== undefined) {
-        saved = await postJson<Settings>(`${base}/cap`, { user, value: send.cap });
+        saved = await postJson<Settings>(`${base}/cap`, { user, value: send.cap, from: send.from['cap'] ?? null });
         setEdits((prev) => (prev.cap !== null && prev.cap.trim() === (send.cap ?? '') ? { ...prev, cap: null } : prev));
       }
+      // A from-date sent goes back to blank, unless it was typed in again while the save ran.
+      setEdits((prev) => {
+        const from = { ...prev.from };
+        for (const [key, sent] of Object.entries(send.from)) if ((from[key] ?? '').trim() === sent) delete from[key];
+        return { ...prev, from };
+      });
       return saved;
     },
     onSettled: async (saved) => {
@@ -103,6 +114,24 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     setError('');
   };
 
+  const changeFrom = (key: string, value: string) => {
+    setEdits((prev) => ({ ...prev, from: { ...prev.from, [key]: value } }));
+    setError('');
+  };
+
+  /** A from-date field for a dated setting. */
+  const fromField = (key: string) => (
+    <label>
+      from{' '}
+      <input
+        data-testid={`setting-${key}-from`}
+        placeholder="yyyy-mm-dd (blank: today)"
+        value={edits.from[key] ?? ''}
+        onChange={(e) => changeFrom(key, e.target.value)}
+      />
+    </label>
+  );
+
   const changeGradeTerms = (grade: string, value: string) => {
     setEdits((prev) => ({ ...prev, gradeTerms: { ...prev.gradeTerms, [grade]: value } }));
     setError('');
@@ -111,25 +140,49 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError('');
-    const send: Send = {};
-    if (edits.clerkLimit !== null) {
-      const value = edits.clerkLimit.trim();
+    const send: Send = { from: {} };
+    // A dated setting whose from-date is entered is saved too, at the value shown when left untouched.
+    const fromOf = (key: string): string | null | undefined => {
+      const v = (edits.from[key] ?? '').trim();
+      if (v === '') return null;
+      return isDate(v) ? v : undefined;
+    };
+    const dated: [string, string | null, string][] = [
+      ['clerk-limit', edits.clerkLimit, settings?.clerkLimit ?? ''],
+      ['floor', edits.floor, settings?.floor ?? ''],
+      ['terms', edits.terms, String(settings?.terms ?? '')],
+      ...GRADES.map((g): [string, string | null, string] => [`terms-${g}`, edits.gradeTerms[g] ?? null, gradeTermsShown(settings, g)]),
+      ['late-pct', edits.latePct, settings?.latePct ?? ''],
+      ['cap', edits.cap, settings?.cap ?? ''],
+    ];
+    const taken: Record<string, string | null> = {};
+    for (const [key, edited, shown] of dated) {
+      const from = fromOf(key);
+      if (from === undefined) {
+        setError('Enter a from-date as yyyy-mm-dd, or leave it blank for the sheet\'s today.');
+        return;
+      }
+      if (from !== null) send.from[key] = from;
+      taken[key] = edited !== null ? edited : from !== null ? shown : null;
+    }
+    if (taken['clerk-limit'] !== null) {
+      const value = taken['clerk-limit'].trim();
       if (value !== '' && !AMOUNT.test(value)) {
         setError('Enter a limit of 0.00 or more with up to two decimals, or leave it blank for no limit.');
         return;
       }
       send.clerkLimit = value === '' ? null : value;
     }
-    if (edits.floor !== null) {
-      const value = edits.floor.trim();
+    if (taken['floor'] !== null) {
+      const value = taken['floor'].trim();
       if (!AMOUNT.test(value)) {
         setError('Enter a floor of 0.00 or more with up to two decimals.');
         return;
       }
       send.floor = value;
     }
-    if (edits.terms !== null) {
-      const value = edits.terms.trim();
+    if (taken['terms'] !== null) {
+      const value = taken['terms'].trim();
       if (!DAYS.test(value)) {
         setError('Enter terms as a whole number of days, 0 or more.');
         return;
@@ -137,8 +190,8 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       send.terms = Number(value);
     }
     for (const grade of GRADES) {
-      const edited = edits.gradeTerms[grade];
-      if (edited === null || edited === undefined) continue;
+      const edited = taken[`terms-${grade}`];
+      if (edited === null) continue;
       const value = edited.trim();
       if (value !== '' && !DAYS.test(value)) {
         setError(`Enter grade ${grade}'s terms as a whole number of days, 0 or more, or leave it blank for the sheet's terms.`);
@@ -146,8 +199,8 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       }
       send.gradeTerms = { ...(send.gradeTerms ?? {}), [grade]: value === '' ? null : Number(value) };
     }
-    if (edits.latePct !== null) {
-      const value = edits.latePct.trim();
+    if (taken['late-pct'] !== null) {
+      const value = taken['late-pct'].trim();
       if (!PCT.test(value)) {
         setError('Enter a late percent of 0.00 or more with up to two decimals.');
         return;
@@ -170,8 +223,8 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       }
       send.periodNumberingFrom = value === '' ? null : value;
     }
-    if (edits.cap !== null) {
-      const value = edits.cap.trim();
+    if (taken['cap'] !== null) {
+      const value = taken['cap'].trim();
       if (value !== '' && !AMOUNT.test(value)) {
         setError('Enter a cap of 0.00 or more with up to two decimals, or leave it blank for no cap.');
         return;
@@ -209,6 +262,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         <span>
           now: <span data-testid="setting-clerk-limit-current">{settings?.clerkLimit ?? ''}</span>
         </span>{' '}
+        {fromField('clerk-limit')}{' '}
         <label>
           Floor (live due is at least){' '}
           <input
@@ -222,6 +276,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         <span>
           now: <span data-testid="setting-floor-current">{settings?.floor ?? ''}</span>
         </span>{' '}
+        {fromField('floor')}{' '}
         <label>
           Terms (days to due-by){' '}
           <input
@@ -235,6 +290,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         <span>
           now: <span data-testid="setting-terms-current">{settings?.terms ?? ''}</span>
         </span>{' '}
+        {fromField('terms')}{' '}
         {GRADES.map((grade) => (
           <span key={grade}>
             <label>
@@ -250,6 +306,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
             <span>
               now: <span data-testid={`setting-terms-${grade}-current`}>{gradeTermsShown(settings, grade)}</span>
             </span>{' '}
+            {fromField(`terms-${grade}`)}{' '}
           </span>
         ))}
         <label>
@@ -265,6 +322,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         <span>
           now: <span data-testid="setting-late-pct-current">{settings?.latePct ?? ''}</span>
         </span>{' '}
+        {fromField('late-pct')}{' '}
         <label>
           Policy date (earlier claims round half up){' '}
           <input
@@ -304,6 +362,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         <span>
           now: <span data-testid="setting-cap-current">{settings?.cap ?? ''}</span>
         </span>{' '}
+        {fromField('cap')}{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>

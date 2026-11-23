@@ -16,7 +16,23 @@ export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: st
   /** Each grade's own terms in days, or null when the grade uses the sheet's terms. */
   gradeTerms: Record<string, number | null>;
   /** The cap (two decimals), or null when blank (no cap): a person's due-total is at most it. */
-  cap: string | null };
+  cap: string | null;
+  /** Every value recorded for each dated key (floor, late-pct, terms, terms-A.., clerk-limit, cap),
+   *  by from-date ascending; a null value is blank. */
+  dated?: Record<string, DatedValue[]> };
+
+/** A dated setting's value from its from-date (yyyy-mm-dd). */
+export type DatedValue = { from: string; value: string | null };
+
+/** The value of a dated key in force on a day: the one with the latest from-date on or before it,
+ *  else `start` (the sheet's starting value). */
+export function valueOn(settings: Settings | undefined, key: string, day: string, start: string | null): string | null {
+  let found: DatedValue | undefined;
+  for (const d of settings?.dated?.[key] ?? []) {
+    if (d.from <= day && (found === undefined || d.from > found.from)) found = d;
+  }
+  return found === undefined ? start : found.value;
+}
 
 /** The grades a person can hold, each of which may have terms of its own. */
 export const GRADES = ['A', 'B', 'C'] as const;

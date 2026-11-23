@@ -76,7 +76,6 @@ public class StatementService {
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         boolean anyFigure = false;
         int counted = 0;
-        BigDecimal floor = rollup.floor(sheetId);
         Sheet sheet = sheets.load(sheetId, user);
         List<Claim> personClaims = claims.findBySheetIdAndPersonId(sheetId, personId);
         for (Claim c : personClaims) {
@@ -84,7 +83,7 @@ public class StatementService {
                 c.unbind();
                 continue;
             }
-            BigDecimal figure = figure(c, rates.inForce(sheetId, person.gradeOn(c.getDate()), c.getDate()), floor,
+            BigDecimal figure = figure(c, rates.inForce(sheetId, person.gradeOn(c.getDate()), c.getDate()), sheet.floorOn(c.getDate()),
                     RollupService.rounding(Optional.of(sheet), c, personClaims));
             c.bind(figure);
             counted++;

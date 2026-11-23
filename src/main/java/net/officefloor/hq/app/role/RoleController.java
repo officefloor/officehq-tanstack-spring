@@ -12,7 +12,12 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.TreeMap;
+import net.officefloor.hq.app.sheet.Sheet;
+import net.officefloor.hq.app.sheet.SheetSetting;
 import java.util.List;
 import java.util.Map;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -41,37 +46,43 @@ public class RoleController {
     /** The clerk limit as entered: 0.00 or more with up to two decimals; null for no limit. */
     public record ClerkLimitRequest(
             @NotBlank @Size(max = 200) String user,
-            @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value) {
+            @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value,
+            LocalDate from) {
     }
 
     /** The floor as entered: 0.00 or more with up to two decimals; required. */
     public record FloorRequest(
             @NotBlank @Size(max = 200) String user,
-            @NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value) {
+            @NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value,
+            LocalDate from) {
     }
 
     /** The terms as entered: a whole number of days, 0 or more; required. */
     public record TermsRequest(
             @NotBlank @Size(max = 200) String user,
-            @NotNull @Min(0) @Max(36500) Integer value) {
+            @NotNull @Min(0) @Max(36500) Integer value,
+            LocalDate from) {
     }
 
     /** A grade's terms as entered: a whole number of days, 0 or more, or null (blank) for the sheet's terms. */
     public record GradeTermsRequest(
             @NotBlank @Size(max = 200) String user,
-            @Min(0) @Max(36500) Integer value) {
+            @Min(0) @Max(36500) Integer value,
+            LocalDate from) {
     }
 
     /** The late percent as entered: 0.00 or more with up to two decimals; required. */
     public record LatePctRequest(
             @NotBlank @Size(max = 200) String user,
-            @NotNull @DecimalMin("0.00") @Digits(integer = 5, fraction = 2) BigDecimal value) {
+            @NotNull @DecimalMin("0.00") @Digits(integer = 5, fraction = 2) BigDecimal value,
+            LocalDate from) {
     }
 
     /** The cap as entered: 0.00 or more with up to two decimals; null for no cap. */
     public record CapRequest(
             @NotBlank @Size(max = 200) String user,
-            @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value) {
+            @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value,
+            LocalDate from) {
     }
 
     /** The policy date as entered: a date, or null (blank) for the sheet's today. */
@@ -97,9 +108,16 @@ public class RoleController {
      *  {@code policyDate} as set, or null when blank (the sheet's today applies);
      *  {@code periodNumberingFrom} as set, or null when blank (period numbering is off);
      *  {@code gradeTerms} each grade's own terms in days, or null when it uses the sheet's terms;
-     *  {@code cap} with two decimals, or null for no cap. */
+     *  {@code cap} with two decimals, or null for no cap — each in force on the sheet's today;
+     *  {@code dated} every value recorded for each dated key, by from-date ascending. */
     public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct,
-            LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap) {
+            LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
+            Map<String, List<DatedValue>> dated) {
+    }
+
+    /** A dated setting's value from its from-date: two decimals for money and percents, whole days
+     *  for terms, or null for blank. */
+    public record DatedValue(LocalDate from, String value) {
     }
 
     /** The grades a person can hold. */
@@ -124,7 +142,21 @@ public class RoleController {
                 service.policyDate(id),
                 service.periodNumberingFrom(id),
                 gradeTerms(id),
-                cap == null ? null : cap.setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+                cap == null ? null : cap.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                dated(id));
+    }
+
+    private Map<String, List<DatedValue>> dated(String sheetId) {
+        Map<String, List<DatedValue>> dated = new TreeMap<>();
+        for (SheetSetting s : service.dated(sheetId)) {
+            boolean days = s.getKey().startsWith(Sheet.TERMS);
+            String value = s.getValue() == null ? null
+                    : days ? Integer.toString(s.getValue().intValue())
+                    : s.getValue().setScale(2, RoundingMode.UNNECESSARY).toPlainString();
+            dated.computeIfAbsent(s.getKey(), k -> new ArrayList<>()).add(new DatedValue(s.getFrom(), value));
+        }
+        dated.values().forEach(l -> l.sort(Comparator.comparing(DatedValue::from)));
+        return dated;
     }
 
     private Map<String, Integer> gradeTerms(String sheetId) {
@@ -143,19 +175,19 @@ public class RoleController {
 
     @PostMapping("/settings/clerk-limit")
     public SettingsView setClerkLimit(@PathVariable String sheetId, @Valid @RequestBody ClerkLimitRequest request) {
-        service.setClerkLimit(sheetId.trim(), request.user().trim(), request.value());
+        service.setClerkLimit(sheetId.trim(), request.user().trim(), request.value(), request.from());
         return settings(sheetId);
     }
 
     @PostMapping("/settings/floor")
     public SettingsView setFloor(@PathVariable String sheetId, @Valid @RequestBody FloorRequest request) {
-        service.setFloor(sheetId.trim(), request.user().trim(), request.value());
+        service.setFloor(sheetId.trim(), request.user().trim(), request.value(), request.from());
         return settings(sheetId);
     }
 
     @PostMapping("/settings/terms")
     public SettingsView setTerms(@PathVariable String sheetId, @Valid @RequestBody TermsRequest request) {
-        service.setTerms(sheetId.trim(), request.user().trim(), request.value());
+        service.setTerms(sheetId.trim(), request.user().trim(), request.value(), request.from());
         return settings(sheetId);
     }
 
@@ -165,19 +197,19 @@ public class RoleController {
         if (!GRADES.contains(grade)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No such grade");
         }
-        service.setGradeTerms(sheetId.trim(), request.user().trim(), grade, request.value());
+        service.setGradeTerms(sheetId.trim(), request.user().trim(), grade, request.value(), request.from());
         return settings(sheetId);
     }
 
     @PostMapping("/settings/late-pct")
     public SettingsView setLatePct(@PathVariable String sheetId, @Valid @RequestBody LatePctRequest request) {
-        service.setLatePct(sheetId.trim(), request.user().trim(), request.value());
+        service.setLatePct(sheetId.trim(), request.user().trim(), request.value(), request.from());
         return settings(sheetId);
     }
 
     @PostMapping("/settings/cap")
     public SettingsView setCap(@PathVariable String sheetId, @Valid @RequestBody CapRequest request) {
-        service.setCap(sheetId.trim(), request.user().trim(), request.value());
+        service.setCap(sheetId.trim(), request.user().trim(), request.value(), request.from());
         return settings(sheetId);
     }
 
