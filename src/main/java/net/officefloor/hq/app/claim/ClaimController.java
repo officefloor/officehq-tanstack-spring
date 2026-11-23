@@ -49,7 +49,7 @@ public class ClaimController {
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             LocalDate dueBy, List<LogLine> log, boolean deferred, LocalDate deferredUntil, int proofs,
             String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
-            List<String> tags) {
+            List<String> tags, String voidReason) {
         /** {@code deferred} is whether the claim is deferred on the sheet's {@code today}, and
          *  {@code deferredUntil} the date it was last deferred until (null when never deferred). */
         static ClaimView of(Claim c, List<ClaimLogEntry> log, LocalDate today) {
@@ -63,7 +63,7 @@ public class ClaimController {
                     c.getCorrects(), c.getDueBy(), log.stream().map(LogLine::of).toList(),
                     deferred, c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(),
                     c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(),
-                    c.getTags() == null ? List.of() : List.of(c.getTags().split(",")));
+                    c.getTags() == null ? List.of() : List.of(c.getTags().split(",")), c.getVoidReason());
         }
     }
 
@@ -81,8 +81,10 @@ public class ClaimController {
         return ClaimView.of(c, service.logOf(sheetId, c.getId()), service.today(sheetId));
     }
 
-    /** A status change: the status the claim is to move to. */
-    public record StatusRequest(@NotBlank @Size(max = 200) String user, @NotNull ClaimStatus status) {
+    /** A status change: the status the claim is to move to; a void names its reason from the
+     *  sheet's list (null for none). */
+    public record StatusRequest(@NotBlank @Size(max = 200) String user, @NotNull ClaimStatus status,
+            @Size(max = 200) String voidReason) {
     }
 
     /** A steward's approval of a PENDING claim. */
@@ -203,7 +205,7 @@ public class ClaimController {
     @PostMapping("/claims/{id}/status")
     public ClaimView changeStatus(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody StatusRequest request) {
-        return view(sheetId.trim(), service.changeStatus(sheetId.trim(), request.user().trim(), id, request.status()));
+        return view(sheetId.trim(), service.changeStatus(sheetId.trim(), request.user().trim(), id, request.status(), request.voidReason()));
     }
 
     /** A steward approves a PENDING claim (it becomes SETTLED); refused (403/409) otherwise. */

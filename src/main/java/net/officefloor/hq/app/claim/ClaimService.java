@@ -20,6 +20,7 @@ import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
+import net.officefloor.hq.app.voidreason.VoidReasonService;
 import net.officefloor.hq.app.watch.WatchService;
 import net.officefloor.hq.app.sheet.TodayChanged;
 import org.springframework.context.event.EventListener;
@@ -44,10 +45,12 @@ public class ClaimService {
     private final WatchService watches;
     private final HolidayService holidays;
     private final SheetTagService sheetTags;
+    private final VoidReasonService voidReasons;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateService rates, SheetService sheets,
             Audit audit, RollupService rollup, PeriodService periods, RoleService roles, ClaimLogRepository log,
-            WatchService watches, HolidayService holidays, SheetTagService sheetTags) {
+            WatchService watches, HolidayService holidays, SheetTagService sheetTags, VoidReasonService voidReasons) {
+        this.voidReasons = voidReasons;
         this.sheetTags = sheetTags;
         this.holidays = holidays;
         this.watches = watches;
@@ -250,6 +253,13 @@ public class ClaimService {
     /** Move a claim to a new status, if its current status allows it. */
     @Transactional
     public Claim changeStatus(String sheetId, String user, long id, ClaimStatus status) {
+        return changeStatus(sheetId, user, id, status, null);
+    }
+
+    /** Move a claim to a new status, if its current status allows it; a void is given a reason
+     *  from the sheet's list of void reasons, which it needs while that list is not empty. */
+    @Transactional
+    public Claim changeStatus(String sheetId, String user, long id, ClaimStatus status, String voidReason) {
         // Status changes on a sheet take turns, so the claim is read as the last change left it and
         // two users opening the same draft at once cannot both give it a number.
         sheets.lock(sheetId, user);
@@ -288,6 +298,11 @@ public class ClaimService {
             number(sheetId, user, claim);
             claim.setOpenedBy(user);
         }
+        String reason = null;
+        if (status == ClaimStatus.VOID) {
+            reason = voidReasons.requireForVoid(sheetId, voidReason);
+            claim.setVoidReason(reason);
+        }
         // Voiding keeps the claim's number (never given out again) and who opened it.
         Person person = person(sheetId, claim.getPersonId());
         if (status == ClaimStatus.SETTLED) {
@@ -317,6 +332,9 @@ public class ClaimService {
         }
         if (voidingSettled) {
             line += " reversed=" + reversed;
+        }
+        if (reason != null) {
+            line += " reason=" + reason;
         }
         audit.recordOnCommit(line);
         if (status == ClaimStatus.SETTLED) {

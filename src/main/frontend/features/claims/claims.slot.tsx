@@ -12,6 +12,7 @@ import type { Claim, ClaimStatus } from './claims';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { periodOf, usePeriods } from '../periods/periods';
 import type { Period } from '../periods/periods';
+import { useVoidReasons } from '../voidreasons/voidReasons';
 
 type Fields = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
 const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '', ref: '', tags: '' };
@@ -24,7 +25,7 @@ const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
 ];
 
 /** What a claim's controls do: move it to a status, or a steward's approve or reject. */
-type Move = { kind: 'status'; status: ClaimStatus } | { kind: 'approve' } | { kind: 'reject'; reason: string }
+type Move = { kind: 'status'; status: ClaimStatus; voidReason?: string } | { kind: 'approve' } | { kind: 'reject'; reason: string }
   | { kind: 'reassign'; personId: number } | { kind: 'resettle' } | { kind: 'defer'; until: string }
   | { kind: 'proof' } | { kind: 'remind' } | { kind: 'split'; amount: string } | { kind: 'redate'; date: string };
 
@@ -69,6 +70,9 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
   if (move.status === 'SETTLED' && claim.openedBy === user) return 'You opened this claim, so someone else must settle it.';
   if (move.status === 'SETTLED' && claim.deferred) return 'This claim is deferred: it cannot be settled until its date.';
   if (move.status === 'SETTLED') return `This claim cannot be settled: its status or period does not allow it.${needsProof}`;
+  if (move.status === 'VOID' && move.voidReason === undefined && claim.status !== 'SETTLED') {
+    return 'This claim cannot be voided: choose a void reason from the sheet\'s list.';
+  }
   if (move.status === 'VOID' && claim.status === 'SETTLED') {
     return 'This claim cannot be voided: only a steward can void a SETTLED claim, within 7 days of its settlement and in an open period.';
   }
@@ -112,6 +116,8 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
   const [splitAmount, setSplitAmount] = useState('');
   const [redateTo, setRedateTo] = useState('');
   const [inlineAmount, setInlineAmount] = useState('');
+  const [voidReason, setVoidReason] = useState('');
+  const voidReasons = useVoidReasons(sheetId).data ?? [];
   const people = usePeople(sheetId);
   const queryClient = useQueryClient();
   const once = useSubmitOnce();
@@ -119,7 +125,7 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
   const move = useMutation({
     mutationFn: (m: Move) =>
       m.kind === 'status'
-        ? postJson<Claim>(`${base}/status`, { user, status: m.status })
+        ? postJson<Claim>(`${base}/status`, { user, status: m.status, voidReason: m.voidReason ?? null })
         : m.kind === 'approve'
           ? postJson<Claim>(`${base}/approve`, { user })
           : m.kind === 'proof'
@@ -139,6 +145,7 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
             : postJson<Claim>(`${base}/reject`, { user, reason: m.reason }),
     onSuccess: async (_c, m) => {
       if (m.kind === 'reject') setReason('');
+      if (m.kind === 'status' && m.status === 'VOID') setVoidReason('');
       if (m.kind === 'defer') setDeferUntil('');
       if (m.kind === 'split') setSplitAmount('');
       if (m.kind === 'redate') setRedateTo('');
@@ -191,11 +198,37 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
           type="button"
           data-testid={`claim-${a.action}`}
           disabled={move.isPending}
-          onClick={() => run({ kind: 'status', status: a.status })}
+          onClick={() => {
+            if (a.status !== 'VOID') {
+              run({ kind: 'status', status: a.status });
+              return;
+            }
+            if (voidReasons.length > 0 && voidReason === '') {
+              setError('Choose the reason for voiding this claim from the sheet\'s list.');
+              return;
+            }
+            run({ kind: 'status', status: 'VOID', voidReason: voidReason === '' ? undefined : voidReason });
+          }}
         >
           {a.label}
         </button>
       ))}{' '}
+      <select
+        aria-label="Void reason"
+        data-testid="claim-void-reason"
+        value={voidReason}
+        onChange={(e) => {
+          setVoidReason(e.target.value);
+          setError('');
+        }}
+      >
+        <option value="">Void reason…</option>
+        {voidReasons.map((r) => (
+          <option key={r.reason} value={r.reason}>
+            {r.reason}
+          </option>
+        ))}
+      </select>{' '}
       <button type="button" data-testid="claim-approve" disabled={move.isPending} onClick={() => run({ kind: 'approve' })}>
         Approve
       </button>{' '}

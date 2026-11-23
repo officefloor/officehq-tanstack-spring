@@ -115,7 +115,19 @@ public class Claim {
     @Column(name = "tags", length = 1000)
     private String tags;
 
+    /** The reason the claim was voided with, from the sheet's list; null when voided without one or not void. */
+    @Column(name = "void_reason", length = 200)
+    private String voidReason;
+
     protected Claim() {
+    }
+
+    public String getVoidReason() {
+        return voidReason;
+    }
+
+    public void setVoidReason(String voidReason) {
+        this.voidReason = voidReason;
     }
 
     public String getTags() {
