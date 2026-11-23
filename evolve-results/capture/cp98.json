@@ -1,0 +1,64 @@
+{
+  "checkpoint": 98,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp98_settle-batches",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A bulk settle that settles at least one claim (a claim that goes to PENDING counts) is a batch,\nnumbered 1, 2, ... on the sheet in the order the batches happen. Each claim settled by it shows its\nbatch number; a claim settled one at a time shows nothing. The screen shows the number of the last\nbatch beside the bulk settle button, or nothing when there has been none.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA bulk settle that settles at least one claim (a claim that goes to PENDING counts) is a batch,\nnumbered 1, 2, ... on the sheet in the order the batches happen. Each claim settled by it shows its\nbatch number; a claim settled one at a time shows nothing. The screen shows the number of the last\nbatch beside the bulk settle button, or nothing when there has been none.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "b88fec9307d982058842fcc2ee3c764b7cf653a7",
+  "reset_sha": "",
+  "preagent_sha": "f88224ea8df2148ee1c158f1aa2f0a6c530ed20e",
+  "prev_sha": "f88224ea8df2148ee1c158f1aa2f0a6c530ed20e",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7886066,
+    "input_tokens": 42,
+    "output_tokens": 9166,
+    "cache_read_tokens": 830593,
+    "cache_creation_tokens": 54875,
+    "num_turns": 20,
+    "duration_ms": 276888,
+    "duration_api_ms": 92983,
+    "model": "claude-opus-5-5",
+    "session_id": "110e8203-f585-46a0-a72d-651d6ab0a513",
+    "stop_reason": "success",
+    "result_text": "Bulk settles are now numbered as batches. `bin/e2e` passes all 4 tests in the spec.\n\n**How it works**\n- **Batch numbers:** a bulk settle becomes a batch only when its first claim actually settles. Claims that go to PENDING count. That claim takes the sheet's next number (1, 2, \u2026) and every claim settled after it in the same run gets the same number. A bulk settle that settles nothing uses up no number.\n- **Settling one at a time:** settling or sending a claim to PENDING through its own Settle button clears any batch number it had. A claim re-settled on its own therefore shows nothing.\n- **Refusals:** a refused claim is rolled back on its own. If it was going to be the batch's first claim, the batch number isn't used up either.\n\n**Changes**\n- **Stored data:** a new migration, `V61__settle_batch.sql`, adds `sheet.last_settle_batch` (starts at 0) and `claim.settle_batch` (empty when a claim wasn't bulk-settled).\n- **Server:**\n  - `Sheet.nextSettleBatch()` hands out the next batch number.\n  - A new `ClaimService.settleInBatch` settles a claim the same way its Settle button does, then gives it the batch number, all in one transaction.\n  - `BulkOpenService.settle` uses `settleInBatch` for each claim and passes the batch number along.\n  - `ClaimView` now includes `settleBatch` and `SheetView` includes `lastSettleBatch`. When you view the sheet as of a past date, it shows the last batch as it stood on that date.\n- **Front end:**\n  - Each claim row shows `claim-batch`.\n  - `bulk-settle-batch` beside the bulk settle button shows the last batch number, or nothing when there hasn't been one.\n  - After a bulk settle, the screen reloads the sheet as well as the claims, so the number updates straight away.\n\nOne choice the request didn't settle: when a steward approves a PENDING claim that came from a batch, the claim keeps its batch number, because approving isn't treated as settling it again. This case isn't tested.\n\nNo audit records were added or changed, since the test expects none for batches.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7886066,
+        "num_turns": 20,
+        "duration_ms": 276888,
+        "duration_api_ms": 92983,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp98.agent.jsonl",
+  "agent_diff_file": "cp98.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
