@@ -1,0 +1,230 @@
+diff --git a/src/main/frontend/.run-e2e.log b/src/main/frontend/.run-e2e.log
+new file mode 100644
+index 0000000..5d50a6a
+--- /dev/null
++++ b/src/main/frontend/.run-e2e.log
+@@ -0,0 +1 @@
++/bin/bash: line 1: bin/e2e: No such file or directory
+diff --git a/src/main/frontend/features/paste/paste.slot.tsx b/src/main/frontend/features/paste/paste.slot.tsx
+new file mode 100644
+index 0000000..dc5af6b
+--- /dev/null
++++ b/src/main/frontend/features/paste/paste.slot.tsx
+@@ -0,0 +1,63 @@
++import { useState } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { SheetMain } from '../../slots/defs/sheetMain';
++import { useSubmitOnce } from '../../query/useSubmitOnce';
++import { claimsKey } from '../claims/claims';
++
++type Result = { added: number };
++
++/** A paste box: lines of name,amount,date,note, each adding a DRAFT claim for the named person.
++ *  Every line is checked first; if any fails nothing is added. Shows how many were added. */
++function PasteClaims({ sheetId, user }: { sheetId: string; user: string }) {
++  const [text, setText] = useState('');
++  const [added, setAdded] = useState<number | null>(null);
++  const [error, setError] = useState('');
++  const queryClient = useQueryClient();
++  const once = useSubmitOnce();
++  const paste = useMutation({
++    mutationFn: (lines: string) =>
++      postJson<Result>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/paste`, { user, text: lines }),
++    onSuccess: async (r) => {
++      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
++      setAdded(r.added);
++    },
++    onError: () => setError('The pasted claims could not be added; nothing was added.'),
++  });
++  return (
++    <section data-testid="paste-box">
++      <h2>Paste claims</h2>
++      <textarea
++        data-testid="paste-claims"
++        aria-label="Paste claims (name,amount,date,note per line)"
++        placeholder="name,amount,date,note"
++        rows={4}
++        value={text}
++        onChange={(e) => {
++          setText(e.target.value);
++          setError('');
++        }}
++      />
++      <button
++        type="button"
++        data-testid="paste-submit"
++        disabled={paste.isPending}
++        onClick={() => {
++          setError('');
++          setAdded(null);
++          once(() => paste.mutateAsync(text));
++        }}
++      >
++        Add pasted claims
++      </button>
++      {' '}Added <span data-testid="paste-added">{added ?? ''}</span>
++      {error && (
++        <span role="alert" data-testid="paste-error">
++          {error}
++        </span>
++      )}
++    </section>
++  );
++}
++
++export const contribution = SheetMain.fill({ order: 16, Component: PasteClaims });
+diff --git a/src/main/java/net/officefloor/hq/app/claim/PasteController.java b/src/main/java/net/officefloor/hq/app/claim/PasteController.java
+new file mode 100644
+index 0000000..0f8e7ba
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/PasteController.java
+@@ -0,0 +1,36 @@
++package net.officefloor.hq.app.claim;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Size;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/sheets/{sheetId}")
++public class PasteController {
++
++    /** Pasted lines of name,amount,date,note. */
++    public record PasteRequest(@NotBlank @Size(max = 200) String user, @NotNull @Size(max = 1_000_000) String text) {
++    }
++
++    /** How many claims were added. */
++    public record PasteResult(int added) {
++    }
++
++    private final PasteService service;
++
++    public PasteController(PasteService service) {
++        this.service = service;
++    }
++
++    /** Add a DRAFT claim per pasted line, all or none. */
++    @PostMapping("/claims/paste")
++    public PasteResult paste(@PathVariable String sheetId, @Valid @RequestBody PasteRequest request) {
++        return new PasteResult(service.paste(sheetId.trim(), request.user().trim(), request.text()));
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/PasteService.java b/src/main/java/net/officefloor/hq/app/claim/PasteService.java
+new file mode 100644
+index 0000000..0097a56
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/PasteService.java
+@@ -0,0 +1,106 @@
++package net.officefloor.hq.app.claim;
++
++import java.math.BigDecimal;
++import java.time.LocalDate;
++import java.time.format.DateTimeParseException;
++import java.util.ArrayList;
++import java.util.List;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonRepository;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * The paste box: lines of name,amount,date,note, each a DRAFT claim for the named person. The date
++ * may be blank (the sheet's today), the note may be absent and may hold commas. Every line is checked
++ * with the claim form's rules; the whole paste is one transaction, so a refused line adds nothing and
++ * writes no audit record.
++ */
++@Service
++public class PasteService {
++
++    private static final int MAX_NOTE = 1000;
++    private static final int MAX_INTEGER_DIGITS = 12;
++    private static final int MAX_FRACTION_DIGITS = 2;
++
++    private record Line(Person person, BigDecimal amount, LocalDate date, String note) {
++    }
++
++    private final PersonRepository people;
++    private final ClaimService claims;
++
++    public PasteService(PersonRepository people, ClaimService claims) {
++        this.people = people;
++        this.claims = claims;
++    }
++
++    @Transactional
++    public int paste(String sheetId, String user, String text) {
++        List<Line> lines = new ArrayList<>();
++        for (String raw : text.split("\\r?\\n")) {
++            if (raw.isBlank()) {
++                continue;
++            }
++            lines.add(parse(sheetId, raw));
++        }
++        if (lines.isEmpty()) {
++            throw refused("Nothing to add");
++        }
++        // The claim service applies the rest of the claim form's rules (retirement, closed periods,
++        // corrections); any refusal rolls the whole paste back.
++        for (Line l : lines) {
++            claims.add(sheetId, user, l.person().getId(), l.amount(), l.date(), l.note());
++        }
++        return lines.size();
++    }
++
++    private Line parse(String sheetId, String raw) {
++        String[] parts = raw.split(",", 4);
++        if (parts.length < 2) {
++            throw refused("A line needs at least a name and an amount");
++        }
++        String name = parts[0].trim();
++        if (name.isEmpty()) {
++            throw refused("A line needs a name");
++        }
++        Person person = people.findBySheetIdAndNameIgnoreCase(sheetId, name)
++                .orElseThrow(() -> refused("No one named " + name + " is on the sheet"));
++        BigDecimal amount = amount(parts[1].trim());
++        LocalDate date = parts.length < 3 || parts[2].isBlank() ? null : date(parts[2].trim());
++        String note = parts.length < 4 ? "" : parts[3].trim();
++        if (note.length() > MAX_NOTE) {
++            throw refused("A note is too long");
++        }
++        return new Line(person, amount, date, note);
++    }
++
++    private static BigDecimal amount(String text) {
++        BigDecimal amount;
++        try {
++            amount = new BigDecimal(text);
++        } catch (NumberFormatException e) {
++            throw refused("Not an amount: " + text);
++        }
++        BigDecimal stripped = amount.stripTrailingZeros();
++        int fraction = Math.max(stripped.scale(), 0);
++        int integer = stripped.precision() - stripped.scale();
++        if (fraction > MAX_FRACTION_DIGITS || integer > MAX_INTEGER_DIGITS) {
++            throw refused("An amount has at most two decimals");
++        }
++        return amount;
++    }
++
++    private static LocalDate date(String text) {
++        try {
++            return LocalDate.parse(text);
++        } catch (DateTimeParseException e) {
++            throw refused("Not a date: " + text);
++        }
++    }
++
++    private static ResponseStatusException refused(String reason) {
++        return new ResponseStatusException(HttpStatus.BAD_REQUEST, reason);
++    }
++}

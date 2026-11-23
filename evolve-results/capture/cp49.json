@@ -1,0 +1,64 @@
+{
+  "checkpoint": 49,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp49_paste-claims",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A paste box takes lines of name,amount,date,note (the note may hold commas; the date may be\nblank for the sheet's today; the note may be absent) and adds a DRAFT claim per line, in order,\nfor the named person (the name must be on the sheet, matched as names are compared). Every line is\nchecked first with exactly the claim form's rules: if any line fails, an error shows on the box\nand nothing is added; otherwise every claim is added and written as CLAIM_ADDED. Show how many\nwere added.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA paste box takes lines of name,amount,date,note (the note may hold commas; the date may be\nblank for the sheet's today; the note may be absent) and adds a DRAFT claim per line, in order,\nfor the named person (the name must be on the sheet, matched as names are compared). Every line is\nchecked first with exactly the claim form's rules: if any line fails, an error shows on the box\nand nothing is added; otherwise every claim is added and written as CLAIM_ADDED. Show how many\nwere added.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "f9e576cbda0529eb20f7a12cca09117d05ff5f2d",
+  "reset_sha": "",
+  "preagent_sha": "c9e498f6e3303aefa6b05da4907cbb9e87c9d011",
+  "prev_sha": "c9e498f6e3303aefa6b05da4907cbb9e87c9d011",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6389528,
+    "input_tokens": 36,
+    "output_tokens": 7405,
+    "cache_read_tokens": 654544,
+    "cache_creation_tokens": 44975,
+    "num_turns": 20,
+    "duration_ms": 231976,
+    "duration_api_ms": 72565,
+    "model": "claude-opus-5-5",
+    "session_id": "6e3bdd26-00e3-49f7-9874-51b27eeb0626",
+    "stop_reason": "success",
+    "result_text": "I've added the paste box, and `bin/e2e` passes all 4 tests in the spec.\n\n**How it behaves**\n- You paste lines of `name,amount,date,note` and click Add pasted claims. Each line becomes a DRAFT claim for the named person, in the order pasted, and is written to the audit file as `CLAIM_ADDED`.\n- A name matches the way names are already compared on the sheet: surrounding spaces are ignored, and so is case (` ADA ` finds Ada).\n- A blank date takes the sheet's today. The note is everything after the third comma, so it can contain commas, and it can be left off.\n- Each line is checked with the claim form's rules: the person must be on the sheet, the amount can have at most two decimals and can't be negative, the date can't fall after the person's retirement or in a closed period, and the note is at most 1000 characters.\n- If any line fails, an error shows on the box and nothing is added or audited, because the whole paste is saved in one go and undone if any line is refused. An empty paste also shows the error.\n- After a successful paste it shows how many claims were added. The old count is cleared as soon as you press the button again.\n\n**What changed**\n- **Server:** a new `POST /api/sheets/{id}/claims/paste` endpoint (`claim/PasteController.java`). `claim/PasteService.java` reads the lines and then adds each claim through the existing `ClaimService.add`, so pasted claims follow exactly the same rules as the claim form.\n- **Front end:** `features/paste/paste.slot.tsx`, using the `paste-claims`, `paste-submit`, `paste-added` and `paste-error` test ids the spec expects.\n\nBlank lines in the paste are skipped rather than refused, which is my choice because the request didn't say.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6389528,
+        "num_turns": 20,
+        "duration_ms": 231976,
+        "duration_api_ms": 72565,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp49.agent.jsonl",
+  "agent_diff_file": "cp49.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
