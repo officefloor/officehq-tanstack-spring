@@ -131,6 +131,36 @@ public class Audit {
         return out;
     }
 
+    /**
+     * The sheet's lines exactly as the file holds them, newest first, that carry every one of
+     * {@code fields} (each a whole {@code key=value} field of the line, compared exactly) and no
+     * field named in {@code without} (a key such as {@code number}, with any value).
+     */
+    public synchronized List<String> linesWith(String sheetId, List<String> fields, List<String> without) {
+        List<String> out = new ArrayList<>();
+        for (String line : lines(sheetId, "")) {
+            if (fields.stream().allMatch(f -> carries(line, f))
+                    && without.stream().noneMatch(k -> line.contains(" " + k + "="))) {
+                out.add(line);
+            }
+        }
+        return out;
+    }
+
+    /** Whether the line carries {@code field} as a whole field (after the event name). */
+    private static boolean carries(String line, String field) {
+        String wanted = " " + field;
+        int at = line.indexOf(wanted);
+        while (at >= 0) {
+            int end = at + wanted.length();
+            if (end == line.length() || line.charAt(end) == ' ') {
+                return true;
+            }
+            at = line.indexOf(wanted, at + 1);
+        }
+        return false;
+    }
+
     /** Whether the line carries name=<wanted> or person=<wanted> (wanted already trimmed, lower case). */
     private static boolean about(String line, String wanted) {
         String lower = line.toLowerCase(Locale.ROOT);
