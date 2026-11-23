@@ -162,7 +162,8 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
 type Preview = { count: number; diff: string };
 
 /** Preview a candidate rate for a grade on every date: how many OPEN and PENDING claims of people on
- *  that grade would show a different due, and the sum of the differences. Nothing is saved. */
+ *  that grade would show a different due, and the sum of the differences. Nothing is saved. A shown
+ *  result is cleared as soon as the grade or percent is changed, so it never describes another candidate. */
 function RatePreview({ sheetId, user }: { sheetId: string; user: string }) {
   const [grade, setGrade] = useState('A');
   const [pct, setPct] = useState('');
@@ -199,6 +200,7 @@ function RatePreview({ sheetId, user }: { sheetId: string; user: string }) {
           onChange={(e) => {
             setGrade(e.target.value);
             setError('');
+            setResult(null);
           }}
         >
           {GRADES.map((g) => (
@@ -217,6 +219,7 @@ function RatePreview({ sheetId, user }: { sheetId: string; user: string }) {
           onChange={(e) => {
             setPct(e.target.value);
             setError('');
+            setResult(null);
           }}
         />
       </label>{' '}

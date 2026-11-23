@@ -2,6 +2,7 @@ package net.officefloor.hq.app.pool;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -119,27 +120,43 @@ public class PoolService {
     }
 
     /** Add a person to a pool with a share percent: more than 0.00 and at most 100.00, with up to
-     *  two decimals. A person already in the pool is refused. Audited as POOL_MEMBER_ADDED. */
+     *  two decimals, and an optional from-date and to-date (a to-date before the from-date is refused).
+     *  A person already in the pool is refused. Audited as POOL_MEMBER_ADDED, with from=<date> and
+     *  to=<date> at the end when given. */
     @Transactional
-    public PoolMember addMember(String sheetId, String user, String poolName, long personId, BigDecimal share) {
+    public PoolMember addMember(String sheetId, String user, String poolName, long personId, BigDecimal share,
+            LocalDate from, LocalDate to) {
         sheets.lock(sheetId, user);
         Pool pool = pools.findBySheetIdAndName(sheetId, poolName == null ? "" : poolName.trim())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such pool"));
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         checkShare(share);
+        checkDates(from, to);
         if (members.existsByPoolIdAndPersonId(pool.getId(), person.getId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "That person is already in the pool");
         }
         BigDecimal pct = share.setScale(2, RoundingMode.UNNECESSARY);
-        PoolMember saved = members.saveAndFlush(new PoolMember(pool.getId(), person.getId(), pct));
+        PoolMember saved = members.saveAndFlush(new PoolMember(pool.getId(), person.getId(), pct).dated(from, to));
         audit.recordOnCommit("POOL_MEMBER_ADDED sheet=" + sheetId + " by=" + user + " pool=" + pool.getName()
-                + " name=" + person.getName() + " share=" + pct.toPlainString());
+                + " name=" + person.getName() + " share=" + pct.toPlainString() + datesField(from, to));
         return saved;
     }
 
     /** The deepest a chain of pools may be: a pool, a pool in it, and a pool in that. */
     public static final int MAX_DEPTH = 3;
+
+    /** A membership's dates: a to-date before the from-date is refused. */
+    private static void checkDates(LocalDate from, LocalDate to) {
+        if (from != null && to != null && to.isBefore(from)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A to-date is on or after the from-date");
+        }
+    }
+
+    /** The audit fields for a membership's dates: from=<date> and to=<date>, each only when given. */
+    private static String datesField(LocalDate from, LocalDate to) {
+        return (from == null ? "" : " from=" + from) + (to == null ? "" : " to=" + to);
+    }
 
     private static void checkShare(BigDecimal share) {
         if (share == null || share.stripTrailingZeros().scale() > 2 || share.signum() <= 0
@@ -154,13 +171,15 @@ public class PoolService {
      *  through any chain, or when the chain of pools would be more than {@link #MAX_DEPTH} deep.
      *  Audited as POOL_MEMBER_ADDED with the member pool's name. */
     @Transactional
-    public PoolMember addPoolMember(String sheetId, String user, String poolName, String memberName, BigDecimal share) {
+    public PoolMember addPoolMember(String sheetId, String user, String poolName, String memberName, BigDecimal share,
+            LocalDate from, LocalDate to) {
         sheets.lock(sheetId, user);
         Pool pool = pools.findBySheetIdAndName(sheetId, poolName == null ? "" : poolName.trim())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such pool"));
         Pool member = pools.findBySheetIdAndName(sheetId, memberName == null ? "" : memberName.trim())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such pool"));
         checkShare(share);
+        checkDates(from, to);
         if (member.getId().equals(pool.getId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A pool cannot contain itself");
         }
@@ -188,9 +207,9 @@ public class PoolService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A chain of pools is at most three deep");
         }
         BigDecimal pct = share.setScale(2, RoundingMode.UNNECESSARY);
-        PoolMember saved = members.saveAndFlush(PoolMember.ofPool(pool.getId(), member.getId(), pct));
+        PoolMember saved = members.saveAndFlush(PoolMember.ofPool(pool.getId(), member.getId(), pct).dated(from, to));
         audit.recordOnCommit("POOL_MEMBER_ADDED sheet=" + sheetId + " by=" + user + " pool=" + pool.getName()
-                + " name=" + member.getName() + " share=" + pct.toPlainString());
+                + " name=" + member.getName() + " share=" + pct.toPlainString() + datesField(from, to));
         return saved;
     }
 

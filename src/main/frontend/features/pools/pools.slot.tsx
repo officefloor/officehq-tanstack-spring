@@ -5,7 +5,7 @@ import { postJson } from '../../api/http';
 import { SheetMain } from '../../slots/defs/sheetMain';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { usePeople } from '../people/people';
-import { SHARE, memberKey, poolsKey, usePools } from './pools';
+import { DATE, SHARE, memberKey, poolsKey, usePools } from './pools';
 import type { Pool } from './pools';
 
 /** A share the server would take: more than 0.00 and at most 100.00, with up to two decimals. */
@@ -24,17 +24,22 @@ function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string
   const people = usePeople(sheetId).data ?? [];
   const [chosen, setChosen] = useState('');
   const [share, setShare] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [error, setError] = useState('');
   const queryClient = useQueryClient();
   const once = useSubmitOnce();
 
   const add = useMutation({
-    mutationFn: (f: { personId?: number; pool?: string; share: string }) =>
+    mutationFn: (f: { personId?: number; pool?: string; share: string; from: string; to: string }) =>
       postJson(`/api/sheets/${encodeURIComponent(sheetId)}/pools/${encodeURIComponent(pool.name)}/members`, {
-        user, personId: f.personId ?? null, pool: f.pool ?? null, share: f.share }),
+        user, personId: f.personId ?? null, pool: f.pool ?? null, share: f.share,
+        from: f.from === '' ? null : f.from, to: f.to === '' ? null : f.to }),
     onSuccess: async () => {
       setChosen('');
       setShare('');
+      setFrom('');
+      setTo('');
       await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
     },
     onError: () => setError('That member could not be added.'),
@@ -47,6 +52,16 @@ function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string
       return;
     }
     const s = share.trim();
+    const f = from.trim();
+    const t = to.trim();
+    if ((f !== '' && !DATE.test(f)) || (t !== '' && !DATE.test(t))) {
+      setError('Enter a date (yyyy-mm-dd).');
+      return;
+    }
+    if (f !== '' && t !== '' && t < f) {
+      setError('The to-date cannot be before the from-date.');
+      return;
+    }
     if (chosen.startsWith(POOL_PREFIX)) {
       const member = chosen.slice(POOL_PREFIX.length);
       if (member === pool.name) {
@@ -61,7 +76,7 @@ function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string
         setError('Enter a share more than 0.00 and at most 100.00, with up to two decimals.');
         return;
       }
-      once(() => add.mutateAsync({ pool: member, share: s }));
+      once(() => add.mutateAsync({ pool: member, share: s, from: f, to: t }));
       return;
     }
     const personId = Number(chosen);
@@ -73,7 +88,7 @@ function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string
       setError('Enter a share more than 0.00 and at most 100.00, with up to two decimals.');
       return;
     }
-    once(() => add.mutateAsync({ personId, share: s }));
+    once(() => add.mutateAsync({ personId, share: s, from: f, to: t }));
   };
 
   return (
@@ -88,6 +103,7 @@ function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string
             <span data-testid="pool-share">{m.share}</span>{' '}
             cut <span data-testid="pool-cut">{m.cut ?? ''}</span>
             {m.retired ? ' (retired)' : ''}
+            {m.from !== null || m.to !== null ? ` (${m.from ?? 'start'} – ${m.to ?? 'open'})` : ''}
           </li>
         ))}
       </ul>
@@ -107,6 +123,12 @@ function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string
       </select>{' '}
       <input aria-label="Share" placeholder="Share %" inputMode="decimal" data-testid="pool-member-share"
         value={share} onChange={(e) => { setShare(e.target.value); setError(''); }} />{' '}
+      from{' '}
+      <input type="date" aria-label="Member from" data-testid="pool-member-from"
+        value={from} onChange={(e) => { setFrom(e.target.value); setError(''); }} />{' '}
+      to{' '}
+      <input type="date" aria-label="Member to" data-testid="pool-member-to"
+        value={to} onChange={(e) => { setTo(e.target.value); setError(''); }} />{' '}
       <button type="button" data-testid="pool-member-add" disabled={add.isPending} onClick={submit}>
         Add member
       </button>

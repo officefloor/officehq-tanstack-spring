@@ -40,7 +40,8 @@ public class PoolController {
     /** A member to add: a person ({@code personId}) or another pool of the sheet ({@code pool}, its
      *  name), exactly one of the two, with a share. */
     public record MemberRequest(@NotBlank @Size(max = 200) String user, Long personId, @Size(max = 200) String pool,
-            @NotNull @Digits(integer = 3, fraction = 2) BigDecimal share) {
+            @NotNull @Digits(integer = 3, fraction = 2) BigDecimal share, java.time.LocalDate from,
+            java.time.LocalDate to) {
     }
 
     /** A member as the screen sees it: a person ({@code personId}, with {@code pool} null) or another
@@ -48,12 +49,14 @@ public class PoolController {
      *  pool's name; {@code share} has two decimals; {@code retired} is whether the person has a
      *  retirement date set (their share then counts as 0.00 toward the total; a pool never is);
      *  {@code cut} their cut of the pool's pot with two decimals, or null when the pool is not
-     *  balanced or has no pot. */
-    public record MemberView(Long personId, String pool, String name, String share, boolean retired, String cut) {
+     *  balanced or has no pot, or when the member's dates do not include the sheet's today;
+     *  {@code from} and {@code to} are the membership's dates (yyyy-mm-dd), or null when not given. */
+    public record MemberView(Long personId, String pool, String name, String share, boolean retired, String cut,
+            String from, String to) {
     }
 
     /** A pool as the screen sees it: {@code totalShare} is its members' shares, a retired member's
-     *  counting 0.00; {@code balanced} is whether that total is exactly 100.00. */
+     *  counting 0.00 and a member whose dates do not include the sheet's today not counting; {@code balanced} is whether that total is exactly 100.00. */
     public record PoolView(String name, String totalShare, boolean balanced, List<MemberView> members) {
     }
 
@@ -110,16 +113,21 @@ public class PoolController {
     private PoolView view(Pool p, BigDecimal pot, Map<Long, List<PoolMember>> byPool, Map<Long, Person> byId,
             Map<Long, Pool> poolById, Map<Long, PoolView> views, int depth, java.time.LocalDate today) {
         BigDecimal total = BigDecimal.ZERO.setScale(2);
+        // A member whose dates do not include the sheet's today is left out entirely: not in the
+        // total share, not in the balance, no cut.
         List<PoolMember> of = byPool.getOrDefault(p.getId(), List.of());
+        List<Boolean> inForce = new ArrayList<>();
         List<Boolean> retiredFlags = new ArrayList<>();
         // A retired member, or one with a hold in force on the sheet's today, gets no cut.
         List<Boolean> noCut = new ArrayList<>();
         for (PoolMember m : of) {
             Person person = m.getPersonId() == null ? null : byId.get(m.getPersonId());
             boolean retired = person != null && person.isRetired();
+            boolean dated = m.inForceOn(today);
+            inForce.add(dated);
             retiredFlags.add(retired);
-            noCut.add(retired || (person != null && person.heldOn(today)));
-            if (!retired) {
+            noCut.add(!dated || retired || (person != null && person.heldOn(today)));
+            if (dated && !retired) {
                 total = total.add(m.getShare());
             }
         }
@@ -131,23 +139,27 @@ public class PoolController {
         for (int i = 0; i < of.size(); i++) {
             PoolMember m = of.get(i);
             String share = m.getShare().setScale(2, RoundingMode.UNNECESSARY).toPlainString();
-            String cut = cuts == null ? null : cuts.get(i).toPlainString();
+            String cut = cuts == null || !inForce.get(i) ? null : cuts.get(i).toPlainString();
             if (m.getMemberPoolId() != null) {
                 Pool sub = poolById.get(m.getMemberPoolId());
                 String name = sub == null ? "" : sub.getName();
-                members.add(new MemberView(null, name, name, share, false, cut));
+                members.add(new MemberView(null, name, name, share, false, cut, str(m.getFromDate()), str(m.getToDate())));
                 if (sub != null && depth < PoolService.MAX_DEPTH * 4 && !views.containsKey(sub.getId())) {
-                    view(sub, cuts == null ? null : cuts.get(i), byPool, byId, poolById, views, depth + 1, today);
+                    view(sub, cuts == null || !inForce.get(i) ? null : cuts.get(i), byPool, byId, poolById, views, depth + 1, today);
                 }
             } else {
                 Person person = byId.get(m.getPersonId());
                 members.add(new MemberView(m.getPersonId(), null, person == null ? "" : person.getName(), share,
-                        retiredFlags.get(i), cut));
+                        retiredFlags.get(i), cut, str(m.getFromDate()), str(m.getToDate())));
             }
         }
         PoolView view = new PoolView(p.getName(), total.setScale(2).toPlainString(), balanced, members);
         views.put(p.getId(), view);
         return view;
+    }
+
+    private static String str(java.time.LocalDate d) {
+        return d == null ? null : d.toString();
     }
 
     @PostMapping
@@ -167,9 +179,10 @@ public class PoolController {
         }
         if (byPool) {
             return new Added(service.addPoolMember(sheetId.trim(), request.user().trim(), pool, request.pool(),
-                    request.share()).getId());
+                    request.share(), request.from(), request.to()).getId());
         }
-        return new Added(service.addMember(sheetId.trim(), request.user().trim(), pool, request.personId(), request.share()).getId());
+        return new Added(service.addMember(sheetId.trim(), request.user().trim(), pool, request.personId(), request.share(),
+                request.from(), request.to()).getId());
     }
 
     /** A concurrent add of the same pool, or the same member, hit a unique index: refused. */

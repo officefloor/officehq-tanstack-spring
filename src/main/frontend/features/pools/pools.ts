@@ -7,7 +7,8 @@ import { getJson } from '../../api/http';
  *  null when the pool is not balanced or has no pot. A retired member, or a person with a hold in
  *  force on the sheet's today, has a cut of 0.00; their share is spread over the members with a
  *  cut in proportion to those members' shares. A pool that is a member of none has the
- *  sheet's pot; one that is a member of another has its cut there. */
+ *  sheet's pot; one that is a member of another has its cut there. A member whose dates do not
+ *  include the sheet's today is left out entirely: not in the total share, no cut (null). */
 export type PoolMember = {
   personId: number | null;
   pool: string | null;
@@ -15,6 +16,9 @@ export type PoolMember = {
   share: string;
   retired: boolean;
   cut: string | null;
+  /** The membership's from-date and to-date (yyyy-mm-dd, inclusive), or null when not given. */
+  from: string | null;
+  to: string | null;
 };
 
 /** The key a member is shown under in its row's data-testid: the person's id, or pool-<name>. */
@@ -37,3 +41,6 @@ export function usePools(sheetId: string) {
 
 /** A share percent as typed: digits with up to two decimals. */
 export const SHARE = /^\d+(\.\d{1,2})?$/;
+
+/** A date as typed: yyyy-mm-dd. */
+export const DATE = /^\d{4}-\d{2}-\d{2}$/;
