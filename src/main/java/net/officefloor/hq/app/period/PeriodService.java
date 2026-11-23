@@ -24,9 +24,11 @@ public class PeriodService {
     private final Audit audit;
     private final RollupService rollup;
     private final RoleService roles;
+    private final net.officefloor.hq.app.pool.PoolViews poolViews;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, Audit audit, RollupService rollup,
-            RoleService roles) {
+            RoleService roles, net.officefloor.hq.app.pool.PoolViews poolViews) {
+        this.poolViews = poolViews;
         this.roles = roles;
         this.periods = periods;
         this.rollup = rollup;
@@ -166,6 +168,7 @@ public class PeriodService {
         }
         period.softClose(rollup.dueByPersonBetween(sheetId, period.getFromDate(), period.getToDate()),
                 carried(sheetId, period));
+        fixPoolCuts(sheetId, period);
         Period saved = periods.saveAndFlush(period);
         audit.recordOnCommit("PERIOD_SOFT_CLOSED sheet=" + sheetId + " by=" + user
                 + " period=" + saved.getName() + " total=" + saved.getClosedTotal().toPlainString());
@@ -183,10 +186,19 @@ public class PeriodService {
         return carried;
     }
 
+    /** Fix every pool member's cut for the period as it stands at this moment (the sheet's pools now). */
+    private void fixPoolCuts(String sheetId, Period period) {
+        java.util.Map<String, java.math.BigDecimal> cuts = new java.util.HashMap<>();
+        poolViews.cutsByMember(sheetId, null).forEach((member, cut) ->
+                cuts.put(member, cut == null ? null : new java.math.BigDecimal(cut)));
+        period.fixPoolCuts(cuts);
+    }
+
     /** Close a period now: fix its due-total as it stands and audit it, with {@code tail} at the end. */
     private Period fix(String sheetId, String user, Period period, String tail) {
         period.close(rollup.dueByPersonBetween(sheetId, period.getFromDate(), period.getToDate()),
                 carried(sheetId, period));
+        fixPoolCuts(sheetId, period);
         Period saved = periods.saveAndFlush(period);
         audit.recordOnCommit("PERIOD_CLOSED sheet=" + sheetId + " by=" + user
                 + " period=" + saved.getName() + " total=" + saved.getClosedTotal().toPlainString() + tail);

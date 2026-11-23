@@ -58,6 +58,14 @@ public class Period {
     @Column(name = "carried", precision = 14, scale = 2)
     private Map<Long, BigDecimal> personCarried = new LinkedHashMap<>();
 
+    /** Each pool (or crew) member's cut for the period, fixed when it was closed, by who the member
+     *  is (its pool and the person or pool in it); a member with no cut then is absent. Empty while open. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "period_pool_cut", joinColumns = @JoinColumn(name = "period_id"))
+    @MapKeyColumn(name = "member_key")
+    @Column(name = "cut", precision = 14, scale = 2)
+    private Map<String, BigDecimal> poolCuts = new LinkedHashMap<>();
+
     /** Each person's opening balance for the period (pasted amounts added together), counted in their
      *  carried figure; kept when the period closes or reopens. */
     @ElementCollection(fetch = FetchType.EAGER)
@@ -146,6 +154,20 @@ public class Period {
         return personCarried;
     }
 
+    public Map<String, BigDecimal> getPoolCuts() {
+        return poolCuts;
+    }
+
+    /** Fix each pool member's cut for the period as it stands now (null cuts are left out). */
+    public void fixPoolCuts(Map<String, BigDecimal> cuts) {
+        this.poolCuts.clear();
+        cuts.forEach((k, v) -> {
+            if (v != null) {
+                this.poolCuts.put(k, v);
+            }
+        });
+    }
+
     public Map<Long, BigDecimal> getPersonOpenings() {
         return personOpenings;
     }
@@ -182,6 +204,7 @@ public class Period {
         this.softClosed = false;
         this.personTotals.clear();
         this.personCarried.clear();
+        this.poolCuts.clear();
     }
 
     /** Whether a day falls inside this period. */
