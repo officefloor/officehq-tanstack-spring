@@ -1,0 +1,64 @@
+{
+  "checkpoint": 83,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp83_holidays",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet has a list of holidays (a date entry and an add button; HOLIDAY_ADDED date=<date>; a\ndate already on the list is refused with an error beside the entry). A claim's due-by, when it is\nfixed at creation, is moved past any holiday: when the date plus the terms falls on a holiday, the\ndue-by is the next day that is not a holiday. The holidays on the sheet when the claim is created\ndecide; a holiday added later leaves existing due-by dates as they are.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet has a list of holidays (a date entry and an add button; HOLIDAY_ADDED date=<date>; a\ndate already on the list is refused with an error beside the entry). A claim's due-by, when it is\nfixed at creation, is moved past any holiday: when the date plus the terms falls on a holiday, the\ndue-by is the next day that is not a holiday. The holidays on the sheet when the claim is created\ndecide; a holiday added later leaves existing due-by dates as they are.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "688d6397a629f639865a1891431cb8757f949453",
+  "reset_sha": "",
+  "preagent_sha": "f901580a4c341e1caadc4b19ee4dd5d8e7ce494c",
+  "prev_sha": "f901580a4c341e1caadc4b19ee4dd5d8e7ce494c",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8161185999999999,
+    "input_tokens": 6,
+    "output_tokens": 655,
+    "cache_read_tokens": 132165,
+    "cache_creation_tokens": 1703,
+    "num_turns": 2,
+    "duration_ms": 7630,
+    "duration_api_ms": 85220,
+    "model": "claude-opus-5-5",
+    "session_id": "dc691684-d6da-4bb0-a290-32cd66da2ad9",
+    "stop_reason": "success",
+    "result_text": "Holidays now work: a sheet can hold a list of holiday dates, and a new claim's due-by is pushed past them. `bin/e2e` passes all 4 tests in the spec.\n\n- **Adding a holiday:** the new Holidays panel has a date entry and an add button, and lists each date on the sheet. Adding one writes `HOLIDAY_ADDED sheet=<id> by=<user> date=<date>` to the audit file. A date already on the list is refused with an error beside the entry, and nothing is stored or audited.\n- **Due-by dates:** when a claim is created, if its date plus the terms lands on a holiday, the due-by moves to the next day that isn't one. Only the holidays on the sheet at that moment count; adding a holiday later leaves existing due-by dates alone.\n- **Split claims:** when a claim is split, the new part gets its own due-by from the same rule, using the holidays on the sheet at the time of the split. The request didn't mention splits; I treated the new part as a claim being created, but it's a one-line change in `ClaimService` if you'd rather it kept the original rule.\n\nThe holidays are stored in a new table added by `V53__holiday.sql`. The server code is in a new `holiday` package, the due-by change is in `ClaimService`, and the screen is in `features/holidays/`. Like the other lists on the sheet, holidays also show when the sheet is viewed as of an earlier date.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8161185999999999,
+        "num_turns": 2,
+        "duration_ms": 7630,
+        "duration_api_ms": 85220,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp83.agent.jsonl",
+  "agent_diff_file": "cp83.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
