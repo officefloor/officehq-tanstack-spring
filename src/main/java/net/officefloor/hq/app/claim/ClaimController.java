@@ -43,7 +43,7 @@ public class ClaimController {
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             LocalDate dueBy, List<LogLine> log, boolean deferred, LocalDate deferredUntil, int proofs,
-            String splitFrom) {
+            String splitFrom, String lockedBy) {
         /** {@code deferred} is whether the claim is deferred on the sheet's {@code today}, and
          *  {@code deferredUntil} the date it was last deferred until (null when never deferred). */
         static ClaimView of(Claim c, List<ClaimLogEntry> log, LocalDate today) {
@@ -55,7 +55,8 @@ public class ClaimController {
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     c.getCorrects(), c.getDueBy(), log.stream().map(LogLine::of).toList(),
-                    deferred, c.getDeferredUntil(), c.getProofs(), c.getSplitFrom());
+                    deferred, c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(),
+                    c.getLockedBy());
         }
     }
 
@@ -91,6 +92,10 @@ public class ClaimController {
 
     /** A steward's move of a claim to another person on the sheet. */
     public record ReassignRequest(@NotBlank @Size(max = 200) String user, @NotNull Long personId) {
+    }
+
+    /** Who opens or cancels a claim's editor. */
+    public record EditorRequest(@NotBlank @Size(max = 200) String user) {
     }
 
     /** A deferral of an OPEN claim to a date after the sheet's today. */
@@ -144,6 +149,21 @@ public class ClaimController {
     /** The number a correction names, trimmed; blank names none. */
     private static String correctsOf(String corrects) {
         return corrects == null || corrects.isBlank() ? null : corrects.trim();
+    }
+
+    /** Open a claim's editor, locking the claim for the user; refused (403/409/423) when the
+     *  claim cannot be edited or another user's editor locks it. */
+    @PostMapping("/claims/{id}/lock")
+    public ClaimView lock(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody EditorRequest request) {
+        return view(sheetId.trim(), service.lock(sheetId.trim(), request.user().trim(), id));
+    }
+
+    /** Cancel a claim's editor, releasing the user's lock on the claim. */
+    @PostMapping("/claims/{id}/unlock")
+    public ClaimView unlock(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody EditorRequest request) {
+        return view(sheetId.trim(), service.unlock(sheetId.trim(), request.user().trim(), id));
     }
 
     /** Move a claim to a new status; a change the claim's status does not allow is refused (409). */

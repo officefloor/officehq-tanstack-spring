@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
@@ -10,6 +10,8 @@ import type { Person } from '../people/people';
 import { AMOUNT, CLAIM_AMOUNT, CLAIM_NUMBER, claimsKey, countsFor, sumAmounts, useClaims } from './claims';
 import type { Claim, ClaimStatus } from './claims';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
+import { periodOf, usePeriods } from '../periods/periods';
+import type { Period } from '../periods/periods';
 
 type Fields = { amount: string; date: string; note: string; corrects: string };
 const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '' };
@@ -69,8 +71,33 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
   return 'That status change is not allowed.';
 }
 
-/** A claim's status and the buttons that change it; a change the server refuses shows an error. */
-function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: string; claim: Claim }) {
+const NOT_EDITABLE = 'This claim cannot be edited: only a draft claim, not in a closed period, can be edited.';
+const LOCKED = 'Another user is editing this claim: try again once they have saved or cancelled.';
+
+/** Why the server refused to open a claim's editor, as the row shows it. */
+function editRefusal(e: unknown): string {
+  if (e instanceof HttpError && e.status === 403) return 'Your role may not edit a claim.';
+  if (e instanceof HttpError && e.status === 423) return LOCKED;
+  return NOT_EDITABLE;
+}
+
+/** Why a claim's editor cannot be opened, as far as the screen already knows (the server decides
+ *  in the end): not a draft, in a closed period, or locked by another user's editor; null when it
+ *  may be. */
+function knownEditRefusal(c: Claim, user: string, periods: Period[]): string | null {
+  if (c.status !== 'DRAFT' || periodOf(periods, c.date)?.closed) return NOT_EDITABLE;
+  if (c.lockedBy !== null && c.lockedBy !== user) return LOCKED;
+  return null;
+}
+
+/** The claim's editor buttons, as {@link PersonClaims} runs them: `onEdit` opens the editor (it
+ *  rejects when the server refuses the lock), `onCancel` closes it. */
+type EditorControls = { editing: boolean; refusal: string | null; onEdit: () => Promise<unknown>; onCancel: () => void };
+
+/** A claim's status and the buttons that change it, and its edit and cancel buttons; a change the
+ *  server refuses shows an error. */
+function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string; user: string; claim: Claim;
+  editor: EditorControls }) {
   const [error, setError] = useState('');
   const [reason, setReason] = useState('');
   const [to, setTo] = useState('');
@@ -113,6 +140,13 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: 
     setError('');
     once(() => move.mutateAsync(m));
   };
+  const edit = useMutation({
+    mutationFn: () => editor.onEdit(),
+    onError: async (e) => {
+      setError(editRefusal(e));
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+  });
   return (
     <>
       <span data-testid="claim-status">{claim.status}</span>{' '}
@@ -266,7 +300,34 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: 
         }}
       >
         Split
+      </button>{' '}
+      <button
+        type="button"
+        data-testid="claim-edit"
+        disabled={edit.isPending}
+        onClick={() => {
+          if (editor.refusal !== null) {
+            setError(editor.refusal);
+            return;
+          }
+          setError('');
+          once(() => edit.mutateAsync());
+        }}
+      >
+        Edit
       </button>
+      {editor.editing && (
+        <button
+          type="button"
+          data-testid="claim-cancel"
+          onClick={() => {
+            setError('');
+            editor.onCancel();
+          }}
+        >
+          Cancel
+        </button>
+      )}
       {error && (
         <span role="alert" data-testid="claim-error">
           {error}
@@ -292,6 +353,9 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   const [editingId, setEditingId] = useState<number | undefined>(undefined);
   const [fields, setFields] = useState<Fields>(EMPTY);
   const [error, setError] = useState('');
+  /** The claim whose editor is being opened (its lock asked for); the form submits nothing meanwhile. */
+  const [opening, setOpening] = useState<number | undefined>(undefined);
+  const periods = usePeriods(sheetId);
   const queryClient = useQueryClient();
 
   const base = `/api/sheets/${encodeURIComponent(sheetId)}`;
@@ -309,9 +373,11 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
       setEditingId(undefined);
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
-    onError: (_e, f) =>
+    onError: (e, f) =>
       setError(
-        editingId !== undefined && mine.find((c) => c.id === editingId)?.status !== 'DRAFT'
+        e instanceof HttpError && e.status === 423
+          ? 'Another user is editing this claim: it cannot be saved until they have saved or cancelled.'
+          : editingId !== undefined && mine.find((c) => c.id === editingId)?.status !== 'DRAFT'
           ? 'Only a draft claim can be edited. To change an open or pending claim, void it and add a new one.'
           : f.amount.trim().startsWith('-')
             ? 'A negative amount is a correction: name the number of a settled claim of this person it corrects.'
@@ -328,6 +394,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError('');
+    if (opening !== undefined) return;
     if (!CLAIM_AMOUNT.test(fields.amount.trim())) {
       setError('Enter an amount with up to two decimals.');
       return;
@@ -339,17 +406,45 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
     once(() => save.mutateAsync(fields));
   };
 
-  const openEditor = (c: Claim) => {
+  const fill = (c: Claim) => {
     setError('');
     setFields({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects === null ? '' : String(c.corrects) });
     setEditingId(c.id);
   };
 
+  /** Open a claim's editor: the server locks the claim for this user first, and refuses a claim
+   *  that cannot be edited or that another user's editor locks (the promise then rejects). */
+  const openEditor = async (c: Claim) => {
+    setOpening(c.id);
+    try {
+      fill(await postJson<Claim>(`${base}/claims/${c.id}/lock`, { user }));
+    } finally {
+      setOpening(undefined);
+    }
+    await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+  };
+
+  /** Close the editor and release this user's lock on the claim. */
   const cancel = () => {
+    const id = editingId;
     setError('');
     setFields(EMPTY);
     setEditingId(undefined);
+    if (id !== undefined) {
+      void postJson<Claim>(`${base}/claims/${id}/unlock`, { user })
+        .catch(() => undefined)
+        .then(() => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }));
+    }
   };
+
+  // A claim this user still locks (the sheet re-loaded with its editor open) opens in the editor again.
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current || claims.data === undefined) return;
+    restored.current = true;
+    const held = mine.find((c) => c.lockedBy === user && c.status === 'DRAFT');
+    if (held !== undefined && editingId === undefined) fill(held);
+  });
 
   return (
     <>
@@ -405,15 +500,12 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
               <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
               <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
               <ClaimRow.Slot sheetId={sheetId} user={user} person={person} claim={c} />{' '}
-              <ClaimStatusControls sheetId={sheetId} user={user} claim={c} />{' '}
-              <button type="button" data-testid="claim-edit" onClick={() => openEditor(c)}>
-                Edit
-              </button>
-              {editingId === c.id && (
-                <button type="button" data-testid="claim-cancel" onClick={cancel}>
-                  Cancel
-                </button>
-              )}
+              <ClaimStatusControls
+                sheetId={sheetId}
+                user={user}
+                claim={c}
+                editor={{ editing: editingId === c.id, refusal: knownEditRefusal(c, user, periods.data ?? []), onEdit: () => openEditor(c), onCancel: cancel }}
+              />
               <ol data-testid="claim-log">
                 {c.log.map((l, i) => (
                   <li key={i} data-testid="claim-log-line">

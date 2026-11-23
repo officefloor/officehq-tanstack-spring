@@ -37,5 +37,8 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
             nativeQuery = true)
     void retireNumber(@Param("sheetId") String sheetId, @Param("series") String series, @Param("seq") long seq);
 
+    /** The sheet's claims some user's open editor locks. */
+    List<Claim> findBySheetIdAndLockedByIsNotNull(String sheetId);
+
     Optional<Claim> findByIdAndSheetId(Long id, String sheetId);
 }
