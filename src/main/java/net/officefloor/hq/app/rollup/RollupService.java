@@ -39,8 +39,10 @@ public class RollupService {
     private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(2);
 
     /** A person's figures; {@code due} is null when n/a; {@code overdue} is the due (with late
-     *  charges) of their counting claims that are overdue. */
-    public record Figures(String name, BigDecimal claimed, BigDecimal due, BigDecimal overdue) {
+     *  charges) of their counting claims that are overdue; {@code aliases} the other names they
+     *  are found by. */
+    public record Figures(String name, BigDecimal claimed, BigDecimal due, BigDecimal overdue,
+            List<String> aliases) {
         boolean sameAs(Figures other) {
             return other != null && claimed.compareTo(other.claimed) == 0
                     && (due == null ? other.due == null : other.due != null && due.compareTo(other.due) == 0)
@@ -166,7 +168,7 @@ public class RollupService {
             // The due-total is held to the sheet's cap; n/a is not capped.
             BigDecimal personDue = rate.isEmpty() && !anyFigure ? null : capped(sheet, due);
             figures.put(p.getId(), new Figures(p.getName(), claimed.setScale(2), personDue,
-                    overdue.setScale(2)));
+                    overdue.setScale(2), p.getAliases()));
             overdueFigures.add(overdue);
             claimedTotal = claimedTotal.add(claimed);
             if (personDue != null) {
@@ -182,7 +184,7 @@ public class RollupService {
 
     /** The sheet's total of the people's figures: with three or more figures, the single highest
      *  and the single lowest are left out. */
-    static BigDecimal trimmedSum(List<BigDecimal> figures) {
+    public static BigDecimal trimmedSum(List<BigDecimal> figures) {
         BigDecimal sum = figures.stream().reduce(ZERO, BigDecimal::add);
         if (figures.size() < 3) {
             return sum;

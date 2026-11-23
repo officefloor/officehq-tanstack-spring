@@ -96,9 +96,11 @@ public class SheetService {
         return out;
     }
 
-    /** The consolidated figures over the sheet and its descendants: the people on them, and each
-     *  sheet's due- and overdue-totals added up (plain, two decimals); per grade, the due-totals of
-     *  the people on it (retired people left out, n/a adding nothing) added up; per status, the
+    /** The consolidated figures over the sheet and its descendants: the people on them (people
+     *  whose names or aliases match, as names are compared, counted once), and the due- and
+     *  overdue-totals of every person on them added up, the single highest and single lowest
+     *  figure over the whole tree left out when three or more have one (plain, two decimals); per grade,
+     *  the due-totals of the people on it (retired people left out, n/a adding nothing) added up; per status, the
      *  count of claims in it. */
     public record Consolidated(int people, String dueTotal, String overdueTotal,
             java.util.Map<String, String> gradeDueTotals, java.util.Map<String, Integer> statusCounts) {
@@ -115,19 +117,36 @@ public class SheetService {
      *  standing in for each sheet's today. */
     @Transactional(readOnly = true)
     public Consolidated consolidated(String id, LocalDate day) {
-        int count = 0;
-        java.math.BigDecimal due = java.math.BigDecimal.ZERO.setScale(2);
-        java.math.BigDecimal overdue = java.math.BigDecimal.ZERO.setScale(2);
         java.util.Map<String, java.math.BigDecimal> gradeDue = new java.util.TreeMap<>();
         java.util.Map<String, Integer> statusCounts = new java.util.LinkedHashMap<>();
         for (net.officefloor.hq.app.claim.ClaimStatus s : net.officefloor.hq.app.claim.ClaimStatus.values()) {
             statusCounts.put(s.name(), 0);
         }
+        // The trim applies once over every person's figure in the tree; people whose names or
+        // aliases match (as names are compared) count as one person.
+        java.util.List<java.math.BigDecimal> dueFigures = new java.util.ArrayList<>();
+        java.util.List<java.math.BigDecimal> overdueFigures = new java.util.ArrayList<>();
+        java.util.List<java.util.Set<String>> persons = new java.util.ArrayList<>();
         for (String sheet : withDescendants(id)) {
             RollupService.Snapshot figures = day == null ? rollup.snapshot(sheet) : rollup.snapshotAsOf(sheet, day);
-            count += figures.people().size();
-            due = due.add(figures.dueTotal());
-            overdue = overdue.add(figures.overdueTotal());
+            for (RollupService.Figures f : figures.people().values()) {
+                if (f.due() != null) {
+                    dueFigures.add(f.due());
+                }
+                overdueFigures.add(f.overdue());
+                java.util.Set<String> keys = new java.util.HashSet<>();
+                keys.add(nameKey(f.name()));
+                f.aliases().forEach(a -> keys.add(nameKey(a)));
+                java.util.Iterator<java.util.Set<String>> it = persons.iterator();
+                while (it.hasNext()) {
+                    java.util.Set<String> other = it.next();
+                    if (!java.util.Collections.disjoint(other, keys)) {
+                        keys.addAll(other);
+                        it.remove();
+                    }
+                }
+                persons.add(keys);
+            }
             figures.gradeDue().forEach((g, d) -> {
                 if (g != null) {
                     gradeDue.merge(g, d, java.math.BigDecimal::add);
@@ -135,6 +154,9 @@ public class SheetService {
             });
             figures.statusCounts().forEach((s, n) -> statusCounts.merge(s.name(), n, Integer::sum));
         }
+        int count = persons.size();
+        java.math.BigDecimal due = RollupService.trimmedSum(dueFigures).setScale(2);
+        java.math.BigDecimal overdue = RollupService.trimmedSum(overdueFigures).setScale(2);
         java.util.Map<String, String> gradeDueTotals = new java.util.TreeMap<>();
         gradeDue.forEach((g, d) -> gradeDueTotals.put(g, d.setScale(2).toPlainString()));
         return new Consolidated(count, due.toPlainString(), overdue.toPlainString(), gradeDueTotals, statusCounts);
@@ -170,6 +192,11 @@ public class SheetService {
             });
         }
         return out;
+    }
+
+    /** A name as names are compared: trimmed, case ignored. */
+    private static String nameKey(String name) {
+        return name == null ? "" : name.trim().toLowerCase(java.util.Locale.ROOT);
     }
 
     private static boolean matches(String name, String needle) {

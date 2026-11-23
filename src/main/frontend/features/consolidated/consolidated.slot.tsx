@@ -5,7 +5,8 @@ import { SheetMain } from '../../slots/defs/sheetMain';
 import { GRADES } from '../people/people';
 import { STATUSES } from '../summary/summary.slot';
 
-/** The consolidated figures: the people, and each sheet's due- and overdue-totals added up
+/** The consolidated figures: the people (matching names or aliases counted once), and the due- and
+ *  overdue-totals of every person on the tree added up, trimmed once over the whole tree
  *  (plain, two decimals); per grade, the due-totals of the people on it (retired left out) added
  *  up (a grade nobody holds is absent); per status, the count of claims in it. */
 type Consolidation = {
@@ -20,8 +21,8 @@ const isConsolidated = (key: readonly unknown[]) => key[0] === 'sheet' && key[2]
 
 /**
  * The consolidated figures over the sheet and all its descendants (the sheets naming it as their
- * parent, theirs, and so on): the people, and the due- and overdue-totals each sheet shows, added
- * up. A sheet with no children shows its own figures. While the screen has an as-of date they are
+ * parent, theirs, and so on): the people, each counted once, and the due- and overdue-totals of
+ * all their people added up, the single highest and lowest figure over the tree left out. A sheet with no children shows its own figures. While the screen has an as-of date they are
  * taken as of it: every sheet of the tree as it stood at the end of that date, that date its today
  * (the server reads the date from the request). They are re-read each time the
  * sheet's other reads settle, so they follow every change made on this screen.
