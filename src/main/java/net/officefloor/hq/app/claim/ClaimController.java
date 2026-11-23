@@ -43,13 +43,14 @@ public class ClaimController {
     /** A claim as the screen sees it; {@code amount} is a string with exactly two decimals;
      *  {@code settledDue} is the due fixed at settling (two decimals), or null while the due is live;
      *  {@code openedBy} is the user who opened the claim (kept when it is voided), or null for a draft;
+     *  {@code editedBy} is the user who last edited the claim, or null when never edited;
      *  {@code stated} is whether the person's last statement bound it, to {@code statedDue} (two
      *  decimals, or null when it had no figure). */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             LocalDate dueBy, List<LogLine> log, boolean deferred, LocalDate deferredUntil, int proofs,
             String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
-            List<String> tags, String voidReason, List<CommentLine> comments) {
+            List<String> tags, String voidReason, List<CommentLine> comments, String editedBy) {
         /** {@code deferred} is whether the claim is deferred on the sheet's {@code today}, and
          *  {@code deferredUntil} the date it was last deferred until (null when never deferred). */
         static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, LocalDate today) {
@@ -64,7 +65,7 @@ public class ClaimController {
                     deferred, c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(),
                     c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(),
                     c.getTags() == null ? List.of() : List.of(c.getTags().split(",")), c.getVoidReason(),
-                    comments.stream().map(CommentLine::of).toList());
+                    comments.stream().map(CommentLine::of).toList(), c.getEditedBy());
         }
     }
 

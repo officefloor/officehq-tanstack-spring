@@ -60,6 +60,8 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
   if (move.kind === 'approve') {
     return claim.openedBy === user
       ? 'You opened this claim, so someone else must approve it.'
+      : claim.editedBy === user
+      ? 'You last edited this claim, so someone else must approve it.'
       : `This claim cannot be approved: only a steward can approve a PENDING claim.${needsProof}`;
   }
   if (move.kind === 'reassign') {
@@ -73,6 +75,7 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
   }
   if (move.kind === 'reject') return 'This claim cannot be rejected: only a steward can reject a PENDING claim.';
   if (move.status === 'SETTLED' && claim.openedBy === user) return 'You opened this claim, so someone else must settle it.';
+  if (move.status === 'SETTLED' && claim.editedBy === user) return 'You last edited this claim, so someone else must settle it.';
   if (move.status === 'SETTLED' && claim.deferred) return 'This claim is deferred: it cannot be settled until its date.';
   if (move.status === 'SETTLED') return `This claim cannot be settled: its status or period does not allow it.${needsProof}`;
   if (move.status === 'VOID' && move.voidReason === undefined && claim.status !== 'SETTLED') {

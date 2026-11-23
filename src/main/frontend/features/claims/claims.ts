@@ -13,6 +13,7 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   settledDue: string | null;
   /** The user who opened the claim, kept when it is voided; null for a draft. */
   openedBy: string | null;
+  editedBy: string | null;
   /** Whether the person's last statement bound the claim: it then shows and totals `statedDue`. */
   stated: boolean;
   /** The figure the last statement bound the claim to (two decimals); null when it had none. */

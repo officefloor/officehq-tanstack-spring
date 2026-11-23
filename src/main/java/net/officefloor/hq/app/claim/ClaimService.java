@@ -225,6 +225,7 @@ public class ClaimService {
         claim.setCorrects(corrects);
         claim.setDate(day);
         claim.setNote(noteOf(note));
+        claim.setEditedBy(user);
         // Saving the editor releases the claim.
         claim.setLockedBy(null);
         Claim saved = claims.saveAndFlush(claim);
@@ -333,6 +334,10 @@ public class ClaimService {
             // Four eyes: whoever opened a claim cannot also settle it.
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who opened a claim cannot settle it");
         }
+        if (status == ClaimStatus.SETTLED && user.equals(claim.getEditedBy())) {
+            // Four eyes: whoever last edited a claim cannot also settle it.
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who last edited a claim cannot settle it");
+        }
         if (status == ClaimStatus.OPEN) {
             requireNoteIfAboveThreshold(sheetId, user, claim);
             number(sheetId, user, claim);
@@ -417,6 +422,9 @@ public class ClaimService {
         Claim claim = pending(sheetId, user, id);
         if (user.equals(claim.getOpenedBy())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who opened a claim cannot approve it");
+        }
+        if (user.equals(claim.getEditedBy())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who last edited a claim cannot approve it");
         }
         Person person = person(sheetId, claim.getPersonId());
         BigDecimal due = settlingDue(sheetId, user, claim, person, false);
