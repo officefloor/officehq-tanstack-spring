@@ -1,0 +1,207 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index aba33ba..5431275 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -23,6 +23,9 @@ export type Claim = { id: number; personId: number; amount: string; date: string
+   stated: boolean;
+   /** The figure the last statement bound the claim to (two decimals); null when it had none. */
+   statedDue: string | null;
++  /** The late charge the last statement bound the claim to, as shown then (two decimals): while bound
++   *  and open the claim bears it instead of one following the sheet's today; null when none. */
++  statedLate: string | null;
+   /** For a correction (a negative amount), the number of the settled claim it corrects; else null. */
+   corrects: string | null;
+   /** The claim's external reference, unique on its sheet without regard to case; null for none. */
+diff --git a/src/main/frontend/features/terms/terms.ts b/src/main/frontend/features/terms/terms.ts
+index 4b60124..37cf7fb 100644
+--- a/src/main/frontend/features/terms/terms.ts
++++ b/src/main/frontend/features/terms/terms.ts
+@@ -1,5 +1,5 @@
+ import type { Claim } from '../claims/claims';
+-import { countsFor, isOpen } from '../claims/claims';
++import { boundByStatement, countsFor, isOpen } from '../claims/claims';
+ import type { Person } from '../people/people';
+ import { countingFigure } from '../rates/rates';
+ import type { RateOn } from '../rates/rates';
+@@ -98,7 +98,10 @@ function daysBetween(from: string, to: string): number {
+ export function lateCharge(claim: Claim, figure: bigint | null, late: Late): bigint {
+   // A correction (a negative amount) carries no late charge.
+   // A claim whose late charge a steward waived bears none, whatever its overdue state.
+-  if (figure === null || claim.waived || hundredths(claim.amount) < 0n || !isOverdue(claim, late)) return 0n;
++  if (figure === null) return 0n;
++  // An open claim bound by a statement bears the late charge it was bound to, as shown then.
++  if (boundByStatement(claim) && claim.statedLate !== null && isOpen(claim)) return hundredths(claim.statedLate);
++  if (claim.waived || hundredths(claim.amount) < 0n || !isOverdue(claim, late)) return 0n;
+   const from = lateFrom(claim, late);
+   const periods = Math.floor(daysBetween(from, late.today) / 30);
+   const rounds = late.roundsBy(claim);
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 4ca7f2c..bf51cfa 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -75,6 +75,11 @@ public class Claim {
+     @Column(name = "stated_due", precision = 14, scale = 2)
+     private BigDecimal statedDue;
+ 
++    /** The late charge the last statement bound this claim to (as shown then); null when not bound
++     *  or bound with no figure. */
++    @Column(name = "stated_late", precision = 14, scale = 2)
++    private BigDecimal statedLate;
++
+     /** For a correction (a negative amount), the number of the settled claim it corrects; else null. */
+     @Column(name = "corrects")
+     private String corrects;
+@@ -398,16 +403,28 @@ public class Claim {
+         return statedDue;
+     }
+ 
+-    /** Bind the claim to a statement's figure. */
++    /** The late charge the last statement bound this claim to; null when none was bound. */
++    public BigDecimal getStatedLate() {
++        return statedLate;
++    }
++
++    /** Bind the claim to a statement's figure, its late charge left to follow the sheet's today. */
+     public void bind(BigDecimal due) {
++        bind(due, null);
++    }
++
++    /** Bind the claim to a statement's figure and the late charge it bore as shown then. */
++    public void bind(BigDecimal due, BigDecimal late) {
+         this.stated = true;
+         this.statedDue = due;
++        this.statedLate = due == null ? null : late;
+     }
+ 
+     /** Leave the claim unbound: its figure is live again. */
+     public void unbind() {
+         this.stated = false;
+         this.statedDue = null;
++        this.statedLate = null;
+     }
+ 
+     public LocalDate getDeferredUntil() {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 0cf210a..e29ab54 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -45,13 +45,14 @@ public class ClaimController {
+      *  {@code openedBy} is the user who opened the claim (kept when it is voided), or null for a draft;
+      *  {@code editedBy} is the user who last edited the claim, or null when never edited;
+      *  {@code stated} is whether the person's last statement bound it, to {@code statedDue} (two
+-     *  decimals, or null when it had no figure). */
++     *  decimals, or null when it had no figure), with the late charge {@code statedLate} it bore as
++     *  shown then (two decimals, or null). */
+     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
+             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
+             LocalDate dueBy, List<LogLine> log, boolean deferred, LocalDate deferredUntil, int proofs,
+             String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
+             List<String> tags, String voidReason, List<CommentLine> comments, String editedBy,
+-            Long settleBatch, List<LineView> lines, Long added, boolean waived) {
++            Long settleBatch, List<LineView> lines, Long added, boolean waived, String statedLate) {
+         /** {@code deferred} is whether the claim's deferral date is still after the sheet's
+          *  {@code today} (whatever its status since), and
+          *  {@code deferredUntil} the date it was last deferred until (null when never deferred). */
+@@ -73,7 +74,8 @@ public class ClaimController {
+                     c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(),
+                     c.getTags() == null ? List.of() : List.of(c.getTags().split(",")), c.getVoidReason(),
+                     comments.stream().map(CommentLine::of).toList(), c.getEditedBy(),
+-                    c.getSettleBatch(), lines.stream().map(LineView::of).toList(), c.getAddedStamp(), c.isWaived());
++                    c.getSettleBatch(), lines.stream().map(LineView::of).toList(), c.getAddedStamp(), c.isWaived(),
++                    c.getStatedLate() == null ? null : c.getStatedLate().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+index 30a72a3..c09aa52 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+@@ -187,7 +187,7 @@ public class PersonTransferService {
+             copy.setVoidReason(c.getVoidReason());
+             copy.setListSeq(claims.nextListSeq());
+             if (c.isStated()) {
+-                copy.bind(c.getStatedDue());
++                copy.bind(c.getStatedDue(), c.getStatedLate());
+             }
+             copies.put(c.getId(), copy);
+         }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 511b157..eda86cd 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -370,9 +370,14 @@ public class Sheet {
+      * plus its grace ({@link #lateFrom}; {@code grade} is its person's grade on the claim's date) is before the
+      * sheet's today, for each full 30 days it is overdue the late percent in force on that boundary date (due-by
+      * plus grace plus 30, 60, 90 ... days) of the figure plus the charges of the boundaries before it, each rounded to two decimals by the claim's date
+-     * and added up (see {@link #roundingOn}); otherwise (or with no figure) 0.00.
++     * and added up (see {@link #roundingOn}); otherwise (or with no figure) 0.00. An open claim bound by a
++     * statement bears instead the late charge the statement bound it to.
+      */
+     public BigDecimal lateCharge(Claim claim, String grade, BigDecimal figure) {
++        // An open claim bound by a statement bears the late charge it was bound to, as shown then.
++        if (figure != null && claim.isStated() && claim.getStatedLate() != null && claim.getStatus().isOpen()) {
++            return claim.getStatedLate();
++        }
+         // A deferred claim is not overdue, so bears no late charge while deferred.
+         return lateCharge(claim, grade, figure, claim.getStatus().isOpen() && !claim.isDeferredOn(today));
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index 3322d82..a61497e 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -149,7 +149,8 @@ public class StatementService {
+             }
+             BigDecimal figure = figure(was, net.officefloor.hq.app.rate.RateChain.forClaim(ratesThen, then.gradeOn(was.getDate()), was),
+                     RollupService.rounding(Optional.of(sheetThen), was, claimsThen.values()));
+-            c.bind(figure);
++            // The claim is bound to its due as shown then, late charge included.
++            c.bind(figure, boundLate(sheetThen, was, then.gradeOn(was.getDate()), figure));
+             counted++;
+             if (figure != null) {
+                 total = total.add(sheetThen.dueOf(was, then.gradeOn(was.getDate()), figure));
+@@ -187,13 +188,14 @@ public class StatementService {
+             }
+             BigDecimal figure = figure(c, rates.forClaim(sheetId, person.gradeOn(c.getDate()), c),
+                     RollupService.rounding(Optional.of(sheet), c, personClaims));
+-            c.bind(figure);
++            String grade = person.gradeOn(c.getDate());
++            BigDecimal due = figure == null ? null : sheet.dueOf(c, grade, figure);
++            // The statement binds the rate figure (not the floored one) and the late charge as shown
++            // now (an already bound one stays as it is); the floor keeps following the sheet's today.
++            c.bind(figure, boundLate(sheet, c, grade, figure));
+             counted++;
+             if (figure != null) {
+-                // The statement binds the rate figure (not the floored one); the late charge and the
+-                // floor keep following the sheet's today, but the due-total recorded includes them
+-                // as they stand now.
+-                total = total.add(sheet.dueOf(c, person.gradeOn(c.getDate()), figure));
++                total = total.add(due);
+                 anyFigure = true;
+             }
+         }
+@@ -236,6 +238,15 @@ public class StatementService {
+         rollup.recordChanges(sheetId, user, before);
+     }
+ 
++    /** The late charge a claim is bound to with its figure: the one it shows now (a settled
++     *  claim's frozen figure bears none to bind); null with no figure. */
++    private static BigDecimal boundLate(Sheet sheet, Claim c, String grade, BigDecimal figure) {
++        if (figure == null || c.getSettledDue() != null) {
++            return null;
++        }
++        return sheet.lateCharge(c, grade, figure);
++    }
++
+     /** A counting claim's figure in its person's due-total now: a settled claim's frozen figure, else
+      *  the figure the last statement bound it to, else (live: not settled, or settled with no figure) its amount at the grade's rate in force on the
+      *  claim's date (before late charge and floor); null when it has none. */
+diff --git a/src/main/resources/db/migration/V98__claim_stated_late.sql b/src/main/resources/db/migration/V98__claim_stated_late.sql
+new file mode 100644
+index 0000000..675e90f
+--- /dev/null
++++ b/src/main/resources/db/migration/V98__claim_stated_late.sql
+@@ -0,0 +1,4 @@
++-- The late charge a claim's last statement bound it to, with stated_due: while the claim is bound
++-- (and open) it bears this late charge instead of one following the sheet's today. Null when the
++-- claim is not bound, or was bound with no figure.
++ALTER TABLE claim ADD COLUMN stated_late DECIMAL(14, 2);
