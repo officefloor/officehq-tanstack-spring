@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { SheetMain } from '../../slots/defs/sheetMain';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
-import { usePeople } from '../people/people';
+import { nameWithGrade, usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import { showHundredths } from '../rates/rates';
 import { usePersonDueOf } from '../rates/rates.slot';
@@ -70,10 +70,13 @@ function CrewRow({ sheetId, user, crew }: { sheetId: string; user: string; crew:
     once(() => add.mutateAsync(personId));
   };
 
+  const lead = people.find((p) => p.id === crew.lead.personId);
+  const leadShown = lead ? nameWithGrade(lead) : crew.lead.name;
+
   return (
     <li data-testid={`crew-row-${crew.name}`}>
       <strong data-testid="crew-name">{crew.name}</strong> lead{' '}
-      <span data-testid="crew-lead">{crew.lead.name}</span> due total{' '}
+      <span data-testid="crew-lead">{leadShown}</span> due total{' '}
       <CrewDueTotal sheetId={sheetId} user={user} crew={crew} />
       <ul>
         {crew.members.map((m) => (

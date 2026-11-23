@@ -4,7 +4,7 @@ import { postJson } from '../../api/http';
 import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { useClaims } from '../claims/claims';
-import { usePeople } from '../people/people';
+import { nameWithGrade, usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import type { Claim } from '../claims/claims';
 import { hundredths, roundHalfEven, showHundredths } from '../rates/rates';
@@ -81,7 +81,7 @@ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: strin
     <td>
       {shows('patrons') && (
         <>
-        <span data-testid="person-patrons">{patrons.map((p) => `${p.patron.name} ${p.share}`).join(', ')}</span>{' '}
+        <span data-testid="person-patrons">{patrons.map((p) => `${nameWithGrade(p.patron)} ${p.share}`).join(', ')}</span>{' '}
         </>
       )}
       {shows('backing') && (

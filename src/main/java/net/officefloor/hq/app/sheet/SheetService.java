@@ -124,9 +124,9 @@ public class SheetService {
         return new Consolidated(count, due.toPlainString(), overdue.toPlainString());
     }
 
-    /** One person found by a tree search: their sheet, name and due-total (plain, two decimals,
-     *  or n/a). */
-    public record Found(String sheet, String name, String dueTotal) {
+    /** One person found by a tree search: their sheet, name, grade in force on that sheet's today
+     *  (null when unknown) and due-total (plain, two decimals, or n/a). */
+    public record Found(String sheet, String name, String grade, String dueTotal) {
     }
 
     /** Every person on the sheet and every other sheet of its tree whose name or an alias contains
@@ -141,6 +141,7 @@ public class SheetService {
         java.util.List<Found> out = new java.util.ArrayList<>();
         for (String sheet : order) {
             RollupService.Snapshot figures = rollup.snapshot(sheet);
+            LocalDate sheetToday = today(sheet);
             java.util.Map<Long, net.officefloor.hq.app.person.Person> byId = new java.util.HashMap<>();
             people.findBySheetIdOrderByPositionAscIdAsc(sheet).forEach(p -> byId.put(p.getId(), p));
             figures.people().forEach((personId, f) -> {
@@ -148,7 +149,7 @@ public class SheetService {
                 boolean matches = needle.isEmpty() || matches(p == null ? f.name() : p.getName(), needle)
                         || (p != null && p.getAliases().stream().anyMatch(a -> matches(a, needle)));
                 if (matches) {
-                    out.add(new Found(sheet, f.name(), f.due() == null ? "n/a" : f.due().toPlainString()));
+                    out.add(new Found(sheet, f.name(), p == null ? null : p.gradeOn(sheetToday), f.due() == null ? "n/a" : f.due().toPlainString()));
                 }
             });
         }

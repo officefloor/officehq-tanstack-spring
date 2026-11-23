@@ -69,6 +69,12 @@ export function gradeOn(person: Person, day: string): string {
 }
 
 /** The search-param key of the "show retired" toggle: off unless set; loading a sheet leaves it. */
+/** How the screen shows a person's name: `<name> (<grade in force on the sheet's today>)`.
+ *  Exports, audit lines, import/paste boxes and selects keep the plain name. */
+export function nameWithGrade(person: Pick<Person, 'name' | 'grade'>): string {
+  return `${person.name} (${person.grade})`;
+}
+
 export const SHOW_RETIRED = 'showRetired';
 
 export const GRADES = ['A', 'B', 'C'] as const;

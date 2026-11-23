@@ -6,7 +6,7 @@ import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetMain } from '../../slots/defs/sheetMain';
 import { asFlag, asNumber, asString, useSearchParam } from '../../url/useSearchParam';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
-import { GRADES, SHOW_RETIRED, peopleKey, usePeople } from './people';
+import { GRADES, SHOW_RETIRED, nameWithGrade, peopleKey, usePeople } from './people';
 import type { Person } from './people';
 import { AMOUNT, claimsKey } from '../claims/claims';
 import { usePersonDueOf } from '../rates/rates.slot';
@@ -356,7 +356,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
         <tbody>
           {sortPeople((people.data ?? []).filter((p) => showRetired || !p.retired), sortKey, dueOf).map((p) => (
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
-              <td data-testid="person-name">{p.name}</td>
+              <td data-testid="person-name">{nameWithGrade(p)}</td>
               <td data-testid="person-grade">{p.grade}</td>
               {shows('terms') && <td data-testid="person-terms">{termsText(p.terms)}</td>}
               {shows('contact') && <td data-testid="person-contact">{p.contact ?? ''}</td>}
