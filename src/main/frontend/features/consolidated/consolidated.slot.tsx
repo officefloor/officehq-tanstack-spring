@@ -2,10 +2,19 @@ import { useEffect, useState } from 'react';
 import { useIsFetching, useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { SheetMain } from '../../slots/defs/sheetMain';
+import { GRADES } from '../people/people';
+import { STATUSES } from '../summary/summary.slot';
 
 /** The consolidated figures: the people, and each sheet's due- and overdue-totals added up
- *  (plain, two decimals). */
-type Consolidation = { people: number; dueTotal: string; overdueTotal: string };
+ *  (plain, two decimals); per grade, the due-totals of the people on it (retired left out) added
+ *  up (a grade nobody holds is absent); per status, the count of claims in it. */
+type Consolidation = {
+  people: number;
+  dueTotal: string;
+  overdueTotal: string;
+  gradeDueTotals: Record<string, string>;
+  statusCounts: Record<string, number>;
+};
 
 const isConsolidated = (key: readonly unknown[]) => key[0] === 'sheet' && key[2] === 'consolidated';
 
@@ -39,6 +48,40 @@ function Consolidated({ sheetId }: { sheetId: string; user: string }) {
         total:{' '}
         <strong data-testid="consolidated-overdue-total">{figures ? figures.overdueTotal : ''}</strong>
       </p>
+      <table data-testid="consolidated-grades">
+        <thead>
+          <tr>
+            <th>Grade</th>
+            <th>Due total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {GRADES.map((g) => (
+            <tr key={g} data-testid={`consolidated-grade-${g}`}>
+              <td>{g}</td>
+              <td data-testid={`consolidated-grade-${g}-due-total`}>
+                {figures ? (figures.gradeDueTotals[g] ?? '0.00') : ''}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table data-testid="consolidated-statuses">
+        <thead>
+          <tr>
+            <th>Status</th>
+            <th>Claims</th>
+          </tr>
+        </thead>
+        <tbody>
+          {STATUSES.map((s) => (
+            <tr key={s} data-testid={`consolidated-status-${s}`}>
+              <td>{s}</td>
+              <td data-testid={`consolidated-status-${s}-count`}>{figures ? (figures.statusCounts[s] ?? 0) : ''}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }

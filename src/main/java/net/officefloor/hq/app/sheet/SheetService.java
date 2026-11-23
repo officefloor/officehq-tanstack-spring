@@ -97,8 +97,11 @@ public class SheetService {
     }
 
     /** The consolidated figures over the sheet and its descendants: the people on them, and each
-     *  sheet's due- and overdue-totals added up (plain, two decimals). */
-    public record Consolidated(int people, String dueTotal, String overdueTotal) {
+     *  sheet's due- and overdue-totals added up (plain, two decimals); per grade, the due-totals of
+     *  the people on it (retired people left out, n/a adding nothing) added up; per status, the
+     *  count of claims in it. */
+    public record Consolidated(int people, String dueTotal, String overdueTotal,
+            java.util.Map<String, String> gradeDueTotals, java.util.Map<String, Integer> statusCounts) {
     }
 
     /** The consolidated figures as they stand now. */
@@ -115,13 +118,26 @@ public class SheetService {
         int count = 0;
         java.math.BigDecimal due = java.math.BigDecimal.ZERO.setScale(2);
         java.math.BigDecimal overdue = java.math.BigDecimal.ZERO.setScale(2);
+        java.util.Map<String, java.math.BigDecimal> gradeDue = new java.util.TreeMap<>();
+        java.util.Map<String, Integer> statusCounts = new java.util.LinkedHashMap<>();
+        for (net.officefloor.hq.app.claim.ClaimStatus s : net.officefloor.hq.app.claim.ClaimStatus.values()) {
+            statusCounts.put(s.name(), 0);
+        }
         for (String sheet : withDescendants(id)) {
             RollupService.Snapshot figures = day == null ? rollup.snapshot(sheet) : rollup.snapshotAsOf(sheet, day);
             count += figures.people().size();
             due = due.add(figures.dueTotal());
             overdue = overdue.add(figures.overdueTotal());
+            figures.gradeDue().forEach((g, d) -> {
+                if (g != null) {
+                    gradeDue.merge(g, d, java.math.BigDecimal::add);
+                }
+            });
+            figures.statusCounts().forEach((s, n) -> statusCounts.merge(s.name(), n, Integer::sum));
         }
-        return new Consolidated(count, due.toPlainString(), overdue.toPlainString());
+        java.util.Map<String, String> gradeDueTotals = new java.util.TreeMap<>();
+        gradeDue.forEach((g, d) -> gradeDueTotals.put(g, d.setScale(2).toPlainString()));
+        return new Consolidated(count, due.toPlainString(), overdue.toPlainString(), gradeDueTotals, statusCounts);
     }
 
     /** One person found by a tree search: their sheet, name, grade in force on that sheet's today

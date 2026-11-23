@@ -50,7 +50,12 @@ public class RollupService {
 
     /** Every person's figures (in the order they were added) and the sheet's totals. */
     public record Snapshot(Map<Long, Figures> people, BigDecimal claimedTotal, BigDecimal dueTotal,
-            BigDecimal overdueTotal) {
+            BigDecimal overdueTotal, Map<String, BigDecimal> gradeDue, Map<ClaimStatus, Integer> statusCounts) {
+
+        public Snapshot(Map<Long, Figures> people, BigDecimal claimedTotal, BigDecimal dueTotal,
+                BigDecimal overdueTotal) {
+            this(people, claimedTotal, dueTotal, overdueTotal, Map.of(), Map.of());
+        }
     }
 
     private final PersonRepository people;
@@ -120,6 +125,15 @@ public class RollupService {
         BigDecimal claimedTotal = ZERO;
         List<BigDecimal> dueFigures = new ArrayList<>();
         List<BigDecimal> overdueFigures = new ArrayList<>();
+        // Per grade (in force on the sheet's today), the due-totals of the people not retired on it
+        // (n/a adds nothing); per status, the count of the sheet's claims in it.
+        Map<String, BigDecimal> gradeDue = new LinkedHashMap<>();
+        Map<ClaimStatus, Integer> statusCounts = new java.util.EnumMap<>(ClaimStatus.class);
+        for (Claim c : all) {
+            if (c.getStatus() != null) {
+                statusCounts.merge(c.getStatus(), 1, Integer::sum);
+            }
+        }
         for (Person p : sheetPeople) {
             Optional<Rate> rate = today == null ? Optional.empty() : inForce(sheetRates, p.gradeOn(today), today);
             BigDecimal claimed = ZERO;
@@ -157,10 +171,13 @@ public class RollupService {
             claimedTotal = claimedTotal.add(claimed);
             if (personDue != null) {
                 dueFigures.add(personDue);
+                if (!p.isRetired()) {
+                    gradeDue.merge(p.gradeOn(today), personDue, BigDecimal::add);
+                }
             }
         }
         return new Snapshot(figures, claimedTotal.setScale(2), trimmedSum(dueFigures).setScale(2),
-                trimmedSum(overdueFigures).setScale(2));
+                trimmedSum(overdueFigures).setScale(2), gradeDue, statusCounts);
     }
 
     /** The sheet's total of the people's figures: with three or more figures, the single highest
