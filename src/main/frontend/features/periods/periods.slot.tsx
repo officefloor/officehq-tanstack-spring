@@ -20,7 +20,7 @@ type Fields = { name: string; from: string; to: string };
 const EMPTY: Fields = { name: '', from: '', to: '' };
 
 /** An open period's due-total (a closed one shows the total fixed at closing): the figures (with late charges) of the claims that count whose date falls in it. */
-function periodDue(period: Period, claims: Claim[], people: Person[], rate: RateOn, floor: bigint, late: Late): bigint {
+export function periodDue(period: Period, claims: Claim[], people: Person[], rate: RateOn, floor: bigint, late: Late): bigint {
   let total = 0n;
   for (const c of claims) {
     if (c.date < period.from || c.date > period.to) continue;
