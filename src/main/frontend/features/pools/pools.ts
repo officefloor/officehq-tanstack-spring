@@ -25,9 +25,9 @@ export type PoolMember = {
 /** The key a member is shown under in its row's data-testid: the person's id, or pool-<name>. */
 export const memberKey = (m: PoolMember) => (m.pool !== null ? `pool-${m.pool}` : String(m.personId));
 
-/** A pool: its name, its total share (two decimals), whether that total is exactly 100.00, and its
- *  members in the order they were added. */
-export type Pool = { name: string; totalShare: string; balanced: boolean; members: PoolMember[] };
+/** A pool: its name, its total share (two decimals), whether that total is exactly 100.00, its
+ *  members in the order they were added, and a number ordering pools by when they were added. */
+export type Pool = { name: string; totalShare: string; balanced: boolean; members: PoolMember[]; added: number };
 
 /** The query key for the sheet's pools; loading the sheet resets everything under ['sheet', id]. */
 export const poolsKey = (sheetId: string) => ['sheet', sheetId, 'pools'] as const;

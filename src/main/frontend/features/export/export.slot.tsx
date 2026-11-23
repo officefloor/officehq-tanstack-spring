@@ -7,6 +7,7 @@ import { withLate } from '../terms/terms';
 import { personDue } from '../rates/rates.slot';
 import { useSheetToday } from '../sheet/sheetToday';
 import { useLate } from '../terms/terms';
+import { usePools } from '../pools/pools';
 
 /** A CSV field: wrapped in double quotes (inner quotes doubled) when it holds a comma, a quote or a line break. */
 export function csvField(value: string): string {
@@ -33,6 +34,7 @@ function ExportPeople({ sheetId, user }: { sheetId: string; user: string }) {
   const cap = useCap(sheetId);
 
   const periods = usePeriods(sheetId);
+  const pools = usePools(sheetId);
 
   const save = (csv: string, name: string) => {
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
@@ -80,6 +82,19 @@ function ExportPeople({ sheetId, user }: { sheetId: string; user: string }) {
     save(toCsv(rows), `people-${sheetId}.csv`);
   };
 
+  /** Every pool member: pools in the order added, members in the order added, a pool member as
+   *  pool:<name>, the cut as the pool shows it (blank when none). Re-read so the cuts are current. */
+  const downloadPools = async () => {
+    const { data } = await pools.refetch();
+    const rows = [['pool', 'member', 'share', 'cut']];
+    for (const p of [...(data ?? [])].sort((a, b) => a.added - b.added)) {
+      for (const m of p.members) {
+        rows.push([p.name, m.pool !== null ? `pool:${m.pool}` : m.name, m.share, m.cut ?? '']);
+      }
+    }
+    save(toCsv(rows), `pools-${sheetId}.csv`);
+  };
+
   return (
     <section data-testid="export-panel">
       <button type="button" data-testid="export-people" onClick={download} disabled={!people.data}>
@@ -87,6 +102,9 @@ function ExportPeople({ sheetId, user }: { sheetId: string; user: string }) {
       </button>{' '}
       <button type="button" data-testid="export-claims" onClick={downloadClaims} disabled={!people.data || !claims.data}>
         Export claims (CSV)
+      </button>{' '}
+      <button type="button" data-testid="export-pools" onClick={() => void downloadPools()}>
+        Export pools (CSV)
       </button>
     </section>
   );

@@ -57,8 +57,8 @@ public class PoolController {
     }
 
     /** A pool as the screen sees it: {@code totalShare} is its members' shares, a retired member's
-     *  counting as given and a member whose dates do not include the sheet's today not counting; {@code balanced} is whether that total is exactly 100.00. */
-    public record PoolView(String name, String totalShare, boolean balanced, List<MemberView> members) {
+     *  counting as given and a member whose dates do not include the sheet's today not counting; {@code balanced} is whether that total is exactly 100.00; {@code added} orders pools by when they were added (ascending). */
+    public record PoolView(String name, String totalShare, boolean balanced, List<MemberView> members, long added) {
     }
 
     /** What was added: its id. */
@@ -168,7 +168,7 @@ public class PoolController {
                         retiredFlags.get(i), cut, str(m.getFromDate()), str(m.getToDate())));
             }
         }
-        PoolView view = new PoolView(p.getName(), total.setScale(2).toPlainString(), balanced, members);
+        PoolView view = new PoolView(p.getName(), total.setScale(2).toPlainString(), balanced, members, p.getId());
         views.put(p.getId(), view);
         return view;
     }
