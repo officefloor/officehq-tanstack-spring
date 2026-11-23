@@ -149,8 +149,9 @@ public class StatementService {
             }
             BigDecimal figure = figure(was, net.officefloor.hq.app.rate.RateChain.forClaim(ratesThen, then.gradeOn(was.getDate()), was),
                     RollupService.rounding(Optional.of(sheetThen), was, claimsThen.values()));
-            // The claim is bound to its due as shown then, late charge included.
-            c.bind(figure, boundLate(sheetThen, was, then.gradeOn(was.getDate()), figure));
+            // The claim is bound to its floored figure as shown then, with the late charge on it.
+            BigDecimal bound = boundFigure(sheetThen, was, figure);
+            c.bind(bound, boundLate(sheetThen, was, then.gradeOn(was.getDate()), bound));
             counted++;
             if (figure != null) {
                 total = total.add(sheetThen.dueOf(was, then.gradeOn(was.getDate()), figure));
@@ -190,9 +191,10 @@ public class StatementService {
                     RollupService.rounding(Optional.of(sheet), c, personClaims));
             String grade = person.gradeOn(c.getDate());
             BigDecimal due = figure == null ? null : sheet.dueOf(c, grade, figure);
-            // The statement binds the rate figure (not the floored one) and the late charge as shown
-            // now (an already bound one stays as it is); the floor keeps following the sheet's today.
-            c.bind(figure, boundLate(sheet, c, grade, figure));
+            // The statement binds the floored figure and the late charge on it as shown now (an
+            // already bound one stays as it is).
+            BigDecimal bound = boundFigure(sheet, c, figure);
+            c.bind(bound, boundLate(sheet, c, grade, bound));
             counted++;
             if (figure != null) {
                 total = total.add(due);
@@ -236,6 +238,12 @@ public class StatementService {
         audit.recordOnCommit("STATEMENT_CANCELLED sheet=" + sheetId + " by=" + user + " name=" + person.getName()
                 + " due-total=" + (last.getDueTotal() == null ? "n/a" : last.getDueTotal().toPlainString()));
         rollup.recordChanges(sheetId, user, before);
+    }
+
+    /** The figure a statement binds a claim to: its figure raised to the floor in force on its date
+     *  (a settled claim's frozen figure stays as it is; a correction has no floor). */
+    private static BigDecimal boundFigure(Sheet sheet, Claim c, BigDecimal figure) {
+        return figure == null || c.getSettledDue() != null ? figure : sheet.floored(c, figure);
     }
 
     /** The late charge a claim is bound to with its figure: the one it shows now (a settled

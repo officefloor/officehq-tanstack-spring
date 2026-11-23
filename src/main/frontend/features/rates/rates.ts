@@ -187,7 +187,7 @@ export function useCap(sheetId: string): bigint | null {
 export const capped = (sum: bigint | null, cap: bigint | null): bigint | null =>
   sum === null || cap === null || sum <= cap ? sum : cap;
 
-/** A live due (a figure plus its late charge) raised last to the floor in force on the claim's date;
+/** A live figure raised to the floor in force on the claim's date (before its late charge);
  *  null (no rate) stays null. A correction (a negative amount) has no floor. */
 export function floored(claim: Claim, d: bigint | null, floor: FloorOn): bigint | null {
   if (d === null || hundredths(claim.amount) < 0n) return d;

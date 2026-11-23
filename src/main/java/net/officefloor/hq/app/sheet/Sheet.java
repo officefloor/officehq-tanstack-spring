@@ -415,11 +415,16 @@ public class Sheet {
 
     /**
      * A claim's live due from its figure (the rate figure, or the figure a statement bound): the
-     * greater of the floor in force on the claim's date and the figure plus its late charge as it
-     * stands on the sheet's today. A correction (a negative amount) has no floor; null stays null.
+     * figure raised first to the floor in force on the claim's date, plus the late charge worked out
+     * on that floored figure as it stands on the sheet's today. A correction (a negative amount) has
+     * no floor; null stays null.
      */
     public BigDecimal liveDue(Claim claim, String grade, BigDecimal figure) {
-        return figure == null ? null : floored(claim, figure.add(lateCharge(claim, grade, figure)));
+        if (figure == null) {
+            return null;
+        }
+        BigDecimal base = floored(claim, figure);
+        return base.add(lateCharge(claim, grade, base));
     }
 
     /** A claim's shown due from its figure: a settled claim's frozen figure as it is (it bears no
@@ -432,8 +437,8 @@ public class Sheet {
                 : liveDue(claim, grade, figure);
     }
 
-    /** A due (figure plus late charge) raised to the floor in force on the claim's date; a correction
-     *  has no floor, and null stays null. */
+    /** A figure (before its late charge) raised to the floor in force on the claim's date; a
+     *  correction has no floor, and null stays null. */
     public BigDecimal floored(Claim claim, BigDecimal due) {
         if (due == null || claim.isCorrection()) {
             return due;

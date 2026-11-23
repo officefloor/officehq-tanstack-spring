@@ -116,12 +116,13 @@ export function lateCharge(claim: Claim, figure: bigint | null, late: Late): big
 }
 
 /** A claim's due from its figure: a settled claim's frozen figure as it is; else the figure (the
- *  rate figure, or the one a statement bound) plus its late charge, raised last to the floor in
- *  force on the claim's date (a correction has no floor). Null stays null. */
+ *  rate figure, or the one a statement bound) raised first to the floor in force on the claim's date
+ *  (a correction has no floor), plus the late charge worked out on that floored figure. Null stays null. */
 export function withLate(claim: Claim, figure: bigint | null, late: Late, floor: FloorOn): bigint | null {
   if (figure === null) return null;
   if (claim.settledDue !== null) return figure;
-  return floored(claim, figure + lateCharge(claim, figure, late), floor);
+  const base = floored(claim, figure, floor) as bigint;
+  return base + lateCharge(claim, base, late);
 }
 
 /** The overdue claims that count (an open claim held by a hold does not), as a count and the sum of

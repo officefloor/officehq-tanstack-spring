@@ -775,7 +775,8 @@ public class ClaimService {
         Person person = person(sheetId, claim.getPersonId());
         String old = dueText(claim);
         BigDecimal figure = liveFigure(sheet, claim, person);
-        claim.setSettledDue(figure == null ? null : sheet.floored(claim, figure.add(sheet.lateChargeAsOpen(claim, person.gradeOn(claim.getDate()), figure))));
+        BigDecimal base = sheet.floored(claim, figure);
+        claim.setSettledDue(base == null ? null : base.add(sheet.lateChargeAsOpen(claim, person.gradeOn(claim.getDate()), base)));
         Claim saved = claims.saveAndFlush(claim);
         logStatus(sheet, user, saved, person);
         audit.recordOnCommit(auditLine("CLAIM_RESETTLED", sheetId, user, person, saved, saved.getNumber())
