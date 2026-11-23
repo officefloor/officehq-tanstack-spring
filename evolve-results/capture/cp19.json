@@ -1,0 +1,64 @@
+{
+  "checkpoint": 19,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp19_quick-add",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A quick-add bar on the people list takes a name and an amount and creates a DRAFT claim with that\namount, dated the sheet's today, with an empty note, for the named person. If the name is not on\nthe sheet the person is created first with grade A. Every rule that applies to the person and\nclaim forms applies here, and a refusal shows an error on the bar. The whole quick-add is one\nchange: a refused claim leaves no new person behind and writes nothing.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA quick-add bar on the people list takes a name and an amount and creates a DRAFT claim with that\namount, dated the sheet's today, with an empty note, for the named person. If the name is not on\nthe sheet the person is created first with grade A. Every rule that applies to the person and\nclaim forms applies here, and a refusal shows an error on the bar. The whole quick-add is one\nchange: a refused claim leaves no new person behind and writes nothing.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "37ebdde9b6980eaf3c018682fa634c3d3b3ce922",
+  "reset_sha": "",
+  "preagent_sha": "6561aa788f7e67e26cff15f43f2d4668fe4f0589",
+  "prev_sha": "6561aa788f7e67e26cff15f43f2d4668fe4f0589",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7167618,
+    "input_tokens": 24,
+    "output_tokens": 6229,
+    "cache_read_tokens": 510589,
+    "cache_creation_tokens": 61246,
+    "num_turns": 12,
+    "duration_ms": 144777,
+    "duration_api_ms": 58271,
+    "model": "claude-opus-5-5",
+    "session_id": "c2d6278e-34d8-4b88-bdb7-b47868eadc8f",
+    "stop_reason": "success",
+    "result_text": "The quick-add bar is in, and `bin/e2e` passes all 4 tests in the spec.\n\n**Server**\n- **New endpoint:** `POST /api/sheets/{sheetId}/quick-add` takes `{user, name, amount}`. It checks the name and amount with the same rules the person and claim forms use: the name can't be blank and is at most 200 characters; the amount is 0.00 or more with up to two decimals.\n- **`QuickAddService.add`:** this runs as a single transaction.\n  - It looks the person up by trimmed name, ignoring case, so `\" dot \"` finds Dot.\n  - If no one has that name, it adds them with grade A through the existing `PersonService.add`.\n  - It then makes the claim through the existing `ClaimService.add`: a draft dated the sheet's today with an empty note.\n  - Because both steps reuse the existing services, every existing rule still applies (including the closed-period check), and the audit lines come out as before: PERSON_ADDED, ROLLUP, then CLAIM_ADDED.\n  - If the claim is refused, the whole transaction rolls back. No new person is left behind, and nothing is written to the audit file, because audit records are only written once the change is saved.\n- **`PersonRepository`:** gained `findBySheetIdAndNameIgnoreCase` for the lookup.\n- **Two people quick-adding the same new name at once:** the second is refused (409), the same way a duplicate name is on the person form.\n\n**Front end** (`features/people/people.slot.tsx`)\n- A `QuickAdd` bar sits under the person form and above the people list, with `quick-name`, `quick-amount`, `quick-submit` and `quick-error`.\n- It refuses a blank name or a malformed amount on screen before sending anything.\n- The error clears as soon as a field changes or the bar is submitted again.\n- After a successful add it clears the bar and reloads the people and claims.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7167618,
+        "num_turns": 12,
+        "duration_ms": 144777,
+        "duration_api_ms": 58271,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp19.agent.jsonl",
+  "agent_diff_file": "cp19.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
