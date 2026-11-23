@@ -133,6 +133,12 @@ public class RoleController {
     }
 
     /** The grace days as entered: a whole number of days, 0 or more, or null (blank) for off. */
+    /** The fiscal year start month, 1 to 12. */
+    public record FiscalStartMonthRequest(
+            @NotBlank @Size(max = 200) String user,
+            @NotNull @Min(1) @Max(12) Integer value) {
+    }
+
     public record GraceDaysRequest(
             @NotBlank @Size(max = 200) String user,
             @Min(0) @Max(36500) Integer value) {
@@ -186,12 +192,13 @@ public class RoleController {
      *  {@code gradeGrace} each grade's grace days, or null for none;
      *  {@code gradeProofThreshold} each grade's proof threshold with two decimals, or null for none;
      *  {@code pot} with two decimals, or null for none;
-     *  {@code parent} the parent sheet's id, or null for none. */
+     *  {@code parent} the parent sheet's id, or null for none;
+     *  {@code fiscalStartMonth} the fiscal year start month, 1 to 12. */
     public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct,
             LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
             Map<String, List<DatedValue>> dated, String proofThreshold, Map<String, String> permissions,
             Integer graceDays, String noteThreshold, LocalDate entryDate, Map<String, Integer> gradeGrace,
-            Map<String, String> gradeProofThreshold, String pot, String parent) {
+            Map<String, String> gradeProofThreshold, String pot, String parent, int fiscalStartMonth) {
     }
 
     /** A dated setting's value from its from-date: two decimals for money and percents, whole days
@@ -241,7 +248,8 @@ public class RoleController {
                 gradeGrace(id),
                 gradeProofThreshold(id),
                 money(service.pot(id)),
-                service.parent(id));
+                service.parent(id),
+                service.fiscalStartMonth(id));
     }
 
     /** The sheet's settings as they stood at the end of {@code day}, each in force on that day. */
@@ -292,7 +300,8 @@ public class RoleController {
                 gradeProof,
                 money(s.getPot()),
                 // The parent is not dated: it shows as it is now.
-                service.parent(sheetId));
+                service.parent(sheetId),
+                s.getFiscalStartMonth());
     }
 
     private Map<String, String> permissions(String sheetId) {
@@ -473,6 +482,13 @@ public class RoleController {
     @PostMapping("/settings/grace-days")
     public SettingsView setGraceDays(@PathVariable String sheetId, @Valid @RequestBody GraceDaysRequest request) {
         service.setGraceDays(sheetId.trim(), request.user().trim(), request.value());
+        return settings(sheetId);
+    }
+
+    @PostMapping("/settings/fiscal-start-month")
+    public SettingsView setFiscalStartMonth(@PathVariable String sheetId,
+            @Valid @RequestBody FiscalStartMonthRequest request) {
+        service.setFiscalStartMonth(sheetId.trim(), request.user().trim(), request.value());
         return settings(sheetId);
     }
 

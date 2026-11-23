@@ -1,6 +1,8 @@
 package net.officefloor.hq.app.period;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -97,6 +99,17 @@ public class PeriodController {
     @PostMapping("/generate")
     public GenerateView generate(@PathVariable String sheetId, @Valid @RequestBody GenerateRequest request) {
         return new GenerateView(service.generate(sheetId.trim(), request.user().trim(), request.from(), request.to()));
+    }
+
+    /** A fiscal year to generate the monthly periods of, by the calendar year it starts in. */
+    public record GenerateFyRequest(@NotBlank @Size(max = 200) String user,
+            @NotNull @Min(1) @Max(9998) Integer year) {
+    }
+
+    /** Generate the twelve monthly periods of fiscal year FY{@code year}, as {@link #generate} does. */
+    @PostMapping("/generate-fy")
+    public GenerateView generateFy(@PathVariable String sheetId, @Valid @RequestBody GenerateFyRequest request) {
+        return new GenerateView(service.generateFiscalYear(sheetId.trim(), request.user().trim(), request.year()));
     }
 
     /** Close a period, fixing its due-total; closing a closed period is refused (409). */

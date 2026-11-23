@@ -88,6 +88,10 @@ public class Sheet {
     private Integer graceDays;
 
     /** The pot, two decimals, shared out over each balanced pool's members; null (blank) is none. */
+    /** The fiscal year start month, 1 to 12 (1 unless set); not dated. */
+    @Column(name = "fiscal_start_month", nullable = false)
+    private int fiscalStartMonth = 1;
+
     @Column(name = "pot", precision = 14, scale = 2)
     private BigDecimal pot;
 
@@ -122,6 +126,7 @@ public class Sheet {
         copy.entryDate = entryDate;
         copy.graceDays = graceDays;
         copy.pot = pot;
+        copy.fiscalStartMonth = fiscalStartMonth;
         copy.lastSettleBatch = lastSettleBatch;
         return copy;
     }
@@ -368,6 +373,14 @@ public class Sheet {
 
     public void setGraceDays(Integer graceDays) {
         this.graceDays = graceDays;
+    }
+
+    public int getFiscalStartMonth() {
+        return fiscalStartMonth;
+    }
+
+    public void setFiscalStartMonth(int fiscalStartMonth) {
+        this.fiscalStartMonth = fiscalStartMonth;
     }
 
     public BigDecimal getPot() {

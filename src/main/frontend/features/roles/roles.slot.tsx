@@ -12,7 +12,7 @@ import type { RoleView, Settings } from './roles';
 /** A setting's field: null until the field is taken up (focused or typed in), showing the value in
  *  force until then; a save sends only the settings that were taken up. */
 type Edits = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null;
-  periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; pot: string | null; parent: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null;
+  periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; fiscalStartMonth: string | null; pot: string | null; parent: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null;
   /** Each grade's own terms as entered (blank: the grade uses the sheet's terms). */
   gradeTerms: Record<string, string | null>;
   /** Each grade's grace days as entered (blank: none). */
@@ -25,9 +25,9 @@ type Edits = { clerkLimit: string | null; floor: string | null; terms: string | 
    *  cap, proof-threshold, note-threshold); blank: from the sheet's today. */
   from: Record<string, string> };
 const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null,
-  periodNumberingFrom: null, entryDate: null, graceDays: null, pot: null, parent: null, cap: null, proofThreshold: null, noteThreshold: null, gradeTerms: {}, gradeGrace: {}, gradeProof: {}, perms: {}, from: {} };
+  periodNumberingFrom: null, entryDate: null, graceDays: null, fiscalStartMonth: null, pot: null, parent: null, cap: null, proofThreshold: null, noteThreshold: null, gradeTerms: {}, gradeGrace: {}, gradeProof: {}, perms: {}, from: {} };
 type Send = { clerkLimit?: string | null; floor?: string; terms?: number; latePct?: string; policyDate?: string | null;
-  periodNumberingFrom?: string | null; entryDate?: string | null; graceDays?: number | null; pot?: string | null; parent?: string | null; cap?: string | null; proofThreshold?: string | null; noteThreshold?: string | null; gradeTerms?: Record<string, number | null>; gradeGrace?: Record<string, number | null>;
+  periodNumberingFrom?: string | null; entryDate?: string | null; graceDays?: number | null; fiscalStartMonth?: number; pot?: string | null; parent?: string | null; cap?: string | null; proofThreshold?: string | null; noteThreshold?: string | null; gradeTerms?: Record<string, number | null>; gradeGrace?: Record<string, number | null>;
   gradeProof?: Record<string, string | null>;
   /** Each action's roles to save (blank: the standing rule). */
   perms?: Record<string, string>;
@@ -127,6 +127,11 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         saved = await postJson<Settings>(`${base}/grace-days`, { user, value: send.graceDays });
         const sent = send.graceDays === null ? '' : String(send.graceDays);
         setEdits((prev) => (prev.graceDays !== null && prev.graceDays.trim() === sent ? { ...prev, graceDays: null } : prev));
+      }
+      if (send.fiscalStartMonth !== undefined) {
+        saved = await postJson<Settings>(`${base}/fiscal-start-month`, { user, value: send.fiscalStartMonth });
+        const sent = String(send.fiscalStartMonth);
+        setEdits((prev) => (prev.fiscalStartMonth !== null && prev.fiscalStartMonth.trim() === sent ? { ...prev, fiscalStartMonth: null } : prev));
       }
       if (send.pot !== undefined) {
         saved = await postJson<Settings>(`${base}/pot`, { user, value: send.pot });
@@ -233,6 +238,8 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
   };
 
   const graceShown = settings?.graceDays === null || settings?.graceDays === undefined ? '' : String(settings.graceDays);
+
+  const fiscalShown = String(settings?.fiscalStartMonth ?? 1);
 
   const permShown = (action: string): string => settings?.permissions?.[action] ?? '';
 
@@ -352,6 +359,14 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       }
       send.graceDays = value === '' ? null : Number(value);
     }
+    if (edits.fiscalStartMonth !== null) {
+      const value = edits.fiscalStartMonth.trim();
+      if (!/^\d{1,2}$/.test(value) || Number(value) < 1 || Number(value) > 12) {
+        setError('Enter the fiscal year start month as a whole number from 1 to 12.');
+        return;
+      }
+      send.fiscalStartMonth = Number(value);
+    }
     if (edits.pot !== null) {
       const value = edits.pot.trim();
       if (value !== '' && !AMOUNT.test(value)) {
@@ -420,6 +435,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       send.cap === undefined &&
       send.periodNumberingFrom === undefined &&
       send.graceDays === undefined &&
+      send.fiscalStartMonth === undefined &&
       send.pot === undefined &&
       send.parent === undefined &&
       send.entryDate === undefined &&
@@ -582,6 +598,19 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         </label>{' '}
         <span>
           now: <span data-testid="setting-grace-days-current">{graceShown}</span>
+        </span>{' '}
+        <label>
+          Fiscal year start month (1 to 12){' '}
+          <input
+            data-testid="setting-fiscal-start-month"
+            inputMode="numeric"
+            value={edits.fiscalStartMonth ?? fiscalShown}
+            onFocus={() => edits.fiscalStartMonth === null && change({ fiscalStartMonth: fiscalShown })}
+            onChange={(e) => change({ fiscalStartMonth: e.target.value })}
+          />
+        </label>{' '}
+        <span>
+          now: <span data-testid="setting-fiscal-start-month-current">{fiscalShown}</span>
         </span>{' '}
         <label>
           Pot (shared out over each balanced pool; blank: none){' '}

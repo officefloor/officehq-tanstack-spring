@@ -15,6 +15,7 @@ import type { FloorOn } from '../rates/rates';
 import type { RateOn } from '../rates/rates';
 import { useLate, withLate } from '../terms/terms';
 import type { Late } from '../terms/terms';
+import { fiscalYearOf, useSettings } from '../roles/roles';
 import { periodOf, periodsKey, usePeriods } from './periods';
 import type { Period } from './periods';
 
@@ -139,10 +140,12 @@ function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string;
   );
 }
 
-/** The form that generates a period per calendar month between two dates, showing how many it made. */
+/** The form that generates a period per calendar month between two dates, or for the twelve months of a
+ *  fiscal year, showing how many it made. */
 function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [fyYear, setFyYear] = useState('');
   const [made, setMade] = useState<number | null>(null);
   const [error, setError] = useState('');
   const queryClient = useQueryClient();
@@ -166,6 +169,27 @@ function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
           : 'The periods could not be generated.',
       ),
   });
+
+  const generateFy = useMutation({
+    mutationFn: (year: number) =>
+      postJson<{ made: number }>(`/api/sheets/${encodeURIComponent(sheetId)}/periods/generate-fy`, { user, year }),
+    onSuccess: async (r) => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+      setMade(r.made);
+    },
+    onError: () => setError('The fiscal year\'s periods could not be generated.'),
+  });
+
+  const submitFy = () => {
+    setError('');
+    setMade(null);
+    const year = fyYear.trim();
+    if (!/^\d{4}$/.test(year) || Number(year) < 1) {
+      setError('Enter the fiscal year as a four-digit year (yyyy).');
+      return;
+    }
+    once(() => generateFy.mutateAsync(Number(year)));
+  };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -211,6 +235,22 @@ function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
       <button type="submit" data-testid="period-generate" disabled={generate.isPending}>
         Generate monthly periods
       </button>{' '}
+      <label>
+        Fiscal year FY{' '}
+        <input
+          data-testid="period-generate-fy-year"
+          inputMode="numeric"
+          placeholder="yyyy"
+          value={fyYear}
+          onChange={(e) => {
+            setFyYear(e.target.value);
+            setError('');
+          }}
+        />
+      </label>{' '}
+      <button type="button" data-testid="period-generate-fy" disabled={generateFy.isPending} onClick={submitFy}>
+        Generate fiscal year
+      </button>{' '}
       <span>
         made <span data-testid="period-generated">{made ?? ''}</span>
       </span>
@@ -231,6 +271,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
   const rate = useRateOn(sheetId);
   const floor = useFloor(sheetId);
   const late = useLate(sheetId, user);
+  const fiscalStart = useSettings(sheetId).data?.fiscalStartMonth ?? 1;
   const [fields, setFields] = useState<Fields>(EMPTY);
   const [error, setError] = useState('');
   const queryClient = useQueryClient();
@@ -314,6 +355,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
             <th>Due total</th>
             <th>Closed</th>
             <th></th>
+            <th>Fiscal year</th>
           </tr>
         </thead>
         <tbody>
@@ -326,6 +368,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
                 {p.closedTotal ?? showHundredths(periodDue(p, claims, people, rate, floor, late))}
               </td>
               <PeriodClose sheetId={sheetId} user={user} period={p} />
+              <td data-testid="period-fy">{fiscalYearOf(p.from, fiscalStart)}</td>
             </tr>
           ))}
         </tbody>

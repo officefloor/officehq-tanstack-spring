@@ -340,6 +340,26 @@ public class RoleService {
         return saved;
     }
 
+    /** The sheet's fiscal year start month, 1 to 12 (1 unless set). */
+    @Transactional(readOnly = true)
+    public int fiscalStartMonth(String sheetId) {
+        return sheetRepository.findById(sheetId).map(Sheet::getFiscalStartMonth).orElse(1);
+    }
+
+    /** Set the sheet's fiscal year start month (1 to 12). Not dated. */
+    @Transactional
+    public Sheet setFiscalStartMonth(String sheetId, String user, int month) {
+        if (month < 1 || month > 12) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The fiscal start month is 1 to 12");
+        }
+        Sheet sheet = sheets.lock(sheetId, user);
+        sheet.setFiscalStartMonth(month);
+        Sheet saved = sheetRepository.saveAndFlush(sheet);
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=fiscal-start-month value="
+                + month);
+        return saved;
+    }
+
     /** The sheet's pot, or null when blank (none). */
     @Transactional(readOnly = true)
     public BigDecimal pot(String sheetId) {

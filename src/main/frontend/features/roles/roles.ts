@@ -23,6 +23,8 @@ export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: st
   /** Each grade's grace days in force on the sheet's today, or null for none: a claim whose person's
    *  grade on its date has grace then is overdue only once its due-by plus the grace is past. */
   gradeGrace?: Record<string, number | null>;
+  /** The fiscal year start month, 1 to 12 (1 unless set): fiscal year FY<yyyy> starts on its first day in yyyy. */
+  fiscalStartMonth?: number;
   /** The pot (two decimals), or null when blank (none): each member of a balanced pool cuts it. */
   pot?: string | null;
   /** The parent sheet's id, or null when none: a grade with no rate in force on a date here takes
@@ -71,6 +73,13 @@ export const DEFAULT_TERMS = 14;
 
 /** A number of days as entered: a whole number, 0 or more. */
 export const DAYS = /^\d{1,5}$/;
+
+/** The fiscal year (FY<yyyy>) a day (yyyy-mm-dd) falls in: named by the calendar year its first day falls in. */
+export function fiscalYearOf(day: string, startMonth: number): string {
+  const year = Number(day.slice(0, 4));
+  const month = Number(day.slice(5, 7));
+  return `FY${month >= startMonth ? year : year - 1}`;
+}
 
 /** The roles a user name can be given. */
 export const ROLES = ['clerk', 'steward', 'viewer'] as const;
