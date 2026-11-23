@@ -180,6 +180,20 @@ public class RoleService {
         return setDated(sheetId, user, Sheet.NOTE_THRESHOLD, value, value == null ? "" : value.toPlainString(), from);
     }
 
+    /** The sheet's rounding mode in force on its today, or null for none. */
+    @Transactional(readOnly = true)
+    public Sheet.Rounding rounding(String sheetId) {
+        return sheetRepository.findById(sheetId).map(s -> s.roundingModeOn(s.getToday())).orElse(null);
+    }
+
+    /** Record the sheet's rounding mode from a date; null (blank) is none, and claims dated then
+     *  round by the policy date. Live figures may move with it. */
+    @Transactional
+    public Sheet setRounding(String sheetId, String user, Sheet.Rounding rounding, LocalDate from) {
+        return setDated(sheetId, user, Sheet.ROUNDING, rounding == null ? null : rounding.code(),
+                rounding == null ? "" : rounding.shown(), from);
+    }
+
     /**
      * Record a dated setting's value from a date (blank: the sheet's today), replacing a value
      * already recorded from that date, and audit it (with {@code from=} when one was given). The

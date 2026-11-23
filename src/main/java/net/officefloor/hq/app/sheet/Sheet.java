@@ -35,6 +35,63 @@ public class Sheet {
     public static final String GRACE = "grace";
     public static final String PROOF_THRESHOLD = "proof-threshold";
     public static final String NOTE_THRESHOLD = "note-threshold";
+    /** The rounding mode; recorded by its {@link Rounding#code()}, blank (null) is none: the policy
+     *  date then decides. */
+    public static final String ROUNDING = "rounding";
+
+    /** A rounding mode a claim's live figures can be set to round by, kept as a dated setting under
+     *  its code. */
+    public enum Rounding {
+        HALF_UP("half-up", 1, RoundingMode.HALF_UP),
+        HALF_EVEN("half-even", 2, RoundingMode.HALF_EVEN);
+
+        private final String name;
+        private final int code;
+        private final RoundingMode mode;
+
+        Rounding(String name, int code, RoundingMode mode) {
+            this.name = name;
+            this.code = code;
+            this.mode = mode;
+        }
+
+        /** The mode as entered and shown: half-up or half-even. */
+        public String shown() {
+            return name;
+        }
+
+        /** The value the mode is recorded under. */
+        public BigDecimal code() {
+            return BigDecimal.valueOf(code).setScale(2);
+        }
+
+        public RoundingMode mode() {
+            return mode;
+        }
+
+        /** The mode entered as {@code name}, if it is one. */
+        public static java.util.Optional<Rounding> parse(String name) {
+            for (Rounding r : values()) {
+                if (r.name.equals(name)) {
+                    return java.util.Optional.of(r);
+                }
+            }
+            return java.util.Optional.empty();
+        }
+
+        /** The mode recorded under a value; null (blank) or unknown is none. */
+        public static Rounding ofCode(BigDecimal value) {
+            if (value == null) {
+                return null;
+            }
+            for (Rounding r : values()) {
+                if (value.compareTo(BigDecimal.valueOf(r.code)) == 0) {
+                    return r;
+                }
+            }
+            return null;
+        }
+    }
 
     /** The values a sheet starts with, before any from-date. */
     public static final BigDecimal START_FLOOR = new BigDecimal("1.00");
@@ -238,9 +295,18 @@ public class Sheet {
         return policyDate != null ? policyDate : today;
     }
 
-    /** How a claim rounding by the given day rounds: half up when the day is before the policy date,
-     *  else half to even. */
+    /** The rounding mode in force on a day, or null when none is (blank). */
+    public Rounding roundingModeOn(LocalDate day) {
+        return Rounding.ofCode(valueOn(ROUNDING, day, null));
+    }
+
+    /** How a claim rounding by the given day rounds: by the rounding mode in force on the day when
+     *  there is one, else half up when the day is before the policy date, else half to even. */
     public RoundingMode roundingOn(LocalDate day) {
+        Rounding set = roundingModeOn(day);
+        if (set != null) {
+            return set.mode();
+        }
         LocalDate policy = effectivePolicyDate();
         return policy != null && day != null && day.isBefore(policy) ? RoundingMode.HALF_UP : RoundingMode.HALF_EVEN;
     }

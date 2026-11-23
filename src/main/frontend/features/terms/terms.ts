@@ -44,14 +44,22 @@ export function roundingDay(claim: Claim, claims: Claim[]): string {
   return corrected ? corrected.date : claim.date;
 }
 
-/** How each claim's live figures round: half up when the day it rounds by is before the sheet's
- *  policy date (blank: the sheet's today), else half to even. */
+/** How each claim's live figures round: by the rounding mode in force on the day it rounds by when
+ *  there is one, else half up when that day is before the sheet's policy date (blank: the sheet's
+ *  today), else half to even. */
 export function useRoundsBy(sheetId: string, user: string): RoundsBy {
-  const policy = useSettings(sheetId).data?.policyDate ?? null;
+  const settings = useSettings(sheetId).data;
+  const policy = settings?.policyDate ?? null;
   const today = useSheetToday(sheetId, user);
   const claims = useClaims(sheetId).data ?? [];
   const policyDate = policy ?? today;
-  return (claim) => roundingOn(roundingDay(claim, claims), policyDate);
+  return (claim) => {
+    const day = roundingDay(claim, claims);
+    const mode = valueOn(settings, 'rounding', day, null);
+    if (mode === 'half-up') return 'up';
+    if (mode === 'half-even') return 'even';
+    return roundingOn(day, policyDate);
+  };
 }
 
 /** The sheet's late percent and today, and how each claim rounds. */

@@ -44,8 +44,11 @@ export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: st
   /** The note threshold (two decimals), or null when blank (none): a claim whose due is above the
    *  threshold in force on its date cannot be opened with an empty note. */
   noteThreshold?: string | null;
+  /** The rounding mode in force on the sheet's today (half-up or half-even), or null when blank
+   *  (none): a claim whose date has one in force rounds its live figures by it, else by the policy date. */
+  rounding?: string | null;
   /** Every value recorded for each dated key (floor, late-pct, terms, terms-A.., grace-A.., clerk-limit, cap,
-   *  proof-threshold, proof-threshold-A.., note-threshold),
+   *  proof-threshold, proof-threshold-A.., note-threshold, rounding),
    *  by from-date ascending; a null value is blank. */
   dated?: Record<string, DatedValue[]>;
   /** The permission matrix: each action's roles as a comma separated list, blank for the standing
@@ -64,6 +67,9 @@ export function valueOn(settings: Settings | undefined, key: string, day: string
   }
   return found === undefined ? start : found.value;
 }
+
+/** The rounding modes a sheet can be set to (blank: none). */
+export const ROUNDING_MODES = ['half-up', 'half-even'] as const;
 
 /** The grades a person can hold, each of which may have terms of its own. */
 export const GRADES = ['A', 'B', 'C'] as const;

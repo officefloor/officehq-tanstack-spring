@@ -108,6 +108,13 @@ public class RoleController {
             LocalDate from) {
     }
 
+    /** The rounding mode as entered: half-up or half-even, or blank (null) for none. */
+    public record RoundingRequest(
+            @NotBlank @Size(max = 200) String user,
+            @Pattern(regexp = "half-up|half-even|") String value,
+            LocalDate from) {
+    }
+
     /** An action's roles as entered: a comma separated list of roles, or blank for the standing rule. */
     public record PermissionRequest(
             @NotBlank @Size(max = 200) String user,
@@ -200,13 +207,14 @@ public class RoleController {
      *  {@code pot} with two decimals, or null for none;
      *  {@code parent} the parent sheet's id, or null for none;
      *  {@code fiscalStartMonth} the fiscal year start month, 1 to 12;
-     *  {@code alertThreshold} with two decimals, or null when off. */
+     *  {@code alertThreshold} with two decimals, or null when off;
+     *  {@code rounding} the rounding mode in force (half-up or half-even), or null for none. */
     public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct,
             LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
             Map<String, List<DatedValue>> dated, String proofThreshold, Map<String, String> permissions,
             Integer graceDays, String noteThreshold, LocalDate entryDate, Map<String, Integer> gradeGrace,
             Map<String, String> gradeProofThreshold, String pot, String parent, int fiscalStartMonth,
-            String alertThreshold) {
+            String alertThreshold, String rounding) {
     }
 
     /** A dated setting's value from its from-date: two decimals for money and percents, whole days
@@ -258,7 +266,8 @@ public class RoleController {
                 money(service.pot(id)),
                 service.parent(id),
                 service.fiscalStartMonth(id),
-                money(service.alertThreshold(id)));
+                money(service.alertThreshold(id)),
+                shown(service.rounding(id)));
     }
 
     /** The sheet's settings as they stood at the end of {@code day}, each in force on that day. */
@@ -311,7 +320,8 @@ public class RoleController {
                 // The parent is not dated: it shows as it is now.
                 service.parent(sheetId),
                 s.getFiscalStartMonth(),
-                money(s.getAlertThreshold()));
+                money(s.getAlertThreshold()),
+                shown(s.roundingModeOn(day)));
     }
 
     private Map<String, String> permissions(String sheetId) {
@@ -329,6 +339,7 @@ public class RoleController {
         for (SheetSetting s : settings) {
             boolean days = s.getKey().startsWith(Sheet.TERMS) || s.getKey().startsWith(Sheet.GRACE + "-");
             String value = s.getValue() == null ? null
+                    : s.getKey().equals(Sheet.ROUNDING) ? shown(Sheet.Rounding.ofCode(s.getValue()))
                     : days ? Integer.toString(s.getValue().intValue())
                     : s.getValue().setScale(2, RoundingMode.UNNECESSARY).toPlainString();
             dated.computeIfAbsent(s.getKey(), k -> new ArrayList<>()).add(new DatedValue(s.getFrom(), value));
@@ -359,6 +370,10 @@ public class RoleController {
             thresholds.put(grade, money(service.gradeProofThreshold(sheetId, grade)));
         }
         return thresholds;
+    }
+
+    private static String shown(Sheet.Rounding rounding) {
+        return rounding == null ? null : rounding.shown();
     }
 
     private static String money(BigDecimal value) {
@@ -458,6 +473,15 @@ public class RoleController {
     public SettingsView setNoteThreshold(@PathVariable String sheetId,
             @Valid @RequestBody NoteThresholdRequest request) {
         service.setNoteThreshold(sheetId.trim(), request.user().trim(), request.value(), request.from());
+        return settings(sheetId);
+    }
+
+    @PostMapping("/settings/rounding")
+    public SettingsView setRounding(@PathVariable String sheetId, @Valid @RequestBody RoundingRequest request) {
+        Sheet.Rounding rounding = request.value() == null || request.value().isBlank() ? null
+                : Sheet.Rounding.parse(request.value().trim())
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "No such rounding mode"));
+        service.setRounding(sheetId.trim(), request.user().trim(), rounding, request.from());
         return settings(sheetId);
     }
 

@@ -6,13 +6,13 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { SheetMain } from '../../slots/defs/sheetMain';
 import { AMOUNT } from '../claims/claims';
 import { PCT, ratesKey } from '../rates/rates';
-import { DAYS, GRADES, PERM_ACTIONS, ROLES, isRolesList, settingsKey, useSettings } from './roles';
+import { DAYS, GRADES, PERM_ACTIONS, ROLES, ROUNDING_MODES, isRolesList, settingsKey, useSettings } from './roles';
 import type { RoleView, Settings } from './roles';
 
 /** A setting's field: null until the field is taken up (focused or typed in), showing the value in
  *  force until then; a save sends only the settings that were taken up. */
 type Edits = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null;
-  periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; fiscalStartMonth: string | null; pot: string | null; alertThreshold: string | null; parent: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null;
+  periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; fiscalStartMonth: string | null; pot: string | null; alertThreshold: string | null; parent: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; rounding: string | null;
   /** Each grade's own terms as entered (blank: the grade uses the sheet's terms). */
   gradeTerms: Record<string, string | null>;
   /** Each grade's grace days as entered (blank: none). */
@@ -22,12 +22,12 @@ type Edits = { clerkLimit: string | null; floor: string | null; terms: string | 
   /** Each action's roles as entered in the permission matrix (blank: the standing rule). */
   perms: Record<string, string | null>;
   /** Each dated setting's from-date as entered, by key (clerk-limit, floor, terms, terms-A.., late-pct,
-   *  cap, proof-threshold, note-threshold); blank: from the sheet's today. */
+   *  cap, proof-threshold, note-threshold, rounding); blank: from the sheet's today. */
   from: Record<string, string> };
 const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null,
-  periodNumberingFrom: null, entryDate: null, graceDays: null, fiscalStartMonth: null, pot: null, alertThreshold: null, parent: null, cap: null, proofThreshold: null, noteThreshold: null, gradeTerms: {}, gradeGrace: {}, gradeProof: {}, perms: {}, from: {} };
+  periodNumberingFrom: null, entryDate: null, graceDays: null, fiscalStartMonth: null, pot: null, alertThreshold: null, parent: null, cap: null, proofThreshold: null, noteThreshold: null, rounding: null, gradeTerms: {}, gradeGrace: {}, gradeProof: {}, perms: {}, from: {} };
 type Send = { clerkLimit?: string | null; floor?: string; terms?: number; latePct?: string; policyDate?: string | null;
-  periodNumberingFrom?: string | null; entryDate?: string | null; graceDays?: number | null; fiscalStartMonth?: number; pot?: string | null; alertThreshold?: string | null; parent?: string | null; cap?: string | null; proofThreshold?: string | null; noteThreshold?: string | null; gradeTerms?: Record<string, number | null>; gradeGrace?: Record<string, number | null>;
+  periodNumberingFrom?: string | null; entryDate?: string | null; graceDays?: number | null; fiscalStartMonth?: number; pot?: string | null; alertThreshold?: string | null; parent?: string | null; cap?: string | null; proofThreshold?: string | null; noteThreshold?: string | null; rounding?: string | null; gradeTerms?: Record<string, number | null>; gradeGrace?: Record<string, number | null>;
   gradeProof?: Record<string, string | null>;
   /** Each action's roles to save (blank: the standing rule). */
   perms?: Record<string, string>;
@@ -172,6 +172,12 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         setEdits((prev) => (prev.noteThreshold !== null && prev.noteThreshold.trim() === (send.noteThreshold ?? '')
           ? { ...prev, noteThreshold: null } : prev));
       }
+      if (send.rounding !== undefined) {
+        saved = await postJson<Settings>(`${base}/rounding`,
+          { user, value: send.rounding, from: send.from['rounding'] ?? null });
+        setEdits((prev) => (prev.rounding !== null && prev.rounding.trim() === (send.rounding ?? '')
+          ? { ...prev, rounding: null } : prev));
+      }
       for (const [action, value] of Object.entries(send.perms ?? {})) {
         saved = await postJson<Settings>(`${base}/perm/${action}`, { user, value });
         setEdits((prev) => {
@@ -269,6 +275,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       ['proof-threshold', edits.proofThreshold, settings?.proofThreshold ?? ''],
       ...GRADES.map((g): [string, string | null, string] => [`proof-threshold-${g}`, edits.gradeProof[g] ?? null, gradeProofShown(settings, g)]),
       ['note-threshold', edits.noteThreshold, settings?.noteThreshold ?? ''],
+      ['rounding', edits.rounding, settings?.rounding ?? ''],
     ];
     const taken: Record<string, string | null> = {};
     for (const [key, edited, shown] of dated) {
@@ -430,6 +437,14 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       }
       send.noteThreshold = value === '' ? null : value;
     }
+    if (taken['rounding'] !== null) {
+      const value = taken['rounding'].trim();
+      if (value !== '' && !(ROUNDING_MODES as readonly string[]).includes(value)) {
+        setError(`Enter a rounding mode (${ROUNDING_MODES.join(' or ')}), or leave it blank for none.`);
+        return;
+      }
+      send.rounding = value === '' ? null : value;
+    }
     for (const action of PERM_ACTIONS) {
       const edited = edits.perms[action] ?? null;
       if (edited === null) continue;
@@ -445,6 +460,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       send.proofThreshold === undefined &&
       send.gradeProof === undefined &&
       send.noteThreshold === undefined &&
+      send.rounding === undefined &&
       send.cap === undefined &&
       send.periodNumberingFrom === undefined &&
       send.graceDays === undefined &&
@@ -724,6 +740,19 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
           now: <span data-testid="setting-note-threshold-current">{settings?.noteThreshold ?? ''}</span>
         </span>{' '}
         {fromField('note-threshold')}{' '}
+        <label>
+          Rounding mode ({ROUNDING_MODES.join(' or ')}; blank: none, the policy date decides){' '}
+          <input
+            data-testid="setting-rounding"
+            value={edits.rounding ?? settings?.rounding ?? ''}
+            onFocus={() => edits.rounding === null && change({ rounding: settings?.rounding ?? '' })}
+            onChange={(e) => change({ rounding: e.target.value })}
+          />
+        </label>{' '}
+        <span>
+          now: <span data-testid="setting-rounding-current">{settings?.rounding ?? ''}</span>
+        </span>{' '}
+        {fromField('rounding')}{' '}
         <fieldset data-testid="settings-permissions">
           <legend>Who may (roles separated by commas; blank: the standing rule)</legend>
           {PERM_ACTIONS.map((action) => (
