@@ -135,14 +135,21 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
   );
 }
 
-/** A claim's due: the figure fixed when it was settled, else its amount times its person's grade
- *  rate in force on the claim's date (n/a when none applies). */
+/** A due figure as a whole number of hundredths, or null for none. */
+const figureOf = (v: string | null): bigint | null => (v === null ? null : hundredths(v));
+
+/** A claim's due: the figure fixed when it was settled, else the figure its person's last statement
+ *  bound it to, else its amount times its person's grade rate in force on the claim's date (n/a when
+ *  none applies). */
 function claimDue(claim: Claim, person: Person, rate: RateOn): bigint | null {
-  return claim.settledDue !== null ? hundredths(claim.settledDue) : due(claim.amount, rate(person.grade, claim.date));
+  if (claim.settledDue !== null) return hundredths(claim.settledDue);
+  if (claim.stated) return figureOf(claim.statedDue);
+  return due(claim.amount, rate(person.grade, claim.date));
 }
 
 /** A person's due-total: the sum of the already-rounded figures of their claims that count (OPEN and
- *  SETTLED). A settled claim keeps its frozen figure; any other is live — its amount times the grade's
+ *  SETTLED). A settled claim keeps its frozen figure; a claim bound by the person's last statement
+ *  keeps the figure it was bound to; any other is live — its amount times the grade's
  *  rate in force on the sheet's today, rounded half to even. Nothing that counts sums to 0.00. With no
  *  rate today the live claims have no figure: the total is n/a unless a settled claim keeps a figure,
  *  in which case it is the sum of the figures there are. */
@@ -152,7 +159,14 @@ function personDue(person: Person, claims: Claim[], rate: RateOn, today: string)
   let anyFigure = false;
   for (const c of claims) {
     if (c.personId !== person.id || !counts(c)) continue;
-    const figure = c.status === 'SETTLED' ? (c.settledDue === null ? null : hundredths(c.settledDue)) : due(c.amount, pct);
+    const figure =
+      c.settledDue !== null
+        ? hundredths(c.settledDue)
+        : c.stated
+          ? figureOf(c.statedDue)
+          : c.status === 'SETTLED'
+            ? null
+            : due(c.amount, pct);
     if (figure === null) continue;
     total += figure;
     anyFigure = true;

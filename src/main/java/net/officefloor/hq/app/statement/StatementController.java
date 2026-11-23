@@ -1,0 +1,54 @@
+package net.officefloor.hq.app.statement;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/sheets/{sheetId}")
+public class StatementController {
+
+    public record StatementRequest(@NotBlank @Size(max = 200) String user) {
+    }
+
+    /** A person's statements: how many, and the last one's due-total (two decimals, null when n/a)
+     *  and date. */
+    public record SummaryView(long personId, int count, String lastDueTotal, LocalDate lastDate) {
+        static SummaryView of(StatementService.Summary s) {
+            return new SummaryView(s.personId(), s.count(),
+                    s.last().getDueTotal() == null ? null
+                            : s.last().getDueTotal().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                    s.last().getStatedOn());
+        }
+    }
+
+    private final StatementService service;
+
+    public StatementController(StatementService service) {
+        this.service = service;
+    }
+
+    /** Each person with a statement, with their count and last statement. */
+    @GetMapping("/statements")
+    public List<SummaryView> list(@PathVariable String sheetId) {
+        return service.summaries(sheetId.trim()).stream().map(SummaryView::of).toList();
+    }
+
+    @PostMapping("/people/{personId}/statements")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void take(@PathVariable String sheetId, @PathVariable long personId,
+            @Valid @RequestBody StatementRequest request) {
+        service.take(sheetId.trim(), request.user().trim(), personId);
+    }
+}

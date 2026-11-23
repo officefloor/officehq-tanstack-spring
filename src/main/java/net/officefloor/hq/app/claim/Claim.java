@@ -47,9 +47,17 @@ public class Claim {
     @Column(name = "settled_due", precision = 14, scale = 2)
     private BigDecimal settledDue;
 
-    /** The user who opened the claim; null for a draft or void claim. */
+    /** The user who opened the claim, kept when it is voided; null for a draft. */
     @Column(name = "opened_by", length = 200)
     private String openedBy;
+
+    /** Whether the person's last statement bound this claim to {@link #statedDue}. */
+    @Column(name = "stated", nullable = false)
+    private boolean stated;
+
+    /** The figure the last statement bound this claim to; null when it had none (no rate). */
+    @Column(name = "stated_due", precision = 14, scale = 2)
+    private BigDecimal statedDue;
 
     protected Claim() {
     }
@@ -128,5 +136,25 @@ public class Claim {
 
     public void setOpenedBy(String openedBy) {
         this.openedBy = openedBy;
+    }
+
+    public boolean isStated() {
+        return stated;
+    }
+
+    public BigDecimal getStatedDue() {
+        return statedDue;
+    }
+
+    /** Bind the claim to a statement's figure. */
+    public void bind(BigDecimal due) {
+        this.stated = true;
+        this.statedDue = due;
+    }
+
+    /** Leave the claim unbound: its figure is live again. */
+    public void unbind() {
+        this.stated = false;
+        this.statedDue = null;
     }
 }

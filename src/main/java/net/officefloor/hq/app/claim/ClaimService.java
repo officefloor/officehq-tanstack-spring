@@ -7,7 +7,6 @@ import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
-import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
@@ -84,15 +83,15 @@ public class ClaimService {
             claim.setNumber(sheets.nextClaimNumber(sheetId, user));
             claim.setOpenedBy(user);
         } else if (status == ClaimStatus.VOID) {
+            // Voiding gives up the number; who opened the claim stays on record.
             claim.setNumber(null);
-            claim.setOpenedBy(null);
         }
         Person person = person(sheetId, claim.getPersonId());
         if (status == ClaimStatus.SETTLED) {
             // Settling fixes the due as it stands now (the grade's rate in force on the claim's date);
             // later rate changes leave it alone.
             claim.setSettledDue(rates.inForce(sheetId, person.getGrade(), claim.getDate())
-                    .map(r -> due(claim.getAmount(), r))
+                    .map(r -> r.dueOn(claim.getAmount()))
                     .orElse(null));
         }
         claim.setStatus(status);
@@ -110,11 +109,6 @@ public class ClaimService {
         }
         audit.recordOnCommit(line);
         return saved;
-    }
-
-    /** An amount times a percent rate, / 100, rounded half to even to two decimals. */
-    private static BigDecimal due(BigDecimal amount, Rate rate) {
-        return amount.multiply(rate.getRate()).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN);
     }
 
     private Person person(String sheetId, long personId) {

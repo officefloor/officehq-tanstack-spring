@@ -62,6 +62,12 @@ public class Rate {
         return fromDate == null || !fromDate.isAfter(day);
     }
 
+    /** The due on an amount at this rate: amount times the percent, / 100, rounded half to even to
+     *  two decimals. */
+    public BigDecimal dueOn(BigDecimal amount) {
+        return amount.multiply(rate).movePointLeft(2).setScale(2, java.math.RoundingMode.HALF_EVEN);
+    }
+
     public BigDecimal getRate() {
         return rate;
     }

@@ -7,8 +7,12 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   number: number | null;
   /** The due fixed when the claim was settled (two decimals); null while its due is live. */
   settledDue: string | null;
-  /** The user who opened the claim; null for a draft or void claim. */
-  openedBy: string | null };
+  /** The user who opened the claim, kept when it is voided; null for a draft. */
+  openedBy: string | null;
+  /** Whether the person's last statement bound the claim: it then shows and totals `statedDue`. */
+  stated: boolean;
+  /** The figure the last statement bound the claim to (two decimals); null when it had none. */
+  statedDue: string | null };
 
 /** A claim's status: DRAFT → OPEN → SETTLED; DRAFT or OPEN → VOID. */
 export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
