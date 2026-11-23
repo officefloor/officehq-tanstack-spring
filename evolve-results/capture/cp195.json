@@ -1,0 +1,64 @@
+{
+  "checkpoint": 195,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp195_statement-export",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A button on each person's row downloads their statement as a CSV file: a header line\nnumber,date,amount,figure,status then one line per claim of theirs bound by their last statement,\noldest first, with the bound figure as the claim shows it.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA button on each person's row downloads their statement as a CSV file: a header line\nnumber,date,amount,figure,status then one line per claim of theirs bound by their last statement,\noldest first, with the bound figure as the claim shows it.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "ef2bb53c27c80a3b74fb0d702451a44c60096070",
+  "reset_sha": "",
+  "preagent_sha": "563b803415c225b5687f4936c51401f0568ed626",
+  "prev_sha": "563b803415c225b5687f4936c51401f0568ed626",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8333616,
+    "input_tokens": 44,
+    "output_tokens": 7761,
+    "cache_read_tokens": 1005188,
+    "cache_creation_tokens": 59616,
+    "num_turns": 23,
+    "duration_ms": 507607,
+    "duration_api_ms": 81416,
+    "model": "claude-opus-5-5",
+    "session_id": "fdfefee7-2209-4e59-835d-86f1b4429331",
+    "stop_reason": "success",
+    "result_text": "Three of the four spec tests pass. All the statement-export checks pass. The one failure comes from a part of the app I didn't touch, and it depends on today's real date.\n\n**What I changed** (front end only; no server or schema changes were needed):\n- `src/main/frontend/features/statements/statements.slot.tsx`: each person's row now has an **Export statement (CSV)** button (`person-export-statement`). It re-reads the claims, keeps the person's claims bound by their last statement, and lists them oldest first. The file starts with the header `number,date,amount,figure,status`. The figure is worked out the same way as the claim's `claim-due` value, so it is the bound figure the claim shows.\n- `src/main/frontend/features/export/export.slot.tsx`: I moved the existing download code into an exported `saveCsv` so both export panels share it. The existing export buttons work as before.\n\n**The failing test:** `statement export scenario 3` fails at spec line 1530. It expects `rate-month-A-2026-04` to be `12.50` and gets `n/a`. It failed the same way on two runs.\n- At that point the screen shows the sheet as of 2026-03-20. The sheet's own rate for grade A stops on 03-25, so for April it should use the parent sheet's 12.50.\n- The parent sheet is created with today set from the real clock (`SheetService`, `LocalDate.now(clock)`), which is now 2026-11-24. Its rates are therefore recorded as made on 11-24, and a view as of 03-20 doesn't include them.\n- The expected value only holds if the system date is on or before 2026-03-20, so it most likely reflects when the test was generated, not something this change broke.\n\nI didn't change how the as-of view handles parent sheets to force this check through, because that is unrelated to the request. If you want it handled, the options are to fake or pin the clock in the e2e environment, or to change how the as-of view reads a parent sheet's rates.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8333616,
+        "num_turns": 23,
+        "duration_ms": 507607,
+        "duration_api_ms": 81416,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp195.agent.jsonl",
+  "agent_diff_file": "cp195.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

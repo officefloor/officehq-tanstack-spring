@@ -1,0 +1,91 @@
+diff --git a/src/main/frontend/features/export/export.slot.tsx b/src/main/frontend/features/export/export.slot.tsx
+index 0a3c3bf..42e8984 100644
+--- a/src/main/frontend/features/export/export.slot.tsx
++++ b/src/main/frontend/features/export/export.slot.tsx
+@@ -19,6 +19,19 @@ export function toCsv(rows: string[][]): string {
+   return rows.map((r) => r.map(csvField).join(',') + '\n').join('');
+ }
+ 
++/** Has the browser download CSV text as a file of the given name. */
++export function saveCsv(csv: string, name: string): void {
++  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
++  const url = URL.createObjectURL(blob);
++  const a = document.createElement('a');
++  a.href = url;
++  a.download = name;
++  document.body.appendChild(a);
++  a.click();
++  a.remove();
++  setTimeout(() => URL.revokeObjectURL(url), 1000);
++}
++
+ /**
+  * Downloads the sheet's people as CSV: name, the grade in force on the sheet's today, the
+  * retired-from date (blank when not retired) and the due-total as the list shows it — every
+@@ -36,17 +49,7 @@ function ExportPeople({ sheetId, user }: { sheetId: string; user: string }) {
+   const periods = usePeriods(sheetId);
+   const pools = usePools(sheetId);
+ 
+-  const save = (csv: string, name: string) => {
+-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+-    const url = URL.createObjectURL(blob);
+-    const a = document.createElement('a');
+-    a.href = url;
+-    a.download = name;
+-    document.body.appendChild(a);
+-    a.click();
+-    a.remove();
+-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+-  };
++  const save = saveCsv;
+ 
+   /** Every claim as its row shows it: people in list order (retired included), each person's
+    *  claims oldest first (the list shows them newest first). */
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index 742a925..b1cc51a 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -4,7 +4,10 @@ import { postJson } from '../../api/http';
+ import { ClaimRow } from '../../slots/defs/claimRow';
+ import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
+ import { useSubmitOnce } from '../../query/useSubmitOnce';
+-import { claimsKey } from '../claims/claims';
++import { claimsKey, useClaims } from '../claims/claims';
++import { saveCsv, toCsv } from '../export/export.slot';
++import { claimDue, showDue, useFloor, useRateOn } from '../rates/rates';
++import { useLate, withLate } from '../terms/terms';
+ import type { Claim } from '../claims/claims';
+ import type { Person } from '../people/people';
+ import { NA } from '../rates/rates';
+@@ -28,6 +31,21 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
+   const queryClient = useQueryClient();
+   const once = useSubmitOnce();
+   const [asOf, setAsOf] = useState('');
++  const claims = useClaims(sheetId);
++  const rate = useRateOn(sheetId);
++  const floor = useFloor(sheetId);
++  const late = useLate(sheetId, user);
++  /** The person's statement as CSV: each claim their last statement bound, oldest first (the list
++   *  is newest first), with the bound figure as the claim's row shows it. Re-read so it is current. */
++  const exportStatement = async () => {
++    act();
++    const { data } = await claims.refetch();
++    const rows = [['number', 'date', 'amount', 'figure', 'status']];
++    for (const c of (data ?? []).filter((c) => c.personId === person.id && c.stated).reverse()) {
++      rows.push([c.number ?? '', c.date, c.amount, showDue(withLate(c, claimDue(c, person, rate, late.roundsBy), late, floor)), c.status]);
++    }
++    saveCsv(toCsv(rows), `statement-${sheetId}-${person.id}.csv`);
++  };
+   const take = useMutation({
+     mutationFn: (date: string) =>
+       postJson<void>(`/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/statements`, {
+@@ -118,6 +136,9 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
+         }}
+       >
+         Cancel statement
++      </button>{' '}
++      <button type="button" data-testid="person-export-statement" onClick={() => void exportStatement()}>
++        Export statement (CSV)
+       </button>
+       {error && (
+         <span role="alert" data-testid="person-error">
