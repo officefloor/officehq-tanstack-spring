@@ -12,6 +12,8 @@ import java.util.Objects;
 import java.util.Optional;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimLogEntry;
+import net.officefloor.hq.app.claim.ClaimLogRepository;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
@@ -56,9 +58,11 @@ public class RollupService {
     private final RateRepository rates;
     private final SheetRepository sheets;
     private final Audit audit;
+    private final ClaimLogRepository log;
 
     public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
-            SheetRepository sheets, Audit audit) {
+            SheetRepository sheets, Audit audit, ClaimLogRepository log) {
+        this.log = log;
         this.people = people;
         this.claims = claims;
         this.rates = rates;
@@ -124,8 +128,10 @@ public class RollupService {
     }
 
     /** Each person's due-total for a date range (inclusive), for every person on the sheet (in the
-     *  order they were added): the figures of their counting claims dated in it, each as it counts
-     *  in their due-total; a claim with no figure adds nothing, and no claims sum to 0.00. */
+     *  order they were added): the figures of their claims dated in it that counted at the end of
+     *  the range's last day — by the status each then had, as its status log records it — each
+     *  figure as it counts in their due-total now; a claim with no figure adds nothing, and no
+     *  claims sum to 0.00. */
     @Transactional(readOnly = true)
     public Map<Long, BigDecimal> dueByPersonBetween(String sheetId, LocalDate from, LocalDate to) {
         List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
@@ -138,9 +144,14 @@ public class RollupService {
             totals.put(p.getId(), ZERO);
         }
         List<Claim> all = claims.findBySheetIdOrderByListSeqDescIdDesc(sheetId);
+        Map<Long, List<ClaimLogEntry>> logs = new java.util.HashMap<>();
+        for (ClaimLogEntry e : log.findBySheetIdOrderByIdAsc(sheetId)) {
+            logs.computeIfAbsent(e.getClaimId(), k -> new ArrayList<>()).add(e);
+        }
         for (Claim c : all) {
             Person p = byId.get(c.getPersonId());
-            if (p == null || !p.counts(c) || c.isDeferredOn(today) || c.getDate().isBefore(from) || c.getDate().isAfter(to)) {
+            if (p == null || c.isDeferredOn(today) || c.getDate().isBefore(from) || c.getDate().isAfter(to)
+                    || !countsAsOf(p, c, statusAsOf(c, logs.getOrDefault(c.getId(), List.of()), to))) {
                 continue;
             }
             BigDecimal figure = figure(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate()), floorOn(sheet, c.getDate()),
@@ -197,6 +208,33 @@ public class RollupService {
                 .filter(o -> Objects.equals(o.getPersonId(), c.getPersonId()) && Objects.equals(o.getNumber(), number))
                 .map(Claim::getDate)
                 .findFirst());
+    }
+
+    /** The status a claim had at the end of {@code day}, by its status log (oldest first): the last
+     *  line on or before the day; null when the claim was added after it. A claim with no log is
+     *  taken at its status now. */
+    private static ClaimStatus statusAsOf(Claim c, List<ClaimLogEntry> lines, LocalDate day) {
+        if (lines.isEmpty()) {
+            return c.getStatus();
+        }
+        ClaimStatus status = null;
+        for (ClaimLogEntry e : lines) {
+            if (!e.getChangedOn().isAfter(day)) {
+                status = e.getStatus();
+            }
+        }
+        return status;
+    }
+
+    /** Whether a person's claim counts, taken at {@code status}: as {@link Person#counts}, by that
+     *  status (OPEN, PENDING and SETTLED do, except an open claim dated in a hold and not bound by a
+     *  statement). */
+    private static boolean countsAsOf(Person p, Claim c, ClaimStatus status) {
+        if (status == null || !status.counts()) {
+            return false;
+        }
+        boolean bound = c.isStated() && status != ClaimStatus.PENDING;
+        return !(status.isOpen() && !bound && p.heldOn(c.getDate()));
     }
 
     /** Whether a claim is overdue: open (OPEN or PENDING) with its due-by before the sheet's today. */

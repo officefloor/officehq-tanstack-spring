@@ -58,6 +58,31 @@ export const boundByStatement = (c: Claim): boolean => c.stated && c.status !== 
 export const countsFor = (c: Claim, person: Person | undefined): boolean =>
   counts(c) && !c.deferred && !(person !== undefined && isOpen(c) && !boundByStatement(c) && heldOn(person, c.date));
 
+/** The status a claim had at the end of a day (yyyy-mm-dd), as its status log records it (the log's
+ *  dates are the sheet's today when each change was made): the last line on or before the day; null
+ *  when the claim was added after it. A claim with no log at all is taken at its status now. */
+export function statusAsOf(c: Claim, day: string): ClaimStatus | null {
+  if (!c.log || c.log.length === 0) return c.status;
+  let status: ClaimStatus | null = null;
+  for (const line of c.log) {
+    if (line.on <= day) status = line.status;
+  }
+  return status;
+}
+
+/** Whether a claim counts toward its person's figure for a period ending on {@code day}: by the
+ *  status it had at the end of that day ({@link statusAsOf}) — OPEN, PENDING and SETTLED do — and,
+ *  as the live rules say, not while deferred, nor an open claim dated within one of its person's
+ *  holds and not bound by a statement. */
+export function countsAsOf(c: Claim, person: Person | undefined, day: string): boolean {
+  const status = statusAsOf(c, day);
+  if (status !== 'OPEN' && status !== 'PENDING' && status !== 'SETTLED') return false;
+  if (c.deferred) return false;
+  const open = status === 'OPEN' || status === 'PENDING';
+  const bound = c.stated && status !== 'PENDING';
+  return !(person !== undefined && open && !bound && heldOn(person, c.date));
+}
+
 /** The query key for the sheet's claims; loading the sheet resets everything under ['sheet', id]. */
 export const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'] as const;
 

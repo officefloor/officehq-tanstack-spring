@@ -6,7 +6,7 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { ClaimRow } from '../../slots/defs/claimRow';
 import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetMain } from '../../slots/defs/sheetMain';
-import { countsFor, useClaims } from '../claims/claims';
+import { countsAsOf, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
 import { usePeople } from '../people/people';
 import type { Person } from '../people/people';
@@ -27,12 +27,13 @@ export function periodDue(period: Period, claims: Claim[], people: Person[], rat
   return people.reduce((acc, p) => acc + personPeriodDue(period, p, claims, rate, floor, late), 0n);
 }
 
-/** A person's live due-total for a period: the figures (with late charges) of their claims that count whose date falls in it. */
+/** A person's live due-total for a period: the figures (with late charges, as shown now) of their claims dated in it that
+ *  counted at the end of the period's last day — by the status each then had ({@link countsAsOf}). */
 export function personPeriodDue(period: Period, person: Person, claims: Claim[], rate: RateOn, floor: FloorOn, late: Late): bigint {
   let total = 0n;
   for (const c of claims) {
     if (c.personId !== person.id || c.date < period.from || c.date > period.to) continue;
-    if (!countsFor(c, person)) continue;
+    if (!countsAsOf(c, person, period.to)) continue;
     total += withLate(c, countingFigure(c, person, rate, floor, late.roundsBy), late) ?? 0n;
   }
   return total;
