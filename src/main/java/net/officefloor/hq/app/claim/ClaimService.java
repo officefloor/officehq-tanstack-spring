@@ -1,8 +1,11 @@
 package net.officefloor.hq.app.claim;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
+import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
@@ -17,11 +20,13 @@ public class ClaimService {
     private final ClaimRepository claims;
     private final PersonRepository people;
     private final SheetService sheets;
+    private final Audit audit;
 
-    public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets) {
+    public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit) {
         this.claims = claims;
         this.people = people;
         this.sheets = sheets;
+        this.audit = audit;
     }
 
     /** The sheet's claims, newest first. */
@@ -34,20 +39,35 @@ public class ClaimService {
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note) {
         sheets.load(sheetId, user);
-        people.findByIdAndSheetId(personId, sheetId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
-        return claims.save(new Claim(sheetId, personId, amount, dateOrToday(sheetId, date), noteOf(note)));
+        Person person = person(sheetId, personId);
+        Claim saved = claims.saveAndFlush(new Claim(sheetId, personId, amount, dateOrToday(sheetId, date), noteOf(note)));
+        audit("CLAIM_ADDED", sheetId, user, person, saved);
+        return saved;
     }
 
     /** Change a claim's amount, date and note; a missing date takes the sheet's today. */
     @Transactional
-    public Claim update(String sheetId, long id, BigDecimal amount, LocalDate date, String note) {
+    public Claim update(String sheetId, String user, long id, BigDecimal amount, LocalDate date, String note) {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
         claim.setAmount(amount);
         claim.setDate(dateOrToday(sheetId, date));
         claim.setNote(noteOf(note));
-        return claims.save(claim);
+        Claim saved = claims.saveAndFlush(claim);
+        audit("CLAIM_EDITED", sheetId, user, person(sheetId, saved.getPersonId()), saved);
+        return saved;
+    }
+
+    private Person person(String sheetId, long personId) {
+        return people.findByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+    }
+
+    private void audit(String event, String sheetId, String user, Person person, Claim claim) {
+        audit.recordOnCommit(event + " sheet=" + sheetId + " by=" + user
+                + " person=" + person.getName()
+                + " amount=" + claim.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString()
+                + " date=" + claim.getDate());
     }
 
     private LocalDate dateOrToday(String sheetId, LocalDate date) {

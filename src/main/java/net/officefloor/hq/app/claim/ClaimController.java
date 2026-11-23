@@ -64,6 +64,6 @@ public class ClaimController {
     @PutMapping("/claims/{id}")
     public ClaimView update(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody ClaimRequest request) {
-        return ClaimView.of(service.update(sheetId.trim(), id, request.amount(), request.date(), request.note()));
+        return ClaimView.of(service.update(sheetId.trim(), request.user().trim(), id, request.amount(), request.date(), request.note()));
     }
 }

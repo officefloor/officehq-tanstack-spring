@@ -55,7 +55,7 @@ public class PersonController {
     @PutMapping("/{id}")
     public PersonView update(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody PersonRequest request) {
-        return PersonView.of(service.update(sheetId.trim(), id, request.name(), request.grade()));
+        return PersonView.of(service.update(sheetId.trim(), request.user().trim(), id, request.name(), request.grade()));
     }
 
     /** A concurrent save that hit the unique-name index is refused like any other duplicate. */

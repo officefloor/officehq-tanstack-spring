@@ -1,6 +1,7 @@
 package net.officefloor.hq.app.person;
 
 import java.util.List;
+import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -13,10 +14,12 @@ public class PersonService {
 
     private final PersonRepository people;
     private final SheetService sheets;
+    private final Audit audit;
 
-    public PersonService(PersonRepository people, SheetService sheets) {
+    public PersonService(PersonRepository people, SheetService sheets, Audit audit) {
         this.people = people;
         this.sheets = sheets;
+        this.audit = audit;
     }
 
     @Transactional(readOnly = true)
@@ -29,18 +32,27 @@ public class PersonService {
         sheets.load(sheetId, user);
         String trimmed = name.trim();
         requireUnique(sheetId, trimmed, -1L);
-        return people.save(new Person(sheetId, trimmed, grade));
+        Person saved = people.saveAndFlush(new Person(sheetId, trimmed, grade));
+        audit("PERSON_ADDED", sheetId, user, saved);
+        return saved;
     }
 
     @Transactional
-    public Person update(String sheetId, long id, String name, String grade) {
+    public Person update(String sheetId, String user, long id, String name, String grade) {
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         String trimmed = name.trim();
         requireUnique(sheetId, trimmed, id);
         person.setName(trimmed);
         person.setGrade(grade);
-        return people.save(person);
+        Person saved = people.saveAndFlush(person);
+        audit("PERSON_EDITED", sheetId, user, saved);
+        return saved;
+    }
+
+    private void audit(String event, String sheetId, String user, Person person) {
+        audit.recordOnCommit(event + " sheet=" + sheetId + " by=" + user
+                + " name=" + person.getName() + " grade=" + person.getGrade());
     }
 
     /** Refuses a name already used by another person on the sheet (ignoring case). */
