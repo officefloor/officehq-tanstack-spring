@@ -60,6 +60,9 @@ public class PersonController {
     }
 
     /** A hold: {@code from} null is from the start, {@code to} null is no end. */
+    public record MoveRequest(@NotBlank @Size(max = 200) String user, @NotBlank String direction) {
+    }
+
     public record HoldView(LocalDate from, LocalDate to) {
     }
 
@@ -101,7 +104,7 @@ public class PersonController {
         this.history = history;
     }
 
-    /** The sheet's people, in the order they were added. */
+    /** The sheet's people, in list order. */
     @GetMapping
     public List<PersonView> list(@PathVariable String sheetId) {
         String sheet = sheetId.trim();
@@ -109,7 +112,7 @@ public class PersonController {
         java.util.Set<String> treeNames = service.treeNames(sheet, -1L);
         if (day != null) {
             return history.listAsOf(sheet, Person.class, day).stream()
-                    .sorted(Comparator.comparing(Person::getId))
+                    .sorted(Person.LIST_ORDER)
                     .map(p -> PersonView.of(p, day, treeNames)).toList();
         }
         LocalDate today = service.today(sheet);
@@ -137,6 +140,14 @@ public class PersonController {
             @Valid @RequestBody AliasRequest request) {
         return PersonView.of(service.addAlias(sheetId.trim(), request.user().trim(), id, request.alias()),
                 service.today(sheetId.trim()), service.treeNames(sheetId.trim(), -1L));
+    }
+
+    /** Move the person up or down the list, swapping them with the one above or below. */
+    @PostMapping("/{id}/move")
+    public PersonView move(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody MoveRequest request) {
+        return PersonView.of(service.move(sheetId.trim(), request.user().trim(), id, request.direction()),
+                service.today(sheetId.trim()));
     }
 
     /** Retire the person from a date (the sheet's today when none is given). */

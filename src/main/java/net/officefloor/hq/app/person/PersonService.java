@@ -33,7 +33,7 @@ public class PersonService {
 
     @Transactional(readOnly = true)
     public List<Person> list(String sheetId) {
-        return people.findBySheetIdOrderByIdAsc(sheetId);
+        return people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
     }
 
     @Transactional
@@ -50,6 +50,7 @@ public class PersonService {
         Person person = new Person(sheetId, trimmed, grade);
         person.setTerms(terms);
         person.setContact(key);
+        person.setPosition(people.nextPosition(sheetId));
         Person saved = people.saveAndFlush(person);
         audit("PERSON_ADDED", sheetId, user, saved, (terms == null ? "" : " terms=" + terms)
                 + (key == null ? "" : " contact=" + key));
@@ -95,6 +96,57 @@ public class PersonService {
         audit("PERSON_EDITED", sheetId, user, saved, termsChange + contactChange);
         rollup.recordChanges(sheetId, user, before);
         return saved;
+    }
+
+    /** Swap a person with the one above (up) or below (down) in the list: PERSON_MOVED with their
+     *  new position (counting from 1). The top person cannot move up nor the bottom one down. */
+    @Transactional
+    public Person move(String sheetId, String user, long id, String direction) {
+        sheets.lock(sheetId, user);
+        List<Person> listed = people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
+        int at = -1;
+        for (int i = 0; i < listed.size(); i++) {
+            if (listed.get(i).getId() == id) {
+                at = i;
+            }
+        }
+        if (at < 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person");
+        }
+        int to;
+        if ("up".equals(direction)) {
+            to = at - 1;
+        } else if ("down".equals(direction)) {
+            to = at + 1;
+        } else {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Move up or down");
+        }
+        if (to < 0 || to >= listed.size()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "That person cannot move that way");
+        }
+        Person person = listed.get(at);
+        Person other = listed.get(to);
+        // Positions may tie (equal positions fall back to the order added): give each its own place.
+        long[] places = new long[listed.size()];
+        boolean distinct = true;
+        for (int i = 0; i < listed.size(); i++) {
+            places[i] = listed.get(i).getPosition();
+            if (i > 0 && places[i] <= places[i - 1]) {
+                distinct = false;
+            }
+        }
+        if (!distinct) {
+            for (int i = 0; i < listed.size(); i++) {
+                listed.get(i).setPosition(i + 1);
+            }
+        }
+        long mine = person.getPosition();
+        person.setPosition(other.getPosition());
+        other.setPosition(mine);
+        people.saveAllAndFlush(listed);
+        audit.recordOnCommit("PERSON_MOVED sheet=" + sheetId + " by=" + user
+                + " name=" + person.getName() + " position=" + (to + 1));
+        return person;
     }
 
     /** Give a person an alias: trimmed, never blank, and never equal (ignoring case) to any name or

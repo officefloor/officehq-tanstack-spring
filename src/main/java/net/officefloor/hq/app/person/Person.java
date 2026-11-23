@@ -71,6 +71,10 @@ public class Person {
     @Column(name = "contact")
     private String contact;
 
+    /** The person's place in the sheet's list: the list runs by position, lowest first. */
+    @Column(name = "position", nullable = false)
+    private long position;
+
     /** Bumped on every save; an edit made from an older version is refused. */
     @Version
     @Column(name = "version", nullable = false)
@@ -157,6 +161,18 @@ public class Person {
 
     public void setContact(String contact) {
         this.contact = contact;
+    }
+
+    /** List order: by position, then by id (the order added). */
+    public static final java.util.Comparator<Person> LIST_ORDER =
+            java.util.Comparator.comparingLong(Person::getPosition).thenComparing(Person::getId);
+
+    public long getPosition() {
+        return position;
+    }
+
+    public void setPosition(long position) {
+        this.position = position;
     }
 
     public long getVersion() {

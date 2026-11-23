@@ -8,8 +8,17 @@ import org.springframework.data.jpa.repository.Lock;
 
 public interface PersonRepository extends JpaRepository<Person, Long> {
 
-    /** The sheet's people in the order they were added. */
-    List<Person> findBySheetIdOrderByIdAsc(String sheetId);
+    /** The sheet's people in list order: by position, then in the order they were added. */
+    List<Person> findBySheetIdOrderByPositionAscIdAsc(String sheetId);
+
+    /** The highest position on the sheet, or 0 when it has no people. */
+    @org.springframework.data.jpa.repository.Query("select coalesce(max(p.position), 0) from Person p where p.sheetId = :sheetId")
+    long maxPosition(@org.springframework.data.repository.query.Param("sheetId") String sheetId);
+
+    /** The position a person new to the sheet takes: the end of the list. */
+    default long nextPosition(String sheetId) {
+        return maxPosition(sheetId) + 1;
+    }
 
     Optional<Person> findByIdAndSheetId(Long id, String sheetId);
 

@@ -80,7 +80,7 @@ public class PoolController {
         String sheet = sheetId.trim();
         List<Pool> pools = service.list(sheet);
         BigDecimal sheetPot = service.pot(sheet);
-        Map<Long, Person> byId = people.findBySheetIdOrderByIdAsc(sheet).stream()
+        Map<Long, Person> byId = people.findBySheetIdOrderByPositionAscIdAsc(sheet).stream()
                 .collect(Collectors.toMap(Person::getId, Function.identity()));
         Map<Long, Pool> poolById = pools.stream().collect(Collectors.toMap(Pool::getId, Function.identity()));
         Map<Long, List<PoolMember>> byPool = service.members(pools).stream()

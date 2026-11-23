@@ -124,6 +124,7 @@ public class PersonTransferService {
         arrived.setTerms(from.getTerms());
         arrived.setContact(from.getContact());
         from.getAliases().forEach(arrived::addAlias);
+        arrived.setPosition(people.nextPosition(target));
         Person saved = people.saveAndFlush(arrived);
 
         // Their claims, in list order (oldest first) so they keep their places relative to each other.
