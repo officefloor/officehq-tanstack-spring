@@ -20,6 +20,9 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { useShowsColumn } from '../columns/columns';
 
 type Fields = { grade: string; pct: string; from: string; to: string };
+/** The months of a calendar year, as mm. */
+const MONTHS = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'];
+
 const EMPTY: Fields = { grade: 'A', pct: '', from: '', to: '' };
 
 /** The sheet's rates, the rate in force on the sheet's today for each grade, and the form that sets one. */
@@ -136,6 +139,33 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
           ))}
         </tbody>
       </table>
+      {today && (
+        <table data-testid="rate-calendar">
+          <thead>
+            <tr>
+              <th>Grade</th>
+              {MONTHS.map((m) => (
+                <th key={m}>{`${today.slice(0, 4)}-${m}`}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {GRADES.map((g) => (
+              <tr key={g}>
+                <td>{g}</td>
+                {MONTHS.map((m) => {
+                  const month = `${today.slice(0, 4)}-${m}`;
+                  return (
+                    <td key={m} data-testid={`rate-month-${g}-${month}`}>
+                      {rateOnChain(chain, g, `${month}-01`) || NA}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       <table data-testid="rate-list">
         <thead>
           <tr>
