@@ -1,0 +1,64 @@
+{
+  "checkpoint": 6,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp06_audit",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Record every change to the sheet in the audit file, one line per change, appended in the order\nthe changes happen:\nPERSON_ADDED name=<name> grade=<grade>, PERSON_EDITED name=<name> grade=<grade>,\nCLAIM_ADDED person=<name> amount=<amount> date=<date>, and CLAIM_EDITED with the same fields.\nEvery line starts with the event, then sheet=<sheet id> and by=<signed-in user>, then the fields\nin the order given, separated by single spaces. Amounts are written exactly as the screen shows\nthem (two decimals) and dates as yyyy-mm-dd. A change that is refused, by any rule now or later,\nwrites no line and changes nothing.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nRecord every change to the sheet in the audit file, one line per change, appended in the order\nthe changes happen:\nPERSON_ADDED name=<name> grade=<grade>, PERSON_EDITED name=<name> grade=<grade>,\nCLAIM_ADDED person=<name> amount=<amount> date=<date>, and CLAIM_EDITED with the same fields.\nEvery line starts with the event, then sheet=<sheet id> and by=<signed-in user>, then the fields\nin the order given, separated by single spaces. Amounts are written exactly as the screen shows\nthem (two decimals) and dates as yyyy-mm-dd. A change that is refused, by any rule now or later,\nwrites no line and changes nothing.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "356d518d88c9c1a90f4fe8db027d53f91a584323",
+  "reset_sha": "",
+  "preagent_sha": "4155b1cf529c582ae0bb8de8399779e792ec972a",
+  "prev_sha": "4155b1cf529c582ae0bb8de8399779e792ec972a",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.4280844000000001,
+    "input_tokens": 16,
+    "output_tokens": 4138,
+    "cache_read_tokens": 276862,
+    "cache_creation_tokens": 36236,
+    "num_turns": 8,
+    "duration_ms": 109119,
+    "duration_api_ms": 36895,
+    "model": "claude-opus-5-5",
+    "session_id": "2fc22d66-7eb8-4938-bed3-23bf03a924f5",
+    "stop_reason": "success",
+    "result_text": "Adding or editing a person or claim now writes a line to the audit file. All 4 tests in `bin/e2e` pass.\n\nThe front end already sent the signed-in user with every save, so I only changed the server:\n\n- **`Audit.java`**: added `recordOnCommit(entry)`. It holds a line back until the database change is saved for good. If a change is refused or undone at any point, including by a rule added later, no line is written.\n- **`PersonService`**: writes `PERSON_ADDED` / `PERSON_EDITED sheet=\u2026 by=\u2026 name=\u2026 grade=\u2026`.\n- **`ClaimService`**: writes `CLAIM_ADDED` / `CLAIM_EDITED sheet=\u2026 by=\u2026 person=<name> amount=\u2026 date=\u2026`. The amount always has two decimals, as on screen, and the date is yyyy-mm-dd.\n- **`PersonController` / `ClaimController`**: the edit endpoints now pass the user through to the services. Before, only the add endpoints did.\n\n**Behaviour changes to know about:**\n- The services now save straight away instead of waiting for the end of the request. This makes a database error, such as two people saved with the same name at once, happen before the audit line is queued.\n- An edit that changes nothing is still logged. For example, setting a grade to the value it already has writes a `PERSON_EDITED` line, because the tests expect that.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.4280844000000001,
+        "num_turns": 8,
+        "duration_ms": 109119,
+        "duration_api_ms": 36895,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp06.agent.jsonl",
+  "agent_diff_file": "cp06.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
