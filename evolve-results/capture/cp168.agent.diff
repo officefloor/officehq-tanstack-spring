@@ -1,0 +1,273 @@
+diff --git a/src/main/frontend/features/crews/crews.slot.tsx b/src/main/frontend/features/crews/crews.slot.tsx
+index 42c56eb..d981b7b 100644
+--- a/src/main/frontend/features/crews/crews.slot.tsx
++++ b/src/main/frontend/features/crews/crews.slot.tsx
+@@ -9,6 +9,7 @@ import type { Person } from '../people/people';
+ import { showHundredths } from '../rates/rates';
+ import { usePersonDueOf } from '../rates/rates.slot';
+ import { crewsKey, useCrews } from './crews';
++import { poolsKey } from '../pools/pools';
+ import type { Crew } from './crews';
+ 
+ /** A crew's due-total: its lead's and its members' due-totals added up, n/a skipped. */
+@@ -42,7 +43,11 @@ function CrewRow({ sheetId, user, crew }: { sheetId: string; user: string; crew:
+         user, personId }),
+     onSuccess: async () => {
+       setChosen('');
+-      await queryClient.invalidateQueries({ queryKey: crewsKey(sheetId) });
++      // A crew is a pool too: its members and shares show among the pools.
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: crewsKey(sheetId) }),
++        queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) }),
++      ]);
+     },
+     onError: () => setError('That member could not be added.'),
+   });
+@@ -114,7 +119,11 @@ function Crews({ sheetId, user }: { sheetId: string; user: string }) {
+     onSuccess: async () => {
+       setName('');
+       setLead('');
+-      await queryClient.invalidateQueries({ queryKey: crewsKey(sheetId) });
++      // A crew is a pool too: its members and shares show among the pools.
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: crewsKey(sheetId) }),
++        queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) }),
++      ]);
+     },
+     onError: () => setError('That crew could not be added.'),
+   });
+diff --git a/src/main/frontend/features/pools/pools.slot.tsx b/src/main/frontend/features/pools/pools.slot.tsx
+index 52946af..60437cc 100644
+--- a/src/main/frontend/features/pools/pools.slot.tsx
++++ b/src/main/frontend/features/pools/pools.slot.tsx
+@@ -107,7 +107,8 @@ function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string
+           </li>
+         ))}
+       </ul>
+-      <select aria-label="Member" data-testid="pool-member-select" value={chosen}
++{!pool.crew && (<>
++            <select aria-label="Member" data-testid="pool-member-select" value={chosen}
+         onChange={(e) => { setChosen(e.target.value); setError(''); }}>
+         <option value="">Person or pool…</option>
+         {people.map((p) => (
+@@ -115,7 +116,7 @@ function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string
+             {p.name}
+           </option>
+         ))}
+-        {pools.map((p) => (
++        {pools.filter((p) => !p.crew).map((p) => (
+           <option key={`pool-${p.name}`} value={POOL_PREFIX + p.name}>
+             {POOL_PREFIX + p.name}
+           </option>
+@@ -132,6 +133,7 @@ function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string
+       <button type="button" data-testid="pool-member-add" disabled={add.isPending} onClick={submit}>
+         Add member
+       </button>
++      </>)}
+       {error && (
+         <span role="alert" data-testid="pool-error">
+           {error}
+diff --git a/src/main/frontend/features/pools/pools.ts b/src/main/frontend/features/pools/pools.ts
+index 1ca9267..f442319 100644
+--- a/src/main/frontend/features/pools/pools.ts
++++ b/src/main/frontend/features/pools/pools.ts
+@@ -26,8 +26,10 @@ export type PoolMember = {
+ export const memberKey = (m: PoolMember) => (m.pool !== null ? `pool-${m.pool}` : String(m.personId));
+ 
+ /** A pool: its name, its total share (two decimals), whether that total is exactly 100.00, its
+- *  members in the order they were added, and a number ordering pools by when they were added. */
+-export type Pool = { name: string; totalShare: string; balanced: boolean; members: PoolMember[]; added: number };
++ *  members in the order they were added, a number ordering pools by when they were added (crews
++ *  after the pools), and whether it is a crew. A crew is a pool of its lead and members at equal
++ *  shares (the remainder on the lead); its members are the crew's, so none are added here. */
++export type Pool = { name: string; totalShare: string; balanced: boolean; members: PoolMember[]; added: number; crew: boolean };
+ 
+ /** The query key for the sheet's pools; loading the sheet resets everything under ['sheet', id]. */
+ export const poolsKey = (sheetId: string) => ['sheet', sheetId, 'pools'] as const;
+diff --git a/src/main/java/net/officefloor/hq/app/crew/CrewService.java b/src/main/java/net/officefloor/hq/app/crew/CrewService.java
+index 3932a1e..8b6f302 100644
+--- a/src/main/java/net/officefloor/hq/app/crew/CrewService.java
++++ b/src/main/java/net/officefloor/hq/app/crew/CrewService.java
+@@ -19,9 +19,11 @@ public class CrewService {
+     private final PersonRepository people;
+     private final SheetService sheets;
+     private final Audit audit;
++    private final net.officefloor.hq.app.pool.PoolRepository pools;
+ 
+     public CrewService(CrewRepository crews, CrewMemberRepository members, PersonRepository people,
+-            SheetService sheets, Audit audit) {
++            SheetService sheets, Audit audit, net.officefloor.hq.app.pool.PoolRepository pools) {
++        this.pools = pools;
+         this.crews = crews;
+         this.members = members;
+         this.people = people;
+@@ -43,7 +45,7 @@ public class CrewService {
+     }
+ 
+     /** Add a crew under its (trimmed) name with a lead, a person of the sheet. A blank name, or one
+-     *  already used on the sheet, is refused. Audited as CREW_ADDED. */
++     *  already used on the sheet by a crew or a pool (a crew is a pool too), is refused. Audited as CREW_ADDED. */
+     @Transactional
+     public Crew add(String sheetId, String user, String name, long leadId) {
+         sheets.lock(sheetId, user);
+@@ -54,6 +56,9 @@ public class CrewService {
+         if (crews.existsBySheetIdAndName(sheetId, key)) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "A crew of that name already exists");
+         }
++        if (pools.existsBySheetIdAndName(sheetId, key)) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "A pool of that name already exists");
++        }
+         Person lead = person(sheetId, leadId);
+         Crew saved = crews.saveAndFlush(new Crew(sheetId, key, lead.getId()));
+         audit.recordOnCommit("CREW_ADDED sheet=" + sheetId + " by=" + user + " name=" + key + " lead=" + lead.getName());
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolController.java b/src/main/java/net/officefloor/hq/app/pool/PoolController.java
+index 875282d..b9f3f63 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolController.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolController.java
+@@ -58,9 +58,13 @@ public class PoolController {
+ 
+     /** A pool as the screen sees it: {@code totalShare} is its members' shares, a retired member's
+      *  counting as given and a member whose dates do not include the sheet's today not counting; {@code balanced} is whether that total is exactly 100.00; {@code added} orders pools by when they were added (ascending). */
+-    public record PoolView(String name, String totalShare, boolean balanced, List<MemberView> members, long added) {
++    public record PoolView(String name, String totalShare, boolean balanced, List<MemberView> members, long added,
++            boolean crew) {
+     }
+ 
++    /** Crews come after the pools in the order added: a crew's {@code added} is this plus its id. */
++    static final long CREW_ADDED_BASE = 1_000_000_000_000L;
++
+     /** What was added: its id. */
+     public record Added(long id) {
+     }
+@@ -72,15 +76,20 @@ public class PoolController {
+     private final net.officefloor.hq.app.history.AsOf asOf;
+     private final net.officefloor.hq.app.history.HistoryService history;
+ 
++    private final net.officefloor.hq.app.crew.CrewService crews;
++
+     public PoolController(PoolService service, PersonRepository people, net.officefloor.hq.app.history.AsOf asOf,
+-            net.officefloor.hq.app.history.HistoryService history) {
++            net.officefloor.hq.app.history.HistoryService history, net.officefloor.hq.app.crew.CrewService crews) {
++        this.crews = crews;
+         this.service = service;
+         this.people = people;
+         this.asOf = asOf;
+         this.history = history;
+     }
+ 
+-    /** The sheet's pools, by name, each with its members in the order they were added. A pool that
++    /** The sheet's pools, by name, each with its members in the order they were added; every crew is
++     *  a pool too, under its name, with its lead and then its members (in the order added) at equal
++     *  shares of 100.00 (as patrons' shares are split, the remainder on the lead). A pool that
+      *  is a member of none has the sheet's pot; a pool that is a member of another has its cut in
+      *  that pool as its pot (none when that pool has no cuts). */
+     @GetMapping
+@@ -118,15 +127,44 @@ public class PoolController {
+             // A pool left out (only by a cycle the service never allows) shows with no pot.
+             out.add(views.computeIfAbsent(p.getId(), id -> view(p, null, byPool, byId, poolById, new HashMap<>(), PoolService.MAX_DEPTH * 4, today)));
+         }
++        // Each crew as a pool of the sheet's pot: its lead and members at equal shares.
++        List<net.officefloor.hq.app.crew.Crew> crewList = crews.list(sheet);
++        Map<Long, List<net.officefloor.hq.app.crew.CrewMember>> crewMembers = crews.members(crewList).stream()
++                .collect(Collectors.groupingBy(net.officefloor.hq.app.crew.CrewMember::getCrewId));
++        for (net.officefloor.hq.app.crew.Crew c : crewList) {
++            List<Long> in = new ArrayList<>();
++            in.add(c.getLeadPersonId());
++            crewMembers.getOrDefault(c.getId(), List.of()).forEach(m -> in.add(m.getPersonId()));
++            // With an as-of date set, a person not yet on the sheet then is not in the crew.
++            in.removeIf(id -> id == null || !byId.containsKey(id));
++            List<PoolMember> of = new ArrayList<>();
++            if (!in.isEmpty()) {
++                BigDecimal each = HUNDRED.divide(BigDecimal.valueOf(in.size()), 2, RoundingMode.HALF_EVEN);
++                BigDecimal remainder = HUNDRED.subtract(each.multiply(BigDecimal.valueOf(in.size())));
++                for (int i = 0; i < in.size(); i++) {
++                    of.add(new PoolMember(null, in.get(i), i == 0 ? each.add(remainder) : each));
++                }
++            }
++            out.add(view(c.getName(), CREW_ADDED_BASE + c.getId(), true, of, sheetPot, byPool, byId, poolById,
++                    new HashMap<>(), 0, today, null));
++        }
++        out.sort(java.util.Comparator.comparing(PoolView::name));
+         return out;
+     }
+ 
+     private PoolView view(Pool p, BigDecimal pot, Map<Long, List<PoolMember>> byPool, Map<Long, Person> byId,
+             Map<Long, Pool> poolById, Map<Long, PoolView> views, int depth, java.time.LocalDate today) {
++        return view(p.getName(), p.getId(), false, byPool.getOrDefault(p.getId(), List.of()), pot, byPool, byId,
++                poolById, views, depth, today, p.getId());
++    }
++
++    /** A pool's view from its members; {@code key} is where it is kept in {@code views} (null: not kept). */
++    private PoolView view(String name, long added, boolean crew, List<PoolMember> of, BigDecimal pot,
++            Map<Long, List<PoolMember>> byPool, Map<Long, Person> byId, Map<Long, Pool> poolById,
++            Map<Long, PoolView> views, int depth, java.time.LocalDate today, Long key) {
+         BigDecimal total = BigDecimal.ZERO.setScale(2);
+         // A member whose dates do not include the sheet's today is left out entirely: not in the
+         // total share, not in the balance, no cut.
+-        List<PoolMember> of = byPool.getOrDefault(p.getId(), List.of());
+         List<Boolean> inForce = new ArrayList<>();
+         List<Boolean> retiredFlags = new ArrayList<>();
+         // A retired member, or one with a hold in force on the sheet's today, gets no cut.
+@@ -158,8 +196,8 @@ public class PoolController {
+             String cut = cuts == null || !inForce.get(i) ? null : cuts.get(i).toPlainString();
+             if (m.getMemberPoolId() != null) {
+                 Pool sub = poolById.get(m.getMemberPoolId());
+-                String name = sub == null ? "" : sub.getName();
+-                members.add(new MemberView(null, name, name, share, false, cut, str(m.getFromDate()), str(m.getToDate())));
++                String subName = sub == null ? "" : sub.getName();
++                members.add(new MemberView(null, subName, subName, share, false, cut, str(m.getFromDate()), str(m.getToDate())));
+                 if (sub != null && depth < PoolService.MAX_DEPTH * 4 && !views.containsKey(sub.getId())) {
+                     view(sub, cuts == null || !inForce.get(i) ? null : cuts.get(i), byPool, byId, poolById, views, depth + 1, today);
+                 }
+@@ -169,8 +207,10 @@ public class PoolController {
+                         retiredFlags.get(i), cut, str(m.getFromDate()), str(m.getToDate())));
+             }
+         }
+-        PoolView view = new PoolView(p.getName(), total.setScale(2).toPlainString(), balanced, members, p.getId());
+-        views.put(p.getId(), view);
++        PoolView view = new PoolView(name, total.setScale(2).toPlainString(), balanced, members, added, crew);
++        if (key != null) {
++            views.put(key, view);
++        }
+         return view;
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolService.java b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+index b98d641..9cce901 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolService.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+@@ -30,9 +30,12 @@ public class PoolService {
+     private final SheetService sheets;
+     private final SheetRepository sheetRepository;
+     private final Audit audit;
++    private final net.officefloor.hq.app.crew.CrewRepository crews;
+ 
+     public PoolService(PoolRepository pools, PoolMemberRepository members, PersonRepository people,
+-            SheetService sheets, SheetRepository sheetRepository, Audit audit) {
++            SheetService sheets, SheetRepository sheetRepository, Audit audit,
++            net.officefloor.hq.app.crew.CrewRepository crews) {
++        this.crews = crews;
+         this.sheetRepository = sheetRepository;
+         this.pools = pools;
+         this.members = members;
+@@ -109,8 +112,8 @@ public class PoolService {
+         return out;
+     }
+ 
+-    /** Add a pool under its (trimmed) name. A blank name, or one already used on the sheet, is
+-     *  refused. Audited as POOL_ADDED. */
++    /** Add a pool under its (trimmed) name. A blank name, or one already used on the sheet by a
++     *  pool or a crew (a crew is a pool too), is refused. Audited as POOL_ADDED. */
+     @Transactional
+     public Pool add(String sheetId, String user, String name) {
+         sheets.lock(sheetId, user);
+@@ -121,6 +124,9 @@ public class PoolService {
+         if (pools.existsBySheetIdAndName(sheetId, key)) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "A pool of that name already exists");
+         }
++        if (crews.existsBySheetIdAndName(sheetId, key)) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "A crew of that name already exists");
++        }
+         Pool saved = pools.saveAndFlush(new Pool(sheetId, key));
+         audit.recordOnCommit("POOL_ADDED sheet=" + sheetId + " by=" + user + " name=" + key);
+         return saved;
