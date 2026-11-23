@@ -114,6 +114,30 @@ public class PeriodService {
         return generate(sheetId, user, first, first.plusMonths(12).minusDays(1));
     }
 
+    /** Generate the four calendar quarters of {@code year} as periods named yyyy-Q1 to yyyy-Q4, each
+     *  as {@link #add} would add it; a quarter whose name is taken or whose days overlap a period on
+     *  the sheet is left out. Returns how many were made. */
+    @Transactional
+    public int generateQuarters(String sheetId, String user, int year) {
+        sheets.lock(sheetId, user);
+        List<Period> existing = new java.util.ArrayList<>(periods.findBySheetIdOrderByFromDateAsc(sheetId));
+        int made = 0;
+        for (int q = 1; q <= 4; q++) {
+            String name = String.format("%04d-Q%d", year, q);
+            LocalDate first = LocalDate.of(year, (q - 1) * 3 + 1, 1);
+            LocalDate last = first.plusMonths(3).minusDays(1);
+            if (existing.stream().anyMatch(p -> p.getName().equalsIgnoreCase(name) || p.overlaps(first, last))) {
+                continue;
+            }
+            Period saved = periods.saveAndFlush(new Period(sheetId, name, first, last));
+            existing.add(saved);
+            audit.recordOnCommit("PERIOD_ADDED sheet=" + sheetId + " by=" + user
+                    + " period=" + saved.getName() + " from=" + saved.getFromDate() + " to=" + saved.getToDate());
+            made++;
+        }
+        return made;
+    }
+
     /** Close a period (open or soft-closed), fixing its due-total afresh as it stands now. Refused
      *  when it is already closed. */
     @Transactional

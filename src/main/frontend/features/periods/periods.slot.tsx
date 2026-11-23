@@ -215,6 +215,7 @@ function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [fyYear, setFyYear] = useState('');
+  const [qYear, setQYear] = useState('');
   const [made, setMade] = useState<number | null>(null);
   const [error, setError] = useState('');
   const queryClient = useQueryClient();
@@ -248,6 +249,30 @@ function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
     },
     onError: () => setError('The fiscal year\'s periods could not be generated.'),
   });
+
+  const generateQuarters = useMutation({
+    mutationFn: (year: number) =>
+      postJson<{ made: number }>(`/api/sheets/${encodeURIComponent(sheetId)}/periods/generate-quarters`, {
+        user,
+        year,
+      }),
+    onSuccess: async (r) => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+      setMade(r.made);
+    },
+    onError: () => setError('The quarterly periods could not be generated.'),
+  });
+
+  const submitQuarters = () => {
+    setError('');
+    setMade(null);
+    const year = qYear.trim();
+    if (!/^\d{4}$/.test(year) || Number(year) < 1) {
+      setError('Enter the year as a four-digit year (yyyy).');
+      return;
+    }
+    once(() => generateQuarters.mutateAsync(Number(year)));
+  };
 
   const submitFy = () => {
     setError('');
@@ -319,6 +344,27 @@ function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
       </label>{' '}
       <button type="button" data-testid="period-generate-fy" disabled={generateFy.isPending} onClick={submitFy}>
         Generate fiscal year
+      </button>{' '}
+      <label>
+        Quarters of{' '}
+        <input
+          data-testid="period-generate-quarters-year"
+          inputMode="numeric"
+          placeholder="yyyy"
+          value={qYear}
+          onChange={(e) => {
+            setQYear(e.target.value);
+            setError('');
+          }}
+        />
+      </label>{' '}
+      <button
+        type="button"
+        data-testid="period-generate-quarters"
+        disabled={generateQuarters.isPending}
+        onClick={submitQuarters}
+      >
+        Generate quarters
       </button>{' '}
       <span>
         made <span data-testid="period-generated">{made ?? ''}</span>
