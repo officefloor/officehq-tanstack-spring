@@ -1,0 +1,92 @@
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index 6526874..742a925 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -75,6 +75,13 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
+         on <span data-testid="person-statement-date">{summary?.lastDate ?? ''}</span>{' '}
+         </>
+       )}
++      <ol data-testid="person-statement-lines">
++        {(summary?.lines ?? []).map((line, i) => (
++          <li key={i} data-testid="person-statement-line-line">
++            {line}
++          </li>
++        ))}
++      </ol>
+       as of{' '}
+       <input
+         type="date"
+diff --git a/src/main/frontend/features/statements/statements.ts b/src/main/frontend/features/statements/statements.ts
+index ba5a62c..87d96b6 100644
+--- a/src/main/frontend/features/statements/statements.ts
++++ b/src/main/frontend/features/statements/statements.ts
+@@ -2,8 +2,9 @@ import { queryOptions, useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ 
+ /** A person's statements: how many, and the last one's due-total (two decimals, null when it was
+- *  n/a) and date (yyyy-mm-dd: the sheet's today when it was taken, or the date it was taken as of). People with none are left out. */
+-export type StatementSummary = { personId: number; count: number; lastDueTotal: string | null; lastDate: string };
++ *  n/a) and date (yyyy-mm-dd: the sheet's today when it was taken, or the date it was taken as of). The lines
++ *  are each statement as '<date> <due-total>', oldest first. People with none are left out. */
++export type StatementSummary = { personId: number; count: number; lastDueTotal: string | null; lastDate: string; lines: string[] };
+ 
+ /** The query key for the sheet's statements; loading the sheet resets everything under ['sheet', id]. */
+ export const statementsKey = (sheetId: string) => ['sheet', sheetId, 'statements'] as const;
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementController.java b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+index e9901b0..fef8162 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementController.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+@@ -28,13 +28,17 @@ public class StatementController {
+     }
+ 
+     /** A person's statements: how many, and the last one's due-total (two decimals, null when n/a)
+-     *  and date. */
+-    public record SummaryView(long personId, int count, String lastDueTotal, LocalDate lastDate) {
++     *  and date; {@code lines} are each statement as "<date> <due-total>", oldest first (by date). */
++    public record SummaryView(long personId, int count, String lastDueTotal, LocalDate lastDate, List<String> lines) {
+         static SummaryView of(StatementService.Summary s) {
+-            return new SummaryView(s.personId(), s.count(),
+-                    s.last().getDueTotal() == null ? null
+-                            : s.last().getDueTotal().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+-                    s.last().getStatedOn());
++            return new SummaryView(s.personId(), s.count(), due(s.last()), s.last().getStatedOn(),
++                    s.byDate().stream().map(st -> st.getStatedOn() + " " + (st.getDueTotal() == null ? "n/a" : due(st)))
++                            .toList());
++        }
++
++        private static String due(Statement st) {
++            return st.getDueTotal() == null ? null
++                    : st.getDueTotal().setScale(2, RoundingMode.UNNECESSARY).toPlainString();
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index 19a7da6..9ada945 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -31,7 +31,13 @@ import org.springframework.web.server.ResponseStatusException;
+ public class StatementService {
+ 
+     /** A person's statements: how many, and the last one (null when none). */
+-    public record Summary(long personId, int count, Statement last) {
++    public record Summary(long personId, int count, Statement last, List<Statement> all) {
++        /** The person's statements, oldest first: by date, then in the order taken. */
++        public List<Statement> byDate() {
++            return all.stream().sorted(java.util.Comparator.comparing(Statement::getStatedOn)
++                    .thenComparing(Statement::getId, java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
++                    .toList();
++        }
+     }
+ 
+     private final StatementRepository statements;
+@@ -74,7 +80,9 @@ public class StatementService {
+             // An absorbed statement (one that came with a merged person) counts but is not the last,
+             // unless the person has no statement of their own.
+             Statement last = was == null || !s.isAbsorbed() || was.last().isAbsorbed() ? s : was.last();
+-            byPerson.put(s.getPersonId(), new Summary(s.getPersonId(), was == null ? 1 : was.count() + 1, last));
++            List<Statement> all = new java.util.ArrayList<>(was == null ? List.of() : was.all());
++            all.add(s);
++            byPerson.put(s.getPersonId(), new Summary(s.getPersonId(), was == null ? 1 : was.count() + 1, last, all));
+         }
+         return List.copyOf(byPerson.values());
+     }
