@@ -72,6 +72,11 @@ public class Claim {
     @Column(name = "corrects")
     private String corrects;
 
+    /** The claim's place in the list: claims are listed newest first by this (descending). A new
+     *  claim, and a claim moved to another person, takes the next value of the sheet's sequence. */
+    @Column(name = "list_seq", nullable = false)
+    private Long listSeq;
+
     protected Claim() {
     }
 
@@ -93,6 +98,20 @@ public class Claim {
 
     public Long getPersonId() {
         return personId;
+    }
+
+    /** Move the claim to another person, listed as their newest claim ({@code listSeq}). */
+    public void moveTo(Long personId, long listSeq) {
+        this.personId = personId;
+        this.listSeq = listSeq;
+    }
+
+    public Long getListSeq() {
+        return listSeq;
+    }
+
+    public void setListSeq(long listSeq) {
+        this.listSeq = listSeq;
     }
 
     public BigDecimal getAmount() {

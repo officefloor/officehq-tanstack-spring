@@ -48,7 +48,7 @@ public class ClaimService {
     /** The sheet's claims, newest first. */
     @Transactional(readOnly = true)
     public List<Claim> list(String sheetId) {
-        return claims.findBySheetIdOrderByIdDesc(sheetId);
+        return claims.findBySheetIdOrderByListSeqDescIdDesc(sheetId);
     }
 
     /** Add a claim for a person; a missing date takes the sheet's today. */
@@ -72,6 +72,7 @@ public class ClaimService {
         requireValidCorrection(sheetId, personId, amount, corrects);
         Claim claim = new Claim(sheetId, personId, amount, day, noteOf(note));
         claim.setCorrects(corrects);
+        claim.setListSeq(claims.nextListSeq());
         Claim saved = claims.saveAndFlush(claim);
         audit("CLAIM_ADDED", sheetId, user, person, saved);
         rollup.recordChanges(sheetId, user, before);
@@ -190,6 +191,45 @@ public class ClaimService {
         Claim saved = claims.saveAndFlush(claim);
         audit.recordOnCommit(auditLine("CLAIM_REJECTED", sheetId, user, person, saved, saved.getNumber())
                 + " reason=" + reason);
+        rollup.recordChanges(sheetId, user, before);
+        return saved;
+    }
+
+    /**
+     * A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. The claim keeps
+     * its number and date, loses any figure a statement bound it to (it is live again until its new
+     * person's next statement) and is listed as its new person's newest claim. A settled or voided
+     * claim cannot move, nor can a correction (it corrects a claim of its own person), nor a claim
+     * in a closed period, nor one dated after the new person's retirement date.
+     */
+    @Transactional
+    public Claim reassign(String sheetId, String user, long id, long toPersonId) {
+        sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (roles.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can reassign a claim");
+        }
+        ClaimStatus status = claim.getStatus();
+        if (status != ClaimStatus.DRAFT && status != ClaimStatus.OPEN && status != ClaimStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A " + status + " claim cannot be reassigned");
+        }
+        if (claim.getCorrects() != null || claim.isCorrection()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A correction cannot be reassigned");
+        }
+        if (claim.getPersonId() == toPersonId) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The claim is already that person's");
+        }
+        Person from = person(sheetId, claim.getPersonId());
+        Person to = person(sheetId, toPersonId);
+        periods.requireOpen(sheetId, claim.getDate());
+        requireNotRetired(to, claim.getDate());
+        claim.unbind();
+        claim.moveTo(to.getId(), claims.nextListSeq());
+        Claim saved = claims.saveAndFlush(claim);
+        audit.recordOnCommit(auditLine("CLAIM_REASSIGNED", sheetId, user, to, saved, saved.getNumber())
+                + " from=" + from.getName() + " to=" + to.getName());
         rollup.recordChanges(sheetId, user, before);
         return saved;
     }

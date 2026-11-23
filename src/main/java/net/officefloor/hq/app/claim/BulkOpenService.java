@@ -40,7 +40,11 @@ public class BulkOpenService {
             personOrder.put(listed.get(i).getId(), i);
         }
         Map<Long, Claim> byId = new HashMap<>();
-        for (Claim c : claims.list(sheetId)) {
+        Map<Long, Integer> listOrder = new HashMap<>();
+        List<Claim> all = claims.list(sheetId);
+        for (int i = 0; i < all.size(); i++) {
+            Claim c = all.get(i);
+            listOrder.put(c.getId(), i);
             if (selected.contains(c.getId())) {
                 byId.put(c.getId(), c);
             }
@@ -49,6 +53,7 @@ public class BulkOpenService {
                 .sorted(Comparator.<Long>comparingInt(id -> byId.containsKey(id)
                                 ? personOrder.getOrDefault(byId.get(id).getPersonId(), Integer.MAX_VALUE)
                                 : Integer.MAX_VALUE)
+                        .thenComparingInt(id -> listOrder.getOrDefault(id, Integer.MAX_VALUE))
                         .thenComparing(Comparator.<Long>reverseOrder()))
                 .toList();
         int opened = 0;

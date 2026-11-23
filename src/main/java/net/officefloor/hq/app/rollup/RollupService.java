@@ -71,7 +71,7 @@ public class RollupService {
         BigDecimal floor = floor(sheetId);
         List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
         Map<Long, List<Claim>> byPerson = new LinkedHashMap<>();
-        List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
+        List<Claim> all = claims.findBySheetIdOrderByListSeqDescIdDesc(sheetId);
         for (Claim c : all) {
             byPerson.computeIfAbsent(c.getPersonId(), k -> new ArrayList<>()).add(c);
         }
@@ -117,7 +117,7 @@ public class RollupService {
             byId.put(p.getId(), p);
         }
         BigDecimal total = ZERO;
-        List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
+        List<Claim> all = claims.findBySheetIdOrderByListSeqDescIdDesc(sheetId);
         for (Claim c : all) {
             Person p = byId.get(c.getPersonId());
             if (p == null || !p.counts(c.getStatus()) || c.getDate().isBefore(from) || c.getDate().isAfter(to)) {

@@ -22,7 +22,8 @@ const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
 ];
 
 /** What a claim's controls do: move it to a status, or a steward's approve or reject. */
-type Move = { kind: 'status'; status: ClaimStatus } | { kind: 'approve' } | { kind: 'reject'; reason: string };
+type Move = { kind: 'status'; status: ClaimStatus } | { kind: 'approve' } | { kind: 'reject'; reason: string }
+  | { kind: 'reassign'; personId: number };
 
 /** Why a move the server refused was refused, as the row shows it. */
 function refusal(move: Move, claim: Claim, user: string): string {
@@ -30,6 +31,9 @@ function refusal(move: Move, claim: Claim, user: string): string {
     return claim.openedBy === user
       ? 'You opened this claim, so someone else must approve it.'
       : 'This claim cannot be approved: only a steward can approve a PENDING claim.';
+  }
+  if (move.kind === 'reassign') {
+    return 'This claim cannot be reassigned: only a steward can move a DRAFT, OPEN or PENDING claim to another person.';
   }
   if (move.kind === 'reject') return 'This claim cannot be rejected: only a steward can reject a PENDING claim.';
   if (move.status === 'SETTLED' && claim.openedBy === user) return 'You opened this claim, so someone else must settle it.';
@@ -41,6 +45,8 @@ function refusal(move: Move, claim: Claim, user: string): string {
 function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: string; claim: Claim }) {
   const [error, setError] = useState('');
   const [reason, setReason] = useState('');
+  const [to, setTo] = useState('');
+  const people = usePeople(sheetId);
   const queryClient = useQueryClient();
   const once = useSubmitOnce();
   const base = `/api/sheets/${encodeURIComponent(sheetId)}/claims/${claim.id}`;
@@ -50,7 +56,9 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: 
         ? postJson<Claim>(`${base}/status`, { user, status: m.status })
         : m.kind === 'approve'
           ? postJson<Claim>(`${base}/approve`, { user })
-          : postJson<Claim>(`${base}/reject`, { user, reason: m.reason }),
+          : m.kind === 'reassign'
+            ? postJson<Claim>(`${base}/reassign`, { user, personId: m.personId })
+            : postJson<Claim>(`${base}/reject`, { user, reason: m.reason }),
     onSuccess: async (_c, m) => {
       if (m.kind === 'reject') setReason('');
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
@@ -101,6 +109,36 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: 
         }}
       >
         Reject
+      </button>{' '}
+      <select
+        aria-label="Reassign to"
+        data-testid="claim-reassign-to"
+        value={to}
+        onChange={(e) => {
+          setTo(e.target.value);
+          setError('');
+        }}
+      >
+        <option value="">Move to…</option>
+        {(people.data ?? []).map((p) => (
+          <option key={p.id} value={String(p.id)}>
+            {p.name}
+          </option>
+        ))}
+      </select>{' '}
+      <button
+        type="button"
+        data-testid="claim-reassign"
+        disabled={move.isPending}
+        onClick={() => {
+          if (to === '') {
+            setError('Choose the person to move this claim to.');
+            return;
+          }
+          run({ kind: 'reassign', personId: Number(to) });
+        }}
+      >
+        Reassign
       </button>
       {error && (
         <span role="alert" data-testid="claim-error">
