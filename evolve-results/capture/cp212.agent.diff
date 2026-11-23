@@ -1,0 +1,78 @@
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 2da21ca..a7484bc 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -312,18 +312,22 @@ export function personExcess(person: Person, claims: Claim[], rate: RateOn, toda
+ /** A person's settled-total and open-total: the figures of their claims that count (as in the
+  *  due-total, late charges and floors included), split into SETTLED claims (at their frozen figures,
+  *  corrections included) and OPEN or PENDING ones. The two add up to the untrimmed, uncapped
+- *  due-total; a claim with no figure adds nothing. */
+-export function personSplit(person: Person, claims: Claim[], rate: RateOn, floor: FloorOn, late: Late): { settled: bigint; open: bigint } {
++ *  due-total; a claim with no figure adds nothing. `scoreSettled` is the settled figures of the
++ *  SETTLED claims that correct nothing (corrections left out), as the score counts them. */
++export function personSplit(person: Person, claims: Claim[], rate: RateOn, floor: FloorOn, late: Late): { settled: bigint; open: bigint; scoreSettled: bigint } {
+   let settled = 0n;
+   let open = 0n;
++  let scoreSettled = 0n;
+   for (const c of claims) {
+     if (c.personId !== person.id || !countsFor(c, person)) continue;
+     const figure = withLate(c, countingFigure(c, person, rate, late.roundsBy), late, floor);
+     if (figure === null) continue;
+-    if (c.status === 'SETTLED') settled += figure;
+-    else if (isOpen(c)) open += figure;
++    if (c.status === 'SETTLED') {
++      settled += figure;
++      if (c.corrects === null || c.corrects === undefined || c.corrects === '') scoreSettled += figure;
++    } else if (isOpen(c)) open += figure;
+   }
+-  return { settled, open };
++  return { settled, open, scoreSettled };
+ }
+ 
+ function usePersonSplit(sheetId: string, user: string) {
+diff --git a/src/main/frontend/features/score/score.slot.tsx b/src/main/frontend/features/score/score.slot.tsx
+index 16d5b85..9feef7c 100644
+--- a/src/main/frontend/features/score/score.slot.tsx
++++ b/src/main/frontend/features/score/score.slot.tsx
+@@ -7,7 +7,8 @@ import { useSheetToday } from '../sheet/sheetToday';
+ import { overdue, useLate } from '../terms/terms';
+ import { useSettings } from '../roles/roles';
+ 
+-/** A person's score: their settled figures (hundredths) divided by 100, minus 5 for every overdue
++/** A person's score: their settled figures (hundredths) — SETTLED claims that
++ *  correct nothing — divided by 100, minus 5 for every overdue
+  *  claim of theirs that counts, rounded half to even to a whole number. */
+ export function personScore(settled: bigint, overdueCount: number): bigint {
+   // settled is in hundredths: /100 to units, /100 again = /10000; 5 per overdue = 50000 in those units.
+@@ -38,7 +39,7 @@ function PersonScore({ sheetId, user, person }: { sheetId: string; user: string;
+   const floor = useFloor(sheetId);
+   const late = useLate(sheetId, user);
+   const today = useSheetToday(sheetId, user);
+-  const { settled } = personSplit(person, claims, rate, floor, late);
++  const { scoreSettled: settled } = personSplit(person, claims, rate, floor, late);
+   const o = overdue(claims, person, today, rate, floor, late);
+   const settings = useSettings(sheetId).data;
+   const score = personScore(settled, o.count);
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 347fe02..f5fe62f 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -44,7 +44,7 @@ public class RollupService {
+     public record Figures(String name, BigDecimal claimed, BigDecimal due, BigDecimal overdue,
+             List<String> aliases, BigDecimal settled, int overdueCount) {
+ 
+-        /** The person's score: their settled figure divided by 100, minus 5 for every overdue
++        /** The person's score: their settled figure (SETTLED claims that correct nothing) divided by 100, minus 5 for every overdue
+          *  claim of theirs that counts, rounded half to even to a whole number. */
+         public BigDecimal score() {
+             return settled.subtract(BigDecimal.valueOf(5L * overdueCount).multiply(BigDecimal.valueOf(100)))
+@@ -170,7 +170,8 @@ public class RollupService {
+                     BigDecimal withLate = dueOf(sheet, c, p.gradeOn(c.getDate()), figure);
+                     due = due.add(withLate);
+                     anyFigure = true;
+-                    if (c.getStatus() == ClaimStatus.SETTLED) {
++                    // The score's settled figure leaves out corrections.
++                    if (c.getStatus() == ClaimStatus.SETTLED && c.getCorrects() == null) {
+                         settled = settled.add(withLate);
+                     }
+                     if (isOverdue(sheet, c, p.gradeOn(c.getDate()), today)) {
