@@ -350,6 +350,23 @@ public class RoleService {
         return saved;
     }
 
+    /** The sheet's escalation gap in days, or null when blank (off). */
+    @Transactional(readOnly = true)
+    public Integer escalateAfter(String sheetId) {
+        return sheetRepository.findById(sheetId).map(Sheet::getEscalateAfter).orElse(null);
+    }
+
+    /** Set the sheet's escalation gap; null (blank) turns escalation off. */
+    @Transactional
+    public Sheet setEscalateAfter(String sheetId, String user, Integer days) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        sheet.setEscalateAfter(days);
+        Sheet saved = sheetRepository.saveAndFlush(sheet);
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=escalate-after value="
+                + (days == null ? "" : days.toString()));
+        return saved;
+    }
+
     /** The sheet's grace days, or null when blank (off). */
     @Transactional(readOnly = true)
     public Integer graceDays(String sheetId) {

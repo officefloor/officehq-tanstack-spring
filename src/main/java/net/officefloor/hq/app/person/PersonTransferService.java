@@ -176,6 +176,7 @@ public class PersonTransferService {
             copy.setProofs(c.getProofs());
             copy.setLateEntry(c.isLateEntry());
             copy.setRemindedOn(c.getRemindedOn());
+            copy.setEscalated(c.isEscalated());
             copy.setTags(c.getTags());
             copy.setVoidReason(c.getVoidReason());
             copy.setListSeq(claims.nextListSeq());

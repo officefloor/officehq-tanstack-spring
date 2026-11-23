@@ -153,6 +153,12 @@ public class RoleController {
             @NotNull @Min(1) @Max(12) Integer value) {
     }
 
+    /** The escalation gap as entered: a whole number of days, 0 or more, or null (blank) for off. */
+    public record EscalateAfterRequest(
+            @NotBlank @Size(max = 200) String user,
+            @Min(0) @Max(36500) Integer value) {
+    }
+
     public record GraceDaysRequest(
             @NotBlank @Size(max = 200) String user,
             @Min(0) @Max(36500) Integer value) {
@@ -216,13 +222,14 @@ public class RoleController {
      *  {@code fiscalStartMonth} the fiscal year start month, 1 to 12;
      *  {@code alertThreshold} with two decimals, or null when off;
      *  {@code rounding} the rounding mode in force (half-up or half-even), or null for none;
-     *  {@code reviewThreshold} with two decimals, or null for none. */
+     *  {@code reviewThreshold} with two decimals, or null for none;
+     *  {@code escalateAfter} the escalation gap in days, or null when blank (off). */
     public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct,
             LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
             Map<String, List<DatedValue>> dated, String proofThreshold, Map<String, String> permissions,
             Integer graceDays, String noteThreshold, LocalDate entryDate, Map<String, Integer> gradeGrace,
             Map<String, String> gradeProofThreshold, String pot, String parent, int fiscalStartMonth,
-            String alertThreshold, String rounding, String reviewThreshold) {
+            String alertThreshold, String rounding, String reviewThreshold, Integer escalateAfter) {
     }
 
     /** A dated setting's value from its from-date: two decimals for money and percents, whole days
@@ -276,7 +283,8 @@ public class RoleController {
                 service.fiscalStartMonth(id),
                 money(service.alertThreshold(id)),
                 shown(service.rounding(id)),
-                money(service.reviewThreshold(id)));
+                money(service.reviewThreshold(id)),
+                service.escalateAfter(id));
     }
 
     /** The sheet's settings as they stood at the end of {@code day}, each in force on that day. */
@@ -331,7 +339,8 @@ public class RoleController {
                 s.getFiscalStartMonth(),
                 money(s.getAlertThreshold()),
                 shown(s.roundingModeOn(day)),
-                money(s.reviewThresholdOn(day)));
+                money(s.reviewThresholdOn(day)),
+                s.getEscalateAfter());
     }
 
     private Map<String, String> permissions(String sheetId) {
@@ -527,6 +536,13 @@ public class RoleController {
     @PostMapping("/settings/entry-date")
     public SettingsView setEntryDate(@PathVariable String sheetId, @Valid @RequestBody EntryDateRequest request) {
         service.setEntryDate(sheetId.trim(), request.user().trim(), request.value());
+        return settings(sheetId);
+    }
+
+    @PostMapping("/settings/escalate-after")
+    public SettingsView setEscalateAfter(@PathVariable String sheetId,
+            @Valid @RequestBody EscalateAfterRequest request) {
+        service.setEscalateAfter(sheetId.trim(), request.user().trim(), request.value());
         return settings(sheetId);
     }
 

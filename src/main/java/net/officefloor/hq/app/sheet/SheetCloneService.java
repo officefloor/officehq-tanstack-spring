@@ -299,6 +299,7 @@ public class SheetCloneService {
             copy.setProofs(c.getProofs());
             copy.setLateEntry(c.isLateEntry());
             copy.setRemindedOn(c.getRemindedOn());
+            copy.setEscalated(c.isEscalated());
             copy.setRef(c.getRef());
             copy.setTags(c.getTags());
             copy.setVoidReason(c.getVoidReason());

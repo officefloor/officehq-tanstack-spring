@@ -836,7 +836,9 @@ public class ClaimService {
     /**
      * Remind an OPEN or PENDING claim: REMIND is written and the claim's reminded date becomes the
      * sheet's today. A claim in any other status, or one already reminded on the sheet's today, is
-     * refused.
+     * refused. When the sheet has an escalation gap and the claim's previous reminder was at least
+     * that many days before the sheet's today, the claim is escalated: ESCALATE is written after
+     * REMIND, once per claim ever.
      */
     @Transactional
     public Claim remind(String sheetId, String user, long id) {
@@ -851,9 +853,19 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The claim was already reminded today");
         }
         Person person = person(sheetId, claim.getPersonId());
+        LocalDate previous = claim.getRemindedOn();
+        Integer gap = sheet.getEscalateAfter();
+        boolean escalate = gap != null && previous != null && !claim.isEscalated()
+                && !previous.plusDays(gap).isAfter(today);
         claim.setRemindedOn(today);
+        if (escalate) {
+            claim.setEscalated(true);
+        }
         Claim saved = claims.saveAndFlush(claim);
         audit("REMIND", sheetId, user, person, saved);
+        if (escalate) {
+            audit("ESCALATE", sheetId, user, person, saved);
+        }
         return saved;
     }
 

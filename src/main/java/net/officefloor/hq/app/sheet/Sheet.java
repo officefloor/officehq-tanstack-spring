@@ -145,6 +145,11 @@ public class Sheet {
     @Column(name = "grace_days")
     private Integer graceDays;
 
+    /** Escalation gap in days: reminding a claim whose previous reminder was at least this many days
+     *  before the sheet's today escalates it (once per claim); null (blank) means off. Not dated. */
+    @Column(name = "escalate_after")
+    private Integer escalateAfter;
+
     /** The pot, two decimals, shared out over each balanced pool's members; null (blank) is none. */
     /** The fiscal year start month, 1 to 12 (1 unless set); not dated. */
     @Column(name = "fiscal_start_month", nullable = false)
@@ -188,6 +193,7 @@ public class Sheet {
         copy.periodNumberingFrom = periodNumberingFrom;
         copy.entryDate = entryDate;
         copy.graceDays = graceDays;
+        copy.escalateAfter = escalateAfter;
         copy.pot = pot;
         copy.alertThreshold = alertThreshold;
         copy.fiscalStartMonth = fiscalStartMonth;
@@ -438,6 +444,14 @@ public class Sheet {
     public long nextClaimNumber(long lastInTree) {
         lastClaimNumber = Math.max(lastClaimNumber, lastInTree) + 1;
         return lastClaimNumber;
+    }
+
+    public Integer getEscalateAfter() {
+        return escalateAfter;
+    }
+
+    public void setEscalateAfter(Integer escalateAfter) {
+        this.escalateAfter = escalateAfter;
     }
 
     public Integer getGraceDays() {

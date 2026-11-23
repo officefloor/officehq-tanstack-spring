@@ -18,6 +18,9 @@ export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: st
   /** Grace days, or null when blank (off): when the sheet's today changes, every open period whose
    *  to-date plus these days is before the new today is closed. */
   graceDays?: number | null;
+  /** The escalation gap in days, or null when blank (off): reminding a claim whose previous reminder
+   *  was at least this many days before the sheet's today escalates it, once per claim. */
+  escalateAfter?: number | null;
   /** Each grade's own terms in days, or null when the grade uses the sheet's terms. */
   gradeTerms: Record<string, number | null>;
   /** Each grade's grace days in force on the sheet's today, or null for none: a claim whose person's
