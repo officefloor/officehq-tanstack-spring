@@ -61,6 +61,10 @@ public class PersonController {
     public record TransferRequest(@NotBlank @Size(max = 200) String user, @Size(max = 200) String toSheet) {
     }
 
+    /** An undo of the transfer that brought the person to this sheet. */
+    public record TransferUndoRequest(@NotBlank @Size(max = 200) String user) {
+    }
+
     /** A hold: {@code from} null is from the start, {@code to} null is no end. */
     public record MoveRequest(@NotBlank @Size(max = 200) String user, @NotBlank String direction) {
     }
@@ -234,6 +238,14 @@ public class PersonController {
         String target = request.toSheet() == null ? "" : request.toSheet().trim();
         return PersonView.of(transfers.transfer(sheetId.trim(), request.user().trim(), id, target),
                 service.today(target));
+    }
+
+    /** Undo the transfer that brought the person to this sheet: they go back to the sheet they came from. */
+    @PostMapping("/{id}/transfer-undo")
+    public PersonView transferUndo(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody TransferUndoRequest request) {
+        Person back = transfers.undo(sheetId.trim(), request.user().trim(), id);
+        return PersonView.of(back, service.today(back.getSheetId()));
     }
 
     /** A save racing another save of the same person lost: refused as a stale edit. */

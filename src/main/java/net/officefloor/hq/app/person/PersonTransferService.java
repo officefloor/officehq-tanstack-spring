@@ -152,6 +152,7 @@ public class PersonTransferService {
             from.getAliases().forEach(arrived::addAlias);
             from.getPastRetirements().forEach(arrived::addPastRetirement);
             arrived.setOriginSheet(sheetId);
+            arrived.setArrivedOn(sheets.today(target));
             arrived.setPosition(people.nextPosition(target));
             saved = people.saveAndFlush(arrived);
         }
@@ -280,6 +281,36 @@ public class PersonTransferService {
         }
         rollup.recordChanges(target, user, targetBefore);
         return saved;
+    }
+
+    /**
+     * Undo a transfer on the sheet it brought the person to: on the same sheet-today they arrived, a
+     * steward transfers them back to the sheet they came from by the transfer's own rules and lines,
+     * then this sheet audits PERSON_TRANSFER_UNDONE followed by its rollup lines. Anyone but a
+     * steward, any later day, or a person who did not arrive by transfer is refused.
+     */
+    @Transactional
+    public Person undo(String sheetId, String user, long personId) {
+        if (roles.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can undo a transfer");
+        }
+        Person person = people.findByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        String origin = person.getOriginSheet();
+        if (origin == null || person.getArrivedOn() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "That person did not arrive by a transfer");
+        }
+        if (!person.getArrivedOn().equals(sheets.today(sheetId))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A transfer can only be undone on the day the person arrived");
+        }
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        String name = person.getName();
+        Person back = transfer(sheetId, user, personId, origin);
+        audit.recordOnCommit("PERSON_TRANSFER_UNDONE sheet=" + sheetId + " by=" + user + " name=" + name
+                + " to=" + origin);
+        rollup.recordChanges(sheetId, user, before);
+        return back;
     }
 
     /**

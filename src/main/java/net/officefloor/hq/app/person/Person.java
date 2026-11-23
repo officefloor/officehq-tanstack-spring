@@ -92,6 +92,10 @@ public class Person {
     @Column(name = "origin_sheet")
     private String originSheet;
 
+    /** The sheet's today when the person arrived by a transfer, or null when they did not. */
+    @Column(name = "arrived_on")
+    private java.time.LocalDate arrivedOn;
+
     /** The person's place in the sheet's list: the list runs by position, lowest first. */
     @Column(name = "position", nullable = false)
     private long position;
@@ -210,6 +214,14 @@ public class Person {
 
     public void setOriginSheet(String originSheet) {
         this.originSheet = originSheet;
+    }
+
+    public java.time.LocalDate getArrivedOn() {
+        return arrivedOn;
+    }
+
+    public void setArrivedOn(java.time.LocalDate arrivedOn) {
+        this.arrivedOn = arrivedOn;
     }
 
     public String getContact() {
