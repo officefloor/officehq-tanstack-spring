@@ -358,6 +358,44 @@ public class RoleService {
         return saved;
     }
 
+    /** The sheet's parent sheet id, or null when none. */
+    @Transactional(readOnly = true)
+    public String parent(String sheetId) {
+        return sheetRepository.findById(sheetId).map(Sheet::getParentId).orElse(null);
+    }
+
+    /** Set the sheet's parent sheet; null (blank) is none. Not dated. The parent must be a sheet
+     *  that exists, not this sheet, and not one that has this sheet as an ancestor. Where a grade
+     *  has no rate in force on a date, the parent's (and so on up) is used, so the figures may move. */
+    @Transactional
+    public Sheet setParent(String sheetId, String user, String parentId) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        if (parentId != null) {
+            if (parentId.equals(sheetId)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A sheet cannot be its own parent");
+            }
+            if (!sheetRepository.existsById(parentId)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No such sheet");
+            }
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            String at = parentId;
+            while (at != null && seen.add(at)) {
+                if (at.equals(sheetId)) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "The parent cannot be a sheet that has this sheet as an ancestor");
+                }
+                at = sheetRepository.findById(at).map(Sheet::getParentId).orElse(null);
+            }
+        }
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        sheet.setParentId(parentId);
+        Sheet saved = sheetRepository.saveAndFlush(sheet);
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=parent value="
+                + (parentId == null ? "" : parentId));
+        rollup.recordChanges(sheetId, user, before);
+        return saved;
+    }
+
     /** The permission matrix as set: each action's roles (comma separated), blank when the
      *  standing rule applies. */
     @Transactional(readOnly = true)

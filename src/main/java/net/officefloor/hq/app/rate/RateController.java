@@ -53,8 +53,10 @@ public class RateController {
     private final AsOf asOf;
     private final HistoryService history;
     private final ClaimService claims;
+    private final RateChain chain;
 
-    public RateController(RateService service, AsOf asOf, HistoryService history, ClaimService claims) {
+    public RateController(RateService service, AsOf asOf, HistoryService history, ClaimService claims, RateChain chain) {
+        this.chain = chain;
         this.claims = claims;
         this.service = service;
         this.asOf = asOf;
@@ -71,6 +73,28 @@ public class RateController {
                     .map(RateView::of).toList();
         }
         return service.list(sheetId.trim()).stream().map(RateView::of).toList();
+    }
+
+    /** The rates of the sheet's ancestors, nearest first (up to three levels up), each by grade then
+     *  from-date: where the sheet has no rate in force for a grade on a date, the nearest one's applies. */
+    @GetMapping("/ancestors")
+    public List<List<RateView>> ancestors(@PathVariable String sheetId) {
+        String id = sheetId.trim();
+        LocalDate day = asOf.date().orElse(null);
+        if (day != null) {
+            // The parent is not dated: the sheets above are as they are linked now, each one's rates as of the day.
+            return chain.ancestors(id).stream()
+                    .map(a -> history.listAsOf(a, Rate.class, day).stream()
+                            .sorted(Comparator.comparing(Rate::getGrade).thenComparing(RateService.BY_FROM))
+                            .map(RateView::of).toList())
+                    .toList();
+        }
+        List<List<Rate>> all = chain.of(id);
+        return all.subList(1, all.size()).stream()
+                .map(level -> level.stream()
+                        .sorted(Comparator.comparing(Rate::getGrade).thenComparing(RateService.BY_FROM))
+                        .map(RateView::of).toList())
+                .toList();
     }
 
     @PostMapping

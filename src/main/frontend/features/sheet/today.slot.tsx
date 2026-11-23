@@ -6,10 +6,12 @@ import { SheetMain } from '../../slots/defs/sheetMain';
 import { sheetKey, useSheet } from './sheetToday';
 import type { SheetView } from './sheetToday';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
+import { useSettings } from '../roles/roles';
 
 /** Shows the sheet's today and changes it. */
 function SheetToday({ sheetId, user }: { sheetId: string; user: string }) {
   const sheet = useSheet(sheetId, user);
+  const parent = useSettings(sheetId).data?.parent ?? '';
   const [typed, setTyped] = useState('');
   const [error, setError] = useState('');
   const queryClient = useQueryClient();
@@ -70,6 +72,9 @@ function SheetToday({ sheetId, user }: { sheetId: string; user: string }) {
           Set
         </button>
       </form>
+      <p>
+        Parent sheet: <strong data-testid="sheet-parent">{parent}</strong>
+      </p>
       <p>
         Archived:{' '}
         <strong data-testid="sheet-archived">

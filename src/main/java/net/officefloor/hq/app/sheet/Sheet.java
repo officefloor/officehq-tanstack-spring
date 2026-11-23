@@ -91,6 +91,10 @@ public class Sheet {
     @Column(name = "pot", precision = 14, scale = 2)
     private BigDecimal pot;
 
+    /** The parent sheet's id, or null for none: its rates stand in where this sheet has none in force. */
+    @Column(name = "parent_id")
+    private String parentId;
+
     /** Archived: everything on the sheet stays visible and every change to it is refused. */
     @Column(name = "archived", nullable = false)
     private boolean archived;
@@ -353,6 +357,14 @@ public class Sheet {
 
     public void setPot(BigDecimal pot) {
         this.pot = pot;
+    }
+
+    public String getParentId() {
+        return parentId;
+    }
+
+    public void setParentId(String parentId) {
+        this.parentId = parentId;
     }
 
     public LocalDate getPeriodNumberingFrom() {

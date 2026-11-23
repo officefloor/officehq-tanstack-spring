@@ -13,7 +13,7 @@ import type { Person } from '../people/people';
 import { useSheetToday } from '../sheet/sheetToday';
 import { useLate, withLate } from '../terms/terms';
 import type { Late } from '../terms/terms';
-import { NA, PCT, capped, claimDue, countingFigure, hundredths, rateOn, ratesKey, showDue, showHundredths, trimmedSum, useCap, useFloor, useRateOn, useRates } from './rates';
+import { NA, PCT, capped, claimDue, countingFigure, hundredths, rateOnChain, ratesKey, showDue, showHundredths, trimmedSum, useCap, useFloor, useRateChain, useRateOn, useRates } from './rates';
 import type { FloorOn } from './rates';
 import type { Rate, RateOn } from './rates';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
@@ -24,6 +24,7 @@ const EMPTY: Fields = { grade: 'A', pct: '', from: '', to: '' };
 /** The sheet's rates, the rate in force on the sheet's today for each grade, and the form that sets one. */
 function Rates({ sheetId, user }: { sheetId: string; user: string }) {
   const rates = useRates(sheetId).data ?? [];
+  const chain = useRateChain(sheetId);
   const today = useSheetToday(sheetId, user);
   const [fields, setFields] = useState<Fields>(EMPTY);
   const [error, setError] = useState('');
@@ -129,7 +130,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
           {GRADES.map((g) => (
             <tr key={g}>
               <td>{g}</td>
-              <td data-testid={`rate-current-${g}`}>{(today && rateOn(rates, g, today)) || NA}</td>
+              <td data-testid={`rate-current-${g}`}>{(today && rateOnChain(chain, g, today)) || NA}</td>
             </tr>
           ))}
         </tbody>

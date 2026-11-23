@@ -22,6 +22,33 @@ export function useRates(sheetId: string) {
   });
 }
 
+/** The query key for the rates of the sheet's ancestors; under the rates key, so it is re-read with them. */
+export const ancestorRatesKey = (sheetId: string) => [...ratesKey(sheetId), 'ancestors'] as const;
+
+/** The rates of the sheet's ancestors, nearest first (the parent, its parent, up to three levels up). */
+export function useAncestorRates(sheetId: string) {
+  return useQuery({
+    queryKey: ancestorRatesKey(sheetId),
+    queryFn: () => getJson<Rate[][]>(`/api/sheets/${encodeURIComponent(sheetId)}/rates/ancestors`),
+  });
+}
+
+/** A grade's rate in force on a day on the sheet, else on the nearest ancestor that has one. */
+export function rateOnChain(chain: Rate[][], grade: string, day: string): string | undefined {
+  for (const rates of chain) {
+    const r = rateOn(rates, grade, day);
+    if (r !== undefined) return r;
+  }
+  return undefined;
+}
+
+/** The sheet's rates, then its ancestors', as a chain for {@link rateOnChain}. */
+export function useRateChain(sheetId: string): Rate[][] {
+  const own = useRates(sheetId).data ?? [];
+  const ancestors = useAncestorRates(sheetId).data ?? [];
+  return [own, ...ancestors];
+}
+
 /** Looks up a grade's rate in force on a day (yyyy-mm-dd); undefined when none applies. */
 export type RateOn = (grade: string, day: string) => string | undefined;
 
@@ -41,8 +68,8 @@ export function rateOn(rates: Rate[], grade: string, day: string): string | unde
 
 /** The sheet's rates as a lookup of each grade's rate in force on a day. */
 export function useRateOn(sheetId: string): RateOn {
-  const rates = useRates(sheetId).data ?? [];
-  return (grade, day) => rateOn(rates, grade, day);
+  const chain = useRateChain(sheetId);
+  return (grade, day) => rateOnChain(chain, grade, day);
 }
 
 /** A percent as entered: 0 or more, with up to two decimals. */

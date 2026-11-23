@@ -38,6 +38,7 @@ public class StatementService {
     private final ClaimRepository claims;
     private final PersonRepository people;
     private final RateService rates;
+    private final net.officefloor.hq.app.rate.RateChain rateChain;
     private final SheetService sheets;
     private final Audit audit;
     private final RollupService rollup;
@@ -45,7 +46,9 @@ public class StatementService {
     private final HistoryService history;
 
     public StatementService(StatementRepository statements, ClaimRepository claims, PersonRepository people,
-            RateService rates, SheetService sheets, Audit audit, RollupService rollup, RoleService roles, HistoryService history) {
+            RateService rates, SheetService sheets, Audit audit, RollupService rollup, RoleService roles, HistoryService history,
+            net.officefloor.hq.app.rate.RateChain rateChain) {
+        this.rateChain = rateChain;
         this.history = history;
         this.roles = roles;
         this.rollup = rollup;
@@ -108,9 +111,14 @@ public class StatementService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The person was not on the sheet on that date");
         }
         RollupService.Snapshot before = rollup.snapshot(sheetId);
-        List<Rate> ratesThen = List.copyOf(history.asOf(sheetId, Rate.class, asOf).values());
+        List<List<Rate>> ratesThen = new java.util.ArrayList<>();
+        ratesThen.add(List.copyOf(history.asOf(sheetId, Rate.class, asOf).values()));
+        // The parent is not dated: the sheets above are as they are linked now, each one's rates as of the day.
+        for (String ancestor : rateChain.ancestors(sheetId)) {
+            ratesThen.add(List.copyOf(history.asOf(ancestor, Rate.class, asOf).values()));
+        }
         Map<String, Claim> claimsThen = history.asOf(sheetId, Claim.class, asOf);
-        Optional<Rate> rate = RateService.inForce(ratesThen, then.gradeOn(asOf), asOf);
+        Optional<Rate> rate = net.officefloor.hq.app.rate.RateChain.inForce(ratesThen, then.gradeOn(asOf), asOf);
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         boolean anyFigure = false;
         int counted = 0;
@@ -122,7 +130,7 @@ public class StatementService {
                 c.unbind();
                 continue;
             }
-            BigDecimal figure = figure(was, RateService.inForce(ratesThen, then.gradeOn(was.getDate()), was.getDate()),
+            BigDecimal figure = figure(was, net.officefloor.hq.app.rate.RateChain.inForce(ratesThen, then.gradeOn(was.getDate()), was.getDate()),
                     RollupService.rounding(Optional.of(sheetThen), was, claimsThen.values()));
             c.bind(figure);
             counted++;

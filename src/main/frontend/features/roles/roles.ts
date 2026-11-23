@@ -25,6 +25,9 @@ export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: st
   gradeGrace?: Record<string, number | null>;
   /** The pot (two decimals), or null when blank (none): each member of a balanced pool cuts it. */
   pot?: string | null;
+  /** The parent sheet's id, or null when none: a grade with no rate in force on a date here takes
+   *  the parent's (then its parent's, up to three levels up). */
+  parent?: string | null;
   /** The cap (two decimals), or null when blank (no cap): a person's due-total is at most it. */
   cap: string | null;
   /** The proof threshold (two decimals), or null when blank (none): a claim whose due is above the

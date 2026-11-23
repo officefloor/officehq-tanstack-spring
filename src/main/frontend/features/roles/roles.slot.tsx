@@ -5,14 +5,14 @@ import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { SheetMain } from '../../slots/defs/sheetMain';
 import { AMOUNT } from '../claims/claims';
-import { PCT } from '../rates/rates';
+import { PCT, ratesKey } from '../rates/rates';
 import { DAYS, GRADES, PERM_ACTIONS, ROLES, isRolesList, settingsKey, useSettings } from './roles';
 import type { RoleView, Settings } from './roles';
 
 /** A setting's field: null until the field is taken up (focused or typed in), showing the value in
  *  force until then; a save sends only the settings that were taken up. */
 type Edits = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null;
-  periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; pot: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null;
+  periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; pot: string | null; parent: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null;
   /** Each grade's own terms as entered (blank: the grade uses the sheet's terms). */
   gradeTerms: Record<string, string | null>;
   /** Each grade's grace days as entered (blank: none). */
@@ -25,9 +25,9 @@ type Edits = { clerkLimit: string | null; floor: string | null; terms: string | 
    *  cap, proof-threshold, note-threshold); blank: from the sheet's today. */
   from: Record<string, string> };
 const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null,
-  periodNumberingFrom: null, entryDate: null, graceDays: null, pot: null, cap: null, proofThreshold: null, noteThreshold: null, gradeTerms: {}, gradeGrace: {}, gradeProof: {}, perms: {}, from: {} };
+  periodNumberingFrom: null, entryDate: null, graceDays: null, pot: null, parent: null, cap: null, proofThreshold: null, noteThreshold: null, gradeTerms: {}, gradeGrace: {}, gradeProof: {}, perms: {}, from: {} };
 type Send = { clerkLimit?: string | null; floor?: string; terms?: number; latePct?: string; policyDate?: string | null;
-  periodNumberingFrom?: string | null; entryDate?: string | null; graceDays?: number | null; pot?: string | null; cap?: string | null; proofThreshold?: string | null; noteThreshold?: string | null; gradeTerms?: Record<string, number | null>; gradeGrace?: Record<string, number | null>;
+  periodNumberingFrom?: string | null; entryDate?: string | null; graceDays?: number | null; pot?: string | null; parent?: string | null; cap?: string | null; proofThreshold?: string | null; noteThreshold?: string | null; gradeTerms?: Record<string, number | null>; gradeGrace?: Record<string, number | null>;
   gradeProof?: Record<string, string | null>;
   /** Each action's roles to save (blank: the standing rule). */
   perms?: Record<string, string>;
@@ -132,6 +132,10 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         saved = await postJson<Settings>(`${base}/pot`, { user, value: send.pot });
         setEdits((prev) => (prev.pot !== null && prev.pot.trim() === (send.pot ?? '') ? { ...prev, pot: null } : prev));
       }
+      if (send.parent !== undefined) {
+        saved = await postJson<Settings>(`${base}/parent`, { user, value: send.parent });
+        setEdits((prev) => (prev.parent !== null && prev.parent.trim() === (send.parent ?? '') ? { ...prev, parent: null } : prev));
+      }
       if (send.cap !== undefined) {
         saved = await postJson<Settings>(`${base}/cap`, { user, value: send.cap, from: send.from['cap'] ?? null });
         setEdits((prev) => (prev.cap !== null && prev.cap.trim() === (send.cap ?? '') ? { ...prev, cap: null } : prev));
@@ -179,6 +183,8 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
       // The pot is shared out over the pools: their cuts follow it.
       await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId, 'pools'] });
+      // A grade with no rate of its own takes the parent sheet's: the figures follow the parent.
+      if (saved && saved.parent !== undefined) await queryClient.invalidateQueries({ queryKey: ratesKey(sheetId) });
     },
     onError: () => setError('That setting could not be saved.'),
   });
@@ -354,6 +360,14 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       }
       send.pot = value === '' ? null : value;
     }
+    if (edits.parent !== null) {
+      const value = edits.parent.trim();
+      if (/\s/.test(value)) {
+        setError('Enter a parent sheet id, or leave it blank for none.');
+        return;
+      }
+      send.parent = value === '' ? null : value;
+    }
     if (taken['cap'] !== null) {
       const value = taken['cap'].trim();
       if (value !== '' && !AMOUNT.test(value)) {
@@ -407,6 +421,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       send.periodNumberingFrom === undefined &&
       send.graceDays === undefined &&
       send.pot === undefined &&
+      send.parent === undefined &&
       send.entryDate === undefined &&
       send.policyDate === undefined &&
       send.clerkLimit === undefined &&
@@ -580,6 +595,18 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         </label>{' '}
         <span>
           now: <span data-testid="setting-pot-current">{settings?.pot ?? ''}</span>
+        </span>{' '}
+        <label>
+          Parent sheet (rates stand in where this sheet has none; blank: none){' '}
+          <input
+            data-testid="setting-parent"
+            value={edits.parent ?? settings?.parent ?? ''}
+            onFocus={() => edits.parent === null && change({ parent: settings?.parent ?? '' })}
+            onChange={(e) => change({ parent: e.target.value })}
+          />
+        </label>{' '}
+        <span>
+          now: <span data-testid="setting-parent-current">{settings?.parent ?? ''}</span>
         </span>{' '}
         <label>
           Cap (a due-total is at most; blank: none){' '}

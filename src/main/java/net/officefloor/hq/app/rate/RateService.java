@@ -26,8 +26,10 @@ public class RateService {
     private final SheetService sheets;
     private final Audit audit;
     private final RollupService rollup;
+    private final RateChain chain;
 
-    public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup) {
+    public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup, RateChain chain) {
+        this.chain = chain;
         this.rollup = rollup;
         this.rates = rates;
         this.sheets = sheets;
@@ -42,10 +44,11 @@ public class RateService {
     }
 
     /** The grade's rate in force on a day: the one with the latest from-date on or before it,
-     *  unless that one's to-date is before the day (then none). */
+     *  unless that one's to-date is before the day (then none); with none, the parent sheet's (and
+     *  so on up, see {@link RateChain}). */
     @Transactional(readOnly = true)
     public Optional<Rate> inForce(String sheetId, String grade, LocalDate day) {
-        return inForce(rates.findBySheetIdAndGrade(sheetId, grade), grade, day);
+        return RateChain.inForce(chain.of(sheetId), grade, day);
     }
 
     /** The grade's rate in force on a day among the given rates (see {@link #inForce(String, String, LocalDate)}). */

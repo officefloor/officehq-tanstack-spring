@@ -56,12 +56,14 @@ public class RollupService {
     private final PersonRepository people;
     private final ClaimRepository claims;
     private final RateRepository rates;
+    private final net.officefloor.hq.app.rate.RateChain chain;
     private final SheetRepository sheets;
     private final Audit audit;
     private final ClaimLogRepository log;
 
     public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
-            SheetRepository sheets, Audit audit, ClaimLogRepository log) {
+            SheetRepository sheets, Audit audit, ClaimLogRepository log, net.officefloor.hq.app.rate.RateChain chain) {
+        this.chain = chain;
         this.log = log;
         this.people = people;
         this.claims = claims;
@@ -75,7 +77,7 @@ public class RollupService {
     public Snapshot snapshot(String sheetId) {
         Optional<Sheet> sheet = sheets.findById(sheetId);
         LocalDate today = sheet.map(Sheet::getToday).orElse(null);
-        List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
+        List<List<Rate>> sheetRates = chain.of(sheetId);
         Map<Long, List<Claim>> byPerson = new LinkedHashMap<>();
         List<Claim> all = claims.findBySheetIdOrderByListSeqDescIdDesc(sheetId);
         for (Claim c : all) {
@@ -147,7 +149,7 @@ public class RollupService {
      *  claims sum to 0.00. */
     @Transactional(readOnly = true)
     public Map<Long, BigDecimal> dueByPersonBetween(String sheetId, LocalDate from, LocalDate to) {
-        List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
+        List<List<Rate>> sheetRates = chain.of(sheetId);
         Optional<Sheet> sheet = sheets.findById(sheetId);
         LocalDate today = sheet.map(Sheet::getToday).orElse(null);
         Map<Long, Person> byId = new LinkedHashMap<>();
@@ -274,8 +276,8 @@ public class RollupService {
         return Sheet.START_FLOOR.setScale(2);
     }
 
-    private static Optional<Rate> inForce(List<Rate> sheetRates, String grade, LocalDate day) {
-        return net.officefloor.hq.app.rate.RateService.inForce(sheetRates, grade, day);
+    private static Optional<Rate> inForce(List<List<Rate>> sheetRates, String grade, LocalDate day) {
+        return net.officefloor.hq.app.rate.RateChain.inForce(sheetRates, grade, day);
     }
 
     /** A counting claim's figure in its person's due-total: a settled claim's frozen figure, else the
