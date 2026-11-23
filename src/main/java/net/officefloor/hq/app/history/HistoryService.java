@@ -18,7 +18,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The sheet's change history: a snapshot of each entity kept per sheet (claims, people, rates,
- * settings, periods, statements, roles, delegations, patrons, watches) and the sheet itself after
+ * settings, periods, statements, roles, delegations, patrons, watches, pools, crews and their members) and the sheet itself after
  * every change made to it, stamped with the sheet's today when the change was made. A sheet
  * "as of" a date is rebuilt from it: every change made while the sheet's today was on or before
  * that date counts, every later change does not.
@@ -54,6 +54,13 @@ public class HistoryService {
         } else {
             sheetId = field(entity, "sheetId");
             id = field(entity, "id");
+            // A pool's or a crew's member is kept on the sheet of its pool or crew.
+            if (sheetId == null) {
+                sheetId = ownerSheet(entity, "poolId", "pool");
+            }
+            if (sheetId == null) {
+                sheetId = ownerSheet(entity, "crewId", "crew");
+            }
             if (sheetId == null) {
                 return;
             }
@@ -66,6 +73,16 @@ public class HistoryService {
         jdbc.update("INSERT INTO history (sheet_id, entity, entity_id, made_on, payload) VALUES (?, ?, ?, ?, ?)",
                 sheetId, entity.getClass().getSimpleName(), id, madeOn,
                 removed ? null : JSON.writeValueAsString(entity));
+    }
+
+    /** The sheet of the pool or crew ({@code table}) an entity belongs to through its {@code field}. */
+    private String ownerSheet(Object entity, String field, String table) {
+        String owner = field(entity, field);
+        if (owner == null) {
+            return null;
+        }
+        return jdbc.query("SELECT sheet_id FROM " + table + " WHERE id = ?",
+                rs -> rs.next() ? rs.getString(1) : null, Long.valueOf(owner));
     }
 
     /** The value of a sheet entity's field ({@code sheetId}, {@code id}) as a string; null when it has none. */

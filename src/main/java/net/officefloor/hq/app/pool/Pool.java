@@ -2,6 +2,7 @@ package net.officefloor.hq.app.pool;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -9,6 +10,7 @@ import jakarta.persistence.Table;
 
 /** A pool on a sheet: a name, unique on the sheet. Its members are {@link PoolMember}s. */
 @Entity
+@EntityListeners(net.officefloor.hq.app.history.HistoryListener.class)
 @Table(name = "pool")
 public class Pool {
 

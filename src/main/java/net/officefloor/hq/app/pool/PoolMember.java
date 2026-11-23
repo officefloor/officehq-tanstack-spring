@@ -2,6 +2,7 @@ package net.officefloor.hq.app.pool;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -11,6 +12,7 @@ import java.time.LocalDate;
 
 /** A member of a pool: a person, or another pool of the sheet (exactly one of the two), with their share percent (two decimals, more than 0 and at most 100). */
 @Entity
+@EntityListeners(net.officefloor.hq.app.history.HistoryListener.class)
 @Table(name = "pool_member")
 public class PoolMember {
 

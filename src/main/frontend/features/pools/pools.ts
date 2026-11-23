@@ -20,7 +20,14 @@ export type PoolMember = {
   /** The membership's from-date and to-date (yyyy-mm-dd, inclusive), or null when not given. */
   from: string | null;
   to: string | null;
+  /** For every period whose to-date is on or before the sheet's today, in the periods' order: the
+   *  member's cut as it stood at the end of that period (the pool, its members, the pot and the
+   *  holds as they were then, that day as the sheet's today), or null when there was none. */
+  periodCuts: PeriodCut[];
 };
+
+/** A member's cut at the end of a period (its name): two decimals, or null for none. */
+export type PeriodCut = { period: string; cut: string | null };
 
 /** The key a member is shown under in its row's data-testid: the person's id, or pool-<name>. */
 export const memberKey = (m: PoolMember) => (m.pool !== null ? `pool-${m.pool}` : String(m.personId));
