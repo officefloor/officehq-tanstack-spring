@@ -507,6 +507,30 @@ public class ClaimService {
     }
 
     /**
+     * Remind an OPEN or PENDING claim: REMIND is written and the claim's reminded date becomes the
+     * sheet's today. A claim in any other status, or one already reminded on the sheet's today, is
+     * refused.
+     */
+    @Transactional
+    public Claim remind(String sheetId, String user, long id) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (claim.getStatus() != ClaimStatus.OPEN && claim.getStatus() != ClaimStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only an OPEN or PENDING claim can be reminded");
+        }
+        LocalDate today = sheet.getToday();
+        if (java.util.Objects.equals(today, claim.getRemindedOn())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The claim was already reminded today");
+        }
+        Person person = person(sheetId, claim.getPersonId());
+        claim.setRemindedOn(today);
+        Claim saved = claims.saveAndFlush(claim);
+        audit("REMIND", sheetId, user, person, saved);
+        return saved;
+    }
+
+    /**
      * Split an amount (more than 0.00 and less than the claim's amount) off an OPEN claim that is not
      * deferred and not in a closed period. The claim keeps the rest of its amount and loses any figure
      * a statement bound it to; a new OPEN claim with the split-off amount, the same date and note,

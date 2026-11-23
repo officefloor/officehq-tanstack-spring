@@ -103,7 +103,19 @@ public class Claim {
     @Column(name = "late_entry", nullable = false)
     private boolean lateEntry;
 
+    /** The last sheet-today a reminder was written for the claim; null when never reminded. */
+    @Column(name = "reminded_on")
+    private LocalDate remindedOn;
+
     protected Claim() {
+    }
+
+    public LocalDate getRemindedOn() {
+        return remindedOn;
+    }
+
+    public void setRemindedOn(LocalDate remindedOn) {
+        this.remindedOn = remindedOn;
     }
 
     public boolean isLateEntry() {

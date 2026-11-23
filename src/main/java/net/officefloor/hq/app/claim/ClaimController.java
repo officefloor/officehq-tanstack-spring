@@ -46,7 +46,7 @@ public class ClaimController {
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             LocalDate dueBy, List<LogLine> log, boolean deferred, LocalDate deferredUntil, int proofs,
-            String splitFrom, String lockedBy, boolean lateEntry) {
+            String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn) {
         /** {@code deferred} is whether the claim is deferred on the sheet's {@code today}, and
          *  {@code deferredUntil} the date it was last deferred until (null when never deferred). */
         static ClaimView of(Claim c, List<ClaimLogEntry> log, LocalDate today) {
@@ -59,7 +59,7 @@ public class ClaimController {
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     c.getCorrects(), c.getDueBy(), log.stream().map(LogLine::of).toList(),
                     deferred, c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(),
-                    c.getLockedBy(), c.isLateEntry());
+                    c.getLockedBy(), c.isLateEntry(), c.getRemindedOn());
         }
     }
 
@@ -111,6 +111,10 @@ public class ClaimController {
 
     /** A proof added to a claim. */
     public record ProofRequest(@NotBlank @Size(max = 200) String user) {
+    }
+
+    /** A reminder written for an OPEN or PENDING claim. */
+    public record RemindRequest(@NotBlank @Size(max = 200) String user) {
     }
 
     /** A split of an amount off an OPEN claim into a new OPEN claim. */
@@ -237,6 +241,13 @@ public class ClaimController {
     public ClaimView addProof(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody ProofRequest request) {
         return view(sheetId.trim(), service.addProof(sheetId.trim(), request.user().trim(), id));
+    }
+
+    /** Remind an OPEN or PENDING claim, once per sheet-today; refused (409) otherwise. */
+    @PostMapping("/claims/{id}/remind")
+    public ClaimView remind(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody RemindRequest request) {
+        return view(sheetId.trim(), service.remind(sheetId.trim(), request.user().trim(), id));
     }
 
     /** Split an amount off an OPEN claim into a new OPEN claim; the new claim is returned. Refused

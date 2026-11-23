@@ -38,6 +38,8 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   lockedBy: string | null;
   /** Whether the claim was added while its period was soft-closed. */
   lateEntry: boolean;
+  /** The last sheet's today a reminder was written for the claim (yyyy-mm-dd); null when never reminded. */
+  remindedOn: string | null;
 };
 
 /** A line of a claim's status log: the status, who gave it, the sheet's today when they did, and

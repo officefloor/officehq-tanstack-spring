@@ -26,7 +26,7 @@ const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
 /** What a claim's controls do: move it to a status, or a steward's approve or reject. */
 type Move = { kind: 'status'; status: ClaimStatus } | { kind: 'approve' } | { kind: 'reject'; reason: string }
   | { kind: 'reassign'; personId: number } | { kind: 'resettle' } | { kind: 'defer'; until: string }
-  | { kind: 'proof' } | { kind: 'split'; amount: string } | { kind: 'redate'; date: string };
+  | { kind: 'proof' } | { kind: 'remind' } | { kind: 'split'; amount: string } | { kind: 'redate'; date: string };
 
 /** Why a move the server refused was refused, as the row shows it. */
 function refusal(move: Move, claim: Claim, user: string, forbidden = false): string {
@@ -41,6 +41,10 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
   }
   if (move.kind === 'split') {
     return 'This claim cannot be split: only an OPEN claim, not deferred and not in a closed period, can be split, by an amount more than 0.00 and less than its own.';
+  }
+  if (forbidden && move.kind === 'remind') return 'Your role may not remind a claim.';
+  if (move.kind === 'remind') {
+    return 'This claim cannot be reminded: only an OPEN or PENDING claim can be reminded, once per day.';
   }
   if (move.kind === 'proof') {
     return 'This claim cannot be given a proof: a SETTLED or VOID claim, or one in a closed period, cannot.';
@@ -119,6 +123,8 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
           ? postJson<Claim>(`${base}/approve`, { user })
           : m.kind === 'proof'
           ? postJson<Claim>(`${base}/proofs`, { user })
+          : m.kind === 'remind'
+          ? postJson<Claim>(`${base}/remind`, { user })
           : m.kind === 'resettle'
           ? postJson<Claim>(`${base}/resettle`, { user })
           : m.kind === 'defer'
@@ -227,6 +233,10 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
       proofs <span data-testid="claim-proofs">{claim.proofs}</span>{' '}
       <button type="button" data-testid="claim-proof" disabled={move.isPending} onClick={() => run({ kind: 'proof' })}>
         Add proof
+      </button>{' '}
+      reminded <span data-testid="claim-reminded">{claim.remindedOn ?? ''}</span>{' '}
+      <button type="button" data-testid="claim-remind" disabled={move.isPending} onClick={() => run({ kind: 'remind' })}>
+        Remind
       </button>{' '}
       deferred <span data-testid="claim-deferred">{claim.deferred ? 'yes' : 'no'}</span>{' '}
       until <span data-testid="claim-deferred-until">{claim.deferredUntil ?? ''}</span>{' '}
