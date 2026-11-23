@@ -1,0 +1,64 @@
+{
+  "checkpoint": 187,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp187_cut-history",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "For every period whose to-date is on or before the sheet's today, each pool member's line shows\nthe member's cut as it stood at the end of that period (the pool, its members, the pot and the\nholds as they were then, with that day as the sheet's today), empty when there was none.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nFor every period whose to-date is on or before the sheet's today, each pool member's line shows\nthe member's cut as it stood at the end of that period (the pool, its members, the pot and the\nholds as they were then, with that day as the sheet's today), empty when there was none.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "56611a0bc179ae122a5ca608b585367305ade427",
+  "reset_sha": "",
+  "preagent_sha": "3a87be39d49b679520da7d48769fd7c45b292595",
+  "prev_sha": "3a87be39d49b679520da7d48769fd7c45b292595",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.9598404,
+    "input_tokens": 42,
+    "output_tokens": 12103,
+    "cache_read_tokens": 1036622,
+    "cache_creation_tokens": 63786,
+    "num_turns": 21,
+    "duration_ms": 260498,
+    "duration_api_ms": 120173,
+    "model": "claude-opus-5-5",
+    "session_id": "43dbfd21-1d0c-4528-9061-95099b9db4a6",
+    "stop_reason": "success",
+    "result_text": "Each pool member's line now shows their cut at the end of every period that ended on or before the sheet's today, and `bin/e2e` passes all 4 tests in the spec.\n\n**What it does**\n- For each period whose to-date is on or before the sheet's today, every member line gets a `pool-cut-<period name>` value. That value is the member's cut on the period's to-date, using the pool, its members, the people (holds and retirements), the pot and the membership dates as they were that day.\n- If there was no cut that day (the pool or crew didn't exist yet, there was no pot, or the pool wasn't balanced), the element is still shown but empty. Periods that haven't ended get no element.\n- Crews count too, since they already show as pools.\n\n**How**\n- **Change history:** the app already keeps a history of changes for things like people, periods and sheet settings, but not for pools, crews or their members. I added those four to it. Members have no sheet id of their own, so the history code now finds the sheet through the member's pool or crew. No database migration was needed.\n- **Server (`PoolController`):** working out the pools is now one function that gives either the current state or the state on a given day. The pools endpoint runs it once more for each distinct end date among the ended periods and adds a `periodCuts` list (period name and cut) to each member. A member is matched across dates by pool and person, or by pool and member pool.\n- **Front end (`pools.ts`, `pools.slot.tsx`):** the type has the new field, and each member line shows the period cuts after the current cut.\n\n**A behaviour change to check:** the existing \"sheet as of a date\" view now uses the same history for pools and crews. Before, it applied the old date to the people and the pot but used today's pools and members; now pools and members are as they were on that date too. That matches what the as-of view is meant to do, but none of the tests cover the as-of view with pools.\n\n**Limitation:** pools, crews and members are only recorded from now on. On a store that already has data, pools created before this change won't appear in past-period cuts. The database is in-memory and empty on each start, so this only matters if it is ever made persistent.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.9598404,
+        "num_turns": 21,
+        "duration_ms": 260498,
+        "duration_api_ms": 120173,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp187.agent.jsonl",
+  "agent_diff_file": "cp187.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
