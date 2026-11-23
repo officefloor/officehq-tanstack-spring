@@ -108,6 +108,10 @@ public class Claim {
     @Column(name = "locked_by", length = 200)
     private String lockedBy;
 
+    /** The bulk-settle batch that settled the claim (to SETTLED or PENDING); null when it was not settled by one. */
+    @Column(name = "settle_batch")
+    private Long settleBatch;
+
     /** Whether the claim was added while its period was soft-closed. */
     @Column(name = "late_entry", nullable = false)
     private boolean lateEntry;
@@ -381,5 +385,13 @@ public class Claim {
     /** Raise the claim's proofs count by one. */
     public void addProof() {
         proofs++;
+    }
+
+    public Long getSettleBatch() {
+        return settleBatch;
+    }
+
+    public void setSettleBatch(Long settleBatch) {
+        this.settleBatch = settleBatch;
     }
 }

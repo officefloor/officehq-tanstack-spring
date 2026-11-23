@@ -667,6 +667,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
               <span data-testid="claim-ref">{c.ref ?? ''}</span>{' '}
               <span data-testid="claim-tags">{c.tags.join(', ')}</span>{' '}
               <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
+              <span data-testid="claim-batch">{c.settleBatch ?? ''}</span>{' '}
               <ClaimRow.Slot sheetId={sheetId} user={user} person={person} claim={c} />{' '}
               <ClaimStatusControls
                 sheetId={sheetId}

@@ -58,6 +58,10 @@ public class Sheet {
     @Column(name = "last_claim_number", nullable = false)
     private long lastClaimNumber;
 
+    /** The number of the sheet's last bulk-settle batch (0 before any). */
+    @Column(name = "last_settle_batch", nullable = false)
+    private long lastSettleBatch;
+
     /** The sheet's dated settings (floor, late percent, terms, each grade's terms, clerk limit, cap):
      *  each value holds from its from-date until the key's next later from-date. */
     @OneToMany(fetch = FetchType.EAGER, cascade = CascadeType.ALL, orphanRemoval = true)
@@ -315,6 +319,15 @@ public class Sheet {
             }
         }
         return total;
+    }
+
+    /** Give out the sheet's next bulk-settle batch number. */
+    public long nextSettleBatch() {
+        return ++lastSettleBatch;
+    }
+
+    public long getLastSettleBatch() {
+        return lastSettleBatch;
     }
 
     /** Give out the sheet's next claim number. */

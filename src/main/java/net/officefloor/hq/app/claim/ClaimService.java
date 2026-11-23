@@ -364,6 +364,10 @@ public class ClaimService {
                 claim.setSettledDue(due);
             }
         }
+        if (status == ClaimStatus.SETTLED || status == ClaimStatus.PENDING) {
+            // Settled one at a time: no batch (a bulk settle gives it its batch afterwards).
+            claim.setSettleBatch(null);
+        }
         claim.setStatus(status);
         Claim saved = claims.saveAndFlush(claim);
         logStatus(sheets.lock(sheetId, user), user, saved, person);
@@ -390,6 +394,18 @@ public class ClaimService {
         }
         rollup.recordChanges(sheetId, user, before);
         return saved;
+    }
+
+    /** Settles a claim as its Settle button would (to SETTLED, or PENDING for a clerk above the
+     *  limit), as part of a bulk-settle batch: {@code batch} is the batch's number, or null when this
+     *  is the batch's first claim to settle, which gives out the sheet's next batch number. Refused
+     *  exactly as the Settle button is, leaving the claim and the sheet's batch numbers as they were. */
+    @Transactional
+    public Claim settleInBatch(String sheetId, String user, long id, Long batch) {
+        Claim claim = changeStatus(sheetId, user, id, ClaimStatus.SETTLED, null);
+        long number = batch != null ? batch : sheets.lock(sheetId, user).nextSettleBatch();
+        claim.setSettleBatch(number);
+        return claims.saveAndFlush(claim);
     }
 
     /** How many days after its settlement (by the sheet's today) a steward may still void a

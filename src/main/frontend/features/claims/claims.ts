@@ -14,6 +14,8 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** The user who opened the claim, kept when it is voided; null for a draft. */
   openedBy: string | null;
   editedBy: string | null;
+  /** The number of the bulk-settle batch that settled the claim; null when not settled by one. */
+  settleBatch: number | null;
   /** Whether the person's last statement bound the claim: it then shows and totals `statedDue`. */
   stated: boolean;
   /** The figure the last statement bound the claim to (two decimals); null when it had none. */

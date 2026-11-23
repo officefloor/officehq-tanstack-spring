@@ -44,8 +44,20 @@ public class BulkOpenService {
     /** Settles every selected claim that can be settled, each exactly as its Settle button would
      *  (a clerk above the limit sends it to PENDING, which counts as settled), in list order. */
     public SettleResult settle(String sheetId, String user, Collection<Long> ids) {
-        int[] counts = apply(sheetId, user, ids, ClaimStatus.SETTLED);
-        return new SettleResult(counts[0], counts[1]);
+        // A bulk settle that settles at least one claim is a batch: its first settled claim gives
+        // out the sheet's next batch number, and every claim it settles carries that number.
+        Long batch = null;
+        int done = 0;
+        int refused = 0;
+        for (Long id : ordered(sheetId, ids)) {
+            try {
+                batch = claims.settleInBatch(sheetId, user, id, batch).getSettleBatch();
+                done++;
+            } catch (ResponseStatusException e) {
+                refused++;
+            }
+        }
+        return new SettleResult(done, refused);
     }
 
     /** How many of the selected claims were moved to another person and how many refused. */

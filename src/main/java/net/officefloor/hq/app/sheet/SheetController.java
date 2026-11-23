@@ -30,9 +30,9 @@ public class SheetController {
     }
 
     /** A sheet as the screen sees it; {@code today} is ISO yyyy-MM-dd. */
-    public record SheetView(String id, LocalDate today, boolean archived) {
+    public record SheetView(String id, LocalDate today, boolean archived, long lastSettleBatch) {
         static SheetView of(Sheet sheet) {
-            return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived());
+            return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived(), sheet.getLastSettleBatch());
         }
     }
 
@@ -51,7 +51,7 @@ public class SheetController {
     private SheetView view(Sheet sheet) {
         return asOf.date().map(day -> {
             Sheet then = history.sheetOrStartAsOf(sheet.getId(), day);
-            return new SheetView(sheet.getId(), day, then.isArchived());
+            return new SheetView(sheet.getId(), day, then.isArchived(), then.getLastSettleBatch());
         }).orElseGet(() -> SheetView.of(sheet));
     }
 
