@@ -19,9 +19,11 @@ public class CrewService {
     private final PersonRepository people;
     private final SheetService sheets;
     private final Audit audit;
+    private final net.officefloor.hq.app.pool.PoolRepository pools;
 
     public CrewService(CrewRepository crews, CrewMemberRepository members, PersonRepository people,
-            SheetService sheets, Audit audit) {
+            SheetService sheets, Audit audit, net.officefloor.hq.app.pool.PoolRepository pools) {
+        this.pools = pools;
         this.crews = crews;
         this.members = members;
         this.people = people;
@@ -43,7 +45,7 @@ public class CrewService {
     }
 
     /** Add a crew under its (trimmed) name with a lead, a person of the sheet. A blank name, or one
-     *  already used on the sheet, is refused. Audited as CREW_ADDED. */
+     *  already used on the sheet by a crew or a pool (a crew is a pool too), is refused. Audited as CREW_ADDED. */
     @Transactional
     public Crew add(String sheetId, String user, String name, long leadId) {
         sheets.lock(sheetId, user);
@@ -53,6 +55,9 @@ public class CrewService {
         }
         if (crews.existsBySheetIdAndName(sheetId, key)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A crew of that name already exists");
+        }
+        if (pools.existsBySheetIdAndName(sheetId, key)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A pool of that name already exists");
         }
         Person lead = person(sheetId, leadId);
         Crew saved = crews.saveAndFlush(new Crew(sheetId, key, lead.getId()));

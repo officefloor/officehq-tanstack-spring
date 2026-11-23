@@ -58,8 +58,12 @@ public class PoolController {
 
     /** A pool as the screen sees it: {@code totalShare} is its members' shares, a retired member's
      *  counting as given and a member whose dates do not include the sheet's today not counting; {@code balanced} is whether that total is exactly 100.00; {@code added} orders pools by when they were added (ascending). */
-    public record PoolView(String name, String totalShare, boolean balanced, List<MemberView> members, long added) {
+    public record PoolView(String name, String totalShare, boolean balanced, List<MemberView> members, long added,
+            boolean crew) {
     }
+
+    /** Crews come after the pools in the order added: a crew's {@code added} is this plus its id. */
+    static final long CREW_ADDED_BASE = 1_000_000_000_000L;
 
     /** What was added: its id. */
     public record Added(long id) {
@@ -72,15 +76,20 @@ public class PoolController {
     private final net.officefloor.hq.app.history.AsOf asOf;
     private final net.officefloor.hq.app.history.HistoryService history;
 
+    private final net.officefloor.hq.app.crew.CrewService crews;
+
     public PoolController(PoolService service, PersonRepository people, net.officefloor.hq.app.history.AsOf asOf,
-            net.officefloor.hq.app.history.HistoryService history) {
+            net.officefloor.hq.app.history.HistoryService history, net.officefloor.hq.app.crew.CrewService crews) {
+        this.crews = crews;
         this.service = service;
         this.people = people;
         this.asOf = asOf;
         this.history = history;
     }
 
-    /** The sheet's pools, by name, each with its members in the order they were added. A pool that
+    /** The sheet's pools, by name, each with its members in the order they were added; every crew is
+     *  a pool too, under its name, with its lead and then its members (in the order added) at equal
+     *  shares of 100.00 (as patrons' shares are split, the remainder on the lead). A pool that
      *  is a member of none has the sheet's pot; a pool that is a member of another has its cut in
      *  that pool as its pot (none when that pool has no cuts). */
     @GetMapping
@@ -118,15 +127,44 @@ public class PoolController {
             // A pool left out (only by a cycle the service never allows) shows with no pot.
             out.add(views.computeIfAbsent(p.getId(), id -> view(p, null, byPool, byId, poolById, new HashMap<>(), PoolService.MAX_DEPTH * 4, today)));
         }
+        // Each crew as a pool of the sheet's pot: its lead and members at equal shares.
+        List<net.officefloor.hq.app.crew.Crew> crewList = crews.list(sheet);
+        Map<Long, List<net.officefloor.hq.app.crew.CrewMember>> crewMembers = crews.members(crewList).stream()
+                .collect(Collectors.groupingBy(net.officefloor.hq.app.crew.CrewMember::getCrewId));
+        for (net.officefloor.hq.app.crew.Crew c : crewList) {
+            List<Long> in = new ArrayList<>();
+            in.add(c.getLeadPersonId());
+            crewMembers.getOrDefault(c.getId(), List.of()).forEach(m -> in.add(m.getPersonId()));
+            // With an as-of date set, a person not yet on the sheet then is not in the crew.
+            in.removeIf(id -> id == null || !byId.containsKey(id));
+            List<PoolMember> of = new ArrayList<>();
+            if (!in.isEmpty()) {
+                BigDecimal each = HUNDRED.divide(BigDecimal.valueOf(in.size()), 2, RoundingMode.HALF_EVEN);
+                BigDecimal remainder = HUNDRED.subtract(each.multiply(BigDecimal.valueOf(in.size())));
+                for (int i = 0; i < in.size(); i++) {
+                    of.add(new PoolMember(null, in.get(i), i == 0 ? each.add(remainder) : each));
+                }
+            }
+            out.add(view(c.getName(), CREW_ADDED_BASE + c.getId(), true, of, sheetPot, byPool, byId, poolById,
+                    new HashMap<>(), 0, today, null));
+        }
+        out.sort(java.util.Comparator.comparing(PoolView::name));
         return out;
     }
 
     private PoolView view(Pool p, BigDecimal pot, Map<Long, List<PoolMember>> byPool, Map<Long, Person> byId,
             Map<Long, Pool> poolById, Map<Long, PoolView> views, int depth, java.time.LocalDate today) {
+        return view(p.getName(), p.getId(), false, byPool.getOrDefault(p.getId(), List.of()), pot, byPool, byId,
+                poolById, views, depth, today, p.getId());
+    }
+
+    /** A pool's view from its members; {@code key} is where it is kept in {@code views} (null: not kept). */
+    private PoolView view(String name, long added, boolean crew, List<PoolMember> of, BigDecimal pot,
+            Map<Long, List<PoolMember>> byPool, Map<Long, Person> byId, Map<Long, Pool> poolById,
+            Map<Long, PoolView> views, int depth, java.time.LocalDate today, Long key) {
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         // A member whose dates do not include the sheet's today is left out entirely: not in the
         // total share, not in the balance, no cut.
-        List<PoolMember> of = byPool.getOrDefault(p.getId(), List.of());
         List<Boolean> inForce = new ArrayList<>();
         List<Boolean> retiredFlags = new ArrayList<>();
         // A retired member, or one with a hold in force on the sheet's today, gets no cut.
@@ -158,8 +196,8 @@ public class PoolController {
             String cut = cuts == null || !inForce.get(i) ? null : cuts.get(i).toPlainString();
             if (m.getMemberPoolId() != null) {
                 Pool sub = poolById.get(m.getMemberPoolId());
-                String name = sub == null ? "" : sub.getName();
-                members.add(new MemberView(null, name, name, share, false, cut, str(m.getFromDate()), str(m.getToDate())));
+                String subName = sub == null ? "" : sub.getName();
+                members.add(new MemberView(null, subName, subName, share, false, cut, str(m.getFromDate()), str(m.getToDate())));
                 if (sub != null && depth < PoolService.MAX_DEPTH * 4 && !views.containsKey(sub.getId())) {
                     view(sub, cuts == null || !inForce.get(i) ? null : cuts.get(i), byPool, byId, poolById, views, depth + 1, today);
                 }
@@ -169,8 +207,10 @@ public class PoolController {
                         retiredFlags.get(i), cut, str(m.getFromDate()), str(m.getToDate())));
             }
         }
-        PoolView view = new PoolView(p.getName(), total.setScale(2).toPlainString(), balanced, members, p.getId());
-        views.put(p.getId(), view);
+        PoolView view = new PoolView(name, total.setScale(2).toPlainString(), balanced, members, added, crew);
+        if (key != null) {
+            views.put(key, view);
+        }
         return view;
     }
 

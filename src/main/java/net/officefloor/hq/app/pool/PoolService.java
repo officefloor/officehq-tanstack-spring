@@ -30,9 +30,12 @@ public class PoolService {
     private final SheetService sheets;
     private final SheetRepository sheetRepository;
     private final Audit audit;
+    private final net.officefloor.hq.app.crew.CrewRepository crews;
 
     public PoolService(PoolRepository pools, PoolMemberRepository members, PersonRepository people,
-            SheetService sheets, SheetRepository sheetRepository, Audit audit) {
+            SheetService sheets, SheetRepository sheetRepository, Audit audit,
+            net.officefloor.hq.app.crew.CrewRepository crews) {
+        this.crews = crews;
         this.sheetRepository = sheetRepository;
         this.pools = pools;
         this.members = members;
@@ -109,8 +112,8 @@ public class PoolService {
         return out;
     }
 
-    /** Add a pool under its (trimmed) name. A blank name, or one already used on the sheet, is
-     *  refused. Audited as POOL_ADDED. */
+    /** Add a pool under its (trimmed) name. A blank name, or one already used on the sheet by a
+     *  pool or a crew (a crew is a pool too), is refused. Audited as POOL_ADDED. */
     @Transactional
     public Pool add(String sheetId, String user, String name) {
         sheets.lock(sheetId, user);
@@ -120,6 +123,9 @@ public class PoolService {
         }
         if (pools.existsBySheetIdAndName(sheetId, key)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A pool of that name already exists");
+        }
+        if (crews.existsBySheetIdAndName(sheetId, key)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A crew of that name already exists");
         }
         Pool saved = pools.saveAndFlush(new Pool(sheetId, key));
         audit.recordOnCommit("POOL_ADDED sheet=" + sheetId + " by=" + user + " name=" + key);

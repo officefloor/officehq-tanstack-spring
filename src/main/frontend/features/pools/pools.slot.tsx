@@ -107,7 +107,8 @@ function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string
           </li>
         ))}
       </ul>
-      <select aria-label="Member" data-testid="pool-member-select" value={chosen}
+{!pool.crew && (<>
+            <select aria-label="Member" data-testid="pool-member-select" value={chosen}
         onChange={(e) => { setChosen(e.target.value); setError(''); }}>
         <option value="">Person or pool…</option>
         {people.map((p) => (
@@ -115,7 +116,7 @@ function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string
             {p.name}
           </option>
         ))}
-        {pools.map((p) => (
+        {pools.filter((p) => !p.crew).map((p) => (
           <option key={`pool-${p.name}`} value={POOL_PREFIX + p.name}>
             {POOL_PREFIX + p.name}
           </option>
@@ -132,6 +133,7 @@ function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string
       <button type="button" data-testid="pool-member-add" disabled={add.isPending} onClick={submit}>
         Add member
       </button>
+      </>)}
       {error && (
         <span role="alert" data-testid="pool-error">
           {error}

@@ -9,6 +9,7 @@ import type { Person } from '../people/people';
 import { showHundredths } from '../rates/rates';
 import { usePersonDueOf } from '../rates/rates.slot';
 import { crewsKey, useCrews } from './crews';
+import { poolsKey } from '../pools/pools';
 import type { Crew } from './crews';
 
 /** A crew's due-total: its lead's and its members' due-totals added up, n/a skipped. */
@@ -42,7 +43,11 @@ function CrewRow({ sheetId, user, crew }: { sheetId: string; user: string; crew:
         user, personId }),
     onSuccess: async () => {
       setChosen('');
-      await queryClient.invalidateQueries({ queryKey: crewsKey(sheetId) });
+      // A crew is a pool too: its members and shares show among the pools.
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: crewsKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) }),
+      ]);
     },
     onError: () => setError('That member could not be added.'),
   });
@@ -114,7 +119,11 @@ function Crews({ sheetId, user }: { sheetId: string; user: string }) {
     onSuccess: async () => {
       setName('');
       setLead('');
-      await queryClient.invalidateQueries({ queryKey: crewsKey(sheetId) });
+      // A crew is a pool too: its members and shares show among the pools.
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: crewsKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) }),
+      ]);
     },
     onError: () => setError('That crew could not be added.'),
   });
