@@ -1,0 +1,128 @@
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 532adfc..f0e6b17 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -11,6 +11,32 @@ import type { Person } from './people';
+ import { AMOUNT, claimsKey } from '../claims/claims';
+ import { usePersonDueOf } from '../rates/rates.slot';
+ import { useShowsColumn } from '../columns/columns';
++import { useSettings } from '../roles/roles';
++import { useCrews } from '../crews/crews';
++
++const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
++
++/** Which people the user may see on the list: everyone, unless their role on the sheet is
++ *  restricted — then only the person with their name and the people of every crew that person
++ *  leads or belongs to. Nothing is shown until the roles and crews are known. */
++function useSeesPerson(sheetId: string, user: string): (p: Person) => boolean {
++  const settings = useSettings(sheetId);
++  const crews = useCrews(sheetId);
++  if (!settings.data) return () => false;
++  const role = settings.data.roles.find((r) => r.user === user)?.role ?? 'clerk';
++  if (role !== 'restricted') return () => true;
++  if (!crews.data) return () => false;
++  const ids = new Set<number>();
++  for (const c of crews.data) {
++    const all = [c.lead, ...c.members];
++    if (all.some((m) => sameName(m.name, user))) {
++      for (const m of all) {
++        ids.add(m.personId);
++      }
++    }
++  }
++  return (p) => ids.has(p.id) || sameName(p.name, user);
++}
+ 
+ /** How this screen orders the people list. Only the display changes: the stored list order, the
+  *  rollups and every action that works in list order are untouched. Kept in the URL, so it is
+@@ -150,6 +176,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
+   const [sortRaw, setSort] = useSearchParam('sortBy', asString);
+   const sortKey = asSortKey(sortRaw);
+   const dueOf = usePersonDueOf(sheetId, user);
++  const sees = useSeesPerson(sheetId, user);
+   // Which person's editor is open lives in the URL.
+   const [editingId, setEditingId] = useSearchParam('editPerson', asNumber);
+   const [fields, setFields] = useState<Fields>(EMPTY);
+@@ -354,7 +381,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
+           </tr>
+         </thead>
+         <tbody>
+-          {sortPeople((people.data ?? []).filter((p) => showRetired || !p.retired), sortKey, dueOf).map((p) => (
++          {sortPeople((people.data ?? []).filter((p) => (showRetired || !p.retired) && sees(p)), sortKey, dueOf).map((p) => (
+             <tr key={p.id} data-testid={`person-row-${p.id}`}>
+               <td data-testid="person-name">{nameWithGrade(p)}</td>
+               <td data-testid="person-grade">{p.grade}</td>
+diff --git a/src/main/frontend/features/roles/roles.ts b/src/main/frontend/features/roles/roles.ts
+index c3b491f..f5bfdb7 100644
+--- a/src/main/frontend/features/roles/roles.ts
++++ b/src/main/frontend/features/roles/roles.ts
+@@ -109,7 +109,7 @@ export function fiscalYearOf(day: string, startMonth: number): string {
+ }
+ 
+ /** The roles a user name can be given. */
+-export const ROLES = ['clerk', 'steward', 'viewer'] as const;
++export const ROLES = ['clerk', 'steward', 'viewer', 'restricted'] as const;
+ 
+ /** The actions the permission matrix governs; each is the setting perm-<action>. */
+ export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
+diff --git a/src/main/java/net/officefloor/hq/app/role/Permission.java b/src/main/java/net/officefloor/hq/app/role/Permission.java
+index 6aaf96d..98ff73a 100644
+--- a/src/main/java/net/officefloor/hq/app/role/Permission.java
++++ b/src/main/java/net/officefloor/hq/app/role/Permission.java
+@@ -8,11 +8,11 @@ import java.util.Set;
+ /** An action the permission matrix governs, with the roles that may take it when the sheet's
+  *  entry for it is blank (the standing rule). */
+ public enum Permission {
+-    OPEN(EnumSet.of(Role.CLERK, Role.STEWARD)),
+-    SETTLE(EnumSet.of(Role.CLERK, Role.STEWARD)),
+-    VOID(EnumSet.of(Role.CLERK, Role.STEWARD)),
++    OPEN(EnumSet.of(Role.CLERK, Role.STEWARD, Role.RESTRICTED)),
++    SETTLE(EnumSet.of(Role.CLERK, Role.STEWARD, Role.RESTRICTED)),
++    VOID(EnumSet.of(Role.CLERK, Role.STEWARD, Role.RESTRICTED)),
+     REASSIGN(EnumSet.of(Role.STEWARD)),
+-    CLOSE(EnumSet.of(Role.CLERK, Role.STEWARD)),
++    CLOSE(EnumSet.of(Role.CLERK, Role.STEWARD, Role.RESTRICTED)),
+     REOPEN(EnumSet.of(Role.STEWARD));
+ 
+     private final Set<Role> standing;
+diff --git a/src/main/java/net/officefloor/hq/app/role/Role.java b/src/main/java/net/officefloor/hq/app/role/Role.java
+index 389bb14..cdd9b10 100644
+--- a/src/main/java/net/officefloor/hq/app/role/Role.java
++++ b/src/main/java/net/officefloor/hq/app/role/Role.java
+@@ -4,9 +4,11 @@ import java.util.Locale;
+ import java.util.Optional;
+ 
+ /** The role a user name has on a sheet; any name not given one is a clerk. A viewer sees the
+- *  sheet but may change nothing on it. */
++ *  sheet but may change nothing on it. A restricted user acts as a clerk, but the people list
++ *  shows them only the people of the crews they lead or belong to (by the person with their name)
++ *  and that person themselves; every other figure stays over the whole sheet. */
+ public enum Role {
+-    CLERK, STEWARD, VIEWER;
++    CLERK, STEWARD, VIEWER, RESTRICTED;
+ 
+     /** The role as stored, shown and audited (lower case). */
+     public String code() {
+diff --git a/src/main/java/net/officefloor/hq/app/role/SheetRole.java b/src/main/java/net/officefloor/hq/app/role/SheetRole.java
+index 2bd3143..3b4ffe1 100644
+--- a/src/main/java/net/officefloor/hq/app/role/SheetRole.java
++++ b/src/main/java/net/officefloor/hq/app/role/SheetRole.java
+@@ -25,7 +25,7 @@ public class SheetRole {
+     @Column(name = "user_name", nullable = false)
+     private String userName;
+ 
+-    /** The role's code: clerk, steward or viewer. */
++    /** The role's code: clerk, steward, viewer or restricted. */
+     @Column(name = "role", nullable = false)
+     private String role;
+ 
+diff --git a/src/main/resources/db/migration/V109__role_restricted.sql b/src/main/resources/db/migration/V109__role_restricted.sql
+new file mode 100644
+index 0000000..9644921
+--- /dev/null
++++ b/src/main/resources/db/migration/V109__role_restricted.sql
+@@ -0,0 +1,4 @@
++-- A fourth role, restricted: acts as a clerk, but sees on the people list only the people of the
++-- crews they lead or belong to and their own person. The role column's check now also allows it.
++ALTER TABLE sheet_role DROP CONSTRAINT sheet_role_role;
++ALTER TABLE sheet_role ADD CONSTRAINT sheet_role_role CHECK (role IN ('clerk', 'steward', 'viewer', 'restricted'));
