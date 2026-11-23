@@ -122,6 +122,13 @@ public class AccessService {
         return sheetService.settings(sheet);
     }
 
+    /** The sheet's policy versions, in the order made. */
+    @Transactional(readOnly = true)
+    public net.officefloor.hq.app.sheet.PolicyVersions policyVersions(String sheet) {
+        requireSheet(sheet);
+        return sheetService.policyVersions(sheet);
+    }
+
     /** The sheet's today: the date the settings shown are in force on. */
     @Transactional(readOnly = true)
     public LocalDate today(String sheet) {
@@ -556,14 +563,14 @@ public class AccessService {
 
     /**
      * Whether the user may settle a claim of the due outright: a clerk may not when it is above the
-     * clerk limit in force for the person's grade (its own when set, else the sheet's; the claim
+     * clerk limit in force on the claim's date for the person's grade (its own when set, else the sheet's; the claim
      * then goes PENDING for a steward). A steward settles anything; an unknown due (n/a) is within
      * any limit.
      */
     @Transactional(readOnly = true)
-    public boolean maySettle(String sheet, String user, Grade grade, BigDecimal due) {
+    public boolean maySettle(String sheet, String user, Grade grade, LocalDate claimDate, BigDecimal due) {
         requireSheet(sheet);
-        BigDecimal limit = sheetService.clerkLimit(sheet, grade);
+        BigDecimal limit = sheetService.clerkLimit(sheet, grade, claimDate);
         if (limit == null || due == null || due.compareTo(limit) <= 0) {
             return true;
         }

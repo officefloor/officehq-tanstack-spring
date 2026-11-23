@@ -88,6 +88,22 @@ public class SheetService {
     }
 
     /**
+     * The sheet's policy versions, in the order made: one for every change recorded to a policy
+     * setting (in an as-of view, those recorded by then).
+     */
+    @Transactional(readOnly = true)
+    public PolicyVersions policyVersions(String id) {
+        today(id);
+        java.util.List<LocalDate> froms = new java.util.ArrayList<>();
+        for (DatedSettingChange c : datedChanges.findBySheetIdOrderByIdAsc(id)) {
+            if (PolicyVersions.KEYS.contains(c.getKey())) {
+                froms.add(c.getFrom());
+            }
+        }
+        return new PolicyVersions(froms);
+    }
+
+    /**
      * Records a dated setting's value (null: blank) from the date, keeping the values already
      * recorded; a value already recorded from that date is replaced.
      */
@@ -133,11 +149,11 @@ public class SheetService {
         return settings(id).clerkLimitOn(today(id));
     }
 
-    /** The clerk limit in force on the sheet's today for a claim of the grade: the grade's own when
-     *  one is in force, else the sheet's; null when there is none. */
+    /** The clerk limit in force on the date (a claim's own date) for a claim of the grade: the
+     *  grade's own when one is in force, else the sheet's; null when there is none. */
     @Transactional(readOnly = true)
-    public BigDecimal clerkLimit(String id, Grade grade) {
-        return settings(id).clerkLimitOn(grade, today(id));
+    public BigDecimal clerkLimit(String id, Grade grade, LocalDate on) {
+        return settings(id).clerkLimitOn(grade, on);
     }
 
     /** The terms in force on the date for the grade: its own when in force, else the sheet's. */

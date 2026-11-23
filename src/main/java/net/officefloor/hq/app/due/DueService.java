@@ -61,7 +61,8 @@ import org.springframework.transaction.annotation.Transactional;
  * Settled and closed-period figures keep what they were fixed at.
  * <p>
  * A person's due-total plus their cut total (their cuts across the balanced pools, as shown) is
- * at most the sheet's cap (blank: none): their due-total is held to the cap less their cut total
+ * at most the cap (blank: none) in force on the date of their latest claim that counts (with none,
+ * on the sheet's today): their due-total is held to the cap less their cut total
  * (not below 0.00); when the sum of their figures is above that, their due-total is that and their
  * excess the difference; otherwise their excess is 0.00. A due-total of n/a is not capped. Everything that adds up due-totals uses the capped one.
  * <p>
@@ -311,7 +312,6 @@ public class DueService {
                 && g == overGrade ? overPct : rated.on(g, c.getDate(), c.getAddedSeq());
         DatedSettings settings = sheets.settings(sheet);
         LocalDate today = sheets.today(sheet);
-        BigDecimal cap = settings.capOn(today);
         LocalDate policyDate = sheets.policyDate(sheet);
         List<Claim> sheetClaims = claims.list(sheet);
         Map<String, LocalDate> dateOfNumber = new HashMap<>();
@@ -329,6 +329,7 @@ public class DueService {
             personOf.put(p.getId(), p);
         }
         Map<Long, BigDecimal> claimDue = new LinkedHashMap<>();
+        Map<Long, LocalDate> latestOf = new HashMap<>();
         Map<Long, BigDecimal> sumOf = new HashMap<>();
         Set<Long> keepsSettled = new HashSet<>();
         Set<Long> activeIds = new HashSet<>();
@@ -400,6 +401,9 @@ public class DueService {
                             : floored(figure, settings.floorOn(c.getDate()));
             claimDue.put(c.getId(), due);
             boolean counted = ClaimService.counts(c, personOf.get(c.getPersonId()), today);
+            if (counted) {
+                latestOf.merge(c.getPersonId(), c.getDate(), (a, b) -> a.isAfter(b) ? a : b);
+            }
             if (counted && c.getStatus().isOpen() && !c.getDate().isBefore(activeFrom)
                     && !c.getDate().isAfter(today)) {
                 activeIds.add(c.getPersonId());
@@ -524,7 +528,7 @@ public class DueService {
         }
         Map<Long, BigDecimal> peopleDue = new LinkedHashMap<>();
         Map<Long, BigDecimal> excess = new LinkedHashMap<>();
-        Map<Long, BigDecimal> cutOf = cap == null ? Map.of() : cutTotals(sheet);
+        Map<Long, BigDecimal> cutOf = null; // worked out only once a cap is in force for someone
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         Map<Long, OverdueTotals> peopleOverdue = new LinkedHashMap<>();
         OverdueTotals totalOverdue = OverdueTotals.NONE;
@@ -536,6 +540,11 @@ public class DueService {
                     ? null
                     : sumOf.getOrDefault(p.getId(), BigDecimal.ZERO.setScale(2));
             BigDecimal over = BigDecimal.ZERO.setScale(2);
+            // the cap in force on the date of the person's latest claim that counts (none: today)
+            BigDecimal cap = settings.capOn(latestOf.getOrDefault(p.getId(), today));
+            if (cap != null && cutOf == null) {
+                cutOf = cutTotals(sheet);
+            }
             BigDecimal limit = cap == null ? null
                     : cap.subtract(cutOf.getOrDefault(p.getId(), BigDecimal.ZERO)).max(BigDecimal.ZERO).setScale(2);
             if (due != null && limit != null && due.compareTo(limit) > 0) {
@@ -607,7 +616,6 @@ public class DueService {
     public AsOf asOf(String sheet, Person person, LocalDate asOf, Map<Long, BigDecimal> bound) {
         RateService.Rates dated = rates.ratesAsOf(sheet, asOf);
         DatedSettings settings = sheets.settingsAsOf(sheet, asOf);
-        BigDecimal cap = settings.capOn(asOf);
         LocalDate policyDate = sheets.policyDateSet(sheet);
         if (policyDate == null) {
             policyDate = asOf;
@@ -625,6 +633,7 @@ public class DueService {
         Set<Long> counted = new HashSet<>();
         BigDecimal sum = BigDecimal.ZERO.setScale(2);
         boolean keeps = false;
+        LocalDate latest = null;
         for (Claim c : sheetClaims) {
             if (!c.getPersonId().equals(person.getId())) {
                 continue;
@@ -663,6 +672,9 @@ public class DueService {
             boolean leftOut = status.isOpen() && !isBound && person.isRetiredAsOf(asOf);
             if (status.counts() && !leftOut && !deferred) {
                 counted.add(c.getId());
+                if (latest == null || c.getDate().isAfter(latest)) {
+                    latest = c.getDate();
+                }
                 if (due != null) {
                     sum = sum.add(due);
                     if (fixed != null || person.gradeOn(c.getDate()) != person.gradeOn(asOf)
@@ -673,6 +685,8 @@ public class DueService {
             }
         }
         BigDecimal total = dated.on(person.gradeOn(asOf), asOf) == null && !keeps ? null : sum;
+        // the cap in force on the date of the person's latest claim that counted then (none: the date)
+        BigDecimal cap = settings.capOn(latest != null ? latest : asOf);
         if (total != null && cap != null && total.compareTo(cap) > 0) {
             total = cap.setScale(2);
         }

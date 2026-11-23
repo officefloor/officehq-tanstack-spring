@@ -130,9 +130,10 @@ public class ClaimController {
             boolean lateEntry, LocalDate dueBy, LocalDate remindedOn, String ref, List<String> tags,
             String voidReason, List<CommentView> comments, Integer batch, List<LineView> lines,
             boolean reviewLate, boolean waived, boolean held, List<ShareView> shares, String reviewAssignee,
-            boolean pendingLate) {
+            boolean pendingLate, int policy) {
         static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, List<ClaimLine> lines,
-                LocalDate today, Integer reviewSla, Integer pendingSla, List<ClaimShareService.Holder> holders) {
+                LocalDate today, Integer reviewSla, Integer pendingSla, List<ClaimShareService.Holder> holders,
+                net.officefloor.hq.app.sheet.PolicyVersions policies) {
             return new ClaimView(c.getId(), c.getPersonId(), money(c.getAmount()), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(), c.getOpenedBy(), c.isStated(),
                     c.getCorrects(), log.stream().map(LogLineView::of).toList(),
@@ -145,7 +146,7 @@ public class ClaimController {
                     c.getSettleBatch(), lines.stream().map(LineView::of).toList(),
                     c.isReviewLate(reviewSla, today), c.isWaived(), c.isHeld(),
                     holders.stream().map(ShareView::of).toList(), c.getReviewAssignee(),
-                    c.isPendingLate(pendingSla, today));
+                    c.isPendingLate(pendingSla, today), policies.on(c.getDate()));
         }
     }
 
@@ -192,9 +193,10 @@ public class ClaimController {
         Integer reviewSla = service.reviewSla(sheet);
         Integer pendingSla = service.pendingSla(sheet);
         Map<Long, List<ClaimShareService.Holder>> holders = shares.holders(sheet);
+        net.officefloor.hq.app.sheet.PolicyVersions policies = service.policyVersions(sheet);
         return service.list(sheet).stream().map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of()),
                 comments.getOrDefault(c.getId(), List.of()), lines.getOrDefault(c.getId(), List.of()), today,
-                reviewSla, pendingSla, holders.getOrDefault(c.getId(), List.of())))
+                reviewSla, pendingSla, holders.getOrDefault(c.getId(), List.of()), policies))
                 .toList();
     }
 
@@ -454,7 +456,8 @@ public class ClaimController {
         return ClaimView.of(c, service.log(c.getId()), service.comments(c.getId()), service.lines(c.getId()),
                 service.today(c.getSheetId()), service.reviewSla(c.getSheetId()),
                 service.pendingSla(c.getSheetId()),
-                shares.holders(c.getSheetId()).getOrDefault(c.getId(), List.of()));
+                shares.holders(c.getSheetId()).getOrDefault(c.getId(), List.of()),
+                service.policyVersions(c.getSheetId()));
     }
 
     private static String money(BigDecimal amount) {

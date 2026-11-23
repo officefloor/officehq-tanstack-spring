@@ -853,6 +853,7 @@ function ClaimsCell({ user, sheet, person }: { user: string; sheet: string; pers
             </span>{' '}
             <span data-testid="claim-period">{periodOf(periods.data, c.dueBy)?.name ?? ''}</span>{' '}
             <span data-testid="claim-due">{dues.data?.claims[c.id] ?? ''}</span>{' '}
+            <span data-testid="claim-policy">{c.policy ?? ''}</span>{' '}
             <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
             <span data-testid="claim-ref">{c.ref ?? ''}</span>{' '}
             <span data-testid="claim-tags">{(c.tags ?? []).join(', ')}</span>{' '}

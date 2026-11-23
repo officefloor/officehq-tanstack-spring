@@ -184,6 +184,7 @@ public class AccessController {
      * The sheet's settings, each dated one as in force on the sheet's today; a blank clerk limit or
      * cap is none, a blank policy date is the sheet's today. Terms are in days. The permissions
      * are the roles allowed each action, by action (blank: the standing rule); they are not dated.
+     * The policy version is the current one: how many changes the policy settings have had.
      */
     public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate,
             String periodNumberingFrom, Map<String, String> gradeTerms, String cap,
@@ -192,13 +193,13 @@ public class AccessController {
             String pot, String parent, String fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold,
             String escalateAfter, String reviewSla, String proofKinds, String defaultGrade,
             Map<String, String> gradeClerkLimit, String scoreMid, String scoreHigh, String scoreLog, String maxOpen,
-            String pendingSla) {
+            String pendingSla, String policyVersion) {
         static SettingsView of(DatedSettings dated, LocalDate today, LocalDate policyDate,
                 LocalDate periodNumberingFrom, Map<String, String> permissions, Integer graceDays,
                 LocalDate entryDate, BigDecimal pot, String parent, int fiscalStartMonth,
                 BigDecimal alertThreshold, Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade,
                 Integer scoreMid, Integer scoreHigh, boolean scoreLog, Integer maxOpen, List<Grade> grades,
-                Integer pendingSla) {
+                Integer pendingSla, int policyVersion) {
             Map<String, String> byGrade = new LinkedHashMap<>();
             for (Grade g : grades) {
                 byGrade.put(g.name(), Integer.toString(dated.termsOn(g, today)));
@@ -243,7 +244,7 @@ public class AccessController {
                     limitByGrade, scoreMid == null ? "" : scoreMid.toString(),
                     scoreHigh == null ? "" : scoreHigh.toString(), scoreLog ? "on" : "",
                     maxOpen == null ? "" : maxOpen.toString(),
-                    pendingSla == null ? "" : pendingSla.toString());
+                    pendingSla == null ? "" : pendingSla.toString(), Integer.toString(policyVersion));
         }
     }
 
@@ -266,7 +267,8 @@ public class AccessController {
                 service.alertThreshold(sheet), service.escalateAfter(sheet),
                 service.reviewSla(sheet), service.proofKinds(sheet), service.defaultGrade(sheet),
                 service.scoreMid(sheet), service.scoreHigh(sheet), service.scoreLog(sheet),
-                service.maxOpen(sheet), catalog.of(sheet), service.pendingSla(sheet));
+                service.maxOpen(sheet), catalog.of(sheet), service.pendingSla(sheet),
+                service.policyVersions(sheet).current());
     }
 
     /** A from-date as entered: blank or missing for none (the sheet's today), else a date. */

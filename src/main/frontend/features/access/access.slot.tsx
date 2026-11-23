@@ -23,7 +23,12 @@ import type { DelegationLine, RoleAssignment, Settings } from './access';
  * Terms may also be set per grade; a grade without its own terms uses the sheet's terms. A claim's
  * due-by is fixed when it is created, so terms saved later move no existing due-by. The cap (the
  * most a person's due-total can be; blank: none) is saved whenever its field was typed in or
- * entered, so saving it blank clears it.
+ * entered, so saving it blank clears it; a person's cap is the one in force on the date of their
+ * latest claim that counts, and a claim's clerk limit the one in force on its own date.
+ *
+ * The policy settings (the rounding mode, the floor, the cap, the terms, the late percent and the
+ * clerk limit) are versioned together: every change to one of them is a new policy version, numbered
+ * from 1 in the order made; the current version number is shown.
  *
  * The clerk limit, the floor, the terms (the sheet's and each grade's), the late percent and the cap
  * are dated: each has a from-date field (blank: the sheet's today), and a save records the value from
@@ -1083,6 +1088,10 @@ function SheetSettings({ user, sheet }: { user: string; sheet: string }) {
           </span>
         </p>
       ))}
+      <p>
+        Policy version:{' '}
+        <span data-testid="policy-version">{save.isPending ? '' : (settings.data?.policyVersion ?? '')}</span>
+      </p>
       <p>
         Cap in force:{' '}
         <span data-testid="setting-cap-current">{save.isPending ? '' : (settings.data?.cap ?? '')}</span>

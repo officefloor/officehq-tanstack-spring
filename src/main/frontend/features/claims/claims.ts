@@ -37,6 +37,8 @@ export type Claim = {
   /** Whether the claim is in REVIEW and its review day plus the sheet's review SLA is before today. */
   reviewLate: boolean;
   pendingLate: boolean;
+  /** The policy version in force on the claim's date: how many policy versions have a from-date on or before it. */
+  policy: number;
   /** The user a steward assigned the claim's review to; null when none (kept once reviewed). */
   reviewAssignee: string | null;
   /** Whether a steward waived the claim's late charge: it bears none from then on. */

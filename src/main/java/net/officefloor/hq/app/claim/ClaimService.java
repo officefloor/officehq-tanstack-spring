@@ -97,6 +97,11 @@ public class ClaimService {
         return sheets.pendingSla(sheet);
     }
 
+    /** The sheet's policy versions, in the order made. */
+    public net.officefloor.hq.app.sheet.PolicyVersions policyVersions(String sheet) {
+        return sheets.policyVersions(sheet);
+    }
+
     /** The sheet's claims' status logs by claim id, each oldest first. */
     @Transactional(readOnly = true)
     public Map<Long, List<ClaimLogEntry>> logs(String sheet) {
@@ -510,7 +515,7 @@ public class ClaimService {
             if (!judgedOnOriginal) {
                 requireProof(sheet, person, claim, shownDue);
             }
-            if (!access.maySettle(sheet, user, person.gradeOn(sheets.today(sheet)), shownDue)) {
+            if (!access.maySettle(sheet, user, person.gradeOn(sheets.today(sheet)), claim.getDate(), shownDue)) {
                 next = ClaimStatus.PENDING;
             }
         }
