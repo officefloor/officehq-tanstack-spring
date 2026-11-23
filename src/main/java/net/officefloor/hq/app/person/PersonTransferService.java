@@ -187,7 +187,7 @@ public class PersonTransferService {
             copy.setVoidReason(c.getVoidReason());
             copy.setListSeq(claims.nextListSeq());
             if (c.isStated()) {
-                copy.bind(c.getStatedDue());
+                copy.bind(c.getStatedDue(), c.getStatedLate());
             }
             copies.put(c.getId(), copy);
         }

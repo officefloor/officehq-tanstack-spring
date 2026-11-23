@@ -23,6 +23,9 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   stated: boolean;
   /** The figure the last statement bound the claim to (two decimals); null when it had none. */
   statedDue: string | null;
+  /** The late charge the last statement bound the claim to, as shown then (two decimals): while bound
+   *  and open the claim bears it instead of one following the sheet's today; null when none. */
+  statedLate: string | null;
   /** For a correction (a negative amount), the number of the settled claim it corrects; else null. */
   corrects: string | null;
   /** The claim's external reference, unique on its sheet without regard to case; null for none. */

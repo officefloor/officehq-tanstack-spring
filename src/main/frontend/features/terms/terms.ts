@@ -1,5 +1,5 @@
 import type { Claim } from '../claims/claims';
-import { countsFor, isOpen } from '../claims/claims';
+import { boundByStatement, countsFor, isOpen } from '../claims/claims';
 import type { Person } from '../people/people';
 import { countingFigure } from '../rates/rates';
 import type { RateOn } from '../rates/rates';
@@ -98,7 +98,10 @@ function daysBetween(from: string, to: string): number {
 export function lateCharge(claim: Claim, figure: bigint | null, late: Late): bigint {
   // A correction (a negative amount) carries no late charge.
   // A claim whose late charge a steward waived bears none, whatever its overdue state.
-  if (figure === null || claim.waived || hundredths(claim.amount) < 0n || !isOverdue(claim, late)) return 0n;
+  if (figure === null) return 0n;
+  // An open claim bound by a statement bears the late charge it was bound to, as shown then.
+  if (boundByStatement(claim) && claim.statedLate !== null && isOpen(claim)) return hundredths(claim.statedLate);
+  if (claim.waived || hundredths(claim.amount) < 0n || !isOverdue(claim, late)) return 0n;
   const from = lateFrom(claim, late);
   const periods = Math.floor(daysBetween(from, late.today) / 30);
   const rounds = late.roundsBy(claim);

@@ -370,9 +370,14 @@ public class Sheet {
      * plus its grace ({@link #lateFrom}; {@code grade} is its person's grade on the claim's date) is before the
      * sheet's today, for each full 30 days it is overdue the late percent in force on that boundary date (due-by
      * plus grace plus 30, 60, 90 ... days) of the figure plus the charges of the boundaries before it, each rounded to two decimals by the claim's date
-     * and added up (see {@link #roundingOn}); otherwise (or with no figure) 0.00.
+     * and added up (see {@link #roundingOn}); otherwise (or with no figure) 0.00. An open claim bound by a
+     * statement bears instead the late charge the statement bound it to.
      */
     public BigDecimal lateCharge(Claim claim, String grade, BigDecimal figure) {
+        // An open claim bound by a statement bears the late charge it was bound to, as shown then.
+        if (figure != null && claim.isStated() && claim.getStatedLate() != null && claim.getStatus().isOpen()) {
+            return claim.getStatedLate();
+        }
         // A deferred claim is not overdue, so bears no late charge while deferred.
         return lateCharge(claim, grade, figure, claim.getStatus().isOpen() && !claim.isDeferredOn(today));
     }

@@ -75,6 +75,11 @@ public class Claim {
     @Column(name = "stated_due", precision = 14, scale = 2)
     private BigDecimal statedDue;
 
+    /** The late charge the last statement bound this claim to (as shown then); null when not bound
+     *  or bound with no figure. */
+    @Column(name = "stated_late", precision = 14, scale = 2)
+    private BigDecimal statedLate;
+
     /** For a correction (a negative amount), the number of the settled claim it corrects; else null. */
     @Column(name = "corrects")
     private String corrects;
@@ -398,16 +403,28 @@ public class Claim {
         return statedDue;
     }
 
-    /** Bind the claim to a statement's figure. */
+    /** The late charge the last statement bound this claim to; null when none was bound. */
+    public BigDecimal getStatedLate() {
+        return statedLate;
+    }
+
+    /** Bind the claim to a statement's figure, its late charge left to follow the sheet's today. */
     public void bind(BigDecimal due) {
+        bind(due, null);
+    }
+
+    /** Bind the claim to a statement's figure and the late charge it bore as shown then. */
+    public void bind(BigDecimal due, BigDecimal late) {
         this.stated = true;
         this.statedDue = due;
+        this.statedLate = due == null ? null : late;
     }
 
     /** Leave the claim unbound: its figure is live again. */
     public void unbind() {
         this.stated = false;
         this.statedDue = null;
+        this.statedLate = null;
     }
 
     public LocalDate getDeferredUntil() {

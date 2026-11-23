@@ -45,13 +45,14 @@ public class ClaimController {
      *  {@code openedBy} is the user who opened the claim (kept when it is voided), or null for a draft;
      *  {@code editedBy} is the user who last edited the claim, or null when never edited;
      *  {@code stated} is whether the person's last statement bound it, to {@code statedDue} (two
-     *  decimals, or null when it had no figure). */
+     *  decimals, or null when it had no figure), with the late charge {@code statedLate} it bore as
+     *  shown then (two decimals, or null). */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             LocalDate dueBy, List<LogLine> log, boolean deferred, LocalDate deferredUntil, int proofs,
             String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
             List<String> tags, String voidReason, List<CommentLine> comments, String editedBy,
-            Long settleBatch, List<LineView> lines, Long added, boolean waived) {
+            Long settleBatch, List<LineView> lines, Long added, boolean waived, String statedLate) {
         /** {@code deferred} is whether the claim's deferral date is still after the sheet's
          *  {@code today} (whatever its status since), and
          *  {@code deferredUntil} the date it was last deferred until (null when never deferred). */
@@ -73,7 +74,8 @@ public class ClaimController {
                     c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(),
                     c.getTags() == null ? List.of() : List.of(c.getTags().split(",")), c.getVoidReason(),
                     comments.stream().map(CommentLine::of).toList(), c.getEditedBy(),
-                    c.getSettleBatch(), lines.stream().map(LineView::of).toList(), c.getAddedStamp(), c.isWaived());
+                    c.getSettleBatch(), lines.stream().map(LineView::of).toList(), c.getAddedStamp(), c.isWaived(),
+                    c.getStatedLate() == null ? null : c.getStatedLate().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
         }
     }
 
