@@ -75,6 +75,13 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
         on <span data-testid="person-statement-date">{summary?.lastDate ?? ''}</span>{' '}
         </>
       )}
+      <ol data-testid="person-statement-lines">
+        {(summary?.lines ?? []).map((line, i) => (
+          <li key={i} data-testid="person-statement-line-line">
+            {line}
+          </li>
+        ))}
+      </ol>
       as of{' '}
       <input
         type="date"

@@ -28,13 +28,17 @@ public class StatementController {
     }
 
     /** A person's statements: how many, and the last one's due-total (two decimals, null when n/a)
-     *  and date. */
-    public record SummaryView(long personId, int count, String lastDueTotal, LocalDate lastDate) {
+     *  and date; {@code lines} are each statement as "<date> <due-total>", oldest first (by date). */
+    public record SummaryView(long personId, int count, String lastDueTotal, LocalDate lastDate, List<String> lines) {
         static SummaryView of(StatementService.Summary s) {
-            return new SummaryView(s.personId(), s.count(),
-                    s.last().getDueTotal() == null ? null
-                            : s.last().getDueTotal().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                    s.last().getStatedOn());
+            return new SummaryView(s.personId(), s.count(), due(s.last()), s.last().getStatedOn(),
+                    s.byDate().stream().map(st -> st.getStatedOn() + " " + (st.getDueTotal() == null ? "n/a" : due(st)))
+                            .toList());
+        }
+
+        private static String due(Statement st) {
+            return st.getDueTotal() == null ? null
+                    : st.getDueTotal().setScale(2, RoundingMode.UNNECESSARY).toPlainString();
         }
     }
 

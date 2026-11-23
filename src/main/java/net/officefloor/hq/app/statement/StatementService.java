@@ -31,7 +31,13 @@ import org.springframework.web.server.ResponseStatusException;
 public class StatementService {
 
     /** A person's statements: how many, and the last one (null when none). */
-    public record Summary(long personId, int count, Statement last) {
+    public record Summary(long personId, int count, Statement last, List<Statement> all) {
+        /** The person's statements, oldest first: by date, then in the order taken. */
+        public List<Statement> byDate() {
+            return all.stream().sorted(java.util.Comparator.comparing(Statement::getStatedOn)
+                    .thenComparing(Statement::getId, java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
+                    .toList();
+        }
     }
 
     private final StatementRepository statements;
@@ -74,7 +80,9 @@ public class StatementService {
             // An absorbed statement (one that came with a merged person) counts but is not the last,
             // unless the person has no statement of their own.
             Statement last = was == null || !s.isAbsorbed() || was.last().isAbsorbed() ? s : was.last();
-            byPerson.put(s.getPersonId(), new Summary(s.getPersonId(), was == null ? 1 : was.count() + 1, last));
+            List<Statement> all = new java.util.ArrayList<>(was == null ? List.of() : was.all());
+            all.add(s);
+            byPerson.put(s.getPersonId(), new Summary(s.getPersonId(), was == null ? 1 : was.count() + 1, last, all));
         }
         return List.copyOf(byPerson.values());
     }
