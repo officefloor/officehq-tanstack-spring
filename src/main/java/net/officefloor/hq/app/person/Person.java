@@ -57,6 +57,12 @@ public class Person {
     @OrderColumn(name = "seq")
     private List<PersonHold> holds = new ArrayList<>();
 
+    /** The person's aliases: other names the person is found by, each trimmed. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "person_alias", joinColumns = @JoinColumn(name = "person_id"))
+    @Column(name = "alias", nullable = false)
+    private java.util.Set<String> aliases = new java.util.HashSet<>();
+
     /** The person's own terms in days, or null when they have none of their own. */
     @Column(name = "terms")
     private Integer terms;
@@ -121,6 +127,20 @@ public class Person {
     public void setGradeFrom(LocalDate from, String grade) {
         grades.removeIf(g -> g.getFromDate().equals(from));
         grades.add(new PersonGrade(from, grade));
+    }
+
+    /** The person's aliases, sorted as names are compared (ignoring case). */
+    public List<String> getAliases() {
+        return aliases.stream().sorted(String.CASE_INSENSITIVE_ORDER.thenComparing(java.util.Comparator.naturalOrder())).toList();
+    }
+
+    public void addAlias(String alias) {
+        aliases.add(alias);
+    }
+
+    /** Whether the person has this alias, ignoring case. */
+    public boolean hasAlias(String alias) {
+        return aliases.stream().anyMatch(a -> a.equalsIgnoreCase(alias));
     }
 
     public Integer getTerms() {

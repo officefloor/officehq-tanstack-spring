@@ -91,6 +91,30 @@ public class PersonService {
         return saved;
     }
 
+    /** Give a person an alias: trimmed, never blank, and never equal (ignoring case) to any name or
+     *  alias on the sheet. */
+    @Transactional
+    public Person addAlias(String sheetId, String user, long id, String alias) {
+        sheets.lock(sheetId, user);
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        String trimmed = alias == null ? "" : alias.trim();
+        if (trimmed.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An alias cannot be blank");
+        }
+        if (trimmed.length() > 200) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An alias is too long");
+        }
+        if (people.findBySheetIdAndNameOrAlias(sheetId, trimmed).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "That name is already in use");
+        }
+        person.addAlias(trimmed);
+        Person saved = people.saveAndFlush(person);
+        audit.recordOnCommit("PERSON_ALIAS_ADDED sheet=" + sheetId + " by=" + user
+                + " name=" + saved.getName() + " alias=" + trimmed);
+        return saved;
+    }
+
     /** Retire a person from a date (a missing date takes the sheet's today): PERSON_RETIRED, then
      *  the figures that moved. */
     @Transactional
@@ -152,6 +176,9 @@ public class PersonService {
     private void requireUnique(String sheetId, String name, long exceptId) {
         if (people.existsBySheetIdAndNameIgnoreCaseAndIdNot(sheetId, name, exceptId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "That name is already in use");
+        }
+        if (!people.findBySheetIdAndAlias(sheetId, name).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "That name is already an alias");
         }
     }
 }

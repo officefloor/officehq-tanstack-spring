@@ -20,6 +20,18 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
     /** The sheet's person with this name, ignoring case. */
     Optional<Person> findBySheetIdAndNameIgnoreCase(String sheetId, String name);
 
+    /** The sheet's person with this alias, ignoring case. */
+    @org.springframework.data.jpa.repository.Query("select p from Person p join p.aliases a"
+            + " where p.sheetId = :sheetId and lower(a) = lower(:alias)")
+    List<Person> findBySheetIdAndAlias(@org.springframework.data.repository.query.Param("sheetId") String sheetId,
+            @org.springframework.data.repository.query.Param("alias") String alias);
+
+    /** The sheet's person with this name or alias, ignoring case: the name first. */
+    default Optional<Person> findBySheetIdAndNameOrAlias(String sheetId, String name) {
+        Optional<Person> byName = findBySheetIdAndNameIgnoreCase(sheetId, name);
+        return byName.isPresent() ? byName : findBySheetIdAndAlias(sheetId, name).stream().findFirst();
+    }
+
     /** Whether another person on the sheet already has this name, ignoring case. */
     boolean existsBySheetIdAndNameIgnoreCaseAndIdNot(String sheetId, String name, Long id);
 

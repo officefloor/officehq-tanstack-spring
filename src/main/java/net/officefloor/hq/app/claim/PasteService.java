@@ -77,7 +77,7 @@ public class PasteService {
         if (name.isEmpty()) {
             throw refused("A line needs a name");
         }
-        Person person = people.findBySheetIdAndNameIgnoreCase(sheetId, name)
+        Person person = people.findBySheetIdAndNameOrAlias(sheetId, name)
                 .orElseThrow(() -> refused("No one named " + name + " is on the sheet"));
         BigDecimal amount = amount(parts[1].trim());
         LocalDate date = parts.length < 3 || parts[2].isBlank() ? null : date(parts[2].trim());

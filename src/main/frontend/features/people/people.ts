@@ -27,6 +27,8 @@ export type Person = {
   retiredNow: boolean;
   /** The person's contact (trimmed, lower-cased), or null when they have none. */
   contact: string | null;
+  /** The person's aliases, sorted as names are compared (ignoring case). */
+  aliases: string[];
 };
 
 /** The person's grade in force on a day (yyyy-mm-dd): the one with the latest from-date on or before it. */

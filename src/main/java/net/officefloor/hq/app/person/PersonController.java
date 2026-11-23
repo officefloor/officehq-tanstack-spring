@@ -47,6 +47,10 @@ public class PersonController {
     public record HoldRequest(@NotBlank @Size(max = 200) String user, LocalDate from, LocalDate to) {
     }
 
+    /** An alias to give the person. */
+    public record AliasRequest(@NotBlank @Size(max = 200) String user, String alias) {
+    }
+
     /** A hold: {@code from} null is from the start, {@code to} null is no end. */
     public record HoldView(LocalDate from, LocalDate to) {
     }
@@ -58,13 +62,13 @@ public class PersonController {
     /** {@code grades} is every grade held, earliest first; {@code grade} is the grade in force on the sheet's today; {@code retiredFrom} is null while the person is not retired; {@code retired} is whether a date is set; {@code retiredNow} is whether the retirement date is reached on the sheet's today (the person's open claims not bound by a statement then count in no live total); {@code held} is whether the person has any hold; {@code holds} are their holds in the order made; {@code terms} is the person's own terms in days, or null when they have none; {@code contact} is the person's contact, or null when they have none. */
     public record PersonView(long id, String name, String grade, long version, boolean retired,
             LocalDate retiredFrom, boolean held, List<GradeView> grades, List<HoldView> holds, Integer terms,
-            boolean retiredNow, String contact) {
+            boolean retiredNow, String contact, List<String> aliases) {
         static PersonView of(Person p, LocalDate today) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.isHeld(),
                     p.gradeHistory().stream().map(g -> new GradeView(g.getFromDate(), g.getGrade())).toList(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFromDate(), h.getToDate())).toList(),
-                    p.getTerms(), p.retiredOn(today), p.getContact());
+                    p.getTerms(), p.retiredOn(today), p.getContact(), p.getAliases());
         }
     }
 
@@ -103,6 +107,14 @@ public class PersonController {
             @Valid @RequestBody PersonRequest request) {
         return PersonView.of(service.update(sheetId.trim(), request.user().trim(), id, request.version(),
                 request.name(), request.grade(), request.gradeFrom(), request.terms(), request.contact()), service.today(sheetId.trim()));
+    }
+
+    /** Give the person an alias. */
+    @PostMapping("/{id}/aliases")
+    public PersonView addAlias(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody AliasRequest request) {
+        return PersonView.of(service.addAlias(sheetId.trim(), request.user().trim(), id, request.alias()),
+                service.today(sheetId.trim()));
     }
 
     /** Retire the person from a date (the sheet's today when none is given). */

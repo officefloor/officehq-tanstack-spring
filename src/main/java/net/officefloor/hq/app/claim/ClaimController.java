@@ -52,10 +52,11 @@ public class ClaimController {
             String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
             List<String> tags, String voidReason, List<CommentLine> comments, String editedBy,
             Long settleBatch) {
-        /** {@code deferred} is whether the claim is deferred on the sheet's {@code today}, and
+        /** {@code deferred} is whether the claim's deferral date is still after the sheet's
+         *  {@code today} (whatever its status since), and
          *  {@code deferredUntil} the date it was last deferred until (null when never deferred). */
         static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, LocalDate today) {
-            boolean deferred = c.isDeferredOn(today);
+            boolean deferred = c.getDeferredUntil() != null && today != null && today.isBefore(c.getDeferredUntil());
             return new ClaimView(c.getId(), c.getPersonId(),
                     c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
