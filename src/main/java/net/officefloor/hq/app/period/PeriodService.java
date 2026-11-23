@@ -92,7 +92,8 @@ public class PeriodService {
         return made;
     }
 
-    /** Close a period, fixing its due-total as it stands now. Refused when it is already closed. */
+    /** Close a period (open or soft-closed), fixing its due-total afresh as it stands now. Refused
+     *  when it is already closed. */
     @Transactional
     public Period close(String sheetId, String user, String name) {
         // Lock the sheet so no claim change slips into the period while its total is fixed.
@@ -104,6 +105,24 @@ public class PeriodService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "That period is already closed");
         }
         return fix(sheetId, user, period, "");
+    }
+
+    /** Soft-close an open period: fix its figures as they stand now, while claims dated in it may
+     *  still be added and changed. Refused when it is already closed or soft-closed. */
+    @Transactional
+    public Period softClose(String sheetId, String user, String name) {
+        sheets.lock(sheetId, user);
+        roles.requireAllowed(sheetId, user, Permission.CLOSE, "Your role may not close a period");
+        Period period = periods.findBySheetIdAndName(sheetId, name.trim())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such period"));
+        if (period.isClosed() || period.isSoftClosed()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "That period is already closed");
+        }
+        period.softClose(rollup.dueByPersonBetween(sheetId, period.getFromDate(), period.getToDate()));
+        Period saved = periods.saveAndFlush(period);
+        audit.recordOnCommit("PERIOD_SOFT_CLOSED sheet=" + sheetId + " by=" + user
+                + " period=" + saved.getName() + " total=" + saved.getClosedTotal().toPlainString());
+        return saved;
     }
 
     /** Close a period now: fix its due-total as it stands and audit it, with {@code tail} at the end. */
@@ -134,7 +153,7 @@ public class PeriodService {
         }
     }
 
-    /** Reopen a closed period, making its due-total live again. Only a role the permission matrix allows may (by default a steward); refused when
+    /** Reopen a closed or soft-closed period, making its due-total live again. Only a role the permission matrix allows may (by default a steward); refused when
      *  the period is open. */
     @Transactional
     public Period reopen(String sheetId, String user, String name) {
@@ -142,7 +161,7 @@ public class PeriodService {
         roles.requireAllowed(sheetId, user, Permission.REOPEN, "Your role may not reopen a period");
         Period period = periods.findBySheetIdAndName(sheetId, name.trim())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such period"));
-        if (!period.isClosed()) {
+        if (!period.isClosed() && !period.isSoftClosed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "That period is not closed");
         }
         period.reopen();

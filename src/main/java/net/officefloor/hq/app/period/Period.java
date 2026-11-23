@@ -48,6 +48,10 @@ public class Period {
     @Column(name = "total", precision = 14, scale = 2)
     private Map<Long, BigDecimal> personTotals = new LinkedHashMap<>();
 
+    /** Whether the period is soft-closed: its figures are fixed but its claims may still change. */
+    @Column(name = "soft_closed", nullable = false)
+    private boolean softClosed;
+
     protected Period() {
     }
 
@@ -82,8 +86,14 @@ public class Period {
         return closedTotal;
     }
 
+    /** Whether the period is (fully) closed: its claims may no longer change. */
     public boolean isClosed() {
-        return closedTotal != null;
+        return closedTotal != null && !softClosed;
+    }
+
+    /** Whether the period is soft-closed: its figures are fixed, its claims may still change. */
+    public boolean isSoftClosed() {
+        return softClosed;
     }
 
     public Map<Long, BigDecimal> getPersonTotals() {
@@ -95,11 +105,19 @@ public class Period {
         this.personTotals.clear();
         this.personTotals.putAll(totals);
         this.closedTotal = totals.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2);
+        this.softClosed = false;
+    }
+
+    /** Soft-close the period: fix the figures as {@link #close} does, but leave its claims changeable. */
+    public void softClose(Map<Long, BigDecimal> totals) {
+        close(totals);
+        this.softClosed = true;
     }
 
     /** Reopen the period: its due-total is live again. */
     public void reopen() {
         this.closedTotal = null;
+        this.softClosed = false;
         this.personTotals.clear();
     }
 

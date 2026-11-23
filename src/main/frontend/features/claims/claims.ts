@@ -35,7 +35,10 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   splitFrom: string | null;
   /** The user whose open editor locks the claim for everyone else; null when it is not locked.
    *  The lock is released when that editor is saved or cancelled, or the sheet's today changes. */
-  lockedBy: string | null };
+  lockedBy: string | null;
+  /** Whether the claim was added while its period was soft-closed. */
+  lateEntry: boolean;
+};
 
 /** A line of a claim's status log: the status, who gave it, the sheet's today when they did, and
  *  the claim's due as it was then (two decimals, or null when n/a). */

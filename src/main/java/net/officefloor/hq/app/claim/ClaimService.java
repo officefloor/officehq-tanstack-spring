@@ -109,9 +109,14 @@ public class ClaimService {
         // The due-by is fixed now, from the person's own terms, else their grade's, else the sheet's.
         claim.setDueBy(sheet.dueBy(day, person.gradeOn(day), person.getTerms()));
         claim.setListSeq(claims.nextListSeq());
+        // A claim added into a soft-closed period is a late entry.
+        claim.setLateEntry(periods.periodOf(sheetId, day).map(Period::isSoftClosed).orElse(false));
         Claim saved = claims.saveAndFlush(claim);
         logStatus(sheet, user, saved, person);
         audit("CLAIM_ADDED", sheetId, user, person, saved);
+        if (saved.isLateEntry()) {
+            audit("LATE_ENTRY", sheetId, user, person, saved);
+        }
         rollup.recordChanges(sheetId, user, before);
         return saved;
     }

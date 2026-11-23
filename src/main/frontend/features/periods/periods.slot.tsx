@@ -39,7 +39,7 @@ export function personPeriodDue(period: Period, person: Person, claims: Claim[],
   return total;
 }
 
-/** A period's closed flag and the buttons that close and reopen it; a refused action shows an error. */
+/** A period's closed flag (yes, soft or no) and the buttons that close, soft-close and reopen it; a refused action shows an error. */
 function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string; period: Period }) {
   const [error, setError] = useState('');
   const queryClient = useQueryClient();
@@ -60,6 +60,22 @@ function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string;
           : 'That period could not be closed.',
       ),
   });
+  const softClose = useMutation({
+    mutationFn: () =>
+      postJson<Period>(
+        `/api/sheets/${encodeURIComponent(sheetId)}/periods/${encodeURIComponent(period.name)}/soft-close`,
+        { user },
+      ),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+    },
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && e.status === 403
+          ? 'Your role may not close a period.'
+          : 'That period could not be soft-closed.',
+      ),
+  });
   const reopen = useMutation({
     mutationFn: () =>
       postJson<Period>(
@@ -78,7 +94,7 @@ function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string;
   });
   return (
     <>
-      <td data-testid="period-closed">{period.closed ? 'yes' : 'no'}</td>
+      <td data-testid="period-closed">{period.closed ? 'yes' : period.soft ? 'soft' : 'no'}</td>
       <td>
         <button
           type="button"
@@ -90,6 +106,17 @@ function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string;
           }}
         >
           Close
+        </button>{' '}
+        <button
+          type="button"
+          data-testid="period-soft-close"
+          disabled={softClose.isPending}
+          onClick={() => {
+            setError('');
+            once(() => softClose.mutateAsync());
+          }}
+        >
+          Soft close
         </button>{' '}
         <button
           type="button"
@@ -307,20 +334,21 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
   );
 }
 
-/** The period a claim's date falls in; blank when none. */
+/** The period a claim's date falls in (blank when none), and whether it was a late entry. */
 function ClaimPeriod({ sheetId, claim }: { sheetId: string; user: string; person: Person; claim: Claim }) {
   const periods = usePeriods(sheetId).data ?? [];
   return (
     <span>
-      period <span data-testid="claim-period">{periodOf(periods, claim.date)?.name ?? ''}</span>
+      period <span data-testid="claim-period">{periodOf(periods, claim.date)?.name ?? ''}</span>{' '}
+      late entry <span data-testid="claim-late-entry">{claim.lateEntry ? 'yes' : 'no'}</span>
     </span>
   );
 }
 
-/** A person's due-total shown for a period: fixed at closing while the period is closed (0.00 for a
+/** A person's due-total shown for a period: fixed at closing while the period is closed or soft-closed (0.00 for a
  *  person added after), else live. */
 export function personPeriodShown(period: Period, person: Person, claims: Claim[], rate: RateOn, floor: FloorOn, late: Late): string {
-  if (period.closed) return period.personTotals[String(person.id)] ?? '0.00';
+  if (period.closed || period.soft) return period.personTotals[String(person.id)] ?? '0.00';
   return showHundredths(personPeriodDue(period, person, claims, rate, floor, late));
 }
 

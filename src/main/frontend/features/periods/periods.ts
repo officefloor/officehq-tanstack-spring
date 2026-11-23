@@ -10,6 +10,8 @@ export type Period = {
   from: string;
   to: string;
   closed: boolean;
+  /** Soft-closed: its figures are fixed (as a close does) but its claims may still change. */
+  soft: boolean;
   closedTotal: string | null;
   personTotals: Record<string, string>;
 };
