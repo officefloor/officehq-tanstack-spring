@@ -1,0 +1,221 @@
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index adbf96d..deb4bcc 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -2,11 +2,12 @@ import { useState } from 'react';
+ import type { FormEvent } from 'react';
+ import { useSubmitOnce } from '../../api/submitOnce';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+-import { getJson, putJson } from '../../api/http';
++import { getJson, postJson, putJson } from '../../api/http';
+ import { SheetPanels } from '../../slots/defs/sheetPanels';
+ import { useSheetGrades } from '../grades/grades';
+ import type { Grade } from '../people/people';
+ import { dueKey } from '../due/due';
++import { sheetKey } from '../session/session';
+ import { PCT, ratesKey, ratesPath, useRates, validDate } from './rates';
+ import type { Rate } from './rates';
+ 
+@@ -67,6 +68,25 @@ function Rates({ user, sheet }: { user: string; sheet: string }) {
+     onError: () => setError('That rate could not be set.'),
+   });
+ 
++  const withdrawOnce = useSubmitOnce();
++  const withdraw = useMutation({
++    onSettled: withdrawOnce.release,
++    mutationFn: (r: Rate) =>
++      postJson<void>(`${ratesPath(sheet)}/${r.grade}/${r.from ?? 'start'}/withdraw`, { user }),
++    onSuccess: async () => {
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: sheetKey(sheet) }),
++        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
++      ]);
++    },
++    onError: () => setError('That rate could not be withdrawn: only a steward may withdraw a rate.'),
++  });
++  const withdrawRate = (r: Rate) => {
++    setError('');
++    if (!withdrawOnce.take()) return;
++    withdraw.mutate(r);
++  };
++
+   const submit = (e: FormEvent) => {
+     e.preventDefault();
+     setError('');
+@@ -253,6 +273,7 @@ function Rates({ user, sheet }: { user: string; sheet: string }) {
+             <th>To</th>
+             <th>Rate %</th>
+             <th>Versions</th>
++            <th></th>
+           </tr>
+         </thead>
+         <tbody>
+@@ -263,6 +284,16 @@ function Rates({ user, sheet }: { user: string; sheet: string }) {
+               <td data-testid="rate-to">{r.to ?? ''}</td>
+               <td data-testid="rate-pct">{r.pct}</td>
+               <td data-testid="rate-version">{r.version}</td>
++              <td>
++                <button
++                  type="button"
++                  data-testid="rate-withdraw"
++                  disabled={withdraw.isPending}
++                  onClick={() => withdrawRate(r)}
++                >
++                  Withdraw
++                </button>
++              </td>
+             </tr>
+           ))}
+         </tbody>
+diff --git a/src/main/java/net/officefloor/hq/app/rate/Rate.java b/src/main/java/net/officefloor/hq/app/rate/Rate.java
+index 724a546..afe09c1 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/Rate.java
++++ b/src/main/java/net/officefloor/hq/app/rate/Rate.java
+@@ -100,6 +100,13 @@ public class Rate {
+         version++;
+     }
+ 
++    /** Drops the newest version, making the given value (the version before it) the one in force again. */
++    public void withdrawVersion(BigDecimal pct, LocalDate to) {
++        setPct(pct);
++        setTo(to);
++        version--;
++    }
++
+     public BigDecimal getPct() {
+         return pct;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateController.java b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+index a0a5ca3..0fe8827 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateController.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+@@ -17,6 +17,7 @@ import net.officefloor.hq.app.rollup.RollupService;
+ import org.springframework.validation.annotation.Validated;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
+ import org.springframework.web.bind.annotation.PutMapping;
+ import org.springframework.web.bind.annotation.RequestBody;
+ import org.springframework.web.bind.annotation.RequestMapping;
+@@ -82,4 +83,25 @@ public class RateController {
+         return RateView.of(rollup.change(sheet, request.user(),
+                 () -> service.set(sheet, request.user(), grade, request.from(), request.to(), request.pct())));
+     }
++
++    /** The user withdrawing a rate's newest version. */
++    public record WithdrawRequest(@NotBlank @Size(max = 100) String user) {
++    }
++
++    /**
++     * Withdraws the newest version of the grade's rate from the date ("start": from the beginning of
++     * time); stewards only.
++     */
++    @PostMapping("/{grade}/{from}/withdraw")
++    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
++    public void withdraw(@PathVariable @NotBlank @Size(max = 100) String sheet,
++            @PathVariable Grade grade, @PathVariable String from, @RequestBody @Valid WithdrawRequest request) {
++        LocalDate date;
++        try {
++            date = "start".equals(from) ? null : LocalDate.parse(from);
++        } catch (java.time.format.DateTimeParseException e) {
++            throw new RateNotFoundException(grade, from);
++        }
++        rollup.change(sheet, request.user(), () -> service.withdraw(sheet, request.user(), grade, date));
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateNotFoundException.java b/src/main/java/net/officefloor/hq/app/rate/RateNotFoundException.java
+new file mode 100644
+index 0000000..3b6eb30
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/rate/RateNotFoundException.java
+@@ -0,0 +1,13 @@
++package net.officefloor.hq.app.rate;
++
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.ResponseStatus;
++
++/** No rate of the grade from the date. */
++@ResponseStatus(HttpStatus.NOT_FOUND)
++public class RateNotFoundException extends RuntimeException {
++
++    public RateNotFoundException(Object grade, Object from) {
++        super("There is no rate of grade " + grade + " from " + (from == null ? "the start" : from));
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateService.java b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+index 596281d..b0d6603 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateService.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+@@ -119,10 +119,12 @@ public class RateService {
+     private final SheetService sheets;
+     private final Audit audit;
+     private final net.officefloor.hq.app.grade.GradeCatalog grades;
++    private final net.officefloor.hq.app.access.AccessService access;
+ 
+     public RateService(RateRepository rates, RateChangeRepository changes,
+             RateVersionRepository versions, SheetService sheets, Audit audit,
+-            net.officefloor.hq.app.grade.GradeCatalog grades) {
++            net.officefloor.hq.app.grade.GradeCatalog grades, net.officefloor.hq.app.access.AccessService access) {
++        this.access = access;
+         this.grades = grades;
+         this.rates = rates;
+         this.changes = changes;
+@@ -271,4 +273,39 @@ public class RateService {
+                 + (to == null ? "" : " to=" + to));
+         return rate;
+     }
++
++    /**
++     * Withdraws the newest version of the grade's rate from the date (null: from the beginning of
++     * time): the version before it, when there is one, applies again; with none the rate is gone.
++     * Refused unless the user is a steward, or when there is no such rate.
++     */
++    @Transactional
++    public Rate withdraw(String sheet, String user, Grade grade, LocalDate from) {
++        sheets.today(sheet);
++        if (!access.isSteward(sheet, user)) {
++            throw new RateWithdrawRefusedException("Only a steward may withdraw a rate");
++        }
++        Rate rate = (from == null ? rates.findBySheetIdAndGradeAndFromIsNull(sheet, grade)
++                : rates.findBySheetIdAndGradeAndFrom(sheet, grade, from))
++                .orElseThrow(() -> new RateNotFoundException(grade, from));
++        List<RateVersion> all = versions.findByRateIdOrderByVersionAsc(rate.getId());
++        all.stream().filter(v -> v.getVersion() >= rate.getVersion()).forEach(versions::delete);
++        // the set that made the newest version goes too, so a replay sees the version before it
++        List<RateChange> sets = changes.findBySheetIdOrderByIdAsc(sheet).stream()
++                .filter(c -> c.getGrade().equals(grade) && java.util.Objects.equals(c.getFrom(), from)).toList();
++        if (!sets.isEmpty()) {
++            changes.delete(sets.get(sets.size() - 1));
++        }
++        RateVersion before = all.stream().filter(v -> v.getVersion() == rate.getVersion() - 1).findFirst()
++                .orElse(null);
++        if (before == null) {
++            rates.delete(rate);
++        } else {
++            rate.withdrawVersion(before.getPct(), before.getTo());
++        }
++        rates.flush();
++        audit.recordOnCommit("RATE_WITHDRAWN sheet=" + sheet + " by=" + user.strip() + " grade=" + grade
++                + (from == null ? "" : " from=" + from));
++        return before == null ? null : rate;
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateWithdrawRefusedException.java b/src/main/java/net/officefloor/hq/app/rate/RateWithdrawRefusedException.java
+new file mode 100644
+index 0000000..442da38
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/rate/RateWithdrawRefusedException.java
+@@ -0,0 +1,13 @@
++package net.officefloor.hq.app.rate;
++
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.ResponseStatus;
++
++/** A rate withdrawal asked for by someone other than a steward. */
++@ResponseStatus(HttpStatus.FORBIDDEN)
++public class RateWithdrawRefusedException extends RuntimeException {
++
++    public RateWithdrawRefusedException(String message) {
++        super(message);
++    }
++}
