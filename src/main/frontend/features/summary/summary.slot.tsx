@@ -4,7 +4,7 @@ import { useClaims } from '../claims/claims';
 import { GRADES, gradeOn, usePeople } from '../people/people';
 import { usePeriods } from '../periods/periods';
 import { periodDue } from '../periods/periods.slot';
-import { showHundredths, useCap, useFloor, useRateOn } from '../rates/rates';
+import { hundredths, showHundredths, useCap, useFloor, useRateOn } from '../rates/rates';
 import { personDue } from '../rates/rates.slot';
 import { useSheetToday } from '../sheet/sheetToday';
 import { useLate } from '../terms/terms';
@@ -22,7 +22,7 @@ export function statusCount(claims: readonly { status: string }[], status: strin
  * The sheet's summary, computed from the same figures the lists show: per grade, the people on it
  * today (retired people left out), their due-totals added up (n/a adds nothing) and how many of
  * them are active; per period, its
- * due-total as the period list shows it; per status, the count of the sheet's claims in it; per
+ * due-total as the period list shows it and its change from the period starting before it; per status, the count of the sheet's claims in it; per
  * reason on the sheet's list of void reasons, the count of VOID claims voided with it.
  */
 function Summary({ sheetId, user }: { sheetId: string; user: string }) {
@@ -37,6 +37,14 @@ function Summary({ sheetId, user }: { sheetId: string; user: string }) {
   const voidReasons = useVoidReasons(sheetId).data ?? [];
 
   const active = people.filter((p) => !p.retired);
+  // Each period's due-total in hundredths, and its change from the period starting just before it.
+  const periodTotal = (p: (typeof periods)[number]) =>
+    p.closedTotal != null ? hundredths(p.closedTotal) : periodDue(p, claims, people, rate, floor, late);
+  const byStart = [...periods].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.id - b.id));
+  const periodChange = new Map<number, string>();
+  byStart.forEach((p, i) => {
+    periodChange.set(p.id, i === 0 ? '' : showHundredths(periodTotal(p) - periodTotal(byStart[i - 1])));
+  });
   const gradeToday = (p: (typeof people)[number]) => (today ? gradeOn(p, today) : p.grade);
 
   return (
@@ -73,6 +81,7 @@ function Summary({ sheetId, user }: { sheetId: string; user: string }) {
           <tr>
             <th>Period</th>
             <th>Due total</th>
+            <th>Change</th>
           </tr>
         </thead>
         <tbody>
@@ -82,6 +91,7 @@ function Summary({ sheetId, user }: { sheetId: string; user: string }) {
               <td data-testid={`summary-period-${p.name}-due-total`}>
                 {p.closedTotal ?? showHundredths(periodDue(p, claims, people, rate, floor, late))}
               </td>
+              <td data-testid={`summary-period-${p.name}-change`}>{periodChange.get(p.id)}</td>
             </tr>
           ))}
         </tbody>
