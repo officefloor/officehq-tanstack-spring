@@ -162,6 +162,32 @@ public class SheetService {
         return new Consolidated(count, due.toPlainString(), overdue.toPlainString(), gradeDueTotals, statusCounts);
     }
 
+    /** The steward's dashboard counts over the sheet's descendants (the sheet itself left out):
+     *  their PENDING claims, their REVIEW claims and their overdue claims that count. */
+    public record DescendantCounts(int pending, int review, int overdue) {
+    }
+
+    /** The dashboard counts over every descendant of the sheet (as linked now), the sheet itself
+     *  left out: as they stand now ({@code day} null), or each as it stood at the end of {@code day}. */
+    @Transactional(readOnly = true)
+    public DescendantCounts descendantCounts(String id, LocalDate day) {
+        int pending = 0;
+        int review = 0;
+        int overdue = 0;
+        for (String sheet : withDescendants(id)) {
+            if (sheet.equals(id)) {
+                continue;
+            }
+            RollupService.Snapshot figures = day == null ? rollup.snapshot(sheet) : rollup.snapshotAsOf(sheet, day);
+            pending += figures.statusCounts().getOrDefault(net.officefloor.hq.app.claim.ClaimStatus.PENDING, 0);
+            review += figures.statusCounts().getOrDefault(net.officefloor.hq.app.claim.ClaimStatus.REVIEW, 0);
+            for (RollupService.Figures f : figures.people().values()) {
+                overdue += f.overdueCount();
+            }
+        }
+        return new DescendantCounts(pending, review, overdue);
+    }
+
     /** This sheet compared with another, one line per grade (in grade order):
      *  {@code <grade> <this sheet's due-total> <the other's>}, each the summary's due-total for the
      *  grade (people not retired on it added up, n/a adding nothing; 0.00 for a grade nobody holds).

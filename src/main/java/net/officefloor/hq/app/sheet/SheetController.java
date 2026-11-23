@@ -84,6 +84,13 @@ public class SheetController {
         return service.consolidated(id.trim(), asOf.date().orElse(null));
     }
 
+    /** The steward's dashboard counts over the sheet's descendants (the sheet itself left out):
+     *  now, or, while the screen has an as-of date, each as it stood at the end of that date. */
+    @GetMapping("/{id}/dashboard")
+    public SheetService.DescendantCounts dashboard(@PathVariable String id) {
+        return service.descendantCounts(id.trim(), asOf.date().orElse(null));
+    }
+
     /** The sheet's grades the comparison lists, in order. */
     private static final java.util.List<String> GRADES = java.util.List.of("A", "B", "C");
 
