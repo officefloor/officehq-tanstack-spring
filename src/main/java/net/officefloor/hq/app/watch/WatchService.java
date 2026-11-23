@@ -4,6 +4,7 @@ import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,11 +17,13 @@ public class WatchService {
     private final WatchRepository watches;
     private final PersonRepository people;
     private final Audit audit;
+    private final SheetService sheets;
 
-    public WatchService(WatchRepository watches, PersonRepository people, Audit audit) {
+    public WatchService(WatchRepository watches, PersonRepository people, Audit audit, SheetService sheets) {
         this.watches = watches;
         this.people = people;
         this.audit = audit;
+        this.sheets = sheets;
     }
 
     /** The ids of the people the user watches on the sheet. */
@@ -30,10 +33,11 @@ public class WatchService {
     }
 
     /** Start ({@code on}) or stop watching a person as the user. Starting to watch a person already
-     *  watched, or stopping watching one not watched, is refused. Watching is the user's own and
-     *  changes nothing on the sheet, so any user may watch. */
+     *  watched, or stopping watching one not watched, is refused. Watching is the user's own but
+     *  is stored with the sheet, so like any change it is refused to a viewer and on an archived sheet. */
     @Transactional
     public boolean set(String sheetId, String user, long personId, boolean on) {
+        sheets.requireWriter(sheetId, user);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         var existing = watches.findByPersonIdAndUserName(person.getId(), user);

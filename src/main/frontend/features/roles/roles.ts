@@ -13,6 +13,8 @@ export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: st
   /** Period numbering from (yyyy-mm-dd), or null when blank (off): while the sheet's today is on or
    *  after it, a claim opened is numbered within its period (P1-1, or X-1 in no period). */
   periodNumberingFrom: string | null;
+  /** The default date of a new claim in place of the sheet's today; null when blank (off). */
+  entryDate?: string | null;
   /** Grace days, or null when blank (off): when the sheet's today changes, every open period whose
    *  to-date plus these days is before the new today is closed. */
   graceDays?: number | null;

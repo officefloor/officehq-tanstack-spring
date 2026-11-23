@@ -274,6 +274,24 @@ public class RoleService {
         return saved;
     }
 
+    /** The sheet's entry date, or null when blank (off). */
+    @Transactional(readOnly = true)
+    public LocalDate entryDate(String sheetId) {
+        return sheetRepository.findById(sheetId).map(Sheet::getEntryDate).orElse(null);
+    }
+
+    /** Set the sheet's entry date; null (blank) turns it off, and new claims take the sheet's today
+     *  again. Claims already added keep their dates. */
+    @Transactional
+    public Sheet setEntryDate(String sheetId, String user, LocalDate date) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        sheet.setEntryDate(date);
+        Sheet saved = sheetRepository.saveAndFlush(sheet);
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=entry-date value="
+                + (date == null ? "" : date.toString()));
+        return saved;
+    }
+
     /** The sheet's grace days, or null when blank (off). */
     @Transactional(readOnly = true)
     public Integer graceDays(String sheetId) {

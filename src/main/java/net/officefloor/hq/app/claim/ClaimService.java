@@ -85,13 +85,13 @@ public class ClaimService {
         return log.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId);
     }
 
-    /** Add a claim for a person; a missing date takes the sheet's today. */
+    /** Add a claim for a person; a missing date takes the sheet's entry date, else its today. */
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note) {
         return add(sheetId, user, personId, amount, date, note, null);
     }
 
-    /** Add a claim for a person; a missing date takes the sheet's today. A negative amount is a
+    /** Add a claim for a person; a missing date takes the sheet's entry date, else its today. A negative amount is a
      *  correction, allowed only when {@code corrects} names a settled claim of the same person. */
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note,
@@ -100,7 +100,8 @@ public class ClaimService {
         Sheet sheet = sheets.lock(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = person(sheetId, personId);
-        LocalDate day = dateOrToday(sheetId, date);
+        // A missing date takes the sheet's entry date while it is set, else the sheet's today.
+        LocalDate day = date != null ? date : sheet.entryDateOrToday();
         requireNotRetired(person, day);
         periods.requireOpen(sheetId, day);
         requireValidCorrection(sheetId, personId, amount, corrects);

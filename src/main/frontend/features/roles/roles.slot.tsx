@@ -12,7 +12,7 @@ import type { RoleView, Settings } from './roles';
 /** A setting's field: null until the field is taken up (focused or typed in), showing the value in
  *  force until then; a save sends only the settings that were taken up. */
 type Edits = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null;
-  periodNumberingFrom: string | null; graceDays: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null;
+  periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null;
   /** Each grade's own terms as entered (blank: the grade uses the sheet's terms). */
   gradeTerms: Record<string, string | null>;
   /** Each action's roles as entered in the permission matrix (blank: the standing rule). */
@@ -21,9 +21,9 @@ type Edits = { clerkLimit: string | null; floor: string | null; terms: string | 
    *  cap, proof-threshold, note-threshold); blank: from the sheet's today. */
   from: Record<string, string> };
 const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null,
-  periodNumberingFrom: null, graceDays: null, cap: null, proofThreshold: null, noteThreshold: null, gradeTerms: {}, perms: {}, from: {} };
+  periodNumberingFrom: null, entryDate: null, graceDays: null, cap: null, proofThreshold: null, noteThreshold: null, gradeTerms: {}, perms: {}, from: {} };
 type Send = { clerkLimit?: string | null; floor?: string; terms?: number; latePct?: string; policyDate?: string | null;
-  periodNumberingFrom?: string | null; graceDays?: number | null; cap?: string | null; proofThreshold?: string | null; noteThreshold?: string | null; gradeTerms?: Record<string, number | null>;
+  periodNumberingFrom?: string | null; entryDate?: string | null; graceDays?: number | null; cap?: string | null; proofThreshold?: string | null; noteThreshold?: string | null; gradeTerms?: Record<string, number | null>;
   /** Each action's roles to save (blank: the standing rule). */
   perms?: Record<string, string>;
   /** The from-date sent with each dated setting, by key; absent: the sheet's today. */
@@ -93,6 +93,11 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         saved = await postJson<Settings>(`${base}/period-numbering-from`, { user, value: send.periodNumberingFrom });
         setEdits((prev) => (prev.periodNumberingFrom !== null && prev.periodNumberingFrom.trim() === (send.periodNumberingFrom ?? '')
           ? { ...prev, periodNumberingFrom: null } : prev));
+      }
+      if (send.entryDate !== undefined) {
+        saved = await postJson<Settings>(`${base}/entry-date`, { user, value: send.entryDate });
+        setEdits((prev) => (prev.entryDate !== null && prev.entryDate.trim() === (send.entryDate ?? '')
+          ? { ...prev, entryDate: null } : prev));
       }
       if (send.graceDays !== undefined) {
         saved = await postJson<Settings>(`${base}/grace-days`, { user, value: send.graceDays });
@@ -263,6 +268,14 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       }
       send.periodNumberingFrom = value === '' ? null : value;
     }
+    if (edits.entryDate !== null) {
+      const value = edits.entryDate.trim();
+      if (value !== '' && !isDate(value)) {
+        setError('Enter an entry date as yyyy-mm-dd, or leave it blank for off (the sheet\'s today).');
+        return;
+      }
+      send.entryDate = value === '' ? null : value;
+    }
     if (edits.graceDays !== null) {
       const value = edits.graceDays.trim();
       if (value !== '' && !DAYS.test(value)) {
@@ -312,6 +325,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       send.cap === undefined &&
       send.periodNumberingFrom === undefined &&
       send.graceDays === undefined &&
+      send.entryDate === undefined &&
       send.policyDate === undefined &&
       send.clerkLimit === undefined &&
       send.floor === undefined &&
@@ -426,6 +440,19 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         </label>{' '}
         <span>
           now: <span data-testid="setting-period-numbering-from-current">{settings?.periodNumberingFrom ?? ''}</span>
+        </span>{' '}
+        <label>
+          Entry date (new claims default to it; blank: off, the sheet's today){' '}
+          <input
+            data-testid="setting-entry-date"
+            placeholder="yyyy-mm-dd"
+            value={edits.entryDate ?? settings?.entryDate ?? ''}
+            onFocus={() => edits.entryDate === null && change({ entryDate: settings?.entryDate ?? '' })}
+            onChange={(e) => change({ entryDate: e.target.value })}
+          />
+        </label>{' '}
+        <span>
+          now: <span data-testid="setting-entry-date-current">{settings?.entryDate ?? ''}</span>
         </span>{' '}
         <label>
           Grace days (periods close this many days after their end; blank: off){' '}

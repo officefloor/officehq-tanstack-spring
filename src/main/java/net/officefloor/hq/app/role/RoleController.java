@@ -119,6 +119,12 @@ public class RoleController {
             LocalDate value) {
     }
 
+    /** The entry date as entered: a date, or null (blank) for off. */
+    public record EntryDateRequest(
+            @NotBlank @Size(max = 200) String user,
+            LocalDate value) {
+    }
+
     /** The grace days as entered: a whole number of days, 0 or more, or null (blank) for off. */
     public record GraceDaysRequest(
             @NotBlank @Size(max = 200) String user,
@@ -156,11 +162,12 @@ public class RoleController {
      *  {@code dated} every value recorded for each dated key, by from-date ascending;
      *  {@code permissions} each action's roles (comma separated), blank for the standing rule;
      *  {@code graceDays} in days, or null when blank (auto close is off);
-     *  {@code noteThreshold} with two decimals, or null for none. */
+     *  {@code noteThreshold} with two decimals, or null for none;
+     *  {@code entryDate} as set, or null when blank (off: new claims take the sheet's today). */
     public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct,
             LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
             Map<String, List<DatedValue>> dated, String proofThreshold, Map<String, String> permissions,
-            Integer graceDays, String noteThreshold) {
+            Integer graceDays, String noteThreshold, LocalDate entryDate) {
     }
 
     /** A dated setting's value from its from-date: two decimals for money and percents, whole days
@@ -205,7 +212,8 @@ public class RoleController {
                 proofThreshold == null ? null : proofThreshold.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                 permissions(id),
                 service.graceDays(id),
-                noteThreshold == null ? null : noteThreshold.setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+                noteThreshold == null ? null : noteThreshold.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                service.entryDate(id));
     }
 
     /** The sheet's settings as they stood at the end of {@code day}, each in force on that day. */
@@ -242,7 +250,8 @@ public class RoleController {
                 proofThreshold == null ? null : proofThreshold.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                 matrix,
                 s.getGraceDays(),
-                noteThreshold == null ? null : noteThreshold.setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+                noteThreshold == null ? null : noteThreshold.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                s.getEntryDate());
     }
 
     private Map<String, String> permissions(String sheetId) {
@@ -371,6 +380,12 @@ public class RoleController {
     public SettingsView setPeriodNumberingFrom(@PathVariable String sheetId,
             @Valid @RequestBody PeriodNumberingFromRequest request) {
         service.setPeriodNumberingFrom(sheetId.trim(), request.user().trim(), request.value());
+        return settings(sheetId);
+    }
+
+    @PostMapping("/settings/entry-date")
+    public SettingsView setEntryDate(@PathVariable String sheetId, @Valid @RequestBody EntryDateRequest request) {
+        service.setEntryDate(sheetId.trim(), request.user().trim(), request.value());
         return settings(sheetId);
     }
 
