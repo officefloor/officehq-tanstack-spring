@@ -13,7 +13,7 @@ import type { Person } from '../people/people';
 import { useSheetToday } from '../sheet/sheetToday';
 import { useLate, withLate } from '../terms/terms';
 import type { Late } from '../terms/terms';
-import { NA, PCT, capped, claimDue, countingFigure, hundredths, rateOn, ratesKey, showDue, showHundredths, useCap, useFloor, useRateOn, useRates } from './rates';
+import { NA, PCT, capped, claimDue, countingFigure, hundredths, rateOn, ratesKey, showDue, showHundredths, trimmedSum, useCap, useFloor, useRateOn, useRates } from './rates';
 import type { FloorOn } from './rates';
 import type { Rate, RateOn } from './rates';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
@@ -230,7 +230,7 @@ function ClaimDue({ sheetId, user, person, claim }: { sheetId: string; user: str
   );
 }
 
-/** The sheet's due-total: everyone's due-total added up, skipping n/a. */
+/** The sheet's due-total: everyone's due-total added up, skipping n/a, trimmed (see trimmedSum). */
 export function useSheetDueTotal(sheetId: string, user: string): bigint {
   const people = usePeople(sheetId);
   const claims = useClaims(sheetId);
@@ -239,7 +239,10 @@ export function useSheetDueTotal(sheetId: string, user: string): bigint {
   const floor = useFloor(sheetId);
   const late = useLate(sheetId, user);
   const cap = useCap(sheetId);
-  return (people.data ?? []).reduce((acc, p) => acc + (personDue(p, claims.data ?? [], rate, today, floor, late, cap) ?? 0n), 0n);
+  const figures = (people.data ?? [])
+    .map((p) => personDue(p, claims.data ?? [], rate, today, floor, late, cap))
+    .filter((d): d is bigint => d != null);
+  return trimmedSum(figures);
 }
 
 function DueTotal({ sheetId, user }: { sheetId: string; user: string }) {

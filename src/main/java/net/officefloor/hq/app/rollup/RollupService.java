@@ -83,8 +83,8 @@ public class RollupService {
         }
         Map<Long, Figures> figures = new LinkedHashMap<>();
         BigDecimal claimedTotal = ZERO;
-        BigDecimal dueTotal = ZERO;
-        BigDecimal overdueTotal = ZERO;
+        List<BigDecimal> dueFigures = new ArrayList<>();
+        List<BigDecimal> overdueFigures = new ArrayList<>();
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
             Optional<Rate> rate = today == null ? Optional.empty() : inForce(sheetRates, p.gradeOn(today), today);
             BigDecimal claimed = ZERO;
@@ -111,13 +111,26 @@ public class RollupService {
             BigDecimal personDue = rate.isEmpty() && !anyFigure ? null : capped(sheet, due);
             figures.put(p.getId(), new Figures(p.getName(), claimed.setScale(2), personDue,
                     overdue.setScale(2)));
-            overdueTotal = overdueTotal.add(overdue);
+            overdueFigures.add(overdue);
             claimedTotal = claimedTotal.add(claimed);
             if (personDue != null) {
-                dueTotal = dueTotal.add(personDue);
+                dueFigures.add(personDue);
             }
         }
-        return new Snapshot(figures, claimedTotal.setScale(2), dueTotal.setScale(2), overdueTotal.setScale(2));
+        return new Snapshot(figures, claimedTotal.setScale(2), trimmedSum(dueFigures).setScale(2),
+                trimmedSum(overdueFigures).setScale(2));
+    }
+
+    /** The sheet's total of the people's figures: with three or more figures, the single highest
+     *  and the single lowest are left out. */
+    static BigDecimal trimmedSum(List<BigDecimal> figures) {
+        BigDecimal sum = figures.stream().reduce(ZERO, BigDecimal::add);
+        if (figures.size() < 3) {
+            return sum;
+        }
+        BigDecimal max = figures.stream().max(BigDecimal::compareTo).orElseThrow();
+        BigDecimal min = figures.stream().min(BigDecimal::compareTo).orElseThrow();
+        return sum.subtract(max).subtract(min);
     }
 
     /** The due-total of a date range (inclusive): the figures of the counting claims dated in it,

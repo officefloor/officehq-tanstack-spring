@@ -166,3 +166,13 @@ export function countingFigure(claim: Claim, person: Person, rate: RateOn, floor
   if (boundByStatement(claim)) return figureOf(claim.statedDue);
   return liveDue(claim.amount, rate(gradeOn(person, claim.date), claim.date), floor(claim.date), roundsBy(claim));
 }
+
+/** A sheet total of the people's figures: with three or more figures, the single highest and the
+ *  single lowest are left out. */
+export function trimmedSum(figures: bigint[]): bigint {
+  const sum = figures.reduce((acc, f) => acc + f, 0n);
+  if (figures.length < 3) return sum;
+  const max = figures.reduce((a, b) => (b > a ? b : a));
+  const min = figures.reduce((a, b) => (b < a ? b : a));
+  return sum - max - min;
+}
