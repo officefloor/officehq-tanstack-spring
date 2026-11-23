@@ -1,0 +1,70 @@
+diff --git a/src/main/frontend/features/pools/pools.ts b/src/main/frontend/features/pools/pools.ts
+index e091293..4f33dd6 100644
+--- a/src/main/frontend/features/pools/pools.ts
++++ b/src/main/frontend/features/pools/pools.ts
+@@ -2,11 +2,12 @@ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ 
+ /** A pool member: a person (personId) or another pool (pool, its name), its name, its share
+- *  percent (two decimals), whether the person has a retirement date set (their share then counts
+- *  0.00 toward the pool's total; a pool never is), and its cut of the pool's pot (two decimals), or
++ *  percent (two decimals), whether the person has a retirement date set (their share still counts
++ *  toward the pool's total; a pool never is), and its cut of the pool's pot (two decimals), or
+  *  null when the pool is not balanced or has no pot. A retired member, or a person with a hold in
+  *  force on the sheet's today, has a cut of 0.00; their share is spread over the members with a
+- *  cut in proportion to those members' shares. A pool that is a member of none has the
++ *  cut in proportion to those members' shares. A pool whose every member is retired shows no
++ *  cuts (null); one whose members are all held, or held and retired, shows 0.00 for each. A pool that is a member of none has the
+  *  sheet's pot; one that is a member of another has its cut there. A member whose dates do not
+  *  include the sheet's today is left out entirely: not in the total share, no cut (null). */
+ export type PoolMember = {
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolController.java b/src/main/java/net/officefloor/hq/app/pool/PoolController.java
+index 86a3451..0375d4b 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolController.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolController.java
+@@ -47,7 +47,8 @@ public class PoolController {
+     /** A member as the screen sees it: a person ({@code personId}, with {@code pool} null) or another
+      *  pool ({@code pool} its name, with {@code personId} null); {@code name} is the person's or the
+      *  pool's name; {@code share} has two decimals; {@code retired} is whether the person has a
+-     *  retirement date set (their share then counts as 0.00 toward the total; a pool never is);
++     *  retirement date set (their share still counts toward the total, but they get no cut: it is
++     *  spread over the other members; a pool never is);
+      *  {@code cut} their cut of the pool's pot with two decimals, or null when the pool is not
+      *  balanced or has no pot, or when the member's dates do not include the sheet's today;
+      *  {@code from} and {@code to} are the membership's dates (yyyy-mm-dd), or null when not given. */
+@@ -56,7 +57,7 @@ public class PoolController {
+     }
+ 
+     /** A pool as the screen sees it: {@code totalShare} is its members' shares, a retired member's
+-     *  counting 0.00 and a member whose dates do not include the sheet's today not counting; {@code balanced} is whether that total is exactly 100.00. */
++     *  counting as given and a member whose dates do not include the sheet's today not counting; {@code balanced} is whether that total is exactly 100.00. */
+     public record PoolView(String name, String totalShare, boolean balanced, List<MemberView> members) {
+     }
+ 
+@@ -120,6 +121,8 @@ public class PoolController {
+         List<Boolean> retiredFlags = new ArrayList<>();
+         // A retired member, or one with a hold in force on the sheet's today, gets no cut.
+         List<Boolean> noCut = new ArrayList<>();
++        boolean anyInForce = false;
++        boolean allRetired = true;
+         for (PoolMember m : of) {
+             Person person = m.getPersonId() == null ? null : byId.get(m.getPersonId());
+             boolean retired = person != null && person.isRetired();
+@@ -127,12 +130,15 @@ public class PoolController {
+             inForce.add(dated);
+             retiredFlags.add(retired);
+             noCut.add(!dated || retired || (person != null && person.heldOn(today)));
+-            if (dated && !retired) {
++            if (dated) {
+                 total = total.add(m.getShare());
++                anyInForce = true;
++                allRetired &= retired;
+             }
+         }
+         boolean balanced = total.compareTo(HUNDRED) == 0;
+-        List<BigDecimal> cuts = balanced && pot != null
++        // A pool whose every member (in force) is retired shows no cuts.
++        List<BigDecimal> cuts = balanced && pot != null && !(anyInForce && allRetired)
+                 ? PoolService.cuts(pot, of.stream().map(PoolMember::getShare).toList(), noCut)
+                 : null;
+         List<MemberView> members = new ArrayList<>();
