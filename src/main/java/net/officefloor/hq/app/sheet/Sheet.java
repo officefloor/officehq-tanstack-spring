@@ -218,17 +218,10 @@ public class Sheet {
         return own != null ? own : termsOn(day);
     }
 
-    /** A claim's due-by as fixed when it is created: its date plus the terms of the grade in force
-     *  on its date. */
-    public LocalDate dueBy(LocalDate claimDate, String grade) {
-        return claimDate.plusDays(termsFor(grade, claimDate));
-    }
-
-    /** A claim's due-by as fixed when it is created: its date plus the first of the person's own
-     *  terms (when they have some), the terms of their grade, the sheet's terms, each in force on
-     *  the claim's date. */
-    public LocalDate dueBy(LocalDate claimDate, String grade, Integer personTerms) {
-        return personTerms != null ? claimDate.plusDays(personTerms) : dueBy(claimDate, grade);
+    /** The terms a claim is fixed with when it is created: the person's own terms (when they have
+     *  some), else the terms of their grade, else the sheet's, each in force on the claim's date. */
+    public int termsFor(LocalDate claimDate, String grade, Integer personTerms) {
+        return personTerms != null ? personTerms : termsFor(grade, claimDate);
     }
 
     /**

@@ -10,7 +10,7 @@ import jakarta.persistence.Table;
 import java.time.LocalDate;
 import net.officefloor.hq.app.history.HistoryListener;
 
-/** One holiday on a sheet: a date no claim's due-by (as fixed at creation) falls on. */
+/** One holiday on a sheet: a date a claim's terms (as fixed at its creation) do not count as a business day. */
 @Entity
 @EntityListeners(HistoryListener.class)
 @Table(name = "holiday")

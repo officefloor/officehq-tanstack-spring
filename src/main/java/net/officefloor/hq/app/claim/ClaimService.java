@@ -107,8 +107,9 @@ public class ClaimService {
         LocalDate day = date != null ? date : sheet.entryDateOrToday();
         requireNotRetired(person, day);
         // The due-by is fixed now, from the person's own terms, else their grade's, else the sheet's;
-        // moved past the sheet's holidays as they stand now; the claim belongs to the period its due-by falls in.
-        LocalDate dueBy = holidays.pastHolidays(sheetId, sheet.dueBy(day, person.gradeOn(day), person.getTerms()));
+        // counted in business days past the weekends and the sheet's holidays as they stand now; the claim
+        // belongs to the period its due-by falls in.
+        LocalDate dueBy = holidays.dueBy(sheetId, day, sheet.termsFor(day, person.gradeOn(day), person.getTerms()));
         periods.requireOpen(sheetId, dueBy);
         requireValidCorrection(sheetId, personId, amount, corrects);
         Claim claim = new Claim(sheetId, personId, amount, day, noteOf(note));
@@ -566,8 +567,8 @@ public class ClaimService {
 
         Claim part = new Claim(sheetId, claim.getPersonId(), amount.setScale(2, RoundingMode.UNNECESSARY),
                 claim.getDate(), claim.getNote());
-        part.setDueBy(holidays.pastHolidays(sheetId,
-                sheet.dueBy(claim.getDate(), person.gradeOn(claim.getDate()), person.getTerms())));
+        part.setDueBy(holidays.dueBy(sheetId, claim.getDate(),
+                sheet.termsFor(claim.getDate(), person.gradeOn(claim.getDate()), person.getTerms())));
         part.setListSeq(claims.nextListSeq());
         // The part made into a soft-closed period (by its own due-by) is a late entry.
         part.setLateEntry(periods.periodOf(sheetId, part.getDueBy()).map(Period::isSoftClosed).orElse(false));

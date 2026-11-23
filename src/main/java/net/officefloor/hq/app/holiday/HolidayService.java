@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.holiday;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
@@ -42,15 +43,32 @@ public class HolidayService {
         return saved;
     }
 
-    /** The date itself when it is not a holiday on the sheet now, else the next day that is not. */
+    /** A claim's due-by: the terms-th business day after its date, counting forward from the day after
+     *  and skipping every Saturday, Sunday and holiday on the sheet now; terms of 0 is the date itself. */
     @Transactional(readOnly = true)
-    public LocalDate pastHolidays(String sheetId, LocalDate date) {
-        Set<LocalDate> days = holidays.findBySheetIdOrderByDateAsc(sheetId).stream()
+    public LocalDate dueBy(String sheetId, LocalDate date, int terms) {
+        return businessDaysAfter(date, terms, holidayDates(sheetId));
+    }
+
+    private Set<LocalDate> holidayDates(String sheetId) {
+        return holidays.findBySheetIdOrderByDateAsc(sheetId).stream()
                 .map(Holiday::getDate).collect(Collectors.toSet());
+    }
+
+    /** The terms-th business day after a date (not a Saturday, Sunday or one of the holidays). */
+    public static LocalDate businessDaysAfter(LocalDate date, int terms, Set<LocalDate> holidays) {
         LocalDate d = date;
-        while (days.contains(d)) {
+        for (int left = terms; left > 0; ) {
             d = d.plusDays(1);
+            if (isBusinessDay(d, holidays)) {
+                left--;
+            }
         }
         return d;
+    }
+
+    public static boolean isBusinessDay(LocalDate d, Set<LocalDate> holidays) {
+        DayOfWeek w = d.getDayOfWeek();
+        return w != DayOfWeek.SATURDAY && w != DayOfWeek.SUNDAY && !holidays.contains(d);
     }
 }
