@@ -1,0 +1,110 @@
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateChain.java b/src/main/java/net/officefloor/hq/app/rate/RateChain.java
+index 0d4256a..c8699ab 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateChain.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateChain.java
+@@ -14,7 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
+ /**
+  * A sheet's rates together with its ancestors': when a grade has no rate in force on a date on the
+  * sheet, its parent's rate for that grade and date is used, then the parent's parent, up to
+- * {@link #LEVELS} levels up.
++ * {@link #LEVELS} levels up; with none there either, a cloned sheet uses the sheet it was cloned
++ * from (and so on up that sheet's parents and source).
+  */
+ @Component
+ public class RateChain {
+@@ -56,25 +57,42 @@ public class RateChain {
+         return sheetRates;
+     }
+ 
+-    /** The sheet's ancestors' ids as linked now, nearest first, up to {@link #LEVELS} levels. */
++    /** The sheet's ancestors' ids as linked now, nearest first: its parents (up to {@link #LEVELS}
++     *  levels), then the sheet it was cloned from and that one's ancestors in turn. */
+     @Transactional(readOnly = true)
+     public List<String> ancestors(String sheetId) {
+-        return ancestors(sheetId, s -> sheets.findById(s).map(Sheet::getParentId).orElse(null));
++        return ancestors(sheetId, s -> sheets.findById(s).map(Sheet::getParentId).orElse(null),
++                s -> sheets.findById(s).map(Sheet::getClonedFrom).orElse(null));
+     }
+ 
+     /** The sheet's ancestors' ids, nearest first, up to {@link #LEVELS} levels (stopping at a loop). */
+     public static List<String> ancestors(String sheetId, Function<String, String> parentOf) {
++        return ancestors(sheetId, parentOf, s -> null);
++    }
++
++    /** The sheet's ancestors' ids, nearest first: its parents up to {@link #LEVELS} levels, then the
++     *  sheet it was cloned from followed by that sheet's ancestors (each sheet once, stopping at a loop). */
++    public static List<String> ancestors(String sheetId, Function<String, String> parentOf,
++            Function<String, String> sourceOf) {
+         List<String> out = new ArrayList<>();
+-        String at = sheetId;
+-        for (int i = 0; i < LEVELS; i++) {
+-            String parent = parentOf.apply(at);
+-            if (parent == null || parent.equals(sheetId) || out.contains(parent)) {
+-                break;
++        String base = sheetId;
++        while (true) {
++            String at = base;
++            for (int i = 0; i < LEVELS; i++) {
++                String parent = parentOf.apply(at);
++                if (parent == null || parent.equals(sheetId) || out.contains(parent)) {
++                    break;
++                }
++                out.add(parent);
++                at = parent;
++            }
++            String source = sourceOf.apply(base);
++            if (source == null || source.equals(sheetId) || out.contains(source)) {
++                return out;
+             }
+-            out.add(parent);
+-            at = parent;
++            out.add(source);
++            base = source;
+         }
+-        return out;
+     }
+ 
+     /** The grade's rate in force on a day: the sheet's own, else the nearest ancestor's. */
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 9663663..e0e96ac 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -177,6 +177,10 @@ public class Sheet {
+     @Column(name = "parent_id")
+     private String parentId;
+ 
++    /** The sheet this one was cloned from (null: not a clone); its rates apply after the parents'. */
++    @Column(name = "cloned_from")
++    private String clonedFrom;
++
+     /** Archived: everything on the sheet stays visible and every change to it is refused. */
+     @Column(name = "archived", nullable = false)
+     private boolean archived;
+@@ -210,6 +214,7 @@ public class Sheet {
+         copy.proofKinds = proofKinds;
+         copy.fiscalStartMonth = fiscalStartMonth;
+         copy.lastSettleBatch = lastSettleBatch;
++        copy.clonedFrom = id;
+         return copy;
+     }
+ 
+@@ -526,6 +531,10 @@ public class Sheet {
+         this.alertThreshold = alertThreshold;
+     }
+ 
++    public String getClonedFrom() {
++        return clonedFrom;
++    }
++
+     public String getParentId() {
+         return parentId;
+     }
+diff --git a/src/main/resources/db/migration/V104__sheet_cloned_from.sql b/src/main/resources/db/migration/V104__sheet_cloned_from.sql
+new file mode 100644
+index 0000000..a02f1c6
+--- /dev/null
++++ b/src/main/resources/db/migration/V104__sheet_cloned_from.sql
+@@ -0,0 +1,3 @@
++-- The sheet this sheet was cloned from (null: not a clone). A grade with no rate in force on a date
++-- on this sheet nor on its parents takes the source's rate (then up the source's parents and source).
++ALTER TABLE sheet ADD COLUMN cloned_from VARCHAR(255);
