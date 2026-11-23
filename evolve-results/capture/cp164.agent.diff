@@ -1,0 +1,61 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 3a3cace..e86efa5 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -256,7 +256,7 @@ public class ClaimService {
+         int terms = sheet.termsFor(day, person.gradeOn(day), person.getTerms());
+         LocalDate dueBy = holidays.dueBy(sheetId, day, terms);
+         periods.requireOpen(sheetId, dueBy);
+-        requireValidCorrection(sheetId, personId, amount, corrects);
++        requireValidCorrection(sheetId, personId, amount, corrects, null);
+         String reference = refOf(ref);
+         if (reference != null && claims.existsBySheetIdAndRefIgnoreCase(sheetId, reference)) {
+             throw refUsed();
+@@ -300,7 +300,7 @@ public class ClaimService {
+         // The claim's period is its due-by's, which an edit leaves as it is: it may not be closed.
+         periods.requireOpen(sheetId, claim.getDueBy());
+         requireNotRetired(person(sheetId, claim.getPersonId()), day);
+-        requireValidCorrection(sheetId, claim.getPersonId(), amount, corrects);
++        requireValidCorrection(sheetId, claim.getPersonId(), amount, corrects, claim.getId());
+         BigDecimal fromLines = linesTotal(sheetId, claim.getId());
+         if (fromLines != null && (amount == null || amount.compareTo(fromLines) != 0)) {
+             // A claim with lines has its lines' total as its amount: another amount is refused.
+@@ -1143,20 +1143,34 @@ public class ClaimService {
+ 
+     /** A negative amount (a correction) must name, by number, a SETTLED claim of the same person;
+      *  a claim of 0.00 or more corrects nothing. */
+-    private void requireValidCorrection(String sheetId, long personId, BigDecimal amount, String corrects) {
++    private void requireValidCorrection(String sheetId, long personId, BigDecimal amount, String corrects,
++            Long self) {
+         if (amount.signum() >= 0) {
+             if (corrects != null) {
+                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a negative amount can correct a claim");
+             }
+             return;
+         }
+-        boolean settled = corrects != null && claims.findBySheetIdAndPersonIdAndNumber(sheetId, personId, corrects)
++        Claim target = corrects == null ? null : claims.findBySheetIdAndPersonIdAndNumber(sheetId, personId, corrects)
+                 .filter(c -> c.getStatus() == ClaimStatus.SETTLED)
+-                .isPresent();
+-        if (!settled) {
++                .orElse(null);
++        if (target == null) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT,
+                     "A negative amount must correct a settled claim of the same person");
+         }
++        // A correction may not exceed what remains of its target: the target's amount less the corrections
++        // already made against it (void or deleted ones, and the claim being edited, left out).
++        BigDecimal remaining = target.getAmount();
++        for (Claim c : claims.findBySheetIdAndPersonId(sheetId, personId)) {
++            if (corrects.equals(c.getCorrects()) && !c.getId().equals(self)
++                    && c.getStatus() != ClaimStatus.VOID && c.getStatus() != ClaimStatus.DELETED) {
++                remaining = remaining.add(c.getAmount());
++            }
++        }
++        if (amount.negate().compareTo(remaining) > 0) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT,
++                    "A correction may not exceed what remains of the claim it corrects");
++        }
+     }
+ 
+     /** Refuses a claim dated after the person's retirement date. */
