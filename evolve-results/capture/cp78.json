@@ -1,0 +1,64 @@
+{
+  "checkpoint": 78,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp78_age-buckets",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Show on each person the due of their OPEN and PENDING claims that count, split by the age of\nthe claim on the sheet's today (the days from the claim's date): aged 0 to 30 days, 31 to 60, and\n61 or more. A claim dated after today counts as 0 to 30.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nShow on each person the due of their OPEN and PENDING claims that count, split by the age of\nthe claim on the sheet's today (the days from the claim's date): aged 0 to 30 days, 31 to 60, and\n61 or more. A claim dated after today counts as 0 to 30.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "331a796cfb57408377faae5a245feb63a47120cf",
+  "reset_sha": "",
+  "preagent_sha": "543f482e46b5bf842a0a843bb4950a5e650a0132",
+  "prev_sha": "543f482e46b5bf842a0a843bb4950a5e650a0132",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.53095,
+    "input_tokens": 28,
+    "output_tokens": 4263,
+    "cache_read_tokens": 480690,
+    "cache_creation_tokens": 43680,
+    "num_turns": 14,
+    "duration_ms": 197491,
+    "duration_api_ms": 43794,
+    "model": "claude-opus-5-5",
+    "session_id": "593a4da1-b3e3-46f5-a825-8a9880fc25c1",
+    "stop_reason": "success",
+    "result_text": "Each person's row now shows their due split into three age buckets: 0\u201330 days, 31\u201360 days and 61+ days. `bin/e2e` passes all 4 tests.\n\nThe whole change is one new file, `src/main/frontend/features/aging/aging.slot.tsx`. It adds three columns to the people table, placed after the due and excess columns:\n- **Which claims are included:** only OPEN and PENDING claims that already count toward the person's due total. Settled, deferred and held claims, and claims with retirement reached, are left out. This is why the three buckets can add up to less than the due total, which still includes settled claims.\n- **How much each claim adds:** the same due the person's due total uses, with the late charge and the floor applied. A claim with no rate adds nothing.\n- **Which bucket:** a claim's age is the days from its date to the sheet's today. Exactly 30 days goes in 0\u201330, 31 to 60 in the middle, and 61 or more in the last bucket. A claim dated after today goes in 0\u201330.\n- **Display:** each bucket shows two decimals (`0.00` when empty), under `data-testid` values `person-aged-0-30`, `person-aged-31-60` and `person-aged-61`.\n\nThere are no server, database or audit changes. The person's due total is already worked out in the browser from the claims the screen loads, so the buckets are worked out there too, the same way. The buckets are not limited by the sheet's cap, so for a person over the cap they can add up to more than the due total shown.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.53095,
+        "num_turns": 14,
+        "duration_ms": 197491,
+        "duration_api_ms": 43794,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp78.agent.jsonl",
+  "agent_diff_file": "cp78.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
