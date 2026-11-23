@@ -250,7 +250,7 @@ public class Sheet {
      * The late charge on a claim with the given figure: when the claim is open (OPEN or PENDING) and its due-by
      * plus its grace ({@link #lateFrom}; {@code grade} is its person's grade on the claim's date) is before the
      * sheet's today, for each full 30 days it is overdue the late percent in force on that boundary date (due-by
-     * plus grace plus 30, 60, 90 ... days) of the figure, each rounded to two decimals by the claim's date
+     * plus grace plus 30, 60, 90 ... days) of the figure plus the charges of the boundaries before it, each rounded to two decimals by the claim's date
      * and added up (see {@link #roundingOn}); otherwise (or with no figure) 0.00.
      */
     public BigDecimal lateCharge(Claim claim, String grade, BigDecimal figure) {
@@ -307,10 +307,11 @@ public class Sheet {
         RoundingMode rounding = roundingOn(claim.getDate());
         BigDecimal total = none;
         for (long k = 1; k <= periods; k++) {
-            // Each full 30 days bears the late percent in force on its boundary date, rounded like the claim.
+            // Each full 30 days bears the late percent in force on its boundary date of the figure plus the
+            // charges of the boundaries before it (compounding), rounded like the claim.
             BigDecimal latePct = latePctOn(dueBy.plusDays(30 * k));
             if (latePct.signum() != 0) {
-                total = total.add(figure.multiply(latePct).movePointLeft(2).setScale(2, rounding));
+                total = total.add(figure.add(total).multiply(latePct).movePointLeft(2).setScale(2, rounding));
             }
         }
         return total;

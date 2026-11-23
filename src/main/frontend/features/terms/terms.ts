@@ -85,7 +85,8 @@ function daysBetween(from: string, to: string): number {
 }
 
 /** An overdue claim's late charge on its figure (hundredths): for each full 30 days past its due-by,
- *  the late percent in force on that boundary date of the figure, each rounded as the claim rounds by the policy date; 0 when not overdue or no figure. */
+ *  the late percent in force on that boundary date of the figure plus the charges of the boundaries
+ *  before it (compounding), each rounded as the claim rounds by the policy date; 0 when not overdue or no figure. */
 export function lateCharge(claim: Claim, figure: bigint | null, late: Late): bigint {
   // A correction (a negative amount) carries no late charge.
   if (figure === null || hundredths(claim.amount) < 0n || !isOverdue(claim, late)) return 0n;
@@ -94,10 +95,10 @@ export function lateCharge(claim: Claim, figure: bigint | null, late: Late): big
   const rounds = late.roundsBy(claim);
   let total = 0n;
   for (let k = 1; k <= periods; k += 1) {
-    // Each full 30 days bears the late percent in force on its boundary date; 0.00 adds nothing.
+    // Each full 30 days bears the late percent in force on its boundary date, compounding; 0.00 adds nothing.
     const pct = late.pct(addDays(from, 30 * k));
     // hundredths × hundredths = 1/10000 units of the result × 100; back to hundredths
-    if (pct !== 0n) total += roundBy(figure * pct, rounds);
+    if (pct !== 0n) total += roundBy((figure + total) * pct, rounds);
   }
   return total;
 }
