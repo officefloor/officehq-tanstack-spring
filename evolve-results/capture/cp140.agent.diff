@@ -1,0 +1,44 @@
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolService.java b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+index 7054249..b98d641 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolService.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+@@ -69,8 +69,9 @@ public class PoolService {
+     /** The cut of each member of a balanced pool, in the members' order. A member with no cut (one
+      *  retired, or one with a hold in force on the sheet's today) gets 0.00; each other member gets
+      *  the pot times their share over the shares of the members with a cut added up, rounded half to
+-     *  even to two decimals, and the remainder (the pot less those cuts) goes to the member with a
+-     *  cut with the largest share, the earliest added on a tie, so the cuts total exactly the pot.
++     *  even to two decimals, and the remainder (the pot less those cuts) goes to the member with the
++     *  smallest non-zero cut, the latest added on a tie (a member with no cut gets none); when no
++     *  member has a non-zero cut it goes to the last member with a cut, so the cuts total exactly the pot.
+      *  When no member is left with a cut, every cut is 0.00. {@code noCut} marks who gets none. */
+     public static List<BigDecimal> cuts(BigDecimal pot, List<BigDecimal> shares, List<Boolean> noCut) {
+         BigDecimal zero = BigDecimal.ZERO.setScale(2);
+@@ -88,17 +89,23 @@ public class PoolService {
+             return out;
+         }
+         BigDecimal sum = zero;
+-        int largest = -1;
++        int smallest = -1;
++        int last = -1;
+         for (int i = 0; i < shares.size(); i++) {
+             BigDecimal cut = noCut.get(i) ? zero
+                     : pot.multiply(shares.get(i)).divide(counted, 2, RoundingMode.HALF_EVEN);
+             out.add(cut);
+             sum = sum.add(cut);
+-            if (!noCut.get(i) && (largest < 0 || shares.get(i).compareTo(shares.get(largest)) > 0)) {
+-                largest = i;
++            if (noCut.get(i)) {
++                continue;
++            }
++            last = i;
++            if (cut.signum() != 0 && (smallest < 0 || cut.compareTo(out.get(smallest)) <= 0)) {
++                smallest = i;
+             }
+         }
+-        out.set(largest, out.get(largest).add(pot.setScale(2, RoundingMode.HALF_EVEN).subtract(sum)));
++        int to = smallest >= 0 ? smallest : last;
++        out.set(to, out.get(to).add(pot.setScale(2, RoundingMode.HALF_EVEN).subtract(sum)));
+         return out;
+     }
+ 
