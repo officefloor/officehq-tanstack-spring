@@ -4,7 +4,10 @@ import { postJson } from '../../api/http';
 import { ClaimRow } from '../../slots/defs/claimRow';
 import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
-import { claimsKey } from '../claims/claims';
+import { claimsKey, useClaims } from '../claims/claims';
+import { saveCsv, toCsv } from '../export/export.slot';
+import { claimDue, showDue, useFloor, useRateOn } from '../rates/rates';
+import { useLate, withLate } from '../terms/terms';
 import type { Claim } from '../claims/claims';
 import type { Person } from '../people/people';
 import { NA } from '../rates/rates';
@@ -28,6 +31,21 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
   const queryClient = useQueryClient();
   const once = useSubmitOnce();
   const [asOf, setAsOf] = useState('');
+  const claims = useClaims(sheetId);
+  const rate = useRateOn(sheetId);
+  const floor = useFloor(sheetId);
+  const late = useLate(sheetId, user);
+  /** The person's statement as CSV: each claim their last statement bound, oldest first (the list
+   *  is newest first), with the bound figure as the claim's row shows it. Re-read so it is current. */
+  const exportStatement = async () => {
+    act();
+    const { data } = await claims.refetch();
+    const rows = [['number', 'date', 'amount', 'figure', 'status']];
+    for (const c of (data ?? []).filter((c) => c.personId === person.id && c.stated).reverse()) {
+      rows.push([c.number ?? '', c.date, c.amount, showDue(withLate(c, claimDue(c, person, rate, late.roundsBy), late, floor)), c.status]);
+    }
+    saveCsv(toCsv(rows), `statement-${sheetId}-${person.id}.csv`);
+  };
   const take = useMutation({
     mutationFn: (date: string) =>
       postJson<void>(`/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/statements`, {
@@ -118,6 +136,9 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
         }}
       >
         Cancel statement
+      </button>{' '}
+      <button type="button" data-testid="person-export-statement" onClick={() => void exportStatement()}>
+        Export statement (CSV)
       </button>
       {error && (
         <span role="alert" data-testid="person-error">

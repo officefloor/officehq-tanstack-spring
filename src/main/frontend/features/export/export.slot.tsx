@@ -19,6 +19,19 @@ export function toCsv(rows: string[][]): string {
   return rows.map((r) => r.map(csvField).join(',') + '\n').join('');
 }
 
+/** Has the browser download CSV text as a file of the given name. */
+export function saveCsv(csv: string, name: string): void {
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 /**
  * Downloads the sheet's people as CSV: name, the grade in force on the sheet's today, the
  * retired-from date (blank when not retired) and the due-total as the list shows it — every
@@ -36,17 +49,7 @@ function ExportPeople({ sheetId, user }: { sheetId: string; user: string }) {
   const periods = usePeriods(sheetId);
   const pools = usePools(sheetId);
 
-  const save = (csv: string, name: string) => {
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
+  const save = saveCsv;
 
   /** Every claim as its row shows it: people in list order (retired included), each person's
    *  claims oldest first (the list shows them newest first). */
