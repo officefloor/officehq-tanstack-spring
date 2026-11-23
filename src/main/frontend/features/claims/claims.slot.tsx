@@ -27,7 +27,8 @@ const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
 /** What a claim's controls do: move it to a status, or a steward's approve or reject. */
 type Move = { kind: 'status'; status: ClaimStatus; voidReason?: string } | { kind: 'approve' } | { kind: 'reject'; reason: string }
   | { kind: 'reassign'; personId: number } | { kind: 'resettle' } | { kind: 'defer'; until: string }
-  | { kind: 'proof' } | { kind: 'remind' } | { kind: 'split'; amount: string } | { kind: 'redate'; date: string };
+  | { kind: 'proof' } | { kind: 'remind' } | { kind: 'split'; amount: string } | { kind: 'redate'; date: string }
+  | { kind: 'comment'; text: string };
 
 /** Why a move the server refused was refused, as the row shows it. */
 function refusal(move: Move, claim: Claim, user: string, forbidden = false): string {
@@ -42,6 +43,10 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
   }
   if (move.kind === 'split') {
     return 'This claim cannot be split: only an OPEN claim, not deferred and not in a closed period, can be split, by an amount more than 0.00 and less than its own.';
+  }
+  if (move.kind === 'comment') {
+    return forbidden ? 'Your role may not comment on a claim.'
+      : move.text.trim() === '' ? 'A comment cannot be empty.' : 'This claim cannot be commented on now.';
   }
   if (forbidden && move.kind === 'remind') return 'Your role may not remind a claim.';
   if (move.kind === 'remind') {
@@ -117,6 +122,7 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
   const [redateTo, setRedateTo] = useState('');
   const [inlineAmount, setInlineAmount] = useState('');
   const [voidReason, setVoidReason] = useState('');
+  const [commentText, setCommentText] = useState('');
   const voidReasons = useVoidReasons(sheetId).data ?? [];
   const people = usePeople(sheetId);
   const queryClient = useQueryClient();
@@ -132,6 +138,8 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
           ? postJson<Claim>(`${base}/proofs`, { user })
           : m.kind === 'remind'
           ? postJson<Claim>(`${base}/remind`, { user })
+          : m.kind === 'comment'
+          ? postJson<Claim>(`${base}/comments`, { user, text: m.text })
           : m.kind === 'resettle'
           ? postJson<Claim>(`${base}/resettle`, { user })
           : m.kind === 'defer'
@@ -149,6 +157,7 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
       if (m.kind === 'defer') setDeferUntil('');
       if (m.kind === 'split') setSplitAmount('');
       if (m.kind === 'redate') setRedateTo('');
+      if (m.kind === 'comment') setCommentText('');
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
     onError: (e, m) => setError(refusal(m, claim, user, e instanceof HttpError && e.status === 403)),
@@ -296,6 +305,36 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
       reminded <span data-testid="claim-reminded">{claim.remindedOn ?? ''}</span>{' '}
       <button type="button" data-testid="claim-remind" disabled={move.isPending} onClick={() => run({ kind: 'remind' })}>
         Remind
+      </button>{' '}
+      <span data-testid="claim-comments">
+        {claim.comments.map((c, i) => (
+          <span key={i} data-testid="claim-comments-line">
+            {`${c.by} on ${c.on}: ${c.text}`}
+          </span>
+        ))}
+      </span>{' '}
+      <input
+        data-testid="claim-comment-text"
+        aria-label="Comment"
+        value={commentText}
+        onChange={(e) => {
+          setCommentText(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-comment-add"
+        disabled={move.isPending}
+        onClick={() => {
+          if (commentText.trim() === '') {
+            setError('A comment cannot be empty.');
+            return;
+          }
+          run({ kind: 'comment', text: commentText });
+        }}
+      >
+        Comment
       </button>{' '}
       deferred <span data-testid="claim-deferred">{claim.deferred ? 'yes' : 'no'}</span>{' '}
       until <span data-testid="claim-deferred-until">{claim.deferredUntil ?? ''}</span>{' '}

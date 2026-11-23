@@ -6,6 +6,7 @@ import { useCurrentSheet, useCurrentUser } from './session';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { peopleQuery } from '../people/people';
 import { statementsQuery } from '../statements/statements';
+import { claimsQuery } from '../claims/claims';
 
 type SheetView = { id: string };
 
@@ -22,11 +23,12 @@ export function SheetPicker() {
     onSuccess: async (sheet) => {
       // Loading a sheet (even the active one) re-reads everything kept under it from the store.
       await queryClient.resetQueries({ queryKey: ['sheet', sheet.id] });
-      // The sheet shows as active once its people and their statement figures are read, so a row
-      // never shows a figure it has not loaded yet.
+      // The sheet shows as active once its people, their statement figures and its claims are
+      // read, so a row never shows a figure (or a claim's comments) it has not loaded yet.
       await Promise.all([
         queryClient.prefetchQuery(peopleQuery(sheet.id)),
         queryClient.prefetchQuery(statementsQuery(sheet.id)),
+        queryClient.prefetchQuery(claimsQuery(sheet.id)),
       ]);
       setCurrent(sheet.id);
     },

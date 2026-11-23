@@ -49,10 +49,10 @@ public class ClaimController {
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             LocalDate dueBy, List<LogLine> log, boolean deferred, LocalDate deferredUntil, int proofs,
             String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
-            List<String> tags, String voidReason) {
+            List<String> tags, String voidReason, List<CommentLine> comments) {
         /** {@code deferred} is whether the claim is deferred on the sheet's {@code today}, and
          *  {@code deferredUntil} the date it was last deferred until (null when never deferred). */
-        static ClaimView of(Claim c, List<ClaimLogEntry> log, LocalDate today) {
+        static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, LocalDate today) {
             boolean deferred = c.isDeferredOn(today);
             return new ClaimView(c.getId(), c.getPersonId(),
                     c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote(),
@@ -63,7 +63,8 @@ public class ClaimController {
                     c.getCorrects(), c.getDueBy(), log.stream().map(LogLine::of).toList(),
                     deferred, c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(),
                     c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(),
-                    c.getTags() == null ? List.of() : List.of(c.getTags().split(",")), c.getVoidReason());
+                    c.getTags() == null ? List.of() : List.of(c.getTags().split(",")), c.getVoidReason(),
+                    comments.stream().map(CommentLine::of).toList());
         }
     }
 
@@ -76,9 +77,21 @@ public class ClaimController {
         }
     }
 
-    /** A claim as the screen sees it, with its status log. */
+    /** A comment on a claim: who wrote it, the sheet's today then, and its text. */
+    public record CommentLine(String by, LocalDate on, String text) {
+        static CommentLine of(ClaimComment c) {
+            return new CommentLine(c.getWrittenBy(), c.getWrittenOn(), c.getText());
+        }
+    }
+
+    /** A claim as the screen sees it, with its status log and comments. */
     private ClaimView view(String sheetId, Claim c) {
-        return ClaimView.of(c, service.logOf(sheetId, c.getId()), service.today(sheetId));
+        return ClaimView.of(c, service.logOf(sheetId, c.getId()), service.commentsOf(sheetId, c.getId()),
+                service.today(sheetId));
+    }
+
+    /** A comment written on a claim. */
+    public record CommentRequest(@NotBlank @Size(max = 200) String user, @Size(max = 1000) String text) {
     }
 
     /** A status change: the status the claim is to move to; a void names its reason from the
@@ -145,6 +158,7 @@ public class ClaimController {
     public List<ClaimView> list(@PathVariable String sheetId) {
         String id = sheetId.trim();
         Map<Long, List<ClaimLogEntry>> logs = service.logs(id);
+        Map<Long, List<ClaimComment>> comments = service.comments(id);
         LocalDate day = asOf.date().orElse(null);
         if (day != null) {
             // As of a day: each claim as it stood then, with the log lines given by then.
@@ -152,12 +166,15 @@ public class ClaimController {
                     .sorted(Comparator.comparing(Claim::getListSeq, Comparator.nullsFirst(Comparator.reverseOrder()))
                             .thenComparing(Claim::getId, Comparator.reverseOrder()))
                     .map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of()).stream()
-                            .filter(e -> !e.getChangedOn().isAfter(day)).toList(), day))
+                            .filter(e -> !e.getChangedOn().isAfter(day)).toList(),
+                            comments.getOrDefault(c.getId(), List.of()).stream()
+                            .filter(e -> !e.getWrittenOn().isAfter(day)).toList(), day))
                     .toList();
         }
         LocalDate today = service.today(id);
         return service.list(id).stream()
-                .map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of()), today)).toList();
+                .map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of()),
+                        comments.getOrDefault(c.getId(), List.of()), today)).toList();
     }
 
     @PostMapping("/people/{personId}/claims")
@@ -271,5 +288,12 @@ public class ClaimController {
     public ClaimView split(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody SplitRequest request) {
         return view(sheetId.trim(), service.split(sheetId.trim(), request.user().trim(), id, request.amount()));
+    }
+
+    /** Comment on a claim; a blank comment is refused (409). */
+    @PostMapping("/claims/{id}/comments")
+    public ClaimView addComment(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody CommentRequest request) {
+        return view(sheetId.trim(), service.addComment(sheetId.trim(), request.user().trim(), id, request.text()));
     }
 }

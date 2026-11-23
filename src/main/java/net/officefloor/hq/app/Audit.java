@@ -75,7 +75,15 @@ public class Audit {
      * at once.
      */
     public void recordOnCommit(String recorded) {
-        String entry = onBehalf(recorded);
+        recordOnCommit(recorded, "");
+    }
+
+    /**
+     * As {@link #recordOnCommit(String)}, but {@code tail} (free text, such as a comment) is appended
+     * after the record's other fields, including any {@code for=}, so it always ends the line.
+     */
+    public void recordOnCommit(String recorded, String tail) {
+        String entry = onBehalf(recorded) + tail;
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override

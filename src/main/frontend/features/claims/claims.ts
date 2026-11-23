@@ -46,7 +46,12 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   remindedOn: string | null;
   /** The reason the claim was voided with, from the sheet's list; null when voided without one or not void. */
   voidReason: string | null;
+  /** The claim's comments, oldest first. */
+  comments: ClaimComment[];
 };
+
+/** A comment on a claim: who wrote it, the sheet's today when they did (yyyy-mm-dd), and its text. */
+export type ClaimComment = { by: string; on: string; text: string };
 
 /** A line of a claim's status log: the status, who gave it, the sheet's today when they did, and
  *  the claim's due as it was then (two decimals, or null when n/a). */
@@ -112,12 +117,15 @@ export function useSheetTags(sheetId: string) {
   });
 }
 
+/** The query for every claim on the sheet, newest first. */
+export const claimsQuery = (sheetId: string) => ({
+  queryKey: claimsKey(sheetId),
+  queryFn: () => getJson<Claim[]>(`/api/sheets/${encodeURIComponent(sheetId)}/claims`),
+});
+
 /** Every claim on the sheet, newest first. */
 export function useClaims(sheetId: string) {
-  return useQuery({
-    queryKey: claimsKey(sheetId),
-    queryFn: () => getJson<Claim[]>(`/api/sheets/${encodeURIComponent(sheetId)}/claims`),
-  });
+  return useQuery(claimsQuery(sheetId));
 }
 
 /** An amount as entered: 0 or more, with up to two decimals. */
