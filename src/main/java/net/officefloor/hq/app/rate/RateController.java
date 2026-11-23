@@ -22,6 +22,9 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
+import net.officefloor.hq.app.claim.ClaimService;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -49,8 +52,10 @@ public class RateController {
     private final RateService service;
     private final AsOf asOf;
     private final HistoryService history;
+    private final ClaimService claims;
 
-    public RateController(RateService service, AsOf asOf, HistoryService history) {
+    public RateController(RateService service, AsOf asOf, HistoryService history, ClaimService claims) {
+        this.claims = claims;
         this.service = service;
         this.asOf = asOf;
         this.history = history;
@@ -71,6 +76,22 @@ public class RateController {
     @PostMapping
     public RateView set(@PathVariable String sheetId, @Valid @RequestBody RateRequest request) {
         return RateView.of(service.set(sheetId.trim(), request.user().trim(), request.grade(), request.from(), request.to(), request.rate()));
+    }
+
+    /** A rate preview as the screen sees it: the count of claims whose due would differ, and the
+     *  sum of the differences with two decimals (negative when lower). */
+    public record PreviewView(int count, String diff) {
+    }
+
+    /** Preview a candidate rate for a grade on every date; nothing is saved or audited. */
+    @GetMapping("/preview")
+    public PreviewView preview(@PathVariable String sheetId, @RequestParam String user,
+            @RequestParam String grade, @RequestParam String rate) {
+        if (!grade.matches("[ABC]") || !rate.trim().matches("\\d{1,5}(\\.\\d{1,2})?")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a grade and a percent of 0.00 or more");
+        }
+        ClaimService.RatePreview p = claims.previewRate(sheetId.trim(), user.trim(), grade, new BigDecimal(rate.trim()));
+        return new PreviewView(p.count(), p.diff().toPlainString());
     }
 
     /** Two users setting a new rate for the same grade and from-date at once: the loser is refused. */

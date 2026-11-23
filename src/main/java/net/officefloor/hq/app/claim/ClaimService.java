@@ -13,6 +13,7 @@ import net.officefloor.hq.app.period.Period;
 import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateService;
 import net.officefloor.hq.app.role.Permission;
 import net.officefloor.hq.app.role.Role;
@@ -735,6 +736,52 @@ public class ClaimService {
         return rates.inForce(sheet.getId(), person.gradeOn(claim.getDate()), claim.getDate())
                 .map(r -> r.dueOn(claim.getAmount(), rounding))
                 .orElse(null);
+    }
+
+    /** What a candidate rate for a grade would change: how many claims would show a different due,
+     *  and the sum of new due minus current due. */
+    public record RatePreview(int count, BigDecimal diff) {
+    }
+
+    /**
+     * Preview a candidate rate applied to a grade on every date: among the sheet's OPEN and PENDING
+     * claims whose person is on the grade on the claim's date, those whose shown due would differ,
+     * and the sum of the differences (a due of n/a counts as 0.00). A claim bound by a statement
+     * keeps its figure; a settled claim is not counted. Nothing is saved.
+     */
+    @Transactional(readOnly = true)
+    public RatePreview previewRate(String sheetId, String user, String grade, BigDecimal pct) {
+        BigDecimal zero = BigDecimal.ZERO.setScale(2);
+        List<Claim> live = claims.findBySheetIdOrderByListSeqDescIdDesc(sheetId).stream()
+                .filter(c -> c.getStatus().isOpen() && c.getSettledDue() == null)
+                .filter(c -> !(c.isStated() && c.getStatus() != ClaimStatus.PENDING))
+                .toList();
+        if (live.isEmpty()) {
+            return new RatePreview(0, zero);
+        }
+        Sheet sheet = sheets.load(sheetId, user);
+        Rate candidate = new Rate(sheetId, grade, null, null, pct.setScale(2, RoundingMode.UNNECESSARY));
+        Map<Long, Person> byId = new HashMap<>();
+        int count = 0;
+        BigDecimal diff = zero;
+        for (Claim c : live) {
+            Person person = byId.computeIfAbsent(c.getPersonId(), id -> person(sheetId, id));
+            String onDate = person.gradeOn(c.getDate());
+            if (!grade.equals(onDate)) {
+                continue;
+            }
+            BigDecimal current = shownDue(sheet, c, person);
+            RoundingMode rounding = sheet.roundingOn(c.roundingDay(number -> claims
+                    .findBySheetIdAndPersonIdAndNumber(sheetId, c.getPersonId(), number).map(Claim::getDate)));
+            BigDecimal next = sheet.dueOf(c, onDate, candidate.dueOn(c.getAmount(), rounding));
+            BigDecimal a = current == null ? zero : current;
+            BigDecimal b = next == null ? zero : next;
+            if (current == null ? next != null : (next == null || current.compareTo(next) != 0)) {
+                count++;
+                diff = diff.add(b.subtract(a));
+            }
+        }
+        return new RatePreview(count, diff.setScale(2, RoundingMode.HALF_EVEN));
     }
 
     /** The PENDING claim a steward is to approve or reject, in an open period. */
