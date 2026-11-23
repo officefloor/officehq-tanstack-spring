@@ -84,7 +84,7 @@ public class RollupService {
             BigDecimal due = ZERO;
             boolean anyFigure = false;
             for (Claim c : byPerson.getOrDefault(p.getId(), List.of())) {
-                if (!p.counts(c.getStatus())) {
+                if (!p.counts(c)) {
                     continue;
                 }
                 claimed = claimed.add(c.getAmount());
@@ -120,7 +120,7 @@ public class RollupService {
         List<Claim> all = claims.findBySheetIdOrderByListSeqDescIdDesc(sheetId);
         for (Claim c : all) {
             Person p = byId.get(c.getPersonId());
-            if (p == null || !p.counts(c.getStatus()) || c.getDate().isBefore(from) || c.getDate().isAfter(to)) {
+            if (p == null || !p.counts(c) || c.getDate().isBefore(from) || c.getDate().isAfter(to)) {
                 continue;
             }
             BigDecimal figure = figure(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate()), floor,

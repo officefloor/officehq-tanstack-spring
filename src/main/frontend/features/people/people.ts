@@ -10,8 +10,12 @@ export type Person = {
   version: number;
   retired: boolean;
   retiredFrom: string | null;
-  /** Whether the person is on hold: their open (OPEN or PENDING) claims then count in no live total. */
+  /** Whether the person has any hold. */
   held: boolean;
+  /** The person's holds, in the order made: `from` null is from the start, `to` null is no end
+   *  (both inclusive). Their open claims dated within a hold, and not bound by a statement, count
+   *  in no live total. */
+  holds: { from: string | null; to: string | null }[];
   /** Every grade the person has held, earliest first; `from` null is from the start. `grade` is
    *  the one in force on the sheet's today. */
   grades: { from: string | null; grade: string }[];
@@ -45,4 +49,9 @@ export function usePeople(sheetId: string) {
     queryKey: peopleKey(sheetId),
     queryFn: () => getJson<Person[]>(`/api/sheets/${encodeURIComponent(sheetId)}/people`),
   });
+}
+
+/** Whether a day (yyyy-mm-dd) falls within any of the person's holds. */
+export function heldOn(person: Person, day: string): boolean {
+  return (person.holds ?? []).some((h) => (h.from === null || day >= h.from) && (h.to === null || day <= h.to));
 }

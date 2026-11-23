@@ -80,7 +80,7 @@ export function withLate(claim: Claim, figure: bigint | null, late: Late): bigin
   return figure === null ? null : figure + lateCharge(claim, figure, late);
 }
 
-/** The overdue claims that count (a held person's OPEN claims do not), as a count and the sum of
+/** The overdue claims that count (an open claim held by a hold does not), as a count and the sum of
  *  their figures (with late charges) in hundredths. */
 export function overdue(
   claims: Claim[],

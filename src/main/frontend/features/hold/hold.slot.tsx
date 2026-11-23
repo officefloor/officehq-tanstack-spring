@@ -10,33 +10,82 @@ function HoldHead() {
   return <th>Hold</th>;
 }
 
-/** Whether the person is on hold, and the button that puts them on hold or takes them off it.
- *  While held, their open (OPEN or PENDING) claims count in no live total. */
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Whether the person has any hold, each of their holds, and the control that adds a hold from a
+ *  date (the sheet's today when left blank) to an optional to-date. Their open (OPEN or PENDING)
+ *  claims dated within a hold, and not bound by a statement, count in no live total. */
 function PersonHold({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [error, setError] = useState('');
   const queryClient = useQueryClient();
   const once = useSubmitOnce();
   const hold = useMutation({
-    mutationFn: (held: boolean) =>
-      postJson<Person>(`/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/hold`, { user, held }),
+    mutationFn: (h: { from: string; to: string }) =>
+      postJson<Person>(`/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/hold`, {
+        user,
+        from: h.from === '' ? null : h.from,
+        to: h.to === '' ? null : h.to,
+      }),
     onSuccess: async () => {
+      setFrom('');
+      setTo('');
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
     },
-    onError: () => setError(person.held ? 'That person could not be released.' : 'That person could not be held.'),
+    onError: () => setError('That person could not be held.'),
   });
+  const holds = person.holds ?? [];
   return (
     <td>
-      held <span data-testid="person-hold">{person.held ? 'yes' : 'no'}</span>{' '}
+      held <span data-testid="person-hold">{holds.length > 0 ? 'yes' : 'no'}</span>{' '}
+      <ul>
+        {holds.map((h, i) => (
+          <li key={i} data-testid="person-hold-line">
+            {h.from ?? 'start'} – {h.to ?? 'open'}
+          </li>
+        ))}
+      </ul>
+      from{' '}
+      <input
+        type="date"
+        data-testid="person-hold-from"
+        value={from}
+        onChange={(e) => {
+          setFrom(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      to{' '}
+      <input
+        type="date"
+        data-testid="person-hold-to"
+        value={to}
+        onChange={(e) => {
+          setTo(e.target.value);
+          setError('');
+        }}
+      />{' '}
       <button
         type="button"
         data-testid="person-hold-toggle"
         disabled={hold.isPending}
         onClick={() => {
           setError('');
-          once(() => hold.mutateAsync(!person.held));
+          const f = from.trim();
+          const t = to.trim();
+          if ((f !== '' && !DATE.test(f)) || (t !== '' && !DATE.test(t))) {
+            setError('Enter a date (yyyy-mm-dd).');
+            return;
+          }
+          if (f !== '' && t !== '' && t < f) {
+            setError('A hold cannot end before it starts.');
+            return;
+          }
+          once(() => hold.mutateAsync({ from: f, to: t }));
         }}
       >
-        {person.held ? 'Release' : 'Hold'}
+        Hold
       </button>
       {error && (
         <span role="alert" data-testid="person-error">

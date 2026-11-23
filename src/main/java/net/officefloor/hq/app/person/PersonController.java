@@ -36,21 +36,26 @@ public class PersonController {
     public record RetireRequest(@NotBlank @Size(max = 200) String user, LocalDate from) {
     }
 
-    /** Put the person on hold ({@code held} true) or take them off it (false). */
-    public record HoldRequest(@NotBlank @Size(max = 200) String user, @NotNull Boolean held) {
+    /** A hold from a date (null: the sheet's today) to an optional to-date (null: no end). */
+    public record HoldRequest(@NotBlank @Size(max = 200) String user, LocalDate from, LocalDate to) {
+    }
+
+    /** A hold: {@code from} null is from the start, {@code to} null is no end. */
+    public record HoldView(LocalDate from, LocalDate to) {
     }
 
     /** A grade the person holds from a date; a null {@code from} is from the start. */
     public record GradeView(LocalDate from, String grade) {
     }
 
-    /** {@code grades} is every grade held, earliest first; {@code grade} is the grade in force on the sheet's today; {@code retiredFrom} is null while the person is not retired; {@code retired} is whether a date is set. */
+    /** {@code grades} is every grade held, earliest first; {@code grade} is the grade in force on the sheet's today; {@code retiredFrom} is null while the person is not retired; {@code retired} is whether a date is set; {@code held} is whether the person has any hold; {@code holds} are their holds in the order made. */
     public record PersonView(long id, String name, String grade, long version, boolean retired,
-            LocalDate retiredFrom, boolean held, List<GradeView> grades) {
+            LocalDate retiredFrom, boolean held, List<GradeView> grades, List<HoldView> holds) {
         static PersonView of(Person p, LocalDate today) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.isHeld(),
-                    p.gradeHistory().stream().map(g -> new GradeView(g.getFromDate(), g.getGrade())).toList());
+                    p.gradeHistory().stream().map(g -> new GradeView(g.getFromDate(), g.getGrade())).toList(),
+                    p.getHolds().stream().map(h -> new HoldView(h.getFromDate(), h.getToDate())).toList());
         }
     }
 
@@ -88,11 +93,11 @@ public class PersonController {
         return PersonView.of(service.retire(sheetId.trim(), request.user().trim(), id, request.from()), service.today(sheetId.trim()));
     }
 
-    /** Put the person on hold or take them off it. */
+    /** Put the person on hold from a date (the sheet's today when none is given) to an optional to-date. */
     @PostMapping("/{id}/hold")
     public PersonView hold(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody HoldRequest request) {
-        return PersonView.of(service.hold(sheetId.trim(), request.user().trim(), id, request.held()), service.today(sheetId.trim()));
+        return PersonView.of(service.hold(sheetId.trim(), request.user().trim(), id, request.from(), request.to()), service.today(sheetId.trim()));
     }
 
     /** A save racing another save of the same person lost: refused as a stale edit. */

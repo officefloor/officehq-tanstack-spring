@@ -80,7 +80,7 @@ public class StatementService {
         Sheet sheet = sheets.load(sheetId, user);
         List<Claim> personClaims = claims.findBySheetIdAndPersonId(sheetId, personId);
         for (Claim c : personClaims) {
-            if (!person.counts(c.getStatus())) {
+            if (!person.counts(c)) {
                 c.unbind();
                 continue;
             }

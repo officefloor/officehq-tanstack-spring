@@ -9,11 +9,13 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimStatus;
 
 /** A person on a sheet: a name and a dated grade (A, B or C). */
@@ -45,9 +47,12 @@ public class Person {
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
 
-    /** Whether the person is on hold: their open (OPEN or PENDING) claims then count in no live total. */
-    @Column(name = "held", nullable = false)
-    private boolean held;
+    /** The person's holds, in the order they were made. Their open (OPEN or PENDING) claims dated
+     *  within a hold, and not bound by a statement, count in no live total. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "person_hold", joinColumns = @JoinColumn(name = "person_id"))
+    @OrderColumn(name = "seq")
+    private List<PersonHold> holds = new ArrayList<>();
 
     /** Bumped on every save; an edit made from an older version is refused. */
     @Version
@@ -128,17 +133,34 @@ public class Person {
         return retiredFrom == null || !date.isAfter(retiredFrom);
     }
 
+    /** Whether the person has any hold. */
     public boolean isHeld() {
-        return held;
+        return !holds.isEmpty();
     }
 
-    public void setHeld(boolean held) {
-        this.held = held;
+    /** The person's holds, in the order they were made. */
+    public List<PersonHold> getHolds() {
+        return List.copyOf(holds);
     }
 
-    /** Whether this person's claim in {@code status} counts toward live totals: OPEN, PENDING and
-     *  SETTLED do, except that a held person's open (OPEN or PENDING) claims do not. */
-    public boolean counts(ClaimStatus status) {
-        return status.counts() && !(held && status.isOpen());
+    public void addHold(PersonHold hold) {
+        holds.add(hold);
+    }
+
+    /** Whether a day falls within any of the person's holds. */
+    public boolean heldOn(LocalDate day) {
+        return holds.stream().anyMatch(h -> h.covers(day));
+    }
+
+    /** Whether this person's claim counts toward live totals: OPEN, PENDING and SETTLED do, except
+     *  an open (OPEN or PENDING) claim dated within one of the person's holds and not bound by a
+     *  statement (a PENDING claim is not bound). */
+    public boolean counts(Claim claim) {
+        ClaimStatus status = claim.getStatus();
+        if (!status.counts()) {
+            return false;
+        }
+        boolean bound = claim.isStated() && status != ClaimStatus.PENDING;
+        return !(status.isOpen() && !bound && heldOn(claim.getDate()));
     }
 }

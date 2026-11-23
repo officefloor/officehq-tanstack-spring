@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
+import { heldOn } from '../people/people';
 import type { Person } from '../people/people';
 import { hundredths, showHundredths } from '../rates/rates';
 
@@ -45,9 +46,10 @@ export const counts = (c: Claim): boolean => isOpen(c) || c.status === 'SETTLED'
 export const boundByStatement = (c: Claim): boolean => c.stated && c.status !== 'PENDING';
 
 /** Whether a claim counts toward its person's live totals (and the sheet's and a period's): as
- *  {@link counts}, except that a held person's open claims do not. */
+ *  {@link counts}, except that an open claim dated within one of its person's holds, and not
+ *  bound by a statement, does not. */
 export const countsFor = (c: Claim, person: Person | undefined): boolean =>
-  counts(c) && !(person?.held && isOpen(c));
+  counts(c) && !(person !== undefined && isOpen(c) && !boundByStatement(c) && heldOn(person, c.date));
 
 /** The query key for the sheet's claims; loading the sheet resets everything under ['sheet', id]. */
 export const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'] as const;
