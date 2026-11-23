@@ -362,6 +362,19 @@ public class Sheet {
         return valueOn(PROOF_THRESHOLD, day, null);
     }
 
+    /** A grade's own proof threshold in force on a day, or null when none is set (keyed
+     *  {@code proof-threshold-<grade>}). */
+    public BigDecimal gradeProofThresholdOn(String grade, LocalDate day) {
+        return grade == null ? null : valueOn(PROOF_THRESHOLD + "-" + grade, day, null);
+    }
+
+    /** The proof threshold in force for a claim of a grade dated on a day: the grade's own when one
+     *  is set, else the sheet's; null: none. */
+    public BigDecimal proofThresholdFor(String grade, LocalDate day) {
+        BigDecimal own = gradeProofThresholdOn(grade, day);
+        return own != null ? own : proofThresholdOn(day);
+    }
+
     /** The proof threshold in force on the sheet's today, or null for none. */
     public BigDecimal getProofThreshold() {
         return valueOn(PROOF_THRESHOLD, today, null);

@@ -171,11 +171,13 @@ public class RoleController {
      *  {@code graceDays} in days, or null when blank (auto close is off);
      *  {@code noteThreshold} with two decimals, or null for none;
      *  {@code entryDate} as set, or null when blank (off: new claims take the sheet's today);
-     *  {@code gradeGrace} each grade's grace days, or null for none. */
+     *  {@code gradeGrace} each grade's grace days, or null for none;
+     *  {@code gradeProofThreshold} each grade's proof threshold with two decimals, or null for none. */
     public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct,
             LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
             Map<String, List<DatedValue>> dated, String proofThreshold, Map<String, String> permissions,
-            Integer graceDays, String noteThreshold, LocalDate entryDate, Map<String, Integer> gradeGrace) {
+            Integer graceDays, String noteThreshold, LocalDate entryDate, Map<String, Integer> gradeGrace,
+            Map<String, String> gradeProofThreshold) {
     }
 
     /** A dated setting's value from its from-date: two decimals for money and percents, whole days
@@ -222,7 +224,8 @@ public class RoleController {
                 service.graceDays(id),
                 noteThreshold == null ? null : noteThreshold.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                 service.entryDate(id),
-                gradeGrace(id));
+                gradeGrace(id),
+                gradeProofThreshold(id));
     }
 
     /** The sheet's settings as they stood at the end of {@code day}, each in force on that day. */
@@ -249,6 +252,10 @@ public class RoleController {
         for (String grade : GRADES) {
             gradeGrace.put(grade, s.gradeGraceOn(grade, day));
         }
+        Map<String, String> gradeProof = new LinkedHashMap<>();
+        for (String grade : GRADES) {
+            gradeProof.put(grade, money(s.gradeProofThresholdOn(grade, day)));
+        }
         return new SettingsView(limit == null ? null : limit.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                 history.listAsOf(sheetId, SheetRole.class, day).stream()
                         .sorted(Comparator.comparing(SheetRole::getUserName)).map(RoleView::of).toList(),
@@ -265,7 +272,8 @@ public class RoleController {
                 s.getGraceDays(),
                 noteThreshold == null ? null : noteThreshold.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                 s.getEntryDate(),
-                gradeGrace);
+                gradeGrace,
+                gradeProof);
     }
 
     private Map<String, String> permissions(String sheetId) {
@@ -305,6 +313,18 @@ public class RoleController {
             grace.put(grade, service.gradeGrace(sheetId, grade));
         }
         return grace;
+    }
+
+    private Map<String, String> gradeProofThreshold(String sheetId) {
+        Map<String, String> thresholds = new LinkedHashMap<>();
+        for (String grade : GRADES) {
+            thresholds.put(grade, money(service.gradeProofThreshold(sheetId, grade)));
+        }
+        return thresholds;
+    }
+
+    private static String money(BigDecimal value) {
+        return value == null ? null : value.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
     }
 
     @PostMapping("/roles")
@@ -383,6 +403,16 @@ public class RoleController {
     public SettingsView setProofThreshold(@PathVariable String sheetId,
             @Valid @RequestBody ProofThresholdRequest request) {
         service.setProofThreshold(sheetId.trim(), request.user().trim(), request.value(), request.from());
+        return settings(sheetId);
+    }
+
+    @PostMapping("/settings/proof-threshold/{grade}")
+    public SettingsView setGradeProofThreshold(@PathVariable String sheetId, @PathVariable String grade,
+            @Valid @RequestBody ProofThresholdRequest request) {
+        if (!GRADES.contains(grade)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No such grade");
+        }
+        service.setGradeProofThreshold(sheetId.trim(), request.user().trim(), grade, request.value(), request.from());
         return settings(sheetId);
     }
 

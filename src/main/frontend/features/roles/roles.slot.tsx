@@ -17,15 +17,18 @@ type Edits = { clerkLimit: string | null; floor: string | null; terms: string | 
   gradeTerms: Record<string, string | null>;
   /** Each grade's grace days as entered (blank: none). */
   gradeGrace: Record<string, string | null>;
+  /** Each grade's proof threshold as entered (blank: none, the sheet's applies). */
+  gradeProof: Record<string, string | null>;
   /** Each action's roles as entered in the permission matrix (blank: the standing rule). */
   perms: Record<string, string | null>;
   /** Each dated setting's from-date as entered, by key (clerk-limit, floor, terms, terms-A.., late-pct,
    *  cap, proof-threshold, note-threshold); blank: from the sheet's today. */
   from: Record<string, string> };
 const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null,
-  periodNumberingFrom: null, entryDate: null, graceDays: null, cap: null, proofThreshold: null, noteThreshold: null, gradeTerms: {}, gradeGrace: {}, perms: {}, from: {} };
+  periodNumberingFrom: null, entryDate: null, graceDays: null, cap: null, proofThreshold: null, noteThreshold: null, gradeTerms: {}, gradeGrace: {}, gradeProof: {}, perms: {}, from: {} };
 type Send = { clerkLimit?: string | null; floor?: string; terms?: number; latePct?: string; policyDate?: string | null;
   periodNumberingFrom?: string | null; entryDate?: string | null; graceDays?: number | null; cap?: string | null; proofThreshold?: string | null; noteThreshold?: string | null; gradeTerms?: Record<string, number | null>; gradeGrace?: Record<string, number | null>;
+  gradeProof?: Record<string, string | null>;
   /** Each action's roles to save (blank: the standing rule). */
   perms?: Record<string, string>;
   /** The from-date sent with each dated setting, by key; absent: the sheet's today. */
@@ -42,6 +45,10 @@ const gradeGraceShown = (settings: Settings | undefined, grade: string): string 
   const days = settings?.gradeGrace?.[grade];
   return days === null || days === undefined ? '' : String(days);
 };
+
+/** A grade's proof threshold as shown: in force on the sheet's today, or blank for none. */
+const gradeProofShown = (settings: Settings | undefined, grade: string): string =>
+  settings?.gradeProofThreshold?.[grade] ?? '';
 
 /** A date as entered: yyyy-mm-dd, a real day. */
 function isDate(v: string): boolean {
@@ -131,6 +138,16 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         setEdits((prev) => (prev.proofThreshold !== null && prev.proofThreshold.trim() === (send.proofThreshold ?? '')
           ? { ...prev, proofThreshold: null } : prev));
       }
+      for (const [grade, value] of Object.entries(send.gradeProof ?? {})) {
+        saved = await postJson<Settings>(`${base}/proof-threshold/${grade}`,
+          { user, value, from: send.from[`proof-threshold-${grade}`] ?? null });
+        const sent = value ?? '';
+        setEdits((prev) => {
+          const now = prev.gradeProof[grade];
+          return now !== null && now !== undefined && now.trim() === sent
+            ? { ...prev, gradeProof: { ...prev.gradeProof, [grade]: null } } : prev;
+        });
+      }
       if (send.noteThreshold !== undefined) {
         saved = await postJson<Settings>(`${base}/note-threshold`,
           { user, value: send.noteThreshold, from: send.from['note-threshold'] ?? null });
@@ -193,6 +210,11 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     setError('');
   };
 
+  const changeGradeProof = (grade: string, value: string) => {
+    setEdits((prev) => ({ ...prev, gradeProof: { ...prev.gradeProof, [grade]: value } }));
+    setError('');
+  };
+
   const changePerm = (action: string, value: string) => {
     setEdits((prev) => ({ ...prev, perms: { ...prev.perms, [action]: value } }));
     setError('');
@@ -221,6 +243,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       ['late-pct', edits.latePct, settings?.latePct ?? ''],
       ['cap', edits.cap, settings?.cap ?? ''],
       ['proof-threshold', edits.proofThreshold, settings?.proofThreshold ?? ''],
+      ...GRADES.map((g): [string, string | null, string] => [`proof-threshold-${g}`, edits.gradeProof[g] ?? null, gradeProofShown(settings, g)]),
       ['note-threshold', edits.noteThreshold, settings?.noteThreshold ?? ''],
     ];
     const taken: Record<string, string | null> = {};
@@ -333,6 +356,16 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       }
       send.proofThreshold = value === '' ? null : value;
     }
+    for (const grade of GRADES) {
+      const edited = taken[`proof-threshold-${grade}`];
+      if (edited === null) continue;
+      const value = edited.trim();
+      if (value !== '' && !AMOUNT.test(value)) {
+        setError(`Enter grade ${grade}'s proof threshold of 0.00 or more with up to two decimals, or leave it blank for the sheet's.`);
+        return;
+      }
+      send.gradeProof = { ...(send.gradeProof ?? {}), [grade]: value === '' ? null : value };
+    }
     if (taken['note-threshold'] !== null) {
       const value = taken['note-threshold'].trim();
       if (value !== '' && !AMOUNT.test(value)) {
@@ -354,6 +387,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     if (
       send.perms === undefined &&
       send.proofThreshold === undefined &&
+      send.gradeProof === undefined &&
       send.noteThreshold === undefined &&
       send.cap === undefined &&
       send.periodNumberingFrom === undefined &&
@@ -547,6 +581,24 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
           now: <span data-testid="setting-proof-threshold-current">{settings?.proofThreshold ?? ''}</span>
         </span>{' '}
         {fromField('proof-threshold')}{' '}
+        {GRADES.map((grade) => (
+          <span key={`proof-threshold-${grade}`}>
+            <label>
+              Grade {grade} proof threshold (blank: the sheet's){' '}
+              <input
+                data-testid={`setting-proof-threshold-${grade}`}
+                inputMode="decimal"
+                value={edits.gradeProof[grade] ?? gradeProofShown(settings, grade)}
+                onFocus={() => (edits.gradeProof[grade] ?? null) === null && changeGradeProof(grade, gradeProofShown(settings, grade))}
+                onChange={(e) => changeGradeProof(grade, e.target.value)}
+              />
+            </label>{' '}
+            <span>
+              now: <span data-testid={`setting-proof-threshold-${grade}-current`}>{gradeProofShown(settings, grade)}</span>
+            </span>{' '}
+            {fromField(`proof-threshold-${grade}`)}{' '}
+          </span>
+        ))}
         <label>
           Note threshold (a claim due above it needs a note to open; blank: none){' '}
           <input

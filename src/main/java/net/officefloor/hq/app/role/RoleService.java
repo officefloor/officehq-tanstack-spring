@@ -151,6 +151,21 @@ public class RoleService {
         return setDated(sheetId, user, Sheet.PROOF_THRESHOLD, value, value == null ? "" : value.toPlainString(), from);
     }
 
+    /** A grade's proof threshold (two decimals) in force on the sheet's today, or null for none. */
+    @Transactional(readOnly = true)
+    public BigDecimal gradeProofThreshold(String sheetId, String grade) {
+        return sheetRepository.findById(sheetId).map(s -> s.gradeProofThresholdOn(grade, s.getToday())).orElse(null);
+    }
+
+    /** Record a grade's proof threshold (two decimals) from a date; null (blank) is none, and its
+     *  claims then use the sheet's threshold. */
+    @Transactional
+    public Sheet setGradeProofThreshold(String sheetId, String user, String grade, BigDecimal threshold, LocalDate from) {
+        BigDecimal value = threshold == null ? null : threshold.setScale(2, RoundingMode.UNNECESSARY);
+        return setDated(sheetId, user, Sheet.PROOF_THRESHOLD + "-" + grade, value,
+                value == null ? "" : value.toPlainString(), from);
+    }
+
     /** The sheet's note threshold (two decimals) in force on its today, or null for none. */
     @Transactional(readOnly = true)
     public BigDecimal noteThreshold(String sheetId) {

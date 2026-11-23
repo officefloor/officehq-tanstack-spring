@@ -352,7 +352,7 @@ public class ClaimService {
         Person person = person(sheetId, claim.getPersonId());
         if (status == ClaimStatus.SETTLED) {
             BigDecimal due = settlingDue(sheetId, user, claim, person, true);
-            requireProofIfAboveThreshold(sheetId, user, claim, due);
+            requireProofIfAboveThreshold(sheetId, user, claim, person, due);
             if (aboveClerkLimit(sheetId, user, due)) {
                 // A clerk settling above the limit sends the claim to a steward for approval; it
                 // stays open (and unfrozen) until then.
@@ -428,7 +428,7 @@ public class ClaimService {
         }
         Person person = person(sheetId, claim.getPersonId());
         BigDecimal due = settlingDue(sheetId, user, claim, person, false);
-        requireProofIfAboveThreshold(sheetId, user, claim, due);
+        requireProofIfAboveThreshold(sheetId, user, claim, person, due);
         claim.setSettledDue(due);
         claim.setStatus(ClaimStatus.SETTLED);
         Claim saved = claims.saveAndFlush(claim);
@@ -712,12 +712,14 @@ public class ClaimService {
     }
 
     /** Refuses settling or approving a claim with no proofs whose due is above the proof threshold
-     *  in force on the claim's date (a due of n/a is above no threshold). */
-    private void requireProofIfAboveThreshold(String sheetId, String user, Claim claim, BigDecimal due) {
+     *  in force on the claim's date: its person's grade's (on that date) when one is set, else the
+     *  sheet's (a due of n/a is above no threshold). */
+    private void requireProofIfAboveThreshold(String sheetId, String user, Claim claim, Person person, BigDecimal due) {
         if (due == null || claim.getProofs() > 0) {
             return;
         }
-        BigDecimal threshold = sheets.lock(sheetId, user).proofThresholdOn(claim.getDate());
+        BigDecimal threshold = sheets.lock(sheetId, user)
+                .proofThresholdFor(person.gradeOn(claim.getDate()), claim.getDate());
         if (threshold != null && due.compareTo(threshold) > 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "A claim whose due is above the proof threshold needs a proof first");
