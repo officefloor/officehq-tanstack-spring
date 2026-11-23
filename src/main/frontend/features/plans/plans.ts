@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 
-/** A person's plan: a DRAFT claim of `amount` on `start` and every `every` days after, up to
- *  `end` (yyyy-mm-dd); `generated` is how many claims it has made so far. */
-export type Plan = { id: number; personId: number; amount: string; start: string; every: number; end: string;
+/** A person's plan: a DRAFT claim of `amount` on `start` and every `every` days after, or (a
+ *  monthly plan, `every` null) on day `day` of every month from the start's month, up to `end`
+ *  (yyyy-mm-dd); `generated` is how many claims it has made so far. */
+export type Plan = { id: number; personId: number; amount: string; start: string; every: number | null; day: number | null;
+  end: string;
   generated: number };
 
 /** The query key for the sheet's plans; loading the sheet resets everything under ['sheet', id]. */

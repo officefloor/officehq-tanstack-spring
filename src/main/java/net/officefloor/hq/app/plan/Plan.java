@@ -12,7 +12,9 @@ import java.time.LocalDate;
 import net.officefloor.hq.app.history.HistoryListener;
 
 /** A person's plan: a claim of {@code amount} on the start date and every {@code everyDays} days
- *  after it, up to the end date. A later id means the plan was added later. */
+ *  after it, or, for a monthly plan, on {@code dayOfMonth} of every month from the start's month
+ *  (a day beyond the month's length on its last day, dates before the start left out), up to the
+ *  end date. Exactly one of the two is set. A later id means the plan was added later. */
 @Entity
 @EntityListeners(HistoryListener.class)
 @Table(name = "plan")
@@ -34,8 +36,11 @@ public class Plan {
     @Column(name = "start_date", nullable = false)
     private LocalDate start;
 
-    @Column(name = "every_days", nullable = false)
-    private int everyDays;
+    @Column(name = "every_days")
+    private Integer everyDays;
+
+    @Column(name = "day_of_month")
+    private Integer dayOfMonth;
 
     @Column(name = "end_date", nullable = false)
     private LocalDate end;
@@ -46,13 +51,14 @@ public class Plan {
     protected Plan() {
     }
 
-    public Plan(String sheetId, Long personId, BigDecimal amount, LocalDate start, int everyDays, LocalDate end,
-            String createdBy) {
+    public Plan(String sheetId, Long personId, BigDecimal amount, LocalDate start, Integer everyDays,
+            Integer dayOfMonth, LocalDate end, String createdBy) {
         this.sheetId = sheetId;
         this.personId = personId;
         this.amount = amount;
         this.start = start;
         this.everyDays = everyDays;
+        this.dayOfMonth = dayOfMonth;
         this.end = end;
         this.createdBy = createdBy;
     }
@@ -77,8 +83,33 @@ public class Plan {
         return start;
     }
 
-    public int getEveryDays() {
+    /** Every N days, or null for a monthly plan. */
+    public Integer getEveryDays() {
         return everyDays;
+    }
+
+    /** The day of the month (1 to 31) of a monthly plan, or null for an every-N-days plan. */
+    public Integer getDayOfMonth() {
+        return dayOfMonth;
+    }
+
+    /** The plan's dates from the start up to and including {@code last}, in order. */
+    public java.util.List<LocalDate> datesUpTo(LocalDate last) {
+        java.util.List<LocalDate> dates = new java.util.ArrayList<>();
+        if (dayOfMonth != null) {
+            for (java.time.YearMonth month = java.time.YearMonth.from(start);
+                    !month.atDay(1).isAfter(last); month = month.plusMonths(1)) {
+                LocalDate day = month.atDay(Math.min(dayOfMonth, month.lengthOfMonth()));
+                if (!day.isBefore(start) && !day.isAfter(last)) {
+                    dates.add(day);
+                }
+            }
+        } else {
+            for (LocalDate day = start; !day.isAfter(last); day = day.plusDays(everyDays)) {
+                dates.add(day);
+            }
+        }
+        return dates;
     }
 
     public LocalDate getEnd() {

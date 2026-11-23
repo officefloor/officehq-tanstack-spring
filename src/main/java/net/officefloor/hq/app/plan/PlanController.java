@@ -21,14 +21,16 @@ public class PlanController {
 
     /** A new plan; amount and every are kept as typed, so the service can refuse a bad one. */
     public record PlanRequest(@NotBlank @Size(max = 200) String user, @Size(max = 100) String amount,
-            LocalDate start, @Size(max = 100) String every, LocalDate end) {
+            LocalDate start, @Size(max = 100) String every, @Size(max = 100) String day, LocalDate end) {
     }
 
     public record GenerateRequest(@NotBlank @Size(max = 200) String user) {
     }
 
-    /** A plan as shown: amount with two decimals, how many claims it has made so far. */
-    public record PlanView(long id, long personId, String amount, LocalDate start, int every, LocalDate end,
+    /** A plan as shown: amount with two decimals, every N days or (monthly) the day of the month
+     *  (the other null), how many claims it has made so far. */
+    public record PlanView(long id, long personId, String amount, LocalDate start, Integer every, Integer day,
+            LocalDate end,
             int generated) {
     }
 
@@ -66,7 +68,7 @@ public class PlanController {
     public PlanView add(@PathVariable String sheetId, @PathVariable long personId,
             @Valid @RequestBody PlanRequest request) {
         Plan plan = service.add(sheetId.trim(), request.user().trim(), personId, request.amount(), request.start(),
-                request.every(), request.end());
+                request.every(), request.day(), request.end());
         return view(plan, Map.of());
     }
 
@@ -78,6 +80,6 @@ public class PlanController {
 
     private static PlanView view(Plan p, Map<Long, Integer> counts) {
         return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2).toPlainString(), p.getStart(),
-                p.getEveryDays(), p.getEnd(), counts.getOrDefault(p.getId(), 0));
+                p.getEveryDays(), p.getDayOfMonth(), p.getEnd(), counts.getOrDefault(p.getId(), 0));
     }
 }

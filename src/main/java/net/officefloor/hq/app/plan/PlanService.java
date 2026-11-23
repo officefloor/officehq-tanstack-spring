@@ -22,7 +22,7 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * People's plans, and the generate button that makes their DRAFT claims: for every plan on the
  * sheet, in the order they were added, a claim of the plan's amount for each plan date (the start,
- * then every N days) up to the end and the sheet's today that the plan has not made one for yet.
+ * then every N days; or a day of every month) up to the end and the sheet's today that the plan has not made one for yet.
  * Each claim is added by the claim form's rules, in its own transaction: a date the form refuses
  * is skipped, and tried again by the next generate.
  */
@@ -73,26 +73,35 @@ public class PlanService {
         return counts;
     }
 
-    /** Add a plan for a person. Refused (400) for a bad amount (not above zero, or more than two
-     *  decimals), an interval below 1, or an end before the start; like any change, refused to a
+    /** Add a plan for a person: every N days, or monthly on a day of the month (exactly one of the
+     *  two). Refused (400) for a bad amount (not above zero, or more than two decimals), an interval
+     *  below 1, a day of the month outside 1 to 31, both or neither given, or an end before the
+     *  start; like any change, refused to a
      *  viewer and on an archived sheet. */
     @Transactional
     public Plan add(String sheetId, String user, long personId, String amountText, LocalDate start, String everyText,
-            LocalDate end) {
+            String dayText, LocalDate end) {
         sheets.lock(sheetId, user);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         BigDecimal amount = amount(amountText);
-        int every = every(everyText);
+        boolean hasEvery = everyText != null && !everyText.isBlank();
+        boolean hasDay = dayText != null && !dayText.isBlank();
+        if (hasEvery == hasDay) {
+            throw refused("A plan runs either every N days or monthly on a day of the month");
+        }
+        Integer every = hasEvery ? every(everyText) : null;
+        Integer day = hasDay ? dayOfMonth(dayText) : null;
         if (start == null || end == null) {
             throw refused("A plan needs a start and an end date");
         }
         if (end.isBefore(start)) {
             throw refused("A plan cannot end before it starts");
         }
-        Plan saved = plans.saveAndFlush(new Plan(sheetId, person.getId(), amount, start, every, end, user));
+        Plan saved = plans.saveAndFlush(new Plan(sheetId, person.getId(), amount, start, every, day, end, user));
         audit.recordOnCommit("PLAN_ADDED sheet=" + sheetId + " by=" + user + " name=" + person.getName()
-                + " amount=" + amount.toPlainString() + " start=" + start + " every=" + every + " end=" + end);
+                + " amount=" + amount.toPlainString() + " start=" + start + (every != null ? " every=" + every : " day=" + day)
+                + " end=" + end);
         return saved;
     }
 
@@ -107,7 +116,7 @@ public class PlanService {
         int made = 0;
         for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {
             LocalDate last = plan.getEnd().isBefore(today) ? plan.getEnd() : today;
-            for (LocalDate day = plan.getStart(); !day.isAfter(last); day = day.plusDays(plan.getEveryDays())) {
+            for (LocalDate day : plan.datesUpTo(last)) {
                 if (planClaims.existsByPlanIdAndPlanDate(plan.getId(), day)) {
                     continue;
                 }
@@ -153,6 +162,19 @@ public class PlanService {
             throw refused("Every is at least 1 day");
         }
         return every;
+    }
+
+    private static int dayOfMonth(String text) {
+        int day;
+        try {
+            day = Integer.parseInt(text.trim());
+        } catch (NumberFormatException e) {
+            throw refused("The day of the month is a whole number");
+        }
+        if (day < 1 || day > 31) {
+            throw refused("The day of the month is 1 to 31");
+        }
+        return day;
     }
 
     private static ResponseStatusException refused(String reason) {

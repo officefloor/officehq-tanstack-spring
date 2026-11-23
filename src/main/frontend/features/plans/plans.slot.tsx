@@ -15,11 +15,12 @@ function PlansHead() {
   return <th>Plans</th>;
 }
 
-type PlanForm = { amount: string; start: string; every: string; end: string };
-const EMPTY: PlanForm = { amount: '', start: '', every: '', end: '' };
+type PlanForm = { amount: string; start: string; every: string; day: string; end: string };
+const EMPTY: PlanForm = { amount: '', start: '', every: '', day: '', end: '' };
 
 /** The person's plans (in the order they were added, each with how many claims it has made) and
- *  the form that adds one: an amount, a start date, every N days and an end date. */
+ *  the form that adds one: an amount, a start date, every N days or (instead) a day of the month,
+ *  and an end date. */
 function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
   const plans = usePlans(sheetId);
   const mine = (plans.data ?? []).filter((p) => p.personId === person.id);
@@ -34,13 +35,14 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
         amount: f.amount,
         start: f.start || null,
         every: f.every,
+        day: f.day,
         end: f.end || null,
       }),
     onSuccess: async () => {
       setForm(EMPTY);
       await queryClient.invalidateQueries({ queryKey: plansKey(sheetId) });
     },
-    onError: () => setError('That plan could not be added: check the amount, the interval and the dates.'),
+    onError: () => setError('That plan could not be added: check the amount, the interval or day and the dates.'),
   });
   const field = (key: keyof PlanForm, label: string, type = 'text') => (
     <input
@@ -61,12 +63,22 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
         {mine.map((p) => (
           <li key={p.id} data-testid={`plan-row-${p.id}`}>
             <span data-testid="plan-amount">{p.amount}</span> from <span data-testid="plan-start">{p.start}</span>{' '}
-            every <span data-testid="plan-every">{p.every}</span> days to <span data-testid="plan-end">{p.end}</span>;
+            {p.day != null ? (
+              <>
+                monthly on day <span data-testid="plan-day">{p.day}</span>
+              </>
+            ) : (
+              <>
+                every <span data-testid="plan-every">{p.every}</span> days
+              </>
+            )}{' '}
+            to <span data-testid="plan-end">{p.end}</span>;
             made <span data-testid="plan-generated">{p.generated}</span>
           </li>
         ))}
       </ul>
       {field('amount', 'Plan amount')} {field('start', 'Plan start', 'date')} {field('every', 'Every N days')}{' '}
+      {field('day', 'Or monthly on day')}{' '}
       {field('end', 'Plan end', 'date')}{' '}
       <button
         type="button"
@@ -74,8 +86,10 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
         disabled={add.isPending}
         onClick={() => {
           act();
-          if (form.amount.trim() === '' || form.every.trim() === '' || form.start === '' || form.end === '') {
-            setError('Enter an amount, a start, every N days and an end.');
+          const every = form.every.trim() !== '';
+          const day = form.day.trim() !== '';
+          if (form.amount.trim() === '' || every === day || form.start === '' || form.end === '') {
+            setError('Enter an amount, a start, every N days or a day of the month, and an end.');
             return;
           }
           once(() => add.mutateAsync(form));
