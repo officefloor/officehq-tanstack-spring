@@ -235,6 +235,28 @@ function Rollover({ sheetId, user }: { sheetId: string; user: string }) {
       ),
   });
 
+  const undo = useMutation({
+    mutationFn: () =>
+      postJson<unknown>(`/api/sheets/${encodeURIComponent(sheetId)}/periods/rollover/undo`, { user }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+    },
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && e.status === 403
+          ? 'Only the steward who made the last rollover may undo it.'
+          : e instanceof HttpError && e.status === 409
+            ? 'The last rollover can no longer be undone: it is gone, from another day, or a claim belongs to one of its periods.'
+            : 'The rollover could not be undone.',
+      ),
+  });
+
+  const undoLast = () => {
+    setError('');
+    setMade(null);
+    once(() => undo.mutateAsync());
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError('');
@@ -264,6 +286,9 @@ function Rollover({ sheetId, user }: { sheetId: string; user: string }) {
       </label>{' '}
       <button type="submit" data-testid="rollover" disabled={rollover.isPending}>
         Roll year over
+      </button>{' '}
+      <button type="button" data-testid="rollover-undo" disabled={undo.isPending} onClick={undoLast}>
+        Undo last rollover
       </button>{' '}
       <span>
         made <span data-testid="rollover-made">{made ?? ''}</span>

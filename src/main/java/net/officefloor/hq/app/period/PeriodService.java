@@ -25,9 +25,11 @@ public class PeriodService {
     private final RollupService rollup;
     private final RoleService roles;
     private final net.officefloor.hq.app.pool.PoolViews poolViews;
+    private final LastRolloverRepository lastRollovers;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, Audit audit, RollupService rollup,
-            RoleService roles, net.officefloor.hq.app.pool.PoolViews poolViews) {
+            RoleService roles, net.officefloor.hq.app.pool.PoolViews poolViews, LastRolloverRepository lastRollovers) {
+        this.lastRollovers = lastRollovers;
         this.poolViews = poolViews;
         this.roles = roles;
         this.periods = periods;
@@ -79,32 +81,52 @@ public class PeriodService {
 
     /** Generate one period per calendar month from the from-date's month to the to-date's month,
      *  each from the first to the last day of its month and named yyyy-mm; a blank from-date is the
-     *  sheet's today. A month whose name is taken or whose days overlap a period on the sheet is left
-     *  out. Refused when the to-date is before the from-date. Returns how many were made. */
+     *  sheet's today. A month whose name is taken, whose days overlap a period on the sheet, or that
+     *  lies in a fiscal year rolled over (and not undone) is left out. Refused when the to-date is
+     *  before the from-date. Returns how many were made: none to make makes nothing and changes
+     *  nothing, so it is answered with 0 before the sheet is locked for a change. */
     @Transactional
     public int generate(String sheetId, String user, LocalDate from, LocalDate to) {
-        sheets.lock(sheetId, user);
         LocalDate start = from != null ? from : sheets.today(sheetId);
         if (to.isBefore(start)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The to-date is before the from-date");
         }
+        if (toGenerate(sheetId, start, to, periods.findBySheetIdOrderByFromDateAsc(sheetId)).isEmpty()) {
+            return 0;
+        }
+        sheets.lock(sheetId, user);
         List<Period> existing = new java.util.ArrayList<>(periods.findBySheetIdOrderByFromDateAsc(sheetId));
         int made = 0;
-        for (java.time.YearMonth month = java.time.YearMonth.from(start);
-                !month.isAfter(java.time.YearMonth.from(to)); month = month.plusMonths(1)) {
+        for (java.time.YearMonth month : toGenerate(sheetId, start, to, existing)) {
             String name = String.format("%04d-%02d", month.getYear(), month.getMonthValue());
-            LocalDate first = month.atDay(1);
-            LocalDate last = month.atEndOfMonth();
-            if (existing.stream().anyMatch(p -> p.getName().equalsIgnoreCase(name) || p.overlaps(first, last))) {
-                continue;
-            }
-            Period saved = periods.saveAndFlush(new Period(sheetId, name, first, last));
+            Period saved = periods.saveAndFlush(new Period(sheetId, name, month.atDay(1), month.atEndOfMonth()));
             existing.add(saved);
             audit.recordOnCommit("PERIOD_ADDED sheet=" + sheetId + " by=" + user
                     + " period=" + saved.getName() + " from=" + saved.getFromDate() + " to=" + saved.getToDate());
             made++;
         }
         return made;
+    }
+
+    /** The months from {@code start}'s to {@code to}'s that {@link #generate} would make. */
+    private List<java.time.YearMonth> toGenerate(String sheetId, LocalDate start, LocalDate to, List<Period> existing) {
+        int startMonth = roles.fiscalStartMonth(sheetId);
+        java.util.Set<Integer> rolled = lastRollovers.findById(sheetId).map(LastRollover::getRolledYears)
+                .orElse(java.util.Set.of());
+        List<java.time.YearMonth> months = new java.util.ArrayList<>();
+        for (java.time.YearMonth month = java.time.YearMonth.from(start);
+                !month.isAfter(java.time.YearMonth.from(to)); month = month.plusMonths(1)) {
+            String name = String.format("%04d-%02d", month.getYear(), month.getMonthValue());
+            LocalDate first = month.atDay(1);
+            LocalDate last = month.atEndOfMonth();
+            int fiscalYear = month.getMonthValue() >= startMonth ? month.getYear() : month.getYear() - 1;
+            if (rolled.contains(fiscalYear)
+                    || existing.stream().anyMatch(p -> p.getName().equalsIgnoreCase(name) || p.overlaps(first, last))) {
+                continue;
+            }
+            months.add(month);
+        }
+        return months;
     }
 
     /** Generate the twelve monthly periods of fiscal year FY{@code year} (from the first day of the
