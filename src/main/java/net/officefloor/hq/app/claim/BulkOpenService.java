@@ -12,7 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Opens many claims at once. Each claim is opened on its own, exactly as its Open button would, in
+ * Opens or settles many claims at once. Each claim is opened on its own, exactly as its Open button would, in
  * list order (people in their list order, newest claim first within a person), so each takes the
  * next number in that order; a claim that cannot be opened is refused and left as it is.
  */
@@ -31,8 +31,26 @@ public class BulkOpenService {
         this.people = people;
     }
 
+    /** How many of the selected claims were settled (to SETTLED or PENDING) and how many refused. */
+    public record SettleResult(int settled, int refused) {
+    }
+
     /** Not one transaction: every claim opens (or is refused) in its own, through ClaimService. */
     public Result open(String sheetId, String user, Collection<Long> ids) {
+        int[] counts = apply(sheetId, user, ids, ClaimStatus.OPEN);
+        return new Result(counts[0], counts[1]);
+    }
+
+    /** Settles every selected claim that can be settled, each exactly as its Settle button would
+     *  (a clerk above the limit sends it to PENDING, which counts as settled), in list order. */
+    public SettleResult settle(String sheetId, String user, Collection<Long> ids) {
+        int[] counts = apply(sheetId, user, ids, ClaimStatus.SETTLED);
+        return new SettleResult(counts[0], counts[1]);
+    }
+
+    /** Moves each selected claim to {@code status} in list order, each in its own transaction;
+     *  answers {went through, refused}. */
+    private int[] apply(String sheetId, String user, Collection<Long> ids, ClaimStatus status) {
         LinkedHashSet<Long> selected = new LinkedHashSet<>(ids);
         Map<Long, Integer> personOrder = new HashMap<>();
         List<Person> listed = people.list(sheetId);
@@ -56,16 +74,16 @@ public class BulkOpenService {
                         .thenComparingInt(id -> listOrder.getOrDefault(id, Integer.MAX_VALUE))
                         .thenComparing(Comparator.<Long>reverseOrder()))
                 .toList();
-        int opened = 0;
+        int done = 0;
         int refused = 0;
         for (Long id : ordered) {
             try {
-                claims.changeStatus(sheetId, user, id, ClaimStatus.OPEN);
-                opened++;
+                claims.changeStatus(sheetId, user, id, status);
+                done++;
             } catch (ResponseStatusException e) {
                 refused++;
             }
         }
-        return new Result(opened, refused);
+        return new int[] {done, refused};
     }
 }

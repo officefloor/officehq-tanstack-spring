@@ -31,4 +31,11 @@ public class BulkOpenController {
     public BulkOpenService.Result open(@PathVariable String sheetId, @Valid @RequestBody BulkOpenRequest request) {
         return service.open(sheetId.trim(), request.user().trim(), request.ids());
     }
+
+    /** Settle every selected claim that can be settled; answers how many were settled and refused. */
+    @PostMapping("/claims/bulk-settle")
+    public BulkOpenService.SettleResult settle(@PathVariable String sheetId,
+            @Valid @RequestBody BulkOpenRequest request) {
+        return service.settle(sheetId.trim(), request.user().trim(), request.ids());
+    }
 }
