@@ -1,0 +1,94 @@
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 1bd2914..c2cf438 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -5,7 +5,7 @@ import { postJson } from '../../api/http';
+ import { ClaimRow } from '../../slots/defs/claimRow';
+ import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
+ import { SheetMain } from '../../slots/defs/sheetMain';
+-import { countsFor, useClaims } from '../claims/claims';
++import { countsFor, isOpen, useClaims } from '../claims/claims';
+ import type { Claim } from '../claims/claims';
+ import { GRADES, usePeople } from '../people/people';
+ import { gradeOn } from '../people/people';
+@@ -191,6 +191,70 @@ export function personExcess(person: Person, claims: Claim[], rate: RateOn, toda
+   return sum === null || cap === null || sum <= cap ? 0n : sum - cap;
+ }
+ 
++/** A person's settled-total and open-total: the figures of their claims that count (as in the
++ *  due-total, late charges and floors included), split into SETTLED claims (at their frozen figures,
++ *  corrections included) and OPEN or PENDING ones. The two add up to the untrimmed, uncapped
++ *  due-total; a claim with no figure adds nothing. */
++export function personSplit(person: Person, claims: Claim[], rate: RateOn, floor: FloorOn, late: Late): { settled: bigint; open: bigint } {
++  let settled = 0n;
++  let open = 0n;
++  for (const c of claims) {
++    if (c.personId !== person.id || !countsFor(c, person)) continue;
++    const figure = withLate(c, countingFigure(c, person, rate, late.roundsBy), late, floor);
++    if (figure === null) continue;
++    if (c.status === 'SETTLED') settled += figure;
++    else if (isOpen(c)) open += figure;
++  }
++  return { settled, open };
++}
++
++function usePersonSplit(sheetId: string, user: string) {
++  const claims = useClaims(sheetId);
++  const rate = useRateOn(sheetId);
++  const floor = useFloor(sheetId);
++  const late = useLate(sheetId, user);
++  return (person: Person) => personSplit(person, claims.data ?? [], rate, floor, late);
++}
++
++function SettledHead() {
++  return <th>Settled total</th>;
++}
++
++function OpenHead() {
++  return <th>Open total</th>;
++}
++
++function PersonSettledTotal({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
++  const split = usePersonSplit(sheetId, user);
++  return <td data-testid="person-settled-total">{showHundredths(split(person).settled)}</td>;
++}
++
++function PersonOpenTotal({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
++  const split = usePersonSplit(sheetId, user);
++  return <td data-testid="person-open-total">{showHundredths(split(person).open)}</td>;
++}
++
++/** The sheet's settled-total and open-total: everyone's figure added up, not trimmed. */
++function SplitTotals({ sheetId, user }: { sheetId: string; user: string }) {
++  const people = usePeople(sheetId);
++  const split = usePersonSplit(sheetId, user);
++  let settled = 0n;
++  let open = 0n;
++  for (const p of people.data ?? []) {
++    const s = split(p);
++    settled += s.settled;
++    open += s.open;
++  }
++  return (
++    <section data-testid="split-rollup">
++      <p>
++        Settled total: <strong data-testid="rollup-settled-total">{showHundredths(settled)}</strong>{' '}
++        Open total: <strong data-testid="rollup-open-total">{showHundredths(open)}</strong>
++      </p>
++    </section>
++  );
++}
++
+ function DueHead() {
+   return <th>Due total</th>;
+ }
+@@ -264,4 +328,9 @@ export const contributions = [
+   PersonRow.fill({ order: 31, Component: PersonExcess }),
+   ClaimRow.fill({ order: 10, Component: ClaimDue }),
+   SheetMain.fill({ order: 25, Component: DueTotal }),
++  PeopleHead.fill({ order: 32, Component: SettledHead }),
++  PersonRow.fill({ order: 32, Component: PersonSettledTotal }),
++  PeopleHead.fill({ order: 33, Component: OpenHead }),
++  PersonRow.fill({ order: 33, Component: PersonOpenTotal }),
++  SheetMain.fill({ order: 26, Component: SplitTotals }),
+ ];
