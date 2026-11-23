@@ -11,6 +11,7 @@ import { hundredths, roundHalfEven, showHundredths } from '../rates/rates';
 import { useSheetToday } from '../sheet/sheetToday';
 import { patronsKey, usePatrons } from './patrons';
 import type { PatronLink } from './patrons';
+import { useShowsColumn } from '../columns/columns';
 
 function PatronsHead() {
   return <th>Patrons</th>;
@@ -47,6 +48,7 @@ function settledFigure(patron: Person, claims: Claim[], today: string): bigint {
  *  patrons of the patron's settled figure (see settledFigure) times their share divided by 100,
  *  rounded half to even; 0.00 with no patrons — and the control that names another person on the sheet as a patron. */
 function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+  const shows = useShowsColumn(sheetId, user);
   const people = usePeople(sheetId).data ?? [];
   const links = usePatrons(sheetId).data ?? [];
   const claims = useClaims(sheetId).data ?? [];
@@ -77,8 +79,16 @@ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: strin
 
   return (
     <td>
-      <span data-testid="person-patrons">{patrons.map((p) => `${p.patron.name} ${p.share}`).join(', ')}</span> backing{' '}
-      <span data-testid="person-backing">{showHundredths(backing)}</span>{' '}
+      {shows('patrons') && (
+        <>
+        <span data-testid="person-patrons">{patrons.map((p) => `${p.patron.name} ${p.share}`).join(', ')}</span>{' '}
+        </>
+      )}
+      {shows('backing') && (
+        <>
+        backing <span data-testid="person-backing">{showHundredths(backing)}</span>{' '}
+        </>
+      )}
       <select
         data-testid="person-patron-select"
         value={chosen}

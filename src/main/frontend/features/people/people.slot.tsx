@@ -10,6 +10,7 @@ import { GRADES, SHOW_RETIRED, peopleKey, usePeople } from './people';
 import type { Person } from './people';
 import { AMOUNT, claimsKey } from '../claims/claims';
 import { usePersonDueOf } from '../rates/rates.slot';
+import { useShowsColumn } from '../columns/columns';
 
 /** How this screen orders the people list. Only the display changes: the stored list order, the
  *  rollups and every action that works in list order are untouched. Kept in the URL, so it is
@@ -130,6 +131,7 @@ const tagsText = (tags: string[] | undefined) => (tags ?? []).join(', ');
 
 /** The sheet's people: a form that adds a person (or edits the one opened), and the list. */
 function People({ sheetId, user }: { sheetId: string; user: string }) {
+  const shows = useShowsColumn(sheetId, user);
   const people = usePeople(sheetId);
   // Retired people are left out of the list unless "show retired" is on.
   const [showRetired] = useSearchParam(SHOW_RETIRED, asFlag);
@@ -320,8 +322,8 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
           <tr>
             <th>Name</th>
             <th>Grade</th>
-            <th>Terms</th>
-            <th>Contact</th>
+            {shows('terms') && <th>Terms</th>}
+            {shows('contact') && <th>Contact</th>}
             <th>Tags</th>
             <th>Clashing</th>
             <th>From sheet</th>
@@ -334,8 +336,8 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name">{p.name}</td>
               <td data-testid="person-grade">{p.grade}</td>
-              <td data-testid="person-terms">{termsText(p.terms)}</td>
-              <td data-testid="person-contact">{p.contact ?? ''}</td>
+              {shows('terms') && <td data-testid="person-terms">{termsText(p.terms)}</td>}
+              {shows('contact') && <td data-testid="person-contact">{p.contact ?? ''}</td>}
               <td data-testid="person-tags">{tagsText(p.tags)}</td>
               <td data-testid="person-clashing">{p.clashing ? 'yes' : 'no'}</td>
               <td data-testid="person-origin">{p.origin ?? ''}</td>

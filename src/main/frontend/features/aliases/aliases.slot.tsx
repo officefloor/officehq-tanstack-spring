@@ -6,6 +6,7 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { peopleKey } from '../people/people';
 import type { Person } from '../people/people';
 import { useRowError } from '../people/rowError';
+import { useShowsColumn } from '../columns/columns';
 
 function AliasesHead() {
   return <th>Aliases</th>;
@@ -15,6 +16,7 @@ function AliasesHead() {
  *  one. An alias shares the names' uniqueness on the sheet; the quick-add bar and the paste box
  *  find a person by an alias as well as by the name. */
 function PersonAliases({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+  const shows = useShowsColumn(sheetId, user);
   const [alias, setAlias] = useState('');
   const { error, setError, act } = useRowError(person.id);
   const queryClient = useQueryClient();
@@ -33,7 +35,11 @@ function PersonAliases({ sheetId, user, person }: { sheetId: string; user: strin
   });
   return (
     <td>
-      <span data-testid="person-aliases">{(person.aliases ?? []).join(', ')}</span>{' '}
+      {shows('aliases') && (
+        <>
+        <span data-testid="person-aliases">{(person.aliases ?? []).join(', ')}</span>{' '}
+        </>
+      )}
       <input
         data-testid="person-alias-input"
         value={alias}

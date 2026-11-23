@@ -6,6 +6,7 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { peopleKey } from '../people/people';
 import type { Person } from '../people/people';
 import { useRowError } from '../people/rowError';
+import { useShowsColumn } from '../columns/columns';
 
 function HoldHead() {
   return <th>Hold</th>;
@@ -17,6 +18,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
  *  date (the sheet's today when left blank) to an optional to-date. Their open (OPEN or PENDING)
  *  claims dated within a hold, and not bound by a statement, count in no live total. */
 function PersonHold({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+  const shows = useShowsColumn(sheetId, user);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const { error, setError, act } = useRowError(person.id);
@@ -39,7 +41,11 @@ function PersonHold({ sheetId, user, person }: { sheetId: string; user: string; 
   const holds = person.holds ?? [];
   return (
     <td>
-      held <span data-testid="person-hold">{holds.length > 0 ? 'yes' : 'no'}</span>{' '}
+      {shows('hold') && (
+        <>
+        held <span data-testid="person-hold">{holds.length > 0 ? 'yes' : 'no'}</span>{' '}
+        </>
+      )}
       <ul>
         {holds.map((h, i) => (
           <li key={i} data-testid="person-hold-line">

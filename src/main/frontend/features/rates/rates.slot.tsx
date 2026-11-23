@@ -17,6 +17,7 @@ import { NA, PCT, capped, claimDue, countingFigure, hundredths, rateOnChain, rat
 import type { FloorOn } from './rates';
 import type { Rate, RateOn } from './rates';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
+import { useShowsColumn } from '../columns/columns';
 
 type Fields = { grade: string; pct: string; from: string; to: string };
 const EMPTY: Fields = { grade: 'A', pct: '', from: '', to: '' };
@@ -342,12 +343,14 @@ function SplitTotals({ sheetId, user }: { sheetId: string; user: string }) {
   );
 }
 
-function DueHead() {
-  return <th>Due total</th>;
+function DueHead({ sheetId, user }: { sheetId: string; user: string }) {
+  const shows = useShowsColumn(sheetId, user);
+  return shows('due-total') ? <th>Due total</th> : <></>;
 }
 
-function ExcessHead() {
-  return <th>Excess</th>;
+function ExcessHead({ sheetId, user }: { sheetId: string; user: string }) {
+  const shows = useShowsColumn(sheetId, user);
+  return shows('excess') ? <th>Excess</th> : <></>;
 }
 
 /** Each person's due-total as the row shows it (null for n/a), for sorting the list by it. */
@@ -362,22 +365,26 @@ export function usePersonDueOf(sheetId: string, user: string): (person: Person) 
 }
 
 function PersonDueTotal({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+  const shows = useShowsColumn(sheetId, user);
   const claims = useClaims(sheetId);
   const rate = useRateOn(sheetId);
   const today = useSheetToday(sheetId, user);
   const floor = useFloor(sheetId);
   const late = useLate(sheetId, user);
   const cap = useCap(sheetId);
+  if (!shows('due-total')) return <></>;
   return <td data-testid="person-due-total">{showDue(personDue(person, claims.data ?? [], rate, today, floor, late, cap))}</td>;
 }
 
 function PersonExcess({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+  const shows = useShowsColumn(sheetId, user);
   const claims = useClaims(sheetId);
   const rate = useRateOn(sheetId);
   const today = useSheetToday(sheetId, user);
   const floor = useFloor(sheetId);
   const late = useLate(sheetId, user);
   const cap = useCap(sheetId);
+  if (!shows('excess')) return <></>;
   return <td data-testid="person-excess">{showHundredths(personExcess(person, claims.data ?? [], rate, today, floor, late, cap))}</td>;
 }
 

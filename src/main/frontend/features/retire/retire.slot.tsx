@@ -8,6 +8,7 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { SHOW_RETIRED, peopleKey } from '../people/people';
 import type { Person } from '../people/people';
 import { useRowError } from '../people/rowError';
+import { useShowsColumn } from '../columns/columns';
 
 /** The "show retired" toggle: off when the screen first opens, kept in the URL so loading a sheet
  *  leaves it as it is. */
@@ -36,6 +37,7 @@ function RetiredHead() {
  *  sheet's today when left blank), the one that unretires them on the sheet's today, and their
  *  past retirements, one line each. */
 function PersonRetire({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+  const shows = useShowsColumn(sheetId, user);
   const [date, setDate] = useState('');
   const { error, setError, act } = useRowError(person.id);
   const queryClient = useQueryClient();
@@ -62,8 +64,12 @@ function PersonRetire({ sheetId, user, person }: { sheetId: string; user: string
   });
   return (
     <td>
-      retired <span data-testid="person-retired">{person.retired ? 'yes' : 'no'}</span> from{' '}
-      <span data-testid="person-retired-from">{person.retiredFrom ?? ''}</span>{' '}
+      {shows('retired') && (
+        <>
+        retired <span data-testid="person-retired">{person.retired ? 'yes' : 'no'}</span>{' '}
+        </>
+      )}
+      from <span data-testid="person-retired-from">{person.retiredFrom ?? ''}</span>{' '}
       <input
         type="date"
         data-testid="person-retire-date"

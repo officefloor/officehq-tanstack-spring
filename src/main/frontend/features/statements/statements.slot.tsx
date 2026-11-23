@@ -10,6 +10,7 @@ import type { Person } from '../people/people';
 import { NA } from '../rates/rates';
 import { statementsKey, useStatements } from './statements';
 import { useRowError } from '../people/rowError';
+import { useShowsColumn } from '../columns/columns';
 
 function StatementsHead() {
   return <th>Statements</th>;
@@ -21,6 +22,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
  *  (now, or as of the date entered beside it: on or before the sheet's today), and the button that
  *  cancels the last. */
 function PersonStatements({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+  const shows = useShowsColumn(sheetId, user);
   const summary = (useStatements(sheetId).data ?? []).find((s) => s.personId === person.id);
   const { error, setError, act } = useRowError(person.id);
   const queryClient = useQueryClient();
@@ -58,9 +60,21 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
   });
   return (
     <td>
-      <span data-testid="person-statement-count">{summary?.count ?? 0}</span> stated{' '}
-      <span data-testid="person-stated-total">{summary ? (summary.lastDueTotal ?? NA) : ''}</span> on{' '}
-      <span data-testid="person-statement-date">{summary?.lastDate ?? ''}</span>{' '}
+      {shows('statement-count') && (
+        <>
+        <span data-testid="person-statement-count">{summary?.count ?? 0}</span> stated{' '}
+        </>
+      )}
+      {shows('stated-total') && (
+        <>
+        <span data-testid="person-stated-total">{summary ? (summary.lastDueTotal ?? NA) : ''}</span>{' '}
+        </>
+      )}
+      {shows('statement-date') && (
+        <>
+        on <span data-testid="person-statement-date">{summary?.lastDate ?? ''}</span>{' '}
+        </>
+      )}
       as of{' '}
       <input
         type="date"

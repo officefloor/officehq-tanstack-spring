@@ -14,6 +14,7 @@ import { periodOf, usePeriods } from '../periods/periods';
 import type { Period } from '../periods/periods';
 import { useVoidReasons } from '../voidreasons/voidReasons';
 import { useTemplates } from '../templates/templates';
+import { useShowsColumn } from '../columns/columns';
 
 type Fields = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
 const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '', ref: '', tags: '' };
@@ -583,10 +584,11 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
   );
 }
 
-function ClaimsHead() {
+function ClaimsHead({ sheetId, user }: { sheetId: string; user: string }) {
+  const shows = useShowsColumn(sheetId, user);
   return (
     <>
-      <th>Claimed</th>
+      {shows('claimed') && <th>Claimed</th>}
       <th>Claims</th>
     </>
   );
@@ -594,6 +596,7 @@ function ClaimsHead() {
 
 /** A person's claimed total, their claims (newest first), and the form that adds or edits one. */
 function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+  const shows = useShowsColumn(sheetId, user);
   const claims = useClaims(sheetId);
   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
   const [editingId, setEditingId] = useState<number | undefined>(undefined);
@@ -728,7 +731,11 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
 
   return (
     <>
-      <td data-testid="person-claimed">{sumAmounts(mine.filter((c) => countsFor(c, person) && !isCorrection(c)).map((c) => c.amount))}</td>
+      {shows('claimed') && (
+        <>
+        <td data-testid="person-claimed">{sumAmounts(mine.filter((c) => countsFor(c, person) && !isCorrection(c)).map((c) => c.amount))}</td>
+        </>
+      )}
       <td>
         {/* While an editor opens, its fields wait for the claim the lock returns: typing then would be overwritten. */}
         <form data-testid="claim-form" onSubmit={submit}>

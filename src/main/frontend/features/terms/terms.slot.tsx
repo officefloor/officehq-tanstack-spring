@@ -8,6 +8,7 @@ import type { Person } from '../people/people';
 import { showHundredths, trimmedSum, useFloor, useRateOn } from '../rates/rates';
 import { useSheetToday } from '../sheet/sheetToday';
 import { dueBy, isOverdue, overdue, useLate } from './terms';
+import { useShowsColumn } from '../columns/columns';
 
 /** A claim's due-by (fixed when it was created) and whether it is overdue. */
 function ClaimDueBy({ sheetId, user, claim }: { sheetId: string; user: string; person: Person; claim: Claim }) {
@@ -20,17 +21,19 @@ function ClaimDueBy({ sheetId, user, claim }: { sheetId: string; user: string; p
   );
 }
 
-function OverdueHead() {
+function OverdueHead({ sheetId, user }: { sheetId: string; user: string }) {
+  const shows = useShowsColumn(sheetId, user);
   return (
     <>
-      <th>Overdue</th>
-      <th>Overdue total</th>
+      {shows('overdue-count') && <th>Overdue</th>}
+      {shows('overdue-total') && <th>Overdue total</th>}
     </>
   );
 }
 
 /** A person's overdue count and overdue-total: the due of their overdue claims that count. */
 function PersonOverdue({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+  const shows = useShowsColumn(sheetId, user);
   const claims = useClaims(sheetId).data ?? [];
   const today = useSheetToday(sheetId, user);
   const rate = useRateOn(sheetId);
@@ -39,8 +42,16 @@ function PersonOverdue({ sheetId, user, person }: { sheetId: string; user: strin
   const o = overdue(claims, person, today, rate, floor, late);
   return (
     <>
-      <td data-testid="person-overdue-count">{o.count}</td>
-      <td data-testid="person-overdue-total">{showHundredths(o.total)}</td>
+      {shows('overdue-count') && (
+        <>
+        <td data-testid="person-overdue-count">{o.count}</td>
+        </>
+      )}
+      {shows('overdue-total') && (
+        <>
+        <td data-testid="person-overdue-total">{showHundredths(o.total)}</td>
+        </>
+      )}
     </>
   );
 }
