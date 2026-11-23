@@ -401,6 +401,53 @@ function DueTotal({ sheetId, user }: { sheetId: string; user: string }) {
   );
 }
 
+/** The due of each calendar month (yyyy-mm) any claim on the sheet is dated in: the figures of
+ *  that month's claims that count (as in the due-total, late charges and floors included), added
+ *  up untrimmed and uncapped; a month with no counting figure shows 0.00. */
+export function monthlyDue(people: Person[], claims: Claim[], rate: RateOn, floor: FloorOn, late: Late): [string, bigint][] {
+  const byId = new Map(people.map((p) => [p.id, p]));
+  const months = new Map<string, bigint>();
+  for (const c of claims) {
+    const month = c.date.slice(0, 7);
+    if (!months.has(month)) months.set(month, 0n);
+    const person = byId.get(c.personId);
+    if (person === undefined || !countsFor(c, person)) continue;
+    const figure = withLate(c, countingFigure(c, person, rate, late.roundsBy), late, floor);
+    if (figure !== null) months.set(month, months.get(month)! + figure);
+  }
+  return [...months.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+function MonthlyTotals({ sheetId, user }: { sheetId: string; user: string }) {
+  const people = usePeople(sheetId);
+  const claims = useClaims(sheetId);
+  const rate = useRateOn(sheetId);
+  const floor = useFloor(sheetId);
+  const late = useLate(sheetId, user);
+  const months = monthlyDue(people.data ?? [], claims.data ?? [], rate, floor, late);
+  return (
+    <section data-testid="monthly-rollup">
+      <h2>Due by month</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Month</th>
+            <th>Due total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {months.map(([month, total]) => (
+            <tr key={month} data-testid={`month-${month}`}>
+              <td>{month}</td>
+              <td data-testid={`month-${month}-due-total`}>{showHundredths(total)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 export const contributions = [
   SheetMain.fill({ order: 5, Component: Rates }),
   PeopleHead.fill({ order: 30, Component: DueHead }),
@@ -414,4 +461,5 @@ export const contributions = [
   PeopleHead.fill({ order: 33, Component: OpenHead }),
   PersonRow.fill({ order: 33, Component: PersonOpenTotal }),
   SheetMain.fill({ order: 26, Component: SplitTotals }),
+  SheetMain.fill({ order: 28, Component: MonthlyTotals }),
 ];
