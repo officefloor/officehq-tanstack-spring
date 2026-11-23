@@ -8,6 +8,9 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -25,6 +28,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/sheets/{sheetId}/pools")
@@ -33,15 +37,19 @@ public class PoolController {
     public record PoolRequest(@NotBlank @Size(max = 200) String user, @NotNull @Size(max = 200) String name) {
     }
 
-    public record MemberRequest(@NotBlank @Size(max = 200) String user, @NotNull Long personId,
+    /** A member to add: a person ({@code personId}) or another pool of the sheet ({@code pool}, its
+     *  name), exactly one of the two, with a share. */
+    public record MemberRequest(@NotBlank @Size(max = 200) String user, Long personId, @Size(max = 200) String pool,
             @NotNull @Digits(integer = 3, fraction = 2) BigDecimal share) {
     }
 
-    /** A member as the screen sees it: {@code share} has two decimals; {@code retired} is whether
-     *  the person has a retirement date set (their share then counts as 0.00 toward the total);
-     *  {@code cut} their cut of the sheet's pot with two decimals, or null when the pool is not
-     *  balanced or the sheet has no pot. */
-    public record MemberView(long personId, String name, String share, boolean retired, String cut) {
+    /** A member as the screen sees it: a person ({@code personId}, with {@code pool} null) or another
+     *  pool ({@code pool} its name, with {@code personId} null); {@code name} is the person's or the
+     *  pool's name; {@code share} has two decimals; {@code retired} is whether the person has a
+     *  retirement date set (their share then counts as 0.00 toward the total; a pool never is);
+     *  {@code cut} their cut of the pool's pot with two decimals, or null when the pool is not
+     *  balanced or has no pot. */
+    public record MemberView(Long personId, String pool, String name, String share, boolean retired, String cut) {
     }
 
     /** A pool as the screen sees it: {@code totalShare} is its members' shares, a retired member's
@@ -63,45 +71,79 @@ public class PoolController {
         this.people = people;
     }
 
-    /** The sheet's pools, by name, each with its members in the order they were added. */
+    /** The sheet's pools, by name, each with its members in the order they were added. A pool that
+     *  is a member of none has the sheet's pot; a pool that is a member of another has its cut in
+     *  that pool as its pot (none when that pool has no cuts). */
     @GetMapping
     @Transactional(readOnly = true)
     public List<PoolView> list(@PathVariable String sheetId) {
         String sheet = sheetId.trim();
         List<Pool> pools = service.list(sheet);
-        BigDecimal pot = service.pot(sheet);
+        BigDecimal sheetPot = service.pot(sheet);
         Map<Long, Person> byId = people.findBySheetIdOrderByIdAsc(sheet).stream()
                 .collect(Collectors.toMap(Person::getId, Function.identity()));
+        Map<Long, Pool> poolById = pools.stream().collect(Collectors.toMap(Pool::getId, Function.identity()));
         Map<Long, List<PoolMember>> byPool = service.members(pools).stream()
                 .collect(Collectors.groupingBy(PoolMember::getPoolId));
+        Set<Long> nested = new HashSet<>();
+        byPool.values().forEach(l -> l.forEach(m -> {
+            if (m.getMemberPoolId() != null) {
+                nested.add(m.getMemberPoolId());
+            }
+        }));
+        Map<Long, PoolView> views = new HashMap<>();
+        // Top-down from each pool that is a member of none, so each nested pool gets its pot first.
+        for (Pool p : pools) {
+            if (!nested.contains(p.getId())) {
+                view(p, sheetPot, byPool, byId, poolById, views, 0);
+            }
+        }
         List<PoolView> out = new ArrayList<>();
         for (Pool p : pools) {
-            BigDecimal total = BigDecimal.ZERO.setScale(2);
-            List<PoolMember> of = byPool.getOrDefault(p.getId(), List.of());
-            List<Boolean> retiredFlags = new ArrayList<>();
-            for (PoolMember m : of) {
-                Person person = byId.get(m.getPersonId());
-                boolean retired = person != null && person.isRetired();
-                retiredFlags.add(retired);
-                if (!retired) {
-                    total = total.add(m.getShare());
-                }
-            }
-            boolean balanced = total.compareTo(HUNDRED) == 0;
-            List<BigDecimal> cuts = balanced && pot != null
-                    ? PoolService.cuts(pot, of.stream().map(PoolMember::getShare).toList(), retiredFlags)
-                    : null;
-            List<MemberView> views = new ArrayList<>();
-            for (int i = 0; i < of.size(); i++) {
-                PoolMember m = of.get(i);
-                Person person = byId.get(m.getPersonId());
-                views.add(new MemberView(m.getPersonId(), person == null ? "" : person.getName(),
-                        m.getShare().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), retiredFlags.get(i),
-                        cuts == null ? null : cuts.get(i).toPlainString()));
-            }
-            out.add(new PoolView(p.getName(), total.setScale(2).toPlainString(), balanced, views));
+            // A pool left out (only by a cycle the service never allows) shows with no pot.
+            out.add(views.computeIfAbsent(p.getId(), id -> view(p, null, byPool, byId, poolById, new HashMap<>(), PoolService.MAX_DEPTH * 4)));
         }
         return out;
+    }
+
+    private PoolView view(Pool p, BigDecimal pot, Map<Long, List<PoolMember>> byPool, Map<Long, Person> byId,
+            Map<Long, Pool> poolById, Map<Long, PoolView> views, int depth) {
+        BigDecimal total = BigDecimal.ZERO.setScale(2);
+        List<PoolMember> of = byPool.getOrDefault(p.getId(), List.of());
+        List<Boolean> retiredFlags = new ArrayList<>();
+        for (PoolMember m : of) {
+            Person person = m.getPersonId() == null ? null : byId.get(m.getPersonId());
+            boolean retired = person != null && person.isRetired();
+            retiredFlags.add(retired);
+            if (!retired) {
+                total = total.add(m.getShare());
+            }
+        }
+        boolean balanced = total.compareTo(HUNDRED) == 0;
+        List<BigDecimal> cuts = balanced && pot != null
+                ? PoolService.cuts(pot, of.stream().map(PoolMember::getShare).toList(), retiredFlags)
+                : null;
+        List<MemberView> members = new ArrayList<>();
+        for (int i = 0; i < of.size(); i++) {
+            PoolMember m = of.get(i);
+            String share = m.getShare().setScale(2, RoundingMode.UNNECESSARY).toPlainString();
+            String cut = cuts == null ? null : cuts.get(i).toPlainString();
+            if (m.getMemberPoolId() != null) {
+                Pool sub = poolById.get(m.getMemberPoolId());
+                String name = sub == null ? "" : sub.getName();
+                members.add(new MemberView(null, name, name, share, false, cut));
+                if (sub != null && depth < PoolService.MAX_DEPTH * 4 && !views.containsKey(sub.getId())) {
+                    view(sub, cuts == null ? null : cuts.get(i), byPool, byId, poolById, views, depth + 1);
+                }
+            } else {
+                Person person = byId.get(m.getPersonId());
+                members.add(new MemberView(m.getPersonId(), null, person == null ? "" : person.getName(), share,
+                        retiredFlags.get(i), cut));
+            }
+        }
+        PoolView view = new PoolView(p.getName(), total.setScale(2).toPlainString(), balanced, members);
+        views.put(p.getId(), view);
+        return view;
     }
 
     @PostMapping
@@ -114,6 +156,15 @@ public class PoolController {
     @ResponseStatus(HttpStatus.CREATED)
     public Added addMember(@PathVariable String sheetId, @PathVariable String pool,
             @Valid @RequestBody MemberRequest request) {
+        boolean byPerson = request.personId() != null;
+        boolean byPool = request.pool() != null && !request.pool().isBlank();
+        if (byPerson == byPool) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a person or a pool");
+        }
+        if (byPool) {
+            return new Added(service.addPoolMember(sheetId.trim(), request.user().trim(), pool, request.pool(),
+                    request.share()).getId());
+        }
         return new Added(service.addMember(sheetId.trim(), request.user().trim(), pool, request.personId(), request.share()).getId());
     }
 

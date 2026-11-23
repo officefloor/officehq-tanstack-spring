@@ -5,7 +5,7 @@ import { postJson } from '../../api/http';
 import { SheetMain } from '../../slots/defs/sheetMain';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { usePeople } from '../people/people';
-import { SHARE, poolsKey, usePools } from './pools';
+import { SHARE, memberKey, poolsKey, usePools } from './pools';
 import type { Pool } from './pools';
 
 /** A share the server would take: more than 0.00 and at most 100.00, with up to two decimals. */
@@ -15,9 +15,12 @@ function validShare(share: string): boolean {
   return n > 0 && n <= 100;
 }
 
+/** A pool chosen in the member select carries this prefix before its name; a person, their id. */
+const POOL_PREFIX = 'pool:';
+
 /** One pool: its total share and balance, its members with their shares, and the control that
- *  adds a person to it with a share. */
-function PoolRow({ sheetId, user, pool }: { sheetId: string; user: string; pool: Pool }) {
+ *  adds a person, or another pool (pool:<name>), to it with a share. */
+function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string; pool: Pool; pools: Pool[] }) {
   const people = usePeople(sheetId).data ?? [];
   const [chosen, setChosen] = useState('');
   const [share, setShare] = useState('');
@@ -26,9 +29,9 @@ function PoolRow({ sheetId, user, pool }: { sheetId: string; user: string; pool:
   const once = useSubmitOnce();
 
   const add = useMutation({
-    mutationFn: (f: { personId: number; share: string }) =>
+    mutationFn: (f: { personId?: number; pool?: string; share: string }) =>
       postJson(`/api/sheets/${encodeURIComponent(sheetId)}/pools/${encodeURIComponent(pool.name)}/members`, {
-        user, personId: f.personId, share: f.share }),
+        user, personId: f.personId ?? null, pool: f.pool ?? null, share: f.share }),
     onSuccess: async () => {
       setChosen('');
       setShare('');
@@ -40,7 +43,25 @@ function PoolRow({ sheetId, user, pool }: { sheetId: string; user: string; pool:
   const submit = () => {
     setError('');
     if (chosen === '') {
-      setError('Choose a person first.');
+      setError('Choose a person or a pool first.');
+      return;
+    }
+    const s = share.trim();
+    if (chosen.startsWith(POOL_PREFIX)) {
+      const member = chosen.slice(POOL_PREFIX.length);
+      if (member === pool.name) {
+        setError('A pool cannot contain itself.');
+        return;
+      }
+      if (pools.some((p) => p.members.some((m) => m.pool === member))) {
+        setError('That pool is already a member of a pool.');
+        return;
+      }
+      if (!validShare(s)) {
+        setError('Enter a share more than 0.00 and at most 100.00, with up to two decimals.');
+        return;
+      }
+      once(() => add.mutateAsync({ pool: member, share: s }));
       return;
     }
     const personId = Number(chosen);
@@ -48,7 +69,6 @@ function PoolRow({ sheetId, user, pool }: { sheetId: string; user: string; pool:
       setError('That person is already in the pool.');
       return;
     }
-    const s = share.trim();
     if (!validShare(s)) {
       setError('Enter a share more than 0.00 and at most 100.00, with up to two decimals.');
       return;
@@ -63,7 +83,7 @@ function PoolRow({ sheetId, user, pool }: { sheetId: string; user: string; pool:
       <span data-testid="pool-balanced">{pool.balanced ? 'yes' : 'no'}</span>
       <ul>
         {pool.members.map((m) => (
-          <li key={m.personId} data-testid={`pool-member-${pool.name}-${m.personId}`}>
+          <li key={memberKey(m)} data-testid={`pool-member-${pool.name}-${memberKey(m)}`}>
             <span data-testid="pool-member-name">{m.name}</span>{' '}
             <span data-testid="pool-share">{m.share}</span>{' '}
             cut <span data-testid="pool-cut">{m.cut ?? ''}</span>
@@ -73,10 +93,15 @@ function PoolRow({ sheetId, user, pool }: { sheetId: string; user: string; pool:
       </ul>
       <select aria-label="Member" data-testid="pool-member-select" value={chosen}
         onChange={(e) => { setChosen(e.target.value); setError(''); }}>
-        <option value="">Person…</option>
+        <option value="">Person or pool…</option>
         {people.map((p) => (
           <option key={p.id} value={String(p.id)}>
             {p.name}
+          </option>
+        ))}
+        {pools.map((p) => (
+          <option key={`pool-${p.name}`} value={POOL_PREFIX + p.name}>
+            {POOL_PREFIX + p.name}
           </option>
         ))}
       </select>{' '}
@@ -131,7 +156,7 @@ function Pools({ sheetId, user }: { sheetId: string; user: string }) {
       <h2>Pools</h2>
       <ul>
         {pools.map((p) => (
-          <PoolRow key={p.name} sheetId={sheetId} user={user} pool={p} />
+          <PoolRow key={p.name} sheetId={sheetId} user={user} pool={p} pools={pools} />
         ))}
       </ul>
       <form onSubmit={submit}>

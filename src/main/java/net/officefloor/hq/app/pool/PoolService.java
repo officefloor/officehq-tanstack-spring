@@ -2,7 +2,10 @@ package net.officefloor.hq.app.pool;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
@@ -106,11 +109,7 @@ public class PoolService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such pool"));
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
-        if (share == null || share.stripTrailingZeros().scale() > 2 || share.signum() <= 0
-                || share.compareTo(HUNDRED) > 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "A share is more than 0.00 and at most 100.00, with up to two decimals");
-        }
+        checkShare(share);
         if (members.existsByPoolIdAndPersonId(pool.getId(), person.getId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "That person is already in the pool");
         }
@@ -119,5 +118,73 @@ public class PoolService {
         audit.recordOnCommit("POOL_MEMBER_ADDED sheet=" + sheetId + " by=" + user + " pool=" + pool.getName()
                 + " name=" + person.getName() + " share=" + pct.toPlainString());
         return saved;
+    }
+
+    /** The deepest a chain of pools may be: a pool, a pool in it, and a pool in that. */
+    public static final int MAX_DEPTH = 3;
+
+    private static void checkShare(BigDecimal share) {
+        if (share == null || share.stripTrailingZeros().scale() > 2 || share.signum() <= 0
+                || share.compareTo(HUNDRED) > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "A share is more than 0.00 and at most 100.00, with up to two decimals");
+        }
+    }
+
+    /** Add another pool of the sheet to a pool with a share percent, as for a person. Refused when
+     *  the member pool is already a member of a pool, when it is the pool itself or contains it
+     *  through any chain, or when the chain of pools would be more than {@link #MAX_DEPTH} deep.
+     *  Audited as POOL_MEMBER_ADDED with the member pool's name. */
+    @Transactional
+    public PoolMember addPoolMember(String sheetId, String user, String poolName, String memberName, BigDecimal share) {
+        sheets.lock(sheetId, user);
+        Pool pool = pools.findBySheetIdAndName(sheetId, poolName == null ? "" : poolName.trim())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such pool"));
+        Pool member = pools.findBySheetIdAndName(sheetId, memberName == null ? "" : memberName.trim())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such pool"));
+        checkShare(share);
+        if (member.getId().equals(pool.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A pool cannot contain itself");
+        }
+        if (members.findByMemberPoolId(member.getId()).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "That pool is already a member of a pool");
+        }
+        List<Pool> all = pools.findBySheetIdOrderByNameAsc(sheetId);
+        Map<Long, Long> parentOf = new HashMap<>();
+        Map<Long, List<Long>> childrenOf = new HashMap<>();
+        for (PoolMember m : members(all)) {
+            if (m.getMemberPoolId() != null) {
+                parentOf.put(m.getMemberPoolId(), m.getPoolId());
+                childrenOf.computeIfAbsent(m.getPoolId(), k -> new ArrayList<>()).add(m.getMemberPoolId());
+            }
+        }
+        // The pool and the pools above it: the member must not be among them.
+        int above = 0;
+        for (Long at = pool.getId(); at != null; at = parentOf.get(at)) {
+            if (at.equals(member.getId()) || above > all.size()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "A pool cannot contain itself");
+            }
+            above++;
+        }
+        if (above + height(member.getId(), childrenOf, 0) > MAX_DEPTH) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A chain of pools is at most three deep");
+        }
+        BigDecimal pct = share.setScale(2, RoundingMode.UNNECESSARY);
+        PoolMember saved = members.saveAndFlush(PoolMember.ofPool(pool.getId(), member.getId(), pct));
+        audit.recordOnCommit("POOL_MEMBER_ADDED sheet=" + sheetId + " by=" + user + " pool=" + pool.getName()
+                + " name=" + member.getName() + " share=" + pct.toPlainString());
+        return saved;
+    }
+
+    /** How many levels of pools a pool heads: 1 for one with no pool members. */
+    private static int height(Long poolId, Map<Long, List<Long>> childrenOf, int guard) {
+        int h = 1;
+        if (guard > MAX_DEPTH * 4) {
+            return h;
+        }
+        for (Long c : childrenOf.getOrDefault(poolId, List.of())) {
+            h = Math.max(h, 1 + height(c, childrenOf, guard + 1));
+        }
+        return h;
     }
 }
