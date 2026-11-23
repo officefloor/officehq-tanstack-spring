@@ -65,6 +65,12 @@ public class RoleController {
             LocalDate value) {
     }
 
+    /** The period-numbering from-date as entered: a date, or null (blank) for off. */
+    public record PeriodNumberingFromRequest(
+            @NotBlank @Size(max = 200) String user,
+            LocalDate value) {
+    }
+
     public record RoleView(String user, String role) {
         static RoleView of(SheetRole r) {
             return new RoleView(r.getUserName(), r.getRole().code());
@@ -73,9 +79,10 @@ public class RoleController {
 
     /** The sheet's settings: {@code clerkLimit} with two decimals, or null for no limit;
      *  {@code floor} with two decimals; {@code terms} in days; {@code latePct} with two decimals;
-     *  {@code policyDate} as set, or null when blank (the sheet's today applies). */
+     *  {@code policyDate} as set, or null when blank (the sheet's today applies);
+     *  {@code periodNumberingFrom} as set, or null when blank (period numbering is off). */
     public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct,
-            LocalDate policyDate) {
+            LocalDate policyDate, LocalDate periodNumberingFrom) {
     }
 
     private final RoleService service;
@@ -93,7 +100,8 @@ public class RoleController {
                 service.floor(id).setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                 service.terms(id),
                 service.latePct(id).setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                service.policyDate(id));
+                service.policyDate(id),
+                service.periodNumberingFrom(id));
     }
 
     @PostMapping("/roles")
@@ -129,6 +137,13 @@ public class RoleController {
     @PostMapping("/settings/policy-date")
     public SettingsView setPolicyDate(@PathVariable String sheetId, @Valid @RequestBody PolicyDateRequest request) {
         service.setPolicyDate(sheetId.trim(), request.user().trim(), request.value());
+        return settings(sheetId);
+    }
+
+    @PostMapping("/settings/period-numbering-from")
+    public SettingsView setPeriodNumberingFrom(@PathVariable String sheetId,
+            @Valid @RequestBody PeriodNumberingFromRequest request) {
+        service.setPeriodNumberingFrom(sheetId.trim(), request.user().trim(), request.value());
         return settings(sheetId);
     }
 

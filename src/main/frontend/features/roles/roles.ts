@@ -9,7 +9,10 @@ export type RoleView = { user: string; role: string };
  *  date plus these), and the late percent (two decimals) an overdue claim gains per full 30 days. */
 export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: string; terms: number; latePct: string;
   /** The policy date (yyyy-mm-dd), or null when blank: the sheet's today then applies. */
-  policyDate: string | null };
+  policyDate: string | null;
+  /** Period numbering from (yyyy-mm-dd), or null when blank (off): while the sheet's today is on or
+   *  after it, a claim opened is numbered within its period (P1-1, or X-1 in no period). */
+  periodNumberingFrom: string | null };
 
 /** The late percent a new sheet starts with. */
 export const DEFAULT_LATE_PCT = '0.00';

@@ -11,9 +11,12 @@ import type { RoleView, Settings } from './roles';
 
 /** A setting's field: null until the field is taken up (focused or typed in), showing the value in
  *  force until then; a save sends only the settings that were taken up. */
-type Edits = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null };
-const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null };
-type Send = { clerkLimit?: string | null; floor?: string; terms?: number; latePct?: string; policyDate?: string | null };
+type Edits = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null;
+  periodNumberingFrom: string | null };
+const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null,
+  periodNumberingFrom: null };
+type Send = { clerkLimit?: string | null; floor?: string; terms?: number; latePct?: string; policyDate?: string | null;
+  periodNumberingFrom?: string | null };
 
 /** A date as entered: yyyy-mm-dd, a real day. */
 function isDate(v: string): boolean {
@@ -25,7 +28,8 @@ function isDate(v: string): boolean {
 /** The sheet's settings: the clerk limit (blank for no limit), the floor (a claim's live due is at
  *  least it), the terms (days from a claim's date to its due-by) and the late percent (an overdue
  *  claim gains it of its figure per full 30 days) and the policy date (a claim dated before it rounds
- *  half up, one on or after it half to even; blank: the sheet's today). Saving sends each edited setting; one left untouched is not saved again. */
+ *  half up, one on or after it half to even; blank: the sheet's today) and period numbering from (blank:
+ *  off). Saving sends each edited setting; one left untouched is not saved again. */
 function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
   const settings = useSettings(sheetId).data;
   const [edits, setEdits] = useState<Edits>(UNEDITED);
@@ -58,6 +62,11 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       if (send.policyDate !== undefined) {
         saved = await postJson<Settings>(`${base}/policy-date`, { user, value: send.policyDate });
         setEdits((prev) => (prev.policyDate !== null && prev.policyDate.trim() === (send.policyDate ?? '') ? { ...prev, policyDate: null } : prev));
+      }
+      if (send.periodNumberingFrom !== undefined) {
+        saved = await postJson<Settings>(`${base}/period-numbering-from`, { user, value: send.periodNumberingFrom });
+        setEdits((prev) => (prev.periodNumberingFrom !== null && prev.periodNumberingFrom.trim() === (send.periodNumberingFrom ?? '')
+          ? { ...prev, periodNumberingFrom: null } : prev));
       }
       return saved;
     },
@@ -117,7 +126,16 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       }
       send.policyDate = value === '' ? null : value;
     }
+    if (edits.periodNumberingFrom !== null) {
+      const value = edits.periodNumberingFrom.trim();
+      if (value !== '' && !isDate(value)) {
+        setError('Enter a period numbering date as yyyy-mm-dd, or leave it blank for off.');
+        return;
+      }
+      send.periodNumberingFrom = value === '' ? null : value;
+    }
     if (
+      send.periodNumberingFrom === undefined &&
       send.policyDate === undefined &&
       send.clerkLimit === undefined &&
       send.floor === undefined &&
@@ -196,6 +214,19 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         </label>{' '}
         <span>
           now: <span data-testid="setting-policy-date-current">{settings?.policyDate ?? ''}</span>
+        </span>{' '}
+        <label>
+          Period numbering from (blank: off){' '}
+          <input
+            data-testid="setting-period-numbering-from"
+            placeholder="yyyy-mm-dd"
+            value={edits.periodNumberingFrom ?? settings?.periodNumberingFrom ?? ''}
+            onFocus={() => edits.periodNumberingFrom === null && change({ periodNumberingFrom: settings?.periodNumberingFrom ?? '' })}
+            onChange={(e) => change({ periodNumberingFrom: e.target.value })}
+          />
+        </label>{' '}
+        <span>
+          now: <span data-testid="setting-period-numbering-from-current">{settings?.periodNumberingFrom ?? ''}</span>
         </span>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings

@@ -105,4 +105,10 @@ public class PeriodService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "That date is in a closed period");
         }
     }
+
+    /** The period a day falls in, if any (periods never overlap). */
+    @Transactional(readOnly = true)
+    public java.util.Optional<Period> periodOf(String sheetId, LocalDate day) {
+        return periods.findBySheetIdOrderByFromDateAsc(sheetId).stream().filter(p -> p.contains(day)).findFirst();
+    }
 }

@@ -31,7 +31,7 @@ public class ClaimController {
             @NotNull @Digits(integer = 12, fraction = 2) BigDecimal amount,
             LocalDate date,
             @Size(max = 1000) String note,
-            Long corrects) {
+            @Size(max = 250) String corrects) {
     }
 
     /** A claim as the screen sees it; {@code amount} is a string with exactly two decimals;
@@ -40,7 +40,7 @@ public class ClaimController {
      *  {@code stated} is whether the person's last statement bound it, to {@code statedDue} (two
      *  decimals, or null when it had no figure). */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
-            Long number, String settledDue, String openedBy, boolean stated, String statedDue, Long corrects) {
+            String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(),
                     c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote(),
@@ -73,14 +73,19 @@ public class ClaimController {
     public ClaimView add(@PathVariable String sheetId, @PathVariable long personId,
             @Valid @RequestBody ClaimRequest request) {
         return ClaimView.of(service.add(sheetId.trim(), request.user().trim(), personId,
-                request.amount(), request.date(), request.note(), request.corrects()));
+                request.amount(), request.date(), request.note(), correctsOf(request.corrects())));
     }
 
     @PutMapping("/claims/{id}")
     public ClaimView update(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody ClaimRequest request) {
         return ClaimView.of(service.update(sheetId.trim(), request.user().trim(), id, request.amount(), request.date(), request.note(),
-                request.corrects()));
+                correctsOf(request.corrects())));
+    }
+
+    /** The number a correction names, trimmed; blank names none. */
+    private static String correctsOf(String corrects) {
+        return corrects == null || corrects.isBlank() ? null : corrects.trim();
     }
 
     /** Move a claim to a new status; a change the claim's status does not allow is refused (409). */

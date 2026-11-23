@@ -39,9 +39,18 @@ public class Claim {
     @Column(name = "status", nullable = false, length = 10)
     private ClaimStatus status = ClaimStatus.DRAFT;
 
-    /** The claim's number on the sheet, given when it is opened and kept if it is voided; none for a draft. */
+    /** The claim's number as shown, given when it is opened and kept if it is voided; none for a draft:
+     *  a sheet-wide number (1, 2, ...) or, under period numbering, a period number (P1-1, X-1). */
     @Column(name = "claim_number")
-    private Long number;
+    private String number;
+
+    /** For a period number, the sequence it was given in: the period's name, or X for no period. */
+    @Column(name = "number_series")
+    private String numberSeries;
+
+    /** For a period number, its place in {@link #numberSeries} (from 1). */
+    @Column(name = "number_seq")
+    private Long numberSeq;
 
     /** The due fixed when the claim was settled; null while it is live (not settled, or settled with no rate). */
     @Column(name = "settled_due", precision = 14, scale = 2)
@@ -61,7 +70,7 @@ public class Claim {
 
     /** For a correction (a negative amount), the number of the settled claim it corrects; else null. */
     @Column(name = "corrects")
-    private Long corrects;
+    private String corrects;
 
     protected Claim() {
     }
@@ -118,12 +127,30 @@ public class Claim {
         this.status = status;
     }
 
-    public Long getNumber() {
+    public String getNumber() {
         return number;
     }
 
-    public void setNumber(Long number) {
-        this.number = number;
+    /** Give the claim a sheet-wide number. */
+    public void setNumber(long number) {
+        this.number = Long.toString(number);
+        this.numberSeries = null;
+        this.numberSeq = null;
+    }
+
+    /** Give the claim a number within a series (a period's name, or X): shown as series-seq. */
+    public void setPeriodNumber(String series, long seq) {
+        this.number = series + "-" + seq;
+        this.numberSeries = series;
+        this.numberSeq = seq;
+    }
+
+    public String getNumberSeries() {
+        return numberSeries;
+    }
+
+    public Long getNumberSeq() {
+        return numberSeq;
     }
 
     public BigDecimal getSettledDue() {
@@ -142,17 +169,17 @@ public class Claim {
         this.openedBy = openedBy;
     }
 
-    public Long getCorrects() {
+    public String getCorrects() {
         return corrects;
     }
 
-    public void setCorrects(Long corrects) {
+    public void setCorrects(String corrects) {
         this.corrects = corrects;
     }
 
     /** The day the claim rounds by: a correction's is the date of the claim it corrects (looked up
      *  by number among its person's claims), any other claim's its own date. */
-    public LocalDate roundingDay(java.util.function.Function<Long, java.util.Optional<LocalDate>> dateOfNumber) {
+    public LocalDate roundingDay(java.util.function.Function<String, java.util.Optional<LocalDate>> dateOfNumber) {
         return corrects == null ? date : dateOfNumber.apply(corrects).orElse(date);
     }
 

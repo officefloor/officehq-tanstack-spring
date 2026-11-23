@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.period.Period;
 import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
@@ -60,7 +61,7 @@ public class ClaimService {
      *  correction, allowed only when {@code corrects} names a settled claim of the same person. */
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note,
-            Long corrects) {
+            String corrects) {
         // Take turns with closing a period, so a claim cannot slip into one as it closes.
         sheets.lock(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
@@ -80,7 +81,7 @@ public class ClaimService {
     /** Change a claim's amount, date and note; a missing date takes the sheet's today. */
     @Transactional
     public Claim update(String sheetId, String user, long id, BigDecimal amount, LocalDate date, String note,
-            Long corrects) {
+            String corrects) {
         sheets.lock(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
@@ -124,7 +125,7 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who opened a claim cannot settle it");
         }
         if (status == ClaimStatus.OPEN) {
-            claim.setNumber(sheets.nextClaimNumber(sheetId, user));
+            number(sheetId, user, claim);
             claim.setOpenedBy(user);
         }
         // Voiding keeps the claim's number (never given out again) and who opened it.
@@ -164,6 +165,23 @@ public class ClaimService {
         return saved;
     }
 
+    /** Give a claim being opened its number: while period numbering is on (a from-date set and the
+     *  sheet's today on or after it) the next in the period its date falls in, or in the X sequence
+     *  when it is in no period; otherwise the sheet's next sheet-wide number. */
+    private void number(String sheetId, String user, Claim claim) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        if (!sheet.periodNumberingOn()) {
+            claim.setNumber(sheets.nextClaimNumber(sheetId, user));
+            return;
+        }
+        String series = periods.periodOf(sheetId, claim.getDate()).map(Period::getName).orElse(NO_PERIOD_SERIES);
+        Long last = claims.maxNumberSeq(sheetId, series);
+        claim.setPeriodNumber(series, last == null ? 1 : last + 1);
+    }
+
+    /** The series a claim dated in no period is numbered in under period numbering. */
+    static final String NO_PERIOD_SERIES = "X";
+
     /** A clerk settles only a claim whose due is at or below the sheet's clerk limit (a due of n/a
      *  is within any limit); a steward settles anything. */
     private void requireWithinLimit(String sheetId, String user, BigDecimal due) {
@@ -178,7 +196,7 @@ public class ClaimService {
 
     /** A negative amount (a correction) must name, by number, a SETTLED claim of the same person;
      *  a claim of 0.00 or more corrects nothing. */
-    private void requireValidCorrection(String sheetId, long personId, BigDecimal amount, Long corrects) {
+    private void requireValidCorrection(String sheetId, long personId, BigDecimal amount, String corrects) {
         if (amount.signum() >= 0) {
             if (corrects != null) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a negative amount can correct a claim");
@@ -212,12 +230,12 @@ public class ClaimService {
     }
 
     /** An audit line about a claim; a claim with a number carries it at the end. */
-    private void audit(String event, String sheetId, String user, Person person, Claim claim, Long number) {
+    private void audit(String event, String sheetId, String user, Person person, Claim claim, String number) {
         audit.recordOnCommit(auditLine(event, sheetId, user, person, claim, number));
     }
 
     private static String auditLine(String event, String sheetId, String user, Person person, Claim claim,
-            Long number) {
+            String number) {
         return (event + " sheet=" + sheetId + " by=" + user
                 + " person=" + person.getName()
                 + " amount=" + claim.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString()

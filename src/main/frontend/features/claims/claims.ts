@@ -5,8 +5,9 @@ import { hundredths, showHundredths } from '../rates/rates';
 
 /** A claim; `amount` is a decimal string with exactly two decimals, `date` is yyyy-mm-dd. */
 export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus;
-  /** The claim's number on the sheet, given when it is opened and kept if it is voided; null for a draft. */
-  number: number | null;
+  /** The claim's number, given when it is opened and kept if it is voided; null for a draft: a
+   *  sheet-wide number ("1") or, under period numbering, one within its period ("P1-1", "X-1"). */
+  number: string | null;
   /** The due fixed when the claim was settled (two decimals); null while its due is live. */
   settledDue: string | null;
   /** The user who opened the claim, kept when it is voided; null for a draft. */
@@ -16,7 +17,7 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** The figure the last statement bound the claim to (two decimals); null when it had none. */
   statedDue: string | null;
   /** For a correction (a negative amount), the number of the settled claim it corrects; else null. */
-  corrects: number | null };
+  corrects: string | null };
 
 /** A claim's status: DRAFT → OPEN → SETTLED; DRAFT or OPEN → VOID. */
 export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
@@ -47,8 +48,9 @@ export const AMOUNT = /^\d+(\.\d{1,2})?$/;
  *  correction. */
 export const CLAIM_AMOUNT = /^-?\d+(\.\d{1,2})?$/;
 
-/** A claim number as entered for the claim a correction corrects: blank or a whole number. */
-export const CLAIM_NUMBER = /^\d*$/;
+/** A claim number as entered for the claim a correction corrects: blank, a whole number, or a
+ *  period number (a period's name or X, a dash, and a whole number). */
+export const CLAIM_NUMBER = /^(\d+|\S+-\d+)?$/;
 
 /** Add up two-decimal amounts exactly (in cents) and show the sum with two decimals. */
 export function sumAmounts(amounts: string[]): string {

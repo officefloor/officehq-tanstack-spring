@@ -157,4 +157,22 @@ public class RoleService {
         rollup.recordChanges(sheetId, user, before);
         return saved;
     }
+
+    /** The sheet's period-numbering from-date, or null when blank (off). */
+    @Transactional(readOnly = true)
+    public LocalDate periodNumberingFrom(String sheetId) {
+        return sheetRepository.findById(sheetId).map(Sheet::getPeriodNumberingFrom).orElse(null);
+    }
+
+    /** Set the sheet's period-numbering from-date; null (blank) turns it off. Only claims opened
+     *  later are numbered by it: numbers already given stay as they are. */
+    @Transactional
+    public Sheet setPeriodNumberingFrom(String sheetId, String user, LocalDate from) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        sheet.setPeriodNumberingFrom(from);
+        Sheet saved = sheetRepository.saveAndFlush(sheet);
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=period-numbering-from value="
+                + (from == null ? "" : from.toString()));
+        return saved;
+    }
 }

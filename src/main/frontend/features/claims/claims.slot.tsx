@@ -90,7 +90,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
     mutationFn: (f: Fields) => {
       const corrects = f.corrects.trim();
       const body = { user, amount: f.amount.trim(), date: f.date || null, note: f.note,
-        corrects: corrects === '' ? null : Number(corrects) };
+        corrects: corrects === '' ? null : corrects };
       return editingId === undefined
         ? postJson<Claim>(`${base}/people/${person.id}/claims`, body)
         : putJson<Claim>(`${base}/claims/${editingId}`, body);
