@@ -31,7 +31,7 @@ public class DueController {
      * and each person's recent settled figure (their SETTLED claims' frozen dues dated within the
      * 90 days up to and including today), which their patrons' backing weighs by share; each person's
      * settled-total and open-total (their counted SETTLED, and OPEN and PENDING, claims' dues) and the
-     * sheet's, everyone's added up; the due-total of every tag ever used on the sheet, by tag; and
+     * sheet's, everyone's added up and trimmed; the due-total of every tag ever used on the sheet, by tag; and
      * the due-total of every calendar month (yyyy-mm) any claim is dated in, by month; and the
      * classic summary: each period's due-total counting claims by their status now (closed periods:
      * the figure fixed at closing) and the sheet's due-total with no trimming; and the sheet's aged

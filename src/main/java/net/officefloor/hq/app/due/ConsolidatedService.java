@@ -27,7 +27,9 @@ import org.springframework.transaction.annotation.Transactional;
  * each person counted once across the tree (people whose names or aliases match, as names are
  * compared, are one person); the due-total and overdue-total: every person's figure over all the
  * sheets of the tree added up, leaving out the single highest and the single lowest when three or
- * more have one (the trim applied once over the whole tree, as a sheet applies it to its own). Per grade, the due-totals of the people on that grade on their
+ * more have one (the trim applied once over the whole tree, as a sheet applies it to its own); the
+ * settled-total, open-total and cut total likewise trimmed once over every person of the tree (a
+ * person with no cut counting 0.00). Per grade, the due-totals of the people on that grade on their
  * sheet's today (retired people left out, as the summary does), added up over the tree; per status,
  * the number of claims in that status over the tree; the number of overdue counted claims over the tree. While an as-of date is shown, every sheet of the tree is read as it
  * stood at the end of that date, with the date as its today (see the as-of filter).
@@ -36,7 +38,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class ConsolidatedService {
 
     public record Consolidated(int people, BigDecimal total, BigDecimal overdueTotal,
-            Map<Grade, BigDecimal> grades, Map<ClaimStatus, Integer> statuses, int overdueCount) {
+            Map<Grade, BigDecimal> grades, Map<ClaimStatus, Integer> statuses, int overdueCount,
+            BigDecimal settledTotal, BigDecimal openTotal, BigDecimal cutTotal) {
     }
 
     private final SheetService sheets;
@@ -67,6 +70,9 @@ public class ConsolidatedService {
         }
         List<BigDecimal> dueFigures = new ArrayList<>();
         List<BigDecimal> overdueFigures = new ArrayList<>();
+        List<BigDecimal> settledFigures = new ArrayList<>();
+        List<BigDecimal> openFigures = new ArrayList<>();
+        List<BigDecimal> cutFigures = new ArrayList<>();
         List<List<String>> keysOfPeople = new ArrayList<>();
         int overdueCount = 0;
         for (String s : family(sheet)) {
@@ -83,6 +89,12 @@ public class ConsolidatedService {
             DueService.Dues d = dues.dues(s);
             overdueCount += d.totalOverdue().count();
             dueFigures.addAll(d.people().values());
+            settledFigures.addAll(d.settled().values());
+            openFigures.addAll(d.open().values());
+            Map<Long, BigDecimal> cuts = dues.cutTotals(s);
+            for (Person p : list) {
+                cutFigures.add(cuts.getOrDefault(p.getId(), BigDecimal.ZERO).setScale(2));
+            }
             d.peopleOverdue().values().forEach(o -> overdueFigures.add(o.total()));
             LocalDate today = sheets.today(s);
             for (Person p : list) {
@@ -101,7 +113,8 @@ public class ConsolidatedService {
         int count = distinctPeople(keysOfPeople);
         BigDecimal total = DueService.trimmed(dueFigures);
         BigDecimal overdue = DueService.trimmed(overdueFigures);
-        return new Consolidated(count, total, overdue, grades, statuses, overdueCount);
+        return new Consolidated(count, total, overdue, grades, statuses, overdueCount,
+                DueService.trimmed(settledFigures), DueService.trimmed(openFigures), DueService.trimmed(cutFigures));
     }
 
     /**

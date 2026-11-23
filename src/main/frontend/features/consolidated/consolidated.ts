@@ -13,6 +13,10 @@ export type Consolidated = {
   statuses: Record<string, number>;
   /** The number of overdue counted claims over the tree. */
   overdueCount: number;
+  /** Settled-total, open-total and cut total, each trimmed once over every person of the tree. */
+  settledTotal: string;
+  openTotal: string;
+  cutTotal: string;
 };
 
 /**

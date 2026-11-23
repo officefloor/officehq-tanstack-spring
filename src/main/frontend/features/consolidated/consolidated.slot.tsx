@@ -9,7 +9,8 @@ const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'] as co
  * Consolidated figures over the sheet and all its descendants (a sheet's children are the sheets
  * naming it as their parent): the number of people, each counted once across the tree (matching
  * names or aliases are one person), and the due-total and overdue-total trimmed once over every
- * person of the tree (the single highest and lowest left out when three or more have a figure).
+ * person of the tree (the single highest and lowest left out when three or more have a figure),
+ * and the settled-total, open-total and cut total trimmed the same way.
  */
 function ConsolidatedFigures({ sheet }: { user: string; sheet: string }) {
   const figures = useConsolidated(sheet);
@@ -28,6 +29,19 @@ function ConsolidatedFigures({ sheet }: { user: string; sheet: string }) {
         {' '}
         Consolidated overdue total:{' '}
         <strong data-testid="consolidated-overdue-total">{d?.overdueTotal ?? ''}</strong>
+      </span>
+      <span>
+        {' '}
+        Consolidated settled total:{' '}
+        <strong data-testid="consolidated-settled-total">{d?.settledTotal ?? ''}</strong>
+      </span>
+      <span>
+        {' '}
+        Consolidated open total: <strong data-testid="consolidated-open-total">{d?.openTotal ?? ''}</strong>
+      </span>
+      <span>
+        {' '}
+        Consolidated cut total: <strong data-testid="consolidated-cut-total">{d?.cutTotal ?? ''}</strong>
       </span>
       {(d ? Object.keys(d.grades) : [...GRADES]).map((g) => (
         <span key={g}>

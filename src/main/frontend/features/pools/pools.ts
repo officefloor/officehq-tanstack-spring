@@ -114,6 +114,12 @@ export function cutTotals(pools: Pool[], people: Person[] | undefined): Map<numb
   return out;
 }
 
+/** Figures in cents added up, leaving out the single highest and lowest when there are three or more. */
+export function trimmedCents(values: number[]): number {
+  const sum = values.reduce((a, b) => a + b, 0);
+  return values.length >= 3 ? sum - Math.max(...values) - Math.min(...values) : sum;
+}
+
 /** Cents as a money figure with two decimals. */
 export function money(c: number): string {
   const sign = c < 0 ? '-' : '';

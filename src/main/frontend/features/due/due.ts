@@ -29,9 +29,9 @@ export type Dues = {
   settled: Record<string, string>;
   /** Each person's open-total (their counted OPEN and PENDING claims' dues), by person id. */
   open: Record<string, string>;
-  /** The sheet's settled-total: everyone's added up (not trimmed). */
+  /** The sheet's settled-total: everyone's added up, trimmed (highest and lowest left out with three or more). */
   settledTotal: string;
-  /** The sheet's open-total: everyone's added up (not trimmed). */
+  /** The sheet's open-total: everyone's added up, trimmed (highest and lowest left out with three or more). */
   openTotal: string;
   /** The due-total of every tag ever used on the sheet, by tag: the dues of the counted claims carrying it. */
   tags: Record<string, string>;

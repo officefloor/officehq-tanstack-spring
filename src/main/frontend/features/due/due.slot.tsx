@@ -49,7 +49,7 @@ function SettledOpenCells({ sheet, person }: { user: string; sheet: string; pers
   );
 }
 
-/** The sheet's settled-total and open-total: everyone's added up. */
+/** The sheet's settled-total and open-total: everyone's added up, trimmed (highest and lowest left out with three or more). */
 function SettledOpenTotal({ sheet }: { user: string; sheet: string }) {
   const dues = useDues(sheet);
   return (

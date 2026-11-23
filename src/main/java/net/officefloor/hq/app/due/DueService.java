@@ -109,7 +109,8 @@ import org.springframework.transaction.annotation.Transactional;
  * PENDING claims (so a deferred or retired-and-excluded claim is left out, as from the
  * due-total), skipping unknown ones; both 0.00 when their due-total is n/a. The two add up to the
  * person's due-total before the cap. The sheet's settled-total and open-total are everyone's added
- * up (not trimmed).
+ * up (0.00 counting as a figure), leaving out the single highest and lowest when three or more people
+ * have one (the trim).
  * <p>
  * For every tag ever used on the sheet's claims, its due-total is the sum of the dues of the counted
  * claims carrying it (a claim with two tags counts in both), skipping unknown ones; 0.00 with none.
@@ -579,6 +580,8 @@ public class DueService {
             active.put(p.getId(), activeIds.contains(p.getId()));
             settledRecent.put(p.getId(), settledRecentOf.getOrDefault(p.getId(), BigDecimal.ZERO).setScale(2));
         }
+        settledTotal = trimmed(settled.values());
+        openTotal = trimmed(open.values());
         return new Dues(claimDue, peopleDue, total, periodDue, overdue, peopleOverdue, totalOverdue, figures, excess,
                 personPeriodDue, active, settledRecent, aged, settled, open, settledTotal, openTotal, tagDue,
                 monthDue, classicPeriodDue, classicTotal, personCarried, agedTotal, scoreSettled);
@@ -680,7 +683,7 @@ public class DueService {
      * Each person's cut total: their cuts across every balanced pool they are a member of (as the
      * pools now show them), added up; a person with no cut is left out.
      */
-    private Map<Long, BigDecimal> cutTotals(String sheet) {
+    Map<Long, BigDecimal> cutTotals(String sheet) {
         Map<Long, BigDecimal> out = new HashMap<>();
         for (net.officefloor.hq.app.pool.PoolService.PoolView pool : pools.list(sheet)) {
             if (!pool.balanced()) {
