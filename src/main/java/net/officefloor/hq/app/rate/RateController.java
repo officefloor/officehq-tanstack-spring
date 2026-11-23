@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.List;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -25,17 +26,19 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/sheets/{sheetId}/rates")
 public class RateController {
 
-    /** A rate as entered: a grade and a percent of 0.00 or more with up to two decimals. */
+    /** A rate as entered: a grade, an optional from-date and a percent of 0.00 or more with up to two decimals. */
     public record RateRequest(
             @NotBlank @Size(max = 200) String user,
             @NotNull @Pattern(regexp = "[ABC]") String grade,
+            LocalDate from,
             @NotNull @DecimalMin("0.00") @Digits(integer = 5, fraction = 2) BigDecimal rate) {
     }
 
-    /** A rate as the screen sees it; {@code rate} is a string with exactly two decimals. */
-    public record RateView(String grade, String rate) {
+    /** A rate as the screen sees it; {@code rate} is a string with exactly two decimals, {@code from} null from the start. */
+    public record RateView(String grade, LocalDate from, String rate) {
         static RateView of(Rate r) {
-            return new RateView(r.getGrade(), r.getRate().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+            return new RateView(r.getGrade(), r.getFromDate(),
+                    r.getRate().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
         }
     }
 
@@ -45,7 +48,7 @@ public class RateController {
         this.service = service;
     }
 
-    /** The sheet's rates, one per grade that has one. */
+    /** The sheet's rates, by grade then from-date (from the start first). */
     @GetMapping
     public List<RateView> list(@PathVariable String sheetId) {
         return service.list(sheetId.trim()).stream().map(RateView::of).toList();
@@ -53,10 +56,10 @@ public class RateController {
 
     @PostMapping
     public RateView set(@PathVariable String sheetId, @Valid @RequestBody RateRequest request) {
-        return RateView.of(service.set(sheetId.trim(), request.user().trim(), request.grade(), request.rate()));
+        return RateView.of(service.set(sheetId.trim(), request.user().trim(), request.grade(), request.from(), request.rate()));
     }
 
-    /** Two users setting a grade's first rate at once: the loser is refused. */
+    /** Two users setting a new rate for the same grade and from-date at once: the loser is refused. */
     @ExceptionHandler(DataIntegrityViolationException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
     public void conflict() {

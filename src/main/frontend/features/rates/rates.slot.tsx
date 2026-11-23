@@ -9,24 +9,31 @@ import { counts, sumAmounts, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
 import { GRADES, usePeople } from '../people/people';
 import type { Person } from '../people/people';
-import { NA, PCT, due, hundredths, ratesKey, showDue, showHundredths, useRateByGrade } from './rates';
-import type { Rate } from './rates';
+import { useSheetToday } from '../sheet/sheetToday';
+import { NA, PCT, due, hundredths, rateOn, ratesKey, showDue, showHundredths, useRateOn, useRates } from './rates';
+import type { Rate, RateOn } from './rates';
 
-type Fields = { grade: string; pct: string };
-const EMPTY: Fields = { grade: 'A', pct: '' };
+type Fields = { grade: string; pct: string; from: string };
+const EMPTY: Fields = { grade: 'A', pct: '', from: '' };
 
-/** The sheet's rate for each grade, and the form that sets one. */
+/** The sheet's rates, the rate in force on the sheet's today for each grade, and the form that sets one. */
 function Rates({ sheetId, user }: { sheetId: string; user: string }) {
-  const byGrade = useRateByGrade(sheetId);
+  const rates = useRates(sheetId).data ?? [];
+  const today = useSheetToday(sheetId, user);
   const [fields, setFields] = useState<Fields>(EMPTY);
   const [error, setError] = useState('');
   const queryClient = useQueryClient();
 
   const save = useMutation({
     mutationFn: (f: Fields) =>
-      postJson<Rate>(`/api/sheets/${encodeURIComponent(sheetId)}/rates`, { user, grade: f.grade, rate: f.pct.trim() }),
+      postJson<Rate>(`/api/sheets/${encodeURIComponent(sheetId)}/rates`, {
+        user,
+        grade: f.grade,
+        from: f.from.trim() === '' ? null : f.from.trim(),
+        rate: f.pct.trim(),
+      }),
     onSuccess: async () => {
-      setFields((prev) => ({ ...prev, pct: '' }));
+      setFields((prev) => ({ ...prev, pct: '', from: '' }));
       await queryClient.invalidateQueries({ queryKey: ratesKey(sheetId) });
     },
     onError: () => setError('That rate could not be set.'),
@@ -70,6 +77,15 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
             onChange={(e) => change({ pct: e.target.value })}
           />
         </label>{' '}
+        <label>
+          From{' '}
+          <input
+            type="date"
+            data-testid="rate-form-from"
+            value={fields.from}
+            onChange={(e) => change({ from: e.target.value })}
+          />
+        </label>{' '}
         <button type="submit" data-testid="rate-form-submit" disabled={save.isPending}>
           Set rate
         </button>
@@ -79,68 +95,84 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
           </p>
         )}
       </form>
+      <table data-testid="rate-current">
+        <thead>
+          <tr>
+            <th>Grade</th>
+            <th>In force today (%)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {GRADES.map((g) => (
+            <tr key={g}>
+              <td>{g}</td>
+              <td data-testid={`rate-current-${g}`}>{(today && rateOn(rates, g, today)) || NA}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
       <table data-testid="rate-list">
         <thead>
           <tr>
             <th>Grade</th>
+            <th>From</th>
             <th>Rate (%)</th>
           </tr>
         </thead>
         <tbody>
-          {GRADES.map((g) => {
-            const rate = byGrade.get(g);
-            return (
-              <tr key={g} data-testid={rate === undefined ? undefined : `rate-row-${g}-start`}>
-                <td>{g}</td>
-                <td data-testid={`rate-current-${g}`}>
-                  {rate === undefined ? NA : <span data-testid="rate-pct">{rate}</span>}
-                </td>
-              </tr>
-            );
-          })}
+          {rates.map((r) => (
+            <tr key={`${r.grade}-${r.from ?? 'start'}`} data-testid={`rate-row-${r.grade}-${r.from ?? 'start'}`}>
+              <td>{r.grade}</td>
+              <td data-testid="rate-from">{r.from ?? 'start'}</td>
+              <td data-testid="rate-pct">{r.rate}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </section>
   );
 }
 
-/** A claim's due: the figure fixed when it was settled, else its amount times its person's grade rate. */
-function claimDue(claim: Claim, person: Person, byGrade: Map<string, string>): bigint | null {
-  return claim.settledDue !== null ? hundredths(claim.settledDue) : due(claim.amount, byGrade.get(person.grade));
+/** A claim's due: the figure fixed when it was settled, else its amount times its person's grade
+ *  rate in force on the claim's date (n/a when none applies). */
+function claimDue(claim: Claim, person: Person, rate: RateOn): bigint | null {
+  return claim.settledDue !== null ? hundredths(claim.settledDue) : due(claim.amount, rate(person.grade, claim.date));
 }
 
-/** A person's due-total: their claimed (OPEN and SETTLED claims) times their grade's rate, / 100,
- *  rounded half up. It stays live: only each settled claim's own due is fixed. */
-function personDue(person: Person, claims: Claim[], byGrade: Map<string, string>): bigint | null {
+/** A person's due-total: their claimed (OPEN and SETTLED claims) times their grade's rate in force
+ *  on the sheet's today, / 100, rounded half up. It stays live: only each settled claim's own due is fixed. */
+function personDue(person: Person, claims: Claim[], rate: RateOn, today: string): bigint | null {
   const claimed = sumAmounts(claims.filter((c) => c.personId === person.id && counts(c)).map((c) => c.amount));
-  return due(claimed, byGrade.get(person.grade));
+  return due(claimed, today ? rate(person.grade, today) : undefined);
 }
 
 function DueHead() {
   return <th>Due total</th>;
 }
 
-function PersonDueTotal({ sheetId, person }: { sheetId: string; user: string; person: Person }) {
+function PersonDueTotal({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
   const claims = useClaims(sheetId);
-  const byGrade = useRateByGrade(sheetId);
-  return <td data-testid="person-due-total">{showDue(personDue(person, claims.data ?? [], byGrade))}</td>;
+  const rate = useRateOn(sheetId);
+  const today = useSheetToday(sheetId, user);
+  return <td data-testid="person-due-total">{showDue(personDue(person, claims.data ?? [], rate, today))}</td>;
 }
 
 function ClaimDue({ sheetId, person, claim }: { sheetId: string; user: string; person: Person; claim: Claim }) {
-  const byGrade = useRateByGrade(sheetId);
+  const rate = useRateOn(sheetId);
   return (
     <span>
-      due <span data-testid="claim-due">{showDue(claimDue(claim, person, byGrade))}</span>
+      due <span data-testid="claim-due">{showDue(claimDue(claim, person, rate))}</span>
     </span>
   );
 }
 
 /** The sheet's due-total: everyone's due-total added up, skipping n/a. */
-function DueTotal({ sheetId }: { sheetId: string; user: string }) {
+function DueTotal({ sheetId, user }: { sheetId: string; user: string }) {
   const people = usePeople(sheetId);
   const claims = useClaims(sheetId);
-  const byGrade = useRateByGrade(sheetId);
-  const total = (people.data ?? []).reduce((acc, p) => acc + (personDue(p, claims.data ?? [], byGrade) ?? 0n), 0n);
+  const rate = useRateOn(sheetId);
+  const today = useSheetToday(sheetId, user);
+  const total = (people.data ?? []).reduce((acc, p) => acc + (personDue(p, claims.data ?? [], rate, today) ?? 0n), 0n);
   return (
     <section data-testid="due-rollup">
       <p>

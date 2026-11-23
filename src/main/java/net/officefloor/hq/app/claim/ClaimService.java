@@ -8,7 +8,7 @@ import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
-import net.officefloor.hq.app.rate.RateRepository;
+import net.officefloor.hq.app.rate.RateService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -21,11 +21,11 @@ public class ClaimService {
 
     private final ClaimRepository claims;
     private final PersonRepository people;
-    private final RateRepository rates;
+    private final RateService rates;
     private final SheetService sheets;
     private final Audit audit;
 
-    public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
+    public ClaimService(ClaimRepository claims, PersonRepository people, RateService rates, SheetService sheets,
             Audit audit) {
         this.claims = claims;
         this.people = people;
@@ -83,8 +83,9 @@ public class ClaimService {
         }
         Person person = person(sheetId, claim.getPersonId());
         if (status == ClaimStatus.SETTLED) {
-            // Settling fixes the due as it stands now; later rate changes leave it alone.
-            claim.setSettledDue(rates.findBySheetIdAndGrade(sheetId, person.getGrade())
+            // Settling fixes the due as it stands now (the grade's rate in force on the claim's date);
+            // later rate changes leave it alone.
+            claim.setSettledDue(rates.inForce(sheetId, person.getGrade(), claim.getDate())
                     .map(r -> due(claim.getAmount(), r))
                     .orElse(null));
         }

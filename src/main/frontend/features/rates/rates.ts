@@ -1,13 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 
-/** The sheet's rate for one grade; `rate` is a percent string with exactly two decimals. */
-export type Rate = { grade: string; rate: string };
+/** A sheet's rate for one grade; `rate` is a percent string with exactly two decimals, in force from
+ *  `from` (yyyy-mm-dd), or from the beginning of time when `from` is null. */
+export type Rate = { grade: string; from: string | null; rate: string };
 
 /** The query key for the sheet's rates; loading the sheet resets everything under ['sheet', id]. */
 export const ratesKey = (sheetId: string) => ['sheet', sheetId, 'rates'] as const;
 
-/** The sheet's rates, one per grade that has one. */
+/** The sheet's rates, by grade then from-date (from the start first). */
 export function useRates(sheetId: string) {
   return useQuery({
     queryKey: ratesKey(sheetId),
@@ -15,10 +16,25 @@ export function useRates(sheetId: string) {
   });
 }
 
-/** The rate for each grade that has one, by grade. */
-export function useRateByGrade(sheetId: string): Map<string, string> {
-  const rates = useRates(sheetId);
-  return new Map((rates.data ?? []).map((r) => [r.grade, r.rate]));
+/** Looks up a grade's rate in force on a day (yyyy-mm-dd); undefined when none applies. */
+export type RateOn = (grade: string, day: string) => string | undefined;
+
+/** The grade's rate in force on a day: the one with the latest from-date on or before it, a rate
+ *  with no from-date applying from the beginning of time. */
+export function rateOn(rates: Rate[], grade: string, day: string): string | undefined {
+  // yyyy-mm-dd compares as text; no from-date ('') sorts before every date.
+  let best: Rate | undefined;
+  for (const r of rates) {
+    if (r.grade !== grade || (r.from ?? '') > day) continue;
+    if (best === undefined || (r.from ?? '') > (best.from ?? '')) best = r;
+  }
+  return best?.rate;
+}
+
+/** The sheet's rates as a lookup of each grade's rate in force on a day. */
+export function useRateOn(sheetId: string): RateOn {
+  const rates = useRates(sheetId).data ?? [];
+  return (grade, day) => rateOn(rates, grade, day);
 }
 
 /** A percent as entered: 0 or more, with up to two decimals. */
