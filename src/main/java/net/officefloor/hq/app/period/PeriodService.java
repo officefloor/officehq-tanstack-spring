@@ -1,12 +1,15 @@
 package net.officefloor.hq.app.period;
 
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.role.Permission;
 import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
+import net.officefloor.hq.app.sheet.TodayChanged;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -70,11 +73,35 @@ public class PeriodService {
         if (period.isClosed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "That period is already closed");
         }
+        return fix(sheetId, user, period, "");
+    }
+
+    /** Close a period now: fix its due-total as it stands and audit it, with {@code tail} at the end. */
+    private Period fix(String sheetId, String user, Period period, String tail) {
         period.close(rollup.dueByPersonBetween(sheetId, period.getFromDate(), period.getToDate()));
         Period saved = periods.saveAndFlush(period);
         audit.recordOnCommit("PERIOD_CLOSED sheet=" + sheetId + " by=" + user
-                + " period=" + saved.getName() + " total=" + saved.getClosedTotal().toPlainString());
+                + " period=" + saved.getName() + " total=" + saved.getClosedTotal().toPlainString() + tail);
         return saved;
+    }
+
+    /** Auto close: when the sheet's today changes and it has grace days, every open period whose
+     *  to-date plus the grace days is before the new today is closed, in order of their to-dates,
+     *  as a close by hand would, each audited with {@code auto=yes}. Runs inside the today change
+     *  (the sheet is already locked by it). */
+    @EventListener
+    public void onTodayChanged(TodayChanged changed) {
+        if (changed.graceDays() == null) {
+            return;
+        }
+        List<Period> due = periods.findBySheetIdOrderByFromDateAsc(changed.sheetId()).stream()
+                .filter(p -> !p.isClosed())
+                .filter(p -> p.getToDate().plusDays(changed.graceDays()).isBefore(changed.today()))
+                .sorted(Comparator.comparing(Period::getToDate))
+                .toList();
+        for (Period period : due) {
+            fix(changed.sheetId(), changed.user(), period, " auto=yes");
+        }
     }
 
     /** Reopen a closed period, making its due-total live again. Only a role the permission matrix allows may (by default a steward); refused when

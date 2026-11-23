@@ -7,6 +7,7 @@ import net.officefloor.hq.app.role.Role;
 import net.officefloor.hq.app.role.SheetRole;
 import net.officefloor.hq.app.role.SheetRoleRepository;
 import net.officefloor.hq.app.rollup.RollupService;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -25,8 +26,11 @@ public class SheetService {
     private final Clock clock;
     private final RollupService rollup;
     private final SheetRoleRepository roles;
+    private final ApplicationEventPublisher events;
 
-    public SheetService(SheetRepository sheets, RollupService rollup, SheetRoleRepository roles) {
+    public SheetService(SheetRepository sheets, RollupService rollup, SheetRoleRepository roles,
+            ApplicationEventPublisher events) {
+        this.events = events;
         this.rollup = rollup;
         this.roles = roles;
         this.sheets = sheets;
@@ -55,14 +59,16 @@ public class SheetService {
         }
     }
 
-    /** Change the sheet's today. */
+    /** Change the sheet's today. Once it is set, {@link TodayChanged} is published (periods past
+     *  their grace days close on it), then the figures moved are recorded. */
     @Transactional
     public Sheet setToday(String id, String user, LocalDate today) {
         requireWriter(id, user);
-        Sheet sheet = load(id, user);
+        Sheet sheet = lock(id, user);
         RollupService.Snapshot before = rollup.snapshot(id);
         sheet.setToday(today);
         Sheet saved = sheets.saveAndFlush(sheet);
+        events.publishEvent(new TodayChanged(id, user, today, saved.getGraceDays()));
         rollup.recordChanges(id, user, before);
         return saved;
     }

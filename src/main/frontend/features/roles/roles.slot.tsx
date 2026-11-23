@@ -12,7 +12,7 @@ import type { RoleView, Settings } from './roles';
 /** A setting's field: null until the field is taken up (focused or typed in), showing the value in
  *  force until then; a save sends only the settings that were taken up. */
 type Edits = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null;
-  periodNumberingFrom: string | null; cap: string | null; proofThreshold: string | null;
+  periodNumberingFrom: string | null; graceDays: string | null; cap: string | null; proofThreshold: string | null;
   /** Each grade's own terms as entered (blank: the grade uses the sheet's terms). */
   gradeTerms: Record<string, string | null>;
   /** Each action's roles as entered in the permission matrix (blank: the standing rule). */
@@ -21,9 +21,9 @@ type Edits = { clerkLimit: string | null; floor: string | null; terms: string | 
    *  cap, proof-threshold); blank: from the sheet's today. */
   from: Record<string, string> };
 const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null,
-  periodNumberingFrom: null, cap: null, proofThreshold: null, gradeTerms: {}, perms: {}, from: {} };
+  periodNumberingFrom: null, graceDays: null, cap: null, proofThreshold: null, gradeTerms: {}, perms: {}, from: {} };
 type Send = { clerkLimit?: string | null; floor?: string; terms?: number; latePct?: string; policyDate?: string | null;
-  periodNumberingFrom?: string | null; cap?: string | null; proofThreshold?: string | null; gradeTerms?: Record<string, number | null>;
+  periodNumberingFrom?: string | null; graceDays?: number | null; cap?: string | null; proofThreshold?: string | null; gradeTerms?: Record<string, number | null>;
   /** Each action's roles to save (blank: the standing rule). */
   perms?: Record<string, string>;
   /** The from-date sent with each dated setting, by key; absent: the sheet's today. */
@@ -94,6 +94,11 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         setEdits((prev) => (prev.periodNumberingFrom !== null && prev.periodNumberingFrom.trim() === (send.periodNumberingFrom ?? '')
           ? { ...prev, periodNumberingFrom: null } : prev));
       }
+      if (send.graceDays !== undefined) {
+        saved = await postJson<Settings>(`${base}/grace-days`, { user, value: send.graceDays });
+        const sent = send.graceDays === null ? '' : String(send.graceDays);
+        setEdits((prev) => (prev.graceDays !== null && prev.graceDays.trim() === sent ? { ...prev, graceDays: null } : prev));
+      }
       if (send.cap !== undefined) {
         saved = await postJson<Settings>(`${base}/cap`, { user, value: send.cap, from: send.from['cap'] ?? null });
         setEdits((prev) => (prev.cap !== null && prev.cap.trim() === (send.cap ?? '') ? { ...prev, cap: null } : prev));
@@ -159,6 +164,8 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     setEdits((prev) => ({ ...prev, perms: { ...prev.perms, [action]: value } }));
     setError('');
   };
+
+  const graceShown = settings?.graceDays === null || settings?.graceDays === undefined ? '' : String(settings.graceDays);
 
   const permShown = (action: string): string => settings?.permissions?.[action] ?? '';
 
@@ -249,6 +256,14 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       }
       send.periodNumberingFrom = value === '' ? null : value;
     }
+    if (edits.graceDays !== null) {
+      const value = edits.graceDays.trim();
+      if (value !== '' && !DAYS.test(value)) {
+        setError('Enter grace days as a whole number of days, 0 or more, or leave it blank for off.');
+        return;
+      }
+      send.graceDays = value === '' ? null : Number(value);
+    }
     if (taken['cap'] !== null) {
       const value = taken['cap'].trim();
       if (value !== '' && !AMOUNT.test(value)) {
@@ -280,6 +295,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       send.proofThreshold === undefined &&
       send.cap === undefined &&
       send.periodNumberingFrom === undefined &&
+      send.graceDays === undefined &&
       send.policyDate === undefined &&
       send.clerkLimit === undefined &&
       send.floor === undefined &&
@@ -394,6 +410,19 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         </label>{' '}
         <span>
           now: <span data-testid="setting-period-numbering-from-current">{settings?.periodNumberingFrom ?? ''}</span>
+        </span>{' '}
+        <label>
+          Grace days (periods close this many days after their end; blank: off){' '}
+          <input
+            data-testid="setting-grace-days"
+            inputMode="numeric"
+            value={edits.graceDays ?? graceShown}
+            onFocus={() => edits.graceDays === null && change({ graceDays: graceShown })}
+            onChange={(e) => change({ graceDays: e.target.value })}
+          />
+        </label>{' '}
+        <span>
+          now: <span data-testid="setting-grace-days-current">{graceShown}</span>
         </span>{' '}
         <label>
           Cap (a due-total is at most; blank: none){' '}

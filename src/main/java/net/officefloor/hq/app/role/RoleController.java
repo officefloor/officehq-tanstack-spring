@@ -110,6 +110,12 @@ public class RoleController {
             LocalDate value) {
     }
 
+    /** The grace days as entered: a whole number of days, 0 or more, or null (blank) for off. */
+    public record GraceDaysRequest(
+            @NotBlank @Size(max = 200) String user,
+            @Min(0) @Max(36500) Integer value) {
+    }
+
     public record RoleView(String user, String role) {
         static RoleView of(SheetRole r) {
             return new RoleView(r.getUserName(), r.getRole().code());
@@ -124,10 +130,12 @@ public class RoleController {
      *  {@code cap} with two decimals, or null for no cap — each in force on the sheet's today;
      *  {@code proofThreshold} with two decimals, or null for none;
      *  {@code dated} every value recorded for each dated key, by from-date ascending;
-     *  {@code permissions} each action's roles (comma separated), blank for the standing rule. */
+     *  {@code permissions} each action's roles (comma separated), blank for the standing rule;
+     *  {@code graceDays} in days, or null when blank (auto close is off). */
     public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct,
             LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
-            Map<String, List<DatedValue>> dated, String proofThreshold, Map<String, String> permissions) {
+            Map<String, List<DatedValue>> dated, String proofThreshold, Map<String, String> permissions,
+            Integer graceDays) {
     }
 
     /** A dated setting's value from its from-date: two decimals for money and percents, whole days
@@ -161,7 +169,8 @@ public class RoleController {
                 cap == null ? null : cap.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                 dated(id),
                 proofThreshold == null ? null : proofThreshold.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                permissions(id));
+                permissions(id),
+                service.graceDays(id));
     }
 
     private Map<String, String> permissions(String sheetId) {
@@ -263,6 +272,12 @@ public class RoleController {
     public SettingsView setPeriodNumberingFrom(@PathVariable String sheetId,
             @Valid @RequestBody PeriodNumberingFromRequest request) {
         service.setPeriodNumberingFrom(sheetId.trim(), request.user().trim(), request.value());
+        return settings(sheetId);
+    }
+
+    @PostMapping("/settings/grace-days")
+    public SettingsView setGraceDays(@PathVariable String sheetId, @Valid @RequestBody GraceDaysRequest request) {
+        service.setGraceDays(sheetId.trim(), request.user().trim(), request.value());
         return settings(sheetId);
     }
 

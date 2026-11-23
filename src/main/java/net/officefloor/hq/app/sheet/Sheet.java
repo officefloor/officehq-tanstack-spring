@@ -68,6 +68,11 @@ public class Sheet {
     @Column(name = "period_numbering_from")
     private LocalDate periodNumberingFrom;
 
+    /** Grace days: when the sheet's today changes, an open period whose to-date plus these days is
+     *  before the new today is closed; null (blank) means off. */
+    @Column(name = "grace_days")
+    private Integer graceDays;
+
     protected Sheet() {
     }
 
@@ -238,6 +243,14 @@ public class Sheet {
     /** Give out the sheet's next claim number. */
     public long nextClaimNumber() {
         return ++lastClaimNumber;
+    }
+
+    public Integer getGraceDays() {
+        return graceDays;
+    }
+
+    public void setGraceDays(Integer graceDays) {
+        this.graceDays = graceDays;
     }
 
     public LocalDate getPeriodNumberingFrom() {

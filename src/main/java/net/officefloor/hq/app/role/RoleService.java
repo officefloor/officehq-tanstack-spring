@@ -227,6 +227,24 @@ public class RoleService {
         return saved;
     }
 
+    /** The sheet's grace days, or null when blank (off). */
+    @Transactional(readOnly = true)
+    public Integer graceDays(String sheetId) {
+        return sheetRepository.findById(sheetId).map(Sheet::getGraceDays).orElse(null);
+    }
+
+    /** Set the sheet's grace days; null (blank) turns auto close off. Periods are only closed by it
+     *  when the sheet's today next changes. */
+    @Transactional
+    public Sheet setGraceDays(String sheetId, String user, Integer days) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        sheet.setGraceDays(days);
+        Sheet saved = sheetRepository.saveAndFlush(sheet);
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=grace-days value="
+                + (days == null ? "" : days.toString()));
+        return saved;
+    }
+
     /** The permission matrix as set: each action's roles (comma separated), blank when the
      *  standing rule applies. */
     @Transactional(readOnly = true)

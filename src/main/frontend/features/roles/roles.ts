@@ -13,6 +13,9 @@ export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: st
   /** Period numbering from (yyyy-mm-dd), or null when blank (off): while the sheet's today is on or
    *  after it, a claim opened is numbered within its period (P1-1, or X-1 in no period). */
   periodNumberingFrom: string | null;
+  /** Grace days, or null when blank (off): when the sheet's today changes, every open period whose
+   *  to-date plus these days is before the new today is closed. */
+  graceDays?: number | null;
   /** Each grade's own terms in days, or null when the grade uses the sheet's terms. */
   gradeTerms: Record<string, number | null>;
   /** The cap (two decimals), or null when blank (no cap): a person's due-total is at most it. */
