@@ -1,0 +1,120 @@
+diff --git a/src/main/frontend/features/sheetcompare/sheetCompare.slot.tsx b/src/main/frontend/features/sheetcompare/sheetCompare.slot.tsx
+new file mode 100644
+index 0000000..b67633d
+--- /dev/null
++++ b/src/main/frontend/features/sheetcompare/sheetCompare.slot.tsx
+@@ -0,0 +1,56 @@
++import { useEffect, useState } from 'react';
++import { useMutation } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++import { SheetMain } from '../../slots/defs/sheetMain';
++
++/**
++ * Sheet comparison: a sheet id box and a button comparing this sheet with that one, one line per
++ * grade of this sheet as `<grade> <this sheet's summary due-total> <the other sheet's>` (0.00 for
++ * a grade the other sheet has no one on). A sheet that does not exist gives no lines. It reads the
++ * store as it stands now (or as of the screen's as-of date); it writes nothing. The lines are
++ * cleared while a comparison runs, so two comparisons with the same result are still told apart.
++ */
++function SheetCompare({ sheetId }: { sheetId: string; user: string }) {
++  const [other, setOther] = useState('');
++  const [lines, setLines] = useState<string[]>([]);
++  useEffect(() => setLines([]), [sheetId]);
++  const compare = useMutation({
++    mutationFn: (id: string) =>
++      getJson<string[]>(
++        `/api/sheets/${encodeURIComponent(sheetId)}/compare?other=${encodeURIComponent(id)}`,
++      ),
++    onMutate: () => setLines([]),
++    onSuccess: (data) => setLines(data),
++  });
++  return (
++    <section data-testid="compare-panel">
++      <h2>Compare with another sheet</h2>
++      <input
++        data-testid="compare-sheet"
++        placeholder="Other sheet id"
++        value={other}
++        onChange={(e) => {
++          setOther(e.target.value);
++          compare.reset();
++        }}
++      />{' '}
++      <button type="button" data-testid="compare" disabled={compare.isPending} onClick={() => compare.mutate(other)}>
++        Compare
++      </button>
++      {compare.isError && (
++        <span role="alert" data-testid="compare-error">
++          {compare.error.message}
++        </span>
++      )}
++      <ul data-testid="compare-lines">
++        {lines.map((l) => (
++          <li key={l} data-testid="compare-line">
++            {l}
++          </li>
++        ))}
++      </ul>
++    </section>
++  );
++}
++
++export const contribution = SheetMain.fill({ order: 26.7, Component: SheetCompare });
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index 1f2f69b..f0b1671 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -84,6 +84,17 @@ public class SheetController {
+         return service.consolidated(id.trim(), asOf.date().orElse(null));
+     }
+ 
++    /** The sheet's grades the comparison lists, in order. */
++    private static final java.util.List<String> GRADES = java.util.List.of("A", "B", "C");
++
++    /** This sheet compared with another: one line per grade, {@code <grade> <this sheet's
++     *  due-total> <the other's>}; no lines when the other sheet does not exist. While the screen has
++     *  an as-of date both are taken as of it. */
++    @GetMapping("/{id}/compare")
++    public java.util.List<String> compare(@PathVariable String id, @RequestParam String other) {
++        return service.compare(id.trim(), other.trim(), asOf.date().orElse(null), GRADES);
++    }
++
+     /** The people on the sheet and the other sheets of its tree whose name or an alias contains
+      *  the text (case ignored): the sheet's own first in list order, then the others' by sheet id. */
+     @GetMapping("/{id}/search")
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 8100c04..303cd92 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -162,6 +162,31 @@ public class SheetService {
+         return new Consolidated(count, due.toPlainString(), overdue.toPlainString(), gradeDueTotals, statusCounts);
+     }
+ 
++    /** This sheet compared with another, one line per grade (in grade order):
++     *  {@code <grade> <this sheet's due-total> <the other's>}, each the summary's due-total for the
++     *  grade (people not retired on it added up, n/a adding nothing; 0.00 for a grade nobody holds).
++     *  Taken now ({@code day} null) or as of {@code day}. A sheet that does not exist gives no lines. */
++    @Transactional(readOnly = true)
++    public java.util.List<String> compare(String id, String other, LocalDate day,
++            java.util.List<String> grades) {
++        if (other == null || other.isBlank() || !sheets.existsById(other) || !sheets.existsById(id)) {
++            return java.util.List.of();
++        }
++        java.util.Map<String, java.math.BigDecimal> mine = gradeDue(id, day);
++        java.util.Map<String, java.math.BigDecimal> theirs = gradeDue(other, day);
++        java.math.BigDecimal zero = java.math.BigDecimal.ZERO.setScale(2);
++        java.util.List<String> lines = new java.util.ArrayList<>();
++        for (String g : grades) {
++            lines.add(g + " " + mine.getOrDefault(g, zero).setScale(2).toPlainString() + " "
++                    + theirs.getOrDefault(g, zero).setScale(2).toPlainString());
++        }
++        return lines;
++    }
++
++    private java.util.Map<String, java.math.BigDecimal> gradeDue(String id, LocalDate day) {
++        return (day == null ? rollup.snapshot(id) : rollup.snapshotAsOf(id, day)).gradeDue();
++    }
++
+     /** One person found by a tree search: their sheet, name, grade in force on that sheet's today
+      *  (null when unknown) and due-total (plain, two decimals, or n/a). */
+     public record Found(String sheet, String name, String grade, String dueTotal) {

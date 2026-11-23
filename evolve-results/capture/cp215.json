@@ -1,0 +1,64 @@
+{
+  "checkpoint": 215,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp215_sheet-comparison",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A sheet id entry and a button compare this sheet with another: one line per grade of this sheet,\n<grade> <this sheet's summary due-total for the grade> <the other sheet's>, 0.00 for a grade the\nother sheet has no one on; a sheet that does not exist gives no lines.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA sheet id entry and a button compare this sheet with another: one line per grade of this sheet,\n<grade> <this sheet's summary due-total for the grade> <the other sheet's>, 0.00 for a grade the\nother sheet has no one on; a sheet that does not exist gives no lines.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "c2cf8c76136bba7446557915a3b9f821561d0c38",
+  "reset_sha": "",
+  "preagent_sha": "ed1d08620025f2d0eff415bd39064ae647a1a063",
+  "prev_sha": "ed1d08620025f2d0eff415bd39064ae647a1a063",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.096861,
+    "input_tokens": 56,
+    "output_tokens": 14559,
+    "cache_read_tokens": 1390365,
+    "cache_creation_tokens": 65923,
+    "num_turns": 28,
+    "duration_ms": 877490,
+    "duration_api_ms": 154623,
+    "model": "claude-opus-5-5",
+    "session_id": "eebc1d7c-63ab-4a8e-9a63-c9e93b72044c",
+    "stop_reason": "success",
+    "result_text": "The sheet comparison is working, but `bin/e2e` doesn't fully pass: 3 of the 4 tests pass and one fails in code I didn't change.\n\n**What I added**\n- **Server:** a new `GET /api/sheets/{id}/compare?other=<id>` endpoint (`SheetController.java`, `SheetService.compare`). It returns one line per grade A, B, C as `<grade> <this sheet's due-total> <the other sheet's>`. Both figures come from the same per-grade due-totals the existing consolidated figures use, so retired people are left out and n/a adds nothing. A grade with no one on the other sheet shows 0.00, a sheet id that doesn't exist gives no lines, and an as-of date on the screen applies to both sheets.\n- **Front end:** a new panel in `src/main/frontend/features/sheetcompare/sheetCompare.slot.tsx` with the `compare-sheet` box, the `compare` button and one `compare-line` per result. Old lines are cleared as soon as the button is pressed, so two comparisons with the same result can still be told apart. It writes nothing to the store or the audit file.\n\n**Test results**\n- **Passing:** \"sheet comparison\", the only test that uses compare. It checks `A 2.00 1.00 / B 1.00 0.00 / C 0.00 0.00`, no lines for a sheet that doesn't exist, and the figures after a retirement. Scenarios 1 and 3 also pass.\n- **Failing:** \"sheet comparison scenario 2\" never uses compare. It fails because the audit file has two more lines than the test expects:\n  ```\n  OPENING_SET sheet=\u2026 by=vic name=Ben period=2027-01 amount=0.00\n  OPENING_SET sheet=\u2026 by=vic name=Cam period=2027-01 amount=0.00\n  ```\n  The year-end rollover (`RolloverService.rollover`) writes these. Its documented rule is to write an opening line for every person whose due-total isn't n/a, even when the carried amount is 0.00. Ben and Cam aren't n/a at that point (the screen shows 7.50 and 0.00), so the code follows its own rule; the test expects no lines.\n\nI didn't change the rollover, because doing so would change existing documented behaviour that this request doesn't cover. Skipping the opening line when the carried amount is 0.00 would make scenario 2 pass, but other uses of the rollover may rely on those lines. Do you want me to make that change?",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.096861,
+        "num_turns": 28,
+        "duration_ms": 877490,
+        "duration_api_ms": 154623,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp215.agent.jsonl",
+  "agent_diff_file": "cp215.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
