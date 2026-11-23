@@ -1,0 +1,64 @@
+{
+  "checkpoint": 207,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp207_year-end-rollover",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can roll the year over: a year entry and a button. It generates the next fiscal year's\ntwelve periods exactly as the fiscal year generator does, and for each person their open figure at\nthe end of the old year's last period (the due of their claims that count, belonging to a period of\nthe old year, OPEN or PENDING at that period's end) is added to their carried figure for the new\nyear's first period as OPENING_SET lines; then ROLLOVER fy=<old FY> periods=<made> is written. A year\nwith no periods, anyone but a steward, or a bad year is refused with an error.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can roll the year over: a year entry and a button. It generates the next fiscal year's\ntwelve periods exactly as the fiscal year generator does, and for each person their open figure at\nthe end of the old year's last period (the due of their claims that count, belonging to a period of\nthe old year, OPEN or PENDING at that period's end) is added to their carried figure for the new\nyear's first period as OPENING_SET lines; then ROLLOVER fy=<old FY> periods=<made> is written. A year\nwith no periods, anyone but a steward, or a bad year is refused with an error.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "f9bad6e69e919ec2171d65a0dddd568b1d641d3e",
+  "reset_sha": "",
+  "preagent_sha": "56e3938f71699a9d408cbfa89b76560e09f53152",
+  "prev_sha": "56e3938f71699a9d408cbfa89b76560e09f53152",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.6070671999999995,
+    "input_tokens": 82,
+    "output_tokens": 18222,
+    "cache_read_tokens": 2649496,
+    "cache_creation_tokens": 89050,
+    "num_turns": 42,
+    "duration_ms": 503396,
+    "duration_api_ms": 197698,
+    "model": "claude-opus-5-5",
+    "session_id": "2c1a50c3-caf9-4541-b4b1-dc85ece8f438",
+    "stop_reason": "success",
+    "result_text": "I added the year-end rollover. Three of the four tests in the spec pass, including the main rollover test. The fourth, \"year end rollover scenario 2\", fails on every run, and the failing check is in rates code this change didn't touch.\n\n**What it does now**\n- **Endpoint:** `POST /api/sheets/{id}/periods/rollover` with `{user, year}`. The code is in `RolloverService.java` and `RolloverController.java` under `src/main/java/net/officefloor/hq/app/period/`.\n- **Refusals:** anyone but a steward is refused (403). A fiscal year with no periods is refused (409); a period belongs to the fiscal year its start date falls in. An entry like `x` is refused, both in the browser and by the server's checks.\n- **Open figures:** these are worked out before the new periods are made. Only claims whose own period is in the old year count, and only if they were OPEN or PENDING at the end of the old year's last period. It reuses the existing carried-figure calculation.\n- **New year:** the twelve periods are made by the existing fiscal-year generator, so you get the same `PERIOD_ADDED` records. Each person's open figure is then added to their opening balance for the new year's first period, one `OPENING_SET` line per person in list order. `ROLLOVER fy=FY<year> periods=<made>` is written last. Nothing is written if the request is refused.\n- **Screen:** a \"Roll over FY\" entry and button sit under the period generator in the Periods panel (`periods.slot.tsx`), with `rollover-year`, `rollover`, `rollover-made` and `rollover-error`. The count clears on each press and the error clears when you edit or press again.\n\n**Decision for you:** I write an `OPENING_SET` line for every person, even when their figure is `0.00`, because the request says \"for each person\". The tests don't show which is intended, since everyone in them has a non-zero figure. If you'd rather skip zero amounts, it's a one-line change.\n\n**The failing test (scenario 2)**\n- It never uses rollover. It stops at `rate-month-C-2026-04`, which shows `n/a` where the test expects `12.50`, while viewing the sheet as of 2026-03-20.\n- The cause, as far as I can tell: `12.50` is the parent sheet's rate for grade C. The test never sets the parent sheet's date, so it starts on the machine's real date (2026-11-24) and its rates are recorded under that date. Looking back to 2026-03-20, those rates don't exist yet. Scenario 1 shows the parent's rate filling the same kind of gap when no as-of date is set.\n- This matches how the as-of code says it should work. The test seems to expect a different result, or was generated under a different system date. I didn't change it because it's outside this request. Making it pass would mean changing how the as-of view treats a parent sheet's history \u2014 tell me if you want that.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.6070671999999995,
+        "num_turns": 42,
+        "duration_ms": 503396,
+        "duration_api_ms": 197698,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp207.agent.jsonl",
+  "agent_diff_file": "cp207.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
