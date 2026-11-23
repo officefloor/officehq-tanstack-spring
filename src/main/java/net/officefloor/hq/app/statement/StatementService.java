@@ -76,7 +76,7 @@ public class StatementService {
         boolean anyFigure = false;
         int counted = 0;
         for (Claim c : claims.findBySheetIdAndPersonId(sheetId, personId)) {
-            if (!c.getStatus().counts()) {
+            if (!person.counts(c.getStatus())) {
                 c.unbind();
                 continue;
             }

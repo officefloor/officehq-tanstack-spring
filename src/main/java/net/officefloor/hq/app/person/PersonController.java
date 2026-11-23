@@ -35,12 +35,16 @@ public class PersonController {
     public record RetireRequest(@NotBlank @Size(max = 200) String user, LocalDate from) {
     }
 
+    /** Put the person on hold ({@code held} true) or take them off it (false). */
+    public record HoldRequest(@NotBlank @Size(max = 200) String user, @NotNull Boolean held) {
+    }
+
     /** {@code retiredFrom} is null while the person is not retired; {@code retired} is whether a date is set. */
     public record PersonView(long id, String name, String grade, long version, boolean retired,
-            LocalDate retiredFrom) {
+            LocalDate retiredFrom, boolean held) {
         static PersonView of(Person p) {
             return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(), p.isRetired(),
-                    p.getRetiredFrom());
+                    p.getRetiredFrom(), p.isHeld());
         }
     }
 
@@ -74,6 +78,13 @@ public class PersonController {
     public PersonView retire(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody RetireRequest request) {
         return PersonView.of(service.retire(sheetId.trim(), request.user().trim(), id, request.from()));
+    }
+
+    /** Put the person on hold or take them off it. */
+    @PostMapping("/{id}/hold")
+    public PersonView hold(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody HoldRequest request) {
+        return PersonView.of(service.hold(sheetId.trim(), request.user().trim(), id, request.held()));
     }
 
     /** A save racing another save of the same person lost: refused as a stale edit. */

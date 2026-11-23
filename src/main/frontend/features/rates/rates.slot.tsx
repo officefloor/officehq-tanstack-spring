@@ -5,7 +5,7 @@ import { postJson } from '../../api/http';
 import { ClaimRow } from '../../slots/defs/claimRow';
 import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetMain } from '../../slots/defs/sheetMain';
-import { counts, useClaims } from '../claims/claims';
+import { countsFor, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
 import { GRADES, usePeople } from '../people/people';
 import type { Person } from '../people/people';
@@ -146,7 +146,7 @@ function personDue(person: Person, claims: Claim[], rate: RateOn, today: string)
   let total = 0n;
   let anyFigure = false;
   for (const c of claims) {
-    if (c.personId !== person.id || !counts(c)) continue;
+    if (c.personId !== person.id || !countsFor(c, person)) continue;
     const figure = countingFigure(c, person, rate);
     if (figure === null) continue;
     total += figure;

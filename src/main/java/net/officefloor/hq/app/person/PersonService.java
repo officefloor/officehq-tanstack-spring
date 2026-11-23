@@ -76,6 +76,25 @@ public class PersonService {
         return saved;
     }
 
+    /** Put a person on hold or take them off it: PERSON_HELD or PERSON_RELEASED, then the figures
+     *  that moved. Setting the state the person is already in changes nothing. */
+    @Transactional
+    public Person hold(String sheetId, String user, long id, boolean held) {
+        sheets.lock(sheetId, user);
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        if (person.isHeld() == held) {
+            return person;
+        }
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        person.setHeld(held);
+        Person saved = people.saveAndFlush(person);
+        audit.recordOnCommit((held ? "PERSON_HELD" : "PERSON_RELEASED") + " sheet=" + sheetId + " by=" + user
+                + " name=" + saved.getName());
+        rollup.recordChanges(sheetId, user, before);
+        return saved;
+    }
+
     private void audit(String event, String sheetId, String user, Person person) {
         audit.recordOnCommit(event + " sheet=" + sheetId + " by=" + user
                 + " name=" + person.getName() + " grade=" + person.getGrade());

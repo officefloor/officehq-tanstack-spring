@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.LocalDate;
+import net.officefloor.hq.app.claim.ClaimStatus;
 
 /** A person on a sheet: a name and a grade (A, B or C). */
 @Entity
@@ -31,6 +32,10 @@ public class Person {
      *  once, whatever the date; claims dated after it are refused. */
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
+
+    /** Whether the person is on hold: their OPEN claims then count in no live total. */
+    @Column(name = "held", nullable = false)
+    private boolean held;
 
     /** Bumped on every save; an edit made from an older version is refused. */
     @Version
@@ -89,5 +94,19 @@ public class Person {
     /** Whether a claim dated {@code date} is allowed: not after the retirement date. */
     public boolean acceptsClaimOn(LocalDate date) {
         return retiredFrom == null || !date.isAfter(retiredFrom);
+    }
+
+    public boolean isHeld() {
+        return held;
+    }
+
+    public void setHeld(boolean held) {
+        this.held = held;
+    }
+
+    /** Whether this person's claim in {@code status} counts toward live totals: OPEN and SETTLED do,
+     *  except that a held person's OPEN claims do not. */
+    public boolean counts(ClaimStatus status) {
+        return status.counts() && !(held && status == ClaimStatus.OPEN);
     }
 }

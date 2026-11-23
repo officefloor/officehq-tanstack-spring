@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
+import type { Person } from '../people/people';
 
 /** A claim; `amount` is a decimal string with exactly two decimals, `date` is yyyy-mm-dd. */
 export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus;
@@ -19,6 +20,11 @@ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
 
 /** Whether a claim counts toward claimed, due and every total: only OPEN and SETTLED do. */
 export const counts = (c: Claim): boolean => c.status === 'OPEN' || c.status === 'SETTLED';
+
+/** Whether a claim counts toward its person's live totals (and the sheet's and a period's): as
+ *  {@link counts}, except that a held person's OPEN claims do not. */
+export const countsFor = (c: Claim, person: Person | undefined): boolean =>
+  counts(c) && !(person?.held && c.status === 'OPEN');
 
 /** The query key for the sheet's claims; loading the sheet resets everything under ['sheet', id]. */
 export const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'] as const;

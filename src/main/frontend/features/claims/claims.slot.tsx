@@ -5,8 +5,9 @@ import { postJson, putJson } from '../../api/http';
 import { ClaimRow } from '../../slots/defs/claimRow';
 import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetMain } from '../../slots/defs/sheetMain';
+import { usePeople } from '../people/people';
 import type { Person } from '../people/people';
-import { AMOUNT, claimsKey, counts, sumAmounts, useClaims } from './claims';
+import { AMOUNT, claimsKey, countsFor, sumAmounts, useClaims } from './claims';
 import type { Claim, ClaimStatus } from './claims';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 
@@ -133,7 +134,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
 
   return (
     <>
-      <td data-testid="person-claimed">{sumAmounts(mine.filter(counts).map((c) => c.amount))}</td>
+      <td data-testid="person-claimed">{sumAmounts(mine.filter((c) => countsFor(c, person)).map((c) => c.amount))}</td>
       <td>
         <form data-testid="claim-form" onSubmit={submit}>
           <input
@@ -193,14 +194,19 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   );
 }
 
-/** The sheet's claimed-total: everyone's OPEN and SETTLED claims added up. */
+/** The sheet's claimed-total: everyone's OPEN and SETTLED claims added up (a held person's OPEN
+ *  claims left out). */
 function ClaimedTotal({ sheetId }: { sheetId: string; user: string }) {
   const claims = useClaims(sheetId);
+  const people = usePeople(sheetId);
+  const byId = new Map((people.data ?? []).map((p) => [p.id, p]));
   return (
     <section data-testid="claims-rollup">
       <p>
         Claimed total:{' '}
-        <strong data-testid="rollup-claimed-total">{sumAmounts((claims.data ?? []).filter(counts).map((c) => c.amount))}</strong>
+        <strong data-testid="rollup-claimed-total">{sumAmounts(
+            (claims.data ?? []).filter((c) => countsFor(c, byId.get(c.personId))).map((c) => c.amount),
+          )}</strong>
       </p>
     </section>
   );

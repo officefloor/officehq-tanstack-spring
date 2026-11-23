@@ -10,6 +10,8 @@ export type Person = {
   version: number;
   retired: boolean;
   retiredFrom: string | null;
+  /** Whether the person is on hold: their OPEN claims then count in no live total. */
+  held: boolean;
 };
 
 /** The search-param key of the "show retired" toggle: off unless set; loading a sheet leaves it. */

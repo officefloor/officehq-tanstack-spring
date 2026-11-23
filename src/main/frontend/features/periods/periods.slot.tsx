@@ -5,7 +5,7 @@ import { HttpError, postJson } from '../../api/http';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { ClaimRow } from '../../slots/defs/claimRow';
 import { SheetMain } from '../../slots/defs/sheetMain';
-import { counts, useClaims } from '../claims/claims';
+import { countsFor, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
 import { usePeople } from '../people/people';
 import type { Person } from '../people/people';
@@ -21,9 +21,9 @@ const EMPTY: Fields = { name: '', from: '', to: '' };
 function periodDue(period: Period, claims: Claim[], people: Person[], rate: RateOn): bigint {
   let total = 0n;
   for (const c of claims) {
-    if (!counts(c) || c.date < period.from || c.date > period.to) continue;
+    if (c.date < period.from || c.date > period.to) continue;
     const person = people.find((p) => p.id === c.personId);
-    if (!person) continue;
+    if (!person || !countsFor(c, person)) continue;
     total += countingFigure(c, person, rate) ?? 0n;
   }
   return total;
