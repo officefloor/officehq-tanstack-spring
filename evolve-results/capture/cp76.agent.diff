@@ -1,0 +1,23 @@
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index b91a3ce..fdbacc0 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -69,13 +69,17 @@ public class SheetService {
+         }
+     }
+ 
+-    /** Change the sheet's today. Once it is set, {@link TodayChanged} is published (periods past
++    /** Change the sheet's today. First a SNAPSHOT line per person records their due-total on the
++     *  day being left. Once it is set, {@link TodayChanged} is published (periods past
+      *  their grace days close on it), then the figures moved are recorded. */
+     @Transactional
+     public Sheet setToday(String id, String user, LocalDate today) {
+         requireWriter(id, user);
+         Sheet sheet = lock(id, user);
+         RollupService.Snapshot before = rollup.snapshot(id);
++        // Each person's due-total as it stood on the day being left, in list order.
++        before.people().values().forEach(f -> audit.recordOnCommit("SNAPSHOT sheet=" + id + " by=" + user
++                + " name=" + f.name() + " due-total=" + (f.due() == null ? "n/a" : f.due().toPlainString())));
+         sheet.setToday(today);
+         Sheet saved = sheets.saveAndFlush(sheet);
+         events.publishEvent(new TodayChanged(id, user, today, saved.getGraceDays()));
