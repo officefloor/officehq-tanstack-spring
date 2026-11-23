@@ -80,6 +80,10 @@ public class ClaimController {
     public record RejectRequest(@NotBlank @Size(max = 200) String user, @NotBlank @Size(max = 500) String reason) {
     }
 
+    /** A steward's re-settling of a SETTLED claim. */
+    public record ResettleRequest(@NotBlank @Size(max = 200) String user) {
+    }
+
     /** A steward's move of a claim to another person on the sheet. */
     public record ReassignRequest(@NotBlank @Size(max = 200) String user, @NotNull Long personId) {
     }
@@ -144,5 +148,12 @@ public class ClaimController {
     public ClaimView reassign(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody ReassignRequest request) {
         return view(sheetId.trim(), service.reassign(sheetId.trim(), request.user().trim(), id, request.personId()));
+    }
+
+    /** A steward re-settles a SETTLED claim at today's figure; refused (403/409) otherwise. */
+    @PostMapping("/claims/{id}/resettle")
+    public ClaimView resettle(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody ResettleRequest request) {
+        return view(sheetId.trim(), service.resettle(sheetId.trim(), request.user().trim(), id));
     }
 }

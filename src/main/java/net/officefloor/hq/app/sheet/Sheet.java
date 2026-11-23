@@ -198,9 +198,18 @@ public class Sheet {
      * rounded to two decimals by the claim's date (see {@link #roundingOn}); otherwise (or with no figure) 0.00.
      */
     public BigDecimal lateCharge(Claim claim, BigDecimal figure) {
+        return lateCharge(claim, figure, claim.getStatus().isOpen());
+    }
+
+    /** The late charge a claim with the given figure would bear as an open claim, whatever its status. */
+    public BigDecimal lateChargeAsOpen(Claim claim, BigDecimal figure) {
+        return lateCharge(claim, figure, true);
+    }
+
+    private BigDecimal lateCharge(Claim claim, BigDecimal figure, boolean open) {
         BigDecimal none = BigDecimal.ZERO.setScale(2);
         // A correction (a negative amount) carries no late charge.
-        if (figure == null || today == null || !claim.getStatus().isOpen() || claim.isCorrection()) {
+        if (figure == null || today == null || !open || claim.isCorrection()) {
             return none;
         }
         LocalDate dueBy = claim.getDueBy();

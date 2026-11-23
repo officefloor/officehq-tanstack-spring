@@ -23,7 +23,7 @@ const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
 
 /** What a claim's controls do: move it to a status, or a steward's approve or reject. */
 type Move = { kind: 'status'; status: ClaimStatus } | { kind: 'approve' } | { kind: 'reject'; reason: string }
-  | { kind: 'reassign'; personId: number };
+  | { kind: 'reassign'; personId: number } | { kind: 'resettle' };
 
 /** Why a move the server refused was refused, as the row shows it. */
 function refusal(move: Move, claim: Claim, user: string): string {
@@ -34,6 +34,9 @@ function refusal(move: Move, claim: Claim, user: string): string {
   }
   if (move.kind === 'reassign') {
     return 'This claim cannot be reassigned: only a steward can move a DRAFT, OPEN or PENDING claim to another person.';
+  }
+  if (move.kind === 'resettle') {
+    return 'This claim cannot be re-settled: only a steward can re-settle a SETTLED claim in an open period.';
   }
   if (move.kind === 'reject') return 'This claim cannot be rejected: only a steward can reject a PENDING claim.';
   if (move.status === 'SETTLED' && claim.openedBy === user) return 'You opened this claim, so someone else must settle it.';
@@ -56,6 +59,8 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: 
         ? postJson<Claim>(`${base}/status`, { user, status: m.status })
         : m.kind === 'approve'
           ? postJson<Claim>(`${base}/approve`, { user })
+          : m.kind === 'resettle'
+          ? postJson<Claim>(`${base}/resettle`, { user })
           : m.kind === 'reassign'
             ? postJson<Claim>(`${base}/reassign`, { user, personId: m.personId })
             : postJson<Claim>(`${base}/reject`, { user, reason: m.reason }),
@@ -139,6 +144,9 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: 
         }}
       >
         Reassign
+      </button>{' '}
+      <button type="button" data-testid="claim-resettle" disabled={move.isPending} onClick={() => run({ kind: 'resettle' })}>
+        Re-settle
       </button>
       {error && (
         <span role="alert" data-testid="claim-error">

@@ -261,6 +261,47 @@ public class ClaimService {
         return saved;
     }
 
+    /**
+     * A steward re-settles a SETTLED claim in an open period: its due is frozen again at the figure
+     * it would have today as an open claim bound by no statement (today's rates, grades, floor and
+     * late charge). The status log gains a SETTLED line for it.
+     */
+    @Transactional
+    public Claim resettle(String sheetId, String user, long id) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (roles.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can re-settle a claim");
+        }
+        if (claim.getStatus() != ClaimStatus.SETTLED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a SETTLED claim can be re-settled");
+        }
+        periods.requireOpen(sheetId, claim.getDate());
+        Person person = person(sheetId, claim.getPersonId());
+        String old = dueText(claim);
+        BigDecimal figure = liveFigure(sheet, claim, person);
+        claim.setSettledDue(figure == null ? null : figure.add(sheet.lateChargeAsOpen(claim, figure)));
+        Claim saved = claims.saveAndFlush(claim);
+        logStatus(sheet, user, saved, person);
+        audit.recordOnCommit(auditLine("CLAIM_RESETTLED", sheetId, user, person, saved, saved.getNumber())
+                + " old=" + old + " new=" + dueText(saved));
+        rollup.recordChanges(sheetId, user, before);
+        return saved;
+    }
+
+    /** A claim's figure from the grade's rate in force on its date, raised to the sheet's floor,
+     *  ignoring any statement and late charge; null when no rate applies. */
+    private BigDecimal liveFigure(Sheet sheet, Claim claim, Person person) {
+        RoundingMode rounding = sheet.roundingOn(claim.roundingDay(number -> claims
+                .findBySheetIdAndPersonIdAndNumber(sheet.getId(), claim.getPersonId(), number)
+                .map(Claim::getDate)));
+        return rates.inForce(sheet.getId(), person.gradeOn(claim.getDate()), claim.getDate())
+                .map(r -> r.dueOn(claim.getAmount(), rollup.floor(sheet.getId()), rounding))
+                .orElse(null);
+    }
+
     /** The PENDING claim a steward is to approve or reject, in an open period. */
     private Claim pending(String sheetId, String user, long id) {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
