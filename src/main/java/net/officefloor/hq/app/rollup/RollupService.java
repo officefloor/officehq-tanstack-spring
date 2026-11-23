@@ -92,7 +92,7 @@ public class RollupService {
             BigDecimal overdue = ZERO;
             boolean anyFigure = false;
             for (Claim c : byPerson.getOrDefault(p.getId(), List.of())) {
-                if (!p.counts(c) || c.isDeferredOn(today)) {
+                if (!p.counts(c, today) || c.isDeferredOn(today)) {
                     continue;
                 }
                 claimed = claimed.add(c.getAmount());
@@ -164,7 +164,7 @@ public class RollupService {
         for (Claim c : all) {
             Person p = byId.get(c.getPersonId());
             if (p == null || c.isDeferredOn(today) || c.getDate().isBefore(from) || c.getDate().isAfter(to)
-                    || !countsAsOf(p, c, statusAsOf(c, logs.getOrDefault(c.getId(), List.of()), to))) {
+                    || !countsAsOf(p, c, statusAsOf(c, logs.getOrDefault(c.getId(), List.of()), to), today)) {
                 continue;
             }
             BigDecimal figure = figure(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate()),
@@ -236,15 +236,16 @@ public class RollupService {
 
     /** Whether a person's claim counts, taken at {@code status}: as {@link Person#counts}, by that
      *  status (OPEN, PENDING and SETTLED do, except a claim open then and now, dated in a hold and
-     *  not bound by a statement). */
-    private static boolean countsAsOf(Person p, Claim c, ClaimStatus status) {
+     *  not bound by a statement, and dated in a hold or with its person's retirement date reached
+     *  on the sheet's {@code today}). */
+    private static boolean countsAsOf(Person p, Claim c, ClaimStatus status, LocalDate today) {
         if (status == null || !status.counts()) {
             return false;
         }
         // A hold leaves out, as the live rules say, a claim that is open now and not bound by a
         // statement: one since settled or voided is no longer held back.
         boolean bound = c.isStated() && c.getStatus() != ClaimStatus.PENDING;
-        return !(status.isOpen() && c.getStatus().isOpen() && !bound && p.heldOn(c.getDate()));
+        return !(status.isOpen() && c.getStatus().isOpen() && !bound && p.leavesOut(c, today));
     }
 
     /** Whether a claim is overdue: open (OPEN or PENDING) with its due-by before the sheet's today. */

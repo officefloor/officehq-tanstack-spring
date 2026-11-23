@@ -22,6 +22,9 @@ export type Person = {
   /** The person's own terms in days, or null when they have none (their grade's, else the
    *  sheet's, terms apply to their new claims). */
   terms: number | null;
+  /** Whether the person's retirement date is reached on the sheet's today: their open claims not
+   *  bound by a statement then count in no live total, as a hold's would. */
+  retiredNow: boolean;
 };
 
 /** The person's grade in force on a day (yyyy-mm-dd): the one with the latest from-date on or before it. */
@@ -52,6 +55,12 @@ export function usePeople(sheetId: string) {
     queryKey: peopleKey(sheetId),
     queryFn: () => getJson<Person[]>(`/api/sheets/${encodeURIComponent(sheetId)}/people`),
   });
+}
+
+/** Whether a person's open claim dated on a day (yyyy-mm-dd), not bound by a statement, is left out
+ *  of the live totals: dated within one of their holds, or their retirement date is reached. */
+export function leavesOut(person: Person, day: string): boolean {
+  return heldOn(person, day) || person.retiredNow === true;
 }
 
 /** Whether a day (yyyy-mm-dd) falls within any of the person's holds. */

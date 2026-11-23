@@ -51,15 +51,16 @@ public class PersonController {
     public record GradeView(LocalDate from, String grade) {
     }
 
-    /** {@code grades} is every grade held, earliest first; {@code grade} is the grade in force on the sheet's today; {@code retiredFrom} is null while the person is not retired; {@code retired} is whether a date is set; {@code held} is whether the person has any hold; {@code holds} are their holds in the order made; {@code terms} is the person's own terms in days, or null when they have none. */
+    /** {@code grades} is every grade held, earliest first; {@code grade} is the grade in force on the sheet's today; {@code retiredFrom} is null while the person is not retired; {@code retired} is whether a date is set; {@code retiredNow} is whether the retirement date is reached on the sheet's today (the person's open claims not bound by a statement then count in no live total); {@code held} is whether the person has any hold; {@code holds} are their holds in the order made; {@code terms} is the person's own terms in days, or null when they have none. */
     public record PersonView(long id, String name, String grade, long version, boolean retired,
-            LocalDate retiredFrom, boolean held, List<GradeView> grades, List<HoldView> holds, Integer terms) {
+            LocalDate retiredFrom, boolean held, List<GradeView> grades, List<HoldView> holds, Integer terms,
+            boolean retiredNow) {
         static PersonView of(Person p, LocalDate today) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.isHeld(),
                     p.gradeHistory().stream().map(g -> new GradeView(g.getFromDate(), g.getGrade())).toList(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFromDate(), h.getToDate())).toList(),
-                    p.getTerms());
+                    p.getTerms(), p.retiredOn(today));
         }
     }
 

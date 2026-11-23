@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
-import { heldOn } from '../people/people';
+import { leavesOut } from '../people/people';
 import type { Person } from '../people/people';
 import { hundredths, showHundredths } from '../rates/rates';
 
@@ -61,10 +61,11 @@ export const counts = (c: Claim): boolean => isOpen(c) || c.status === 'SETTLED'
 export const boundByStatement = (c: Claim): boolean => c.stated && c.status !== 'PENDING';
 
 /** Whether a claim counts toward its person's live totals (and the sheet's and a period's): as
- *  {@link counts}, except that a deferred claim does not, nor does an open claim dated within one
- *  of its person's holds and not bound by a statement. */
+ *  {@link counts}, except that a deferred claim does not, nor does an open claim not bound by a
+ *  statement that is dated within one of its person's holds or whose person's retirement date is
+ *  reached. */
 export const countsFor = (c: Claim, person: Person | undefined): boolean =>
-  counts(c) && !c.deferred && !(person !== undefined && isOpen(c) && !boundByStatement(c) && heldOn(person, c.date));
+  counts(c) && !c.deferred && !(person !== undefined && isOpen(c) && !boundByStatement(c) && leavesOut(person, c.date));
 
 /** The status a claim had at the end of a day (yyyy-mm-dd), as its status log records it (the log's
  *  dates are the sheet's today when each change was made): the last line on or before the day; null
@@ -81,7 +82,7 @@ export function statusAsOf(c: Claim, day: string): ClaimStatus | null {
 /** Whether a claim counts toward its person's figure for a period ending on {@code day}: by the
  *  status it had at the end of that day ({@link statusAsOf}) — OPEN, PENDING and SETTLED do — and,
  *  as the live rules say, not while deferred, nor a claim open then and now, dated within one of its
- *  person's holds and not bound by a statement. */
+ *  person's holds (or with its person's retirement date reached) and not bound by a statement. */
 export function countsAsOf(c: Claim, person: Person | undefined, day: string): boolean {
   const status = statusAsOf(c, day);
   if (status !== 'OPEN' && status !== 'PENDING' && status !== 'SETTLED') return false;
@@ -89,7 +90,7 @@ export function countsAsOf(c: Claim, person: Person | undefined, day: string): b
   // A hold leaves out, as the live rules say, a claim open now (and then) and not bound by a
   // statement: one since settled or voided is no longer held back.
   const open = (status === 'OPEN' || status === 'PENDING') && isOpen(c);
-  return !(person !== undefined && open && !boundByStatement(c) && heldOn(person, c.date));
+  return !(person !== undefined && open && !boundByStatement(c) && leavesOut(person, c.date));
 }
 
 /** The query key for the sheet's claims; loading the sheet resets everything under ['sheet', id]. */

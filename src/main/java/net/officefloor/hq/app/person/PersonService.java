@@ -80,17 +80,20 @@ public class PersonService {
         return saved;
     }
 
-    /** Retire a person from a date; a missing date takes the sheet's today. */
+    /** Retire a person from a date (a missing date takes the sheet's today): PERSON_RETIRED, then
+     *  the figures that moved. */
     @Transactional
     public Person retire(String sheetId, String user, long id, LocalDate from) {
         sheets.lock(sheetId, user);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         LocalDate day = from != null ? from : sheets.today(sheetId);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         person.setRetiredFrom(day);
         Person saved = people.saveAndFlush(person);
         audit.recordOnCommit("PERSON_RETIRED sheet=" + sheetId + " by=" + user
                 + " name=" + saved.getName() + " from=" + day);
+        rollup.recordChanges(sheetId, user, before);
         return saved;
     }
 

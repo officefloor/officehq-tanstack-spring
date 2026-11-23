@@ -164,15 +164,29 @@ public class Person {
         return holds.stream().anyMatch(h -> h.covers(day));
     }
 
-    /** Whether this person's claim counts toward live totals: OPEN, PENDING and SETTLED do, except
-     *  an open (OPEN or PENDING) claim dated within one of the person's holds and not bound by a
-     *  statement (a PENDING claim is not bound). */
-    public boolean counts(Claim claim) {
+    /** Whether the person's retirement date is reached on {@code today}: retired, and the day on or
+     *  after the retirement date. */
+    public boolean retiredOn(LocalDate today) {
+        return retiredFrom != null && today != null && !today.isBefore(retiredFrom);
+    }
+
+    /** Whether an open claim, not bound by a statement, is left out of the live totals on
+     *  {@code today}: dated within one of the person's holds, or the person's retirement date is
+     *  reached. */
+    public boolean leavesOut(Claim claim, LocalDate today) {
+        return heldOn(claim.getDate()) || retiredOn(today);
+    }
+
+    /** Whether this person's claim counts toward live totals on {@code today}: OPEN, PENDING and
+     *  SETTLED do, except an open (OPEN or PENDING) claim not bound by a statement (a PENDING claim
+     *  is not bound) that is dated within one of the person's holds, or whose person's retirement
+     *  date is reached. */
+    public boolean counts(Claim claim, LocalDate today) {
         ClaimStatus status = claim.getStatus();
         if (!status.counts()) {
             return false;
         }
         boolean bound = claim.isStated() && status != ClaimStatus.PENDING;
-        return !(status.isOpen() && !bound && heldOn(claim.getDate()));
+        return !(status.isOpen() && !bound && leavesOut(claim, today));
     }
 }
