@@ -63,6 +63,7 @@ public class RateService {
         if (from != null && to != null && to.isBefore(from)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A rate cannot end before it starts");
         }
+        sheets.requireWriter(sheetId, user);
         sheets.load(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         BigDecimal value = pct.setScale(2, RoundingMode.UNNECESSARY);

@@ -3,9 +3,10 @@ package net.officefloor.hq.app.role;
 import java.util.Locale;
 import java.util.Optional;
 
-/** The role a user name has on a sheet; any name not given one is a clerk. */
+/** The role a user name has on a sheet; any name not given one is a clerk. A viewer sees the
+ *  sheet but may change nothing on it. */
 public enum Role {
-    CLERK, STEWARD;
+    CLERK, STEWARD, VIEWER;
 
     /** The role as stored, shown and audited (lower case). */
     public String code() {

@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { ClaimRow } from '../../slots/defs/claimRow';
@@ -9,6 +8,7 @@ import type { Claim } from '../claims/claims';
 import type { Person } from '../people/people';
 import { NA } from '../rates/rates';
 import { statementsKey, useStatements } from './statements';
+import { useRowError } from '../people/rowError';
 
 function StatementsHead() {
   return <th>Statements</th>;
@@ -17,7 +17,7 @@ function StatementsHead() {
 /** A person's statement count, the last statement's due-total and date, and the button that takes one. */
 function PersonStatements({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
   const summary = (useStatements(sheetId).data ?? []).find((s) => s.personId === person.id);
-  const [error, setError] = useState('');
+  const { error, setError, act } = useRowError(person.id);
   const queryClient = useQueryClient();
   const once = useSubmitOnce();
   const take = useMutation({
@@ -41,7 +41,7 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
         data-testid="person-statement"
         disabled={take.isPending}
         onClick={() => {
-          setError('');
+          act();
           once(() => take.mutateAsync());
         }}
       >

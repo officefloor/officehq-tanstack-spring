@@ -54,7 +54,7 @@ export const DEFAULT_TERMS = 14;
 export const DAYS = /^\d{1,5}$/;
 
 /** The roles a user name can be given. */
-export const ROLES = ['clerk', 'steward'] as const;
+export const ROLES = ['clerk', 'steward', 'viewer'] as const;
 
 /** The actions the permission matrix governs; each is the setting perm-<action>. */
 export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;

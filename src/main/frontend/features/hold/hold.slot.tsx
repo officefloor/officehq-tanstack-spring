@@ -5,6 +5,7 @@ import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { peopleKey } from '../people/people';
 import type { Person } from '../people/people';
+import { useRowError } from '../people/rowError';
 
 function HoldHead() {
   return <th>Hold</th>;
@@ -18,7 +19,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 function PersonHold({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [error, setError] = useState('');
+  const { error, setError, act } = useRowError(person.id);
   const queryClient = useQueryClient();
   const once = useSubmitOnce();
   const hold = useMutation({
@@ -71,7 +72,7 @@ function PersonHold({ sheetId, user, person }: { sheetId: string; user: string; 
         data-testid="person-hold-toggle"
         disabled={hold.isPending}
         onClick={() => {
-          setError('');
+          act();
           const f = from.trim();
           const t = to.trim();
           if ((f !== '' && !DATE.test(f)) || (t !== '' && !DATE.test(t))) {

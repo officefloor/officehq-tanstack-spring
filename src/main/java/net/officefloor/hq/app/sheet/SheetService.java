@@ -3,10 +3,15 @@ package net.officefloor.hq.app.sheet;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import net.officefloor.hq.app.role.Role;
+import net.officefloor.hq.app.role.SheetRole;
+import net.officefloor.hq.app.role.SheetRoleRepository;
 import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Sheets. Each sheet carries its own "today" ({@link #today(String)}): any feature that decides
@@ -19,9 +24,11 @@ public class SheetService {
     private final SheetRepository sheets;
     private final Clock clock;
     private final RollupService rollup;
+    private final SheetRoleRepository roles;
 
-    public SheetService(SheetRepository sheets, RollupService rollup) {
+    public SheetService(SheetRepository sheets, RollupService rollup, SheetRoleRepository roles) {
         this.rollup = rollup;
+        this.roles = roles;
         this.sheets = sheets;
         this.clock = Clock.systemDefaultZone();
     }
@@ -37,9 +44,21 @@ public class SheetService {
         return sheets.findById(sheetId).map(Sheet::getToday).orElseGet(() -> LocalDate.now(clock));
     }
 
+    /** Refuses any change by a user whose role on the sheet is viewer: a viewer may change nothing.
+     *  Every change to a sheet passes here (through {@link #lock} or directly) before it writes. */
+    @Transactional(readOnly = true)
+    public void requireWriter(String id, String user) {
+        boolean viewer = roles.findBySheetIdAndUserName(id, user).map(SheetRole::getRole)
+                .filter(r -> r == Role.VIEWER).isPresent();
+        if (viewer) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "A viewer may change nothing");
+        }
+    }
+
     /** Change the sheet's today. */
     @Transactional
     public Sheet setToday(String id, String user, LocalDate today) {
+        requireWriter(id, user);
         Sheet sheet = load(id, user);
         RollupService.Snapshot before = rollup.snapshot(id);
         sheet.setToday(today);
@@ -52,6 +71,7 @@ public class SheetService {
      *  not interleave on one sheet, such as giving out claim numbers, take this lock first. */
     @Transactional
     public Sheet lock(String id, String user) {
+        requireWriter(id, user);
         // Lock before anything reads the sheet: a copy read earlier in the transaction would be
         // returned as it was, without the changes committed while this one waited for the lock.
         return sheets.findLockedById(id).orElseGet(() -> {

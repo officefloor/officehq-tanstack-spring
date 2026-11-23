@@ -38,6 +38,7 @@ public class PersonService {
 
     @Transactional
     public Person add(String sheetId, String user, String name, String grade) {
+        sheets.requireWriter(sheetId, user);
         sheets.load(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         String trimmed = name.trim();
@@ -51,6 +52,7 @@ public class PersonService {
     @Transactional
     public Person update(String sheetId, String user, long id, Long version, String name, String grade,
             LocalDate gradeFrom) {
+        sheets.requireWriter(sheetId, user);
         Person person = people.findForUpdateByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         if (version == null || version != person.getVersion()) {

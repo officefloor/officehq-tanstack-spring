@@ -7,6 +7,7 @@ import { asFlag, useSearchParam } from '../../url/useSearchParam';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { SHOW_RETIRED, peopleKey } from '../people/people';
 import type { Person } from '../people/people';
+import { useRowError } from '../people/rowError';
 
 /** The "show retired" toggle: off when the screen first opens, kept in the URL so loading a sheet
  *  leaves it as it is. */
@@ -35,7 +36,7 @@ function RetiredHead() {
  *  (the sheet's today when left blank). */
 function PersonRetire({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
   const [date, setDate] = useState('');
-  const [error, setError] = useState('');
+  const { error, setError, act } = useRowError(person.id);
   const queryClient = useQueryClient();
   const once = useSubmitOnce();
   const retire = useMutation({
@@ -68,7 +69,7 @@ function PersonRetire({ sheetId, user, person }: { sheetId: string; user: string
         data-testid="person-retire"
         disabled={retire.isPending}
         onClick={() => {
-          setError('');
+          act();
           const from = date.trim();
           if (from !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(from)) {
             setError('Enter a date (yyyy-mm-dd).');
