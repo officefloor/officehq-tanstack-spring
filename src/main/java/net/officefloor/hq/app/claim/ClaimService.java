@@ -144,7 +144,7 @@ public class ClaimService {
      * Add a line to a DRAFT claim: a label (trimmed, not blank), a whole quantity of at least 1 and a
      * unit amount of no more than two decimals, not negative. The claim's amount becomes its lines'
      * quantities times their unit amounts, added up. It counts as editing the claim (the user becomes
-     * the one who last edited it). Written as CLAIM_LINE_ADDED with the new amount, ending with
+     * the one who last edited it). Written as CLAIM_LINE_ADDED with the new amount, followed by
      * label, qty and unit. Refused (409) for a claim that is not a DRAFT or whose due-by is in a
      * closed period, (423) for one another user's editor locks, and as any change by a viewer or on
      * an archived sheet.
@@ -189,8 +189,8 @@ public class ClaimService {
         claim.setEditedBy(user);
         Claim saved = claims.saveAndFlush(claim);
         Person person = person(sheetId, saved.getPersonId());
-        audit.recordOnCommit(auditLine("CLAIM_LINE_ADDED", sheetId, user, person, saved, saved.getNumber()),
-                " label=" + line.getLabel() + " qty=" + line.getQty() + " unit=" + line.getUnit().toPlainString());
+        audit.recordOnCommit(auditLine("CLAIM_LINE_ADDED", sheetId, user, person, saved, saved.getNumber())
+                + " label=" + line.getLabel() + " qty=" + line.getQty() + " unit=" + line.getUnit().toPlainString());
         rollup.recordChanges(sheetId, user, before);
         return saved;
     }

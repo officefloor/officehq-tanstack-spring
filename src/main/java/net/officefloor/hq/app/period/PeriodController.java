@@ -46,7 +46,7 @@ public class PeriodController {
      *  {@code personOpenings} each person's opening balance for the period, by person id. */
     public record PeriodView(long id, String name, LocalDate from, LocalDate to, boolean closed,
             String closedTotal, Map<Long, String> personTotals, boolean soft, Integer cap,
-            Map<Long, String> personCarried, Map<Long, String> personOpenings) {
+            Map<Long, String> personCarried, Map<Long, String> personOpenings, boolean locked) {
         static PeriodView of(Period p) {
             Map<Long, String> totals = new TreeMap<>();
             p.getPersonTotals().forEach((person, total) ->
@@ -64,7 +64,7 @@ public class PeriodController {
             return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(),
                     p.getClosedTotal() == null ? null
                             : p.getClosedTotal().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                    totals, p.isSoftClosed(), p.getClaimCap(), carried, openings);
+                    totals, p.isSoftClosed(), p.getClaimCap(), carried, openings, p.isLocked());
         }
     }
 
@@ -145,6 +145,20 @@ public class PeriodController {
     public PeriodView reopen(@PathVariable String sheetId, @PathVariable String name,
             @Valid @RequestBody ActionRequest request) {
         return PeriodView.of(service.reopen(sheetId.trim(), request.user().trim(), name));
+    }
+
+    /** Lock a period so it cannot be reopened; refused unless the user is a steward (403) and the period is unlocked (409). */
+    @PostMapping("/{name}/lock")
+    public PeriodView lock(@PathVariable String sheetId, @PathVariable String name,
+            @Valid @RequestBody ActionRequest request) {
+        return PeriodView.of(service.lock(sheetId.trim(), request.user().trim(), name));
+    }
+
+    /** Unlock a locked period; refused unless the user is a steward (403) and the period is locked (409). */
+    @PostMapping("/{name}/unlock")
+    public PeriodView unlock(@PathVariable String sheetId, @PathVariable String name,
+            @Valid @RequestBody ActionRequest request) {
+        return PeriodView.of(service.unlock(sheetId.trim(), request.user().trim(), name));
     }
 
     /** A concurrent add that hit the unique-name index is refused like any other duplicate. */

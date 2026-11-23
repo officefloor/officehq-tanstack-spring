@@ -67,7 +67,7 @@ export function personPeriodCarried(
   return total;
 }
 
-/** A period's closed flag (yes, soft or no) and the buttons that close, soft-close and reopen it; a refused action shows an error. */
+/** A period's closed flag (yes, soft or no) and the buttons that close, soft-close, reopen, lock and unlock it; a refused action shows an error. */
 function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string; period: Period }) {
   const [error, setError] = useState('');
   const queryClient = useQueryClient();
@@ -120,6 +120,26 @@ function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string;
           : 'That period could not be reopened.',
       ),
   });
+  const lockAction = (action: 'lock' | 'unlock') => ({
+    mutationFn: () =>
+      postJson<Period>(
+        `/api/sheets/${encodeURIComponent(sheetId)}/periods/${encodeURIComponent(period.name)}/${action}`,
+        { user },
+      ),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+    },
+    onError: (e: Error) =>
+      setError(
+        e instanceof HttpError && e.status === 403
+          ? `Only a steward may ${action} a period.`
+          : action === 'lock'
+            ? 'That period is already locked.'
+            : 'That period is not locked.',
+      ),
+  });
+  const lock = useMutation(lockAction('lock'));
+  const unlock = useMutation(lockAction('unlock'));
   return (
     <>
       <td data-testid="period-closed">{period.closed ? 'yes' : period.soft ? 'soft' : 'no'}</td>
@@ -156,6 +176,28 @@ function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string;
           }}
         >
           Reopen
+        </button>{' '}
+        <button
+          type="button"
+          data-testid="period-lock"
+          disabled={lock.isPending}
+          onClick={() => {
+            setError('');
+            once(() => lock.mutateAsync());
+          }}
+        >
+          Lock
+        </button>{' '}
+        <button
+          type="button"
+          data-testid="period-unlock"
+          disabled={unlock.isPending}
+          onClick={() => {
+            setError('');
+            once(() => unlock.mutateAsync());
+          }}
+        >
+          Unlock
         </button>
         {error && (
           <span role="alert" data-testid="period-error">
@@ -394,6 +436,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
             <th></th>
             <th>Fiscal year</th>
             <th>Cap</th>
+            <th>Locked</th>
           </tr>
         </thead>
         <tbody>
@@ -408,6 +451,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
               <PeriodClose sheetId={sheetId} user={user} period={p} />
               <td data-testid="period-fy">{fiscalYearOf(p.from, fiscalStart)}</td>
               <td data-testid="period-cap">{p.cap ?? ''}</td>
+              <td data-testid="period-locked">{p.locked ? 'yes' : 'no'}</td>
             </tr>
           ))}
         </tbody>

@@ -20,6 +20,8 @@ export type Period = {
   personOpenings?: Record<string, string>;
   /** The most OPEN or PENDING claims a person may have in the period; null for no cap. */
   cap: number | null;
+  /** Locked by a steward: it cannot be reopened while locked. */
+  locked?: boolean;
 };
 
 /** The query key for the sheet's periods; loading the sheet resets everything under ['sheet', id]. */

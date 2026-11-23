@@ -1,0 +1,2 @@
+-- A locked period cannot be reopened until a steward unlocks it.
+ALTER TABLE period ADD COLUMN locked BOOLEAN DEFAULT FALSE NOT NULL;

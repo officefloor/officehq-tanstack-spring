@@ -199,9 +199,42 @@ public class PeriodService {
         if (!period.isClosed() && !period.isSoftClosed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "That period is not closed");
         }
+        if (period.isLocked()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "That period is locked");
+        }
         period.reopen();
         Period saved = periods.saveAndFlush(period);
         audit.recordOnCommit("PERIOD_REOPENED sheet=" + sheetId + " by=" + user + " period=" + saved.getName());
+        return saved;
+    }
+
+    /** Lock a period so it cannot be reopened. Only a steward may; refused when it is already locked. */
+    @Transactional
+    public Period lock(String sheetId, String user, String name) {
+        return setLocked(sheetId, user, name, true);
+    }
+
+    /** Unlock a locked period. Only a steward may; refused when it is not locked. */
+    @Transactional
+    public Period unlock(String sheetId, String user, String name) {
+        return setLocked(sheetId, user, name, false);
+    }
+
+    private Period setLocked(String sheetId, String user, String name, boolean locked) {
+        sheets.lock(sheetId, user);
+        if (roles.roleOf(sheetId, user) != net.officefloor.hq.app.role.Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward may lock or unlock a period");
+        }
+        Period period = periods.findBySheetIdAndName(sheetId, name.trim())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such period"));
+        if (period.isLocked() == locked) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    locked ? "That period is already locked" : "That period is not locked");
+        }
+        period.setLocked(locked);
+        Period saved = periods.saveAndFlush(period);
+        audit.recordOnCommit((locked ? "PERIOD_LOCKED" : "PERIOD_UNLOCKED") + " sheet=" + sheetId + " by=" + user
+                + " period=" + saved.getName());
         return saved;
     }
 
