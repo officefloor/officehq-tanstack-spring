@@ -43,7 +43,7 @@ public class Claim {
     private ClaimStatus status = ClaimStatus.DRAFT;
 
     /** The claim's number as shown, given when it is opened and kept if it is voided; none for a draft:
-     *  a sheet-wide number (1, 2, ...) or, under period numbering, a period number (P1-1, X-1). */
+     *  a sheet-wide number (1, 2, ... before fiscal-year numbering; FY2026-1, ... since) or, under period numbering, a period number (P1-1, X-1). */
     @Column(name = "claim_number")
     private String number;
 
@@ -281,6 +281,13 @@ public class Claim {
     /** Give the claim a sheet-wide number. */
     public void setNumber(long number) {
         this.number = Long.toString(number);
+        this.numberSeries = null;
+        this.numberSeq = null;
+    }
+
+    /** Give the claim a sheet-wide number within a fiscal year: shown as FY<year>-<number>. */
+    public void setFiscalNumber(int year, long number) {
+        this.number = "FY" + year + "-" + number;
         this.numberSeries = null;
         this.numberSeq = null;
     }

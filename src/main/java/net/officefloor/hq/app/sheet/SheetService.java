@@ -211,6 +211,45 @@ public class SheetService {
         return number;
     }
 
+    /** The fiscal year (FY{@code yyyy}, by the calendar year it starts in) a day falls in on the
+     *  sheet, by the sheet's fiscal start month. */
+    public int fiscalYearOf(String id, LocalDate day) {
+        int start = sheets.findById(id).map(Sheet::getFiscalStartMonth).orElse(1);
+        return day.getMonthValue() >= start ? day.getYear() : day.getYear() - 1;
+    }
+
+    /** Give out the sheet's next claim number within a fiscal year. The sheets of a tree share one
+     *  sequence per fiscal year: the number is the next after the last given in that year anywhere
+     *  in the sheet's tree (1 first). Locked as {@link #nextClaimNumber} is. */
+    @Transactional
+    public long nextFiscalClaimNumber(String id, String user, int year) {
+        lock(id, user);
+        String top = top(id);
+        if (!top.equals(id)) {
+            sheets.findLockedById(top);
+        }
+        Long last = sheets.maxLastFiscalClaimNumber(tree(id), year);
+        long number = (last == null ? 0 : last) + 1;
+        sheets.saveLastFiscalClaimNumber(id, year, number);
+        return number;
+    }
+
+    /** The top sheet of a sheet's tree (the sheet itself when it has no parent). */
+    private String top(String id) {
+        String top = id;
+        java.util.Set<String> seen = new java.util.HashSet<>(java.util.List.of(id));
+        java.util.Optional<String> first = sheets.findById(id).map(Sheet::getParentId);
+        for (String at = first.orElse(null); at != null && seen.add(at); ) {
+            java.util.Optional<String> parent = sheets.findById(at).map(Sheet::getParentId);
+            if (parent.isEmpty()) {
+                break;
+            }
+            top = at;
+            at = parent.get();
+        }
+        return top;
+    }
+
     private Sheet create(String id, String user) {
         try {
             return sheets.saveAndFlush(new Sheet(id, user, Instant.now(clock), LocalDate.now(clock)));

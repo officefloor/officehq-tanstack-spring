@@ -1017,11 +1017,16 @@ public class ClaimService {
 
     /** Give a claim being opened its number: while period numbering is on (a from-date set and the
      *  sheet's today on or after it) the next in the period its due-by falls in, or in the X sequence
-     *  when it is in no period; otherwise the sheet's next sheet-wide number. */
+     *  when it is in no period; otherwise the sheet's next sheet-wide number within the fiscal year
+     *  of its due-by (FY<year>-<n>, shared across the tree). */
     private void number(String sheetId, String user, Claim claim) {
         Sheet sheet = sheets.lock(sheetId, user);
         if (!sheet.periodNumberingOn()) {
-            claim.setNumber(sheets.nextClaimNumber(sheetId, user));
+            // Sheet-wide numbering restarts each fiscal year: the year of the date that places the
+            // claim in a period (its due-by).
+            LocalDate placing = claim.getDueBy() != null ? claim.getDueBy() : claim.getDate();
+            int year = sheets.fiscalYearOf(sheetId, placing);
+            claim.setFiscalNumber(year, sheets.nextFiscalClaimNumber(sheetId, user, year));
             return;
         }
         String series = periods.periodOf(sheetId, claim.getDueBy()).map(Period::getName).orElse(NO_PERIOD_SERIES);
