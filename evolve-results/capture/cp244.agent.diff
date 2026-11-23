@@ -1,0 +1,252 @@
+diff --git a/src/main/frontend/features/consolidated/consolidated.slot.tsx b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+index 6a190ef..4af8fd7 100644
+--- a/src/main/frontend/features/consolidated/consolidated.slot.tsx
++++ b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+@@ -9,7 +9,8 @@ const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'] as co
+  * Consolidated figures over the sheet and all its descendants (a sheet's children are the sheets
+  * naming it as their parent): the number of people, each counted once across the tree (matching
+  * names or aliases are one person), and the due-total and overdue-total trimmed once over every
+- * person of the tree (the single highest and lowest left out when three or more have a figure).
++ * person of the tree (the single highest and lowest left out when three or more have a figure),
++ * and the settled-total, open-total and cut total trimmed the same way.
+  */
+ function ConsolidatedFigures({ sheet }: { user: string; sheet: string }) {
+   const figures = useConsolidated(sheet);
+@@ -29,6 +30,19 @@ function ConsolidatedFigures({ sheet }: { user: string; sheet: string }) {
+         Consolidated overdue total:{' '}
+         <strong data-testid="consolidated-overdue-total">{d?.overdueTotal ?? ''}</strong>
+       </span>
++      <span>
++        {' '}
++        Consolidated settled total:{' '}
++        <strong data-testid="consolidated-settled-total">{d?.settledTotal ?? ''}</strong>
++      </span>
++      <span>
++        {' '}
++        Consolidated open total: <strong data-testid="consolidated-open-total">{d?.openTotal ?? ''}</strong>
++      </span>
++      <span>
++        {' '}
++        Consolidated cut total: <strong data-testid="consolidated-cut-total">{d?.cutTotal ?? ''}</strong>
++      </span>
+       {(d ? Object.keys(d.grades) : [...GRADES]).map((g) => (
+         <span key={g}>
+           {' '}
+diff --git a/src/main/frontend/features/consolidated/consolidated.ts b/src/main/frontend/features/consolidated/consolidated.ts
+index b770e3a..b62e11e 100644
+--- a/src/main/frontend/features/consolidated/consolidated.ts
++++ b/src/main/frontend/features/consolidated/consolidated.ts
+@@ -13,6 +13,10 @@ export type Consolidated = {
+   statuses: Record<string, number>;
+   /** The number of overdue counted claims over the tree. */
+   overdueCount: number;
++  /** Settled-total, open-total and cut total, each trimmed once over every person of the tree. */
++  settledTotal: string;
++  openTotal: string;
++  cutTotal: string;
+ };
+ 
+ /**
+diff --git a/src/main/frontend/features/due/due.slot.tsx b/src/main/frontend/features/due/due.slot.tsx
+index 3ddd897..c16cf50 100644
+--- a/src/main/frontend/features/due/due.slot.tsx
++++ b/src/main/frontend/features/due/due.slot.tsx
+@@ -49,7 +49,7 @@ function SettledOpenCells({ sheet, person }: { user: string; sheet: string; pers
+   );
+ }
+ 
+-/** The sheet's settled-total and open-total: everyone's added up. */
++/** The sheet's settled-total and open-total: everyone's added up, trimmed (highest and lowest left out with three or more). */
+ function SettledOpenTotal({ sheet }: { user: string; sheet: string }) {
+   const dues = useDues(sheet);
+   return (
+diff --git a/src/main/frontend/features/due/due.ts b/src/main/frontend/features/due/due.ts
+index 3ced4e1..1bebf34 100644
+--- a/src/main/frontend/features/due/due.ts
++++ b/src/main/frontend/features/due/due.ts
+@@ -29,9 +29,9 @@ export type Dues = {
+   settled: Record<string, string>;
+   /** Each person's open-total (their counted OPEN and PENDING claims' dues), by person id. */
+   open: Record<string, string>;
+-  /** The sheet's settled-total: everyone's added up (not trimmed). */
++  /** The sheet's settled-total: everyone's added up, trimmed (highest and lowest left out with three or more). */
+   settledTotal: string;
+-  /** The sheet's open-total: everyone's added up (not trimmed). */
++  /** The sheet's open-total: everyone's added up, trimmed (highest and lowest left out with three or more). */
+   openTotal: string;
+   /** The due-total of every tag ever used on the sheet, by tag: the dues of the counted claims carrying it. */
+   tags: Record<string, string>;
+diff --git a/src/main/frontend/features/pools/cuts.slot.tsx b/src/main/frontend/features/pools/cuts.slot.tsx
+index 51a2a2b..c7db1c1 100644
+--- a/src/main/frontend/features/pools/cuts.slot.tsx
++++ b/src/main/frontend/features/pools/cuts.slot.tsx
+@@ -2,7 +2,7 @@ import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
+ import { SheetPanels } from '../../slots/defs/sheetPanels';
+ import { usePeople } from '../people/people';
+ import type { Person } from '../people/people';
+-import { cutTotals, money, usePools } from './pools';
++import { cutTotals, money, trimmedCents, usePools } from './pools';
+ 
+ /** The people's cut totals in cents as the pools now show them; undefined until the pools are loaded. */
+ function useCutTotals(sheet: string) {
+@@ -17,10 +17,15 @@ function PersonCutTotal({ sheet, person }: { user: string; sheet: string; person
+   return <td data-testid="person-cut-total">{totals ? money(totals.get(person.id) ?? 0) : ''}</td>;
+ }
+ 
+-/** The sheet's cut total: everyone's cut total added up. */
++/**
++ * The sheet's cut total: everyone's cut total (0.00 with none) added up, leaving out the single
++ * highest and lowest when three or more people have one (the trim).
++ */
+ function CutTotal({ sheet }: { user: string; sheet: string }) {
+   const totals = useCutTotals(sheet);
+-  const sum = totals ? [...totals.values()].reduce((a, b) => a + b, 0) : undefined;
++  const people = usePeople(sheet);
++  const sum =
++    totals && people.data ? trimmedCents(people.data.map((p) => totals.get(p.id) ?? 0)) : undefined;
+   return (
+     <p>
+       Cut total: <strong data-testid="rollup-cut-total">{sum === undefined ? '' : money(sum)}</strong>
+diff --git a/src/main/frontend/features/pools/pools.ts b/src/main/frontend/features/pools/pools.ts
+index 82246cc..065e9d8 100644
+--- a/src/main/frontend/features/pools/pools.ts
++++ b/src/main/frontend/features/pools/pools.ts
+@@ -114,6 +114,12 @@ export function cutTotals(pools: Pool[], people: Person[] | undefined): Map<numb
+   return out;
+ }
+ 
++/** Figures in cents added up, leaving out the single highest and lowest when there are three or more. */
++export function trimmedCents(values: number[]): number {
++  const sum = values.reduce((a, b) => a + b, 0);
++  return values.length >= 3 ? sum - Math.max(...values) - Math.min(...values) : sum;
++}
++
+ /** Cents as a money figure with two decimals. */
+ export function money(c: number): string {
+   const sign = c < 0 ? '-' : '';
+diff --git a/src/main/java/net/officefloor/hq/app/due/ConsolidatedController.java b/src/main/java/net/officefloor/hq/app/due/ConsolidatedController.java
+index 8bb5079..bff73b9 100644
+--- a/src/main/java/net/officefloor/hq/app/due/ConsolidatedController.java
++++ b/src/main/java/net/officefloor/hq/app/due/ConsolidatedController.java
+@@ -19,7 +19,7 @@ public class ConsolidatedController {
+ 
+     /** The consolidated figures over the sheet and all its descendants. */
+     public record ConsolidatedView(int people, String total, String overdueTotal, Map<String, String> grades,
+-            Map<String, Integer> statuses, int overdueCount) {
++            Map<String, Integer> statuses, int overdueCount, String settledTotal, String openTotal, String cutTotal) {
+     }
+ 
+     private final ConsolidatedService service;
+@@ -36,6 +36,8 @@ public class ConsolidatedController {
+         Map<String, Integer> statuses = new LinkedHashMap<>();
+         c.statuses().forEach((s, n) -> statuses.put(s.name(), n));
+         return new ConsolidatedView(c.people(), c.total().setScale(2).toPlainString(),
+-                c.overdueTotal().setScale(2).toPlainString(), grades, statuses, c.overdueCount());
++                c.overdueTotal().setScale(2).toPlainString(), grades, statuses, c.overdueCount(),
++                c.settledTotal().setScale(2).toPlainString(), c.openTotal().setScale(2).toPlainString(),
++                c.cutTotal().setScale(2).toPlainString());
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/due/ConsolidatedService.java b/src/main/java/net/officefloor/hq/app/due/ConsolidatedService.java
+index e64e17f..2c2710e 100644
+--- a/src/main/java/net/officefloor/hq/app/due/ConsolidatedService.java
++++ b/src/main/java/net/officefloor/hq/app/due/ConsolidatedService.java
+@@ -27,7 +27,9 @@ import org.springframework.transaction.annotation.Transactional;
+  * each person counted once across the tree (people whose names or aliases match, as names are
+  * compared, are one person); the due-total and overdue-total: every person's figure over all the
+  * sheets of the tree added up, leaving out the single highest and the single lowest when three or
+- * more have one (the trim applied once over the whole tree, as a sheet applies it to its own). Per grade, the due-totals of the people on that grade on their
++ * more have one (the trim applied once over the whole tree, as a sheet applies it to its own); the
++ * settled-total, open-total and cut total likewise trimmed once over every person of the tree (a
++ * person with no cut counting 0.00). Per grade, the due-totals of the people on that grade on their
+  * sheet's today (retired people left out, as the summary does), added up over the tree; per status,
+  * the number of claims in that status over the tree; the number of overdue counted claims over the tree. While an as-of date is shown, every sheet of the tree is read as it
+  * stood at the end of that date, with the date as its today (see the as-of filter).
+@@ -36,7 +38,8 @@ import org.springframework.transaction.annotation.Transactional;
+ public class ConsolidatedService {
+ 
+     public record Consolidated(int people, BigDecimal total, BigDecimal overdueTotal,
+-            Map<Grade, BigDecimal> grades, Map<ClaimStatus, Integer> statuses, int overdueCount) {
++            Map<Grade, BigDecimal> grades, Map<ClaimStatus, Integer> statuses, int overdueCount,
++            BigDecimal settledTotal, BigDecimal openTotal, BigDecimal cutTotal) {
+     }
+ 
+     private final SheetService sheets;
+@@ -67,6 +70,9 @@ public class ConsolidatedService {
+         }
+         List<BigDecimal> dueFigures = new ArrayList<>();
+         List<BigDecimal> overdueFigures = new ArrayList<>();
++        List<BigDecimal> settledFigures = new ArrayList<>();
++        List<BigDecimal> openFigures = new ArrayList<>();
++        List<BigDecimal> cutFigures = new ArrayList<>();
+         List<List<String>> keysOfPeople = new ArrayList<>();
+         int overdueCount = 0;
+         for (String s : family(sheet)) {
+@@ -83,6 +89,12 @@ public class ConsolidatedService {
+             DueService.Dues d = dues.dues(s);
+             overdueCount += d.totalOverdue().count();
+             dueFigures.addAll(d.people().values());
++            settledFigures.addAll(d.settled().values());
++            openFigures.addAll(d.open().values());
++            Map<Long, BigDecimal> cuts = dues.cutTotals(s);
++            for (Person p : list) {
++                cutFigures.add(cuts.getOrDefault(p.getId(), BigDecimal.ZERO).setScale(2));
++            }
+             d.peopleOverdue().values().forEach(o -> overdueFigures.add(o.total()));
+             LocalDate today = sheets.today(s);
+             for (Person p : list) {
+@@ -101,7 +113,8 @@ public class ConsolidatedService {
+         int count = distinctPeople(keysOfPeople);
+         BigDecimal total = DueService.trimmed(dueFigures);
+         BigDecimal overdue = DueService.trimmed(overdueFigures);
+-        return new Consolidated(count, total, overdue, grades, statuses, overdueCount);
++        return new Consolidated(count, total, overdue, grades, statuses, overdueCount,
++                DueService.trimmed(settledFigures), DueService.trimmed(openFigures), DueService.trimmed(cutFigures));
+     }
+ 
+     /**
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueController.java b/src/main/java/net/officefloor/hq/app/due/DueController.java
+index ecb4c91..49fc559 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueController.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueController.java
+@@ -31,7 +31,7 @@ public class DueController {
+      * and each person's recent settled figure (their SETTLED claims' frozen dues dated within the
+      * 90 days up to and including today), which their patrons' backing weighs by share; each person's
+      * settled-total and open-total (their counted SETTLED, and OPEN and PENDING, claims' dues) and the
+-     * sheet's, everyone's added up; the due-total of every tag ever used on the sheet, by tag; and
++     * sheet's, everyone's added up and trimmed; the due-total of every tag ever used on the sheet, by tag; and
+      * the due-total of every calendar month (yyyy-mm) any claim is dated in, by month; and the
+      * classic summary: each period's due-total counting claims by their status now (closed periods:
+      * the figure fixed at closing) and the sheet's due-total with no trimming; and the sheet's aged
+diff --git a/src/main/java/net/officefloor/hq/app/due/DueService.java b/src/main/java/net/officefloor/hq/app/due/DueService.java
+index 8e66216..5df2e1c 100644
+--- a/src/main/java/net/officefloor/hq/app/due/DueService.java
++++ b/src/main/java/net/officefloor/hq/app/due/DueService.java
+@@ -109,7 +109,8 @@ import org.springframework.transaction.annotation.Transactional;
+  * PENDING claims (so a deferred or retired-and-excluded claim is left out, as from the
+  * due-total), skipping unknown ones; both 0.00 when their due-total is n/a. The two add up to the
+  * person's due-total before the cap. The sheet's settled-total and open-total are everyone's added
+- * up (not trimmed).
++ * up (0.00 counting as a figure), leaving out the single highest and lowest when three or more people
++ * have one (the trim).
+  * <p>
+  * For every tag ever used on the sheet's claims, its due-total is the sum of the dues of the counted
+  * claims carrying it (a claim with two tags counts in both), skipping unknown ones; 0.00 with none.
+@@ -579,6 +580,8 @@ public class DueService {
+             active.put(p.getId(), activeIds.contains(p.getId()));
+             settledRecent.put(p.getId(), settledRecentOf.getOrDefault(p.getId(), BigDecimal.ZERO).setScale(2));
+         }
++        settledTotal = trimmed(settled.values());
++        openTotal = trimmed(open.values());
+         return new Dues(claimDue, peopleDue, total, periodDue, overdue, peopleOverdue, totalOverdue, figures, excess,
+                 personPeriodDue, active, settledRecent, aged, settled, open, settledTotal, openTotal, tagDue,
+                 monthDue, classicPeriodDue, classicTotal, personCarried, agedTotal, scoreSettled);
+@@ -680,7 +683,7 @@ public class DueService {
+      * Each person's cut total: their cuts across every balanced pool they are a member of (as the
+      * pools now show them), added up; a person with no cut is left out.
+      */
+-    private Map<Long, BigDecimal> cutTotals(String sheet) {
++    Map<Long, BigDecimal> cutTotals(String sheet) {
+         Map<Long, BigDecimal> out = new HashMap<>();
+         for (net.officefloor.hq.app.pool.PoolService.PoolView pool : pools.list(sheet)) {
+             if (!pool.balanced()) {
