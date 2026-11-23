@@ -17,6 +17,7 @@ import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -81,5 +82,26 @@ public class RateController {
             @RequestBody @Valid RateRequest request) {
         return RateView.of(rollup.change(sheet, request.user(),
                 () -> service.set(sheet, request.user(), grade, request.from(), request.to(), request.pct())));
+    }
+
+    /** The user withdrawing a rate's newest version. */
+    public record WithdrawRequest(@NotBlank @Size(max = 100) String user) {
+    }
+
+    /**
+     * Withdraws the newest version of the grade's rate from the date ("start": from the beginning of
+     * time); stewards only.
+     */
+    @PostMapping("/{grade}/{from}/withdraw")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void withdraw(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @PathVariable Grade grade, @PathVariable String from, @RequestBody @Valid WithdrawRequest request) {
+        LocalDate date;
+        try {
+            date = "start".equals(from) ? null : LocalDate.parse(from);
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new RateNotFoundException(grade, from);
+        }
+        rollup.change(sheet, request.user(), () -> service.withdraw(sheet, request.user(), grade, date));
     }
 }

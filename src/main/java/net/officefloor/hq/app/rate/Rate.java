@@ -100,6 +100,13 @@ public class Rate {
         version++;
     }
 
+    /** Drops the newest version, making the given value (the version before it) the one in force again. */
+    public void withdrawVersion(BigDecimal pct, LocalDate to) {
+        setPct(pct);
+        setTo(to);
+        version--;
+    }
+
     public BigDecimal getPct() {
         return pct;
     }

@@ -2,11 +2,12 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useSubmitOnce } from '../../api/submitOnce';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { getJson, putJson } from '../../api/http';
+import { getJson, postJson, putJson } from '../../api/http';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
 import { useSheetGrades } from '../grades/grades';
 import type { Grade } from '../people/people';
 import { dueKey } from '../due/due';
+import { sheetKey } from '../session/session';
 import { PCT, ratesKey, ratesPath, useRates, validDate } from './rates';
 import type { Rate } from './rates';
 
@@ -66,6 +67,25 @@ function Rates({ user, sheet }: { user: string; sheet: string }) {
     },
     onError: () => setError('That rate could not be set.'),
   });
+
+  const withdrawOnce = useSubmitOnce();
+  const withdraw = useMutation({
+    onSettled: withdrawOnce.release,
+    mutationFn: (r: Rate) =>
+      postJson<void>(`${ratesPath(sheet)}/${r.grade}/${r.from ?? 'start'}/withdraw`, { user }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: sheetKey(sheet) }),
+        queryClient.invalidateQueries({ queryKey: dueKey(sheet) }),
+      ]);
+    },
+    onError: () => setError('That rate could not be withdrawn: only a steward may withdraw a rate.'),
+  });
+  const withdrawRate = (r: Rate) => {
+    setError('');
+    if (!withdrawOnce.take()) return;
+    withdraw.mutate(r);
+  };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -253,6 +273,7 @@ function Rates({ user, sheet }: { user: string; sheet: string }) {
             <th>To</th>
             <th>Rate %</th>
             <th>Versions</th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
@@ -263,6 +284,16 @@ function Rates({ user, sheet }: { user: string; sheet: string }) {
               <td data-testid="rate-to">{r.to ?? ''}</td>
               <td data-testid="rate-pct">{r.pct}</td>
               <td data-testid="rate-version">{r.version}</td>
+              <td>
+                <button
+                  type="button"
+                  data-testid="rate-withdraw"
+                  disabled={withdraw.isPending}
+                  onClick={() => withdrawRate(r)}
+                >
+                  Withdraw
+                </button>
+              </td>
             </tr>
           ))}
         </tbody>

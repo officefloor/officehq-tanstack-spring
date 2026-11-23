@@ -119,10 +119,12 @@ public class RateService {
     private final SheetService sheets;
     private final Audit audit;
     private final net.officefloor.hq.app.grade.GradeCatalog grades;
+    private final net.officefloor.hq.app.access.AccessService access;
 
     public RateService(RateRepository rates, RateChangeRepository changes,
             RateVersionRepository versions, SheetService sheets, Audit audit,
-            net.officefloor.hq.app.grade.GradeCatalog grades) {
+            net.officefloor.hq.app.grade.GradeCatalog grades, net.officefloor.hq.app.access.AccessService access) {
+        this.access = access;
         this.grades = grades;
         this.rates = rates;
         this.changes = changes;
@@ -270,5 +272,40 @@ public class RateService {
                 + " rate=" + rate.getPct().toPlainString() + (from == null ? "" : " from=" + from)
                 + (to == null ? "" : " to=" + to));
         return rate;
+    }
+
+    /**
+     * Withdraws the newest version of the grade's rate from the date (null: from the beginning of
+     * time): the version before it, when there is one, applies again; with none the rate is gone.
+     * Refused unless the user is a steward, or when there is no such rate.
+     */
+    @Transactional
+    public Rate withdraw(String sheet, String user, Grade grade, LocalDate from) {
+        sheets.today(sheet);
+        if (!access.isSteward(sheet, user)) {
+            throw new RateWithdrawRefusedException("Only a steward may withdraw a rate");
+        }
+        Rate rate = (from == null ? rates.findBySheetIdAndGradeAndFromIsNull(sheet, grade)
+                : rates.findBySheetIdAndGradeAndFrom(sheet, grade, from))
+                .orElseThrow(() -> new RateNotFoundException(grade, from));
+        List<RateVersion> all = versions.findByRateIdOrderByVersionAsc(rate.getId());
+        all.stream().filter(v -> v.getVersion() >= rate.getVersion()).forEach(versions::delete);
+        // the set that made the newest version goes too, so a replay sees the version before it
+        List<RateChange> sets = changes.findBySheetIdOrderByIdAsc(sheet).stream()
+                .filter(c -> c.getGrade().equals(grade) && java.util.Objects.equals(c.getFrom(), from)).toList();
+        if (!sets.isEmpty()) {
+            changes.delete(sets.get(sets.size() - 1));
+        }
+        RateVersion before = all.stream().filter(v -> v.getVersion() == rate.getVersion() - 1).findFirst()
+                .orElse(null);
+        if (before == null) {
+            rates.delete(rate);
+        } else {
+            rate.withdrawVersion(before.getPct(), before.getTo());
+        }
+        rates.flush();
+        audit.recordOnCommit("RATE_WITHDRAWN sheet=" + sheet + " by=" + user.strip() + " grade=" + grade
+                + (from == null ? "" : " from=" + from));
+        return before == null ? null : rate;
     }
 }
