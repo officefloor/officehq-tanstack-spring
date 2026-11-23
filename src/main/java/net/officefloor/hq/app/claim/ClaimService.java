@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.holiday.HolidayService;
 import net.officefloor.hq.app.period.Period;
 import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.person.Person;
@@ -41,10 +42,12 @@ public class ClaimService {
     private final RoleService roles;
     private final ClaimLogRepository log;
     private final WatchService watches;
+    private final HolidayService holidays;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateService rates, SheetService sheets,
             Audit audit, RollupService rollup, PeriodService periods, RoleService roles, ClaimLogRepository log,
-            WatchService watches) {
+            WatchService watches, HolidayService holidays) {
+        this.holidays = holidays;
         this.watches = watches;
         this.log = log;
         this.roles = roles;
@@ -104,8 +107,8 @@ public class ClaimService {
         LocalDate day = date != null ? date : sheet.entryDateOrToday();
         requireNotRetired(person, day);
         // The due-by is fixed now, from the person's own terms, else their grade's, else the sheet's;
-        // the claim belongs to the period its due-by falls in.
-        LocalDate dueBy = sheet.dueBy(day, person.gradeOn(day), person.getTerms());
+        // moved past the sheet's holidays as they stand now; the claim belongs to the period its due-by falls in.
+        LocalDate dueBy = holidays.pastHolidays(sheetId, sheet.dueBy(day, person.gradeOn(day), person.getTerms()));
         periods.requireOpen(sheetId, dueBy);
         requireValidCorrection(sheetId, personId, amount, corrects);
         Claim claim = new Claim(sheetId, personId, amount, day, noteOf(note));
@@ -563,7 +566,8 @@ public class ClaimService {
 
         Claim part = new Claim(sheetId, claim.getPersonId(), amount.setScale(2, RoundingMode.UNNECESSARY),
                 claim.getDate(), claim.getNote());
-        part.setDueBy(sheet.dueBy(claim.getDate(), person.gradeOn(claim.getDate()), person.getTerms()));
+        part.setDueBy(holidays.pastHolidays(sheetId,
+                sheet.dueBy(claim.getDate(), person.gradeOn(claim.getDate()), person.getTerms())));
         part.setListSeq(claims.nextListSeq());
         // The part made into a soft-closed period (by its own due-by) is a late entry.
         part.setLateEntry(periods.periodOf(sheetId, part.getDueBy()).map(Period::isSoftClosed).orElse(false));
