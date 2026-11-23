@@ -10,6 +10,8 @@ import { getJson } from '../../api/http';
  *  "<date> amount=<amount>" (the new amount applies to claims generated from then on). */
 export type Plan = { id: number; personId: number; amount: string; start: string; every: number | null; day: number | null;
   end: string;
+  /** The descendant sheet the plan's claims are made on (for the person of the same name), or null. */
+  sheet: string | null;
   generated: number;
   nextDates: string[];
   paused: boolean;

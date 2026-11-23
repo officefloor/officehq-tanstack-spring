@@ -22,7 +22,8 @@ public class PlanController {
 
     /** A new plan; amount and every are kept as typed, so the service can refuse a bad one. */
     public record PlanRequest(@NotBlank @Size(max = 200) String user, @Size(max = 100) String amount,
-            LocalDate start, @Size(max = 100) String every, @Size(max = 100) String day, LocalDate end) {
+            LocalDate start, @Size(max = 100) String every, @Size(max = 100) String day, LocalDate end,
+            @Size(max = 200) String sheet) {
     }
 
     /** A plan's new amount, kept as typed so the service can refuse a bad one. */
@@ -37,7 +38,7 @@ public class PlanController {
      *  dates after the sheet's today and on or before the end, leaving out those a pause skips;
      *  whether it is paused now; and its amount changes, oldest first, as "date amount=amount". */
     public record PlanView(long id, long personId, String amount, LocalDate start, Integer every, Integer day,
-            LocalDate end,
+            LocalDate end, String sheet,
             int generated, List<LocalDate> nextDates, boolean paused, List<String> changes) {
     }
 
@@ -73,12 +74,13 @@ public class PlanController {
         return service.list(id).stream().map(p -> view(p, counts, today)).toList();
     }
 
-    /** Add a plan to a person; refused (400) for a bad amount, interval or dates. */
+    /** Add a plan to a person; refused (400) for a bad amount, interval or dates, or a sheet that is
+     *  not one of this sheet's descendants. */
     @PostMapping("/people/{personId}/plans")
     public PlanView add(@PathVariable String sheetId, @PathVariable long personId,
             @Valid @RequestBody PlanRequest request) {
         Plan plan = service.add(sheetId.trim(), request.user().trim(), personId, request.amount(), request.start(),
-                request.every(), request.day(), request.end());
+                request.every(), request.day(), request.end(), request.sheet());
         return view(plan, Map.of(), sheets.today(sheetId.trim()));
     }
 
@@ -119,7 +121,7 @@ public class PlanController {
 
     private static PlanView view(Plan p, Map<Long, Integer> counts, LocalDate today) {
         return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2).toPlainString(), p.getStart(),
-                p.getEveryDays(), p.getDayOfMonth(), p.getEnd(), counts.getOrDefault(p.getId(), 0),
+                p.getEveryDays(), p.getDayOfMonth(), p.getEnd(), p.getTargetSheetId(), counts.getOrDefault(p.getId(), 0),
                 p.nextDates(today, NEXT_DATES), p.isPaused(), p.amountChangeLines());
     }
 }

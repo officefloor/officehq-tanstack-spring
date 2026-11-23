@@ -45,6 +45,11 @@ public class Plan {
     @Column(name = "end_date", nullable = false)
     private LocalDate end;
 
+    /** One of the sheet's descendants the plan's claims are made on, for the person there of the
+     *  same name; null: made on the plan's own sheet for its own person. */
+    @Column(name = "target_sheet_id")
+    private String targetSheetId;
+
     @Column(name = "created_by", nullable = false)
     private String createdBy;
 
@@ -209,6 +214,15 @@ public class Plan {
             }
         }
         return false;
+    }
+
+    /** The descendant sheet the plan's claims are made on, or null for the plan's own sheet. */
+    public String getTargetSheetId() {
+        return targetSheetId;
+    }
+
+    public void setTargetSheetId(String targetSheetId) {
+        this.targetSheetId = targetSheetId;
     }
 
     public LocalDate getEnd() {

@@ -76,11 +76,11 @@ public class PlanService {
     /** Add a plan for a person: every N days, or monthly on a day of the month (exactly one of the
      *  two). Refused (400) for a bad amount (not above zero, or more than two decimals), an interval
      *  below 1, a day of the month outside 1 to 31, both or neither given, or an end before the
-     *  start; like any change, refused to a
+     *  start, or a sheet named that is not one of this sheet's descendants; like any change, refused to a
      *  viewer and on an archived sheet. */
     @Transactional
     public Plan add(String sheetId, String user, long personId, String amountText, LocalDate start, String everyText,
-            String dayText, LocalDate end) {
+            String dayText, LocalDate end, String targetText) {
         sheets.lock(sheetId, user);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
@@ -98,10 +98,16 @@ public class PlanService {
         if (end.isBefore(start)) {
             throw refused("A plan cannot end before it starts");
         }
-        Plan saved = plans.saveAndFlush(new Plan(sheetId, person.getId(), amount, start, every, day, end, user));
+        String target = targetText == null || targetText.isBlank() ? null : targetText.trim();
+        if (target != null && (target.equals(sheetId) || !sheets.withDescendants(sheetId).contains(target))) {
+            throw refused("A plan's sheet is one of this sheet's descendants");
+        }
+        Plan plan = new Plan(sheetId, person.getId(), amount, start, every, day, end, user);
+        plan.setTargetSheetId(target);
+        Plan saved = plans.saveAndFlush(plan);
         audit.recordOnCommit("PLAN_ADDED sheet=" + sheetId + " by=" + user + " name=" + person.getName()
                 + " amount=" + amount.toPlainString() + " start=" + start + (every != null ? " every=" + every : " day=" + day)
-                + " end=" + end);
+                + " end=" + end + (target != null ? " sheet=" + target : ""));
         return saved;
     }
 
@@ -159,6 +165,19 @@ public class PlanService {
         }
         int made = 0;
         for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {
+            // A plan naming a descendant makes its claims there, for the person of the same name
+            // (none when there is no such person), by that sheet's rules and in its audit.
+            String claimSheet = plan.getTargetSheetId() != null ? plan.getTargetSheetId() : sheetId;
+            Long claimPerson = plan.getPersonId();
+            if (plan.getTargetSheetId() != null) {
+                java.util.Optional<Person> same = people.findByIdAndSheetId(plan.getPersonId(), sheetId)
+                        .flatMap(p -> people.findBySheetIdAndNameIgnoreCase(claimSheet, p.getName()));
+                if (same.isEmpty()) {
+                    continue;
+                }
+                claimPerson = same.get().getId();
+            }
+            long personId = claimPerson;
             LocalDate last = plan.getEnd().isBefore(today) ? plan.getEnd() : today;
             for (LocalDate day : plan.datesUpTo(last)) {
                 if (planClaims.existsByPlanIdAndPlanDate(plan.getId(), day)) {
@@ -167,7 +186,7 @@ public class PlanService {
                 LocalDate date = day;
                 try {
                     transactions.executeWithoutResult(status -> {
-                        Claim claim = claims.add(sheetId, user, plan.getPersonId(), plan.getAmount(), date, "");
+                        Claim claim = claims.add(claimSheet, user, personId, plan.getAmount(), date, "");
                         planClaims.saveAndFlush(new PlanClaim(sheetId, plan.getId(), date, claim.getId()));
                     });
                     made++;

@@ -15,8 +15,8 @@ function PlansHead() {
   return <th>Plans</th>;
 }
 
-type PlanForm = { amount: string; start: string; every: string; day: string; end: string };
-const EMPTY: PlanForm = { amount: '', start: '', every: '', day: '', end: '' };
+type PlanForm = { amount: string; start: string; every: string; day: string; end: string; sheet: string };
+const EMPTY: PlanForm = { amount: '', start: '', every: '', day: '', end: '', sheet: '' };
 
 /** One plan of a person: its terms, how many claims it has made, its next dates, whether it is
  *  paused, and the buttons that pause and resume it (a refusal shows as the plan's own error). */
@@ -82,6 +82,11 @@ function PlanItem({ sheetId, user, person, plan: p }: { sheetId: string; user: s
           every <span data-testid="plan-every">{p.every}</span> days
         </>
       )}{' '}
+      {p.sheet && (
+        <>
+          on sheet <span data-testid="plan-sheet">{p.sheet}</span>{' '}
+        </>
+      )}
       to <span data-testid="plan-end">{p.end}</span>;
       made <span data-testid="plan-generated">{p.generated}</span>;
       next <span data-testid="plan-next-dates">{(p.nextDates ?? []).join(', ')}</span>;
@@ -129,12 +134,13 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
         every: f.every,
         day: f.day,
         end: f.end || null,
+        sheet: f.sheet.trim() || null,
       }),
     onSuccess: async () => {
       setForm(EMPTY);
       await queryClient.invalidateQueries({ queryKey: plansKey(sheetId) });
     },
-    onError: () => setError('That plan could not be added: check the amount, the interval or day and the dates.'),
+    onError: () => setError('That plan could not be added: check the amount, the interval or day, the dates and the sheet (a descendant).'),
   });
   const field = (key: keyof PlanForm, label: string, type = 'text') => (
     <input
@@ -158,7 +164,7 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
       </ul>
       {field('amount', 'Plan amount')} {field('start', 'Plan start', 'date')} {field('every', 'Every N days')}{' '}
       {field('day', 'Or monthly on day')}{' '}
-      {field('end', 'Plan end', 'date')}{' '}
+      {field('end', 'Plan end', 'date')} {field('sheet', 'For a descendant sheet (id)')}{' '}
       <button
         type="button"
         data-testid="plan-form-submit"
