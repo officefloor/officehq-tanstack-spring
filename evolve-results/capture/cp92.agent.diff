@@ -1,0 +1,134 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 76f960f..0bcba5a 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -60,6 +60,8 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
+   if (move.kind === 'approve') {
+     return claim.openedBy === user
+       ? 'You opened this claim, so someone else must approve it.'
++      : claim.editedBy === user
++      ? 'You last edited this claim, so someone else must approve it.'
+       : `This claim cannot be approved: only a steward can approve a PENDING claim.${needsProof}`;
+   }
+   if (move.kind === 'reassign') {
+@@ -73,6 +75,7 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
+   }
+   if (move.kind === 'reject') return 'This claim cannot be rejected: only a steward can reject a PENDING claim.';
+   if (move.status === 'SETTLED' && claim.openedBy === user) return 'You opened this claim, so someone else must settle it.';
++  if (move.status === 'SETTLED' && claim.editedBy === user) return 'You last edited this claim, so someone else must settle it.';
+   if (move.status === 'SETTLED' && claim.deferred) return 'This claim is deferred: it cannot be settled until its date.';
+   if (move.status === 'SETTLED') return `This claim cannot be settled: its status or period does not allow it.${needsProof}`;
+   if (move.status === 'VOID' && move.voidReason === undefined && claim.status !== 'SETTLED') {
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 98ed9aa..5e003f0 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -13,6 +13,7 @@ export type Claim = { id: number; personId: number; amount: string; date: string
+   settledDue: string | null;
+   /** The user who opened the claim, kept when it is voided; null for a draft. */
+   openedBy: string | null;
++  editedBy: string | null;
+   /** Whether the person's last statement bound the claim: it then shows and totals `statedDue`. */
+   stated: boolean;
+   /** The figure the last statement bound the claim to (two decimals); null when it had none. */
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 9f7bbf5..9877cc1 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -63,6 +63,10 @@ public class Claim {
+     @Column(name = "opened_by", length = 200)
+     private String openedBy;
+ 
++    /** The user who last edited the claim (its form or its row's amount entry); null when never edited. */
++    @Column(name = "edited_by", length = 200)
++    private String editedBy;
++
+     /** Whether the person's last statement bound this claim to {@link #statedDue}. */
+     @Column(name = "stated", nullable = false)
+     private boolean stated;
+@@ -295,6 +299,14 @@ public class Claim {
+         this.openedBy = openedBy;
+     }
+ 
++    public String getEditedBy() {
++        return editedBy;
++    }
++
++    public void setEditedBy(String editedBy) {
++        this.editedBy = editedBy;
++    }
++
+     public String getCorrects() {
+         return corrects;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 6a7653d..f3decbb 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -43,13 +43,14 @@ public class ClaimController {
+     /** A claim as the screen sees it; {@code amount} is a string with exactly two decimals;
+      *  {@code settledDue} is the due fixed at settling (two decimals), or null while the due is live;
+      *  {@code openedBy} is the user who opened the claim (kept when it is voided), or null for a draft;
++     *  {@code editedBy} is the user who last edited the claim, or null when never edited;
+      *  {@code stated} is whether the person's last statement bound it, to {@code statedDue} (two
+      *  decimals, or null when it had no figure). */
+     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
+             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
+             LocalDate dueBy, List<LogLine> log, boolean deferred, LocalDate deferredUntil, int proofs,
+             String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
+-            List<String> tags, String voidReason, List<CommentLine> comments) {
++            List<String> tags, String voidReason, List<CommentLine> comments, String editedBy) {
+         /** {@code deferred} is whether the claim is deferred on the sheet's {@code today}, and
+          *  {@code deferredUntil} the date it was last deferred until (null when never deferred). */
+         static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, LocalDate today) {
+@@ -64,7 +65,7 @@ public class ClaimController {
+                     deferred, c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(),
+                     c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(),
+                     c.getTags() == null ? List.of() : List.of(c.getTags().split(",")), c.getVoidReason(),
+-                    comments.stream().map(CommentLine::of).toList());
++                    comments.stream().map(CommentLine::of).toList(), c.getEditedBy());
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index c76d8ef..1f89e48 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -225,6 +225,7 @@ public class ClaimService {
+         claim.setCorrects(corrects);
+         claim.setDate(day);
+         claim.setNote(noteOf(note));
++        claim.setEditedBy(user);
+         // Saving the editor releases the claim.
+         claim.setLockedBy(null);
+         Claim saved = claims.saveAndFlush(claim);
+@@ -333,6 +334,10 @@ public class ClaimService {
+             // Four eyes: whoever opened a claim cannot also settle it.
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who opened a claim cannot settle it");
+         }
++        if (status == ClaimStatus.SETTLED && user.equals(claim.getEditedBy())) {
++            // Four eyes: whoever last edited a claim cannot also settle it.
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who last edited a claim cannot settle it");
++        }
+         if (status == ClaimStatus.OPEN) {
+             requireNoteIfAboveThreshold(sheetId, user, claim);
+             number(sheetId, user, claim);
+@@ -418,6 +423,9 @@ public class ClaimService {
+         if (user.equals(claim.getOpenedBy())) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who opened a claim cannot approve it");
+         }
++        if (user.equals(claim.getEditedBy())) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who last edited a claim cannot approve it");
++        }
+         Person person = person(sheetId, claim.getPersonId());
+         BigDecimal due = settlingDue(sheetId, user, claim, person, false);
+         requireProofIfAboveThreshold(sheetId, user, claim, due);
+diff --git a/src/main/resources/db/migration/V59__claim_edited_by.sql b/src/main/resources/db/migration/V59__claim_edited_by.sql
+new file mode 100644
+index 0000000..0f735f6
+--- /dev/null
++++ b/src/main/resources/db/migration/V59__claim_edited_by.sql
+@@ -0,0 +1,3 @@
++-- Who last edited a claim: the user who last saved it through the claim form or the row's amount
++-- entry; null for a claim never edited. Like its opener, that user cannot settle or approve it.
++ALTER TABLE claim ADD COLUMN edited_by VARCHAR(200);
