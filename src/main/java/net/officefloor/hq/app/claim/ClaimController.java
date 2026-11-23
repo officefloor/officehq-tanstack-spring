@@ -183,6 +183,31 @@ public class ClaimController {
         this.templates = templates;
     }
 
+    /**
+     * One policy version as the viewer shows it: its number (from 1, in the order made), its
+     * from-date (null: from the start), the setting it changed with its value (blank for none) and
+     * how many of the sheet's claims fall under it (their date's version in force).
+     */
+    public record PolicyVersionView(int version, LocalDate from, String key, String value, int claims) {
+    }
+
+    /** The sheet's policy versions, oldest first, each with the count of claims whose version it is. */
+    @GetMapping("/policy-versions")
+    public List<PolicyVersionView> policyVersions(@PathVariable @NotBlank @Size(max = 100) String sheet) {
+        net.officefloor.hq.app.sheet.PolicyVersions policies = service.policyVersions(sheet);
+        int[] counts = new int[policies.current() + 1];
+        for (Claim c : service.list(sheet)) {
+            counts[policies.on(c.getDate())]++;
+        }
+        List<net.officefloor.hq.app.sheet.PolicyVersions.Version> versions = policies.versions();
+        List<PolicyVersionView> out = new java.util.ArrayList<>();
+        for (int i = 0; i < versions.size(); i++) {
+            var v = versions.get(i);
+            out.add(new PolicyVersionView(i + 1, v.from(), v.key(), v.value() == null ? "" : v.value(), counts[i + 1]));
+        }
+        return out;
+    }
+
     /** The sheet's claims, newest first. */
     @GetMapping("/claims")
     public List<ClaimView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {

@@ -94,13 +94,13 @@ public class SheetService {
     @Transactional(readOnly = true)
     public PolicyVersions policyVersions(String id) {
         today(id);
-        java.util.List<LocalDate> froms = new java.util.ArrayList<>();
+        java.util.List<PolicyVersions.Version> versions = new java.util.ArrayList<>();
         for (DatedSettingChange c : datedChanges.findBySheetIdOrderByIdAsc(id)) {
             if (PolicyVersions.KEYS.contains(c.getKey())) {
-                froms.add(c.getFrom());
+                versions.add(new PolicyVersions.Version(c.getFrom(), c.getKey(), c.getValue()));
             }
         }
-        return new PolicyVersions(froms);
+        return new PolicyVersions(versions);
     }
 
     /**

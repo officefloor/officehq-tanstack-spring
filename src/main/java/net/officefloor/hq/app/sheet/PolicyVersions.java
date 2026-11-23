@@ -10,25 +10,34 @@ import java.util.Set;
  * new version, numbered from 1 in the order made. Each version holds the from-date of its change
  * (null: none, it counts on every date).
  */
-public record PolicyVersions(List<LocalDate> froms) {
+public record PolicyVersions(List<Version> versions) {
+
+    /** One version: the change that made it (the setting's key, its value, null for blank) and its from-date. */
+    public record Version(LocalDate from, String key, String value) {
+    }
 
     /** The keys of the settings a policy version is made of. */
     public static final Set<String> KEYS = Set.of(DatedSettings.ROUNDING, DatedSettings.FLOOR, DatedSettings.CAP,
             DatedSettings.TERMS, DatedSettings.LATE_PCT, DatedSettings.CLERK_LIMIT);
 
     public PolicyVersions {
-        froms = java.util.Collections.unmodifiableList(new java.util.ArrayList<>(froms));
+        versions = java.util.Collections.unmodifiableList(new java.util.ArrayList<>(versions));
+    }
+
+    /** The from-dates of the versions, in the order made. */
+    public List<LocalDate> froms() {
+        return versions.stream().map(Version::from).toList();
     }
 
     /** The current version number: how many versions have been made (0: none). */
     public int current() {
-        return froms.size();
+        return versions.size();
     }
 
     /** The version in force on the date: how many versions have a from-date on or before it (or none). */
     public int on(LocalDate date) {
         int n = 0;
-        for (LocalDate from : froms) {
+        for (LocalDate from : froms()) {
             if (from == null || date == null || !from.isAfter(date)) {
                 n++;
             }
