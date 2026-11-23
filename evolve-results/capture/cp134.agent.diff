@@ -1,0 +1,106 @@
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index e267fc7..29bfd52 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -4,11 +4,38 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { HttpError, postJson, putJson } from '../../api/http';
+ import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
+ import { SheetMain } from '../../slots/defs/sheetMain';
+-import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
++import { asFlag, asNumber, asString, useSearchParam } from '../../url/useSearchParam';
+ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { GRADES, SHOW_RETIRED, peopleKey, usePeople } from './people';
+ import type { Person } from './people';
+ import { AMOUNT, claimsKey } from '../claims/claims';
++import { usePersonDueOf } from '../rates/rates.slot';
++
++/** How this screen orders the people list. Only the display changes: the stored list order, the
++ *  rollups and every action that works in list order are untouched. Kept in the URL, so it is
++ *  each user's own screen. */
++const SORT_KEYS = ['added', 'name', 'grade', 'due-total'] as const;
++type SortKey = (typeof SORT_KEYS)[number];
++const asSortKey = (raw: unknown): SortKey =>
++  (SORT_KEYS as readonly unknown[]).includes(raw) ? (raw as SortKey) : 'added';
++/** Names compare as the app compares them: trimmed, case ignored. */
++const nameKey = (name: string) => name.trim().toLowerCase();
++const cmp = <T,>(a: T, b: T) => (a < b ? -1 : a > b ? 1 : 0);
++
++/** The people in the order the screen shows them; equal keys keep list order (a stable sort). */
++function sortPeople(people: Person[], key: SortKey, dueOf: (p: Person) => bigint | null): Person[] {
++  if (key === 'added') return people;
++  const keyed = people.map((p, i) => ({ p, i, due: key === 'due-total' ? dueOf(p) : null }));
++  keyed.sort((a, b) => {
++    let c = 0;
++    if (key === 'name') c = cmp(nameKey(a.p.name), nameKey(b.p.name));
++    else if (key === 'grade') c = cmp(a.p.grade, b.p.grade);
++    else if (a.due === null || b.due === null) c = a.due === b.due ? 0 : a.due === null ? 1 : -1;
++    else c = cmp(a.due, b.due);
++    return c || a.i - b.i;
++  });
++  return keyed.map((k) => k.p);
++}
+ 
+ type QuickFields = { name: string; amount: string };
+ const QUICK_EMPTY: QuickFields = { name: '', amount: '' };
+@@ -106,6 +133,9 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
+   const people = usePeople(sheetId);
+   // Retired people are left out of the list unless "show retired" is on.
+   const [showRetired] = useSearchParam(SHOW_RETIRED, asFlag);
++  const [sortRaw, setSort] = useSearchParam('sortBy', asString);
++  const sortKey = asSortKey(sortRaw);
++  const dueOf = usePersonDueOf(sheetId, user);
+   // Which person's editor is open lives in the URL.
+   const [editingId, setEditingId] = useSearchParam('editPerson', asNumber);
+   const [fields, setFields] = useState<Fields>(EMPTY);
+@@ -271,6 +301,20 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
+         )}
+       </form>
+       <QuickAdd sheetId={sheetId} user={user} />
++      <label>
++        Sort by{' '}
++        <select
++          data-testid="sort-by"
++          value={sortKey}
++          onChange={(e) => setSort(e.target.value === 'added' ? undefined : e.target.value)}
++        >
++          {SORT_KEYS.map((k) => (
++            <option key={k} value={k}>
++              {k}
++            </option>
++          ))}
++        </select>
++      </label>
+       <table data-testid="people-list">
+         <thead>
+           <tr>
+@@ -286,7 +330,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
+           </tr>
+         </thead>
+         <tbody>
+-          {(people.data ?? []).filter((p) => showRetired || !p.retired).map((p) => (
++          {sortPeople((people.data ?? []).filter((p) => showRetired || !p.retired), sortKey, dueOf).map((p) => (
+             <tr key={p.id} data-testid={`person-row-${p.id}`}>
+               <td data-testid="person-name">{p.name}</td>
+               <td data-testid="person-grade">{p.grade}</td>
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 6f00c61..cc80918 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -348,6 +348,17 @@ function ExcessHead() {
+   return <th>Excess</th>;
+ }
+ 
++/** Each person's due-total as the row shows it (null for n/a), for sorting the list by it. */
++export function usePersonDueOf(sheetId: string, user: string): (person: Person) => bigint | null {
++  const claims = useClaims(sheetId);
++  const rate = useRateOn(sheetId);
++  const today = useSheetToday(sheetId, user);
++  const floor = useFloor(sheetId);
++  const late = useLate(sheetId, user);
++  const cap = useCap(sheetId);
++  return (person: Person) => personDue(person, claims.data ?? [], rate, today, floor, late, cap);
++}
++
+ function PersonDueTotal({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+   const claims = useClaims(sheetId);
+   const rate = useRateOn(sheetId);
