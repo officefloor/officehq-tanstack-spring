@@ -48,9 +48,44 @@ public class BulkOpenService {
         return new SettleResult(counts[0], counts[1]);
     }
 
+    /** How many of the selected claims were moved to another person and how many refused. */
+    public record ReassignResult(int reassigned, int refused) {
+    }
+
+    /** Moves every selected claim that can be moved to {@code toPersonId}, each exactly as its
+     *  Reassign button would and in its own transaction, in list order. */
+    public ReassignResult reassign(String sheetId, String user, Collection<Long> ids, long toPersonId) {
+        int done = 0;
+        int refused = 0;
+        for (Long id : ordered(sheetId, ids)) {
+            try {
+                claims.reassign(sheetId, user, id, toPersonId, true);
+                done++;
+            } catch (ResponseStatusException e) {
+                refused++;
+            }
+        }
+        return new ReassignResult(done, refused);
+    }
+
     /** Moves each selected claim to {@code status} in list order, each in its own transaction;
      *  answers {went through, refused}. */
     private int[] apply(String sheetId, String user, Collection<Long> ids, ClaimStatus status) {
+        int done = 0;
+        int refused = 0;
+        for (Long id : ordered(sheetId, ids)) {
+            try {
+                claims.changeStatus(sheetId, user, id, status);
+                done++;
+            } catch (ResponseStatusException e) {
+                refused++;
+            }
+        }
+        return new int[] {done, refused};
+    }
+
+    /** The selected claim ids in list order: people in their list order, newest claim first. */
+    private List<Long> ordered(String sheetId, Collection<Long> ids) {
         LinkedHashSet<Long> selected = new LinkedHashSet<>(ids);
         Map<Long, Integer> personOrder = new HashMap<>();
         List<Person> listed = people.list(sheetId);
@@ -67,23 +102,12 @@ public class BulkOpenService {
                 byId.put(c.getId(), c);
             }
         }
-        List<Long> ordered = selected.stream()
+        return selected.stream()
                 .sorted(Comparator.<Long>comparingInt(id -> byId.containsKey(id)
                                 ? personOrder.getOrDefault(byId.get(id).getPersonId(), Integer.MAX_VALUE)
                                 : Integer.MAX_VALUE)
                         .thenComparingInt(id -> listOrder.getOrDefault(id, Integer.MAX_VALUE))
                         .thenComparing(Comparator.<Long>reverseOrder()))
                 .toList();
-        int done = 0;
-        int refused = 0;
-        for (Long id : ordered) {
-            try {
-                claims.changeStatus(sheetId, user, id, status);
-                done++;
-            } catch (ResponseStatusException e) {
-                refused++;
-            }
-        }
-        return new int[] {done, refused};
     }
 }

@@ -20,6 +20,11 @@ public class BulkOpenController {
             @NotNull @Size(max = 10000) List<@NotNull Long> ids) {
     }
 
+    /** The selected claims to move, by id, and the person to move them to. */
+    public record BulkReassignRequest(@NotBlank @Size(max = 200) String user,
+            @NotNull @Size(max = 10000) List<@NotNull Long> ids, @NotNull Long personId) {
+    }
+
     private final BulkOpenService service;
 
     public BulkOpenController(BulkOpenService service) {
@@ -37,5 +42,13 @@ public class BulkOpenController {
     public BulkOpenService.SettleResult settle(@PathVariable String sheetId,
             @Valid @RequestBody BulkOpenRequest request) {
         return service.settle(sheetId.trim(), request.user().trim(), request.ids());
+    }
+
+    /** Move every selected claim that can be moved to the chosen person; answers how many were
+     *  moved and refused. */
+    @PostMapping("/claims/bulk-reassign")
+    public BulkOpenService.ReassignResult reassign(@PathVariable String sheetId,
+            @Valid @RequestBody BulkReassignRequest request) {
+        return service.reassign(sheetId.trim(), request.user().trim(), request.ids(), request.personId());
     }
 }

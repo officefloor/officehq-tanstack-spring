@@ -466,6 +466,13 @@ public class ClaimService {
      */
     @Transactional
     public Claim reassign(String sheetId, String user, long id, long toPersonId) {
+        return reassign(sheetId, user, id, toPersonId, false);
+    }
+
+    /** As {@link #reassign(String, String, long, long)}; {@code allowSame} lets a claim be moved to the
+     *  person it is already on (a bulk move to that person re-lists it as their newest claim). */
+    @Transactional
+    public Claim reassign(String sheetId, String user, long id, long toPersonId, boolean allowSame) {
         sheets.lock(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
@@ -478,7 +485,7 @@ public class ClaimService {
         if (claim.getCorrects() != null || claim.isCorrection()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A correction cannot be reassigned");
         }
-        if (claim.getPersonId() == toPersonId) {
+        if (!allowSame && claim.getPersonId() == toPersonId) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The claim is already that person's");
         }
         Person from = person(sheetId, claim.getPersonId());
