@@ -1,4 +1,5 @@
 import { SheetMain } from '../../slots/defs/sheetMain';
+import { isActive } from '../active/active';
 import { useClaims } from '../claims/claims';
 import { GRADES, gradeOn, usePeople } from '../people/people';
 import { usePeriods } from '../periods/periods';
@@ -18,7 +19,8 @@ export function statusCount(claims: readonly { status: string }[], status: strin
 
 /**
  * The sheet's summary, computed from the same figures the lists show: per grade, the people on it
- * today (retired people left out) and their due-totals added up (n/a adds nothing); per period, its
+ * today (retired people left out), their due-totals added up (n/a adds nothing) and how many of
+ * them are active; per period, its
  * due-total as the period list shows it; per status, the count of the sheet's claims in it.
  */
 function Summary({ sheetId, user }: { sheetId: string; user: string }) {
@@ -43,6 +45,7 @@ function Summary({ sheetId, user }: { sheetId: string; user: string }) {
             <th>Grade</th>
             <th>People</th>
             <th>Due total</th>
+            <th>Active</th>
           </tr>
         </thead>
         <tbody>
@@ -54,6 +57,9 @@ function Summary({ sheetId, user }: { sheetId: string; user: string }) {
                 <td>{g}</td>
                 <td data-testid={`summary-grade-${g}-count`}>{onGrade.length}</td>
                 <td data-testid={`summary-grade-${g}-due-total`}>{showHundredths(total)}</td>
+                <td data-testid={`summary-grade-${g}-active`}>
+                  {onGrade.filter((p) => isActive(p, claims, today)).length}
+                </td>
               </tr>
             );
           })}
