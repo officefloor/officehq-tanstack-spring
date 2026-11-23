@@ -1,0 +1,161 @@
+package net.officefloor.hq.app.plan;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimService;
+import net.officefloor.hq.app.person.Person;
+import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.sheet.SheetService;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * People's plans, and the generate button that makes their DRAFT claims: for every plan on the
+ * sheet, in the order they were added, a claim of the plan's amount for each plan date (the start,
+ * then every N days) up to the end and the sheet's today that the plan has not made one for yet.
+ * Each claim is added by the claim form's rules, in its own transaction: a date the form refuses
+ * is skipped, and tried again by the next generate.
+ */
+@Service
+public class PlanService {
+
+    private static final int MAX_INTEGER_DIGITS = 12;
+    private static final int MAX_FRACTION_DIGITS = 2;
+
+    private final PlanRepository plans;
+    private final PlanClaimRepository planClaims;
+    private final PersonRepository people;
+    private final ClaimService claims;
+    private final SheetService sheets;
+    private final Audit audit;
+    private final TransactionTemplate transactions;
+
+    public PlanService(PlanRepository plans, PlanClaimRepository planClaims, PersonRepository people,
+            ClaimService claims, SheetService sheets, Audit audit, PlatformTransactionManager transactionManager) {
+        this.plans = plans;
+        this.planClaims = planClaims;
+        this.people = people;
+        this.claims = claims;
+        this.sheets = sheets;
+        this.audit = audit;
+        this.transactions = new TransactionTemplate(transactionManager);
+        this.transactions.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
+    }
+
+    /** The sheet's plans, in the order they were added. */
+    @Transactional(readOnly = true)
+    public List<Plan> list(String sheetId) {
+        return plans.findBySheetIdOrderByIdAsc(sheetId);
+    }
+
+    /** How many claims each plan on the sheet has made, by plan id. */
+    @Transactional(readOnly = true)
+    public Map<Long, Integer> generated(String sheetId) {
+        return countByPlan(planClaims.findBySheetId(sheetId));
+    }
+
+    /** How many claims each plan has made, by plan id, from the plan's claim links. */
+    public static Map<Long, Integer> countByPlan(List<PlanClaim> links) {
+        Map<Long, Integer> counts = new HashMap<>();
+        for (PlanClaim l : links) {
+            counts.merge(l.getPlanId(), 1, Integer::sum);
+        }
+        return counts;
+    }
+
+    /** Add a plan for a person. Refused (400) for a bad amount (not above zero, or more than two
+     *  decimals), an interval below 1, or an end before the start; like any change, refused to a
+     *  viewer and on an archived sheet. */
+    @Transactional
+    public Plan add(String sheetId, String user, long personId, String amountText, LocalDate start, String everyText,
+            LocalDate end) {
+        sheets.lock(sheetId, user);
+        Person person = people.findByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        BigDecimal amount = amount(amountText);
+        int every = every(everyText);
+        if (start == null || end == null) {
+            throw refused("A plan needs a start and an end date");
+        }
+        if (end.isBefore(start)) {
+            throw refused("A plan cannot end before it starts");
+        }
+        Plan saved = plans.saveAndFlush(new Plan(sheetId, person.getId(), amount, start, every, end, user));
+        audit.recordOnCommit("PLAN_ADDED sheet=" + sheetId + " by=" + user + " name=" + person.getName()
+                + " amount=" + amount.toPlainString() + " start=" + start + " every=" + every + " end=" + end);
+        return saved;
+    }
+
+    /** Make every plan's due DRAFT claims; answers how many were made. Not one transaction: each
+     *  claim is added (or refused and skipped) in its own. */
+    public int generate(String sheetId, String user) {
+        sheets.requireWriter(sheetId, user);
+        LocalDate today = sheets.today(sheetId);
+        if (today == null) {
+            return 0;
+        }
+        int made = 0;
+        for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {
+            LocalDate last = plan.getEnd().isBefore(today) ? plan.getEnd() : today;
+            for (LocalDate day = plan.getStart(); !day.isAfter(last); day = day.plusDays(plan.getEveryDays())) {
+                if (planClaims.existsByPlanIdAndPlanDate(plan.getId(), day)) {
+                    continue;
+                }
+                LocalDate date = day;
+                try {
+                    transactions.executeWithoutResult(status -> {
+                        Claim claim = claims.add(sheetId, user, plan.getPersonId(), plan.getAmount(), date, "");
+                        planClaims.saveAndFlush(new PlanClaim(sheetId, plan.getId(), date, claim.getId()));
+                    });
+                    made++;
+                } catch (ResponseStatusException | DataIntegrityViolationException e) {
+                    // The claim form refuses this date for now: skipped, tried again next time.
+                }
+            }
+        }
+        return made;
+    }
+
+    private static BigDecimal amount(String text) {
+        BigDecimal amount;
+        try {
+            amount = new BigDecimal(text == null ? "" : text.trim());
+        } catch (NumberFormatException e) {
+            throw refused("Not an amount");
+        }
+        BigDecimal stripped = amount.stripTrailingZeros();
+        int fraction = Math.max(stripped.scale(), 0);
+        int integer = stripped.precision() - stripped.scale();
+        if (amount.signum() <= 0 || fraction > MAX_FRACTION_DIGITS || integer > MAX_INTEGER_DIGITS) {
+            throw refused("An amount is above zero with at most two decimals");
+        }
+        return amount.setScale(2);
+    }
+
+    private static int every(String text) {
+        int every;
+        try {
+            every = Integer.parseInt(text == null ? "" : text.trim());
+        } catch (NumberFormatException e) {
+            throw refused("Every is a whole number of days");
+        }
+        if (every < 1) {
+            throw refused("Every is at least 1 day");
+        }
+        return every;
+    }
+
+    private static ResponseStatusException refused(String reason) {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, reason);
+    }
+}
