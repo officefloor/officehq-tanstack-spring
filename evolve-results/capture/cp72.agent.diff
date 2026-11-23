@@ -1,0 +1,216 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index a46a9f1..1c5a2f5 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -1,6 +1,6 @@
+ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+-import { heldOn } from '../people/people';
++import { leavesOut } from '../people/people';
+ import type { Person } from '../people/people';
+ import { hundredths, showHundredths } from '../rates/rates';
+ 
+@@ -61,10 +61,11 @@ export const counts = (c: Claim): boolean => isOpen(c) || c.status === 'SETTLED'
+ export const boundByStatement = (c: Claim): boolean => c.stated && c.status !== 'PENDING';
+ 
+ /** Whether a claim counts toward its person's live totals (and the sheet's and a period's): as
+- *  {@link counts}, except that a deferred claim does not, nor does an open claim dated within one
+- *  of its person's holds and not bound by a statement. */
++ *  {@link counts}, except that a deferred claim does not, nor does an open claim not bound by a
++ *  statement that is dated within one of its person's holds or whose person's retirement date is
++ *  reached. */
+ export const countsFor = (c: Claim, person: Person | undefined): boolean =>
+-  counts(c) && !c.deferred && !(person !== undefined && isOpen(c) && !boundByStatement(c) && heldOn(person, c.date));
++  counts(c) && !c.deferred && !(person !== undefined && isOpen(c) && !boundByStatement(c) && leavesOut(person, c.date));
+ 
+ /** The status a claim had at the end of a day (yyyy-mm-dd), as its status log records it (the log's
+  *  dates are the sheet's today when each change was made): the last line on or before the day; null
+@@ -81,7 +82,7 @@ export function statusAsOf(c: Claim, day: string): ClaimStatus | null {
+ /** Whether a claim counts toward its person's figure for a period ending on {@code day}: by the
+  *  status it had at the end of that day ({@link statusAsOf}) — OPEN, PENDING and SETTLED do — and,
+  *  as the live rules say, not while deferred, nor a claim open then and now, dated within one of its
+- *  person's holds and not bound by a statement. */
++ *  person's holds (or with its person's retirement date reached) and not bound by a statement. */
+ export function countsAsOf(c: Claim, person: Person | undefined, day: string): boolean {
+   const status = statusAsOf(c, day);
+   if (status !== 'OPEN' && status !== 'PENDING' && status !== 'SETTLED') return false;
+@@ -89,7 +90,7 @@ export function countsAsOf(c: Claim, person: Person | undefined, day: string): b
+   // A hold leaves out, as the live rules say, a claim open now (and then) and not bound by a
+   // statement: one since settled or voided is no longer held back.
+   const open = (status === 'OPEN' || status === 'PENDING') && isOpen(c);
+-  return !(person !== undefined && open && !boundByStatement(c) && heldOn(person, c.date));
++  return !(person !== undefined && open && !boundByStatement(c) && leavesOut(person, c.date));
+ }
+ 
+ /** The query key for the sheet's claims; loading the sheet resets everything under ['sheet', id]. */
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index 40f8537..c1e698a 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -22,6 +22,9 @@ export type Person = {
+   /** The person's own terms in days, or null when they have none (their grade's, else the
+    *  sheet's, terms apply to their new claims). */
+   terms: number | null;
++  /** Whether the person's retirement date is reached on the sheet's today: their open claims not
++   *  bound by a statement then count in no live total, as a hold's would. */
++  retiredNow: boolean;
+ };
+ 
+ /** The person's grade in force on a day (yyyy-mm-dd): the one with the latest from-date on or before it. */
+@@ -54,6 +57,12 @@ export function usePeople(sheetId: string) {
+   });
+ }
+ 
++/** Whether a person's open claim dated on a day (yyyy-mm-dd), not bound by a statement, is left out
++ *  of the live totals: dated within one of their holds, or their retirement date is reached. */
++export function leavesOut(person: Person, day: string): boolean {
++  return heldOn(person, day) || person.retiredNow === true;
++}
++
+ /** Whether a day (yyyy-mm-dd) falls within any of the person's holds. */
+ export function heldOn(person: Person, day: string): boolean {
+   return (person.holds ?? []).some((h) => (h.from === null || day >= h.from) && (h.to === null || day <= h.to));
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index 88bea6b..fe79db3 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -164,15 +164,29 @@ public class Person {
+         return holds.stream().anyMatch(h -> h.covers(day));
+     }
+ 
+-    /** Whether this person's claim counts toward live totals: OPEN, PENDING and SETTLED do, except
+-     *  an open (OPEN or PENDING) claim dated within one of the person's holds and not bound by a
+-     *  statement (a PENDING claim is not bound). */
+-    public boolean counts(Claim claim) {
++    /** Whether the person's retirement date is reached on {@code today}: retired, and the day on or
++     *  after the retirement date. */
++    public boolean retiredOn(LocalDate today) {
++        return retiredFrom != null && today != null && !today.isBefore(retiredFrom);
++    }
++
++    /** Whether an open claim, not bound by a statement, is left out of the live totals on
++     *  {@code today}: dated within one of the person's holds, or the person's retirement date is
++     *  reached. */
++    public boolean leavesOut(Claim claim, LocalDate today) {
++        return heldOn(claim.getDate()) || retiredOn(today);
++    }
++
++    /** Whether this person's claim counts toward live totals on {@code today}: OPEN, PENDING and
++     *  SETTLED do, except an open (OPEN or PENDING) claim not bound by a statement (a PENDING claim
++     *  is not bound) that is dated within one of the person's holds, or whose person's retirement
++     *  date is reached. */
++    public boolean counts(Claim claim, LocalDate today) {
+         ClaimStatus status = claim.getStatus();
+         if (!status.counts()) {
+             return false;
+         }
+         boolean bound = claim.isStated() && status != ClaimStatus.PENDING;
+-        return !(status.isOpen() && !bound && heldOn(claim.getDate()));
++        return !(status.isOpen() && !bound && leavesOut(claim, today));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index e81c95c..6523064 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -51,15 +51,16 @@ public class PersonController {
+     public record GradeView(LocalDate from, String grade) {
+     }
+ 
+-    /** {@code grades} is every grade held, earliest first; {@code grade} is the grade in force on the sheet's today; {@code retiredFrom} is null while the person is not retired; {@code retired} is whether a date is set; {@code held} is whether the person has any hold; {@code holds} are their holds in the order made; {@code terms} is the person's own terms in days, or null when they have none. */
++    /** {@code grades} is every grade held, earliest first; {@code grade} is the grade in force on the sheet's today; {@code retiredFrom} is null while the person is not retired; {@code retired} is whether a date is set; {@code retiredNow} is whether the retirement date is reached on the sheet's today (the person's open claims not bound by a statement then count in no live total); {@code held} is whether the person has any hold; {@code holds} are their holds in the order made; {@code terms} is the person's own terms in days, or null when they have none. */
+     public record PersonView(long id, String name, String grade, long version, boolean retired,
+-            LocalDate retiredFrom, boolean held, List<GradeView> grades, List<HoldView> holds, Integer terms) {
++            LocalDate retiredFrom, boolean held, List<GradeView> grades, List<HoldView> holds, Integer terms,
++            boolean retiredNow) {
+         static PersonView of(Person p, LocalDate today) {
+             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.isRetired(),
+                     p.getRetiredFrom(), p.isHeld(),
+                     p.gradeHistory().stream().map(g -> new GradeView(g.getFromDate(), g.getGrade())).toList(),
+                     p.getHolds().stream().map(h -> new HoldView(h.getFromDate(), h.getToDate())).toList(),
+-                    p.getTerms());
++                    p.getTerms(), p.retiredOn(today));
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 39b5cbc..2717c2c 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -80,17 +80,20 @@ public class PersonService {
+         return saved;
+     }
+ 
+-    /** Retire a person from a date; a missing date takes the sheet's today. */
++    /** Retire a person from a date (a missing date takes the sheet's today): PERSON_RETIRED, then
++     *  the figures that moved. */
+     @Transactional
+     public Person retire(String sheetId, String user, long id, LocalDate from) {
+         sheets.lock(sheetId, user);
+         Person person = people.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+         LocalDate day = from != null ? from : sheets.today(sheetId);
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
+         person.setRetiredFrom(day);
+         Person saved = people.saveAndFlush(person);
+         audit.recordOnCommit("PERSON_RETIRED sheet=" + sheetId + " by=" + user
+                 + " name=" + saved.getName() + " from=" + day);
++        rollup.recordChanges(sheetId, user, before);
+         return saved;
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 98816e0..9b6a8e9 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -92,7 +92,7 @@ public class RollupService {
+             BigDecimal overdue = ZERO;
+             boolean anyFigure = false;
+             for (Claim c : byPerson.getOrDefault(p.getId(), List.of())) {
+-                if (!p.counts(c) || c.isDeferredOn(today)) {
++                if (!p.counts(c, today) || c.isDeferredOn(today)) {
+                     continue;
+                 }
+                 claimed = claimed.add(c.getAmount());
+@@ -164,7 +164,7 @@ public class RollupService {
+         for (Claim c : all) {
+             Person p = byId.get(c.getPersonId());
+             if (p == null || c.isDeferredOn(today) || c.getDate().isBefore(from) || c.getDate().isAfter(to)
+-                    || !countsAsOf(p, c, statusAsOf(c, logs.getOrDefault(c.getId(), List.of()), to))) {
++                    || !countsAsOf(p, c, statusAsOf(c, logs.getOrDefault(c.getId(), List.of()), to), today)) {
+                 continue;
+             }
+             BigDecimal figure = figure(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate()),
+@@ -236,15 +236,16 @@ public class RollupService {
+ 
+     /** Whether a person's claim counts, taken at {@code status}: as {@link Person#counts}, by that
+      *  status (OPEN, PENDING and SETTLED do, except a claim open then and now, dated in a hold and
+-     *  not bound by a statement). */
+-    private static boolean countsAsOf(Person p, Claim c, ClaimStatus status) {
++     *  not bound by a statement, and dated in a hold or with its person's retirement date reached
++     *  on the sheet's {@code today}). */
++    private static boolean countsAsOf(Person p, Claim c, ClaimStatus status, LocalDate today) {
+         if (status == null || !status.counts()) {
+             return false;
+         }
+         // A hold leaves out, as the live rules say, a claim that is open now and not bound by a
+         // statement: one since settled or voided is no longer held back.
+         boolean bound = c.isStated() && c.getStatus() != ClaimStatus.PENDING;
+-        return !(status.isOpen() && c.getStatus().isOpen() && !bound && p.heldOn(c.getDate()));
++        return !(status.isOpen() && c.getStatus().isOpen() && !bound && p.leavesOut(c, today));
+     }
+ 
+     /** Whether a claim is overdue: open (OPEN or PENDING) with its due-by before the sheet's today. */
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index 396092e..ba35a67 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -84,7 +84,7 @@ public class StatementService {
+         List<Claim> personClaims = claims.findBySheetIdAndPersonId(sheetId, personId);
+         for (Claim c : personClaims) {
+             // A claim deferred past the sheet's today is left unbound, like any claim that does not count.
+-            if (!person.counts(c) || c.isDeferredOn(today)) {
++            if (!person.counts(c, today) || c.isDeferredOn(today)) {
+                 c.unbind();
+                 continue;
+             }
