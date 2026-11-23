@@ -1,0 +1,64 @@
+{
+  "checkpoint": 117,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp117_list-positions",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "People have a position in the list. Up and down buttons on the row swap the person with the one\nabove or below (PERSON_MOVED name=<name> position=<new position, counting from 1>); the top row\ncannot move up nor the bottom row down (refused with an error on the row). The list, the rollup lines\nand every action that works in list order follow the positions. New people go to the end.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nPeople have a position in the list. Up and down buttons on the row swap the person with the one\nabove or below (PERSON_MOVED name=<name> position=<new position, counting from 1>); the top row\ncannot move up nor the bottom row down (refused with an error on the row). The list, the rollup lines\nand every action that works in list order follow the positions. New people go to the end.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "28812fe6797a018bbca318b8217904c93ef1f4c5",
+  "reset_sha": "",
+  "preagent_sha": "1db9d00ad3e95ca4ad39e96c68fa5044391ad72d",
+  "prev_sha": "1db9d00ad3e95ca4ad39e96c68fa5044391ad72d",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.2110522,
+    "input_tokens": 64,
+    "output_tokens": 12940,
+    "cache_read_tokens": 1877901,
+    "cache_creation_tokens": 72052,
+    "num_turns": 33,
+    "duration_ms": 525739,
+    "duration_api_ms": 138990,
+    "model": "claude-opus-5-5",
+    "session_id": "f0445113-6395-44e0-8185-ad29b243a40a",
+    "stop_reason": "success",
+    "result_text": "People can now be moved up and down the list, and all 4 tests pass when I run `bin/e2e`.\n\n**Stored data**\n- A new migration, `V70__person_position.sql`, adds a `position` column to people. Existing people get positions that keep the order they were added in.\n- `Person` has a `position` field and a single list-order rule: by position, then by id. People are now always read in that order.\n\n**Server**\n- New people, and people transferred in from another sheet, go to the end of the list.\n- The list, the rollup lines, the bulk actions that work in list order, pool members and the as-of history view all follow the positions. They were sorting by id before.\n- New endpoint `POST /api/sheets/{id}/people/{personId}/move` with `{user, direction: \"up\"|\"down\"}`. It swaps the person's position with their neighbour's and writes `PERSON_MOVED sheet=\u2026 by=\u2026 name=<name> position=<new position, counting from 1>`.\n- Moving the top person up or the bottom person down is refused. Nothing is saved and nothing goes to the audit file.\n\n**Front end**\n- New file `features/move/move.slot.tsx` adds a Move column with `person-move-up` and `person-move-down` buttons. A refused move shows `person-error` on the row.\n- After a successful move the whole sheet is reloaded, so the rollup and anything else in list order reorders straight away.\n\n**Changed during testing:** the first run failed scenario 2. A refused move's error stayed on the row through later actions on that row, such as editing one of the person's claims or ticking its select box. The bulk-grade step then read that stale error as its own refusal. The move error now clears as soon as anything else is clicked or typed in that row, which fits the rule that an error goes away on the next action on that row.\n\n**Behaviours to know about:**\n- **Hidden retired people:** a move swaps with the neighbour in the full stored list. If that neighbour is a retired person hidden by \"show retired\", the move goes through but the visible order doesn't change. The tests don't cover this case.\n- **Open edit forms:** a move counts as a save of both people it swaps. Anyone with an edit form already open on either of them will have that save refused as out of date.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.2110522,
+        "num_turns": 33,
+        "duration_ms": 525739,
+        "duration_api_ms": 138990,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp117.agent.jsonl",
+  "agent_diff_file": "cp117.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
