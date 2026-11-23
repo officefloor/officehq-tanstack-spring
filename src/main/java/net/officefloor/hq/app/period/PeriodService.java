@@ -188,6 +188,12 @@ public class PeriodService {
         if (period.isClosed() || period.isSoftClosed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "That period is already closed");
         }
+        return softFix(sheetId, user, period);
+    }
+
+    /** Soft-close an open period now: fix its figures as they stand and audit PERIOD_SOFT_CLOSED. The
+     *  caller holds the sheet lock and has checked the period is open. */
+    Period softFix(String sheetId, String user, Period period) {
         period.softClose(rollup.dueByPersonBetween(sheetId, period.getFromDate(), period.getToDate()),
                 carried(sheetId, period));
         fixPoolCuts(sheetId, period);

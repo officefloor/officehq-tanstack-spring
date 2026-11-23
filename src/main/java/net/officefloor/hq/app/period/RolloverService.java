@@ -31,7 +31,8 @@ import org.springframework.web.server.ResponseStatusException;
  * their opening balance for the new year's first period (audited as OPENING_SET, in people order;
  * a person whose due-total is n/a, or with nothing open, carries nothing and gets no line; a year already rolled over, and not
  * undone, carries nothing again),
- * and ROLLOVER is audited. A period belongs to the fiscal year its from-date falls in. Refused when
+ * and ROLLOVER is audited; then every period of the old year still open is soft-closed, in start-date
+ * order, as a soft close would (PERIOD_SOFT_CLOSED). A period belongs to the fiscal year its from-date falls in. Refused when
  * the user is not a steward (403) or the old year has no periods (409).
  */
 @Service
@@ -117,6 +118,13 @@ public class RolloverService {
         }
         lastRollovers.saveAndFlush(last);
         audit.recordOnCommit("ROLLOVER sheet=" + sheetId + " by=" + user + " fy=FY" + year + " periods=" + made);
+        // Every period of the old year still open is soft-closed, in start-date order, as a soft close would.
+        for (Period period : periods.findAllById(old.stream().map(Period::getId).toList()).stream()
+                .sorted(Comparator.comparing(Period::getFromDate)).toList()) {
+            if (!period.isClosed() && !period.isSoftClosed()) {
+                periodService.softFix(sheetId, user, period);
+            }
+        }
         return made;
     }
 

@@ -64,7 +64,7 @@ public class SnapshotCompareController {
             } else {
                 b = now.getOrDefault(p.getId(), "");
             }
-            out.add((p.getName() + " " + a + " " + b).trim().replaceAll(" +", " "));
+            out.add((p.getName() + " " + a + " " + b).trim());
         }
         return out;
     }
