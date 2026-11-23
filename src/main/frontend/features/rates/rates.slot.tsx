@@ -276,7 +276,7 @@ function RatePreview({ sheetId, user }: { sheetId: string; user: string }) {
 }
 
 /** A person's due-total: the sum of the already-rounded figures of their claims that count (OPEN, PENDING and
- *  SETTLED). A settled claim keeps its frozen figure; a claim bound by the person's last statement (not while PENDING)
+ *  SETTLED). A settled claim keeps its frozen figure; a claim bound by the person's last statement (PENDING too)
  *  keeps the figure it was bound to; any other is live — its amount times the grade's
  *  rate in force on the claim's date, rounded by the policy date. An overdue claim adds its late charge. Nothing that counts sums to 0.00. A live
  *  claim with no rate on its date has no figure: the total is n/a when no claim has a figure and the

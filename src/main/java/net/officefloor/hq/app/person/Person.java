@@ -312,15 +312,14 @@ public class Person {
     }
 
     /** Whether this person's claim counts toward live totals on {@code today}: OPEN, PENDING and
-     *  SETTLED do, except an open (OPEN or PENDING) claim not bound by a statement (a PENDING claim
-     *  is not bound) that is dated within one of the person's holds, or whose person's retirement
+     *  SETTLED do, except an open (OPEN or PENDING) claim not bound by a statement that is dated within one of the person's holds, or whose person's retirement
      *  date is reached. */
     public boolean counts(Claim claim, LocalDate today) {
         ClaimStatus status = claim.getStatus();
         if (!status.counts()) {
             return false;
         }
-        boolean bound = claim.isStated() && status != ClaimStatus.PENDING;
+        boolean bound = claim.isStated();
         return !(status.isOpen() && !bound && leavesOut(claim, today));
     }
 }

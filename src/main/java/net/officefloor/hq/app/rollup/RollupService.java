@@ -370,7 +370,7 @@ public class RollupService {
         }
         // A hold leaves out, as the live rules say, a claim that is open now and not bound by a
         // statement: one since settled or voided is no longer held back.
-        boolean bound = c.isStated() && c.getStatus() != ClaimStatus.PENDING;
+        boolean bound = c.isStated();
         return !(status.isOpen() && c.getStatus().isOpen() && !bound && p.leavesOut(c, today));
     }
 
@@ -411,8 +411,7 @@ public class RollupService {
         if (c.getSettledDue() != null) {
             return c.getSettledDue();
         }
-        // A PENDING claim is not bound by a statement: it shows and totals its live figure.
-        if (c.isStated() && c.getStatus() != ClaimStatus.PENDING) {
+        if (c.isStated()) {
             return c.getStatedDue();
         }
         return rate.map(r -> r.dueOn(c.getAmount(), rounding)).orElse(null);

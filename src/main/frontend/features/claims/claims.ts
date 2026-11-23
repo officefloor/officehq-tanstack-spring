@@ -84,9 +84,9 @@ export const isOpen = (c: Claim): boolean => c.status === 'OPEN' || c.status ===
 /** Whether a claim counts toward claimed, due and every total: OPEN, PENDING and SETTLED do. */
 export const counts = (c: Claim): boolean => isOpen(c) || c.status === 'SETTLED';
 
-/** Whether a claim is bound by its person's last statement now: a PENDING claim is not (it shows
- *  and totals its live figure), but is bound again if it goes back to OPEN. */
-export const boundByStatement = (c: Claim): boolean => c.stated && c.status !== 'PENDING';
+/** Whether a claim is bound by its person's last statement now, whatever its status: it then
+ *  shows and totals the figure the statement bound it to. */
+export const boundByStatement = (c: Claim): boolean => c.stated;
 
 /** Whether a claim counts toward its person's live totals (and the sheet's and a period's): as
  *  {@link counts}, except that a deferred claim does not, nor does an open claim not bound by a

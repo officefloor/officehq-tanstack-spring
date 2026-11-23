@@ -448,7 +448,7 @@ public class ClaimService {
         // Voiding keeps the claim's number (never given out again) and who opened it.
         Person person = person(sheetId, claim.getPersonId());
         if (status == ClaimStatus.SETTLED) {
-            BigDecimal due = settlingDue(sheetId, user, claim, person, true);
+            BigDecimal due = settlingDue(sheetId, user, claim, person);
             requireProofIfAboveThreshold(sheetId, user, claim, person, due);
             if (aboveClerkLimit(sheetId, user, due)) {
                 // A clerk settling above the limit sends the claim to a steward for approval; it
@@ -586,7 +586,8 @@ public class ClaimService {
         }
     }
 
-    /** A steward approves a PENDING claim: it becomes SETTLED, its due frozen as it stands now. The
+    /** A steward approves a PENDING claim: it becomes SETTLED, its due frozen as it stands now (the figure
+     *  a statement bound it to, if any). The
      *  user who opened the claim cannot approve it. */
     @Transactional
     public Claim approve(String sheetId, String user, long id) {
@@ -600,7 +601,7 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who last edited a claim cannot approve it");
         }
         Person person = person(sheetId, claim.getPersonId());
-        BigDecimal due = settlingDue(sheetId, user, claim, person, false);
+        BigDecimal due = settlingDue(sheetId, user, claim, person);
         requireProofIfAboveThreshold(sheetId, user, claim, person, due);
         claim.setSettledDue(due);
         claim.setStatus(ClaimStatus.SETTLED);
@@ -655,7 +656,7 @@ public class ClaimService {
         return due != null && due.compareTo(threshold) > 0;
     }
 
-    /** A steward rejects a PENDING claim with a reason: it is OPEN again, bound again by its
+    /** A steward rejects a PENDING claim with a reason: it is OPEN again, still bound by its
      *  person's last statement if that statement included it. */
     @Transactional
     public Claim reject(String sheetId, String user, long id, String reason) {
@@ -983,7 +984,7 @@ public class ClaimService {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
         List<Claim> live = claims.findBySheetIdOrderByListSeqDescIdDesc(sheetId).stream()
                 .filter(c -> c.getStatus().isOpen() && c.getSettledDue() == null)
-                .filter(c -> !(c.isStated() && c.getStatus() != ClaimStatus.PENDING))
+                .filter(c -> !c.isStated())
                 .toList();
         if (live.isEmpty()) {
             return new RatePreview(0, zero);
@@ -1028,17 +1029,17 @@ public class ClaimService {
     }
 
     /**
-     * The due a claim settles at now: the grade's rate figure on the claim's date (or, when
-     * {@code honourStatement}, the figure a statement bound it to) plus an overdue claim's late
+     * The due a claim settles at now: the grade's rate figure on the claim's date (or, when bound,
+     * the figure a statement bound it to, whether OPEN or PENDING) plus an overdue claim's late
      * charge as it stands on the sheet's today, raised last to the floor in force on the claim's
      * date (later rate or floor changes leave it alone once frozen). Null when no rate applies.
      */
-    private BigDecimal settlingDue(String sheetId, String user, Claim claim, Person person, boolean honourStatement) {
+    private BigDecimal settlingDue(String sheetId, String user, Claim claim, Person person) {
         Sheet sheet = sheets.load(sheetId, user);
         // A correction rounds by the date of the claim it corrects.
         RoundingMode rounding = sheet.roundingOn(claim.roundingDay(number -> claims
                 .findBySheetIdAndPersonIdAndNumber(sheetId, claim.getPersonId(), number).map(Claim::getDate)));
-        BigDecimal figure = honourStatement && claim.isStated() ? claim.getStatedDue()
+        BigDecimal figure = claim.isStated() ? claim.getStatedDue()
                 : rates.forClaim(sheetId, person.gradeOn(claim.getDate()), claim)
                         .map(r -> r.dueOn(claim.getAmount(), rounding))
                         .orElse(null);
@@ -1052,14 +1053,14 @@ public class ClaimService {
                 shownDue(sheet, claim, person)));
     }
 
-    /** A claim's due as the screen shows it: its settled figure, else (not PENDING) the figure its
+    /** A claim's due as the screen shows it: its settled figure, else (OPEN or PENDING alike) the figure its
      *  person's last statement bound it to, else its live figure; plus any late charge as it stands
      *  on the sheet's today. Null when it has no figure. */
     private BigDecimal shownDue(Sheet sheet, Claim claim, Person person) {
         BigDecimal figure;
         if (claim.getSettledDue() != null) {
             figure = claim.getSettledDue();
-        } else if (claim.isStated() && claim.getStatus() != ClaimStatus.PENDING) {
+        } else if (claim.isStated()) {
             figure = claim.getStatedDue();
         } else {
             RoundingMode rounding = sheet.roundingOn(claim.roundingDay(number -> claims

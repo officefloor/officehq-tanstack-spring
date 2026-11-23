@@ -243,8 +243,7 @@ public class StatementService {
         if (c.getSettledDue() != null) {
             return c.getSettledDue();
         }
-        // A PENDING claim is not bound by a statement: it shows and totals its live figure.
-        if (c.isStated() && c.getStatus() != ClaimStatus.PENDING) {
+        if (c.isStated()) {
             return c.getStatedDue();
         }
         return rate.map(r -> r.dueOn(c.getAmount(), rounding)).orElse(null);
