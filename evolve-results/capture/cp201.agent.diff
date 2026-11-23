@@ -1,0 +1,162 @@
+diff --git a/src/main/frontend/features/consolidated/consolidated.slot.tsx b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+index 9fddf1b..ffc3a16 100644
+--- a/src/main/frontend/features/consolidated/consolidated.slot.tsx
++++ b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+@@ -2,10 +2,19 @@ import { useEffect, useState } from 'react';
+ import { useIsFetching, useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ import { SheetMain } from '../../slots/defs/sheetMain';
++import { GRADES } from '../people/people';
++import { STATUSES } from '../summary/summary.slot';
+ 
+ /** The consolidated figures: the people, and each sheet's due- and overdue-totals added up
+- *  (plain, two decimals). */
+-type Consolidation = { people: number; dueTotal: string; overdueTotal: string };
++ *  (plain, two decimals); per grade, the due-totals of the people on it (retired left out) added
++ *  up (a grade nobody holds is absent); per status, the count of claims in it. */
++type Consolidation = {
++  people: number;
++  dueTotal: string;
++  overdueTotal: string;
++  gradeDueTotals: Record<string, string>;
++  statusCounts: Record<string, number>;
++};
+ 
+ const isConsolidated = (key: readonly unknown[]) => key[0] === 'sheet' && key[2] === 'consolidated';
+ 
+@@ -39,6 +48,40 @@ function Consolidated({ sheetId }: { sheetId: string; user: string }) {
+         total:{' '}
+         <strong data-testid="consolidated-overdue-total">{figures ? figures.overdueTotal : ''}</strong>
+       </p>
++      <table data-testid="consolidated-grades">
++        <thead>
++          <tr>
++            <th>Grade</th>
++            <th>Due total</th>
++          </tr>
++        </thead>
++        <tbody>
++          {GRADES.map((g) => (
++            <tr key={g} data-testid={`consolidated-grade-${g}`}>
++              <td>{g}</td>
++              <td data-testid={`consolidated-grade-${g}-due-total`}>
++                {figures ? (figures.gradeDueTotals[g] ?? '0.00') : ''}
++              </td>
++            </tr>
++          ))}
++        </tbody>
++      </table>
++      <table data-testid="consolidated-statuses">
++        <thead>
++          <tr>
++            <th>Status</th>
++            <th>Claims</th>
++          </tr>
++        </thead>
++        <tbody>
++          {STATUSES.map((s) => (
++            <tr key={s} data-testid={`consolidated-status-${s}`}>
++              <td>{s}</td>
++              <td data-testid={`consolidated-status-${s}-count`}>{figures ? (figures.statusCounts[s] ?? 0) : ''}</td>
++            </tr>
++          ))}
++        </tbody>
++      </table>
+     </section>
+   );
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 2b939fd..5827d48 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -50,7 +50,12 @@ public class RollupService {
+ 
+     /** Every person's figures (in the order they were added) and the sheet's totals. */
+     public record Snapshot(Map<Long, Figures> people, BigDecimal claimedTotal, BigDecimal dueTotal,
+-            BigDecimal overdueTotal) {
++            BigDecimal overdueTotal, Map<String, BigDecimal> gradeDue, Map<ClaimStatus, Integer> statusCounts) {
++
++        public Snapshot(Map<Long, Figures> people, BigDecimal claimedTotal, BigDecimal dueTotal,
++                BigDecimal overdueTotal) {
++            this(people, claimedTotal, dueTotal, overdueTotal, Map.of(), Map.of());
++        }
+     }
+ 
+     private final PersonRepository people;
+@@ -120,6 +125,15 @@ public class RollupService {
+         BigDecimal claimedTotal = ZERO;
+         List<BigDecimal> dueFigures = new ArrayList<>();
+         List<BigDecimal> overdueFigures = new ArrayList<>();
++        // Per grade (in force on the sheet's today), the due-totals of the people not retired on it
++        // (n/a adds nothing); per status, the count of the sheet's claims in it.
++        Map<String, BigDecimal> gradeDue = new LinkedHashMap<>();
++        Map<ClaimStatus, Integer> statusCounts = new java.util.EnumMap<>(ClaimStatus.class);
++        for (Claim c : all) {
++            if (c.getStatus() != null) {
++                statusCounts.merge(c.getStatus(), 1, Integer::sum);
++            }
++        }
+         for (Person p : sheetPeople) {
+             Optional<Rate> rate = today == null ? Optional.empty() : inForce(sheetRates, p.gradeOn(today), today);
+             BigDecimal claimed = ZERO;
+@@ -157,10 +171,13 @@ public class RollupService {
+             claimedTotal = claimedTotal.add(claimed);
+             if (personDue != null) {
+                 dueFigures.add(personDue);
++                if (!p.isRetired()) {
++                    gradeDue.merge(p.gradeOn(today), personDue, BigDecimal::add);
++                }
+             }
+         }
+         return new Snapshot(figures, claimedTotal.setScale(2), trimmedSum(dueFigures).setScale(2),
+-                trimmedSum(overdueFigures).setScale(2));
++                trimmedSum(overdueFigures).setScale(2), gradeDue, statusCounts);
+     }
+ 
+     /** The sheet's total of the people's figures: with three or more figures, the single highest
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index a946c8c..6aabc15 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -97,8 +97,11 @@ public class SheetService {
+     }
+ 
+     /** The consolidated figures over the sheet and its descendants: the people on them, and each
+-     *  sheet's due- and overdue-totals added up (plain, two decimals). */
+-    public record Consolidated(int people, String dueTotal, String overdueTotal) {
++     *  sheet's due- and overdue-totals added up (plain, two decimals); per grade, the due-totals of
++     *  the people on it (retired people left out, n/a adding nothing) added up; per status, the
++     *  count of claims in it. */
++    public record Consolidated(int people, String dueTotal, String overdueTotal,
++            java.util.Map<String, String> gradeDueTotals, java.util.Map<String, Integer> statusCounts) {
+     }
+ 
+     /** The consolidated figures as they stand now. */
+@@ -115,13 +118,26 @@ public class SheetService {
+         int count = 0;
+         java.math.BigDecimal due = java.math.BigDecimal.ZERO.setScale(2);
+         java.math.BigDecimal overdue = java.math.BigDecimal.ZERO.setScale(2);
++        java.util.Map<String, java.math.BigDecimal> gradeDue = new java.util.TreeMap<>();
++        java.util.Map<String, Integer> statusCounts = new java.util.LinkedHashMap<>();
++        for (net.officefloor.hq.app.claim.ClaimStatus s : net.officefloor.hq.app.claim.ClaimStatus.values()) {
++            statusCounts.put(s.name(), 0);
++        }
+         for (String sheet : withDescendants(id)) {
+             RollupService.Snapshot figures = day == null ? rollup.snapshot(sheet) : rollup.snapshotAsOf(sheet, day);
+             count += figures.people().size();
+             due = due.add(figures.dueTotal());
+             overdue = overdue.add(figures.overdueTotal());
++            figures.gradeDue().forEach((g, d) -> {
++                if (g != null) {
++                    gradeDue.merge(g, d, java.math.BigDecimal::add);
++                }
++            });
++            figures.statusCounts().forEach((s, n) -> statusCounts.merge(s.name(), n, Integer::sum));
+         }
+-        return new Consolidated(count, due.toPlainString(), overdue.toPlainString());
++        java.util.Map<String, String> gradeDueTotals = new java.util.TreeMap<>();
++        gradeDue.forEach((g, d) -> gradeDueTotals.put(g, d.setScale(2).toPlainString()));
++        return new Consolidated(count, due.toPlainString(), overdue.toPlainString(), gradeDueTotals, statusCounts);
+     }
+ 
+     /** One person found by a tree search: their sheet, name, grade in force on that sheet's today
