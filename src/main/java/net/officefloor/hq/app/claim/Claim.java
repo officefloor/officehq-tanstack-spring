@@ -382,6 +382,10 @@ public class Claim {
         return proofs;
     }
 
+    public void setProofs(int proofs) {
+        this.proofs = proofs;
+    }
+
     /** Raise the claim's proofs count by one. */
     public void addProof() {
         proofs++;

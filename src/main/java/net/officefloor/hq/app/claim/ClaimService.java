@@ -881,6 +881,12 @@ public class ClaimService {
         claim.setPeriodNumber(series, nextSeq(sheetId, series));
     }
 
+    /** Give a claim arriving on the sheet from another (a transfer) the sheet's next number, as
+     *  though it were being opened now. */
+    public void numberArriving(String sheetId, String user, Claim claim) {
+        number(sheetId, user, claim);
+    }
+
     /** Give a moved claim the next number in the sequence it would be numbered in now; its old
      *  number is never given out again (a period number is kept as retired, and the sheet-wide
      *  sequence never goes back). A draft has no number and gets none. */

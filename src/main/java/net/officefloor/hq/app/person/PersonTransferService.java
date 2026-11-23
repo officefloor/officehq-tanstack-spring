@@ -1,0 +1,245 @@
+package net.officefloor.hq.app.person;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimComment;
+import net.officefloor.hq.app.claim.ClaimCommentRepository;
+import net.officefloor.hq.app.claim.ClaimLogEntry;
+import net.officefloor.hq.app.claim.ClaimLogRepository;
+import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.claim.ClaimService;
+import net.officefloor.hq.app.claim.ClaimStatus;
+import net.officefloor.hq.app.claim.SheetTagService;
+import net.officefloor.hq.app.patron.Patron;
+import net.officefloor.hq.app.patron.PatronRepository;
+import net.officefloor.hq.app.pool.PoolMemberRepository;
+import net.officefloor.hq.app.role.Role;
+import net.officefloor.hq.app.role.RoleService;
+import net.officefloor.hq.app.rollup.RollupService;
+import net.officefloor.hq.app.sheet.SheetService;
+import net.officefloor.hq.app.statement.StatementRepository;
+import net.officefloor.hq.app.watch.WatchRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * A steward transfers a person to another sheet by id. The person arrives on the other sheet with
+ * every grade they were given (and its from-date), their terms, contact and aliases, and their
+ * claims with their status, dates, notes, tags, frozen figures, logs and comments. Each claim that
+ * had a number receives the other sheet's next number, in the order the claims were opened (by the
+ * sheet's today when each was opened, then by the order they were added); figures a statement
+ * bound are lost, statements are not carried, and references are not carried. A name, alias or
+ * contact already on the other sheet refuses the transfer. The person then leaves this sheet
+ * entirely: their claims, patron links (either way), pool memberships, watches, holds and
+ * statements are dropped. Audited on each sheet as PERSON_TRANSFERRED, each followed by that
+ * sheet's rollup lines. Anyone but a steward, a retired person, or this sheet's own id is refused.
+ */
+@Service
+public class PersonTransferService {
+
+    private final PersonRepository people;
+    private final ClaimRepository claims;
+    private final ClaimLogRepository log;
+    private final ClaimCommentRepository comments;
+    private final ClaimService claimService;
+    private final SheetTagService sheetTags;
+    private final StatementRepository statements;
+    private final PatronRepository patrons;
+    private final PoolMemberRepository poolMembers;
+    private final WatchRepository watches;
+    private final RoleService roles;
+    private final SheetService sheets;
+    private final RollupService rollup;
+    private final JdbcTemplate jdbc;
+    private final Audit audit;
+
+    public PersonTransferService(PersonRepository people, ClaimRepository claims, ClaimLogRepository log,
+            ClaimCommentRepository comments, ClaimService claimService, SheetTagService sheetTags,
+            StatementRepository statements, PatronRepository patrons, PoolMemberRepository poolMembers,
+            WatchRepository watches, RoleService roles, SheetService sheets, RollupService rollup,
+            JdbcTemplate jdbc, Audit audit) {
+        this.people = people;
+        this.claims = claims;
+        this.log = log;
+        this.comments = comments;
+        this.claimService = claimService;
+        this.sheetTags = sheetTags;
+        this.statements = statements;
+        this.patrons = patrons;
+        this.poolMembers = poolMembers;
+        this.watches = watches;
+        this.roles = roles;
+        this.sheets = sheets;
+        this.rollup = rollup;
+        this.jdbc = jdbc;
+        this.audit = audit;
+    }
+
+    /** Transfer the person to the sheet {@code toSheet}; returns the person as they arrived there. */
+    @Transactional
+    public Person transfer(String sheetId, String user, long personId, String toSheet) {
+        String target = toSheet == null ? "" : toSheet.trim();
+        // Both sheets are locked in a fixed order, so two transfers between them never deadlock.
+        if (target.isEmpty() || target.length() > 200) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter the sheet to transfer to");
+        }
+        if (target.equals(sheetId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A person cannot be transferred to their own sheet");
+        }
+        if (sheetId.compareTo(target) < 0) {
+            sheets.lock(sheetId, user);
+            sheets.lock(target, user);
+        } else {
+            sheets.lock(target, user);
+            sheets.lock(sheetId, user);
+        }
+        if (roles.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can transfer people");
+        }
+        Person from = people.findByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        if (from.isRetired()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A retired person cannot be transferred");
+        }
+        requireFree(target, from);
+
+        RollupService.Snapshot sourceBefore = rollup.snapshot(sheetId);
+        RollupService.Snapshot targetBefore = rollup.snapshot(target);
+
+        // The person, as they arrive.
+        Person arrived = new Person(target, from.getName(), from.gradeHistory().get(0).getGrade());
+        from.gradeHistory().stream().skip(1).forEach(g -> arrived.setGradeFrom(g.getFromDate(), g.getGrade()));
+        arrived.setTerms(from.getTerms());
+        arrived.setContact(from.getContact());
+        from.getAliases().forEach(arrived::addAlias);
+        Person saved = people.saveAndFlush(arrived);
+
+        // Their claims, in list order (oldest first) so they keep their places relative to each other.
+        List<Claim> moving = claims.findBySheetIdAndPersonId(sheetId, from.getId()).stream()
+                .sorted(Comparator.comparing(Claim::getListSeq).thenComparing(Claim::getId)).toList();
+        Map<Long, List<ClaimLogEntry>> logs = new HashMap<>();
+        Map<Long, List<ClaimComment>> notes = new HashMap<>();
+        for (Claim c : moving) {
+            logs.put(c.getId(), log.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId()));
+            notes.put(c.getId(), comments.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId()));
+        }
+        Map<Long, Claim> copies = new LinkedHashMap<>();
+        for (Claim c : moving) {
+            Claim copy = new Claim(target, saved.getId(), c.getAmount(), c.getDate(), c.getNote());
+            copy.setStatus(c.getStatus());
+            copy.setSettledDue(c.getSettledDue());
+            copy.setOpenedBy(c.getOpenedBy());
+            copy.setEditedBy(c.getEditedBy());
+            copy.setDueBy(c.getDueBy());
+            copy.setTerms(c.getTerms());
+            copy.setDeferredUntil(c.getDeferredUntil());
+            copy.setProofs(c.getProofs());
+            copy.setLateEntry(c.isLateEntry());
+            copy.setRemindedOn(c.getRemindedOn());
+            copy.setTags(c.getTags());
+            copy.setVoidReason(c.getVoidReason());
+            copy.setListSeq(claims.nextListSeq());
+            copies.put(c.getId(), copy);
+        }
+
+        // Numbers: each claim that had one gets the other sheet's next, in the order they were opened.
+        List<Claim> numbered = new ArrayList<>(moving.stream().filter(c -> c.getNumber() != null).toList());
+        numbered.sort(Comparator.comparing((Claim c) -> openedOn(c, logs.get(c.getId())),
+                Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(Claim::getId));
+        Map<String, String> renumbered = new HashMap<>();
+        for (Claim c : numbered) {
+            Claim copy = copies.get(c.getId());
+            claimService.numberArriving(target, user, copy);
+            renumbered.put(c.getNumber(), copy.getNumber());
+        }
+        for (Claim c : moving) {
+            Claim copy = copies.get(c.getId());
+            copy.setCorrects(c.getCorrects() == null ? null : renumbered.get(c.getCorrects()));
+            copy.setSplitFrom(c.getSplitFrom() == null ? null : renumbered.get(c.getSplitFrom()));
+        }
+        claims.saveAllAndFlush(copies.values());
+
+        for (Claim c : moving) {
+            Claim copy = copies.get(c.getId());
+            for (ClaimLogEntry e : logs.get(c.getId())) {
+                log.save(new ClaimLogEntry(target, copy.getId(), e.getStatus(), e.getChangedBy(), e.getChangedOn(),
+                        e.getDue()));
+            }
+            for (ClaimComment n : notes.get(c.getId())) {
+                comments.save(new ClaimComment(target, copy.getId(), n.getText(), n.getWrittenBy(), n.getWrittenOn()));
+            }
+            if (copy.getTags() != null) {
+                for (String tag : copy.getTags().split(",")) {
+                    if (!tag.isBlank()) {
+                        sheetTags.record(target, tag.trim());
+                    }
+                }
+            }
+        }
+        log.flush();
+        comments.flush();
+
+        // The person leaves this sheet entirely.
+        for (Claim c : moving) {
+            log.deleteAll(logs.get(c.getId()));
+            comments.deleteAll(notes.get(c.getId()));
+        }
+        log.flush();
+        comments.flush();
+        claims.deleteAll(moving);
+        claims.flush();
+        for (Patron link : patrons.findBySheetIdOrderByIdAsc(sheetId)) {
+            if (link.getPersonId().equals(from.getId()) || link.getPatronId().equals(from.getId())) {
+                patrons.delete(link);
+            }
+        }
+        patrons.flush();
+        poolMembers.deleteAll(poolMembers.findByPersonIdOrderByIdAsc(from.getId()));
+        poolMembers.flush();
+        watches.deleteAll(watches.findByPersonIdOrderByIdAsc(from.getId()));
+        watches.flush();
+        statements.deleteAll(statements.findBySheetIdAndPersonId(sheetId, from.getId()));
+        statements.flush();
+        jdbc.update("DELETE FROM period_person_total WHERE person_id = ?", from.getId());
+        String name = from.getName();
+        people.delete(from);
+        people.flush();
+
+        audit.recordOnCommit("PERSON_TRANSFERRED sheet=" + sheetId + " by=" + user + " name=" + name + " to=" + target);
+        rollup.recordChanges(sheetId, user, sourceBefore);
+        audit.recordOnCommit("PERSON_TRANSFERRED sheet=" + target + " by=" + user + " name=" + name + " from=" + sheetId);
+        rollup.recordChanges(target, user, targetBefore);
+        return saved;
+    }
+
+    /** Refuses the transfer when the person's name, any alias or contact is already on the sheet. */
+    private void requireFree(String target, Person person) {
+        List<String> names = new ArrayList<>();
+        names.add(person.getName());
+        names.addAll(person.getAliases());
+        for (String n : names) {
+            if (people.findBySheetIdAndNameOrAlias(target, n).isPresent()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "That name is already on the other sheet");
+            }
+        }
+        if (person.getContact() != null && people.existsBySheetIdAndContactAndIdNot(target, person.getContact(), -1L)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "That contact is already on the other sheet");
+        }
+    }
+
+    /** The sheet's today when the claim was opened: its first logged status past DRAFT. */
+    private static LocalDate openedOn(Claim c, List<ClaimLogEntry> lines) {
+        return lines.stream().filter(e -> e.getStatus() != ClaimStatus.DRAFT).map(ClaimLogEntry::getChangedOn)
+                .findFirst().orElse(null);
+    }
+}

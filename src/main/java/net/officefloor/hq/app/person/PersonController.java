@@ -55,6 +55,10 @@ public class PersonController {
     public record MergeRequest(@NotBlank @Size(max = 200) String user, @NotNull Long intoId) {
     }
 
+    /** A transfer of the person to another sheet, by its id. */
+    public record TransferRequest(@NotBlank @Size(max = 200) String user, @Size(max = 200) String toSheet) {
+    }
+
     /** A hold: {@code from} null is from the start, {@code to} null is no end. */
     public record HoldView(LocalDate from, LocalDate to) {
     }
@@ -78,10 +82,13 @@ public class PersonController {
 
     private final PersonService service;
     private final PersonMergeService merges;
+    private final PersonTransferService transfers;
     private final AsOf asOf;
     private final HistoryService history;
 
-    public PersonController(PersonService service, PersonMergeService merges, AsOf asOf, HistoryService history) {
+    public PersonController(PersonService service, PersonMergeService merges, PersonTransferService transfers,
+            AsOf asOf, HistoryService history) {
+        this.transfers = transfers;
         this.merges = merges;
         this.service = service;
         this.asOf = asOf;
@@ -143,6 +150,15 @@ public class PersonController {
             @Valid @RequestBody MergeRequest request) {
         return PersonView.of(merges.merge(sheetId.trim(), request.user().trim(), id, request.intoId()),
                 service.today(sheetId.trim()));
+    }
+
+    /** Transfer the person to another sheet: they leave this sheet and arrive on the other. */
+    @PostMapping("/{id}/transfer")
+    public PersonView transfer(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody TransferRequest request) {
+        String target = request.toSheet() == null ? "" : request.toSheet().trim();
+        return PersonView.of(transfers.transfer(sheetId.trim(), request.user().trim(), id, target),
+                service.today(target));
     }
 
     /** A save racing another save of the same person lost: refused as a stale edit. */
