@@ -9,6 +9,8 @@ import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.RateService;
+import net.officefloor.hq.app.role.Role;
+import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
@@ -27,9 +29,11 @@ public class ClaimService {
     private final Audit audit;
     private final RollupService rollup;
     private final PeriodService periods;
+    private final RoleService roles;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateService rates, SheetService sheets,
-            Audit audit, RollupService rollup, PeriodService periods) {
+            Audit audit, RollupService rollup, PeriodService periods, RoleService roles) {
+        this.roles = roles;
         this.periods = periods;
         this.rollup = rollup;
         this.claims = claims;
@@ -113,9 +117,11 @@ public class ClaimService {
         if (status == ClaimStatus.SETTLED) {
             // Settling fixes the due as it stands now (the grade's rate in force on the claim's date);
             // later rate changes leave it alone.
-            claim.setSettledDue(rates.inForce(sheetId, person.getGrade(), claim.getDate())
+            BigDecimal due = rates.inForce(sheetId, person.getGrade(), claim.getDate())
                     .map(r -> r.dueOn(claim.getAmount()))
-                    .orElse(null));
+                    .orElse(null);
+            requireWithinLimit(sheetId, user, due);
+            claim.setSettledDue(due);
         }
         claim.setStatus(status);
         Claim saved = claims.saveAndFlush(claim);
@@ -132,6 +138,18 @@ public class ClaimService {
         audit.recordOnCommit(line);
         rollup.recordChanges(sheetId, user, before);
         return saved;
+    }
+
+    /** A clerk settles only a claim whose due is at or below the sheet's clerk limit (a due of n/a
+     *  is within any limit); a steward settles anything. */
+    private void requireWithinLimit(String sheetId, String user, BigDecimal due) {
+        if (due == null || roles.roleOf(sheetId, user) == Role.STEWARD) {
+            return;
+        }
+        BigDecimal limit = roles.clerkLimit(sheetId);
+        if (limit != null && due.compareTo(limit) > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The claim's due is above the clerk limit");
+        }
     }
 
     /** Refuses a claim dated after the person's retirement date. */

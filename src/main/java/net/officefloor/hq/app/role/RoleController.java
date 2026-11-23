@@ -1,0 +1,81 @@
+package net.officefloor.hq.app.role;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.List;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/sheets/{sheetId}")
+public class RoleController {
+
+    /** A role given to a user name (no spaces, as it appears in audit records and test ids). */
+    public record RoleRequest(
+            @NotBlank @Size(max = 200) String user,
+            @NotBlank @Size(max = 200) @Pattern(regexp = "\\s*\\S+\\s*") String userName,
+            @NotBlank String role) {
+    }
+
+    /** The clerk limit as entered: 0.00 or more with up to two decimals; null for no limit. */
+    public record ClerkLimitRequest(
+            @NotBlank @Size(max = 200) String user,
+            @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value) {
+    }
+
+    public record RoleView(String user, String role) {
+        static RoleView of(SheetRole r) {
+            return new RoleView(r.getUserName(), r.getRole().code());
+        }
+    }
+
+    /** The sheet's settings: {@code clerkLimit} with two decimals, or null for no limit. */
+    public record SettingsView(String clerkLimit, List<RoleView> roles) {
+    }
+
+    private final RoleService service;
+
+    public RoleController(RoleService service) {
+        this.service = service;
+    }
+
+    @GetMapping("/settings")
+    public SettingsView settings(@PathVariable String sheetId) {
+        String id = sheetId.trim();
+        BigDecimal limit = service.clerkLimit(id);
+        return new SettingsView(limit == null ? null : limit.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                service.list(id).stream().map(RoleView::of).toList());
+    }
+
+    @PostMapping("/roles")
+    public RoleView setRole(@PathVariable String sheetId, @Valid @RequestBody RoleRequest request) {
+        return RoleView.of(service.setRole(sheetId.trim(), request.user().trim(), request.userName().trim(),
+                request.role()));
+    }
+
+    @PostMapping("/settings/clerk-limit")
+    public SettingsView setClerkLimit(@PathVariable String sheetId, @Valid @RequestBody ClerkLimitRequest request) {
+        service.setClerkLimit(sheetId.trim(), request.user().trim(), request.value());
+        return settings(sheetId);
+    }
+
+    /** Two users giving the same name its first role at once: the loser is refused. */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public void conflict() {
+    }
+}

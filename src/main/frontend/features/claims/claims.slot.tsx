@@ -36,7 +36,9 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: 
       setError(
         status === 'SETTLED' && claim.openedBy === user
           ? 'You opened this claim, so someone else must settle it.'
-          : 'That status change is not allowed.',
+          : status === 'SETTLED'
+            ? 'This claim cannot be settled: its status or period does not allow it, or its due is above the clerk limit.'
+            : 'That status change is not allowed.',
       ),
   });
   return (
