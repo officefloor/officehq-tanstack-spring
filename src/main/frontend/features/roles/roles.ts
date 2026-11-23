@@ -23,8 +23,11 @@ export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: st
   /** The proof threshold (two decimals), or null when blank (none): a claim whose due is above the
    *  threshold in force on its date cannot be settled or approved while it has no proofs. */
   proofThreshold: string | null;
+  /** The note threshold (two decimals), or null when blank (none): a claim whose due is above the
+   *  threshold in force on its date cannot be opened with an empty note. */
+  noteThreshold?: string | null;
   /** Every value recorded for each dated key (floor, late-pct, terms, terms-A.., clerk-limit, cap,
-   *  proof-threshold),
+   *  proof-threshold, note-threshold),
    *  by from-date ascending; a null value is blank. */
   dated?: Record<string, DatedValue[]>;
   /** The permission matrix: each action's roles as a comma separated list, blank for the standing

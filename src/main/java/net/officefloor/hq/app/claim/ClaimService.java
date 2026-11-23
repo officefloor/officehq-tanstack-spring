@@ -245,6 +245,7 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who opened a claim cannot settle it");
         }
         if (status == ClaimStatus.OPEN) {
+            requireNoteIfAboveThreshold(sheetId, user, claim);
             number(sheetId, user, claim);
             claim.setOpenedBy(user);
         }
@@ -558,6 +559,24 @@ public class ClaimService {
         audit("CLAIM_OPENED", sheetId, user, person, saved);
         rollup.recordChanges(sheetId, user, before);
         return saved;
+    }
+
+    /** Refuses opening a claim with an empty note whose due (as the screen shows it) is above the
+     *  note threshold in force on the claim's date (a due of n/a is above no threshold). */
+    private void requireNoteIfAboveThreshold(String sheetId, String user, Claim claim) {
+        if (claim.getNote() != null && !claim.getNote().isBlank()) {
+            return;
+        }
+        Sheet sheet = sheets.lock(sheetId, user);
+        BigDecimal threshold = sheet.noteThresholdOn(claim.getDate());
+        if (threshold == null) {
+            return;
+        }
+        BigDecimal due = shownDue(sheet, claim, person(sheetId, claim.getPersonId()));
+        if (due != null && due.compareTo(threshold) > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A claim whose due is above the note threshold needs a note to be opened");
+        }
     }
 
     /** Refuses settling or approving a claim with no proofs whose due is above the proof threshold

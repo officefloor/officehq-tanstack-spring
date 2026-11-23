@@ -94,6 +94,13 @@ public class RoleController {
             LocalDate from) {
     }
 
+    /** The note threshold as entered: 0.00 or more with up to two decimals; null for none. */
+    public record NoteThresholdRequest(
+            @NotBlank @Size(max = 200) String user,
+            @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value,
+            LocalDate from) {
+    }
+
     /** An action's roles as entered: a comma separated list of roles, or blank for the standing rule. */
     public record PermissionRequest(
             @NotBlank @Size(max = 200) String user,
@@ -148,11 +155,12 @@ public class RoleController {
      *  {@code proofThreshold} with two decimals, or null for none;
      *  {@code dated} every value recorded for each dated key, by from-date ascending;
      *  {@code permissions} each action's roles (comma separated), blank for the standing rule;
-     *  {@code graceDays} in days, or null when blank (auto close is off). */
+     *  {@code graceDays} in days, or null when blank (auto close is off);
+     *  {@code noteThreshold} with two decimals, or null for none. */
     public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct,
             LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
             Map<String, List<DatedValue>> dated, String proofThreshold, Map<String, String> permissions,
-            Integer graceDays) {
+            Integer graceDays, String noteThreshold) {
     }
 
     /** A dated setting's value from its from-date: two decimals for money and percents, whole days
@@ -183,6 +191,7 @@ public class RoleController {
         BigDecimal limit = service.clerkLimit(id);
         BigDecimal cap = service.cap(id);
         BigDecimal proofThreshold = service.proofThreshold(id);
+        BigDecimal noteThreshold = service.noteThreshold(id);
         return new SettingsView(limit == null ? null : limit.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                 service.list(id).stream().map(RoleView::of).toList(),
                 service.floor(id).setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
@@ -195,7 +204,8 @@ public class RoleController {
                 dated(id),
                 proofThreshold == null ? null : proofThreshold.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                 permissions(id),
-                service.graceDays(id));
+                service.graceDays(id),
+                noteThreshold == null ? null : noteThreshold.setScale(2, RoundingMode.UNNECESSARY).toPlainString());
     }
 
     /** The sheet's settings as they stood at the end of {@code day}, each in force on that day. */
@@ -204,6 +214,7 @@ public class RoleController {
         BigDecimal limit = s.getClerkLimit();
         BigDecimal cap = s.getCap();
         BigDecimal proofThreshold = s.getProofThreshold();
+        BigDecimal noteThreshold = s.getNoteThreshold();
         Map<String, String> matrix = new LinkedHashMap<>();
         Map<Permission, String> set = new java.util.EnumMap<>(Permission.class);
         for (Permission p : Permission.values()) {
@@ -230,7 +241,8 @@ public class RoleController {
                 dated(List.copyOf(s.getSettings())),
                 proofThreshold == null ? null : proofThreshold.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                 matrix,
-                s.getGraceDays());
+                s.getGraceDays(),
+                noteThreshold == null ? null : noteThreshold.setScale(2, RoundingMode.UNNECESSARY).toPlainString());
     }
 
     private Map<String, String> permissions(String sheetId) {
@@ -330,6 +342,13 @@ public class RoleController {
     public SettingsView setProofThreshold(@PathVariable String sheetId,
             @Valid @RequestBody ProofThresholdRequest request) {
         service.setProofThreshold(sheetId.trim(), request.user().trim(), request.value(), request.from());
+        return settings(sheetId);
+    }
+
+    @PostMapping("/settings/note-threshold")
+    public SettingsView setNoteThreshold(@PathVariable String sheetId,
+            @Valid @RequestBody NoteThresholdRequest request) {
+        service.setNoteThreshold(sheetId.trim(), request.user().trim(), request.value(), request.from());
         return settings(sheetId);
     }
 

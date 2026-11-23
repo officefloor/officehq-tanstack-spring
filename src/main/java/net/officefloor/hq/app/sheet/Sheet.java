@@ -32,6 +32,7 @@ public class Sheet {
     public static final String CLERK_LIMIT = "clerk-limit";
     public static final String CAP = "cap";
     public static final String PROOF_THRESHOLD = "proof-threshold";
+    public static final String NOTE_THRESHOLD = "note-threshold";
 
     /** The values a sheet starts with, before any from-date. */
     public static final BigDecimal START_FLOOR = new BigDecimal("1.00");
@@ -328,6 +329,16 @@ public class Sheet {
     /** The proof threshold in force on the sheet's today, or null for none. */
     public BigDecimal getProofThreshold() {
         return valueOn(PROOF_THRESHOLD, today, null);
+    }
+
+    /** The note threshold in force on a day (a claim's date); null: none. */
+    public BigDecimal noteThresholdOn(LocalDate day) {
+        return valueOn(NOTE_THRESHOLD, day, null);
+    }
+
+    /** The note threshold in force on the sheet's today, or null for none. */
+    public BigDecimal getNoteThreshold() {
+        return valueOn(NOTE_THRESHOLD, today, null);
     }
 
     /** The cap in force on the sheet's today; null: no cap. */

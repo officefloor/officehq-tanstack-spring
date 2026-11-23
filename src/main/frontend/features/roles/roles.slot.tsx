@@ -12,18 +12,18 @@ import type { RoleView, Settings } from './roles';
 /** A setting's field: null until the field is taken up (focused or typed in), showing the value in
  *  force until then; a save sends only the settings that were taken up. */
 type Edits = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null;
-  periodNumberingFrom: string | null; graceDays: string | null; cap: string | null; proofThreshold: string | null;
+  periodNumberingFrom: string | null; graceDays: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null;
   /** Each grade's own terms as entered (blank: the grade uses the sheet's terms). */
   gradeTerms: Record<string, string | null>;
   /** Each action's roles as entered in the permission matrix (blank: the standing rule). */
   perms: Record<string, string | null>;
   /** Each dated setting's from-date as entered, by key (clerk-limit, floor, terms, terms-A.., late-pct,
-   *  cap, proof-threshold); blank: from the sheet's today. */
+   *  cap, proof-threshold, note-threshold); blank: from the sheet's today. */
   from: Record<string, string> };
 const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null,
-  periodNumberingFrom: null, graceDays: null, cap: null, proofThreshold: null, gradeTerms: {}, perms: {}, from: {} };
+  periodNumberingFrom: null, graceDays: null, cap: null, proofThreshold: null, noteThreshold: null, gradeTerms: {}, perms: {}, from: {} };
 type Send = { clerkLimit?: string | null; floor?: string; terms?: number; latePct?: string; policyDate?: string | null;
-  periodNumberingFrom?: string | null; graceDays?: number | null; cap?: string | null; proofThreshold?: string | null; gradeTerms?: Record<string, number | null>;
+  periodNumberingFrom?: string | null; graceDays?: number | null; cap?: string | null; proofThreshold?: string | null; noteThreshold?: string | null; gradeTerms?: Record<string, number | null>;
   /** Each action's roles to save (blank: the standing rule). */
   perms?: Record<string, string>;
   /** The from-date sent with each dated setting, by key; absent: the sheet's today. */
@@ -109,6 +109,12 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         setEdits((prev) => (prev.proofThreshold !== null && prev.proofThreshold.trim() === (send.proofThreshold ?? '')
           ? { ...prev, proofThreshold: null } : prev));
       }
+      if (send.noteThreshold !== undefined) {
+        saved = await postJson<Settings>(`${base}/note-threshold`,
+          { user, value: send.noteThreshold, from: send.from['note-threshold'] ?? null });
+        setEdits((prev) => (prev.noteThreshold !== null && prev.noteThreshold.trim() === (send.noteThreshold ?? '')
+          ? { ...prev, noteThreshold: null } : prev));
+      }
       for (const [action, value] of Object.entries(send.perms ?? {})) {
         saved = await postJson<Settings>(`${base}/perm/${action}`, { user, value });
         setEdits((prev) => {
@@ -187,6 +193,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       ['late-pct', edits.latePct, settings?.latePct ?? ''],
       ['cap', edits.cap, settings?.cap ?? ''],
       ['proof-threshold', edits.proofThreshold, settings?.proofThreshold ?? ''],
+      ['note-threshold', edits.noteThreshold, settings?.noteThreshold ?? ''],
     ];
     const taken: Record<string, string | null> = {};
     for (const [key, edited, shown] of dated) {
@@ -280,6 +287,14 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       }
       send.proofThreshold = value === '' ? null : value;
     }
+    if (taken['note-threshold'] !== null) {
+      const value = taken['note-threshold'].trim();
+      if (value !== '' && !AMOUNT.test(value)) {
+        setError('Enter a note threshold of 0.00 or more with up to two decimals, or leave it blank for none.');
+        return;
+      }
+      send.noteThreshold = value === '' ? null : value;
+    }
     for (const action of PERM_ACTIONS) {
       const edited = edits.perms[action] ?? null;
       if (edited === null) continue;
@@ -293,6 +308,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     if (
       send.perms === undefined &&
       send.proofThreshold === undefined &&
+      send.noteThreshold === undefined &&
       send.cap === undefined &&
       send.periodNumberingFrom === undefined &&
       send.graceDays === undefined &&
@@ -452,6 +468,20 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
           now: <span data-testid="setting-proof-threshold-current">{settings?.proofThreshold ?? ''}</span>
         </span>{' '}
         {fromField('proof-threshold')}{' '}
+        <label>
+          Note threshold (a claim due above it needs a note to open; blank: none){' '}
+          <input
+            data-testid="setting-note-threshold"
+            inputMode="decimal"
+            value={edits.noteThreshold ?? settings?.noteThreshold ?? ''}
+            onFocus={() => edits.noteThreshold === null && change({ noteThreshold: settings?.noteThreshold ?? '' })}
+            onChange={(e) => change({ noteThreshold: e.target.value })}
+          />
+        </label>{' '}
+        <span>
+          now: <span data-testid="setting-note-threshold-current">{settings?.noteThreshold ?? ''}</span>
+        </span>{' '}
+        {fromField('note-threshold')}{' '}
         <fieldset data-testid="settings-permissions">
           <legend>Who may (roles separated by commas; blank: the standing rule)</legend>
           {PERM_ACTIONS.map((action) => (

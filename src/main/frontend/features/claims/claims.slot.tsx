@@ -68,6 +68,9 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
   if (move.status === 'VOID' && claim.status === 'SETTLED') {
     return 'This claim cannot be voided: only a steward can void a SETTLED claim, within 7 days of its settlement and in an open period.';
   }
+  if (move.status === 'OPEN' && (claim.note ?? '').trim() === '') {
+    return 'This claim cannot be opened: a claim whose due is above the note threshold needs a note first, and only a DRAFT claim in an open period can be opened.';
+  }
   return 'That status change is not allowed.';
 }
 
