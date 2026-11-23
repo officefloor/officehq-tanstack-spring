@@ -5,7 +5,7 @@ import { postJson } from '../../api/http';
 import { ClaimRow } from '../../slots/defs/claimRow';
 import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetMain } from '../../slots/defs/sheetMain';
-import { counts, sumAmounts, useClaims } from '../claims/claims';
+import { counts, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
 import { GRADES, usePeople } from '../people/people';
 import type { Person } from '../people/people';
@@ -139,11 +139,23 @@ function claimDue(claim: Claim, person: Person, rate: RateOn): bigint | null {
   return claim.settledDue !== null ? hundredths(claim.settledDue) : due(claim.amount, rate(person.grade, claim.date));
 }
 
-/** A person's due-total: their claimed (OPEN and SETTLED claims) times their grade's rate in force
- *  on the sheet's today, / 100, rounded half up. It stays live: only each settled claim's own due is fixed. */
+/** A person's due-total: the sum of the already-rounded figures of their claims that count (OPEN and
+ *  SETTLED). A settled claim keeps its frozen figure; any other is live — its amount times the grade's
+ *  rate in force on the sheet's today, rounded half to even. Nothing that counts sums to 0.00. With no
+ *  rate today the live claims have no figure: the total is n/a unless a settled claim keeps a figure,
+ *  in which case it is the sum of the figures there are. */
 function personDue(person: Person, claims: Claim[], rate: RateOn, today: string): bigint | null {
-  const claimed = sumAmounts(claims.filter((c) => c.personId === person.id && counts(c)).map((c) => c.amount));
-  return due(claimed, today ? rate(person.grade, today) : undefined);
+  const pct = today ? rate(person.grade, today) : undefined;
+  let total = 0n;
+  let anyFigure = false;
+  for (const c of claims) {
+    if (c.personId !== person.id || !counts(c)) continue;
+    const figure = c.status === 'SETTLED' ? (c.settledDue === null ? null : hundredths(c.settledDue)) : due(c.amount, pct);
+    if (figure === null) continue;
+    total += figure;
+    anyFigure = true;
+  }
+  return pct === undefined && !anyFigure ? null : total;
 }
 
 function DueHead() {

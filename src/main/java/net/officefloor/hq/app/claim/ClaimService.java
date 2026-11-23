@@ -106,9 +106,9 @@ public class ClaimService {
         return saved;
     }
 
-    /** An amount times a percent rate, / 100, rounded half up to two decimals. */
+    /** An amount times a percent rate, / 100, rounded half to even to two decimals. */
     private static BigDecimal due(BigDecimal amount, Rate rate) {
-        return amount.multiply(rate.getRate()).movePointLeft(2).setScale(2, RoundingMode.HALF_UP);
+        return amount.multiply(rate.getRate()).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN);
     }
 
     private Person person(String sheetId, long personId) {
