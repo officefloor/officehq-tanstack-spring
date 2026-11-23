@@ -1,0 +1,64 @@
+{
+  "checkpoint": 190,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp190_bulk-void",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Selected claims can be voided together: a reason select (when the sheet has void reasons) and a\nbutton beside the bulk buttons; each selected claim is voided in list order exactly as the row's\nvoid does (with its CLAIM_VOIDED and rollup lines); show how many were voided and how many\nrefused.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nSelected claims can be voided together: a reason select (when the sheet has void reasons) and a\nbutton beside the bulk buttons; each selected claim is voided in list order exactly as the row's\nvoid does (with its CLAIM_VOIDED and rollup lines); show how many were voided and how many\nrefused.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "51bbd417119567c6e472b9c3395f65713449b924",
+  "reset_sha": "",
+  "preagent_sha": "5b77924d05ee5b0037b6cc11c39fdbb58369772c",
+  "prev_sha": "5b77924d05ee5b0037b6cc11c39fdbb58369772c",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6176346,
+    "input_tokens": 26,
+    "output_tokens": 5796,
+    "cache_read_tokens": 521293,
+    "cache_creation_tokens": 49669,
+    "num_turns": 14,
+    "duration_ms": 316879,
+    "duration_api_ms": 55756,
+    "model": "claude-opus-5-5",
+    "session_id": "3f3fd197-4e6d-4b95-a7f5-78b39bebb7df",
+    "stop_reason": "success",
+    "result_text": "Bulk void is in place, and `bin/e2e` passes all 4 tests.\n\n**What a user sees:** a \"Void selected (n)\" button sits beside the other bulk buttons. When the sheet has void reasons, a reason dropdown appears next to it. After a run, the screen shows \"Voided X, refused Y\". The selection and the chosen reason are then cleared, and the lists update.\n\n**How it works:** the selected claims are voided in list order (people in list order, newest claim first within each person). Each claim goes through the same server code as the row's Void button, so the same rules, error refusals and audit lines apply:\n- a `CLAIM_VOIDED` line for each claim, with `number=`, `reversed=` and `reason=` when they apply;\n- the `ROLLUP`/`TOTALS` lines when a void changes the totals.\n\nEach claim is voided separately, so a refused claim doesn't stop the rest. A refused claim is counted as refused and left unchanged.\n\nIf the sheet has void reasons and none is chosen, every selected claim is refused, just as the row's Void button refuses. The test expects this: a bulk void with no reason gives 0 voided, 1 refused.\n\n**Changes:**\n- `BulkOpenService.java`: new `voidAll` method.\n- `BulkOpenController.java`: new `POST /api/sheets/{sheetId}/claims/bulk-void` endpoint.\n- `features/bulk/bulkVoid.slot.tsx` (new): the reason dropdown, the button and the counts. The test IDs are `bulk-void-reason`, `bulk-void`, `bulk-voided`, `bulk-void-refused` and `bulk-void-error`.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6176346,
+        "num_turns": 14,
+        "duration_ms": 316879,
+        "duration_api_ms": 55756,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp190.agent.jsonl",
+  "agent_diff_file": "cp190.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
