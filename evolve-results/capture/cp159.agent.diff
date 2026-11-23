@@ -1,0 +1,86 @@
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 41ff897..d63f326 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -1,4 +1,4 @@
+-import { useState } from 'react';
++import { Fragment, useState } from 'react';
+ import type { FormEvent } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { HttpError, postJson } from '../../api/http';
+@@ -6,7 +6,7 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { ClaimRow } from '../../slots/defs/claimRow';
+ import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
+ import { SheetMain } from '../../slots/defs/sheetMain';
+-import { countsAsOf, useClaims } from '../claims/claims';
++import { countsAsOf, statusAsOf, useClaims } from '../claims/claims';
+ import type { Claim } from '../claims/claims';
+ import { usePeople } from '../people/people';
+ import type { Person } from '../people/people';
+@@ -40,6 +40,31 @@ export function personPeriodDue(period: Period, person: Person, claims: Claim[],
+   return total;
+ }
+ 
++/** A person's carried figure for a period: the figures (with late charges, as shown now) of their claims that count
++ *  whose due-by falls in a period ending before this one starts, and that were still OPEN or PENDING at the end of this
++ *  period's last day — by the status log ({@link statusAsOf}), as the period figures count. */
++export function personPeriodCarried(
++  period: Period,
++  periods: Period[],
++  person: Person,
++  claims: Claim[],
++  rate: RateOn,
++  floor: FloorOn,
++  late: Late,
++): bigint {
++  let total = 0n;
++  for (const c of claims) {
++    if (c.personId !== person.id) continue;
++    const own = periodOf(periods, c.dueBy);
++    if (!own || own.to >= period.from) continue;
++    const status = statusAsOf(c, period.to);
++    if (status !== 'OPEN' && status !== 'PENDING') continue;
++    if (!countsAsOf(c, person, period.to)) continue;
++    total += withLate(c, countingFigure(c, person, rate, late.roundsBy), late, floor) ?? 0n;
++  }
++  return total;
++}
++
+ /** A period's closed flag (yes, soft or no) and the buttons that close, soft-close and reopen it; a refused action shows an error. */
+ function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string; period: Period }) {
+   const [error, setError] = useState('');
+@@ -413,13 +438,16 @@ function PeriodsHead({ sheetId }: { sheetId: string; user: string }) {
+   return (
+     <>
+       {periods.map((p) => (
+-        <th key={p.id}>{p.name} due</th>
++        <Fragment key={p.id}>
++          <th>{p.name} due</th>
++          <th>{p.name} carried</th>
++        </Fragment>
+       ))}
+     </>
+   );
+ }
+ 
+-/** The person's due-total for every period on the sheet. */
++/** The person's due-total and carried figure for every period on the sheet. */
+ function PersonPeriods({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+   const periods = usePeriods(sheetId).data ?? [];
+   const claims = useClaims(sheetId).data ?? [];
+@@ -429,9 +457,12 @@ function PersonPeriods({ sheetId, user, person }: { sheetId: string; user: strin
+   return (
+     <>
+       {periods.map((p) => (
+-        <td key={p.id} data-testid={`person-period-${p.name}-due-total`}>
+-          {personPeriodShown(p, person, claims, rate, floor, late)}
+-        </td>
++        <Fragment key={p.id}>
++          <td data-testid={`person-period-${p.name}-due-total`}>{personPeriodShown(p, person, claims, rate, floor, late)}</td>
++          <td data-testid={`person-period-${p.name}-carried`}>
++            {showHundredths(personPeriodCarried(p, periods, person, claims, rate, floor, late))}
++          </td>
++        </Fragment>
+       ))}
+     </>
+   );
