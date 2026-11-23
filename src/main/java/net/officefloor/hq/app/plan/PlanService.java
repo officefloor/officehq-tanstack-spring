@@ -105,9 +105,34 @@ public class PlanService {
         return saved;
     }
 
+    /** Pause (on) or resume (off) a plan on the sheet's today. Refused (400) to pause a paused plan
+     *  or resume a running one; like any change, refused to a viewer and on an archived sheet.
+     *  Audited as PLAN_PAUSED or PLAN_RESUMED. */
+    @Transactional
+    public Plan setPaused(String sheetId, String user, long planId, boolean paused) {
+        sheets.lock(sheetId, user);
+        Plan plan = plans.findById(planId).filter(p -> p.getSheetId().equals(sheetId))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such plan"));
+        if (plan.isPaused() == paused) {
+            throw refused(paused ? "The plan is already paused" : "The plan is not paused");
+        }
+        LocalDate today = sheets.today(sheetId);
+        if (paused) {
+            plan.pause(today);
+        } else {
+            plan.resume(today);
+        }
+        Plan saved = plans.saveAndFlush(plan);
+        String name = people.findByIdAndSheetId(plan.getPersonId(), sheetId).map(Person::getName).orElse("");
+        audit.recordOnCommit((paused ? "PLAN_PAUSED" : "PLAN_RESUMED") + " sheet=" + sheetId + " by=" + user
+                + " name=" + name + " start=" + plan.getStart());
+        return saved;
+    }
+
     /** Make every plan's due DRAFT claims; answers how many were made. Not one transaction: each
-     *  claim is added (or refused and skipped) in its own. A viewer, or anyone on an archived
-     *  sheet, is refused once there is a claim to make; with nothing due, none are made (0). */
+     *  claim is added (or refused and skipped) in its own. A date a pause skips is not due. The
+     *  claim form refuses a viewer, and anyone on an archived sheet, so their generate makes none
+     *  (0) and writes nothing. */
     public int generate(String sheetId, String user) {
         LocalDate today = sheets.today(sheetId);
         if (today == null) {
@@ -120,7 +145,6 @@ public class PlanService {
                 if (planClaims.existsByPlanIdAndPlanDate(plan.getId(), day)) {
                     continue;
                 }
-                sheets.requireWriter(sheetId, user);
                 LocalDate date = day;
                 try {
                     transactions.executeWithoutResult(status -> {

@@ -18,6 +18,55 @@ function PlansHead() {
 type PlanForm = { amount: string; start: string; every: string; day: string; end: string };
 const EMPTY: PlanForm = { amount: '', start: '', every: '', day: '', end: '' };
 
+/** One plan of a person: its terms, how many claims it has made, its next dates, whether it is
+ *  paused, and the buttons that pause and resume it (a refusal shows as the plan's own error). */
+function PlanItem({ sheetId, user, person, plan: p }: { sheetId: string; user: string; person: Person; plan: Plan }) {
+  const { error, setError, act } = useRowError(person.id);
+  const queryClient = useQueryClient();
+  const once = useSubmitOnce();
+  const pause = useMutation({
+    mutationFn: (on: boolean) =>
+      postJson<Plan>(`/api/sheets/${encodeURIComponent(sheetId)}/plans/${p.id}/${on ? 'pause' : 'resume'}`, { user }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: plansKey(sheetId) });
+    },
+    onError: (_e, on) => setError(on ? 'That plan could not be paused.' : 'That plan could not be resumed.'),
+  });
+  const press = (on: boolean) => {
+    act();
+    once(() => pause.mutateAsync(on));
+  };
+  return (
+    <li data-testid={`plan-row-${p.id}`}>
+      <span data-testid="plan-amount">{p.amount}</span> from <span data-testid="plan-start">{p.start}</span>{' '}
+      {p.day != null ? (
+        <>
+          monthly on day <span data-testid="plan-day">{p.day}</span>
+        </>
+      ) : (
+        <>
+          every <span data-testid="plan-every">{p.every}</span> days
+        </>
+      )}{' '}
+      to <span data-testid="plan-end">{p.end}</span>;
+      made <span data-testid="plan-generated">{p.generated}</span>;
+      next <span data-testid="plan-next-dates">{(p.nextDates ?? []).join(', ')}</span>;
+      paused <span data-testid="plan-paused">{p.paused ? 'yes' : 'no'}</span>{' '}
+      <button type="button" data-testid="plan-pause" disabled={pause.isPending} onClick={() => press(true)}>
+        Pause
+      </button>{' '}
+      <button type="button" data-testid="plan-resume" disabled={pause.isPending} onClick={() => press(false)}>
+        Resume
+      </button>
+      {error && (
+        <span role="alert" data-testid="plan-error">
+          {error}
+        </span>
+      )}
+    </li>
+  );
+}
+
 /** The person's plans (in the order they were added, each with how many claims it has made) and
  *  the form that adds one: an amount, a start date, every N days or (instead) a day of the month,
  *  and an end date. */
@@ -61,21 +110,7 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
     <td>
       <ul>
         {mine.map((p) => (
-          <li key={p.id} data-testid={`plan-row-${p.id}`}>
-            <span data-testid="plan-amount">{p.amount}</span> from <span data-testid="plan-start">{p.start}</span>{' '}
-            {p.day != null ? (
-              <>
-                monthly on day <span data-testid="plan-day">{p.day}</span>
-              </>
-            ) : (
-              <>
-                every <span data-testid="plan-every">{p.every}</span> days
-              </>
-            )}{' '}
-            to <span data-testid="plan-end">{p.end}</span>;
-            made <span data-testid="plan-generated">{p.generated}</span>;
-            next <span data-testid="plan-next-dates">{(p.nextDates ?? []).join(', ')}</span>
-          </li>
+          <PlanItem key={p.id} sheetId={sheetId} user={user} person={person} plan={p} />
         ))}
       </ul>
       {field('amount', 'Plan amount')} {field('start', 'Plan start', 'date')} {field('every', 'Every N days')}{' '}

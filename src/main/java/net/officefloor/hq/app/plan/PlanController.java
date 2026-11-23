@@ -30,10 +30,11 @@ public class PlanController {
 
     /** A plan as shown: amount with two decimals, every N days or (monthly) the day of the month
      *  (the other null), how many claims it has made so far, and its next dates: the first five plan
-     *  dates after the sheet's today and on or before the end. */
+     *  dates after the sheet's today and on or before the end, leaving out those a pause skips;
+     *  and whether it is paused now. */
     public record PlanView(long id, long personId, String amount, LocalDate start, Integer every, Integer day,
             LocalDate end,
-            int generated, List<LocalDate> nextDates) {
+            int generated, List<LocalDate> nextDates, boolean paused) {
     }
 
     /** How many claims a generate made. */
@@ -83,11 +84,30 @@ public class PlanController {
         return new GenerateResult(service.generate(sheetId.trim(), request.user().trim()));
     }
 
+    /** Pause a plan on the sheet's today; refused (400) when it is already paused. */
+    @PostMapping("/plans/{planId}/pause")
+    public PlanView pause(@PathVariable String sheetId, @PathVariable long planId,
+            @Valid @RequestBody GenerateRequest request) {
+        return paused(sheetId.trim(), request.user().trim(), planId, true);
+    }
+
+    /** Resume a paused plan on the sheet's today; refused (400) when it is not paused. */
+    @PostMapping("/plans/{planId}/resume")
+    public PlanView resume(@PathVariable String sheetId, @PathVariable long planId,
+            @Valid @RequestBody GenerateRequest request) {
+        return paused(sheetId.trim(), request.user().trim(), planId, false);
+    }
+
+    private PlanView paused(String sheetId, String user, long planId, boolean paused) {
+        Plan plan = service.setPaused(sheetId, user, planId, paused);
+        return view(plan, service.generated(sheetId), sheets.today(sheetId));
+    }
+
     private static final int NEXT_DATES = 5;
 
     private static PlanView view(Plan p, Map<Long, Integer> counts, LocalDate today) {
         return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2).toPlainString(), p.getStart(),
                 p.getEveryDays(), p.getDayOfMonth(), p.getEnd(), counts.getOrDefault(p.getId(), 0),
-                p.nextDates(today, NEXT_DATES));
+                p.nextDates(today, NEXT_DATES), p.isPaused());
     }
 }

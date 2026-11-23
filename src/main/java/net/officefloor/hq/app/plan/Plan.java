@@ -48,6 +48,14 @@ public class Plan {
     @Column(name = "created_by", nullable = false)
     private String createdBy;
 
+    /** The day the plan was paused, while it is paused; null while it runs. */
+    @Column(name = "paused_on")
+    private LocalDate pausedOn;
+
+    /** The plan's earlier, ended pauses: "from..to" (paused on, resumed on) separated by commas. */
+    @Column(name = "pauses", length = 4000)
+    private String pauses;
+
     protected Plan() {
     }
 
@@ -100,13 +108,15 @@ public class Plan {
             for (java.time.YearMonth month = java.time.YearMonth.from(start);
                     !month.atDay(1).isAfter(last); month = month.plusMonths(1)) {
                 LocalDate day = month.atDay(Math.min(dayOfMonth, month.lengthOfMonth()));
-                if (!day.isBefore(start) && !day.isAfter(last)) {
+                if (!day.isBefore(start) && !day.isAfter(last) && !skipped(day)) {
                     dates.add(day);
                 }
             }
         } else {
             for (LocalDate day = start; !day.isAfter(last); day = day.plusDays(everyDays)) {
-                dates.add(day);
+                if (!skipped(day)) {
+                    dates.add(day);
+                }
             }
         }
         return dates;
@@ -122,7 +132,7 @@ public class Plan {
             java.time.YearMonth month = java.time.YearMonth.from(start);
             while (next.size() < count && !month.atDay(1).isAfter(end)) {
                 LocalDate day = month.atDay(Math.min(dayOfMonth, month.lengthOfMonth()));
-                if (!day.isBefore(start) && day.isAfter(today) && !day.isAfter(end)) {
+                if (!day.isBefore(start) && day.isAfter(today) && !day.isAfter(end) && !skipped(day)) {
                     next.add(day);
                 }
                 month = month.plusMonths(1);
@@ -134,12 +144,48 @@ public class Plan {
                 day = start.plusDays(steps * everyDays);
             }
             for (; next.size() < count && !day.isAfter(end); day = day.plusDays(everyDays)) {
-                if (day.isAfter(today)) {
+                if (day.isAfter(today) && !skipped(day)) {
                     next.add(day);
                 }
             }
         }
         return next;
+    }
+
+    /** Whether the plan is paused now. */
+    public boolean isPaused() {
+        return pausedOn != null;
+    }
+
+    /** Pause the plan from {@code day}. */
+    public void pause(LocalDate day) {
+        this.pausedOn = day;
+    }
+
+    /** Resume the paused plan on {@code day}: its dates from the pause day up to the day before are skipped. */
+    public void resume(LocalDate day) {
+        String interval = pausedOn + ".." + day;
+        this.pauses = pauses == null || pauses.isEmpty() ? interval : pauses + "," + interval;
+        this.pausedOn = null;
+    }
+
+    /** Whether a plan date falls in a pause (on or after the day it was paused and before the day it
+     *  was resumed, or any day on or after an unended pause's): such a date is skipped. */
+    public boolean skipped(LocalDate day) {
+        if (pausedOn != null && !day.isBefore(pausedOn)) {
+            return true;
+        }
+        if (pauses != null && !pauses.isEmpty()) {
+            for (String interval : pauses.split(",")) {
+                int dots = interval.indexOf("..");
+                LocalDate from = LocalDate.parse(interval.substring(0, dots));
+                LocalDate to = LocalDate.parse(interval.substring(dots + 2));
+                if (!day.isBefore(from) && day.isBefore(to)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     public LocalDate getEnd() {
