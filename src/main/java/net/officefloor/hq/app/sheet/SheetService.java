@@ -3,6 +3,7 @@ package net.officefloor.hq.app.sheet;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import net.officefloor.hq.app.role.Delegations;
 import net.officefloor.hq.app.role.Role;
 import net.officefloor.hq.app.role.SheetRole;
 import net.officefloor.hq.app.role.SheetRoleRepository;
@@ -27,9 +28,11 @@ public class SheetService {
     private final RollupService rollup;
     private final SheetRoleRepository roles;
     private final ApplicationEventPublisher events;
+    private final Delegations delegations;
 
     public SheetService(SheetRepository sheets, RollupService rollup, SheetRoleRepository roles,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events, Delegations delegations) {
+        this.delegations = delegations;
         this.events = events;
         this.rollup = rollup;
         this.roles = roles;
@@ -48,13 +51,14 @@ public class SheetService {
         return sheets.findById(sheetId).map(Sheet::getToday).orElseGet(() -> LocalDate.now(clock));
     }
 
-    /** Refuses any change by a user whose role on the sheet is viewer: a viewer may change nothing.
+    /** Refuses any change by a user whose role on the sheet is viewer: a viewer may change nothing
+     *  (unless acting as a steward by delegation).
      *  Every change to a sheet passes here (through {@link #lock} or directly) before it writes. */
     @Transactional(readOnly = true)
     public void requireWriter(String id, String user) {
         boolean viewer = roles.findBySheetIdAndUserName(id, user).map(SheetRole::getRole)
                 .filter(r -> r == Role.VIEWER).isPresent();
-        if (viewer) {
+        if (viewer && delegations.actingFor(id, user).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "A viewer may change nothing");
         }
     }

@@ -30,9 +30,14 @@ public class RoleService {
     private final Audit audit;
     private final RollupService rollup;
     private final SheetPermissionRepository permissions;
+    private final DelegationRepository delegationRepository;
+    private final Delegations delegations;
 
     public RoleService(SheetRoleRepository roles, SheetRepository sheetRepository, SheetService sheets, Audit audit,
-            RollupService rollup, SheetPermissionRepository permissions) {
+            RollupService rollup, SheetPermissionRepository permissions, DelegationRepository delegationRepository,
+            Delegations delegations) {
+        this.delegationRepository = delegationRepository;
+        this.delegations = delegations;
         this.permissions = permissions;
         this.rollup = rollup;
         this.roles = roles;
@@ -47,10 +52,38 @@ public class RoleService {
         return roles.findBySheetIdOrderByUserNameAsc(sheetId);
     }
 
-    /** The role a user has on the sheet: clerk unless given another. */
+    /** The role a user acts in on the sheet: steward while a delegation to them covers the sheet's
+     *  today, else their own role (clerk unless given another). */
     @Transactional(readOnly = true)
     public Role roleOf(String sheetId, String userName) {
-        return roles.findBySheetIdAndUserName(sheetId, userName).map(SheetRole::getRole).orElse(Role.CLERK);
+        Role own = delegations.ownRole(sheetId, userName);
+        return own != Role.STEWARD && delegations.actingFor(sheetId, userName).isPresent() ? Role.STEWARD : own;
+    }
+
+    /** The delegations given on the sheet, in the order given. */
+    @Transactional(readOnly = true)
+    public List<Delegation> delegations(String sheetId) {
+        return delegationRepository.findBySheetIdOrderByIdAsc(sheetId);
+    }
+
+    /** Delegate the steward role to a user name from a date (blank: the sheet's today) to a date
+     *  (blank: the from-date), inclusive. Only a steward in their own right may delegate; a to-date
+     *  before the from-date is refused. */
+    @Transactional
+    public Delegation delegate(String sheetId, String user, String userName, LocalDate from, LocalDate to) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        if (delegations.ownRole(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward may delegate");
+        }
+        LocalDate start = from != null ? from : sheet.getToday();
+        LocalDate end = to != null ? to : start;
+        if (end.isBefore(start)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The to-date is before the from-date");
+        }
+        Delegation saved = delegationRepository.saveAndFlush(new Delegation(sheetId, userName, user, start, end));
+        audit.recordOnCommit("DELEGATED sheet=" + sheetId + " by=" + user + " user=" + userName + " from=" + start
+                + " to=" + end);
+        return saved;
     }
 
     /** Every dated setting value recorded on the sheet. */

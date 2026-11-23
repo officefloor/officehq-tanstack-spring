@@ -116,6 +116,21 @@ public class RoleController {
             @Min(0) @Max(36500) Integer value) {
     }
 
+    /** A delegation of the steward role as entered: a user name, a from-date (blank: the sheet's
+     *  today) and a to-date (blank: the from-date), inclusive. */
+    public record DelegateRequest(
+            @NotBlank @Size(max = 200) String user,
+            @NotBlank @Size(max = 200) @Pattern(regexp = "\\s*\\S+\\s*") String userName,
+            LocalDate from,
+            LocalDate to) {
+    }
+
+    public record DelegationView(long id, String user, String steward, LocalDate from, LocalDate to) {
+        static DelegationView of(Delegation d) {
+            return new DelegationView(d.getId(), d.getUserName(), d.getSteward(), d.getFrom(), d.getTo());
+        }
+    }
+
     public record RoleView(String user, String role) {
         static RoleView of(SheetRole r) {
             return new RoleView(r.getUserName(), r.getRole().code());
@@ -204,6 +219,17 @@ public class RoleController {
     public RoleView setRole(@PathVariable String sheetId, @Valid @RequestBody RoleRequest request) {
         return RoleView.of(service.setRole(sheetId.trim(), request.user().trim(), request.userName().trim(),
                 request.role()));
+    }
+
+    @GetMapping("/delegations")
+    public List<DelegationView> delegations(@PathVariable String sheetId) {
+        return service.delegations(sheetId.trim()).stream().map(DelegationView::of).toList();
+    }
+
+    @PostMapping("/delegations")
+    public DelegationView delegate(@PathVariable String sheetId, @Valid @RequestBody DelegateRequest request) {
+        return DelegationView.of(service.delegate(sheetId.trim(), request.user().trim(), request.userName().trim(),
+                request.from(), request.to()));
     }
 
     @PostMapping("/settings/clerk-limit")

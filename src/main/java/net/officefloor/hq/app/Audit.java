@@ -6,6 +6,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.Set;
+import net.officefloor.hq.app.role.Delegations;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -23,14 +25,38 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 public class Audit {
 
-    private final Path file;
+    /** Lines that only report figures: never marked as made for a steward. */
+    private static final Set<String> FIGURES_ONLY = Set.of("ROLLUP", "TOTALS", "ALERT");
 
-    public Audit(@Value("${app.audit.file:.run/audit.log}") String path) {
+    private final Path file;
+    private final Delegations delegations;
+
+    public Audit(@Value("${app.audit.file:.run/audit.log}") String path, Delegations delegations) {
         this.file = Path.of(path);
+        this.delegations = delegations;
+    }
+
+    /**
+     * The record as written: a change made by a user acting as a steward by delegation (on the
+     * sheet's today, when the change is made) ends with {@code for=<the steward who delegated>};
+     * lines that only report figures do not. The record's form is "EVENT sheet=<id> by=<user> ...".
+     */
+    private String onBehalf(String entry) {
+        String[] parts = entry.split(" ");
+        if (parts.length < 3 || FIGURES_ONLY.contains(parts[0]) || !parts[1].startsWith("sheet=")
+                || !parts[2].startsWith("by=")) {
+            return entry;
+        }
+        return delegations.actingFor(parts[1].substring(6), parts[2].substring(3))
+                .map(steward -> entry + " for=" + steward).orElse(entry);
     }
 
     /** Append one audit record. Tests assert the exact line(s) in the file. */
-    public synchronized void record(String entry) {
+    public void record(String entry) {
+        write(onBehalf(entry));
+    }
+
+    private synchronized void write(String entry) {
         try {
             Path parent = file.toAbsolutePath().getParent();
             if (parent != null) {
@@ -48,16 +74,17 @@ public class Audit {
      * rolled back (by any rule, now or later) writes no record. Outside a transaction it is written
      * at once.
      */
-    public void recordOnCommit(String entry) {
+    public void recordOnCommit(String recorded) {
+        String entry = onBehalf(recorded);
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    record(entry);
+                    write(entry);
                 }
             });
         } else {
-            record(entry);
+            write(entry);
         }
     }
 
