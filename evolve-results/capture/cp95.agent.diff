@@ -1,0 +1,222 @@
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index c2cf438..9160de2 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -1,7 +1,7 @@
+ import { useState } from 'react';
+ import type { FormEvent } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+-import { postJson } from '../../api/http';
++import { getJson, postJson } from '../../api/http';
+ import { ClaimRow } from '../../slots/defs/claimRow';
+ import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
+ import { SheetMain } from '../../slots/defs/sheetMain';
+@@ -117,6 +117,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
+           </p>
+         )}
+       </form>
++      <RatePreview sheetId={sheetId} user={user} />
+       <table data-testid="rate-current">
+         <thead>
+           <tr>
+@@ -157,6 +158,86 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
+   );
+ }
+ 
++type Preview = { count: number; diff: string };
++
++/** Preview a candidate rate for a grade on every date: how many OPEN and PENDING claims of people on
++ *  that grade would show a different due, and the sum of the differences. Nothing is saved. */
++function RatePreview({ sheetId, user }: { sheetId: string; user: string }) {
++  const [grade, setGrade] = useState('A');
++  const [pct, setPct] = useState('');
++  const [result, setResult] = useState<Preview | null>(null);
++  const [error, setError] = useState('');
++  const [busy, setBusy] = useState(false);
++
++  const run = async (e: FormEvent) => {
++    e.preventDefault();
++    setResult(null);
++    setError('');
++    if (!PCT.test(pct.trim())) {
++      setError('Enter a percent of 0.00 or more, with up to two decimals.');
++      return;
++    }
++    setBusy(true);
++    try {
++      const q = new URLSearchParams({ user, grade, rate: pct.trim() });
++      setResult(await getJson<Preview>(`/api/sheets/${encodeURIComponent(sheetId)}/rates/preview?${q}`));
++    } catch {
++      setError('That preview could not be made.');
++    } finally {
++      setBusy(false);
++    }
++  };
++
++  return (
++    <form data-testid="rate-preview-form" onSubmit={run}>
++      <label>
++        Preview grade{' '}
++        <select
++          data-testid="rate-preview-grade"
++          value={grade}
++          onChange={(e) => {
++            setGrade(e.target.value);
++            setError('');
++          }}
++        >
++          {GRADES.map((g) => (
++            <option key={g} value={g}>
++              {g}
++            </option>
++          ))}
++        </select>
++      </label>{' '}
++      <label>
++        Candidate percent{' '}
++        <input
++          inputMode="decimal"
++          data-testid="rate-preview-pct"
++          value={pct}
++          onChange={(e) => {
++            setPct(e.target.value);
++            setError('');
++          }}
++        />
++      </label>{' '}
++      <button type="submit" data-testid="rate-preview" disabled={busy}>
++        Preview
++      </button>
++      {result && (
++        <span>
++          {' '}
++          Claims changed: <strong data-testid="rate-preview-count">{result.count}</strong> Difference:{' '}
++          <strong data-testid="rate-preview-diff">{result.diff}</strong>
++        </span>
++      )}
++      {error && (
++        <p role="alert" data-testid="rate-preview-error">
++          {error}
++        </p>
++      )}
++    </form>
++  );
++}
++
+ /** A person's due-total: the sum of the already-rounded figures of their claims that count (OPEN, PENDING and
+  *  SETTLED). A settled claim keeps its frozen figure; a claim bound by the person's last statement (not while PENDING)
+  *  keeps the figure it was bound to; any other is live — its amount times the grade's
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index f5bca98..15ce58c 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -13,6 +13,7 @@ import net.officefloor.hq.app.period.Period;
+ import net.officefloor.hq.app.period.PeriodService;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
++import net.officefloor.hq.app.rate.Rate;
+ import net.officefloor.hq.app.rate.RateService;
+ import net.officefloor.hq.app.role.Permission;
+ import net.officefloor.hq.app.role.Role;
+@@ -737,6 +738,52 @@ public class ClaimService {
+                 .orElse(null);
+     }
+ 
++    /** What a candidate rate for a grade would change: how many claims would show a different due,
++     *  and the sum of new due minus current due. */
++    public record RatePreview(int count, BigDecimal diff) {
++    }
++
++    /**
++     * Preview a candidate rate applied to a grade on every date: among the sheet's OPEN and PENDING
++     * claims whose person is on the grade on the claim's date, those whose shown due would differ,
++     * and the sum of the differences (a due of n/a counts as 0.00). A claim bound by a statement
++     * keeps its figure; a settled claim is not counted. Nothing is saved.
++     */
++    @Transactional(readOnly = true)
++    public RatePreview previewRate(String sheetId, String user, String grade, BigDecimal pct) {
++        BigDecimal zero = BigDecimal.ZERO.setScale(2);
++        List<Claim> live = claims.findBySheetIdOrderByListSeqDescIdDesc(sheetId).stream()
++                .filter(c -> c.getStatus().isOpen() && c.getSettledDue() == null)
++                .filter(c -> !(c.isStated() && c.getStatus() != ClaimStatus.PENDING))
++                .toList();
++        if (live.isEmpty()) {
++            return new RatePreview(0, zero);
++        }
++        Sheet sheet = sheets.load(sheetId, user);
++        Rate candidate = new Rate(sheetId, grade, null, null, pct.setScale(2, RoundingMode.UNNECESSARY));
++        Map<Long, Person> byId = new HashMap<>();
++        int count = 0;
++        BigDecimal diff = zero;
++        for (Claim c : live) {
++            Person person = byId.computeIfAbsent(c.getPersonId(), id -> person(sheetId, id));
++            String onDate = person.gradeOn(c.getDate());
++            if (!grade.equals(onDate)) {
++                continue;
++            }
++            BigDecimal current = shownDue(sheet, c, person);
++            RoundingMode rounding = sheet.roundingOn(c.roundingDay(number -> claims
++                    .findBySheetIdAndPersonIdAndNumber(sheetId, c.getPersonId(), number).map(Claim::getDate)));
++            BigDecimal next = sheet.dueOf(c, onDate, candidate.dueOn(c.getAmount(), rounding));
++            BigDecimal a = current == null ? zero : current;
++            BigDecimal b = next == null ? zero : next;
++            if (current == null ? next != null : (next == null || current.compareTo(next) != 0)) {
++                count++;
++                diff = diff.add(b.subtract(a));
++            }
++        }
++        return new RatePreview(count, diff.setScale(2, RoundingMode.HALF_EVEN));
++    }
++
+     /** The PENDING claim a steward is to approve or reject, in an open period. */
+     private Claim pending(String sheetId, String user, long id) {
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateController.java b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+index 4fd21e9..db50219 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateController.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+@@ -22,6 +22,9 @@ import org.springframework.web.bind.annotation.PathVariable;
+ import org.springframework.web.bind.annotation.PostMapping;
+ import org.springframework.web.bind.annotation.RequestBody;
+ import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.server.ResponseStatusException;
++import net.officefloor.hq.app.claim.ClaimService;
+ import org.springframework.web.bind.annotation.ResponseStatus;
+ import org.springframework.web.bind.annotation.RestController;
+ 
+@@ -49,8 +52,10 @@ public class RateController {
+     private final RateService service;
+     private final AsOf asOf;
+     private final HistoryService history;
++    private final ClaimService claims;
+ 
+-    public RateController(RateService service, AsOf asOf, HistoryService history) {
++    public RateController(RateService service, AsOf asOf, HistoryService history, ClaimService claims) {
++        this.claims = claims;
+         this.service = service;
+         this.asOf = asOf;
+         this.history = history;
+@@ -73,6 +78,22 @@ public class RateController {
+         return RateView.of(service.set(sheetId.trim(), request.user().trim(), request.grade(), request.from(), request.to(), request.rate()));
+     }
+ 
++    /** A rate preview as the screen sees it: the count of claims whose due would differ, and the
++     *  sum of the differences with two decimals (negative when lower). */
++    public record PreviewView(int count, String diff) {
++    }
++
++    /** Preview a candidate rate for a grade on every date; nothing is saved or audited. */
++    @GetMapping("/preview")
++    public PreviewView preview(@PathVariable String sheetId, @RequestParam String user,
++            @RequestParam String grade, @RequestParam String rate) {
++        if (!grade.matches("[ABC]") || !rate.trim().matches("\\d{1,5}(\\.\\d{1,2})?")) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a grade and a percent of 0.00 or more");
++        }
++        ClaimService.RatePreview p = claims.previewRate(sheetId.trim(), user.trim(), grade, new BigDecimal(rate.trim()));
++        return new PreviewView(p.count(), p.diff().toPlainString());
++    }
++
+     /** Two users setting a new rate for the same grade and from-date at once: the loser is refused. */
+     @ExceptionHandler(DataIntegrityViolationException.class)
+     @ResponseStatus(HttpStatus.CONFLICT)
