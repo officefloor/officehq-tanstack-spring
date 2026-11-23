@@ -1,0 +1,129 @@
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { postJson, putJson } from '../../api/http';
+import { SheetMain } from '../../slots/defs/sheetMain';
+import { asNumber, useSearchParam } from '../../url/useSearchParam';
+import { GRADES, peopleKey, usePeople } from './people';
+import type { Person } from './people';
+
+type Fields = { name: string; grade: string };
+const EMPTY: Fields = { name: '', grade: 'A' };
+
+/** The sheet's people: a form that adds a person (or edits the one opened), and the list. */
+function People({ sheetId, user }: { sheetId: string; user: string }) {
+  const people = usePeople(sheetId);
+  // Which person's editor is open lives in the URL.
+  const [editingId, setEditingId] = useSearchParam('editPerson', asNumber);
+  const [fields, setFields] = useState<Fields>(EMPTY);
+  const [error, setError] = useState('');
+  const queryClient = useQueryClient();
+
+  const base = `/api/sheets/${encodeURIComponent(sheetId)}/people`;
+  const save = useMutation({
+    mutationFn: (f: Fields) =>
+      editingId === undefined
+        ? postJson<Person>(base, { user, ...f })
+        : putJson<Person>(`${base}/${editingId}`, { user, ...f }),
+    onSuccess: async () => {
+      setFields(EMPTY);
+      setEditingId(undefined);
+      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+    },
+    onError: () => setError('That person could not be saved.'),
+  });
+
+  const change = (f: Partial<Fields>) => {
+    setFields((prev) => ({ ...prev, ...f }));
+    setError('');
+  };
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (fields.name.trim() === '') {
+      setError('Enter a name.');
+      return;
+    }
+    save.mutate(fields);
+  };
+
+  const openEditor = (p: Person) => {
+    setError('');
+    setFields({ name: p.name, grade: p.grade });
+    setEditingId(p.id);
+  };
+
+  const cancel = () => {
+    setError('');
+    setFields(EMPTY);
+    setEditingId(undefined);
+  };
+
+  return (
+    <section data-testid="people-panel">
+      <h2>People</h2>
+      <form data-testid="person-form" onSubmit={submit}>
+        <label>
+          Name{' '}
+          <input
+            data-testid="person-form-name"
+            value={fields.name}
+            onChange={(e) => change({ name: e.target.value })}
+          />
+        </label>{' '}
+        <label>
+          Grade{' '}
+          <select
+            data-testid="person-form-grade"
+            value={fields.grade}
+            onChange={(e) => change({ grade: e.target.value })}
+          >
+            {GRADES.map((g) => (
+              <option key={g} value={g}>
+                {g}
+              </option>
+            ))}
+          </select>
+        </label>{' '}
+        <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
+          {editingId === undefined ? 'Add' : 'Save'}
+        </button>
+        {editingId !== undefined && (
+          <button type="button" data-testid="person-form-cancel" onClick={cancel}>
+            Cancel
+          </button>
+        )}
+        {error && (
+          <p role="alert" data-testid="person-form-error">
+            {error}
+          </p>
+        )}
+      </form>
+      <table data-testid="people-list">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Grade</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {(people.data ?? []).map((p) => (
+            <tr key={p.id} data-testid={`person-row-${p.id}`}>
+              <td data-testid="person-name">{p.name}</td>
+              <td data-testid="person-grade">{p.grade}</td>
+              <td>
+                <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>
+                  Edit
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+export const contribution = SheetMain.fill({ order: 10, Component: People });
