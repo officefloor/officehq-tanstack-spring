@@ -1,0 +1,405 @@
+diff --git a/src/main/frontend/features/consolidated/consolidated.slot.tsx b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+index 716f629..e38d37e 100644
+--- a/src/main/frontend/features/consolidated/consolidated.slot.tsx
++++ b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+@@ -1,80 +1,42 @@
+-import { useCallback, useEffect, useState } from 'react';
+-import { useQuery } from '@tanstack/react-query';
++import { useEffect, useState } from 'react';
++import { useIsFetching, useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ import { SheetMain } from '../../slots/defs/sheetMain';
+-import { usePeople } from '../people/people';
+-import { showHundredths } from '../rates/rates';
+-import { useSheetDueTotal } from '../rates/rates.slot';
+-import { useSheetOverdue } from '../terms/terms.slot';
+ 
+-/** One sheet's own figures, as its header shows them. */
+-type Figures = { people: number; due: bigint; overdue: bigint };
++/** The consolidated figures: the people, and each sheet's due- and overdue-totals added up
++ *  (plain, two decimals). */
++type Consolidation = { people: number; dueTotal: string; overdueTotal: string };
+ 
+-/** The sheet's id and its descendants' ids (the sheet first), as the parent links stand now. */
+-function useConsolidation(sheetId: string) {
+-  return useQuery({
+-    queryKey: ['sheet', sheetId, 'consolidation'],
+-    queryFn: () => getJson<string[]>(`/api/sheets/${encodeURIComponent(sheetId)}/consolidation`),
+-  });
+-}
+-
+-/** Reads one sheet's own figures, each worked out as that sheet shows it, and reports them. */
+-function SheetFigures({
+-  sheetId,
+-  user,
+-  onFigures,
+-}: {
+-  sheetId: string;
+-  user: string;
+-  onFigures: (sheetId: string, figures: Figures | null) => void;
+-}) {
+-  const people = usePeople(sheetId);
+-  const due = useSheetDueTotal(sheetId, user);
+-  const overdue = useSheetOverdue(sheetId, user).total;
+-  const count = people.data?.length;
+-  useEffect(() => {
+-    onFigures(sheetId, count === undefined ? null : { people: count, due, overdue });
+-  }, [sheetId, count, due, overdue, onFigures]);
+-  useEffect(() => () => onFigures(sheetId, null), [sheetId, onFigures]);
+-  return null;
+-}
++const isConsolidated = (key: readonly unknown[]) => key[0] === 'sheet' && key[2] === 'consolidated';
+ 
+ /**
+  * The consolidated figures over the sheet and all its descendants (the sheets naming it as their
+  * parent, theirs, and so on): the people, and the due- and overdue-totals each sheet shows, added
+- * up. A sheet with no children shows its own figures.
++ * up. A sheet with no children shows its own figures. Like the tree, they are not dated: they are
++ * the figures as they stand now, whatever the screen's as-of date. They are re-read each time the
++ * sheet's other reads settle, so they follow every change made on this screen.
+  */
+-function Consolidated({ sheetId, user }: { sheetId: string; user: string }) {
+-  const tree = useConsolidation(sheetId).data;
+-  const [figures, setFigures] = useState<Record<string, Figures | null>>({});
+-  const onFigures = useCallback((id: string, f: Figures | null) => {
+-    setFigures((prev) => (prev[id] === f ? prev : { ...prev, [id]: f }));
+-  }, []);
+-
+-  const ids = tree ?? [];
+-  const all = ids.map((id) => figures[id]);
+-  const ready = tree !== undefined && all.every((f) => f != null);
+-  let people = 0;
+-  let due = 0n;
+-  let overdue = 0n;
+-  if (ready) {
+-    for (const f of all) {
+-      people += f!.people;
+-      due += f!.due;
+-      overdue += f!.overdue;
+-    }
+-  }
++function Consolidated({ sheetId }: { sheetId: string; user: string }) {
++  const fetching = useIsFetching({
++    predicate: (q) => q.queryKey[0] === 'sheet' && !isConsolidated(q.queryKey),
++  });
++  const [round, setRound] = useState(0);
++  useEffect(() => {
++    if (fetching === 0) setRound((r) => r + 1);
++  }, [fetching]);
++  const figures = useQuery({
++    queryKey: ['sheet', sheetId, 'consolidated', round],
++    queryFn: () => getJson<Consolidation>(`/api/sheets/${encodeURIComponent(sheetId)}/consolidated`),
++    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === sheetId ? prev : undefined),
++  }).data;
+   return (
+     <section data-testid="consolidated">
+-      {ids.map((id) => (
+-        <SheetFigures key={id} sheetId={id} user={user} onFigures={onFigures} />
+-      ))}
+       <p>
+         Consolidated — people:{' '}
+-        <strong data-testid="consolidated-people-count">{ready ? people : ''}</strong>, due total:{' '}
+-        <strong data-testid="consolidated-due-total">{ready ? showHundredths(due) : ''}</strong>, overdue
++        <strong data-testid="consolidated-people-count">{figures ? figures.people : ''}</strong>, due total:{' '}
++        <strong data-testid="consolidated-due-total">{figures ? figures.dueTotal : ''}</strong>, overdue
+         total:{' '}
+-        <strong data-testid="consolidated-overdue-total">{ready ? showHundredths(overdue) : ''}</strong>
++        <strong data-testid="consolidated-overdue-total">{figures ? figures.overdueTotal : ''}</strong>
+       </p>
+     </section>
+   );
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 6306696..ffde706 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -266,6 +266,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
+             <th>Grade</th>
+             <th>Terms</th>
+             <th>Contact</th>
++            <th>Clashing</th>
+             <th />
+             <PeopleHead.Slot sheetId={sheetId} user={user} />
+           </tr>
+@@ -277,6 +278,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
+               <td data-testid="person-grade">{p.grade}</td>
+               <td data-testid="person-terms">{termsText(p.terms)}</td>
+               <td data-testid="person-contact">{p.contact ?? ''}</td>
++              <td data-testid="person-clashing">{p.clashing ? 'yes' : 'no'}</td>
+               <td>
+                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>
+                   Edit
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index b6ea678..b71d2d1 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -29,6 +29,10 @@ export type Person = {
+   contact: string | null;
+   /** The person's aliases, sorted as names are compared (ignoring case). */
+   aliases: string[];
++  /** Whether the person's name or an alias is already used on another sheet of the sheet's tree
++   *  (its ancestors and the sheets below them): every edit of them is refused until it renames
++   *  them clear of the tree. */
++  clashing: boolean;
+ };
+ 
+ /** The person's grade in force on a day (yyyy-mm-dd): the one with the latest from-date on or before it. */
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index d1e3034..671a79c 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -70,13 +70,19 @@ public class PersonController {
+     /** {@code grades} is every grade held, earliest first; {@code grade} is the grade in force on the sheet's today; {@code retiredFrom} is null while the person is not retired; {@code retired} is whether a date is set; {@code retiredNow} is whether the retirement date is reached on the sheet's today (the person's open claims not bound by a statement then count in no live total); {@code held} is whether the person has any hold; {@code holds} are their holds in the order made; {@code terms} is the person's own terms in days, or null when they have none; {@code contact} is the person's contact, or null when they have none. */
+     public record PersonView(long id, String name, String grade, long version, boolean retired,
+             LocalDate retiredFrom, boolean held, List<GradeView> grades, List<HoldView> holds, Integer terms,
+-            boolean retiredNow, String contact, List<String> aliases) {
++            boolean retiredNow, String contact, List<String> aliases, boolean clashing) {
+         static PersonView of(Person p, LocalDate today) {
++            return of(p, today, java.util.Set.of());
++        }
++
++        /** {@code clashing} is whether the person's name or an alias is used on another sheet of the tree. */
++        static PersonView of(Person p, LocalDate today, java.util.Set<String> treeNames) {
+             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.isRetired(),
+                     p.getRetiredFrom(), p.isHeld(),
+                     p.gradeHistory().stream().map(g -> new GradeView(g.getFromDate(), g.getGrade())).toList(),
+                     p.getHolds().stream().map(h -> new HoldView(h.getFromDate(), h.getToDate())).toList(),
+-                    p.getTerms(), p.retiredOn(today), p.getContact(), p.getAliases());
++                    p.getTerms(), p.retiredOn(today), p.getContact(), p.getAliases(),
++                    PersonService.clashes(p, treeNames));
+         }
+     }
+ 
+@@ -100,26 +106,29 @@ public class PersonController {
+     public List<PersonView> list(@PathVariable String sheetId) {
+         String sheet = sheetId.trim();
+         LocalDate day = asOf.date().orElse(null);
++        java.util.Set<String> treeNames = service.treeNames(sheet, -1L);
+         if (day != null) {
+             return history.listAsOf(sheet, Person.class, day).stream()
+                     .sorted(Comparator.comparing(Person::getId))
+-                    .map(p -> PersonView.of(p, day)).toList();
++                    .map(p -> PersonView.of(p, day, treeNames)).toList();
+         }
+         LocalDate today = service.today(sheet);
+-        return service.list(sheet).stream().map(p -> PersonView.of(p, today)).toList();
++        return service.list(sheet).stream().map(p -> PersonView.of(p, today, treeNames)).toList();
+     }
+ 
+     @PostMapping
+     @ResponseStatus(HttpStatus.CREATED)
+     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonRequest request) {
+-        return PersonView.of(service.add(sheetId.trim(), request.user().trim(), request.name(), request.grade(), request.terms(), request.contact()), service.today(sheetId.trim()));
++        return PersonView.of(service.add(sheetId.trim(), request.user().trim(), request.name(), request.grade(), request.terms(), request.contact()), service.today(sheetId.trim()),
++                service.treeNames(sheetId.trim(), -1L));
+     }
+ 
+     @PutMapping("/{id}")
+     public PersonView update(@PathVariable String sheetId, @PathVariable long id,
+             @Valid @RequestBody PersonRequest request) {
+         return PersonView.of(service.update(sheetId.trim(), request.user().trim(), id, request.version(),
+-                request.name(), request.grade(), request.gradeFrom(), request.terms(), request.contact()), service.today(sheetId.trim()));
++                request.name(), request.grade(), request.gradeFrom(), request.terms(), request.contact()), service.today(sheetId.trim()),
++                service.treeNames(sheetId.trim(), -1L));
+     }
+ 
+     /** Give the person an alias. */
+@@ -127,7 +136,7 @@ public class PersonController {
+     public PersonView addAlias(@PathVariable String sheetId, @PathVariable long id,
+             @Valid @RequestBody AliasRequest request) {
+         return PersonView.of(service.addAlias(sheetId.trim(), request.user().trim(), id, request.alias()),
+-                service.today(sheetId.trim()));
++                service.today(sheetId.trim()), service.treeNames(sheetId.trim(), -1L));
+     }
+ 
+     /** Retire the person from a date (the sheet's today when none is given). */
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonRepository.java b/src/main/java/net/officefloor/hq/app/person/PersonRepository.java
+index 1fcb6d3..009951a 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonRepository.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonRepository.java
+@@ -37,4 +37,7 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
+ 
+     /** Whether another person on the sheet already has this contact. */
+     boolean existsBySheetIdAndContactAndIdNot(String sheetId, String contact, Long id);
++
++    /** The people on any of these sheets. */
++    List<Person> findBySheetIdIn(java.util.Collection<String> sheetIds);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index c255a47..66128c4 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -44,6 +44,7 @@ public class PersonService {
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         String trimmed = name.trim();
+         requireUnique(sheetId, trimmed, -1L);
++        requireFreeInTree(sheetId, List.of(trimmed), -1L);
+         String key = contactKey(contact);
+         requireUniqueContact(sheetId, key, -1L);
+         Person person = new Person(sheetId, trimmed, grade);
+@@ -69,6 +70,11 @@ public class PersonService {
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         String trimmed = name.trim();
+         requireUnique(sheetId, trimmed, id);
++        // A person clashing with the tree may only be saved once the save renames them clear of it
++        // (and none of their aliases clashes).
++        java.util.List<String> names = new java.util.ArrayList<>(person.getAliases());
++        names.add(trimmed);
++        requireFreeInTree(sheetId, names, id);
+         String key = contactKey(contact);
+         requireUniqueContact(sheetId, key, id);
+         person.setName(trimmed);
+@@ -108,6 +114,7 @@ public class PersonService {
+         if (people.findBySheetIdAndNameOrAlias(sheetId, trimmed).isPresent()) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "That name is already in use");
+         }
++        requireFreeInTree(sheetId, List.of(trimmed), id);
+         person.addAlias(trimmed);
+         Person saved = people.saveAndFlush(person);
+         audit.recordOnCommit("PERSON_ALIAS_ADDED sheet=" + sheetId + " by=" + user
+@@ -152,6 +159,49 @@ public class PersonService {
+         return saved;
+     }
+ 
++    /** The names and aliases (lower-cased) used by the people on the other sheets of the sheet's
++     *  tree (its ancestors and every sheet below any of them), leaving out one person (-1: none). */
++    @Transactional(readOnly = true)
++    public java.util.Set<String> treeNames(String sheetId, long exceptId) {
++        java.util.Set<String> others = new java.util.LinkedHashSet<>(sheets.tree(sheetId));
++        others.remove(sheetId);
++        java.util.Set<String> out = new java.util.HashSet<>();
++        if (others.isEmpty()) {
++            return out;
++        }
++        for (Person p : people.findBySheetIdIn(others)) {
++            if (p.getId() == exceptId) {
++                continue;
++            }
++            out.add(nameKey(p.getName()));
++            p.getAliases().forEach(a -> out.add(nameKey(a)));
++        }
++        return out;
++    }
++
++    /** Whether the person's name or any alias is in the given (lower-cased) names. */
++    public static boolean clashes(Person person, java.util.Set<String> names) {
++        if (names.isEmpty()) {
++            return false;
++        }
++        return names.contains(nameKey(person.getName()))
++                || person.getAliases().stream().anyMatch(a -> names.contains(nameKey(a)));
++    }
++
++    /** Refuses names any other sheet of the sheet's tree already uses as a name or alias. */
++    public void requireFreeInTree(String sheetId, java.util.Collection<String> names, long exceptId) {
++        java.util.Set<String> used = treeNames(sheetId, exceptId);
++        for (String n : names) {
++            if (used.contains(nameKey(n))) {
++                throw new ResponseStatusException(HttpStatus.CONFLICT, "That name is already in use in the sheet's tree");
++            }
++        }
++    }
++
++    private static String nameKey(String name) {
++        return name.trim().toLowerCase(java.util.Locale.ROOT);
++    }
++
+     private void audit(String event, String sheetId, String user, Person person, String extra) {
+         audit.recordOnCommit(event + " sheet=" + sheetId + " by=" + user
+                 + " name=" + person.getName() + " grade=" + person.gradeOn(sheets.today(sheetId)) + extra);
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+index c48e2bd..650df6f 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+@@ -62,12 +62,14 @@ public class PersonTransferService {
+     private final RollupService rollup;
+     private final JdbcTemplate jdbc;
+     private final Audit audit;
++    private final PersonService personService;
+ 
+     public PersonTransferService(PersonRepository people, ClaimRepository claims, ClaimLogRepository log,
+             ClaimCommentRepository comments, ClaimService claimService, SheetTagService sheetTags,
+             StatementRepository statements, PatronRepository patrons, PoolMemberRepository poolMembers,
+             WatchRepository watches, RoleService roles, SheetService sheets, RollupService rollup,
+-            JdbcTemplate jdbc, Audit audit) {
++            JdbcTemplate jdbc, Audit audit, PersonService personService) {
++        this.personService = personService;
+         this.people = people;
+         this.claims = claims;
+         this.log = log;
+@@ -232,6 +234,8 @@ public class PersonTransferService {
+                 throw new ResponseStatusException(HttpStatus.CONFLICT, "That name is already on the other sheet");
+             }
+         }
++        // Nor may they arrive using a name any other sheet of the target's tree already uses.
++        personService.requireFreeInTree(target, names, person.getId());
+         if (person.getContact() != null && people.existsBySheetIdAndContactAndIdNot(target, person.getContact(), -1L)) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "That contact is already on the other sheet");
+         }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index bcfbd94..38fe7b3 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -74,6 +74,13 @@ public class SheetController {
+         return service.withDescendants(id.trim());
+     }
+ 
++    /** The consolidated figures over the sheet and its descendants, as they stand now: like the
++     *  tree, they are not dated, so a screen's as-of date does not move them. */
++    @GetMapping("/{id}/consolidated")
++    public SheetService.Consolidated consolidated(@PathVariable String id) {
++        return service.consolidated(id.trim());
++    }
++
+     public record ArchiveRequest(@NotBlank @Size(max = 200) String user) {
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index ecbede1..3b375de 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -69,6 +69,45 @@ public class SheetService {
+         return out;
+     }
+ 
++    /** The sheet's tree: the sheet, its ancestors (by their parent links), and the descendants of
++     *  each of them, among the sheets that exist; each sheet once, even should the links loop. */
++    @Transactional(readOnly = true)
++    public java.util.Set<String> tree(String id) {
++        java.util.Set<String> out = new java.util.LinkedHashSet<>();
++        java.util.List<String> tops = new java.util.ArrayList<>();
++        tops.add(id);
++        String at = sheets.findById(id).map(Sheet::getParentId).orElse(null);
++        while (at != null && !tops.contains(at) && sheets.existsById(at)) {
++            tops.add(at);
++            at = sheets.findById(at).map(Sheet::getParentId).orElse(null);
++        }
++        for (String top : tops) {
++            if (!out.contains(top)) {
++                out.addAll(withDescendants(top));
++            }
++        }
++        return out;
++    }
++
++    /** The consolidated figures over the sheet and its descendants, as they stand now (not dated):
++     *  the people on them, and each sheet's due- and overdue-totals added up (plain, two decimals). */
++    public record Consolidated(int people, String dueTotal, String overdueTotal) {
++    }
++
++    @Transactional(readOnly = true)
++    public Consolidated consolidated(String id) {
++        int count = 0;
++        java.math.BigDecimal due = java.math.BigDecimal.ZERO.setScale(2);
++        java.math.BigDecimal overdue = java.math.BigDecimal.ZERO.setScale(2);
++        for (String sheet : withDescendants(id)) {
++            RollupService.Snapshot figures = rollup.snapshot(sheet);
++            count += figures.people().size();
++            due = due.add(figures.dueTotal());
++            overdue = overdue.add(figures.overdueTotal());
++        }
++        return new Consolidated(count, due.toPlainString(), overdue.toPlainString());
++    }
++
+     /** The sheet's today: the date every date decision and default date on the sheet uses. */
+     @Transactional(readOnly = true)
+     public LocalDate today(String sheetId) {
