@@ -1,0 +1,95 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index e187796..7b10a81 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -95,7 +95,12 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
+       setEditingId(undefined);
+       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+     },
+-    onError: () => setError('That claim could not be saved.'),
++    onError: () =>
++      setError(
++        editingId !== undefined && mine.find((c) => c.id === editingId)?.status !== 'DRAFT'
++          ? 'Only a draft claim can be edited. To change an open claim, void it and add a new one.'
++          : 'That claim could not be saved.',
++      ),
+   });
+ 
+   const change = (f: Partial<Fields>) => {
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 7e42fa2..23f697c 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -3,7 +3,7 @@ import { getJson } from '../../api/http';
+ 
+ /** A claim; `amount` is a decimal string with exactly two decimals, `date` is yyyy-mm-dd. */
+ export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus;
+-  /** The claim's number on the sheet, given when it is opened; null for a draft or void claim. */
++  /** The claim's number on the sheet, given when it is opened and kept if it is voided; null for a draft. */
+   number: number | null;
+   /** The due fixed when the claim was settled (two decimals); null while its due is live. */
+   settledDue: string | null;
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 1623eb6..4763b85 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -39,7 +39,7 @@ public class Claim {
+     @Column(name = "status", nullable = false, length = 10)
+     private ClaimStatus status = ClaimStatus.DRAFT;
+ 
+-    /** The claim's number on the sheet, given when it is opened; none for a draft or void claim. */
++    /** The claim's number on the sheet, given when it is opened and kept if it is voided; none for a draft. */
+     @Column(name = "claim_number")
+     private Long number;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index d9300c0..5cf3740 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -67,6 +67,10 @@ public class ClaimService {
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
++        if (claim.getStatus() != ClaimStatus.DRAFT) {
++            // Only a draft can be edited; to change an open claim, void it and add a new one.
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a draft claim can be edited");
++        }
+         LocalDate day = dateOrToday(sheetId, date);
+         // Neither the claim's date now nor the one it moves to may be in a closed period.
+         periods.requireOpen(sheetId, claim.getDate());
+@@ -98,14 +102,11 @@ public class ClaimService {
+             // Four eyes: whoever opened a claim cannot also settle it.
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who opened a claim cannot settle it");
+         }
+-        Long number = claim.getNumber();
+         if (status == ClaimStatus.OPEN) {
+             claim.setNumber(sheets.nextClaimNumber(sheetId, user));
+             claim.setOpenedBy(user);
+-        } else if (status == ClaimStatus.VOID) {
+-            // Voiding gives up the number; who opened the claim stays on record.
+-            claim.setNumber(null);
+         }
++        // Voiding keeps the claim's number (never given out again) and who opened it.
+         Person person = person(sheetId, claim.getPersonId());
+         if (status == ClaimStatus.SETTLED) {
+             // Settling fixes the due as it stands now (the grade's rate in force on the claim's date);
+@@ -122,8 +123,7 @@ public class ClaimService {
+             case VOID -> "CLAIM_VOIDED";
+             case DRAFT -> throw new IllegalStateException();
+         };
+-        String line = auditLine(event, sheetId, user, person, saved,
+-                status == ClaimStatus.VOID ? number : saved.getNumber());
++        String line = auditLine(event, sheetId, user, person, saved, saved.getNumber());
+         if (status == ClaimStatus.SETTLED) {
+             line += " due=" + (saved.getSettledDue() == null ? "n/a" : saved.getSettledDue().toPlainString());
+         }
+diff --git a/src/main/resources/db/migration/V16__claim_void_keeps_number.sql b/src/main/resources/db/migration/V16__claim_void_keeps_number.sql
+new file mode 100644
+index 0000000..f10ede6
+--- /dev/null
++++ b/src/main/resources/db/migration/V16__claim_void_keeps_number.sql
+@@ -0,0 +1,4 @@
++-- A voided claim now keeps the number it was given when opened (still never reused), and only a
++-- DRAFT claim can be edited. No schema change is needed: claim_number stays nullable for drafts.
++-- Claims voided before this change gave up their number and stay without one.
++SELECT 1;
