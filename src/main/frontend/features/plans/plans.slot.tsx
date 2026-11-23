@@ -73,7 +73,8 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
               </>
             )}{' '}
             to <span data-testid="plan-end">{p.end}</span>;
-            made <span data-testid="plan-generated">{p.generated}</span>
+            made <span data-testid="plan-generated">{p.generated}</span>;
+            next <span data-testid="plan-next-dates">{(p.nextDates ?? []).join(', ')}</span>
           </li>
         ))}
       </ul>

@@ -112,6 +112,36 @@ public class Plan {
         return dates;
     }
 
+    /** Up to {@code count} of the plan's dates after {@code today} and on or before the end, in order. */
+    public java.util.List<LocalDate> nextDates(LocalDate today, int count) {
+        java.util.List<LocalDate> next = new java.util.ArrayList<>();
+        if (today == null) {
+            return next;
+        }
+        if (dayOfMonth != null) {
+            java.time.YearMonth month = java.time.YearMonth.from(start);
+            while (next.size() < count && !month.atDay(1).isAfter(end)) {
+                LocalDate day = month.atDay(Math.min(dayOfMonth, month.lengthOfMonth()));
+                if (!day.isBefore(start) && day.isAfter(today) && !day.isAfter(end)) {
+                    next.add(day);
+                }
+                month = month.plusMonths(1);
+            }
+        } else {
+            LocalDate day = start;
+            if (today.isAfter(start)) {
+                long steps = java.time.temporal.ChronoUnit.DAYS.between(start, today) / everyDays + 1;
+                day = start.plusDays(steps * everyDays);
+            }
+            for (; next.size() < count && !day.isAfter(end); day = day.plusDays(everyDays)) {
+                if (day.isAfter(today)) {
+                    next.add(day);
+                }
+            }
+        }
+        return next;
+    }
+
     public LocalDate getEnd() {
         return end;
     }

@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.history.AsOf;
 import net.officefloor.hq.app.history.HistoryService;
+import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -28,10 +29,11 @@ public class PlanController {
     }
 
     /** A plan as shown: amount with two decimals, every N days or (monthly) the day of the month
-     *  (the other null), how many claims it has made so far. */
+     *  (the other null), how many claims it has made so far, and its next dates: the first five plan
+     *  dates after the sheet's today and on or before the end. */
     public record PlanView(long id, long personId, String amount, LocalDate start, Integer every, Integer day,
             LocalDate end,
-            int generated) {
+            int generated, List<LocalDate> nextDates) {
     }
 
     /** How many claims a generate made. */
@@ -41,8 +43,10 @@ public class PlanController {
     private final PlanService service;
     private final AsOf asOf;
     private final HistoryService history;
+    private final SheetService sheets;
 
-    public PlanController(PlanService service, AsOf asOf, HistoryService history) {
+    public PlanController(PlanService service, AsOf asOf, HistoryService history, SheetService sheets) {
+        this.sheets = sheets;
         this.service = service;
         this.asOf = asOf;
         this.history = history;
@@ -53,14 +57,15 @@ public class PlanController {
     public List<PlanView> list(@PathVariable String sheetId) {
         String id = sheetId.trim();
         LocalDate day = asOf.date().orElse(null);
+        LocalDate today = sheets.today(id);
         if (day != null) {
             Map<Long, Integer> counts = PlanService.countByPlan(history.listAsOf(id, PlanClaim.class, day));
             return history.listAsOf(id, Plan.class, day).stream()
                     .sorted(java.util.Comparator.comparing(Plan::getId))
-                    .map(p -> view(p, counts)).toList();
+                    .map(p -> view(p, counts, today)).toList();
         }
         Map<Long, Integer> counts = service.generated(id);
-        return service.list(id).stream().map(p -> view(p, counts)).toList();
+        return service.list(id).stream().map(p -> view(p, counts, today)).toList();
     }
 
     /** Add a plan to a person; refused (400) for a bad amount, interval or dates. */
@@ -69,7 +74,7 @@ public class PlanController {
             @Valid @RequestBody PlanRequest request) {
         Plan plan = service.add(sheetId.trim(), request.user().trim(), personId, request.amount(), request.start(),
                 request.every(), request.day(), request.end());
-        return view(plan, Map.of());
+        return view(plan, Map.of(), sheets.today(sheetId.trim()));
     }
 
     /** Make the DRAFT claims every plan on the sheet is due. */
@@ -78,8 +83,11 @@ public class PlanController {
         return new GenerateResult(service.generate(sheetId.trim(), request.user().trim()));
     }
 
-    private static PlanView view(Plan p, Map<Long, Integer> counts) {
+    private static final int NEXT_DATES = 5;
+
+    private static PlanView view(Plan p, Map<Long, Integer> counts, LocalDate today) {
         return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2).toPlainString(), p.getStart(),
-                p.getEveryDays(), p.getDayOfMonth(), p.getEnd(), counts.getOrDefault(p.getId(), 0));
+                p.getEveryDays(), p.getDayOfMonth(), p.getEnd(), counts.getOrDefault(p.getId(), 0),
+                p.nextDates(today, NEXT_DATES));
     }
 }
