@@ -4,6 +4,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.person.PersonSnapshot;
+import net.officefloor.hq.app.person.PersonSnapshotRepository;
 import net.officefloor.hq.app.role.Delegations;
 import net.officefloor.hq.app.role.Role;
 import net.officefloor.hq.app.role.SheetRole;
@@ -31,9 +33,12 @@ public class SheetService {
     private final ApplicationEventPublisher events;
     private final Delegations delegations;
     private final Audit audit;
+    private final PersonSnapshotRepository snapshots;
 
     public SheetService(SheetRepository sheets, RollupService rollup, SheetRoleRepository roles,
-            ApplicationEventPublisher events, Delegations delegations, Audit audit) {
+            ApplicationEventPublisher events, Delegations delegations, Audit audit,
+            PersonSnapshotRepository snapshots) {
+        this.snapshots = snapshots;
         this.audit = audit;
         this.delegations = delegations;
         this.events = events;
@@ -130,7 +135,7 @@ public class SheetService {
     }
 
     /** Change the sheet's today. First a SNAPSHOT line per person records their due-total on the
-     *  day being left. Once it is set, {@link TodayChanged} is published (periods past
+     *  day being left, and keeps it as the person's snapshot line. Once it is set, {@link TodayChanged} is published (periods past
      *  their grace days close on it), then the figures moved are recorded. */
     @Transactional
     public Sheet setToday(String id, String user, LocalDate today) {
@@ -138,8 +143,12 @@ public class SheetService {
         Sheet sheet = lock(id, user);
         RollupService.Snapshot before = rollup.snapshot(id);
         // Each person's due-total as it stood on the day being left, in list order.
-        before.people().values().forEach(f -> audit.recordOnCommit("SNAPSHOT sheet=" + id + " by=" + user
-                + " name=" + f.name() + " due-total=" + (f.due() == null ? "n/a" : f.due().toPlainString())));
+        LocalDate left = sheet.getToday();
+        before.people().forEach((personId, f) -> {
+            String due = f.due() == null ? "n/a" : f.due().toPlainString();
+            snapshots.save(new PersonSnapshot(id, personId, left, due));
+            audit.recordOnCommit("SNAPSHOT sheet=" + id + " by=" + user + " name=" + f.name() + " due-total=" + due);
+        });
         sheet.setToday(today);
         Sheet saved = sheets.saveAndFlush(sheet);
         events.publishEvent(new TodayChanged(id, user, today, saved.getGraceDays()));

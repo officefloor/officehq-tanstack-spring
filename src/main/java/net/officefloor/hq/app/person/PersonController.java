@@ -79,17 +79,22 @@ public class PersonController {
     public record GradeView(LocalDate from, String grade) {
     }
 
-    /** {@code grades} is every grade held, earliest first; {@code grade} is the grade in force on the sheet's today; {@code retiredFrom} is null while the person is not retired; {@code retired} is whether a date is set; {@code retiredNow} is whether the retirement date is reached on the sheet's today (the person's open claims not bound by a statement then count in no live total); {@code held} is whether the person has any hold; {@code holds} are their holds in the order made; {@code terms} is the person's own terms in days, or null when they have none; {@code contact} is the person's contact, or null when they have none; {@code origin} is the sheet the person was transferred from, or null when they were not transferred in; {@code pastRetirements} are the person's ended retirements, in the order they ended; {@code tags} are the person's tags, sorted. */
+    /** {@code grades} is every grade held, earliest first; {@code grade} is the grade in force on the sheet's today; {@code retiredFrom} is null while the person is not retired; {@code retired} is whether a date is set; {@code retiredNow} is whether the retirement date is reached on the sheet's today (the person's open claims not bound by a statement then count in no live total); {@code held} is whether the person has any hold; {@code holds} are their holds in the order made; {@code terms} is the person's own terms in days, or null when they have none; {@code contact} is the person's contact, or null when they have none; {@code origin} is the sheet the person was transferred from, or null when they were not transferred in; {@code pastRetirements} are the person's ended retirements, in the order they ended; {@code tags} are the person's tags, sorted; {@code snapshots} are the person's snapshot lines, oldest first (only in the list of the sheet's people, empty elsewhere). */
     public record PersonView(long id, String name, String grade, long version, boolean retired,
             LocalDate retiredFrom, boolean held, List<GradeView> grades, List<HoldView> holds, Integer terms,
             boolean retiredNow, String contact, List<String> aliases, boolean clashing, String origin,
-            List<PastRetirementView> pastRetirements, List<String> tags) {
+            List<PastRetirementView> pastRetirements, List<String> tags, List<SnapshotView> snapshots) {
         static PersonView of(Person p, LocalDate today) {
             return of(p, today, java.util.Set.of());
         }
 
         /** {@code clashing} is whether the person's name or an alias is used on another sheet of the tree. */
         static PersonView of(Person p, LocalDate today, java.util.Set<String> treeNames) {
+            return of(p, today, treeNames, List.of());
+        }
+
+        static PersonView of(Person p, LocalDate today, java.util.Set<String> treeNames,
+                List<SnapshotView> snapshots) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.isHeld(),
                     p.gradeHistory().stream().map(g -> new GradeView(g.getFromDate(), g.getGrade())).toList(),
@@ -98,8 +103,13 @@ public class PersonController {
                     PersonService.clashes(p, treeNames), p.getOriginSheet(),
                     p.getPastRetirements().stream()
                             .map(r -> new PastRetirementView(r.getFromDate(), r.getToDate())).toList(),
-                    p.getTags() == null ? List.of() : List.of(p.getTags().split(",")));
+                    p.getTags() == null ? List.of() : List.of(p.getTags().split(",")), snapshots);
         }
+    }
+
+    /** A snapshot line: the day being left when the sheet's today changed, and the person's
+     *  due-total on it (two decimals, or n/a). */
+    public record SnapshotView(LocalDate day, String dueTotal) {
     }
 
     private final PersonService service;
@@ -124,12 +134,16 @@ public class PersonController {
         LocalDate day = asOf.date().orElse(null);
         java.util.Set<String> treeNames = service.treeNames(sheet, -1L);
         if (day != null) {
+            // As of a day: the snapshot lines of the days left before it.
+            java.util.Map<Long, List<SnapshotView>> lines = service.snapshots(sheet, day);
             return history.listAsOf(sheet, Person.class, day).stream()
                     .sorted(Person.LIST_ORDER)
-                    .map(p -> PersonView.of(p, day, treeNames)).toList();
+                    .map(p -> PersonView.of(p, day, treeNames, lines.getOrDefault(p.getId(), List.of()))).toList();
         }
         LocalDate today = service.today(sheet);
-        return service.list(sheet).stream().map(p -> PersonView.of(p, today, treeNames)).toList();
+        java.util.Map<Long, List<SnapshotView>> lines = service.snapshots(sheet, null);
+        return service.list(sheet).stream()
+                .map(p -> PersonView.of(p, today, treeNames, lines.getOrDefault(p.getId(), List.of()))).toList();
     }
 
     @PostMapping

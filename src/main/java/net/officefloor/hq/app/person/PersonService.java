@@ -19,9 +19,11 @@ public class PersonService {
     private final Audit audit;
     private final RollupService rollup;
     private final net.officefloor.hq.app.claim.SheetTagService sheetTags;
+    private final PersonSnapshotRepository snapshotRepository;
 
     public PersonService(PersonRepository people, SheetService sheets, Audit audit, RollupService rollup,
-            net.officefloor.hq.app.claim.SheetTagService sheetTags) {
+            net.officefloor.hq.app.claim.SheetTagService sheetTags, PersonSnapshotRepository snapshotRepository) {
+        this.snapshotRepository = snapshotRepository;
         this.sheetTags = sheetTags;
         this.rollup = rollup;
         this.people = people;
@@ -37,6 +39,21 @@ public class PersonService {
     @Transactional(readOnly = true)
     public List<Person> list(String sheetId) {
         return people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
+    }
+
+    /** The sheet's snapshot lines by person, each person's oldest first; with {@code before} set,
+     *  only those of days left before it. */
+    @Transactional(readOnly = true)
+    public java.util.Map<Long, List<PersonController.SnapshotView>> snapshots(String sheetId,
+            java.time.LocalDate before) {
+        java.util.Map<Long, List<PersonController.SnapshotView>> out = new java.util.HashMap<>();
+        for (PersonSnapshot s : snapshotRepository.findBySheetIdOrderByIdAsc(sheetId)) {
+            if (before == null || s.getDay().isBefore(before)) {
+                out.computeIfAbsent(s.getPersonId(), k -> new java.util.ArrayList<>())
+                        .add(new PersonController.SnapshotView(s.getDay(), s.getDueTotal()));
+            }
+        }
+        return out;
     }
 
     @Transactional
