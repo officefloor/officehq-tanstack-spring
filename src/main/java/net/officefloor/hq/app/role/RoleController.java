@@ -12,7 +12,9 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -23,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/sheets/{sheetId}")
@@ -53,6 +56,12 @@ public class RoleController {
             @NotNull @Min(0) @Max(36500) Integer value) {
     }
 
+    /** A grade's terms as entered: a whole number of days, 0 or more, or null (blank) for the sheet's terms. */
+    public record GradeTermsRequest(
+            @NotBlank @Size(max = 200) String user,
+            @Min(0) @Max(36500) Integer value) {
+    }
+
     /** The late percent as entered: 0.00 or more with up to two decimals; required. */
     public record LatePctRequest(
             @NotBlank @Size(max = 200) String user,
@@ -80,10 +89,14 @@ public class RoleController {
     /** The sheet's settings: {@code clerkLimit} with two decimals, or null for no limit;
      *  {@code floor} with two decimals; {@code terms} in days; {@code latePct} with two decimals;
      *  {@code policyDate} as set, or null when blank (the sheet's today applies);
-     *  {@code periodNumberingFrom} as set, or null when blank (period numbering is off). */
+     *  {@code periodNumberingFrom} as set, or null when blank (period numbering is off);
+     *  {@code gradeTerms} each grade's own terms in days, or null when it uses the sheet's terms. */
     public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct,
-            LocalDate policyDate, LocalDate periodNumberingFrom) {
+            LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms) {
     }
+
+    /** The grades a person can hold. */
+    private static final List<String> GRADES = List.of("A", "B", "C");
 
     private final RoleService service;
 
@@ -101,7 +114,16 @@ public class RoleController {
                 service.terms(id),
                 service.latePct(id).setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                 service.policyDate(id),
-                service.periodNumberingFrom(id));
+                service.periodNumberingFrom(id),
+                gradeTerms(id));
+    }
+
+    private Map<String, Integer> gradeTerms(String sheetId) {
+        Map<String, Integer> terms = new LinkedHashMap<>();
+        for (String grade : GRADES) {
+            terms.put(grade, service.gradeTerms(sheetId, grade));
+        }
+        return terms;
     }
 
     @PostMapping("/roles")
@@ -125,6 +147,16 @@ public class RoleController {
     @PostMapping("/settings/terms")
     public SettingsView setTerms(@PathVariable String sheetId, @Valid @RequestBody TermsRequest request) {
         service.setTerms(sheetId.trim(), request.user().trim(), request.value());
+        return settings(sheetId);
+    }
+
+    @PostMapping("/settings/terms/{grade}")
+    public SettingsView setGradeTerms(@PathVariable String sheetId, @PathVariable String grade,
+            @Valid @RequestBody GradeTermsRequest request) {
+        if (!GRADES.contains(grade)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No such grade");
+        }
+        service.setGradeTerms(sheetId.trim(), request.user().trim(), grade, request.value());
         return settings(sheetId);
     }
 

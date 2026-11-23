@@ -63,7 +63,7 @@ public class ClaimService {
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note,
             String corrects) {
         // Take turns with closing a period, so a claim cannot slip into one as it closes.
-        sheets.lock(sheetId, user);
+        Sheet sheet = sheets.lock(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = person(sheetId, personId);
         LocalDate day = dateOrToday(sheetId, date);
@@ -72,6 +72,8 @@ public class ClaimService {
         requireValidCorrection(sheetId, personId, amount, corrects);
         Claim claim = new Claim(sheetId, personId, amount, day, noteOf(note));
         claim.setCorrects(corrects);
+        // The due-by is fixed now, from the terms of the person's grade on the claim's date.
+        claim.setDueBy(sheet.dueBy(day, person.gradeOn(day)));
         claim.setListSeq(claims.nextListSeq());
         Claim saved = claims.saveAndFlush(claim);
         audit("CLAIM_ADDED", sheetId, user, person, saved);

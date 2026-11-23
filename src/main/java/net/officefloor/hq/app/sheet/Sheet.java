@@ -45,6 +45,18 @@ public class Sheet {
     @Column(name = "terms", nullable = false)
     private int terms = 14;
 
+    /** Grade A's own terms in days; null: grade A uses the sheet's terms. */
+    @Column(name = "terms_a")
+    private Integer termsA;
+
+    /** Grade B's own terms in days; null: grade B uses the sheet's terms. */
+    @Column(name = "terms_b")
+    private Integer termsB;
+
+    /** Grade C's own terms in days; null: grade C uses the sheet's terms. */
+    @Column(name = "terms_c")
+    private Integer termsC;
+
     /** The late percent (two decimals): an overdue claim gains it of its figure per full 30 days
      *  overdue; starts at 0.00. */
     @Column(name = "late_pct", nullable = false, precision = 7, scale = 2)
@@ -142,9 +154,38 @@ public class Sheet {
         return policy != null && day != null && day.isBefore(policy) ? RoundingMode.HALF_UP : RoundingMode.HALF_EVEN;
     }
 
-    /** A claim's due-by: its date plus the sheet's terms. */
-    public LocalDate dueBy(LocalDate claimDate) {
-        return claimDate.plusDays(terms);
+    /** A grade's own terms in days, or null when it uses the sheet's terms. */
+    public Integer getGradeTerms(String grade) {
+        if (grade == null) {
+            return null;
+        }
+        return switch (grade) {
+            case "A" -> termsA;
+            case "B" -> termsB;
+            case "C" -> termsC;
+            default -> null;
+        };
+    }
+
+    /** Set a grade's own terms in days; null makes the grade use the sheet's terms. */
+    public void setGradeTerms(String grade, Integer days) {
+        switch (grade) {
+            case "A" -> termsA = days;
+            case "B" -> termsB = days;
+            case "C" -> termsC = days;
+            default -> throw new IllegalArgumentException("No such grade: " + grade);
+        }
+    }
+
+    /** The terms in force for a grade: its own, else the sheet's. */
+    public int termsFor(String grade) {
+        Integer own = getGradeTerms(grade);
+        return own != null ? own : terms;
+    }
+
+    /** A claim's due-by as fixed when it is created: its date plus the terms of the grade in force. */
+    public LocalDate dueBy(LocalDate claimDate, String grade) {
+        return claimDate.plusDays(termsFor(grade));
     }
 
     /**
@@ -158,7 +199,7 @@ public class Sheet {
         if (figure == null || today == null || !claim.getStatus().isOpen() || claim.isCorrection()) {
             return none;
         }
-        LocalDate dueBy = dueBy(claim.getDate());
+        LocalDate dueBy = claim.getDueBy();
         if (!dueBy.isBefore(today)) {
             return none;
         }

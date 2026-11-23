@@ -146,7 +146,28 @@ public class RoleService {
         return saved;
     }
 
-    /** Set the sheet's terms in days. Due-by and overdue follow from it, and so do late charges. */
+    /** A grade's own terms in days, or null when the grade uses the sheet's terms. */
+    @Transactional(readOnly = true)
+    public Integer gradeTerms(String sheetId, String grade) {
+        return sheetRepository.findById(sheetId).map(s -> s.getGradeTerms(grade)).orElse(null);
+    }
+
+    /** Set a grade's own terms in days; null (blank) makes the grade use the sheet's terms. A claim
+     *  created from now on takes its due-by from them; existing claims keep theirs. */
+    @Transactional
+    public Sheet setGradeTerms(String sheetId, String user, String grade, Integer terms) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        sheet.setGradeTerms(grade, terms);
+        Sheet saved = sheetRepository.saveAndFlush(sheet);
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=terms-" + grade + " value="
+                + (terms == null ? "" : terms.toString()));
+        rollup.recordChanges(sheetId, user, before);
+        return saved;
+    }
+
+    /** Set the sheet's terms in days: a claim created from now on whose grade has no terms of its
+     *  own takes its due-by from them; existing claims keep theirs. */
     @Transactional
     public Sheet setTerms(String sheetId, String user, int terms) {
         Sheet sheet = sheets.lock(sheetId, user);

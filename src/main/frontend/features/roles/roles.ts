@@ -12,7 +12,12 @@ export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: st
   policyDate: string | null;
   /** Period numbering from (yyyy-mm-dd), or null when blank (off): while the sheet's today is on or
    *  after it, a claim opened is numbered within its period (P1-1, or X-1 in no period). */
-  periodNumberingFrom: string | null };
+  periodNumberingFrom: string | null;
+  /** Each grade's own terms in days, or null when the grade uses the sheet's terms. */
+  gradeTerms: Record<string, number | null> };
+
+/** The grades a person can hold, each of which may have terms of its own. */
+export const GRADES = ['A', 'B', 'C'] as const;
 
 /** The late percent a new sheet starts with. */
 export const DEFAULT_LATE_PCT = '0.00';

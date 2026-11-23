@@ -17,7 +17,10 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** The figure the last statement bound the claim to (two decimals); null when it had none. */
   statedDue: string | null;
   /** For a correction (a negative amount), the number of the settled claim it corrects; else null. */
-  corrects: string | null };
+  corrects: string | null;
+  /** The claim's due-by (yyyy-mm-dd), fixed when it was created from the terms of its person's
+   *  grade on its date; it does not change when the terms or the claim's date change later. */
+  dueBy: string };
 
 /** A claim's status: DRAFT → OPEN → SETTLED; DRAFT, OPEN or PENDING → VOID. A clerk settling
  *  above the clerk limit sends an OPEN claim to PENDING; a steward approves it (→ SETTLED) or

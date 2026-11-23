@@ -6,17 +6,25 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { SheetMain } from '../../slots/defs/sheetMain';
 import { AMOUNT } from '../claims/claims';
 import { PCT } from '../rates/rates';
-import { DAYS, ROLES, settingsKey, useSettings } from './roles';
+import { DAYS, GRADES, ROLES, settingsKey, useSettings } from './roles';
 import type { RoleView, Settings } from './roles';
 
 /** A setting's field: null until the field is taken up (focused or typed in), showing the value in
  *  force until then; a save sends only the settings that were taken up. */
 type Edits = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null;
-  periodNumberingFrom: string | null };
+  periodNumberingFrom: string | null;
+  /** Each grade's own terms as entered (blank: the grade uses the sheet's terms). */
+  gradeTerms: Record<string, string | null> };
 const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null,
-  periodNumberingFrom: null };
+  periodNumberingFrom: null, gradeTerms: {} };
 type Send = { clerkLimit?: string | null; floor?: string; terms?: number; latePct?: string; policyDate?: string | null;
-  periodNumberingFrom?: string | null };
+  periodNumberingFrom?: string | null; gradeTerms?: Record<string, number | null> };
+
+/** A grade's own terms as shown: its days, or blank when it uses the sheet's terms. */
+const gradeTermsShown = (settings: Settings | undefined, grade: string): string => {
+  const days = settings?.gradeTerms?.[grade];
+  return days === null || days === undefined ? '' : String(days);
+};
 
 /** A date as entered: yyyy-mm-dd, a real day. */
 function isDate(v: string): boolean {
@@ -55,6 +63,15 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         saved = await postJson<Settings>(`${base}/terms`, { user, value: send.terms });
         setEdits((prev) => (prev.terms !== null && prev.terms.trim() === String(send.terms) ? { ...prev, terms: null } : prev));
       }
+      for (const [grade, value] of Object.entries(send.gradeTerms ?? {})) {
+        saved = await postJson<Settings>(`${base}/terms/${grade}`, { user, value });
+        const sent = value === null ? '' : String(value);
+        setEdits((prev) => {
+          const now = prev.gradeTerms[grade];
+          return now !== null && now !== undefined && now.trim() === sent
+            ? { ...prev, gradeTerms: { ...prev.gradeTerms, [grade]: null } } : prev;
+        });
+      }
       if (send.latePct !== undefined) {
         saved = await postJson<Settings>(`${base}/late-pct`, { user, value: send.latePct });
         setEdits((prev) => (prev.latePct !== null && prev.latePct.trim() === (send.latePct ?? '') ? { ...prev, latePct: null } : prev));
@@ -79,6 +96,11 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
 
   const change = (e: Partial<Edits>) => {
     setEdits((prev) => ({ ...prev, ...e }));
+    setError('');
+  };
+
+  const changeGradeTerms = (grade: string, value: string) => {
+    setEdits((prev) => ({ ...prev, gradeTerms: { ...prev.gradeTerms, [grade]: value } }));
     setError('');
   };
 
@@ -110,6 +132,16 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       }
       send.terms = Number(value);
     }
+    for (const grade of GRADES) {
+      const edited = edits.gradeTerms[grade];
+      if (edited === null || edited === undefined) continue;
+      const value = edited.trim();
+      if (value !== '' && !DAYS.test(value)) {
+        setError(`Enter grade ${grade}'s terms as a whole number of days, 0 or more, or leave it blank for the sheet's terms.`);
+        return;
+      }
+      send.gradeTerms = { ...(send.gradeTerms ?? {}), [grade]: value === '' ? null : Number(value) };
+    }
     if (edits.latePct !== null) {
       const value = edits.latePct.trim();
       if (!PCT.test(value)) {
@@ -140,6 +172,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       send.clerkLimit === undefined &&
       send.floor === undefined &&
       send.terms === undefined &&
+      send.gradeTerms === undefined &&
       send.latePct === undefined
     )
       return;
@@ -189,6 +222,23 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         <span>
           now: <span data-testid="setting-terms-current">{settings?.terms ?? ''}</span>
         </span>{' '}
+        {GRADES.map((grade) => (
+          <span key={grade}>
+            <label>
+              Grade {grade} terms (blank: the sheet's){' '}
+              <input
+                data-testid={`setting-terms-${grade}`}
+                inputMode="numeric"
+                value={edits.gradeTerms[grade] ?? gradeTermsShown(settings, grade)}
+                onFocus={() => (edits.gradeTerms[grade] ?? null) === null && changeGradeTerms(grade, gradeTermsShown(settings, grade))}
+                onChange={(e) => changeGradeTerms(grade, e.target.value)}
+              />
+            </label>{' '}
+            <span>
+              now: <span data-testid={`setting-terms-${grade}-current`}>{gradeTermsShown(settings, grade)}</span>
+            </span>{' '}
+          </span>
+        ))}
         <label>
           Late percent (per full 30 days overdue){' '}
           <input

@@ -40,7 +40,8 @@ public class ClaimController {
      *  {@code stated} is whether the person's last statement bound it, to {@code statedDue} (two
      *  decimals, or null when it had no figure). */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
-            String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects) {
+            String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
+            LocalDate dueBy) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(),
                     c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote(),
@@ -48,7 +49,7 @@ public class ClaimController {
                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                    c.getCorrects());
+                    c.getCorrects(), c.getDueBy());
         }
     }
 

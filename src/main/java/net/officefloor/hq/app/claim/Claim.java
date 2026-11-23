@@ -74,6 +74,9 @@ public class Claim {
 
     /** The claim's place in the list: claims are listed newest first by this (descending). A new
      *  claim, and a claim moved to another person, takes the next value of the sheet's sequence. */
+    @Column(name = "due_by", nullable = false)
+    private LocalDate dueBy;
+
     @Column(name = "list_seq", nullable = false)
     private Long listSeq;
 
@@ -104,6 +107,15 @@ public class Claim {
     public void moveTo(Long personId, long listSeq) {
         this.personId = personId;
         this.listSeq = listSeq;
+    }
+
+    /** The claim's due-by, fixed when it was created. */
+    public LocalDate getDueBy() {
+        return dueBy;
+    }
+
+    public void setDueBy(LocalDate dueBy) {
+        this.dueBy = dueBy;
     }
 
     public Long getListSeq() {

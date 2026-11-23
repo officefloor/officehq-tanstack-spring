@@ -3,16 +3,11 @@ import { countsFor, isOpen } from '../claims/claims';
 import type { Person } from '../people/people';
 import { countingFigure } from '../rates/rates';
 import type { RateOn } from '../rates/rates';
-import { DEFAULT_LATE_PCT, DEFAULT_TERMS, useSettings } from '../roles/roles';
+import { DEFAULT_LATE_PCT, useSettings } from '../roles/roles';
 import { hundredths, roundBy, roundingOn } from '../rates/rates';
 import type { RoundsBy } from '../rates/rates';
 import { useClaims } from '../claims/claims';
 import { useSheetToday } from '../sheet/sheetToday';
-
-/** The sheet's terms in days: a claim's due-by is its date plus these. */
-export function useTerms(sheetId: string): number {
-  return useSettings(sheetId).data?.terms ?? DEFAULT_TERMS;
-}
 
 /** A day (yyyy-mm-dd) plus a number of days, as yyyy-mm-dd. */
 export function addDays(day: string, days: number): string {
@@ -20,16 +15,16 @@ export function addDays(day: string, days: number): string {
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
-/** A claim's due-by: its date plus the terms. */
-export const dueBy = (claim: Claim, terms: number): string => addDays(claim.date, terms);
+/** A claim's due-by: fixed when the claim was created, from the terms of its person's grade on its date. */
+export const dueBy = (claim: Claim): string => claim.dueBy;
 
 /** Whether a claim is overdue: open (OPEN or PENDING) with its due-by before the sheet's today. */
-export const isOverdue = (claim: Claim, terms: number, today: string): boolean =>
-  isOpen(claim) && today !== '' && dueBy(claim, terms) < today;
+export const isOverdue = (claim: Claim, today: string): boolean =>
+  isOpen(claim) && today !== '' && dueBy(claim) < today;
 
-/** What a late charge depends on: the late percent (hundredths), the terms, the sheet's today and
- *  how each claim rounds. */
-export type Late = { pct: bigint; terms: number; today: string; roundsBy: RoundsBy };
+/** What a late charge depends on: the late percent (hundredths), the sheet's today and how each
+ *  claim rounds. */
+export type Late = { pct: bigint; today: string; roundsBy: RoundsBy };
 
 /** The day a claim rounds by: a correction's is the date of its person's claim with the number it
  *  corrects, any other claim's its own date. */
@@ -49,14 +44,13 @@ export function useRoundsBy(sheetId: string, user: string): RoundsBy {
   return (claim) => roundingOn(roundingDay(claim, claims), policyDate);
 }
 
-/** The sheet's late percent, terms and today, and how each claim rounds. */
+/** The sheet's late percent and today, and how each claim rounds. */
 export function useLate(sheetId: string, user: string): Late {
   const settings = useSettings(sheetId).data;
   const today = useSheetToday(sheetId, user);
   const roundsBy = useRoundsBy(sheetId, user);
   return {
     pct: hundredths(settings?.latePct ?? DEFAULT_LATE_PCT),
-    terms: settings?.terms ?? DEFAULT_TERMS,
     today,
     roundsBy,
   };
@@ -75,8 +69,8 @@ function daysBetween(from: string, to: string): number {
  *  every full 30 days past its due-by, rounded as the claim rounds by the policy date; 0 when not overdue or no figure. */
 export function lateCharge(claim: Claim, figure: bigint | null, late: Late): bigint {
   // A correction (a negative amount) carries no late charge.
-  if (figure === null || late.pct === 0n || hundredths(claim.amount) < 0n || !isOverdue(claim, late.terms, late.today)) return 0n;
-  const periods = BigInt(Math.floor(daysBetween(dueBy(claim, late.terms), late.today) / 30));
+  if (figure === null || late.pct === 0n || hundredths(claim.amount) < 0n || !isOverdue(claim, late.today)) return 0n;
+  const periods = BigInt(Math.floor(daysBetween(dueBy(claim), late.today) / 30));
   // hundredths × hundredths × periods = 1/10000 units of the result × 100; back to hundredths
   return roundBy(figure * late.pct * periods, late.roundsBy(claim));
 }
@@ -91,7 +85,6 @@ export function withLate(claim: Claim, figure: bigint | null, late: Late): bigin
 export function overdue(
   claims: Claim[],
   person: Person,
-  terms: number,
   today: string,
   rate: RateOn,
   floor: bigint,
@@ -100,7 +93,7 @@ export function overdue(
   let count = 0;
   let total = 0n;
   for (const c of claims) {
-    if (c.personId !== person.id || !countsFor(c, person) || !isOverdue(c, terms, today)) continue;
+    if (c.personId !== person.id || !countsFor(c, person) || !isOverdue(c, today)) continue;
     count += 1;
     total += withLate(c, countingFigure(c, person, rate, floor, late.roundsBy), late) ?? 0n;
   }
