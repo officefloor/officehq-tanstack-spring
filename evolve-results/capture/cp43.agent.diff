@@ -1,0 +1,457 @@
+diff --git a/src/main/frontend/features/export/export.slot.tsx b/src/main/frontend/features/export/export.slot.tsx
+index 062f2bb..dba6ec0 100644
+--- a/src/main/frontend/features/export/export.slot.tsx
++++ b/src/main/frontend/features/export/export.slot.tsx
+@@ -1,7 +1,7 @@
+ import { SheetMain } from '../../slots/defs/sheetMain';
+ import { useClaims } from '../claims/claims';
+ import { gradeOn, usePeople } from '../people/people';
+-import { showDue, useFloor, useRateOn } from '../rates/rates';
++import { showDue, useCap, useFloor, useRateOn } from '../rates/rates';
+ import { personDue } from '../rates/rates.slot';
+ import { useSheetToday } from '../sheet/sheetToday';
+ import { useLate } from '../terms/terms';
+@@ -28,6 +28,7 @@ function ExportPeople({ sheetId, user }: { sheetId: string; user: string }) {
+   const today = useSheetToday(sheetId, user);
+   const floor = useFloor(sheetId);
+   const late = useLate(sheetId, user);
++  const cap = useCap(sheetId);
+ 
+   const download = () => {
+     const rows = [['name', 'grade', 'retired-from', 'due-total']];
+@@ -36,7 +37,7 @@ function ExportPeople({ sheetId, user }: { sheetId: string; user: string }) {
+         p.name,
+         today ? gradeOn(p, today) : p.grade,
+         p.retiredFrom ?? '',
+-        showDue(personDue(p, claims.data ?? [], rate, today, floor, late)),
++        showDue(personDue(p, claims.data ?? [], rate, today, floor, late, cap)),
+       ]);
+     }
+     const blob = new Blob([toCsv(rows)], { type: 'text/csv;charset=utf-8' });
+diff --git a/src/main/frontend/features/patrons/patrons.slot.tsx b/src/main/frontend/features/patrons/patrons.slot.tsx
+index a4859f1..cca5071 100644
+--- a/src/main/frontend/features/patrons/patrons.slot.tsx
++++ b/src/main/frontend/features/patrons/patrons.slot.tsx
+@@ -6,7 +6,7 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { useClaims } from '../claims/claims';
+ import { usePeople } from '../people/people';
+ import type { Person } from '../people/people';
+-import { showHundredths, useFloor, useRateOn } from '../rates/rates';
++import { showHundredths, useCap, useFloor, useRateOn } from '../rates/rates';
+ import { personDue } from '../rates/rates.slot';
+ import { useSheetToday } from '../sheet/sheetToday';
+ import { useLate } from '../terms/terms';
+@@ -35,6 +35,7 @@ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: strin
+   const today = useSheetToday(sheetId, user);
+   const floor = useFloor(sheetId);
+   const late = useLate(sheetId, user);
++  const cap = useCap(sheetId);
+   const [chosen, setChosen] = useState('');
+   const [error, setError] = useState('');
+   const queryClient = useQueryClient();
+@@ -55,7 +56,7 @@ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: strin
+ 
+   const patrons = patronsOf(person, links, people);
+   const backing = patrons.reduce(
+-    (acc, p) => acc + (personDue(p, claims, rate, today, floor, late) ?? 0n),
++    (acc, p) => acc + (personDue(p, claims, rate, today, floor, late, cap) ?? 0n),
+     0n,
+   );
+   const others = people.filter((p) => p.id !== person.id);
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 25470ff..cdec3e2 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -13,7 +13,7 @@ import type { Person } from '../people/people';
+ import { useSheetToday } from '../sheet/sheetToday';
+ import { useLate, withLate } from '../terms/terms';
+ import type { Late } from '../terms/terms';
+-import { NA, PCT, claimDue, countingFigure, hundredths, rateOn, ratesKey, showDue, showHundredths, useFloor, useRateOn, useRates } from './rates';
++import { NA, PCT, capped, claimDue, countingFigure, hundredths, rateOn, ratesKey, showDue, showHundredths, useCap, useFloor, useRateOn, useRates } from './rates';
+ import type { Rate, RateOn } from './rates';
+ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ 
+@@ -162,7 +162,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
+  *  rate in force on the claim's date, rounded by the policy date. An overdue claim adds its late charge. Nothing that counts sums to 0.00. A live
+  *  claim with no rate on its date has no figure: the total is n/a when no claim has a figure and the
+  *  grade has no rate on the sheet's today, otherwise the sum of the figures there are. */
+-export function personDue(person: Person, claims: Claim[], rate: RateOn, today: string, floor: bigint, late: Late): bigint | null {
++export function personFigures(person: Person, claims: Claim[], rate: RateOn, today: string, floor: bigint, late: Late): bigint | null {
+   const pct = today ? rate(gradeOn(person, today), today) : undefined;
+   let total = 0n;
+   let anyFigure = false;
+@@ -176,17 +176,46 @@ export function personDue(person: Person, claims: Claim[], rate: RateOn, today:
+   return pct === undefined && !anyFigure ? null : total;
+ }
+ 
++/** A person's due-total as everything shows and adds it up: the sum of their figures
++ *  ({@link personFigures}) held to the sheet's cap; n/a is not capped. */
++export function personDue(person: Person, claims: Claim[], rate: RateOn, today: string, floor: bigint, late: Late,
++  cap: bigint | null): bigint | null {
++  return capped(personFigures(person, claims, rate, today, floor, late), cap);
++}
++
++/** A person's excess: how far the sum of their figures is above the cap, else 0.00. */
++export function personExcess(person: Person, claims: Claim[], rate: RateOn, today: string, floor: bigint, late: Late,
++  cap: bigint | null): bigint {
++  const sum = personFigures(person, claims, rate, today, floor, late);
++  return sum === null || cap === null || sum <= cap ? 0n : sum - cap;
++}
++
+ function DueHead() {
+   return <th>Due total</th>;
+ }
+ 
++function ExcessHead() {
++  return <th>Excess</th>;
++}
++
+ function PersonDueTotal({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+   const claims = useClaims(sheetId);
+   const rate = useRateOn(sheetId);
+   const today = useSheetToday(sheetId, user);
+   const floor = useFloor(sheetId);
+   const late = useLate(sheetId, user);
+-  return <td data-testid="person-due-total">{showDue(personDue(person, claims.data ?? [], rate, today, floor, late))}</td>;
++  const cap = useCap(sheetId);
++  return <td data-testid="person-due-total">{showDue(personDue(person, claims.data ?? [], rate, today, floor, late, cap))}</td>;
++}
++
++function PersonExcess({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
++  const claims = useClaims(sheetId);
++  const rate = useRateOn(sheetId);
++  const today = useSheetToday(sheetId, user);
++  const floor = useFloor(sheetId);
++  const late = useLate(sheetId, user);
++  const cap = useCap(sheetId);
++  return <td data-testid="person-excess">{showHundredths(personExcess(person, claims.data ?? [], rate, today, floor, late, cap))}</td>;
+ }
+ 
+ function ClaimDue({ sheetId, user, person, claim }: { sheetId: string; user: string; person: Person; claim: Claim }) {
+@@ -208,7 +237,8 @@ export function useSheetDueTotal(sheetId: string, user: string): bigint {
+   const today = useSheetToday(sheetId, user);
+   const floor = useFloor(sheetId);
+   const late = useLate(sheetId, user);
+-  return (people.data ?? []).reduce((acc, p) => acc + (personDue(p, claims.data ?? [], rate, today, floor, late) ?? 0n), 0n);
++  const cap = useCap(sheetId);
++  return (people.data ?? []).reduce((acc, p) => acc + (personDue(p, claims.data ?? [], rate, today, floor, late, cap) ?? 0n), 0n);
+ }
+ 
+ function DueTotal({ sheetId, user }: { sheetId: string; user: string }) {
+@@ -226,6 +256,8 @@ export const contributions = [
+   SheetMain.fill({ order: 5, Component: Rates }),
+   PeopleHead.fill({ order: 30, Component: DueHead }),
+   PersonRow.fill({ order: 30, Component: PersonDueTotal }),
++  PeopleHead.fill({ order: 31, Component: ExcessHead }),
++  PersonRow.fill({ order: 31, Component: PersonExcess }),
+   ClaimRow.fill({ order: 10, Component: ClaimDue }),
+   SheetMain.fill({ order: 25, Component: DueTotal }),
+ ];
+diff --git a/src/main/frontend/features/rates/rates.ts b/src/main/frontend/features/rates/rates.ts
+index 1817e3a..46eb717 100644
+--- a/src/main/frontend/features/rates/rates.ts
++++ b/src/main/frontend/features/rates/rates.ts
+@@ -117,6 +117,16 @@ export function useFloor(sheetId: string): bigint {
+   return floor === undefined ? DEFAULT_FLOOR : hundredths(floor);
+ }
+ 
++/** The sheet's cap in hundredths, or null for no cap: a person's due-total is at most it. */
++export function useCap(sheetId: string): bigint | null {
++  const cap = useSettings(sheetId).data?.cap;
++  return cap === undefined || cap === null ? null : hundredths(cap);
++}
++
++/** A due-total held to the cap; n/a (null) is not capped. */
++export const capped = (sum: bigint | null, cap: bigint | null): bigint | null =>
++  sum === null || cap === null || sum <= cap ? sum : cap;
++
+ /** A live due raised to the floor; null (no rate) stays null. A correction (a negative amount) has
+  *  no floor. */
+ export function liveDue(amount: string, rate: string | undefined, floor: bigint, rounding: Rounding = 'even'): bigint | null {
+diff --git a/src/main/frontend/features/roles/roles.slot.tsx b/src/main/frontend/features/roles/roles.slot.tsx
+index 00a9a26..08094ac 100644
+--- a/src/main/frontend/features/roles/roles.slot.tsx
++++ b/src/main/frontend/features/roles/roles.slot.tsx
+@@ -12,13 +12,13 @@ import type { RoleView, Settings } from './roles';
+ /** A setting's field: null until the field is taken up (focused or typed in), showing the value in
+  *  force until then; a save sends only the settings that were taken up. */
+ type Edits = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null;
+-  periodNumberingFrom: string | null;
++  periodNumberingFrom: string | null; cap: string | null;
+   /** Each grade's own terms as entered (blank: the grade uses the sheet's terms). */
+   gradeTerms: Record<string, string | null> };
+ const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null,
+-  periodNumberingFrom: null, gradeTerms: {} };
++  periodNumberingFrom: null, cap: null, gradeTerms: {} };
+ type Send = { clerkLimit?: string | null; floor?: string; terms?: number; latePct?: string; policyDate?: string | null;
+-  periodNumberingFrom?: string | null; gradeTerms?: Record<string, number | null> };
++  periodNumberingFrom?: string | null; cap?: string | null; gradeTerms?: Record<string, number | null> };
+ 
+ /** A grade's own terms as shown: its days, or blank when it uses the sheet's terms. */
+ const gradeTermsShown = (settings: Settings | undefined, grade: string): string => {
+@@ -85,6 +85,10 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
+         setEdits((prev) => (prev.periodNumberingFrom !== null && prev.periodNumberingFrom.trim() === (send.periodNumberingFrom ?? '')
+           ? { ...prev, periodNumberingFrom: null } : prev));
+       }
++      if (send.cap !== undefined) {
++        saved = await postJson<Settings>(`${base}/cap`, { user, value: send.cap });
++        setEdits((prev) => (prev.cap !== null && prev.cap.trim() === (send.cap ?? '') ? { ...prev, cap: null } : prev));
++      }
+       return saved;
+     },
+     onSettled: async (saved) => {
+@@ -166,7 +170,16 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
+       }
+       send.periodNumberingFrom = value === '' ? null : value;
+     }
++    if (edits.cap !== null) {
++      const value = edits.cap.trim();
++      if (value !== '' && !AMOUNT.test(value)) {
++        setError('Enter a cap of 0.00 or more with up to two decimals, or leave it blank for no cap.');
++        return;
++      }
++      send.cap = value === '' ? null : value;
++    }
+     if (
++      send.cap === undefined &&
+       send.periodNumberingFrom === undefined &&
+       send.policyDate === undefined &&
+       send.clerkLimit === undefined &&
+@@ -278,6 +291,19 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
+         <span>
+           now: <span data-testid="setting-period-numbering-from-current">{settings?.periodNumberingFrom ?? ''}</span>
+         </span>{' '}
++        <label>
++          Cap (a due-total is at most; blank: none){' '}
++          <input
++            data-testid="setting-cap"
++            inputMode="decimal"
++            value={edits.cap ?? settings?.cap ?? ''}
++            onFocus={() => edits.cap === null && change({ cap: settings?.cap ?? '' })}
++            onChange={(e) => change({ cap: e.target.value })}
++          />
++        </label>{' '}
++        <span>
++          now: <span data-testid="setting-cap-current">{settings?.cap ?? ''}</span>
++        </span>{' '}
+         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
+           Save settings
+         </button>
+diff --git a/src/main/frontend/features/roles/roles.ts b/src/main/frontend/features/roles/roles.ts
+index 8e6d57b..61e466d 100644
+--- a/src/main/frontend/features/roles/roles.ts
++++ b/src/main/frontend/features/roles/roles.ts
+@@ -14,7 +14,9 @@ export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: st
+    *  after it, a claim opened is numbered within its period (P1-1, or X-1 in no period). */
+   periodNumberingFrom: string | null;
+   /** Each grade's own terms in days, or null when the grade uses the sheet's terms. */
+-  gradeTerms: Record<string, number | null> };
++  gradeTerms: Record<string, number | null>;
++  /** The cap (two decimals), or null when blank (no cap): a person's due-total is at most it. */
++  cap: string | null };
+ 
+ /** The grades a person can hold, each of which may have terms of its own. */
+ export const GRADES = ['A', 'B', 'C'] as const;
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index 105006f..c6be2bb 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -3,7 +3,7 @@ import { useClaims } from '../claims/claims';
+ import { GRADES, gradeOn, usePeople } from '../people/people';
+ import { usePeriods } from '../periods/periods';
+ import { periodDue } from '../periods/periods.slot';
+-import { showHundredths, useFloor, useRateOn } from '../rates/rates';
++import { showHundredths, useCap, useFloor, useRateOn } from '../rates/rates';
+ import { personDue } from '../rates/rates.slot';
+ import { useSheetToday } from '../sheet/sheetToday';
+ import { useLate } from '../terms/terms';
+@@ -29,6 +29,7 @@ function Summary({ sheetId, user }: { sheetId: string; user: string }) {
+   const today = useSheetToday(sheetId, user);
+   const floor = useFloor(sheetId);
+   const late = useLate(sheetId, user);
++  const cap = useCap(sheetId);
+ 
+   const active = people.filter((p) => !p.retired);
+   const gradeToday = (p: (typeof people)[number]) => (today ? gradeOn(p, today) : p.grade);
+@@ -47,7 +48,7 @@ function Summary({ sheetId, user }: { sheetId: string; user: string }) {
+         <tbody>
+           {GRADES.map((g) => {
+             const onGrade = active.filter((p) => gradeToday(p) === g);
+-            const total = onGrade.reduce((acc, p) => acc + (personDue(p, claims, rate, today, floor, late) ?? 0n), 0n);
++            const total = onGrade.reduce((acc, p) => acc + (personDue(p, claims, rate, today, floor, late, cap) ?? 0n), 0n);
+             return (
+               <tr key={g} data-testid={`summary-grade-${g}`}>
+                 <td>{g}</td>
+diff --git a/src/main/java/net/officefloor/hq/app/role/RoleController.java b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+index be404d1..51e0232 100644
+--- a/src/main/java/net/officefloor/hq/app/role/RoleController.java
++++ b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+@@ -68,6 +68,12 @@ public class RoleController {
+             @NotNull @DecimalMin("0.00") @Digits(integer = 5, fraction = 2) BigDecimal value) {
+     }
+ 
++    /** The cap as entered: 0.00 or more with up to two decimals; null for no cap. */
++    public record CapRequest(
++            @NotBlank @Size(max = 200) String user,
++            @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value) {
++    }
++
+     /** The policy date as entered: a date, or null (blank) for the sheet's today. */
+     public record PolicyDateRequest(
+             @NotBlank @Size(max = 200) String user,
+@@ -90,9 +96,10 @@ public class RoleController {
+      *  {@code floor} with two decimals; {@code terms} in days; {@code latePct} with two decimals;
+      *  {@code policyDate} as set, or null when blank (the sheet's today applies);
+      *  {@code periodNumberingFrom} as set, or null when blank (period numbering is off);
+-     *  {@code gradeTerms} each grade's own terms in days, or null when it uses the sheet's terms. */
++     *  {@code gradeTerms} each grade's own terms in days, or null when it uses the sheet's terms;
++     *  {@code cap} with two decimals, or null for no cap. */
+     public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct,
+-            LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms) {
++            LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap) {
+     }
+ 
+     /** The grades a person can hold. */
+@@ -108,6 +115,7 @@ public class RoleController {
+     public SettingsView settings(@PathVariable String sheetId) {
+         String id = sheetId.trim();
+         BigDecimal limit = service.clerkLimit(id);
++        BigDecimal cap = service.cap(id);
+         return new SettingsView(limit == null ? null : limit.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                 service.list(id).stream().map(RoleView::of).toList(),
+                 service.floor(id).setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+@@ -115,7 +123,8 @@ public class RoleController {
+                 service.latePct(id).setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                 service.policyDate(id),
+                 service.periodNumberingFrom(id),
+-                gradeTerms(id));
++                gradeTerms(id),
++                cap == null ? null : cap.setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+     }
+ 
+     private Map<String, Integer> gradeTerms(String sheetId) {
+@@ -166,6 +175,12 @@ public class RoleController {
+         return settings(sheetId);
+     }
+ 
++    @PostMapping("/settings/cap")
++    public SettingsView setCap(@PathVariable String sheetId, @Valid @RequestBody CapRequest request) {
++        service.setCap(sheetId.trim(), request.user().trim(), request.value());
++        return settings(sheetId);
++    }
++
+     @PostMapping("/settings/policy-date")
+     public SettingsView setPolicyDate(@PathVariable String sheetId, @Valid @RequestBody PolicyDateRequest request) {
+         service.setPolicyDate(sheetId.trim(), request.user().trim(), request.value());
+diff --git a/src/main/java/net/officefloor/hq/app/role/RoleService.java b/src/main/java/net/officefloor/hq/app/role/RoleService.java
+index 162e3fe..d08aa66 100644
+--- a/src/main/java/net/officefloor/hq/app/role/RoleService.java
++++ b/src/main/java/net/officefloor/hq/app/role/RoleService.java
+@@ -83,6 +83,27 @@ public class RoleService {
+         return saved;
+     }
+ 
++    /** The sheet's cap (two decimals), or null for no cap. */
++    @Transactional(readOnly = true)
++    public BigDecimal cap(String sheetId) {
++        return sheetRepository.findById(sheetId).map(Sheet::getCap).orElse(null);
++    }
++
++    /** Set the sheet's cap (two decimals); null clears it. Due-totals above it are held to it, so
++     *  the figures may move. */
++    @Transactional
++    public Sheet setCap(String sheetId, String user, BigDecimal cap) {
++        Sheet sheet = sheets.lock(sheetId, user);
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
++        BigDecimal value = cap == null ? null : cap.setScale(2, RoundingMode.UNNECESSARY);
++        sheet.setCap(value);
++        Sheet saved = sheetRepository.saveAndFlush(sheet);
++        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=cap value="
++                + (value == null ? "" : value.toPlainString()));
++        rollup.recordChanges(sheetId, user, before);
++        return saved;
++    }
++
+     /** The sheet's policy date as set, or null when blank (the sheet's today then applies). */
+     @Transactional(readOnly = true)
+     public LocalDate policyDate(String sheetId) {
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 5346702..7a4a656 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -95,7 +95,8 @@ public class RollupService {
+                     anyFigure = true;
+                 }
+             }
+-            BigDecimal personDue = rate.isEmpty() && !anyFigure ? null : due;
++            // The due-total is held to the sheet's cap; n/a is not capped.
++            BigDecimal personDue = rate.isEmpty() && !anyFigure ? null : capped(sheet, due);
+             figures.put(p.getId(), new Figures(p.getName(), claimed.setScale(2), personDue));
+             claimedTotal = claimedTotal.add(claimed);
+             if (personDue != null) {
+@@ -176,6 +177,10 @@ public class RollupService {
+                 .findFirst());
+     }
+ 
++    private static BigDecimal capped(Optional<Sheet> sheet, BigDecimal sum) {
++        return sheet.map(s -> s.capped(sum)).orElse(sum);
++    }
++
+     private static BigDecimal lateCharge(Optional<Sheet> sheet, Claim c, BigDecimal figure) {
+         return sheet.map(s -> s.lateCharge(c, figure)).orElse(ZERO);
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index b48fb6d..7ce31de 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -72,6 +72,10 @@ public class Sheet {
+     @Column(name = "period_numbering_from")
+     private LocalDate periodNumberingFrom;
+ 
++    /** A person's due-total is at most this (two decimals); null (blank): no cap. */
++    @Column(name = "due_cap", precision = 14, scale = 2)
++    private BigDecimal cap;
++
+     protected Sheet() {
+     }
+ 
+@@ -229,4 +233,18 @@ public class Sheet {
+     public boolean periodNumberingOn() {
+         return periodNumberingFrom != null && today != null && !today.isBefore(periodNumberingFrom);
+     }
++
++    public BigDecimal getCap() {
++        return cap;
++    }
++
++    public void setCap(BigDecimal cap) {
++        this.cap = cap;
++    }
++
++    /** A person's due-total held to the cap: the sum of their figures, or the cap when the sum is
++     *  above it; n/a (null) is not capped. */
++    public BigDecimal capped(BigDecimal sum) {
++        return sum == null || cap == null || sum.compareTo(cap) <= 0 ? sum : cap;
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index 242a73e..1c85f44 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -95,7 +95,7 @@ public class StatementService {
+                 anyFigure = true;
+             }
+         }
+-        BigDecimal dueTotal = rate.isEmpty() && !anyFigure ? null : total;
++        BigDecimal dueTotal = rate.isEmpty() && !anyFigure ? null : sheet.capped(total);
+         Statement saved = statements.saveAndFlush(new Statement(sheetId, personId, dueTotal, counted, today, user));
+         claims.flush();
+         audit.recordOnCommit("STATEMENT sheet=" + sheetId + " by=" + user + " name=" + person.getName()
+diff --git a/src/main/resources/db/migration/V34__due_cap.sql b/src/main/resources/db/migration/V34__due_cap.sql
+new file mode 100644
+index 0000000..e5dd835
+--- /dev/null
++++ b/src/main/resources/db/migration/V34__due_cap.sql
+@@ -0,0 +1,2 @@
++-- The sheet's cap (two decimals): a person's due-total is at most it. Null (blank) means no cap.
++ALTER TABLE sheet ADD COLUMN due_cap DECIMAL(14, 2);
