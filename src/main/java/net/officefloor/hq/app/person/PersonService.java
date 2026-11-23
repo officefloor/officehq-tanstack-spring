@@ -48,7 +48,7 @@ public class PersonService {
             java.time.LocalDate before) {
         java.util.Map<Long, List<PersonController.SnapshotView>> out = new java.util.HashMap<>();
         for (PersonSnapshot s : snapshotRepository.findBySheetIdOrderByIdAsc(sheetId)) {
-            if (before == null || s.getDay().isBefore(before)) {
+            if (before == null || (s.getDay().isBefore(before) && !s.getTakenOn().isAfter(before))) {
                 out.computeIfAbsent(s.getPersonId(), k -> new java.util.ArrayList<>())
                         .add(new PersonController.SnapshotView(s.getDay(), s.getDueTotal()));
             }

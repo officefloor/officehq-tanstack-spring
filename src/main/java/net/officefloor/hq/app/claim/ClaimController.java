@@ -51,7 +51,7 @@ public class ClaimController {
             LocalDate dueBy, List<LogLine> log, boolean deferred, LocalDate deferredUntil, int proofs,
             String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
             List<String> tags, String voidReason, List<CommentLine> comments, String editedBy,
-            Long settleBatch, List<LineView> lines) {
+            Long settleBatch, List<LineView> lines, Long added) {
         /** {@code deferred} is whether the claim's deferral date is still after the sheet's
          *  {@code today} (whatever its status since), and
          *  {@code deferredUntil} the date it was last deferred until (null when never deferred). */
@@ -73,7 +73,7 @@ public class ClaimController {
                     c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(),
                     c.getTags() == null ? List.of() : List.of(c.getTags().split(",")), c.getVoidReason(),
                     comments.stream().map(CommentLine::of).toList(), c.getEditedBy(),
-                    c.getSettleBatch(), lines.stream().map(LineView::of).toList());
+                    c.getSettleBatch(), lines.stream().map(LineView::of).toList(), c.getAddedStamp());
         }
     }
 

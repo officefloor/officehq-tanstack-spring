@@ -31,7 +31,17 @@ public class RateVersion {
     @Column(name = "to_date")
     private LocalDate toDate;
 
+    /** When this version was saved forward-only (see {@link Rate#getForwardAfter()}); null when
+     *  it applied to every claim. */
+    @Column(name = "forward_after")
+    private Long forwardAfter;
+
     protected RateVersion() {
+    }
+
+    public RateVersion(Long rateId, int version, BigDecimal rate, LocalDate toDate, Long forwardAfter) {
+        this(rateId, version, rate, toDate);
+        this.forwardAfter = forwardAfter;
     }
 
     public RateVersion(Long rateId, int version, BigDecimal rate, LocalDate toDate) {
@@ -59,5 +69,9 @@ public class RateVersion {
 
     public LocalDate getToDate() {
         return toDate;
+    }
+
+    public Long getForwardAfter() {
+        return forwardAfter;
     }
 }

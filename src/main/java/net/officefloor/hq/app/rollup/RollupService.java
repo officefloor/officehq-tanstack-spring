@@ -101,7 +101,7 @@ public class RollupService {
                 if (c.getCorrects() == null) {
                     claimed = claimed.add(c.getAmount());
                 }
-                BigDecimal figure = figure(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate()),
+                BigDecimal figure = figure(c, net.officefloor.hq.app.rate.RateChain.forClaim(sheetRates, p.gradeOn(c.getDate()), c),
                         rounding(sheet, c, all));
                 if (figure != null) {
                     BigDecimal withLate = dueOf(sheet, c, p.gradeOn(c.getDate()), figure);
@@ -172,7 +172,7 @@ public class RollupService {
                     || !countsAsOf(p, c, statusAsOf(c, logs.getOrDefault(c.getId(), List.of()), to), today)) {
                 continue;
             }
-            BigDecimal figure = figure(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate()),
+            BigDecimal figure = figure(c, net.officefloor.hq.app.rate.RateChain.forClaim(sheetRates, p.gradeOn(c.getDate()), c),
                     rounding(sheet, c, all));
             if (figure != null) {
                 totals.merge(p.getId(), dueOf(sheet, c, p.gradeOn(c.getDate()), figure), BigDecimal::add);

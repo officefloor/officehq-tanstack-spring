@@ -172,9 +172,11 @@ public class SheetCloneService {
         for (Rate r : rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId)) {
             Rate copy = new Rate(target, r.getGrade(), r.getFromDate(), r.getToDate(), r.getRate());
             copy.setVersion(r.getVersion());
+            copy.setForwardAfter(r.getForwardAfter());
             Rate saved = rates.save(copy);
             for (RateVersion v : rateVersions.findByRateIdOrderByVersionAsc(r.getId())) {
-                rateVersions.save(new RateVersion(saved.getId(), v.getVersion(), v.getRate(), v.getToDate()));
+                rateVersions.save(new RateVersion(saved.getId(), v.getVersion(), v.getRate(), v.getToDate(),
+                        v.getForwardAfter()));
             }
         }
         for (Holiday h : holidays.findBySheetIdOrderByDateAsc(sheetId)) {
@@ -286,6 +288,7 @@ public class SheetCloneService {
         }
         for (Claim c : ordered) {
             Claim copy = new Claim(target, personIds.get(c.getPersonId()), c.getAmount(), c.getDate(), c.getNote());
+            copy.setAddedStamp(c.getAddedStamp());
             copy.setStatus(c.getStatus());
             copy.setSettledDue(c.getSettledDue());
             copy.setOpenedBy(c.getOpenedBy());

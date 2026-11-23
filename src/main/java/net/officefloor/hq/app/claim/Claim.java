@@ -129,6 +129,11 @@ public class Claim {
     private String tags;
 
     /** The reason the claim was voided with, from the sheet's list; null when voided without one or not void. */
+    /** When the claim was added (see {@link net.officefloor.hq.app.rate.Stamp}); null for a claim
+     *  added before claims were stamped, which counts as added before every forward-only rate. */
+    @Column(name = "added_stamp")
+    private Long addedStamp;
+
     @Column(name = "void_reason", length = 200)
     private String voidReason;
 
@@ -197,6 +202,17 @@ public class Claim {
         this.amount = amount;
         this.date = date;
         this.note = note;
+        this.addedStamp = net.officefloor.hq.app.rate.Stamp.next();
+    }
+
+    /** When the claim was added; null when it was added before claims were stamped. */
+    public Long getAddedStamp() {
+        return addedStamp;
+    }
+
+    /** Keep the stamp of the claim this one copies (a cloned sheet's claims were added when theirs were). */
+    public void setAddedStamp(Long addedStamp) {
+        this.addedStamp = addedStamp;
     }
 
     public Long getId() {

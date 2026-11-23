@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
@@ -41,7 +42,7 @@ public class RateService {
 
     @Transactional(readOnly = true)
     public List<Rate> list(String sheetId) {
-        return rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId).stream()
+        return chain.withOlder(rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId)).stream()
                 .sorted(Comparator.comparing(Rate::getGrade).thenComparing(BY_FROM))
                 .toList();
     }
@@ -54,9 +55,28 @@ public class RateService {
         return RateChain.inForce(chain.of(sheetId), grade, day);
     }
 
+    /** The grade's rate that applies to a claim (on its date): as {@link #inForce(String, String,
+     *  LocalDate)}, among the rates as they apply to the claim (see {@link Rate#forClaim}). */
+    @Transactional(readOnly = true)
+    public Optional<Rate> forClaim(String sheetId, String grade, Claim claim) {
+        return RateChain.forClaim(chain.of(sheetId), grade, claim);
+    }
+
     /** The grade's rate in force on a day among the given rates (see {@link #inForce(String, String, LocalDate)}). */
     public static Optional<Rate> inForce(List<Rate> sheetRates, String grade, LocalDate day) {
-        return sheetRates.stream()
+        return inForce(sheetRates.stream(), grade, day);
+    }
+
+    /** The grade's rate that applies to a claim among the given rates: forward-only rates saved
+     *  after the claim was added are left out (or replaced by an older version that applies). */
+    public static Optional<Rate> forClaim(List<Rate> sheetRates, String grade, Claim claim) {
+        return inForce(sheetRates.stream()
+                .filter(r -> r.getGrade().equals(grade))
+                .flatMap(r -> r.forClaim(claim.getAddedStamp()).stream()), grade, claim.getDate());
+    }
+
+    private static Optional<Rate> inForce(java.util.stream.Stream<Rate> sheetRates, String grade, LocalDate day) {
+        return sheetRates
                 .filter(r -> r.getGrade().equals(grade) && r.appliesOn(day))
                 .max(BY_FROM)
                 .filter(r -> !r.endedBy(day));
@@ -71,7 +91,10 @@ public class RateService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A rate cannot end before it starts");
         }
         sheets.requireWriter(sheetId, user);
-        sheets.load(sheetId, user);
+        LocalDate today = sheets.load(sheetId, user).getToday();
+        // Saved with a from-date on or after the sheet's today, the rate is forward-only: it
+        // applies only to the claims added from now on.
+        Long forwardAfter = from != null && today != null && !from.isBefore(today) ? Stamp.next() : null;
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         BigDecimal value = pct.setScale(2, RoundingMode.UNNECESSARY);
         Optional<Rate> existing = from == null
@@ -79,13 +102,19 @@ public class RateService {
                 : rates.findBySheetIdAndGradeAndFromDate(sheetId, grade, from);
         Rate rate = existing
                 .map(r -> {
-                    versions.save(new RateVersion(r.getId(), r.getVersion(), r.getRate(), r.getToDate()));
+                    versions.save(new RateVersion(r.getId(), r.getVersion(), r.getRate(), r.getToDate(),
+                            r.getForwardAfter()));
                     r.setVersion(r.getVersion() + 1);
                     r.setRate(value);
                     r.setToDate(to);
+                    r.setForwardAfter(forwardAfter);
                     return r;
                 })
-                .orElseGet(() -> new Rate(sheetId, grade, from, to, value));
+                .orElseGet(() -> {
+                    Rate r = new Rate(sheetId, grade, from, to, value);
+                    r.setForwardAfter(forwardAfter);
+                    return r;
+                });
         Rate saved = rates.saveAndFlush(rate);
         audit.recordOnCommit("RATE_SET sheet=" + sheetId + " by=" + user
                 + " grade=" + grade + " rate=" + value.toPlainString()

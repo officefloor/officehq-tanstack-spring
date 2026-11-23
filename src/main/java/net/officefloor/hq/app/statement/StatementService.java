@@ -139,7 +139,7 @@ public class StatementService {
                 c.unbind();
                 continue;
             }
-            BigDecimal figure = figure(was, net.officefloor.hq.app.rate.RateChain.inForce(ratesThen, then.gradeOn(was.getDate()), was.getDate()),
+            BigDecimal figure = figure(was, net.officefloor.hq.app.rate.RateChain.forClaim(ratesThen, then.gradeOn(was.getDate()), was),
                     RollupService.rounding(Optional.of(sheetThen), was, claimsThen.values()));
             c.bind(figure);
             counted++;
@@ -177,7 +177,7 @@ public class StatementService {
                 c.unbind();
                 continue;
             }
-            BigDecimal figure = figure(c, rates.inForce(sheetId, person.gradeOn(c.getDate()), c.getDate()),
+            BigDecimal figure = figure(c, rates.forClaim(sheetId, person.gradeOn(c.getDate()), c),
                     RollupService.rounding(Optional.of(sheet), c, personClaims));
             c.bind(figure);
             counted++;

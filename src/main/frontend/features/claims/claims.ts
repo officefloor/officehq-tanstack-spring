@@ -16,6 +16,9 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   editedBy: string | null;
   /** The number of the bulk-settle batch that settled the claim; null when not settled by one. */
   settleBatch: number | null;
+  /** When the claim was added (a stamp that only grows); null for a claim added before claims were
+   *  stamped. A forward-only rate applies only to claims added after it was saved. */
+  added: number | null;
   /** Whether the person's last statement bound the claim: it then shows and totals `statedDue`. */
   stated: boolean;
   /** The figure the last statement bound the claim to (two decimals); null when it had none. */

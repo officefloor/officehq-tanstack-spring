@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
+import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetRepository;
 import org.springframework.stereotype.Component;
@@ -23,8 +24,10 @@ public class RateChain {
 
     private final RateRepository rates;
     private final SheetRepository sheets;
+    private final RateVersionRepository versions;
 
-    public RateChain(RateRepository rates, SheetRepository sheets) {
+    public RateChain(RateRepository rates, SheetRepository sheets, RateVersionRepository versions) {
+        this.versions = versions;
         this.rates = rates;
         this.sheets = sheets;
     }
@@ -33,11 +36,24 @@ public class RateChain {
     @Transactional(readOnly = true)
     public List<List<Rate>> of(String sheetId) {
         List<List<Rate>> chain = new ArrayList<>();
-        chain.add(rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId));
+        chain.add(withOlder(rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId)));
         for (String id : ancestors(sheetId)) {
-            chain.add(rates.findBySheetIdOrderByGradeAscFromDateAsc(id));
+            chain.add(withOlder(rates.findBySheetIdOrderByGradeAscFromDateAsc(id)));
         }
         return chain;
+    }
+
+    /** The rates with their older versions loaded (newest first), so that a claim a forward-only
+     *  version does not apply to can take the older one that does (see {@link Rate#forClaim}). */
+    public List<Rate> withOlder(List<Rate> sheetRates) {
+        for (Rate r : sheetRates) {
+            if (r.getVersion() > 1) {
+                List<RateVersion> older = new ArrayList<>(versions.findByRateIdOrderByVersionAsc(r.getId()));
+                java.util.Collections.reverse(older);
+                r.setOlder(older);
+            }
+        }
+        return sheetRates;
     }
 
     /** The sheet's ancestors' ids as linked now, nearest first, up to {@link #LEVELS} levels. */
@@ -65,6 +81,18 @@ public class RateChain {
     public static Optional<Rate> inForce(List<List<Rate>> chain, String grade, LocalDate day) {
         for (List<Rate> level : chain) {
             Optional<Rate> r = RateService.inForce(level, grade, day);
+            if (r.isPresent()) {
+                return r;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** The grade's rate that applies to a claim on its date: the sheet's own, else the nearest
+     *  ancestor's; forward-only rates saved after the claim was added are left out. */
+    public static Optional<Rate> forClaim(List<List<Rate>> chain, String grade, Claim claim) {
+        for (List<Rate> level : chain) {
+            Optional<Rate> r = RateService.forClaim(level, grade, claim);
             if (r.isPresent()) {
                 return r;
             }

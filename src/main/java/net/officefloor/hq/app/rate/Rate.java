@@ -9,6 +9,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
 import net.officefloor.hq.app.history.HistoryListener;
 
 /** A sheet's rate for one grade: a percent with two decimals, in force from its from-date (none: from the start). */
@@ -42,6 +44,17 @@ public class Rate {
      *  (this one) in force; the older ones are kept as {@link RateVersion}s. */
     @Column(name = "version", nullable = false)
     private int version = 1;
+
+    /** When the rate was saved forward-only (see {@link Stamp}): it applies only to claims added
+     *  after this stamp. Null when it applies to every claim. */
+    @Column(name = "forward_after")
+    private Long forwardAfter;
+
+    /** The rate's older versions, newest first, when loaded with it (see {@link RateChain#of}):
+     *  a claim a forward-only version does not apply to takes the newest older one that does. */
+    @jakarta.persistence.Transient
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private transient List<RateVersion> older = List.of();
 
     protected Rate() {
     }
@@ -93,6 +106,45 @@ public class Rate {
      *  the given way (half up or half to even, symmetric about zero). */
     public BigDecimal dueOn(BigDecimal amount, java.math.RoundingMode rounding) {
         return amount.multiply(rate).movePointLeft(2).setScale(2, rounding);
+    }
+
+    public Long getForwardAfter() {
+        return forwardAfter;
+    }
+
+    public void setForwardAfter(Long forwardAfter) {
+        this.forwardAfter = forwardAfter;
+    }
+
+    /** The rate's older versions, newest first, as loaded with it (empty when not loaded). */
+    public List<RateVersion> getOlder() {
+        return older == null ? List.of() : older;
+    }
+
+    void setOlder(List<RateVersion> older) {
+        this.older = older;
+    }
+
+    /**
+     * The rate as it applies to a claim added at {@code added} (null: added before every stamp):
+     * this rate when it is not forward-only or the claim was added after it was saved; else the
+     * newest older version that applies to the claim (its value and to-date); else none, the claim
+     * keeping to the other rates.
+     */
+    public Optional<Rate> forClaim(Long added) {
+        if (Stamp.after(added, forwardAfter)) {
+            return Optional.of(this);
+        }
+        for (RateVersion v : getOlder()) {
+            if (Stamp.after(added, v.getForwardAfter())) {
+                Rate was = new Rate(sheetId, grade, fromDate, v.getToDate(), v.getRate());
+                was.id = id;
+                was.version = v.getVersion();
+                was.forwardAfter = v.getForwardAfter();
+                return Optional.of(was);
+            }
+        }
+        return Optional.empty();
     }
 
     public int getVersion() {

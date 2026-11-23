@@ -950,7 +950,7 @@ public class ClaimService {
         RoundingMode rounding = sheet.roundingOn(claim.roundingDay(number -> claims
                 .findBySheetIdAndPersonIdAndNumber(sheet.getId(), claim.getPersonId(), number)
                 .map(Claim::getDate)));
-        return rates.inForce(sheet.getId(), person.gradeOn(claim.getDate()), claim.getDate())
+        return rates.forClaim(sheet.getId(), person.gradeOn(claim.getDate()), claim)
                 .map(r -> r.dueOn(claim.getAmount(), rounding))
                 .orElse(null);
     }
@@ -1027,7 +1027,7 @@ public class ClaimService {
         RoundingMode rounding = sheet.roundingOn(claim.roundingDay(number -> claims
                 .findBySheetIdAndPersonIdAndNumber(sheetId, claim.getPersonId(), number).map(Claim::getDate)));
         BigDecimal figure = honourStatement && claim.isStated() ? claim.getStatedDue()
-                : rates.inForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
+                : rates.forClaim(sheetId, person.gradeOn(claim.getDate()), claim)
                         .map(r -> r.dueOn(claim.getAmount(), rounding))
                         .orElse(null);
         return sheet.liveDue(claim, person.gradeOn(claim.getDate()), figure);
@@ -1053,7 +1053,7 @@ public class ClaimService {
             RoundingMode rounding = sheet.roundingOn(claim.roundingDay(number -> claims
                     .findBySheetIdAndPersonIdAndNumber(sheet.getId(), claim.getPersonId(), number)
                     .map(Claim::getDate)));
-            figure = rates.inForce(sheet.getId(), person.gradeOn(claim.getDate()), claim.getDate())
+            figure = rates.forClaim(sheet.getId(), person.gradeOn(claim.getDate()), claim)
                     .map(r -> r.dueOn(claim.getAmount(), rounding))
                     .orElse(null);
         }

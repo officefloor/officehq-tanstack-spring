@@ -10,7 +10,29 @@ import { useSettings, valueOn } from '../roles/roles';
  *  `from` (yyyy-mm-dd), or from the beginning of time when `from` is null, through `to` (inclusive),
  *  or with no end when `to` is null. `version` counts the values it has had for its grade and from-date;
  *  `rate` is the newest, the one in force. */
-export type Rate = { grade: string; from: string | null; to: string | null; rate: string; version: number };
+export type Rate = { grade: string; from: string | null; to: string | null; rate: string; version: number;
+  /** Set when the rate is forward-only (saved with a from-date on or after the sheet's today): it
+   *  applies only to claims added after this stamp (see `Claim.added`). Null: it applies to every claim. */
+  after?: number | null;
+  /** The rate's older versions, newest first: a claim the rate does not apply to takes the newest
+   *  older version that does. */
+  older?: { to: string | null; rate: string; after: number | null }[] };
+
+/** Whether a claim added at `added` (null: before every stamp) comes after a forward-only stamp
+ *  (null: the rate applies to every claim). */
+const addedAfter = (added: number | null, after: number | null | undefined): boolean =>
+  after == null || (added !== null && added > after);
+
+/** A rate as it applies to a claim added at `added`: the rate itself when it applies, else its
+ *  newest older version that does, else none (the claim keeps to the other rates). */
+function forClaim(r: Rate, added: number | null): Rate | undefined {
+  if (addedAfter(added, r.after)) return r;
+  const v = (r.older ?? []).find((o) => addedAfter(added, o.after));
+  return v === undefined ? undefined : { ...r, to: v.to, rate: v.rate, after: v.after, older: [] };
+}
+
+/** The claim a rate is looked up for, when it is: only its added stamp matters. */
+export type ForClaim = { added: number | null };
 
 /** The query key for the sheet's rates; loading the sheet resets everything under ['sheet', id]. */
 export const ratesKey = (sheetId: string) => ['sheet', sheetId, 'rates'] as const;
@@ -35,9 +57,9 @@ export function useAncestorRates(sheetId: string) {
 }
 
 /** A grade's rate in force on a day on the sheet, else on the nearest ancestor that has one. */
-export function rateOnChain(chain: Rate[][], grade: string, day: string): string | undefined {
+export function rateOnChain(chain: Rate[][], grade: string, day: string, claim?: ForClaim): string | undefined {
   for (const rates of chain) {
-    const r = rateOn(rates, grade, day);
+    const r = rateOn(rates, grade, day, claim);
     if (r !== undefined) return r;
   }
   return undefined;
@@ -50,16 +72,19 @@ export function useRateChain(sheetId: string): Rate[][] {
   return [own, ...ancestors];
 }
 
-/** Looks up a grade's rate in force on a day (yyyy-mm-dd); undefined when none applies. */
-export type RateOn = (grade: string, day: string) => string | undefined;
+/** Looks up a grade's rate in force on a day (yyyy-mm-dd); undefined when none applies. Given the
+ *  claim it is for, forward-only rates saved after the claim was added are left out. */
+export type RateOn = (grade: string, day: string, claim?: ForClaim) => string | undefined;
 
 /** The grade's rate in force on a day: the one with the latest from-date on or before it, a rate
  *  with no from-date applying from the beginning of time; none when that rate's to-date is before
  *  the day (an earlier rate does not take over). */
-export function rateOn(rates: Rate[], grade: string, day: string): string | undefined {
+export function rateOn(rates: Rate[], grade: string, day: string, claim?: ForClaim): string | undefined {
   // yyyy-mm-dd compares as text; no from-date ('') sorts before every date.
   let best: Rate | undefined;
-  for (const r of rates) {
+  for (const stored of rates) {
+    const r = claim === undefined ? stored : forClaim(stored, claim.added);
+    if (r === undefined) continue;
     if (r.grade !== grade || (r.from ?? '') > day) continue;
     if (best === undefined || (r.from ?? '') > (best.from ?? '')) best = r;
   }
@@ -70,7 +95,7 @@ export function rateOn(rates: Rate[], grade: string, day: string): string | unde
 /** The sheet's rates as a lookup of each grade's rate in force on a day. */
 export function useRateOn(sheetId: string): RateOn {
   const chain = useRateChain(sheetId);
-  return (grade, day) => rateOnChain(chain, grade, day);
+  return (grade, day, claim) => rateOnChain(chain, grade, day, claim);
 }
 
 /** A percent as entered: 0 or more, with up to two decimals. */
@@ -183,7 +208,7 @@ export const figureOf = (v: string | null): bigint | null => (v === null ? null 
 export function claimDue(claim: Claim, person: Person, rate: RateOn, roundsBy: RoundsBy): bigint | null {
   if (claim.settledDue !== null) return hundredths(claim.settledDue);
   if (boundByStatement(claim)) return figureOf(claim.statedDue);
-  return due(claim.amount, rate(gradeOn(person, claim.date), claim.date), roundsBy(claim));
+  return due(claim.amount, rate(gradeOn(person, claim.date), claim.date, claim), roundsBy(claim));
 }
 
 

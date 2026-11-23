@@ -183,7 +183,7 @@ public class SheetService {
         LocalDate left = sheet.getToday();
         before.people().forEach((personId, f) -> {
             String due = f.due() == null ? "n/a" : f.due().toPlainString();
-            snapshots.save(new PersonSnapshot(id, personId, left, due));
+            snapshots.save(new PersonSnapshot(id, personId, left, due, today));
             audit.recordOnCommit("SNAPSHOT sheet=" + id + " by=" + user + " name=" + f.name() + " due-total=" + due);
         });
         sheet.setToday(today);

@@ -41,12 +41,24 @@ public class RateController {
             @NotNull @DecimalMin("0.00") @Digits(integer = 5, fraction = 2) BigDecimal rate) {
     }
 
-    /** A rate as the screen sees it; {@code version} its version count; {@code rate} is a string with exactly two decimals, {@code from} null from the start, {@code to} null with no end. */
-    public record RateView(String grade, LocalDate from, LocalDate to, String rate, int version) {
+    /** A rate as the screen sees it; {@code version} its version count; {@code rate} is a string with exactly two decimals, {@code from} null from the start, {@code to} null with no end.
+     *  {@code after} is set when the rate is forward-only: it applies only to claims whose {@code added} stamp is
+     *  after it; {@code older} its older versions, newest first, for the claims it does not apply to. */
+    public record RateView(String grade, LocalDate from, LocalDate to, String rate, int version, Long after,
+            List<OlderView> older) {
         static RateView of(Rate r) {
             return new RateView(r.getGrade(), r.getFromDate(), r.getToDate(),
                     r.getRate().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                    Math.max(1, r.getVersion()));
+                    Math.max(1, r.getVersion()), r.getForwardAfter(),
+                    r.getOlder().stream().map(OlderView::of).toList());
+        }
+    }
+
+    /** An older version of a rate: its value, to-date and forward-only stamp (null: it applied to every claim). */
+    public record OlderView(LocalDate to, String rate, Long after) {
+        static OlderView of(RateVersion v) {
+            return new OlderView(v.getToDate(), v.getRate().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                    v.getForwardAfter());
         }
     }
 
