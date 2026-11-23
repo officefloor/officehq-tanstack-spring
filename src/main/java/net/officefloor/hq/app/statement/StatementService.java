@@ -50,10 +50,12 @@ public class StatementService {
     private final RollupService rollup;
     private final RoleService roles;
     private final HistoryService history;
+    private final net.officefloor.hq.app.pool.PoolViews poolViews;
 
     public StatementService(StatementRepository statements, ClaimRepository claims, PersonRepository people,
             RateService rates, SheetService sheets, Audit audit, RollupService rollup, RoleService roles, HistoryService history,
-            net.officefloor.hq.app.rate.RateChain rateChain) {
+            net.officefloor.hq.app.rate.RateChain rateChain, net.officefloor.hq.app.pool.PoolViews poolViews) {
+        this.poolViews = poolViews;
         this.rateChain = rateChain;
         this.history = history;
         this.roles = roles;
@@ -158,7 +160,7 @@ public class StatementService {
                 anyFigure = true;
             }
         }
-        BigDecimal dueTotal = rate.isEmpty() && !anyFigure ? null : sheetThen.capped(total);
+        BigDecimal dueTotal = rate.isEmpty() && !anyFigure ? null : sheetThen.capped(total, poolViews.cutTotals(sheetId, asOf).get(personId));
         Statement saved = statements.saveAndFlush(new Statement(sheetId, personId, dueTotal, counted, asOf, user));
         claims.flush();
         audit.recordOnCommit("STATEMENT sheet=" + sheetId + " by=" + user + " name=" + person.getName()
@@ -201,7 +203,7 @@ public class StatementService {
                 anyFigure = true;
             }
         }
-        BigDecimal dueTotal = rate.isEmpty() && !anyFigure ? null : sheet.capped(total);
+        BigDecimal dueTotal = rate.isEmpty() && !anyFigure ? null : sheet.capped(total, poolViews.cutTotals(sheetId, null).get(personId));
         Statement saved = statements.saveAndFlush(new Statement(sheetId, personId, dueTotal, counted, today, user));
         claims.flush();
         audit.recordOnCommit("STATEMENT sheet=" + sheetId + " by=" + user + " name=" + person.getName()

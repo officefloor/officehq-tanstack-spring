@@ -522,11 +522,14 @@ public class RoleService {
     @Transactional
     public Sheet setPot(String sheetId, String user, BigDecimal pot) {
         Sheet sheet = sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         BigDecimal value = pot == null ? null : pot.setScale(2, RoundingMode.UNNECESSARY);
         sheet.setPot(value);
         Sheet saved = sheetRepository.saveAndFlush(sheet);
         audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=pot value="
                 + (value == null ? "" : value.toPlainString()));
+        // The cuts move with the pot, and each person's due-total is held to the cap less their cut total.
+        rollup.recordChanges(sheetId, user, before);
         return saved;
     }
 

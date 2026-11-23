@@ -736,11 +736,19 @@ public class Sheet {
         return valueOn(CAP, today, null);
     }
 
-    /** A person's due-total held to the cap: the sum of their figures, or the cap when the sum is
-     *  above it; n/a (null) is not capped. */
-    public BigDecimal capped(BigDecimal sum) {
+    /** A person's due-total held to the cap less their cut total ({@code cutTotal}, null for
+     *  none), not below 0.00: the sum of their figures, or that when the sum is above it; n/a
+     *  (null) is not capped. */
+    public BigDecimal capped(BigDecimal sum, BigDecimal cutTotal) {
         BigDecimal cap = getCap();
-        return sum == null || cap == null || sum.compareTo(cap) <= 0 ? sum : cap;
+        if (sum == null || cap == null) {
+            return sum;
+        }
+        BigDecimal held = cutTotal == null ? cap : cap.subtract(cutTotal);
+        if (held.signum() < 0) {
+            held = BigDecimal.ZERO.setScale(2);
+        }
+        return sum.compareTo(held) <= 0 ? sum : held;
     }
 
     public boolean isArchived() {

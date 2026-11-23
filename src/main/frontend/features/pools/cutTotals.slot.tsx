@@ -2,21 +2,11 @@ import { SheetMain } from '../../slots/defs/sheetMain';
 import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
 import type { Person } from '../people/people';
 import { usePeople } from '../people/people';
-import { hundredths, showHundredths } from '../rates/rates';
-import { usePools } from './pools';
-import type { Pool } from './pools';
+import { showHundredths } from '../rates/rates';
+import { personCutTotal, usePools } from './pools';
 
-/** A person's cut total: their cuts across every pool they are a member of, added up, as each
- *  pool shows them (a pool that shows no cuts adds nothing). */
-export function personCutTotal(personId: number, pools: readonly Pool[]): bigint {
-  let total = 0n;
-  for (const pool of pools) {
-    for (const m of pool.members) {
-      if (m.pool === null && m.personId === personId && m.cut !== null) total += hundredths(m.cut);
-    }
-  }
-  return total;
-}
+export { personCutTotal };
+import type { Pool } from './pools';
 
 function CutHead() {
   return <th>Cut total</th>;

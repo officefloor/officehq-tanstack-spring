@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
+import { hundredths } from '../rates/rates';
 
 /** A pool member: a person (personId) or another pool (pool, its name), its name, its share
  *  percent (two decimals), whether the person has a retirement date set (their share still counts
@@ -54,3 +55,16 @@ export const SHARE = /^\d+(\.\d{1,2})?$/;
 
 /** A date as typed: yyyy-mm-dd. */
 export const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A person's cut total: their cuts across every pool they are a member of, added up, as each
+ *  pool shows them (a pool that shows no cuts adds nothing), in hundredths. */
+export function personCutTotal(personId: number, pools: readonly Pool[]): bigint {
+  let total = 0n;
+  for (const pool of pools) {
+    for (const m of pool.members) {
+      if (m.pool === null && m.personId === personId && m.cut !== null) total += hundredths(m.cut);
+    }
+  }
+  return total;
+}
+

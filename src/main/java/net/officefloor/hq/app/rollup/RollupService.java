@@ -22,6 +22,8 @@ import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateRepository;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetRepository;
+import net.officefloor.hq.app.pool.PoolViews;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -76,10 +78,13 @@ public class RollupService {
     private final Audit audit;
     private final ClaimLogRepository log;
     private final net.officefloor.hq.app.history.HistoryService history;
+    /** The pools' views, for each person's cut total (looked up when used: the pools rely on the sheets, which rely on this). */
+    private final ObjectProvider<PoolViews> poolViews;
 
     public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
             SheetRepository sheets, Audit audit, ClaimLogRepository log, net.officefloor.hq.app.rate.RateChain chain,
-            net.officefloor.hq.app.history.HistoryService history) {
+            net.officefloor.hq.app.history.HistoryService history, ObjectProvider<PoolViews> poolViews) {
+        this.poolViews = poolViews;
         this.history = history;
         this.chain = chain;
         this.log = log;
@@ -95,7 +100,8 @@ public class RollupService {
     public Snapshot snapshot(String sheetId) {
         return snapshot(sheets.findById(sheetId), chain.of(sheetId),
                 claims.findBySheetIdOrderByListSeqDescIdDesc(sheetId),
-                people.findBySheetIdOrderByPositionAscIdAsc(sheetId));
+                people.findBySheetIdOrderByPositionAscIdAsc(sheetId),
+                poolViews.getObject().cutTotals(sheetId, null));
     }
 
     /** The sheet's figures as they stood at the end of {@code day}: its people, claims, settings and
@@ -119,13 +125,14 @@ public class RollupService {
                 .thenComparing(Claim::getId, java.util.Comparator.nullsLast(java.util.Comparator.<Long>reverseOrder())));
         List<Person> peopleThen = new ArrayList<>(history.asOf(sheetId, Person.class, day).values());
         peopleThen.sort(Person.LIST_ORDER);
-        return snapshot(Optional.of(sheet), ratesThen, claimsThen, peopleThen);
+        return snapshot(Optional.of(sheet), ratesThen, claimsThen, peopleThen,
+                poolViews.getObject().cutTotals(sheetId, day));
     }
 
     /** The figures of a sheet ({@code sheet}, whose today the figures are taken on) from its rate
-     *  chain, its claims (newest first) and its people (in list order). */
+     *  chain, its claims (newest first), its people (in list order) and their cut totals (by id). */
     private static Snapshot snapshot(Optional<Sheet> sheet, List<List<Rate>> sheetRates, List<Claim> all,
-            List<Person> sheetPeople) {
+            List<Person> sheetPeople, Map<Long, BigDecimal> cutTotals) {
         LocalDate today = sheet.map(Sheet::getToday).orElse(null);
         Map<Long, List<Claim>> byPerson = new LinkedHashMap<>();
         for (Claim c : all) {
@@ -213,8 +220,8 @@ public class RollupService {
                 anyFigure = true;
             }
             settled = settled.add(heldSettled.getOrDefault(p.getId(), ZERO));
-            // The due-total is held to the sheet's cap; n/a is not capped.
-            BigDecimal personDue = rate.isEmpty() && !anyFigure ? null : capped(sheet, due);
+            // The due-total is held to the sheet's cap less the person's cut total; n/a is not capped.
+            BigDecimal personDue = rate.isEmpty() && !anyFigure ? null : capped(sheet, due, cutTotals.get(p.getId()));
             figures.put(p.getId(), new Figures(p.getName(), claimed.setScale(2), personDue,
                     overdue.setScale(2), p.getAliases(), settled, overdueCount));
             overdueFigures.add(overdue);
@@ -455,8 +462,8 @@ public class RollupService {
         return from.isBefore(today);
     }
 
-    private static BigDecimal capped(Optional<Sheet> sheet, BigDecimal sum) {
-        return sheet.map(s -> s.capped(sum)).orElse(sum);
+    private static BigDecimal capped(Optional<Sheet> sheet, BigDecimal sum, BigDecimal cutTotal) {
+        return sheet.map(s -> s.capped(sum, cutTotal)).orElse(sum);
     }
 
     /** A claim's due from its figure: a settled claim's frozen figure, else the figure plus its late

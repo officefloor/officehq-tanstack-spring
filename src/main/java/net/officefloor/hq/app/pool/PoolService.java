@@ -31,10 +31,12 @@ public class PoolService {
     private final SheetRepository sheetRepository;
     private final Audit audit;
     private final net.officefloor.hq.app.crew.CrewRepository crews;
+    private final net.officefloor.hq.app.rollup.RollupService rollup;
 
     public PoolService(PoolRepository pools, PoolMemberRepository members, PersonRepository people,
             SheetService sheets, SheetRepository sheetRepository, Audit audit,
-            net.officefloor.hq.app.crew.CrewRepository crews) {
+            net.officefloor.hq.app.crew.CrewRepository crews, net.officefloor.hq.app.rollup.RollupService rollup) {
+        this.rollup = rollup;
         this.crews = crews;
         this.sheetRepository = sheetRepository;
         this.pools = pools;
@@ -140,6 +142,7 @@ public class PoolService {
     public PoolMember addMember(String sheetId, String user, String poolName, long personId, BigDecimal share,
             LocalDate from, LocalDate to) {
         sheets.lock(sheetId, user);
+        net.officefloor.hq.app.rollup.RollupService.Snapshot before = rollup.snapshot(sheetId);
         Pool pool = pools.findBySheetIdAndName(sheetId, poolName == null ? "" : poolName.trim())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such pool"));
         Person person = people.findByIdAndSheetId(personId, sheetId)
@@ -153,6 +156,8 @@ public class PoolService {
         PoolMember saved = members.saveAndFlush(new PoolMember(pool.getId(), person.getId(), pct).dated(from, to));
         audit.recordOnCommit("POOL_MEMBER_ADDED sheet=" + sheetId + " by=" + user + " pool=" + pool.getName()
                 + " name=" + person.getName() + " share=" + pct.toPlainString() + datesField(from, to));
+        // The cuts move with it, and each person's due-total is held to the cap less their cut total.
+        rollup.recordChanges(sheetId, user, before);
         return saved;
     }
 
@@ -187,6 +192,7 @@ public class PoolService {
     public PoolMember addPoolMember(String sheetId, String user, String poolName, String memberName, BigDecimal share,
             LocalDate from, LocalDate to) {
         sheets.lock(sheetId, user);
+        net.officefloor.hq.app.rollup.RollupService.Snapshot before = rollup.snapshot(sheetId);
         Pool pool = pools.findBySheetIdAndName(sheetId, poolName == null ? "" : poolName.trim())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such pool"));
         Pool member = pools.findBySheetIdAndName(sheetId, memberName == null ? "" : memberName.trim())
@@ -223,6 +229,8 @@ public class PoolService {
         PoolMember saved = members.saveAndFlush(PoolMember.ofPool(pool.getId(), member.getId(), pct).dated(from, to));
         audit.recordOnCommit("POOL_MEMBER_ADDED sheet=" + sheetId + " by=" + user + " pool=" + pool.getName()
                 + " name=" + member.getName() + " share=" + pct.toPlainString() + datesField(from, to));
+        // The cuts move with it, and each person's due-total is held to the cap less their cut total.
+        rollup.recordChanges(sheetId, user, before);
         return saved;
     }
 

@@ -20,9 +20,11 @@ public class CrewService {
     private final SheetService sheets;
     private final Audit audit;
     private final net.officefloor.hq.app.pool.PoolRepository pools;
+    private final net.officefloor.hq.app.rollup.RollupService rollup;
 
     public CrewService(CrewRepository crews, CrewMemberRepository members, PersonRepository people,
-            SheetService sheets, Audit audit, net.officefloor.hq.app.pool.PoolRepository pools) {
+            SheetService sheets, Audit audit, net.officefloor.hq.app.pool.PoolRepository pools, net.officefloor.hq.app.rollup.RollupService rollup) {
+        this.rollup = rollup;
         this.pools = pools;
         this.crews = crews;
         this.members = members;
@@ -49,6 +51,7 @@ public class CrewService {
     @Transactional
     public Crew add(String sheetId, String user, String name, long leadId) {
         sheets.lock(sheetId, user);
+        net.officefloor.hq.app.rollup.RollupService.Snapshot before = rollup.snapshot(sheetId);
         String key = name == null ? "" : name.trim();
         if (key.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A crew needs a name");
@@ -62,6 +65,8 @@ public class CrewService {
         Person lead = person(sheetId, leadId);
         Crew saved = crews.saveAndFlush(new Crew(sheetId, key, lead.getId()));
         audit.recordOnCommit("CREW_ADDED sheet=" + sheetId + " by=" + user + " name=" + key + " lead=" + lead.getName());
+        // The cuts move with it, and each person's due-total is held to the cap less their cut total.
+        rollup.recordChanges(sheetId, user, before);
         return saved;
     }
 
@@ -70,6 +75,7 @@ public class CrewService {
     @Transactional
     public CrewMember addMember(String sheetId, String user, String crewName, long personId) {
         sheets.lock(sheetId, user);
+        net.officefloor.hq.app.rollup.RollupService.Snapshot before = rollup.snapshot(sheetId);
         Crew crew = crews.findBySheetIdAndName(sheetId, crewName == null ? "" : crewName.trim())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such crew"));
         Person person = person(sheetId, personId);
@@ -82,6 +88,8 @@ public class CrewService {
         CrewMember saved = members.saveAndFlush(new CrewMember(crew.getId(), person.getId()));
         audit.recordOnCommit("CREW_MEMBER_ADDED sheet=" + sheetId + " by=" + user + " crew=" + crew.getName()
                 + " name=" + person.getName());
+        // The cuts move with it, and each person's due-total is held to the cap less their cut total.
+        rollup.recordChanges(sheetId, user, before);
         return saved;
     }
 

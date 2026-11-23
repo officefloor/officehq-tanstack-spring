@@ -5,6 +5,7 @@ import { boundByStatement } from '../claims/claims';
 import { gradeOn } from '../people/people';
 import type { Person } from '../people/people';
 import { useSettings, valueOn } from '../roles/roles';
+import { personCutTotal, usePools } from '../pools/pools';
 
 /** A sheet's rate for one grade; `rate` is a percent string with exactly two decimals, in force from
  *  `from` (yyyy-mm-dd), or from the beginning of time when `from` is null, through `to` (inclusive),
@@ -177,10 +178,20 @@ export function useFloor(sheetId: string): FloorOn {
   };
 }
 
-/** The sheet's cap in hundredths, or null for no cap: a person's due-total is at most it. */
-export function useCap(sheetId: string): bigint | null {
+/** Each person's cap in hundredths (by their id), or null for no cap: the sheet's cap less the
+ *  person's cut total, not below 0.00. A person's due-total is at most it. */
+export type Cap = (personId: number) => bigint | null;
+
+/** The sheet's cap as it holds each person ({@link Cap}). */
+export function useCap(sheetId: string): Cap {
   const cap = useSettings(sheetId).data?.cap;
-  return cap === undefined || cap === null ? null : hundredths(cap);
+  const pools = usePools(sheetId).data ?? [];
+  const sheetCap = cap === undefined || cap === null ? null : hundredths(cap);
+  return (personId: number) => {
+    if (sheetCap === null) return null;
+    const left = sheetCap - personCutTotal(personId, pools);
+    return left > 0n ? left : 0n;
+  };
 }
 
 /** A due-total held to the cap; n/a (null) is not capped. */

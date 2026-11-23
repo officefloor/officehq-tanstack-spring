@@ -50,6 +50,22 @@ public class PoolViews {
         return cuts;
     }
 
+    /** Each person's cut total on the sheet now ({@code day} null) or at the end of {@code day}:
+     *  their cuts across every pool (and crew) they are a member of, added up, as each shows them
+     *  (one that shows no cuts adds nothing); a person with no cut is absent. */
+    @Transactional(readOnly = true)
+    public Map<Long, java.math.BigDecimal> cutTotals(String sheet, java.time.LocalDate day) {
+        Map<Long, java.math.BigDecimal> totals = new HashMap<>();
+        for (PoolView v : views(sheet, day)) {
+            for (MemberView m : v.members()) {
+                if (m.pool() == null && m.personId() != null && m.cut() != null) {
+                    totals.merge(m.personId(), new java.math.BigDecimal(m.cut()), java.math.BigDecimal::add);
+                }
+            }
+        }
+        return totals;
+    }
+
     /** Who a member is across the sheet's history: its pool (or crew) and the person or pool in it. */
     static String memberKey(PoolView v, MemberView m) {
         return (v.crew() ? "crew:" : "pool:") + v.name() + "/"

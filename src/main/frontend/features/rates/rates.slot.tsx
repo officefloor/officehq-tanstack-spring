@@ -13,7 +13,7 @@ import type { Person } from '../people/people';
 import { useSheetToday } from '../sheet/sheetToday';
 import { useLate, withLate } from '../terms/terms';
 import type { Late } from '../terms/terms';
-import { NA, PCT, capped, claimDue, countingFigure, hundredths, rateOnChain, ratesKey, showDue, showHundredths, trimmedSum, useCap, useFloor, useRateChain, useRateOn, useRates } from './rates';
+import { NA, PCT, capped, claimDue, countingFigure, hundredths, rateOnChain, ratesKey, showDue, showHundredths, trimmedSum, useCap, type Cap, useFloor, useRateChain, useRateOn, useRates } from './rates';
 import type { FloorOn } from './rates';
 import type { Rate, RateOn } from './rates';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
@@ -335,15 +335,17 @@ export function personParts(person: Person, claims: Claim[], people: Person[], r
 /** A person's due-total as everything shows and adds it up: the sum of their figures
  *  ({@link personFigures}) held to the sheet's cap; n/a is not capped. */
 export function personDue(person: Person, claims: Claim[], rate: RateOn, today: string, floor: FloorOn, late: Late,
-  cap: bigint | null, people: Person[] = []): bigint | null {
-  return capped(personFigures(person, claims, rate, today, floor, late, people), cap);
+  cap: Cap, people: Person[] = []): bigint | null {
+  return capped(personFigures(person, claims, rate, today, floor, late, people), cap(person.id));
 }
 
-/** A person's excess: how far the sum of their figures is above the cap, else 0.00. */
+/** A person's excess: how far the sum of their figures is above their cap (the sheet's cap less
+ *  their cut total, not below 0.00), else 0.00. */
 export function personExcess(person: Person, claims: Claim[], rate: RateOn, today: string, floor: FloorOn, late: Late,
-  cap: bigint | null, people: Person[] = []): bigint {
+  cap: Cap, people: Person[] = []): bigint {
   const sum = personFigures(person, claims, rate, today, floor, late, people);
-  return sum === null || cap === null || sum <= cap ? 0n : sum - cap;
+  const held = cap(person.id);
+  return sum === null || held === null || sum <= held ? 0n : sum - held;
 }
 
 /** A person's settled-total and open-total: the figures of their claims that count (as in the
