@@ -1,0 +1,64 @@
+{
+  "checkpoint": 157,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp157_user-locale",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Each user has a locale (a select on the screen, en unless chosen, saved per user, no audit line).\nUnder de, every figure the screen shows that user (amounts, due figures, totals, rates, shares,\ncuts: any cell whose whole text is a number with two decimals) is shown as 1.234,56 (a dot every\nthree digits, a comma before the decimals); under en as before. Entries are typed with a dot as\nbefore, and exports and audit lines are unchanged.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nEach user has a locale (a select on the screen, en unless chosen, saved per user, no audit line).\nUnder de, every figure the screen shows that user (amounts, due figures, totals, rates, shares,\ncuts: any cell whose whole text is a number with two decimals) is shown as 1.234,56 (a dot every\nthree digits, a comma before the decimals); under en as before. Entries are typed with a dot as\nbefore, and exports and audit lines are unchanged.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "b46574232d49cfae5e7fb1c6e9fce5690980c245",
+  "reset_sha": "",
+  "preagent_sha": "9bf1954660527164d411f3538e2a2643811a292a",
+  "prev_sha": "9bf1954660527164d411f3538e2a2643811a292a",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.093031,
+    "input_tokens": 56,
+    "output_tokens": 16483,
+    "cache_read_tokens": 1324895,
+    "cache_creation_tokens": 62271,
+    "num_turns": 29,
+    "duration_ms": 498282,
+    "duration_api_ms": 164243,
+    "model": "claude-opus-5-5",
+    "session_id": "7e1987f7-c6c7-4040-bdd0-cf864f0b3250",
+    "stop_reason": "success",
+    "result_text": "Users now have a locale setting, and all 4 tests in the spec pass under `bin/e2e`. To pass, I also had to change some existing server behaviour for plan generation, explained below.\n\n**How it works**\n- **Storage:** each user's locale is saved in a new `user_locale` table (`V88__user_locale.sql`). It is `en` unless chosen, `en`/`de` are the only accepted values, and saving it writes no audit line. The server endpoints are in the new `locale` package.\n- **Screen:** there's a \"Locale\" select (`user-locale`), a save button (`user-locale-save`) and the saved value shown as `user-locale-current` (in `features/locale/locale.slot.tsx`).\n- **Display:** under `de`, any text on screen that is entirely a two-decimal number (spaces around it allowed) is redrawn as `1.234,56`, and stays that way as the screen updates. Switching back to `en` restores the original text. This lives in `features/locale/figures.ts`.\n  - I did it this way because the app has no shared number formatter: about 40 features each print the server's figure strings directly.\n  - The catch: a number inside a longer string (for example \"Total: 12.50\") is not converted. That matches the request's \"whole text is a number\" rule.\n- **Unchanged:** entries are still typed with a dot, and CSV exports are built from the data rather than the screen, so they keep `1234.56`.\n\n**Decisions you may want to revisit**\n- **Saved per sheet, not across sheets.** AGENTS.md says everything is kept per sheet, and watches already work this way, so a user's locale is saved separately on each sheet. If you'd rather it follow the user everywhere, it's a small change to the table and its lookup.\n- **Allowed in \"as of\" mode.** Saving a locale is exempt from the rule that refuses every change while a sheet is shown as of a past date (`AsOfGuard.java`), because it changes the display, not the sheet's data.\n\n**Change to plan generation:** scenario 2 failed: when a viewer pressed \"generate plans\" with nothing due, the server refused the request, but the test expects \"0 made\". In `PlanService.generate` the viewer/archived-sheet check now runs only when there is a claim to make. A viewer is still refused whenever generate would actually add something.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.093031,
+        "num_turns": 29,
+        "duration_ms": 498282,
+        "duration_api_ms": 164243,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp157.agent.jsonl",
+  "agent_diff_file": "cp157.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

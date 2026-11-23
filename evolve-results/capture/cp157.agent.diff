@@ -1,0 +1,441 @@
+diff --git a/src/main/frontend/features/locale/figures.ts b/src/main/frontend/features/locale/figures.ts
+new file mode 100644
+index 0000000..10a3d0b
+--- /dev/null
++++ b/src/main/frontend/features/locale/figures.ts
+@@ -0,0 +1,54 @@
++import type { Locale } from './locale';
++import { showFigure } from './locale';
++
++/**
++ * Shows every figure on the screen in the locale. Features render their figures as plain text
++ * ("1234.56"); rather than each one formatting its own, every text node whose whole text is a
++ * figure is re-shown in the locale, and kept so as the screen re-renders. Each re-shown node
++ * remembers its own text, so going back to 'en' (or stopping) restores exactly what was there.
++ */
++export function showFiguresIn(root: Node, locale: Locale): () => void {
++  // Each node re-shown: the text the app put there, and what it is shown as.
++  const shown = new Map<Text, { raw: string; as: string }>();
++
++  const visit = (node: Text) => {
++    const text = node.nodeValue ?? '';
++    const was = shown.get(node);
++    if (was && text === was.as) return; // still as we left it
++    const as = showFigure(text, locale);
++    if (as === text) {
++      shown.delete(node);
++      return;
++    }
++    shown.set(node, { raw: text, as });
++    node.nodeValue = as;
++  };
++
++  const walk = (node: Node) => {
++    if (node.nodeType === Node.TEXT_NODE) {
++      visit(node as Text);
++      return;
++    }
++    const texts = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
++    for (let t = texts.nextNode(); t; t = texts.nextNode()) visit(t as Text);
++  };
++
++  if (locale === 'en') return () => {};
++
++  walk(root);
++  const observer = new MutationObserver((records) => {
++    for (const r of records) {
++      if (r.type === 'characterData') visit(r.target as Text);
++      else r.addedNodes.forEach(walk);
++    }
++    // Forget nodes that have left the screen.
++    for (const node of shown.keys()) if (!node.isConnected) shown.delete(node);
++  });
++  observer.observe(root, { subtree: true, childList: true, characterData: true });
++
++  return () => {
++    observer.disconnect();
++    for (const [node, { raw, as }] of shown) if (node.nodeValue === as) node.nodeValue = raw;
++    shown.clear();
++  };
++}
+diff --git a/src/main/frontend/features/locale/locale.slot.tsx b/src/main/frontend/features/locale/locale.slot.tsx
+new file mode 100644
+index 0000000..2702c78
+--- /dev/null
++++ b/src/main/frontend/features/locale/locale.slot.tsx
+@@ -0,0 +1,73 @@
++import { useEffect, useState } from 'react';
++import type { FormEvent } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { putJson } from '../../api/http';
++import { SheetMain } from '../../slots/defs/sheetMain';
++import { useSubmitOnce } from '../../query/useSubmitOnce';
++import { DEFAULT_LOCALE, LOCALES, localeKey, useLocale } from './locale';
++import type { Locale, LocaleView } from './locale';
++import { showFiguresIn } from './figures';
++
++/** The signed-in user's locale: shown, chosen and saved; every figure on the screen follows it. */
++function UserLocale({ sheetId, user }: { sheetId: string; user: string }) {
++  const saved = useLocale(sheetId, user);
++  const current: Locale = saved.data?.locale ?? DEFAULT_LOCALE;
++  const [chosen, setChosen] = useState<Locale | ''>('');
++  const [error, setError] = useState('');
++  const queryClient = useQueryClient();
++
++  // Every figure on the screen is shown in the saved locale.
++  useEffect(() => showFiguresIn(document.body, current), [current]);
++
++  const save = useMutation({
++    mutationFn: (locale: Locale) =>
++      putJson<LocaleView>(`/api/sheets/${encodeURIComponent(sheetId)}/locale`, { user, locale }),
++    onSuccess: (view) => {
++      queryClient.setQueryData(localeKey(sheetId, user), view);
++      setChosen('');
++    },
++    onError: () => setError('That locale could not be saved.'),
++  });
++
++  const once = useSubmitOnce();
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    setError('');
++    once(() => save.mutateAsync(chosen === '' ? current : chosen));
++  };
++
++  return (
++    <section data-testid="user-locale-panel">
++      <form onSubmit={submit}>
++        <label>
++          Locale{' '}
++          <select
++            data-testid="user-locale"
++            value={chosen === '' ? current : chosen}
++            onChange={(e) => {
++              setChosen(e.target.value as Locale);
++              setError('');
++            }}
++          >
++            {LOCALES.map((l) => (
++              <option key={l} value={l}>
++                {l}
++              </option>
++            ))}
++          </select>
++        </label>{' '}
++        <button type="submit" data-testid="user-locale-save" disabled={save.isPending}>
++          Save locale
++        </button>{' '}
++        Current: <strong data-testid="user-locale-current">{saved.data ? current : ''}</strong>
++      </form>
++      {error && (
++        <p role="alert" data-testid="user-locale-error">
++          {error}
++        </p>
++      )}
++    </section>
++  );
++}
++
++export const contribution = SheetMain.fill({ order: 1, Component: UserLocale });
+diff --git a/src/main/frontend/features/locale/locale.ts b/src/main/frontend/features/locale/locale.ts
+new file mode 100644
+index 0000000..9307892
+--- /dev/null
++++ b/src/main/frontend/features/locale/locale.ts
+@@ -0,0 +1,36 @@
++import { useQuery } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++
++/** The locales a user may choose; 'en' unless chosen. */
++export const LOCALES = ['en', 'de'] as const;
++export type Locale = (typeof LOCALES)[number];
++export const DEFAULT_LOCALE: Locale = 'en';
++
++export type LocaleView = { locale: Locale };
++
++/** The query key for a user's locale; loading the sheet resets everything under ['sheet', id]. */
++export const localeKey = (sheetId: string, user: string) => ['sheet', sheetId, 'locale', user] as const;
++
++/** The signed-in user's saved locale on the sheet. */
++export function useLocale(sheetId: string, user: string) {
++  return useQuery({
++    queryKey: localeKey(sheetId, user),
++    queryFn: () =>
++      getJson<LocaleView>(
++        `/api/sheets/${encodeURIComponent(sheetId)}/locale?user=${encodeURIComponent(user)}`,
++      ),
++  });
++}
++
++/** A figure: a number with two decimals, the whole of a piece of text (spaces around allowed). */
++const FIGURE = /^(\s*)(-?)(\d+)\.(\d{2})(\s*)$/;
++
++/** A figure as the locale shows it: under 'de' a dot every three digits and a comma before the
++ *  decimals (1234.56 -> 1.234,56); under 'en' as it is. Any other text is returned unchanged. */
++export function showFigure(text: string, locale: Locale): string {
++  if (locale !== 'de') return text;
++  const m = FIGURE.exec(text);
++  if (!m) return text;
++  const [, lead, sign, whole, cents, trail] = m;
++  return `${lead}${sign}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${cents}${trail}`;
++}
+diff --git a/src/main/java/net/officefloor/hq/app/history/AsOfGuard.java b/src/main/java/net/officefloor/hq/app/history/AsOfGuard.java
+index 6954c70..41e7c0d 100644
+--- a/src/main/java/net/officefloor/hq/app/history/AsOfGuard.java
++++ b/src/main/java/net/officefloor/hq/app/history/AsOfGuard.java
+@@ -12,7 +12,8 @@ import org.springframework.web.server.ResponseStatusException;
+ /**
+  * Refuses every change made from a screen showing the sheet as of a date ({@link AsOf}): any
+  * request other than a read is refused (409) before it reaches its handler, so nothing is written
+- * to the store or the audit file. Loading a sheet is not a change and still goes through.
++ * to the store or the audit file. Loading a sheet is not a change and still goes through, nor is
++ * choosing one's own locale (how figures are shown, not what the sheet holds).
+  */
+ @Configuration
+ public class AsOfGuard implements WebMvcConfigurer, HandlerInterceptor {
+@@ -20,6 +21,9 @@ public class AsOfGuard implements WebMvcConfigurer, HandlerInterceptor {
+     /** Loading (or starting) a sheet: allowed while an as-of date is set. */
+     private static final String LOAD = "/api/sheets/load";
+ 
++    /** Choosing one's own locale on a sheet: allowed while an as-of date is set. */
++    private static final String LOCALE = "^/api/sheets/[^/]+/locale$";
++
+     @Override
+     public void addInterceptors(InterceptorRegistry registry) {
+         registry.addInterceptor(this).addPathPatterns("/api/**");
+@@ -29,7 +33,8 @@ public class AsOfGuard implements WebMvcConfigurer, HandlerInterceptor {
+     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+         String method = request.getMethod();
+         boolean read = "GET".equals(method) || "HEAD".equals(method) || "OPTIONS".equals(method);
+-        if (!read && !LOAD.equals(request.getRequestURI()) && AsOf.of(request).isPresent()) {
++        if (!read && !LOAD.equals(request.getRequestURI())
++                && !request.getRequestURI().matches(LOCALE) && AsOf.of(request).isPresent()) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "Nothing can be changed while the sheet is shown as of a date");
+         }
+         return true;
+diff --git a/src/main/java/net/officefloor/hq/app/locale/Locales.java b/src/main/java/net/officefloor/hq/app/locale/Locales.java
+new file mode 100644
+index 0000000..04a52eb
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/locale/Locales.java
+@@ -0,0 +1,14 @@
++package net.officefloor.hq.app.locale;
++
++import java.util.List;
++
++/** The locales a user may choose. */
++public final class Locales {
++
++    public static final String DEFAULT = "en";
++
++    public static final List<String> ALL = List.of("en", "de");
++
++    private Locales() {
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/locale/UserLocale.java b/src/main/java/net/officefloor/hq/app/locale/UserLocale.java
+new file mode 100644
+index 0000000..093fe44
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/locale/UserLocale.java
+@@ -0,0 +1,56 @@
++package net.officefloor.hq.app.locale;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++
++/** The locale a user has chosen on a sheet. A user with none is shown {@link Locales#DEFAULT}. */
++@Entity
++@Table(name = "user_locale")
++public class UserLocale {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "user_name", nullable = false)
++    private String userName;
++
++    @Column(name = "locale", nullable = false)
++    private String locale;
++
++    protected UserLocale() {
++    }
++
++    public UserLocale(String sheetId, String userName, String locale) {
++        this.sheetId = sheetId;
++        this.userName = userName;
++        this.locale = locale;
++    }
++
++    public Long getId() {
++        return id;
++    }
++
++    public String getSheetId() {
++        return sheetId;
++    }
++
++    public String getUserName() {
++        return userName;
++    }
++
++    public String getLocale() {
++        return locale;
++    }
++
++    public void setLocale(String locale) {
++        this.locale = locale;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/locale/UserLocaleController.java b/src/main/java/net/officefloor/hq/app/locale/UserLocaleController.java
+new file mode 100644
+index 0000000..6bc1082
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/locale/UserLocaleController.java
+@@ -0,0 +1,41 @@
++package net.officefloor.hq.app.locale;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.Size;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PutMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/sheets/{sheetId}/locale")
++public class UserLocaleController {
++
++    public record LocaleRequest(@NotBlank @Size(max = 200) String user, @NotBlank @Size(max = 8) String locale) {
++    }
++
++    public record LocaleView(String locale) {
++    }
++
++    private final UserLocaleService service;
++
++    public UserLocaleController(UserLocaleService service) {
++        this.service = service;
++    }
++
++    /** The signed-in user's locale on the sheet ('en' unless chosen). */
++    @GetMapping
++    public LocaleView get(@PathVariable String sheetId, @RequestParam String user) {
++        return new LocaleView(service.localeOf(sheetId.trim(), user.trim()));
++    }
++
++    /** Choose the user's locale on the sheet. */
++    @PutMapping
++    public LocaleView set(@PathVariable String sheetId, @Valid @RequestBody LocaleRequest request) {
++        return new LocaleView(service.set(sheetId.trim(), request.user().trim(), request.locale().trim()));
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/locale/UserLocaleRepository.java b/src/main/java/net/officefloor/hq/app/locale/UserLocaleRepository.java
+new file mode 100644
+index 0000000..caef203
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/locale/UserLocaleRepository.java
+@@ -0,0 +1,9 @@
++package net.officefloor.hq.app.locale;
++
++import java.util.Optional;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface UserLocaleRepository extends JpaRepository<UserLocale, Long> {
++
++    Optional<UserLocale> findBySheetIdAndUserName(String sheetId, String userName);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/locale/UserLocaleService.java b/src/main/java/net/officefloor/hq/app/locale/UserLocaleService.java
+new file mode 100644
+index 0000000..d0d465f
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/locale/UserLocaleService.java
+@@ -0,0 +1,37 @@
++package net.officefloor.hq.app.locale;
++
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.server.ResponseStatusException;
++
++/** Each user's locale on a sheet. It only changes how figures are shown to that user, so it is
++ *  never audited, and any signed-in user may choose their own. */
++@Service
++public class UserLocaleService {
++
++    private final UserLocaleRepository locales;
++
++    public UserLocaleService(UserLocaleRepository locales) {
++        this.locales = locales;
++    }
++
++    /** The user's locale on the sheet: {@link Locales#DEFAULT} unless they chose one. */
++    @Transactional(readOnly = true)
++    public String localeOf(String sheetId, String user) {
++        return locales.findBySheetIdAndUserName(sheetId, user).map(UserLocale::getLocale).orElse(Locales.DEFAULT);
++    }
++
++    /** Save the user's locale on the sheet; an unknown locale is refused. */
++    @Transactional
++    public String set(String sheetId, String user, String locale) {
++        if (!Locales.ALL.contains(locale)) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown locale");
++        }
++        UserLocale row = locales.findBySheetIdAndUserName(sheetId, user)
++                .orElseGet(() -> new UserLocale(sheetId, user, locale));
++        row.setLocale(locale);
++        locales.saveAndFlush(row);
++        return locale;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanService.java b/src/main/java/net/officefloor/hq/app/plan/PlanService.java
+index e6b3f45..8f52221 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/PlanService.java
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanService.java
+@@ -106,9 +106,9 @@ public class PlanService {
+     }
+ 
+     /** Make every plan's due DRAFT claims; answers how many were made. Not one transaction: each
+-     *  claim is added (or refused and skipped) in its own. */
++     *  claim is added (or refused and skipped) in its own. A viewer, or anyone on an archived
++     *  sheet, is refused once there is a claim to make; with nothing due, none are made (0). */
+     public int generate(String sheetId, String user) {
+-        sheets.requireWriter(sheetId, user);
+         LocalDate today = sheets.today(sheetId);
+         if (today == null) {
+             return 0;
+@@ -120,6 +120,7 @@ public class PlanService {
+                 if (planClaims.existsByPlanIdAndPlanDate(plan.getId(), day)) {
+                     continue;
+                 }
++                sheets.requireWriter(sheetId, user);
+                 LocalDate date = day;
+                 try {
+                     transactions.executeWithoutResult(status -> {
+diff --git a/src/main/resources/db/migration/V88__user_locale.sql b/src/main/resources/db/migration/V88__user_locale.sql
+new file mode 100644
+index 0000000..42ee67e
+--- /dev/null
++++ b/src/main/resources/db/migration/V88__user_locale.sql
+@@ -0,0 +1,9 @@
++-- Each user's locale on a sheet: how the screen shows them figures ('en' unless chosen). A user's
++-- own preference, kept with the sheet like everything else; no audit line.
++CREATE TABLE user_locale (
++    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
++    sheet_id VARCHAR(255) NOT NULL,
++    user_name VARCHAR(255) NOT NULL,
++    locale VARCHAR(8) NOT NULL,
++    CONSTRAINT user_locale_unique UNIQUE (sheet_id, user_name)
++);
