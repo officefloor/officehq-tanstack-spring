@@ -56,6 +56,12 @@ public class RoleService {
         return rollup.floor(sheetId);
     }
 
+    /** The sheet's terms in days: a claim's due-by is its date plus these. */
+    @Transactional(readOnly = true)
+    public int terms(String sheetId) {
+        return sheetRepository.findById(sheetId).map(Sheet::getTerms).orElse(14);
+    }
+
     /** Give a user name a role on the sheet; a role that is not one is refused. */
     @Transactional
     public SheetRole setRole(String sheetId, String user, String userName, String roleCode) {
@@ -96,6 +102,16 @@ public class RoleService {
         audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=floor value="
                 + value.toPlainString());
         rollup.recordChanges(sheetId, user, before);
+        return saved;
+    }
+
+    /** Set the sheet's terms in days. Due-by and overdue follow from it; no figure moves. */
+    @Transactional
+    public Sheet setTerms(String sheetId, String user, int terms) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        sheet.setTerms(terms);
+        Sheet saved = sheetRepository.saveAndFlush(sheet);
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=terms value=" + terms);
         return saved;
     }
 }

@@ -1,0 +1,79 @@
+import { ClaimRow } from '../../slots/defs/claimRow';
+import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
+import { SheetMain } from '../../slots/defs/sheetMain';
+import { useClaims } from '../claims/claims';
+import type { Claim } from '../claims/claims';
+import { usePeople } from '../people/people';
+import type { Person } from '../people/people';
+import { showHundredths, useFloor, useRateOn } from '../rates/rates';
+import { useSheetToday } from '../sheet/sheetToday';
+import { dueBy, isOverdue, overdue, useTerms } from './terms';
+
+/** A claim's due-by (its date plus the sheet's terms) and whether it is overdue. */
+function ClaimDueBy({ sheetId, user, claim }: { sheetId: string; user: string; person: Person; claim: Claim }) {
+  const terms = useTerms(sheetId);
+  const today = useSheetToday(sheetId, user);
+  return (
+    <span>
+      due by <span data-testid="claim-due-by">{dueBy(claim, terms)}</span>{' '}
+      overdue <span data-testid="claim-overdue">{isOverdue(claim, terms, today) ? 'yes' : 'no'}</span>
+    </span>
+  );
+}
+
+function OverdueHead() {
+  return (
+    <>
+      <th>Overdue</th>
+      <th>Overdue total</th>
+    </>
+  );
+}
+
+/** A person's overdue count and overdue-total: the due of their overdue claims that count. */
+function PersonOverdue({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+  const claims = useClaims(sheetId).data ?? [];
+  const terms = useTerms(sheetId);
+  const today = useSheetToday(sheetId, user);
+  const rate = useRateOn(sheetId);
+  const floor = useFloor(sheetId);
+  const o = overdue(claims, person, terms, today, rate, floor);
+  return (
+    <>
+      <td data-testid="person-overdue-count">{o.count}</td>
+      <td data-testid="person-overdue-total">{showHundredths(o.total)}</td>
+    </>
+  );
+}
+
+/** The sheet's overdue count and overdue-total: everyone's added up. */
+function OverdueRollup({ sheetId, user }: { sheetId: string; user: string }) {
+  const people = usePeople(sheetId).data ?? [];
+  const claims = useClaims(sheetId).data ?? [];
+  const terms = useTerms(sheetId);
+  const today = useSheetToday(sheetId, user);
+  const rate = useRateOn(sheetId);
+  const floor = useFloor(sheetId);
+  let count = 0;
+  let total = 0n;
+  for (const p of people) {
+    const o = overdue(claims, p, terms, today, rate, floor);
+    count += o.count;
+    total += o.total;
+  }
+  return (
+    <section data-testid="overdue-rollup">
+      <p>
+        Overdue: <strong data-testid="rollup-overdue-count">{count}</strong>, overdue total:{' '}
+        <strong data-testid="rollup-overdue-total">{showHundredths(total)}</strong>
+      </p>
+    </section>
+  );
+}
+
+export const contributions = [
+  ClaimRow.fill({ order: 30, Component: ClaimDueBy }),
+  PeopleHead.fill({ order: 35, Component: OverdueHead }),
+  PersonRow.fill({ order: 35, Component: PersonOverdue }),
+  SheetMain.fill({ order: 26, Component: OverdueRollup }),
+];

@@ -5,16 +5,17 @@ import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { SheetMain } from '../../slots/defs/sheetMain';
 import { AMOUNT } from '../claims/claims';
-import { ROLES, settingsKey, useSettings } from './roles';
+import { DAYS, ROLES, settingsKey, useSettings } from './roles';
 import type { RoleView, Settings } from './roles';
 
 /** A setting's field: null until the field is taken up (focused or typed in), showing the value in
  *  force until then; a save sends only the settings that were taken up. */
-type Edits = { clerkLimit: string | null; floor: string | null };
-const UNEDITED: Edits = { clerkLimit: null, floor: null };
+type Edits = { clerkLimit: string | null; floor: string | null; terms: string | null };
+const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null };
+type Send = { clerkLimit?: string | null; floor?: string; terms?: number };
 
-/** The sheet's settings: the clerk limit (blank for no limit) and the floor (a claim's live due is at
- *  least it). Saving sends each edited setting; one left untouched is not saved again. */
+/** The sheet's settings: the clerk limit (blank for no limit), the floor (a claim's live due is at
+ *  least it) and the terms (days from a claim's date to its due-by). Saving sends each edited setting; one left untouched is not saved again. */
 function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
   const settings = useSettings(sheetId).data;
   const [edits, setEdits] = useState<Edits>(UNEDITED);
@@ -24,7 +25,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
   const base = `/api/sheets/${encodeURIComponent(sheetId)}/settings`;
 
   const save = useMutation({
-    mutationFn: async (send: { clerkLimit?: string | null; floor?: string }) => {
+    mutationFn: async (send: Send) => {
       let saved: Settings | undefined;
       if (send.clerkLimit !== undefined) {
         saved = await postJson<Settings>(`${base}/clerk-limit`, { user, value: send.clerkLimit });
@@ -33,6 +34,10 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       if (send.floor !== undefined) {
         saved = await postJson<Settings>(`${base}/floor`, { user, value: send.floor });
         setEdits((prev) => ({ ...prev, floor: null }));
+      }
+      if (send.terms !== undefined) {
+        saved = await postJson<Settings>(`${base}/terms`, { user, value: send.terms });
+        setEdits((prev) => ({ ...prev, terms: null }));
       }
       return saved;
     },
@@ -51,7 +56,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError('');
-    const send: { clerkLimit?: string | null; floor?: string } = {};
+    const send: Send = {};
     if (edits.clerkLimit !== null) {
       const value = edits.clerkLimit.trim();
       if (value !== '' && !AMOUNT.test(value)) {
@@ -68,7 +73,15 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       }
       send.floor = value;
     }
-    if (send.clerkLimit === undefined && send.floor === undefined) return;
+    if (edits.terms !== null) {
+      const value = edits.terms.trim();
+      if (!DAYS.test(value)) {
+        setError('Enter terms as a whole number of days, 0 or more.');
+        return;
+      }
+      send.terms = Number(value);
+    }
+    if (send.clerkLimit === undefined && send.floor === undefined && send.terms === undefined) return;
     once(() => save.mutateAsync(send));
   };
 
@@ -101,6 +114,19 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         </label>{' '}
         <span>
           now: <span data-testid="setting-floor-current">{settings?.floor ?? ''}</span>
+        </span>{' '}
+        <label>
+          Terms (days to due-by){' '}
+          <input
+            data-testid="setting-terms"
+            inputMode="numeric"
+            value={edits.terms ?? String(settings?.terms ?? '')}
+            onFocus={() => edits.terms === null && change({ terms: String(settings?.terms ?? '') })}
+            onChange={(e) => change({ terms: e.target.value })}
+          />
+        </label>{' '}
+        <span>
+          now: <span data-testid="setting-terms-current">{settings?.terms ?? ''}</span>
         </span>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings

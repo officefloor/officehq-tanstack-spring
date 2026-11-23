@@ -3,6 +3,8 @@ package net.officefloor.hq.app.role;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -44,6 +46,12 @@ public class RoleController {
             @NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value) {
     }
 
+    /** The terms as entered: a whole number of days, 0 or more; required. */
+    public record TermsRequest(
+            @NotBlank @Size(max = 200) String user,
+            @NotNull @Min(0) @Max(36500) Integer value) {
+    }
+
     public record RoleView(String user, String role) {
         static RoleView of(SheetRole r) {
             return new RoleView(r.getUserName(), r.getRole().code());
@@ -51,8 +59,8 @@ public class RoleController {
     }
 
     /** The sheet's settings: {@code clerkLimit} with two decimals, or null for no limit;
-     *  {@code floor} with two decimals. */
-    public record SettingsView(String clerkLimit, List<RoleView> roles, String floor) {
+     *  {@code floor} with two decimals; {@code terms} in days. */
+    public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms) {
     }
 
     private final RoleService service;
@@ -67,7 +75,8 @@ public class RoleController {
         BigDecimal limit = service.clerkLimit(id);
         return new SettingsView(limit == null ? null : limit.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                 service.list(id).stream().map(RoleView::of).toList(),
-                service.floor(id).setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+                service.floor(id).setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                service.terms(id));
     }
 
     @PostMapping("/roles")
@@ -85,6 +94,12 @@ public class RoleController {
     @PostMapping("/settings/floor")
     public SettingsView setFloor(@PathVariable String sheetId, @Valid @RequestBody FloorRequest request) {
         service.setFloor(sheetId.trim(), request.user().trim(), request.value());
+        return settings(sheetId);
+    }
+
+    @PostMapping("/settings/terms")
+    public SettingsView setTerms(@PathVariable String sheetId, @Valid @RequestBody TermsRequest request) {
+        service.setTerms(sheetId.trim(), request.user().trim(), request.value());
         return settings(sheetId);
     }
 
