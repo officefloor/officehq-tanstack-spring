@@ -22,8 +22,8 @@ public class PersonImportController {
     public record ImportRequest(@NotBlank @Size(max = 200) String user, @NotNull @Size(max = 1_000_000) String text) {
     }
 
-    /** How many people were added. */
-    public record ImportResult(int added) {
+    /** How many people were added and how many updated. */
+    public record ImportResult(int added, int updated) {
     }
 
     private final PersonImportService service;
@@ -32,10 +32,11 @@ public class PersonImportController {
         this.service = service;
     }
 
-    /** Add a person per pasted line, all or none. */
+    /** Add or update a person per pasted line, all or none. */
     @PostMapping("/import")
     public ImportResult importPeople(@PathVariable String sheetId, @Valid @RequestBody ImportRequest request) {
-        return new ImportResult(service.importPeople(sheetId.trim(), request.user().trim(), request.text()));
+        PersonImportService.Outcome out = service.importPeople(sheetId.trim(), request.user().trim(), request.text());
+        return new ImportResult(out.added(), out.updated());
     }
 
     /** A concurrent add that hit the unique-name index is refused like any other duplicate. */

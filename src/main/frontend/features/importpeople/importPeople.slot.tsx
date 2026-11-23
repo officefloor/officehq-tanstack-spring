@@ -5,14 +5,15 @@ import { SheetMain } from '../../slots/defs/sheetMain';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { peopleKey } from '../people/people';
 
-type Result = { added: number };
+type Result = { added: number; updated: number };
 
 /** An import box: lines of name,grade,terms,contact (the last two may be absent or blank), each
- *  adding a person as the person form would. Every line is checked first; if any fails nobody is
- *  added. Shows how many were added. */
+ *  adding a person as the person form would, or updating the person it names (by name or alias)
+ *  as the edit form would. Every line is checked first; if any fails nothing is imported. Shows
+ *  how many were added and how many updated. */
 function ImportPeople({ sheetId, user }: { sheetId: string; user: string }) {
   const [text, setText] = useState('');
-  const [added, setAdded] = useState<number | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState('');
   const queryClient = useQueryClient();
   const once = useSubmitOnce();
@@ -21,9 +22,9 @@ function ImportPeople({ sheetId, user }: { sheetId: string; user: string }) {
       postJson<Result>(`/api/sheets/${encodeURIComponent(sheetId)}/people/import`, { user, text: lines }),
     onSuccess: async (r) => {
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
-      setAdded(r.added);
+      setResult(r);
     },
-    onError: () => setError('The pasted people could not be imported; nobody was added.'),
+    onError: () => setError('The pasted people could not be imported; nothing was imported.'),
   });
   return (
     <section data-testid="import-box">
@@ -45,13 +46,14 @@ function ImportPeople({ sheetId, user }: { sheetId: string; user: string }) {
         disabled={run.isPending}
         onClick={() => {
           setError('');
-          setAdded(null);
+          setResult(null);
           once(() => run.mutateAsync(text));
         }}
       >
         Import people
       </button>
-      {' '}Added <span data-testid="import-added">{added ?? ''}</span>
+      {' '}Added <span data-testid="import-added">{result?.added ?? ''}</span>
+      {' '}Updated <span data-testid="import-updated">{result?.updated ?? ''}</span>
       {error && (
         <span role="alert" data-testid="import-error">
           {error}
