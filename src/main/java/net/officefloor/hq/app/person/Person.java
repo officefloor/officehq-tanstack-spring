@@ -78,6 +78,10 @@ public class Person {
     @Column(name = "contact")
     private String contact;
 
+    /** The person's tags: trimmed, lower-cased, without repeats, sorted and comma separated; null for none. */
+    @Column(name = "tags", length = 1000)
+    private String tags;
+
     /** The sheet the person was transferred from, or null when they were not transferred in. */
     @Column(name = "origin_sheet")
     private String originSheet;
@@ -180,6 +184,14 @@ public class Person {
 
     public void setContact(String contact) {
         this.contact = contact;
+    }
+
+    public String getTags() {
+        return tags;
+    }
+
+    public void setTags(String tags) {
+        this.tags = tags;
     }
 
     /** List order: by position, then by id (the order added). */

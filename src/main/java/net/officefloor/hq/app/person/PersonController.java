@@ -36,7 +36,8 @@ public class PersonController {
             Long version,
             LocalDate gradeFrom,
             @Min(0) @Max(36500) Integer terms,
-            @Size(max = 200) String contact) {
+            @Size(max = 200) String contact,
+            @Size(max = 1000) String tags) {
     }
 
     /** A retirement: the date the person is retired from; a null date is the sheet's today. */
@@ -78,11 +79,11 @@ public class PersonController {
     public record GradeView(LocalDate from, String grade) {
     }
 
-    /** {@code grades} is every grade held, earliest first; {@code grade} is the grade in force on the sheet's today; {@code retiredFrom} is null while the person is not retired; {@code retired} is whether a date is set; {@code retiredNow} is whether the retirement date is reached on the sheet's today (the person's open claims not bound by a statement then count in no live total); {@code held} is whether the person has any hold; {@code holds} are their holds in the order made; {@code terms} is the person's own terms in days, or null when they have none; {@code contact} is the person's contact, or null when they have none; {@code origin} is the sheet the person was transferred from, or null when they were not transferred in; {@code pastRetirements} are the person's ended retirements, in the order they ended. */
+    /** {@code grades} is every grade held, earliest first; {@code grade} is the grade in force on the sheet's today; {@code retiredFrom} is null while the person is not retired; {@code retired} is whether a date is set; {@code retiredNow} is whether the retirement date is reached on the sheet's today (the person's open claims not bound by a statement then count in no live total); {@code held} is whether the person has any hold; {@code holds} are their holds in the order made; {@code terms} is the person's own terms in days, or null when they have none; {@code contact} is the person's contact, or null when they have none; {@code origin} is the sheet the person was transferred from, or null when they were not transferred in; {@code pastRetirements} are the person's ended retirements, in the order they ended; {@code tags} are the person's tags, sorted. */
     public record PersonView(long id, String name, String grade, long version, boolean retired,
             LocalDate retiredFrom, boolean held, List<GradeView> grades, List<HoldView> holds, Integer terms,
             boolean retiredNow, String contact, List<String> aliases, boolean clashing, String origin,
-            List<PastRetirementView> pastRetirements) {
+            List<PastRetirementView> pastRetirements, List<String> tags) {
         static PersonView of(Person p, LocalDate today) {
             return of(p, today, java.util.Set.of());
         }
@@ -96,7 +97,8 @@ public class PersonController {
                     p.getTerms(), p.retiredOn(today), p.getContact(), p.getAliases(),
                     PersonService.clashes(p, treeNames), p.getOriginSheet(),
                     p.getPastRetirements().stream()
-                            .map(r -> new PastRetirementView(r.getFromDate(), r.getToDate())).toList());
+                            .map(r -> new PastRetirementView(r.getFromDate(), r.getToDate())).toList(),
+                    p.getTags() == null ? List.of() : List.of(p.getTags().split(",")));
         }
     }
 
@@ -133,7 +135,7 @@ public class PersonController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonRequest request) {
-        return PersonView.of(service.add(sheetId.trim(), request.user().trim(), request.name(), request.grade(), request.terms(), request.contact()), service.today(sheetId.trim()),
+        return PersonView.of(service.add(sheetId.trim(), request.user().trim(), request.name(), request.grade(), request.terms(), request.contact(), request.tags()), service.today(sheetId.trim()),
                 service.treeNames(sheetId.trim(), -1L));
     }
 
@@ -141,7 +143,7 @@ public class PersonController {
     public PersonView update(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody PersonRequest request) {
         return PersonView.of(service.update(sheetId.trim(), request.user().trim(), id, request.version(),
-                request.name(), request.grade(), request.gradeFrom(), request.terms(), request.contact()), service.today(sheetId.trim()),
+                request.name(), request.grade(), request.gradeFrom(), request.terms(), request.contact(), request.tags()), service.today(sheetId.trim()),
                 service.treeNames(sheetId.trim(), -1L));
     }
 

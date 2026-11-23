@@ -92,12 +92,14 @@ function QuickAdd({ sheetId, user }: { sheetId: string; user: string }) {
 
 /** `gradeFrom` is the date the form's grade applies from; blank means the sheet's today. `terms`
  *  is the person's own terms in days; blank for none. */
-type Fields = { name: string; grade: string; gradeFrom: string; terms: string; contact: string };
-const EMPTY: Fields = { name: '', grade: 'A', gradeFrom: '', terms: '', contact: '' };
+type Fields = { name: string; grade: string; gradeFrom: string; terms: string; contact: string; tags: string };
+const EMPTY: Fields = { name: '', grade: 'A', gradeFrom: '', terms: '', contact: '', tags: '' };
 
 /** A person's own terms as entered: a whole number of days, 0 or more, or blank for none. */
 const TERMS = /^\d{1,5}$/;
 const termsText = (t: number | null) => (t === null || t === undefined ? '' : String(t));
+/** A person's tags as shown: sorted, comma and space separated. */
+const tagsText = (tags: string[] | undefined) => (tags ?? []).join(', ');
 
 /** The sheet's people: a form that adds a person (or edits the one opened), and the list. */
 function People({ sheetId, user }: { sheetId: string; user: string }) {
@@ -123,6 +125,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
         gradeFrom: f.gradeFrom === '' ? null : f.gradeFrom,
         terms: terms === '' ? null : Number(terms),
         contact: f.contact.trim() === '' ? null : f.contact,
+        tags: f.tags,
       };
       return editingId === undefined
         ? postJson<Person>(base, body)
@@ -140,7 +143,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
         await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
         const current = queryClient.getQueryData<Person[]>(peopleKey(sheetId))?.find((p) => p.id === editingId);
         if (current) {
-          setFields({ name: current.name, grade: current.grade, gradeFrom: '', terms: termsText(current.terms), contact: current.contact ?? '' });
+          setFields({ name: current.name, grade: current.grade, gradeFrom: '', terms: termsText(current.terms), contact: current.contact ?? '', tags: tagsText(current.tags) });
           setVersion(current.version);
         }
         setError('Someone else saved this person since you opened it. The form now shows their changes.');
@@ -180,7 +183,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
 
   const openEditor = (p: Person) => {
     setError('');
-    setFields({ name: p.name, grade: p.grade, gradeFrom: '', terms: termsText(p.terms), contact: p.contact ?? '' });
+    setFields({ name: p.name, grade: p.grade, gradeFrom: '', terms: termsText(p.terms), contact: p.contact ?? '', tags: tagsText(p.tags) });
     setVersion(p.version);
     setEditingId(p.id);
   };
@@ -244,6 +247,15 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
             onChange={(e) => change({ contact: e.target.value })}
           />
         </label>{' '}
+        <label>
+          Tags{' '}
+          <input
+            aria-label="Tags (comma separated)"
+            data-testid="person-form-tags"
+            value={fields.tags}
+            onChange={(e) => change({ tags: e.target.value })}
+          />
+        </label>{' '}
         <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
           {editingId === undefined ? 'Add' : 'Save'}
         </button>
@@ -266,6 +278,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
             <th>Grade</th>
             <th>Terms</th>
             <th>Contact</th>
+            <th>Tags</th>
             <th>Clashing</th>
             <th>From sheet</th>
             <th />
@@ -279,6 +292,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
               <td data-testid="person-grade">{p.grade}</td>
               <td data-testid="person-terms">{termsText(p.terms)}</td>
               <td data-testid="person-contact">{p.contact ?? ''}</td>
+              <td data-testid="person-tags">{tagsText(p.tags)}</td>
               <td data-testid="person-clashing">{p.clashing ? 'yes' : 'no'}</td>
               <td data-testid="person-origin">{p.origin ?? ''}</td>
               <td>

@@ -9,14 +9,16 @@ import { useLate, withLate } from '../terms/terms';
 import type { Late } from '../terms/terms';
 
 /** A tag's due-total: the figures (late charges and floors included, as the claims show them) of the
- *  claims that count which carry the tag; a claim with two tags counts in both. */
+ *  claims that count which carry the tag, or whose person carries it (counted once); a claim with
+ *  two tags counts in both. */
 export function tagDue(tag: string, claims: Claim[], people: Person[], rate: RateOn, floor: FloorOn, late: Late): bigint {
   const byId = new Map(people.map((p) => [p.id, p]));
   let total = 0n;
   for (const c of claims) {
-    if (!c.tags.includes(tag)) continue;
     const person = byId.get(c.personId);
-    if (person === undefined || !countsFor(c, person)) continue;
+    if (person === undefined) continue;
+    if (!c.tags.includes(tag) && !(person.tags ?? []).includes(tag)) continue;
+    if (!countsFor(c, person)) continue;
     total += withLate(c, countingFigure(c, person, rate, late.roundsBy), late, floor) ?? 0n;
   }
   return total;
@@ -30,7 +32,7 @@ function TagTotals({ sheetId, user }: { sheetId: string; user: string }) {
   const rate = useRateOn(sheetId);
   const floor = useFloor(sheetId);
   const late = useLate(sheetId, user);
-  const tags = [...new Set([...used, ...claims.flatMap((c) => c.tags)])].sort();
+  const tags = [...new Set([...used, ...claims.flatMap((c) => c.tags), ...people.flatMap((p) => p.tags ?? [])])].sort();
   return (
     <section data-testid="tag-totals">
       <h2>Tags</h2>

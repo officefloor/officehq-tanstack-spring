@@ -1041,7 +1041,7 @@ public class ClaimService {
 
     /** Tags as entered, comma separated: each trimmed and lower-cased, blanks and repeats dropped,
      *  sorted and joined with commas; null when there are none. */
-    static String tagsOf(String tags) {
+    public static String tagsOf(String tags) {
         if (tags == null) {
             return null;
         }

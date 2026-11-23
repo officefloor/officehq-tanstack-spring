@@ -18,8 +18,11 @@ public class PersonService {
     private final SheetService sheets;
     private final Audit audit;
     private final RollupService rollup;
+    private final net.officefloor.hq.app.claim.SheetTagService sheetTags;
 
-    public PersonService(PersonRepository people, SheetService sheets, Audit audit, RollupService rollup) {
+    public PersonService(PersonRepository people, SheetService sheets, Audit audit, RollupService rollup,
+            net.officefloor.hq.app.claim.SheetTagService sheetTags) {
+        this.sheetTags = sheetTags;
         this.rollup = rollup;
         this.people = people;
         this.sheets = sheets;
@@ -39,6 +42,13 @@ public class PersonService {
     @Transactional
     public Person add(String sheetId, String user, String name, String grade, Integer terms,
             String contact) {
+        return add(sheetId, user, name, grade, terms, contact, null);
+    }
+
+    /** Add a person, as above, carrying {@code tags} (comma separated; normalised as a claim's tags). */
+    @Transactional
+    public Person add(String sheetId, String user, String name, String grade, Integer terms,
+            String contact, String tags) {
         sheets.requireWriter(sheetId, user);
         sheets.load(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
@@ -50,8 +60,10 @@ public class PersonService {
         Person person = new Person(sheetId, trimmed, grade);
         person.setTerms(terms);
         person.setContact(key);
+        person.setTags(net.officefloor.hq.app.claim.ClaimService.tagsOf(tags));
         person.setPosition(people.nextPosition(sheetId));
         Person saved = people.saveAndFlush(person);
+        recordTags(sheetId, saved.getTags());
         audit("PERSON_ADDED", sheetId, user, saved, (terms == null ? "" : " terms=" + terms)
                 + (key == null ? "" : " contact=" + key));
         rollup.recordChanges(sheetId, user, before);
@@ -61,6 +73,13 @@ public class PersonService {
     @Transactional
     public Person update(String sheetId, String user, long id, Long version, String name, String grade,
             LocalDate gradeFrom, Integer terms, String contact) {
+        return update(sheetId, user, id, version, name, grade, gradeFrom, terms, contact, null);
+    }
+
+    /** Save a person, as above; {@code tags} replaces their tags (blank clears them), null keeps them. */
+    @Transactional
+    public Person update(String sheetId, String user, long id, Long version, String name, String grade,
+            LocalDate gradeFrom, Integer terms, String contact, String tags) {
         sheets.requireWriter(sheetId, user);
         Person person = people.findForUpdateByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
@@ -92,7 +111,11 @@ public class PersonService {
         String contactChange = java.util.Objects.equals(person.getContact(), key) ? ""
                 : " contact=" + (key == null ? "" : key);
         person.setContact(key);
+        if (tags != null) {
+            person.setTags(net.officefloor.hq.app.claim.ClaimService.tagsOf(tags));
+        }
         Person saved = people.saveAndFlush(person);
+        recordTags(sheetId, saved.getTags());
         audit("PERSON_EDITED", sheetId, user, saved, termsChange + contactChange);
         rollup.recordChanges(sheetId, user, before);
         return saved;
@@ -278,6 +301,15 @@ public class PersonService {
     private void audit(String event, String sheetId, String user, Person person, String extra) {
         audit.recordOnCommit(event + " sheet=" + sheetId + " by=" + user
                 + " name=" + person.getName() + " grade=" + person.gradeOn(sheets.today(sheetId)) + extra);
+    }
+
+    /** Remember each of the person's tags as used on the sheet. */
+    private void recordTags(String sheetId, String tags) {
+        if (tags != null) {
+            for (String tag : tags.split(",")) {
+                sheetTags.record(sheetId, tag);
+            }
+        }
     }
 
     /** A contact as stored: trimmed and lower-cased; blank (or none) is null. */

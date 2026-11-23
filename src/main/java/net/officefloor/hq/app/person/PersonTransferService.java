@@ -133,6 +133,12 @@ public class PersonTransferService {
             from.gradeHistory().stream().skip(1).forEach(g -> arrived.setGradeFrom(g.getFromDate(), g.getGrade()));
             arrived.setTerms(from.getTerms());
             arrived.setContact(from.getContact());
+            arrived.setTags(from.getTags());
+            if (from.getTags() != null) {
+                for (String tag : from.getTags().split(",")) {
+                    sheetTags.record(target, tag);
+                }
+            }
             from.getAliases().forEach(arrived::addAlias);
             from.getPastRetirements().forEach(arrived::addPastRetirement);
             arrived.setOriginSheet(sheetId);

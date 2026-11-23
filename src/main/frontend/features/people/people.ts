@@ -30,6 +30,8 @@ export type Person = {
   retiredNow: boolean;
   /** The person's contact (trimmed, lower-cased), or null when they have none. */
   contact: string | null;
+  /** The person's tags (trimmed, lower-cased, without repeats), sorted. */
+  tags: string[];
   /** The person's aliases, sorted as names are compared (ignoring case). */
   aliases: string[];
   /** Whether the person's name or an alias is already used on another sheet of the sheet's tree
