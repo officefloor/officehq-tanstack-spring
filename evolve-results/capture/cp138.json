@@ -1,0 +1,64 @@
+{
+  "checkpoint": 138,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp138_inline-grade",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Each person's row has a grade select and a save button that records the chosen grade from the\nsheet's today exactly as the person form would (PERSON_EDITED and the rollup lines).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nEach person's row has a grade select and a save button that records the chosen grade from the\nsheet's today exactly as the person form would (PERSON_EDITED and the rollup lines).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "322ca1e08a5f817ecba9acd54c0503ea8f9bde44",
+  "reset_sha": "",
+  "preagent_sha": "3602f6ad1ae738f0d7830685be087b3bef4dc6b6",
+  "prev_sha": "3602f6ad1ae738f0d7830685be087b3bef4dc6b6",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5353166,
+    "input_tokens": 28,
+    "output_tokens": 5197,
+    "cache_read_tokens": 472963,
+    "cache_creation_tokens": 42084,
+    "num_turns": 16,
+    "duration_ms": 204123,
+    "duration_api_ms": 54654,
+    "model": "claude-opus-5-5",
+    "session_id": "1001f573-7725-4eb8-a330-a382632ce01e",
+    "stop_reason": "success",
+    "result_text": "Each person's row now has a grade select (`person-inline-grade`) and a save button (`person-inline-grade-save`). Saving records the chosen grade from the sheet's today exactly as the person form would: it writes `PERSON_EDITED`, then the rollup lines for any figures that moved. `bin/e2e` passes all 4 tests in the spec.\n\n**Server**\n- A new endpoint, `POST /api/sheets/{sheetId}/people/{id}/grade`, in `PersonController.java`. It takes the user, the grade (A, B or C) and the version of the person the row was showing.\n- A new `PersonService.setGrade` method passes the person's current name, terms and contact into the existing `update` method, with no from-date. So the same rules apply as for the form: a viewer is refused, a grade that doesn't change records nothing, and the audit and rollup lines come out the same.\n\n**Front end**\n- A new row control in `src/main/frontend/features/inlinegrade/inlineGrade.slot.tsx`, built like the other row actions. A refusal shows the row's `person-error`, and the error clears on the next action on that row.\n- After a save it re-loads the sheet's people and claims, so the dues and totals update.\n\n**Behaviour to know:** because the row sends the version it was loaded at, a save from this row also counts as a change to the person. If someone has the person editor open and another user saves a grade from the row in the meantime, the editor's save is then refused as stale. The test expects this, and it is how two saves of the person form already behave. The reverse also holds: a row showing a person someone else has since changed will refuse its grade save until the sheet is re-loaded.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5353166,
+        "num_turns": 16,
+        "duration_ms": 204123,
+        "duration_api_ms": 54654,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp138.agent.jsonl",
+  "agent_diff_file": "cp138.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
