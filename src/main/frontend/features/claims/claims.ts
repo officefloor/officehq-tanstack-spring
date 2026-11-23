@@ -3,7 +3,7 @@ import { getJson } from '../../api/http';
 
 /** A claim; `amount` is a decimal string with exactly two decimals, `date` is yyyy-mm-dd. */
 export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus;
-  /** The claim's number on the sheet, given when it is opened; null for a draft or void claim. */
+  /** The claim's number on the sheet, given when it is opened and kept if it is voided; null for a draft. */
   number: number | null;
   /** The due fixed when the claim was settled (two decimals); null while its due is live. */
   settledDue: string | null;

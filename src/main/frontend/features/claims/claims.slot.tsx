@@ -95,7 +95,12 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
       setEditingId(undefined);
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
-    onError: () => setError('That claim could not be saved.'),
+    onError: () =>
+      setError(
+        editingId !== undefined && mine.find((c) => c.id === editingId)?.status !== 'DRAFT'
+          ? 'Only a draft claim can be edited. To change an open claim, void it and add a new one.'
+          : 'That claim could not be saved.',
+      ),
   });
 
   const change = (f: Partial<Fields>) => {

@@ -67,6 +67,10 @@ public class ClaimService {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (claim.getStatus() != ClaimStatus.DRAFT) {
+            // Only a draft can be edited; to change an open claim, void it and add a new one.
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a draft claim can be edited");
+        }
         LocalDate day = dateOrToday(sheetId, date);
         // Neither the claim's date now nor the one it moves to may be in a closed period.
         periods.requireOpen(sheetId, claim.getDate());
@@ -98,14 +102,11 @@ public class ClaimService {
             // Four eyes: whoever opened a claim cannot also settle it.
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who opened a claim cannot settle it");
         }
-        Long number = claim.getNumber();
         if (status == ClaimStatus.OPEN) {
             claim.setNumber(sheets.nextClaimNumber(sheetId, user));
             claim.setOpenedBy(user);
-        } else if (status == ClaimStatus.VOID) {
-            // Voiding gives up the number; who opened the claim stays on record.
-            claim.setNumber(null);
         }
+        // Voiding keeps the claim's number (never given out again) and who opened it.
         Person person = person(sheetId, claim.getPersonId());
         if (status == ClaimStatus.SETTLED) {
             // Settling fixes the due as it stands now (the grade's rate in force on the claim's date);
@@ -122,8 +123,7 @@ public class ClaimService {
             case VOID -> "CLAIM_VOIDED";
             case DRAFT -> throw new IllegalStateException();
         };
-        String line = auditLine(event, sheetId, user, person, saved,
-                status == ClaimStatus.VOID ? number : saved.getNumber());
+        String line = auditLine(event, sheetId, user, person, saved, saved.getNumber());
         if (status == ClaimStatus.SETTLED) {
             line += " due=" + (saved.getSettledDue() == null ? "n/a" : saved.getSettledDue().toPlainString());
         }
