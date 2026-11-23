@@ -177,6 +177,10 @@ public class Sheet {
     @Column(name = "parent_id")
     private String parentId;
 
+    /** The sheet this one was cloned from (null: not a clone); its rates apply after the parents'. */
+    @Column(name = "cloned_from")
+    private String clonedFrom;
+
     /** Archived: everything on the sheet stays visible and every change to it is refused. */
     @Column(name = "archived", nullable = false)
     private boolean archived;
@@ -210,6 +214,7 @@ public class Sheet {
         copy.proofKinds = proofKinds;
         copy.fiscalStartMonth = fiscalStartMonth;
         copy.lastSettleBatch = lastSettleBatch;
+        copy.clonedFrom = id;
         return copy;
     }
 
@@ -524,6 +529,10 @@ public class Sheet {
 
     public void setAlertThreshold(BigDecimal alertThreshold) {
         this.alertThreshold = alertThreshold;
+    }
+
+    public String getClonedFrom() {
+        return clonedFrom;
     }
 
     public String getParentId() {

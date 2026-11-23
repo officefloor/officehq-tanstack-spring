@@ -14,7 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * A sheet's rates together with its ancestors': when a grade has no rate in force on a date on the
  * sheet, its parent's rate for that grade and date is used, then the parent's parent, up to
- * {@link #LEVELS} levels up.
+ * {@link #LEVELS} levels up; with none there either, a cloned sheet uses the sheet it was cloned
+ * from (and so on up that sheet's parents and source).
  */
 @Component
 public class RateChain {
@@ -56,25 +57,42 @@ public class RateChain {
         return sheetRates;
     }
 
-    /** The sheet's ancestors' ids as linked now, nearest first, up to {@link #LEVELS} levels. */
+    /** The sheet's ancestors' ids as linked now, nearest first: its parents (up to {@link #LEVELS}
+     *  levels), then the sheet it was cloned from and that one's ancestors in turn. */
     @Transactional(readOnly = true)
     public List<String> ancestors(String sheetId) {
-        return ancestors(sheetId, s -> sheets.findById(s).map(Sheet::getParentId).orElse(null));
+        return ancestors(sheetId, s -> sheets.findById(s).map(Sheet::getParentId).orElse(null),
+                s -> sheets.findById(s).map(Sheet::getClonedFrom).orElse(null));
     }
 
     /** The sheet's ancestors' ids, nearest first, up to {@link #LEVELS} levels (stopping at a loop). */
     public static List<String> ancestors(String sheetId, Function<String, String> parentOf) {
+        return ancestors(sheetId, parentOf, s -> null);
+    }
+
+    /** The sheet's ancestors' ids, nearest first: its parents up to {@link #LEVELS} levels, then the
+     *  sheet it was cloned from followed by that sheet's ancestors (each sheet once, stopping at a loop). */
+    public static List<String> ancestors(String sheetId, Function<String, String> parentOf,
+            Function<String, String> sourceOf) {
         List<String> out = new ArrayList<>();
-        String at = sheetId;
-        for (int i = 0; i < LEVELS; i++) {
-            String parent = parentOf.apply(at);
-            if (parent == null || parent.equals(sheetId) || out.contains(parent)) {
-                break;
+        String base = sheetId;
+        while (true) {
+            String at = base;
+            for (int i = 0; i < LEVELS; i++) {
+                String parent = parentOf.apply(at);
+                if (parent == null || parent.equals(sheetId) || out.contains(parent)) {
+                    break;
+                }
+                out.add(parent);
+                at = parent;
             }
-            out.add(parent);
-            at = parent;
+            String source = sourceOf.apply(base);
+            if (source == null || source.equals(sheetId) || out.contains(source)) {
+                return out;
+            }
+            out.add(source);
+            base = source;
         }
-        return out;
     }
 
     /** The grade's rate in force on a day: the sheet's own, else the nearest ancestor's. */
