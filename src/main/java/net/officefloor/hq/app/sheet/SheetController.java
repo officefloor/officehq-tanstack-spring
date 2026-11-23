@@ -67,6 +67,13 @@ public class SheetController {
         return view(service.load(id.trim(), user.trim()));
     }
 
+    /** The sheet's id and its descendants' ids (the sheets below it by their parent), the sheet
+     *  first. The parent link is not dated: the tree is as it is linked now. */
+    @GetMapping("/{id}/consolidation")
+    public java.util.List<String> consolidation(@PathVariable String id) {
+        return service.withDescendants(id.trim());
+    }
+
     public record ArchiveRequest(@NotBlank @Size(max = 200) String user) {
     }
 

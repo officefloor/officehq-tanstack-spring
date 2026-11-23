@@ -23,6 +23,11 @@ export function SheetPicker() {
     onSuccess: async (sheet) => {
       // Loading a sheet (even the active one) re-reads everything kept under it from the store.
       await queryClient.resetQueries({ queryKey: ['sheet', sheet.id] });
+      // Other sheets' data (read for the consolidated figures over a sheet's descendants) is
+      // re-read from the store too: what is not on screen is dropped, the rest marked stale.
+      const other = (q: { queryKey: readonly unknown[] }) => q.queryKey[0] === 'sheet' && q.queryKey[1] !== sheet.id;
+      queryClient.removeQueries({ type: 'inactive', predicate: other });
+      await queryClient.invalidateQueries({ predicate: other, refetchType: 'none' });
       // The sheet shows as active once its people, their statement figures and its claims are
       // read, so a row never shows a figure (or a claim's comments) it has not loaded yet.
       await Promise.all([

@@ -48,6 +48,27 @@ public class SheetService {
         return sheets.findById(id).orElseGet(() -> create(id, user));
     }
 
+    /** The sheet and all its descendants (its children, their children, and so on), the sheet
+     *  first; each sheet once, even should the parent links loop. */
+    @Transactional(readOnly = true)
+    public java.util.List<String> withDescendants(String id) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        java.util.ArrayDeque<String> todo = new java.util.ArrayDeque<>();
+        todo.add(id);
+        seen.add(id);
+        while (!todo.isEmpty()) {
+            String at = todo.poll();
+            out.add(at);
+            for (String child : sheets.findIdsByParentId(at)) {
+                if (seen.add(child)) {
+                    todo.add(child);
+                }
+            }
+        }
+        return out;
+    }
+
     /** The sheet's today: the date every date decision and default date on the sheet uses. */
     @Transactional(readOnly = true)
     public LocalDate today(String sheetId) {
