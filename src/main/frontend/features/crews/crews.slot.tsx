@@ -5,22 +5,27 @@ import { postJson } from '../../api/http';
 import { SheetMain } from '../../slots/defs/sheetMain';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { usePeople } from '../people/people';
+import type { Person } from '../people/people';
 import { showHundredths } from '../rates/rates';
 import { usePersonDueOf } from '../rates/rates.slot';
 import { crewsKey, useCrews } from './crews';
 import type { Crew } from './crews';
 
 /** A crew's due-total: its lead's and its members' due-totals added up, n/a skipped. */
-function CrewDueTotal({ sheetId, user, crew }: { sheetId: string; user: string; crew: Crew }) {
-  const people = usePeople(sheetId).data ?? [];
-  const dueOf = usePersonDueOf(sheetId, user);
+export function crewDueTotal(crew: Crew, people: Person[], dueOf: (p: Person) => bigint | null): bigint {
   let total = 0n;
   for (const id of [crew.lead.personId, ...crew.members.map((m) => m.personId)]) {
     const person = people.find((p) => p.id === id);
     const d = person ? dueOf(person) : null;
     if (d !== null) total += d;
   }
-  return <span data-testid="crew-due-total">{showHundredths(total)}</span>;
+  return total;
+}
+
+function CrewDueTotal({ sheetId, user, crew }: { sheetId: string; user: string; crew: Crew }) {
+  const people = usePeople(sheetId).data ?? [];
+  const dueOf = usePersonDueOf(sheetId, user);
+  return <span data-testid="crew-due-total">{showHundredths(crewDueTotal(crew, people, dueOf))}</span>;
 }
 
 /** One crew: its lead, its due-total, its members, and the control that adds a person to it. */
