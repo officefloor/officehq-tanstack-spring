@@ -111,6 +111,7 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
   const [deferUntil, setDeferUntil] = useState('');
   const [splitAmount, setSplitAmount] = useState('');
   const [redateTo, setRedateTo] = useState('');
+  const [inlineAmount, setInlineAmount] = useState('');
   const people = usePeople(sheetId);
   const queryClient = useQueryClient();
   const once = useSubmitOnce();
@@ -153,6 +154,30 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
     mutationFn: () => editor.onEdit(),
     onError: async (e) => {
       setError(editRefusal(e));
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+  });
+  /** Save a new amount in the row: the claim form's save, with the claim's other fields as they are. */
+  const inline = useMutation({
+    mutationFn: (amount: string) =>
+      putJson<Claim>(base, { user, amount, date: claim.date, note: claim.note,
+        corrects: claim.corrects === null ? null : String(claim.corrects) }),
+    onSuccess: async () => {
+      setInlineAmount('');
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+    onError: async (e, amount) => {
+      setError(
+        e instanceof HttpError && e.status === 403
+          ? 'Your role may not edit a claim.'
+          : e instanceof HttpError && e.status === 423
+          ? 'Another user is editing this claim: it cannot be saved until they have saved or cancelled.'
+          : claim.status !== 'DRAFT'
+          ? 'Only a draft claim can be edited. To change an open or pending claim, void it and add a new one.'
+          : amount.startsWith('-')
+            ? 'A negative amount is a correction: name the number of a settled claim of this person it corrects.'
+            : NOT_EDITABLE,
+      );
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
   });
@@ -328,6 +353,33 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
         }}
       >
         Edit
+      </button>{' '}
+      <input
+        aria-label="New amount"
+        placeholder="Amount"
+        inputMode="decimal"
+        data-testid="claim-inline-amount"
+        value={inlineAmount}
+        onChange={(e) => {
+          setInlineAmount(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-inline-save"
+        disabled={inline.isPending}
+        onClick={() => {
+          setError('');
+          const amount = inlineAmount.trim();
+          if (!CLAIM_AMOUNT.test(amount)) {
+            setError('Enter an amount with up to two decimals.');
+            return;
+          }
+          once(() => inline.mutateAsync(amount));
+        }}
+      >
+        Save amount
       </button>
       {editor.editing && (
         <button
