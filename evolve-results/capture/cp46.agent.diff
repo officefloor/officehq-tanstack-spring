@@ -1,0 +1,145 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index af6c8b5..fea9d4c 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -23,7 +23,7 @@ const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
+ 
+ /** What a claim's controls do: move it to a status, or a steward's approve or reject. */
+ type Move = { kind: 'status'; status: ClaimStatus } | { kind: 'approve' } | { kind: 'reject'; reason: string }
+-  | { kind: 'reassign'; personId: number };
++  | { kind: 'reassign'; personId: number } | { kind: 'resettle' };
+ 
+ /** Why a move the server refused was refused, as the row shows it. */
+ function refusal(move: Move, claim: Claim, user: string): string {
+@@ -35,6 +35,9 @@ function refusal(move: Move, claim: Claim, user: string): string {
+   if (move.kind === 'reassign') {
+     return 'This claim cannot be reassigned: only a steward can move a DRAFT, OPEN or PENDING claim to another person.';
+   }
++  if (move.kind === 'resettle') {
++    return 'This claim cannot be re-settled: only a steward can re-settle a SETTLED claim in an open period.';
++  }
+   if (move.kind === 'reject') return 'This claim cannot be rejected: only a steward can reject a PENDING claim.';
+   if (move.status === 'SETTLED' && claim.openedBy === user) return 'You opened this claim, so someone else must settle it.';
+   if (move.status === 'SETTLED') return 'This claim cannot be settled: its status or period does not allow it.';
+@@ -56,6 +59,8 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user:
+         ? postJson<Claim>(`${base}/status`, { user, status: m.status })
+         : m.kind === 'approve'
+           ? postJson<Claim>(`${base}/approve`, { user })
++          : m.kind === 'resettle'
++          ? postJson<Claim>(`${base}/resettle`, { user })
+           : m.kind === 'reassign'
+             ? postJson<Claim>(`${base}/reassign`, { user, personId: m.personId })
+             : postJson<Claim>(`${base}/reject`, { user, reason: m.reason }),
+@@ -139,6 +144,9 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user:
+         }}
+       >
+         Reassign
++      </button>{' '}
++      <button type="button" data-testid="claim-resettle" disabled={move.isPending} onClick={() => run({ kind: 'resettle' })}>
++        Re-settle
+       </button>
+       {error && (
+         <span role="alert" data-testid="claim-error">
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index ef4a528..0276eb9 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -80,6 +80,10 @@ public class ClaimController {
+     public record RejectRequest(@NotBlank @Size(max = 200) String user, @NotBlank @Size(max = 500) String reason) {
+     }
+ 
++    /** A steward's re-settling of a SETTLED claim. */
++    public record ResettleRequest(@NotBlank @Size(max = 200) String user) {
++    }
++
+     /** A steward's move of a claim to another person on the sheet. */
+     public record ReassignRequest(@NotBlank @Size(max = 200) String user, @NotNull Long personId) {
+     }
+@@ -145,4 +149,11 @@ public class ClaimController {
+             @Valid @RequestBody ReassignRequest request) {
+         return view(sheetId.trim(), service.reassign(sheetId.trim(), request.user().trim(), id, request.personId()));
+     }
++
++    /** A steward re-settles a SETTLED claim at today's figure; refused (403/409) otherwise. */
++    @PostMapping("/claims/{id}/resettle")
++    public ClaimView resettle(@PathVariable String sheetId, @PathVariable long id,
++            @Valid @RequestBody ResettleRequest request) {
++        return view(sheetId.trim(), service.resettle(sheetId.trim(), request.user().trim(), id));
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index d6e2149..350a93b 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -261,6 +261,47 @@ public class ClaimService {
+         return saved;
+     }
+ 
++    /**
++     * A steward re-settles a SETTLED claim in an open period: its due is frozen again at the figure
++     * it would have today as an open claim bound by no statement (today's rates, grades, floor and
++     * late charge). The status log gains a SETTLED line for it.
++     */
++    @Transactional
++    public Claim resettle(String sheetId, String user, long id) {
++        Sheet sheet = sheets.lock(sheetId, user);
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
++        Claim claim = claims.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
++        if (roles.roleOf(sheetId, user) != Role.STEWARD) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can re-settle a claim");
++        }
++        if (claim.getStatus() != ClaimStatus.SETTLED) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a SETTLED claim can be re-settled");
++        }
++        periods.requireOpen(sheetId, claim.getDate());
++        Person person = person(sheetId, claim.getPersonId());
++        String old = dueText(claim);
++        BigDecimal figure = liveFigure(sheet, claim, person);
++        claim.setSettledDue(figure == null ? null : figure.add(sheet.lateChargeAsOpen(claim, figure)));
++        Claim saved = claims.saveAndFlush(claim);
++        logStatus(sheet, user, saved, person);
++        audit.recordOnCommit(auditLine("CLAIM_RESETTLED", sheetId, user, person, saved, saved.getNumber())
++                + " old=" + old + " new=" + dueText(saved));
++        rollup.recordChanges(sheetId, user, before);
++        return saved;
++    }
++
++    /** A claim's figure from the grade's rate in force on its date, raised to the sheet's floor,
++     *  ignoring any statement and late charge; null when no rate applies. */
++    private BigDecimal liveFigure(Sheet sheet, Claim claim, Person person) {
++        RoundingMode rounding = sheet.roundingOn(claim.roundingDay(number -> claims
++                .findBySheetIdAndPersonIdAndNumber(sheet.getId(), claim.getPersonId(), number)
++                .map(Claim::getDate)));
++        return rates.inForce(sheet.getId(), person.gradeOn(claim.getDate()), claim.getDate())
++                .map(r -> r.dueOn(claim.getAmount(), rollup.floor(sheet.getId()), rounding))
++                .orElse(null);
++    }
++
+     /** The PENDING claim a steward is to approve or reject, in an open period. */
+     private Claim pending(String sheetId, String user, long id) {
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 7ce31de..f888438 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -198,9 +198,18 @@ public class Sheet {
+      * rounded to two decimals by the claim's date (see {@link #roundingOn}); otherwise (or with no figure) 0.00.
+      */
+     public BigDecimal lateCharge(Claim claim, BigDecimal figure) {
++        return lateCharge(claim, figure, claim.getStatus().isOpen());
++    }
++
++    /** The late charge a claim with the given figure would bear as an open claim, whatever its status. */
++    public BigDecimal lateChargeAsOpen(Claim claim, BigDecimal figure) {
++        return lateCharge(claim, figure, true);
++    }
++
++    private BigDecimal lateCharge(Claim claim, BigDecimal figure, boolean open) {
+         BigDecimal none = BigDecimal.ZERO.setScale(2);
+         // A correction (a negative amount) carries no late charge.
+-        if (figure == null || today == null || !claim.getStatus().isOpen() || claim.isCorrection()) {
++        if (figure == null || today == null || !open || claim.isCorrection()) {
+             return none;
+         }
+         LocalDate dueBy = claim.getDueBy();
