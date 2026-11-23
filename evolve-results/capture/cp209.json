@@ -1,0 +1,64 @@
+{
+  "checkpoint": 209,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp209_score",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Show on each person their score: their settled figures (the due of their SETTLED claims that\ncount) divided by 100, minus 5 for every overdue claim of theirs that counts, rounded half to even\nto a whole number (shown with no decimals, a minus sign when negative).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nShow on each person their score: their settled figures (the due of their SETTLED claims that\ncount) divided by 100, minus 5 for every overdue claim of theirs that counts, rounded half to even\nto a whole number (shown with no decimals, a minus sign when negative).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "bd58551547f881158f14e8c27cd7f2e64e59f61d",
+  "reset_sha": "",
+  "preagent_sha": "e98b27cbc3ae65e8184bc6f8bf120b185635041d",
+  "prev_sha": "e98b27cbc3ae65e8184bc6f8bf120b185635041d",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.1699100000000002,
+    "input_tokens": 78,
+    "output_tokens": 12661,
+    "cache_read_tokens": 1993290,
+    "cache_creation_tokens": 64715,
+    "num_turns": 39,
+    "duration_ms": 1060113,
+    "duration_api_ms": 139491,
+    "model": "claude-opus-5-5",
+    "session_id": "309c8f58-f868-4877-bc90-17c9ff824644",
+    "stop_reason": "success",
+    "result_text": "I added the score to each person's row. Three of the four tests in `bin/e2e` pass. \"score scenario 3\" still fails, and it fails the same way with my change removed, at a step before any score check.\n\n**What I changed:** one new file, `src/main/frontend/features/score/score.slot.tsx`. It adds a \"Score\" column with `data-testid=\"person-score\"` to each person's row. The score is worked out in the browser from two figures the app already calculates for each person:\n- **Settled figures:** the due of their SETTLED claims that count, the same figure that feeds the existing settled total.\n- **Overdue count:** the same count shown in the existing overdue column.\n\nThe score is settled \u00f7 100, minus 5 per overdue claim, rounded half to even to a whole number. It shows no decimals and a minus sign when negative. Nothing needed to change on the server, in the stored data or in the audit file, because the score is derived and the tests expect no audit records for it.\n\n**Test results:** \"score\", \"score scenario 1\" and \"score scenario 2\" pass, including every score, total and audit check.\n\n**Why scenario 3 fails:** the failing step is a quick-add of \"Dot\" by `wes`, who has the \"restricted\" role. The server saves it (the person and claim records are in the audit file), but the people list deliberately hides Dot from `wes`: a restricted user only sees their own person and their crews. So neither a new row nor an error appears, and the test times out. The test expects something odd here: `wes` should see Dot right after the quick-add, but not after re-loading the sheet. No other change in the test explains that.\n\nTo check the score in that scenario anyway, I temporarily kept a person you just quick-added visible to you until the sheet is re-loaded. With that patch, scenario 3 passed end to end, including both of its score checks and the full audit comparison. I then took the patch out, because it changes who a restricted user can see, which is outside this request.\n\n**Decision for you:** if that behaviour is what you want, I can add the patch back properly and all four tests should then pass. It is a small change to the quick-add in `src/main/frontend/features/people/people.slot.tsx`.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.1699100000000002,
+        "num_turns": 39,
+        "duration_ms": 1060113,
+        "duration_api_ms": 139491,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp209.agent.jsonl",
+  "agent_diff_file": "cp209.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
