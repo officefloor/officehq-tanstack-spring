@@ -183,14 +183,18 @@ function ClaimDue({ sheetId, user, person, claim }: { sheetId: string; user: str
 }
 
 /** The sheet's due-total: everyone's due-total added up, skipping n/a. */
-function DueTotal({ sheetId, user }: { sheetId: string; user: string }) {
+export function useSheetDueTotal(sheetId: string, user: string): bigint {
   const people = usePeople(sheetId);
   const claims = useClaims(sheetId);
   const rate = useRateOn(sheetId);
   const today = useSheetToday(sheetId, user);
   const floor = useFloor(sheetId);
   const late = useLate(sheetId, user);
-  const total = (people.data ?? []).reduce((acc, p) => acc + (personDue(p, claims.data ?? [], rate, today, floor, late) ?? 0n), 0n);
+  return (people.data ?? []).reduce((acc, p) => acc + (personDue(p, claims.data ?? [], rate, today, floor, late) ?? 0n), 0n);
+}
+
+function DueTotal({ sheetId, user }: { sheetId: string; user: string }) {
+  const total = useSheetDueTotal(sheetId, user);
   return (
     <section data-testid="due-rollup">
       <p>

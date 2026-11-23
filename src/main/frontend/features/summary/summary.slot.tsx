@@ -9,7 +9,12 @@ import { useSheetToday } from '../sheet/sheetToday';
 import { useLate } from '../terms/terms';
 
 /** Every claim status the summary counts, in order. */
-const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
+export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
+
+/** How many of the sheet's claims are in the given status, as the summary counts them. */
+export function statusCount(claims: readonly { status: string }[], status: string): number {
+  return claims.filter((c) => c.status === status).length;
+}
 
 /**
  * The sheet's summary, computed from the same figures the lists show: per grade, the people on it
@@ -82,7 +87,7 @@ function Summary({ sheetId, user }: { sheetId: string; user: string }) {
           {STATUSES.map((s) => (
             <tr key={s} data-testid={`summary-status-${s}`}>
               <td>{s}</td>
-              <td data-testid={`summary-status-${s}-count`}>{claims.filter((c) => c.status === s).length}</td>
+              <td data-testid={`summary-status-${s}-count`}>{statusCount(claims, s)}</td>
             </tr>
           ))}
         </tbody>

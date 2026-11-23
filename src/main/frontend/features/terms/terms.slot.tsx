@@ -46,7 +46,7 @@ function PersonOverdue({ sheetId, user, person }: { sheetId: string; user: strin
 }
 
 /** The sheet's overdue count and overdue-total: everyone's added up. */
-function OverdueRollup({ sheetId, user }: { sheetId: string; user: string }) {
+export function useSheetOverdue(sheetId: string, user: string): { count: number; total: bigint } {
   const people = usePeople(sheetId).data ?? [];
   const claims = useClaims(sheetId).data ?? [];
   const today = useSheetToday(sheetId, user);
@@ -60,6 +60,11 @@ function OverdueRollup({ sheetId, user }: { sheetId: string; user: string }) {
     count += o.count;
     total += o.total;
   }
+  return { count, total };
+}
+
+function OverdueRollup({ sheetId, user }: { sheetId: string; user: string }) {
+  const { count, total } = useSheetOverdue(sheetId, user);
   return (
     <section data-testid="overdue-rollup">
       <p>
