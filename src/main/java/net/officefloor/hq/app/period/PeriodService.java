@@ -144,7 +144,7 @@ public class PeriodService {
             return;
         }
         List<Period> due = periods.findBySheetIdOrderByFromDateAsc(changed.sheetId()).stream()
-                .filter(p -> !p.isClosed())
+                .filter(p -> !p.isClosed() && !p.isSoftClosed())
                 .filter(p -> p.getToDate().plusDays(changed.graceDays()).isBefore(changed.today()))
                 .sorted(Comparator.comparing(Period::getToDate))
                 .toList();

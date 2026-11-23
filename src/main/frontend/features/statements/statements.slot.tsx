@@ -14,7 +14,7 @@ function StatementsHead() {
   return <th>Statements</th>;
 }
 
-/** A person's statement count, the last statement's due-total and date, and the button that takes one. */
+/** A person's statement count, the last statement's due-total and date, the button that takes one, and the button that cancels the last. */
 function PersonStatements({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
   const summary = (useStatements(sheetId).data ?? []).find((s) => s.personId === person.id);
   const { error, setError, act } = useRowError(person.id);
@@ -31,6 +31,17 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
     },
     onError: () => setError('That statement could not be taken.'),
   });
+  const cancel = useMutation({
+    mutationFn: () =>
+      postJson<void>(`/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/statements/cancel`, { user }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: statementsKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+      ]);
+    },
+    onError: () => setError('That statement could not be cancelled.'),
+  });
   return (
     <td>
       <span data-testid="person-statement-count">{summary?.count ?? 0}</span> stated{' '}
@@ -46,6 +57,17 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
         }}
       >
         Statement
+      </button>{' '}
+      <button
+        type="button"
+        data-testid="person-unstate"
+        disabled={cancel.isPending}
+        onClick={() => {
+          act();
+          once(() => cancel.mutateAsync());
+        }}
+      >
+        Cancel statement
       </button>
       {error && (
         <span role="alert" data-testid="person-error">

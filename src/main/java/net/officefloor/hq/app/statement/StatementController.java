@@ -51,4 +51,12 @@ public class StatementController {
             @Valid @RequestBody StatementRequest request) {
         service.take(sheetId.trim(), request.user().trim(), personId);
     }
+
+    /** Cancel the person's last statement. */
+    @PostMapping("/people/{personId}/statements/cancel")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cancel(@PathVariable String sheetId, @PathVariable long personId,
+            @Valid @RequestBody StatementRequest request) {
+        service.cancelLast(sheetId.trim(), request.user().trim(), personId);
+    }
 }

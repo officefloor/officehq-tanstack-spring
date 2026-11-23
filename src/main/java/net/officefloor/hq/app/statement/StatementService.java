@@ -14,6 +14,8 @@ import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateService;
+import net.officefloor.hq.app.role.Role;
+import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -37,9 +39,11 @@ public class StatementService {
     private final SheetService sheets;
     private final Audit audit;
     private final RollupService rollup;
+    private final RoleService roles;
 
     public StatementService(StatementRepository statements, ClaimRepository claims, PersonRepository people,
-            RateService rates, SheetService sheets, Audit audit, RollupService rollup) {
+            RateService rates, SheetService sheets, Audit audit, RollupService rollup, RoleService roles) {
+        this.roles = roles;
         this.rollup = rollup;
         this.statements = statements;
         this.claims = claims;
@@ -104,6 +108,35 @@ public class StatementService {
                 + " claims=" + counted);
         rollup.recordChanges(sheetId, user, before);
         return saved;
+    }
+
+    /**
+     * Cancel a person's last statement (a steward only): it is removed, and the claims it bound are
+     * live again; a figure an earlier statement bound is not restored. Refused when the person has
+     * no statement.
+     */
+    @Transactional
+    public void cancelLast(String sheetId, String user, long personId) {
+        sheets.lock(sheetId, user);
+        if (roles.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward may cancel a statement");
+        }
+        Person person = people.findByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        Statement last = statements.findFirstBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "No statement to cancel"));
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        for (Claim c : claims.findBySheetIdAndPersonId(sheetId, personId)) {
+            if (c.isStated()) {
+                c.unbind();
+            }
+        }
+        statements.delete(last);
+        statements.flush();
+        claims.flush();
+        audit.recordOnCommit("STATEMENT_CANCELLED sheet=" + sheetId + " by=" + user + " name=" + person.getName()
+                + " due-total=" + (last.getDueTotal() == null ? "n/a" : last.getDueTotal().toPlainString()));
+        rollup.recordChanges(sheetId, user, before);
     }
 
     /** A counting claim's figure in its person's due-total now: a settled claim's frozen figure, else
