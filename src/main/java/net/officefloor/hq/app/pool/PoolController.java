@@ -38,8 +38,10 @@ public class PoolController {
     }
 
     /** A member as the screen sees it: {@code share} has two decimals; {@code retired} is whether
-     *  the person has a retirement date set (their share then counts as 0.00 toward the total). */
-    public record MemberView(long personId, String name, String share, boolean retired) {
+     *  the person has a retirement date set (their share then counts as 0.00 toward the total);
+     *  {@code cut} their cut of the sheet's pot with two decimals, or null when the pool is not
+     *  balanced or the sheet has no pot. */
+    public record MemberView(long personId, String name, String share, boolean retired, String cut) {
     }
 
     /** A pool as the screen sees it: {@code totalShare} is its members' shares, a retired member's
@@ -67,6 +69,7 @@ public class PoolController {
     public List<PoolView> list(@PathVariable String sheetId) {
         String sheet = sheetId.trim();
         List<Pool> pools = service.list(sheet);
+        BigDecimal pot = service.pot(sheet);
         Map<Long, Person> byId = people.findBySheetIdOrderByIdAsc(sheet).stream()
                 .collect(Collectors.toMap(Person::getId, Function.identity()));
         Map<Long, List<PoolMember>> byPool = service.members(pools).stream()
@@ -74,17 +77,29 @@ public class PoolController {
         List<PoolView> out = new ArrayList<>();
         for (Pool p : pools) {
             BigDecimal total = BigDecimal.ZERO.setScale(2);
-            List<MemberView> views = new ArrayList<>();
-            for (PoolMember m : byPool.getOrDefault(p.getId(), List.of())) {
+            List<PoolMember> of = byPool.getOrDefault(p.getId(), List.of());
+            List<Boolean> retiredFlags = new ArrayList<>();
+            for (PoolMember m : of) {
                 Person person = byId.get(m.getPersonId());
                 boolean retired = person != null && person.isRetired();
+                retiredFlags.add(retired);
                 if (!retired) {
                     total = total.add(m.getShare());
                 }
-                views.add(new MemberView(m.getPersonId(), person == null ? "" : person.getName(),
-                        m.getShare().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), retired));
             }
-            out.add(new PoolView(p.getName(), total.setScale(2).toPlainString(), total.compareTo(HUNDRED) == 0, views));
+            boolean balanced = total.compareTo(HUNDRED) == 0;
+            List<BigDecimal> cuts = balanced && pot != null
+                    ? PoolService.cuts(pot, of.stream().map(PoolMember::getShare).toList(), retiredFlags)
+                    : null;
+            List<MemberView> views = new ArrayList<>();
+            for (int i = 0; i < of.size(); i++) {
+                PoolMember m = of.get(i);
+                Person person = byId.get(m.getPersonId());
+                views.add(new MemberView(m.getPersonId(), person == null ? "" : person.getName(),
+                        m.getShare().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), retiredFlags.get(i),
+                        cuts == null ? null : cuts.get(i).toPlainString()));
+            }
+            out.add(new PoolView(p.getName(), total.setScale(2).toPlainString(), balanced, views));
         }
         return out;
     }

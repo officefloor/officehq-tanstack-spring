@@ -12,7 +12,7 @@ import type { RoleView, Settings } from './roles';
 /** A setting's field: null until the field is taken up (focused or typed in), showing the value in
  *  force until then; a save sends only the settings that were taken up. */
 type Edits = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null;
-  periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null;
+  periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; pot: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null;
   /** Each grade's own terms as entered (blank: the grade uses the sheet's terms). */
   gradeTerms: Record<string, string | null>;
   /** Each grade's grace days as entered (blank: none). */
@@ -25,9 +25,9 @@ type Edits = { clerkLimit: string | null; floor: string | null; terms: string | 
    *  cap, proof-threshold, note-threshold); blank: from the sheet's today. */
   from: Record<string, string> };
 const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null,
-  periodNumberingFrom: null, entryDate: null, graceDays: null, cap: null, proofThreshold: null, noteThreshold: null, gradeTerms: {}, gradeGrace: {}, gradeProof: {}, perms: {}, from: {} };
+  periodNumberingFrom: null, entryDate: null, graceDays: null, pot: null, cap: null, proofThreshold: null, noteThreshold: null, gradeTerms: {}, gradeGrace: {}, gradeProof: {}, perms: {}, from: {} };
 type Send = { clerkLimit?: string | null; floor?: string; terms?: number; latePct?: string; policyDate?: string | null;
-  periodNumberingFrom?: string | null; entryDate?: string | null; graceDays?: number | null; cap?: string | null; proofThreshold?: string | null; noteThreshold?: string | null; gradeTerms?: Record<string, number | null>; gradeGrace?: Record<string, number | null>;
+  periodNumberingFrom?: string | null; entryDate?: string | null; graceDays?: number | null; pot?: string | null; cap?: string | null; proofThreshold?: string | null; noteThreshold?: string | null; gradeTerms?: Record<string, number | null>; gradeGrace?: Record<string, number | null>;
   gradeProof?: Record<string, string | null>;
   /** Each action's roles to save (blank: the standing rule). */
   perms?: Record<string, string>;
@@ -128,6 +128,10 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         const sent = send.graceDays === null ? '' : String(send.graceDays);
         setEdits((prev) => (prev.graceDays !== null && prev.graceDays.trim() === sent ? { ...prev, graceDays: null } : prev));
       }
+      if (send.pot !== undefined) {
+        saved = await postJson<Settings>(`${base}/pot`, { user, value: send.pot });
+        setEdits((prev) => (prev.pot !== null && prev.pot.trim() === (send.pot ?? '') ? { ...prev, pot: null } : prev));
+      }
       if (send.cap !== undefined) {
         saved = await postJson<Settings>(`${base}/cap`, { user, value: send.cap, from: send.from['cap'] ?? null });
         setEdits((prev) => (prev.cap !== null && prev.cap.trim() === (send.cap ?? '') ? { ...prev, cap: null } : prev));
@@ -173,6 +177,8 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     onSettled: async (saved) => {
       if (saved) queryClient.setQueryData(settingsKey(sheetId), saved);
       await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
+      // The pot is shared out over the pools: their cuts follow it.
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId, 'pools'] });
     },
     onError: () => setError('That setting could not be saved.'),
   });
@@ -340,6 +346,14 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       }
       send.graceDays = value === '' ? null : Number(value);
     }
+    if (edits.pot !== null) {
+      const value = edits.pot.trim();
+      if (value !== '' && !AMOUNT.test(value)) {
+        setError('Enter a pot of 0.00 or more with up to two decimals, or leave it blank for none.');
+        return;
+      }
+      send.pot = value === '' ? null : value;
+    }
     if (taken['cap'] !== null) {
       const value = taken['cap'].trim();
       if (value !== '' && !AMOUNT.test(value)) {
@@ -392,6 +406,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       send.cap === undefined &&
       send.periodNumberingFrom === undefined &&
       send.graceDays === undefined &&
+      send.pot === undefined &&
       send.entryDate === undefined &&
       send.policyDate === undefined &&
       send.clerkLimit === undefined &&
@@ -552,6 +567,19 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         </label>{' '}
         <span>
           now: <span data-testid="setting-grace-days-current">{graceShown}</span>
+        </span>{' '}
+        <label>
+          Pot (shared out over each balanced pool; blank: none){' '}
+          <input
+            data-testid="setting-pot"
+            inputMode="decimal"
+            value={edits.pot ?? settings?.pot ?? ''}
+            onFocus={() => edits.pot === null && change({ pot: settings?.pot ?? '' })}
+            onChange={(e) => change({ pot: e.target.value })}
+          />
+        </label>{' '}
+        <span>
+          now: <span data-testid="setting-pot-current">{settings?.pot ?? ''}</span>
         </span>{' '}
         <label>
           Cap (a due-total is at most; blank: none){' '}

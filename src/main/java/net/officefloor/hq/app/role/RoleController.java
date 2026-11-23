@@ -138,6 +138,12 @@ public class RoleController {
             @Min(0) @Max(36500) Integer value) {
     }
 
+    /** The pot as entered: 0.00 or more with up to two decimals; null (blank) for none. */
+    public record PotRequest(
+            @NotBlank @Size(max = 200) String user,
+            @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value) {
+    }
+
     /** A delegation of the steward role as entered: a user name, a from-date (blank: the sheet's
      *  today) and a to-date (blank: the from-date), inclusive. */
     public record DelegateRequest(
@@ -172,12 +178,13 @@ public class RoleController {
      *  {@code noteThreshold} with two decimals, or null for none;
      *  {@code entryDate} as set, or null when blank (off: new claims take the sheet's today);
      *  {@code gradeGrace} each grade's grace days, or null for none;
-     *  {@code gradeProofThreshold} each grade's proof threshold with two decimals, or null for none. */
+     *  {@code gradeProofThreshold} each grade's proof threshold with two decimals, or null for none;
+     *  {@code pot} with two decimals, or null for none. */
     public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct,
             LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
             Map<String, List<DatedValue>> dated, String proofThreshold, Map<String, String> permissions,
             Integer graceDays, String noteThreshold, LocalDate entryDate, Map<String, Integer> gradeGrace,
-            Map<String, String> gradeProofThreshold) {
+            Map<String, String> gradeProofThreshold, String pot) {
     }
 
     /** A dated setting's value from its from-date: two decimals for money and percents, whole days
@@ -225,7 +232,8 @@ public class RoleController {
                 noteThreshold == null ? null : noteThreshold.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                 service.entryDate(id),
                 gradeGrace(id),
-                gradeProofThreshold(id));
+                gradeProofThreshold(id),
+                money(service.pot(id)));
     }
 
     /** The sheet's settings as they stood at the end of {@code day}, each in force on that day. */
@@ -273,7 +281,8 @@ public class RoleController {
                 noteThreshold == null ? null : noteThreshold.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                 s.getEntryDate(),
                 gradeGrace,
-                gradeProof);
+                gradeProof,
+                money(s.getPot()));
     }
 
     private Map<String, String> permissions(String sheetId) {
@@ -454,6 +463,12 @@ public class RoleController {
     @PostMapping("/settings/grace-days")
     public SettingsView setGraceDays(@PathVariable String sheetId, @Valid @RequestBody GraceDaysRequest request) {
         service.setGraceDays(sheetId.trim(), request.user().trim(), request.value());
+        return settings(sheetId);
+    }
+
+    @PostMapping("/settings/pot")
+    public SettingsView setPot(@PathVariable String sheetId, @Valid @RequestBody PotRequest request) {
+        service.setPot(sheetId.trim(), request.user().trim(), request.value());
         return settings(sheetId);
     }
 

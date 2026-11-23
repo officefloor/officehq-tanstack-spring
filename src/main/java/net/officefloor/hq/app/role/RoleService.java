@@ -340,6 +340,24 @@ public class RoleService {
         return saved;
     }
 
+    /** The sheet's pot, or null when blank (none). */
+    @Transactional(readOnly = true)
+    public BigDecimal pot(String sheetId) {
+        return sheetRepository.findById(sheetId).map(Sheet::getPot).orElse(null);
+    }
+
+    /** Set the sheet's pot (two decimals); null (blank) is none. Not dated. */
+    @Transactional
+    public Sheet setPot(String sheetId, String user, BigDecimal pot) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        BigDecimal value = pot == null ? null : pot.setScale(2, RoundingMode.UNNECESSARY);
+        sheet.setPot(value);
+        Sheet saved = sheetRepository.saveAndFlush(sheet);
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=pot value="
+                + (value == null ? "" : value.toPlainString()));
+        return saved;
+    }
+
     /** The permission matrix as set: each action's roles (comma separated), blank when the
      *  standing rule applies. */
     @Transactional(readOnly = true)

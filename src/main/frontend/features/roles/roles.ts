@@ -23,6 +23,8 @@ export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: st
   /** Each grade's grace days in force on the sheet's today, or null for none: a claim whose person's
    *  grade on its date has grace then is overdue only once its due-by plus the grace is past. */
   gradeGrace?: Record<string, number | null>;
+  /** The pot (two decimals), or null when blank (none): each member of a balanced pool cuts it. */
+  pot?: string | null;
   /** The cap (two decimals), or null when blank (no cap): a person's due-total is at most it. */
   cap: string | null;
   /** The proof threshold (two decimals), or null when blank (none): a claim whose due is above the
