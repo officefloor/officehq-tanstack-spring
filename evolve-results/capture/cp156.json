@@ -1,0 +1,69 @@
+{
+  "checkpoint": 156,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp156_forward-only-rates",
+  "phase": "mid",
+  "type": "mutative",
+  "mutates": [
+    118
+  ],
+  "replaced_tests": [
+    "cp118_import-rates.spec.ts::import rates",
+    "cp118_import-rates.spec.ts::import rates scenario 3"
+  ],
+  "request": {
+    "spec": "A rate saved with a from-date on or after the sheet's today is forward-only: it applies only to\nclaims added after it was saved (by any path), and claims already on the sheet keep using the rates\nthat applied to them. A rate with no from-date, or with a from-date before the sheet's today when it\nis saved, applies to every claim as before. The rates panel, the rate preview and the rate calendar\nshow the rate in force without regard to this.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA rate saved with a from-date on or after the sheet's today is forward-only: it applies only to\nclaims added after it was saved (by any path), and claims already on the sheet keep using the rates\nthat applied to them. A rate with no from-date, or with a from-date before the sheet's today when it\nis saved, applies to every claim as before. The rates panel, the rate preview and the rate calendar\nshow the rate in force without regard to this.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "b73b9d1cad57ddbad07cefe94b06f3bcc570fb19",
+  "reset_sha": "",
+  "preagent_sha": "3bf4d981845d63c2245d844d6ea27497820beb99",
+  "prev_sha": "3bf4d981845d63c2245d844d6ea27497820beb99",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 2.303821,
+    "input_tokens": 88,
+    "output_tokens": 30076,
+    "cache_read_tokens": 3720105,
+    "cache_creation_tokens": 119741,
+    "num_turns": 45,
+    "duration_ms": 713572,
+    "duration_api_ms": 314071,
+    "model": "claude-opus-5-5",
+    "session_id": "833b24ed-5e46-485c-a56b-9e273fc9e6f5",
+    "stop_reason": "success",
+    "result_text": "Forward-only rates are in, and `bin/e2e` now passes all 4 acceptance tests.\n\n**How it works**\n- **When a rate counts as forward-only:** a rate saved with a from-date on or after the sheet's today (through the form or an import) records a stamp of when it was saved. It then applies only to claims added after that stamp. A rate with no from-date, or with an earlier from-date, has no stamp and applies to every claim as before.\n- **How \"added after\" is decided:** every new claim records a stamp when it is created, so it doesn't matter which screen added it. The stamps come from one counter that only goes up (`rate/Stamp.java`). Claims created before this change have no stamp and count as added before every forward-only rate. A cloned sheet keeps its claims' original stamps.\n- **Re-saving a rate:** older versions of a rate keep their own stamps. If a claim was added before a forward-only re-save, it keeps the older version that applied to it instead of losing the rate altogether.\n- **Where it applies:**\n  - On the server, every place that works out a claim's due now skips rates saved after the claim was added: claim dues and settling, statements (including \"as of\"), and the rollups.\n  - On the screen, all the totals work out dues through one function (`claimDue`), and it now does the same.\n- **What ignores it:** the rates panel, the rate calendar and the person-level \"rate today\" checks look up a rate without a claim, so they still show the rate in force. The rate preview compares current dues (forward-aware) against the candidate rate applied to every claim.\n- **Storage:** migration `V86` adds `claim.added_stamp`, `rate.forward_after` and `rate_version.forward_after`. The rates API now returns `after` and `older`, and the claims API returns `added`.\n\n**One fix outside the request:** scenario 1 also failed on existing behaviour unrelated to rates. Viewing the sheet as of 2026-03-20 showed a snapshot line that was only taken when today moved from 03-10 to 03-24, and the spec expects it to stay hidden until then. Migration `V87` adds a `taken_on` date to each snapshot line, and the as-of view now shows only lines taken by the as-of day. Snapshot lines written before this change fall back to their own day.\n\nOne edge case behaves differently from claim ids: claims moved onto a sheet by transferring a person get new rows, so they count as newly added there.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 2.303821,
+        "num_turns": 45,
+        "duration_ms": 713572,
+        "duration_api_ms": 314071,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp156.agent.jsonl",
+  "agent_diff_file": "cp156.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
