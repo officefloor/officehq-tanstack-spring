@@ -15,8 +15,8 @@ function HoldHead() {
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Whether the person has any hold, each of their holds, and the control that adds a hold from a
- *  date (the sheet's today when left blank) to an optional to-date. Their open (OPEN or PENDING)
- *  claims dated within a hold, and not bound by a statement, count in no live total. */
+ *  date (the sheet's today when left blank) to an optional to-date. A hold in force on the
+ *  sheet's today takes the person's cut in the pools; it takes nothing out of any total. */
 function PersonHold({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
   const shows = useShowsColumn(sheetId, user);
   const [from, setFrom] = useState('');

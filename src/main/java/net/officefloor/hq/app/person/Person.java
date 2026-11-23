@@ -57,8 +57,8 @@ public class Person {
     @OrderColumn(name = "seq")
     private List<PersonPastRetirement> pastRetirements = new ArrayList<>();
 
-    /** The person's holds, in the order they were made. Their open (OPEN or PENDING) claims dated
-     *  within a hold, and not bound by a statement, count in no live total. */
+    /** The person's holds, in the order they were made. A hold in force on the sheet's today
+     *  takes the person's cut in the pools (spread over the others); it takes nothing out of any total. */
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "person_hold", joinColumns = @JoinColumn(name = "person_id"))
     @OrderColumn(name = "seq")
@@ -329,14 +329,14 @@ public class Person {
     }
 
     /** Whether an open claim, not bound by a statement, is left out of the live totals on
-     *  {@code today}: dated within one of the person's holds, or the person's retirement date is
-     *  reached, or the claim itself is held. */
+     *  {@code today}: the person's retirement date is reached. A hold (the person's or the claim's)
+     *  leaves nothing out of the totals; it only takes the person's cut in the pools. */
     public boolean leavesOut(Claim claim, LocalDate today) {
-        return claim.isHeld() || heldOn(claim.getDate()) || retiredOn(today);
+        return retiredOn(today);
     }
 
     /** Whether this person's claim counts toward live totals on {@code today}: OPEN, PENDING and
-     *  SETTLED do, except an open (OPEN or PENDING) claim not bound by a statement that is dated within one of the person's holds, or whose person's retirement
+     *  SETTLED do, except an open (OPEN or PENDING) claim not bound by a statement whose person's retirement
      *  date is reached. */
     public boolean counts(Claim claim, LocalDate today) {
         ClaimStatus status = claim.getStatus();
@@ -348,8 +348,7 @@ public class Person {
     }
 
     /** Whether this person's claim counts toward their claimed (and the sheet's claimed-total) on
-     *  {@code today}: as {@link #counts}, except that a hold (the person's or the claim's) does not
-     *  take it out — only its due leaves the totals while held. */
+     *  {@code today}: as {@link #counts} (a hold takes nothing out of either). */
     public boolean countsInClaimed(Claim claim, LocalDate today) {
         ClaimStatus status = claim.getStatus();
         if (!status.counts()) {

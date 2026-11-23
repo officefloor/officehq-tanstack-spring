@@ -31,7 +31,7 @@ public enum ClaimStatus {
     }
 
     /** Whether a claim in this status is still open: OPEN, or PENDING a steward's approval. An open
-     *  claim goes overdue, bears the late charge and is taken out of the totals by a hold. */
+     *  claim goes overdue, bears the late charge and could be held (a hold takes nothing out of the totals). */
     public boolean isOpen() {
         return this == OPEN || this == PENDING;
     }

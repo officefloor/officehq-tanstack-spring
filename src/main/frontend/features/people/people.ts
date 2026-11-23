@@ -16,8 +16,8 @@ export type Person = {
   /** Whether the person has any hold. */
   held: boolean;
   /** The person's holds, in the order made: `from` null is from the start, `to` null is no end
-   *  (both inclusive). Their open claims dated within a hold, and not bound by a statement, count
-   *  in no live total. */
+   *  (both inclusive). A hold in force on the sheet's today takes the person's cut in the pools
+   *  (spread over the other members); it takes nothing out of any total. */
   holds: { from: string | null; to: string | null }[];
   /** Every grade the person has held, earliest first; `from` null is from the start. `grade` is
    *  the one in force on the sheet's today. */
@@ -37,7 +37,7 @@ export type Person = {
   /** The user who may approve or reject the person's PENDING claims as a steward may (null: none). */
   approver?: string | null;
   /** Whether the person's retirement date is reached on the sheet's today: their open claims not
-   *  bound by a statement then count in no live total, as a hold's would. */
+   *  bound by a statement then count in no live total. */
   retiredNow: boolean;
   /** The person's contact (trimmed, lower-cased), or null when they have none. */
   contact: string | null;
@@ -97,9 +97,11 @@ export function usePeople(sheetId: string) {
 }
 
 /** Whether a person's open claim dated on a day (yyyy-mm-dd), not bound by a statement, is left out
- *  of the live totals: dated within one of their holds, or their retirement date is reached. */
-export function leavesOut(person: Person, day: string): boolean {
-  return heldOn(person, day) || person.retiredNow === true;
+ *  of the live totals: their retirement date is reached. A hold leaves nothing out of the totals;
+ *  it only takes the person's cut in the pools. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function leavesOut(person: Person, _day: string): boolean {
+  return person.retiredNow === true;
 }
 
 /** Whether a day (yyyy-mm-dd) falls within any of the person's holds. */

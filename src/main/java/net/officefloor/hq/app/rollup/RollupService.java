@@ -365,15 +365,15 @@ public class RollupService {
     }
 
     /** Whether a person's claim counts, taken at {@code status}: as {@link Person#counts}, by that
-     *  status (OPEN, PENDING and SETTLED do, except a claim open then and now, dated in a hold and
-     *  not bound by a statement, and dated in a hold or with its person's retirement date reached
-     *  on the sheet's {@code today}). */
+     *  status (OPEN, PENDING and SETTLED do, except a claim open then and now, not bound by a
+     *  statement, whose person's retirement date is reached on the sheet's {@code today}; a hold
+     *  takes nothing out). */
     private static boolean countsAsOf(Person p, Claim c, ClaimStatus status, LocalDate today) {
         if (status == null || !status.counts()) {
             return false;
         }
-        // A hold leaves out, as the live rules say, a claim that is open now and not bound by a
-        // statement: one since settled or voided is no longer held back.
+        // A retirement leaves out, as the live rules say, a claim that is open now and not bound by
+        // a statement: one since settled or voided is no longer left out.
         boolean bound = c.isStated();
         return !(status.isOpen() && c.getStatus().isOpen() && !bound && p.leavesOut(c, today));
     }

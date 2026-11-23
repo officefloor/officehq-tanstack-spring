@@ -44,7 +44,7 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   deferredUntil: string | null;
   /** Whether a steward waived the claim's late charge: it then bears none, whatever its overdue state. */
   waived: boolean;
-  /** Whether the claim is held: while open and not bound by a statement it counts in no live total. */
+  /** Whether the claim is held. A hold no longer takes the claim out of any total. */
   held: boolean;
   /** How many proofs the claim has been given. */
   proofs: number;
@@ -101,15 +101,14 @@ export const boundByStatement = (c: Claim): boolean => c.stated;
 
 /** Whether a claim counts toward its person's live totals (and the sheet's and a period's): as
  *  {@link counts}, except that a deferred claim does not, nor does an open claim not bound by a
- *  statement that is dated within one of its person's holds or whose person's retirement date is
- *  reached. */
+ *  statement whose person's retirement date is reached. A hold (the person's or the claim's) takes
+ *  nothing out of the totals. */
 export const countsFor = (c: Claim, person: Person | undefined): boolean =>
-  counts(c) && !c.deferred && !(isOpen(c) && !boundByStatement(c) && (c.held || (person !== undefined && leavesOut(person, c.date))));
+  counts(c) && !c.deferred && !(isOpen(c) && !boundByStatement(c) && (person !== undefined && leavesOut(person, c.date)));
 
 /** Whether a claim counts toward its person's claimed (and the sheet's claimed-total): as
- *  {@link countsFor}, except that a hold (the person's or the claim's) does not take it out —
- *  only the due figures leave the totals while held. A deferred claim, or an open claim not bound
- *  by a statement whose person's retirement date is reached, still does not count. */
+ *  {@link countsFor}: a deferred claim, or an open claim not bound by a statement whose person's
+ *  retirement date is reached, does not count; a hold takes nothing out. */
 export const countsForClaimed = (c: Claim, person: Person | undefined): boolean =>
   counts(c) && !c.deferred && !(isOpen(c) && !boundByStatement(c) && person !== undefined && person.retiredNow === true);
 
@@ -128,15 +127,15 @@ export function statusAsOf(c: Claim, day: string): ClaimStatus | null {
 /** Whether a claim counts toward its person's figure for a period ending on {@code day}: by the
  *  status it had at the end of that day ({@link statusAsOf}) — OPEN, PENDING and SETTLED do — and,
  *  as the live rules say, not while deferred, nor a claim open then and now, dated within one of its
- *  person's holds (or with its person's retirement date reached) and not bound by a statement. */
+ *  person's retirement date reached and not bound by a statement. A hold takes nothing out. */
 export function countsAsOf(c: Claim, person: Person | undefined, day: string): boolean {
   const status = statusAsOf(c, day);
   if (status !== 'OPEN' && status !== 'PENDING' && status !== 'SETTLED') return false;
   if (c.deferred) return false;
-  // A hold leaves out, as the live rules say, a claim open now (and then) and not bound by a
-  // statement: one since settled or voided is no longer held back.
+  // A retirement leaves out, as the live rules say, a claim open now (and then) and not bound by a
+  // statement: one since settled or voided is no longer left out.
   const open = (status === 'OPEN' || status === 'PENDING') && isOpen(c);
-  return !(open && !boundByStatement(c) && (c.held || (person !== undefined && leavesOut(person, c.date))));
+  return !(open && !boundByStatement(c) && (person !== undefined && leavesOut(person, c.date)));
 }
 
 /** The query key for the sheet's claims; loading the sheet resets everything under ['sheet', id]. */
