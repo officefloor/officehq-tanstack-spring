@@ -109,6 +109,23 @@ public class Sheet {
         this.today = today;
     }
 
+    /** A new sheet under another id carrying this sheet's today and settings (dated settings, policy
+     *  date, period numbering, entry date, grace days, pot and the settle-batch count). It starts
+     *  unarchived, with no claim numbers given out and no parent: a clone is not placed in a tree. */
+    public Sheet cloneAs(String newId, String user, Instant at) {
+        Sheet copy = new Sheet(newId, user, at, today);
+        for (SheetSetting s : settings) {
+            copy.settings.add(new SheetSetting(newId, s.getKey(), s.getFrom(), s.getValue()));
+        }
+        copy.policyDate = policyDate;
+        copy.periodNumberingFrom = periodNumberingFrom;
+        copy.entryDate = entryDate;
+        copy.graceDays = graceDays;
+        copy.pot = pot;
+        copy.lastSettleBatch = lastSettleBatch;
+        return copy;
+    }
+
     public String getId() {
         return id;
     }

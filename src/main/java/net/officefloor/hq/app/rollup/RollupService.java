@@ -205,6 +205,24 @@ public class RollupService {
         }
     }
 
+    /** Audit the sheet's figures as they stand, whether or not they moved: a ROLLUP line for every
+     *  person (in list order), then the TOTALS line. */
+    @Transactional(readOnly = true)
+    public void recordAll(String sheetId, String user) {
+        claims.flush();
+        Snapshot now = snapshot(sheetId);
+        for (Figures f : now.people().values()) {
+            audit.recordOnCommit("ROLLUP sheet=" + sheetId + " by=" + user + " person=" + f.name()
+                    + " claimed=" + f.claimed().toPlainString()
+                    + " due-total=" + (f.due() == null ? "n/a" : f.due().toPlainString())
+                    + " overdue-total=" + f.overdue().toPlainString());
+        }
+        audit.recordOnCommit("TOTALS sheet=" + sheetId + " by=" + user
+                + " claimed-total=" + now.claimedTotal().toPlainString()
+                + " due-total=" + now.dueTotal().toPlainString()
+                + " overdue-total=" + now.overdueTotal().toPlainString());
+    }
+
     /** How a claim's live figures round: by the sheet's policy date and the day the claim rounds by
      *  (a correction's is the date of the claim it corrects, found among {@code claims}). */
     public static RoundingMode rounding(Optional<Sheet> sheet, Claim c, Collection<Claim> claims) {

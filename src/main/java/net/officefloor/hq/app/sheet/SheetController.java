@@ -39,8 +39,10 @@ public class SheetController {
     private final SheetService service;
     private final AsOf asOf;
     private final HistoryService history;
+    private final SheetCloneService cloner;
 
-    public SheetController(SheetService service, AsOf asOf, HistoryService history) {
+    public SheetController(SheetService service, AsOf asOf, HistoryService history, SheetCloneService cloner) {
+        this.cloner = cloner;
         this.service = service;
         this.asOf = asOf;
         this.history = history;
@@ -88,6 +90,17 @@ public class SheetController {
     @PostMapping("/{id}/archive")
     public SheetView archive(@PathVariable String id, @Valid @RequestBody ArchiveRequest request) {
         return SheetView.of(service.archive(id.trim(), request.user().trim()));
+    }
+
+    public record CloneRequest(
+            @NotBlank @Size(max = 200) String user,
+            @NotBlank @Size(max = 200) String toSheet) {
+    }
+
+    /** Clone the sheet to another, never-used id (a steward only); returns the clone. */
+    @PostMapping("/{id}/clone")
+    public SheetView cloneSheet(@PathVariable String id, @Valid @RequestBody CloneRequest request) {
+        return SheetView.of(cloner.cloneSheet(id.trim(), request.user().trim(), request.toSheet().trim()));
     }
 
     /** Change the sheet's today. */
