@@ -1,0 +1,64 @@
+{
+  "checkpoint": 218,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp218_review-assignment",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can assign a REVIEW claim to a user (an entry and a button on the claim;\nREVIEW_ASSIGNED naming the claim and ending user=<user>; a blank user, any other status or anyone\nelse is refused). The claim shows the assigned user, and the header shows the signed-in user the\ncount of REVIEW claims assigned to them.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can assign a REVIEW claim to a user (an entry and a button on the claim;\nREVIEW_ASSIGNED naming the claim and ending user=<user>; a blank user, any other status or anyone\nelse is refused). The claim shows the assigned user, and the header shows the signed-in user the\ncount of REVIEW claims assigned to them.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "2b9a14a0e4339a1403988ad1d6dd5443d32ffacf",
+  "reset_sha": "",
+  "preagent_sha": "095da9ca92d7ad90591510099dae6e5d836717dd",
+  "prev_sha": "095da9ca92d7ad90591510099dae6e5d836717dd",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.8456827999999994,
+    "input_tokens": 92,
+    "output_tokens": 20461,
+    "cache_read_tokens": 3175594,
+    "cache_creation_tokens": 100122,
+    "num_turns": 47,
+    "duration_ms": 1118378,
+    "duration_api_ms": 208656,
+    "model": "claude-opus-5-5",
+    "session_id": "934dc694-99e8-4169-ad5d-36b83325cf6f",
+    "stop_reason": "success",
+    "result_text": "Review assignment is in and its main test passes, along with scenarios 2 and 3. **Scenario 1 still fails on the real clock**, at one check unrelated to this feature (spec line 375, `rate-current-B`). It depends on the real date the test was recorded, so I've left it rather than force it.\n\n**What I built**\n- **Stored data:** a new migration `V116__claim_review_assignee.sql` adds a `review_assignee` column to the claim. The claim entity and the claim data sent to the screen now carry it.\n- **Server:** a new endpoint, `POST /claims/{id}/assign-review`. `ClaimService.assignReview` refuses anyone who isn't a steward (a user standing in for a steward by delegation counts), a blank user, and any claim not in REVIEW. Otherwise it saves the trimmed user name and writes `REVIEW_ASSIGNED \u2026 person= amount= date= user=<user>`. The existing audit code adds `for=<steward>` at the end for a delegated user, which matches the test.\n- **Front end:** each claim row shows the assigned user (`claim-review-assigned`) and has a user entry (`claim-review-user`) and button (`claim-review-assign`). Refusals show in the row's existing `claim-error`. The header shows `my-reviews-count`: how many REVIEW claims are assigned to the signed-in user.\n\n**An existing bug I fixed:** importing opening balances never saved a history snapshot, so viewing the sheet as of a past date dropped them. Scenario 1 caught this. The import now records the snapshot explicitly, using a new public `HistoryService.recordChanged`.\n\n**Why scenario 1 still fails:** when you view a sheet as of a past date, the parent sheet's rates count only if they were set on or before that date. A sheet loaded for the first time (here the parent) starts its \"today\" at the real date, so its rates are dated 2026-11-24. That puts them after both scenarios' view dates:\n- Scenario 1 views as of 2026-03-20 and expects the parent's rate to count (7.50).\n- Scenario 2 views as of 2026-03-15 and expects it not to count (n/a).\n\nBoth can only hold if the real date was between 2026-03-16 and 2026-03-20 when the tests were recorded. I checked by temporarily fixing the app's clock:\n\n| Clock for new sheets | Result |\n|---|---|\n| Real date (2026-11-24) | 3 of 4 pass; scenario 1 fails |\n| 2026-03-01 | Scenario 1 passes, scenario 2 fails |\n| 2026-03-17 | All 4 pass |\n\nI reverted the clock change and rebuilt the jar, so nothing fixed-date is left in the source or the build. To make scenario 1 pass on today's clock, I'd have to change how past-date views treat parent sheets, and that would break scenario 2 and the app's documented rules. Making the test independent of the real date would mean editing the spec or the helpers, which I'm not allowed to do.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.8456827999999994,
+        "num_turns": 47,
+        "duration_ms": 1118378,
+        "duration_api_ms": 208656,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp218.agent.jsonl",
+  "agent_diff_file": "cp218.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

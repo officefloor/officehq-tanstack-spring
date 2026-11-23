@@ -1,0 +1,308 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 516bcce..152a495 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -29,7 +29,7 @@ const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
+ 
+ /** What a claim's controls do: move it to a status, or a steward's approve or reject. */
+ type Move = { kind: 'status'; status: ClaimStatus; voidReason?: string; settleOn?: string } | { kind: 'approve' } | { kind: 'reject'; reason: string }
+-  | { kind: 'review' }
++  | { kind: 'review' } | { kind: 'assignReview'; assignee: string }
+   | { kind: 'reassign'; personId: number } | { kind: 'resettle' } | { kind: 'defer'; until: string } | { kind: 'waive' } | { kind: 'hold' }
+   | { kind: 'proof'; proofKind: string } | { kind: 'remind' } | { kind: 'split'; amount: string } | { kind: 'settlePart'; amount: string } | { kind: 'redate'; date: string }
+   | { kind: 'comment'; text: string } | { kind: 'delete' } | { kind: 'restore' }
+@@ -108,6 +108,12 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
+     return 'This claim cannot be deferred: only an OPEN claim in an open period can be deferred, to a date after today.';
+   }
+   if (move.kind === 'reject') return 'This claim cannot be rejected: only a steward or the person\'s approver can reject a PENDING claim.';
++  if (forbidden && move.kind === 'assignReview') return 'Only a steward can assign a claim\'s review.';
++  if (move.kind === 'assignReview') {
++    return move.assignee.trim() === ''
++      ? 'Name the user to assign this review to.'
++      : 'This review cannot be assigned: only a claim in REVIEW can be assigned.';
++  }
+   if (move.kind === 'review') {
+     return 'This claim cannot be reviewed: only a steward can review a claim in REVIEW, in an open period.';
+   }
+@@ -159,6 +165,7 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
+   editor: EditorControls }) {
+   const [error, setError] = useState('');
+   const [reason, setReason] = useState('');
++  const [reviewUser, setReviewUser] = useState('');
+   const [to, setTo] = useState('');
+   const [deferUntil, setDeferUntil] = useState('');
+   const [splitAmount, setSplitAmount] = useState('');
+@@ -188,6 +195,8 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
+           ? postJson<Claim>(`${base}/approve`, { user })
+           : m.kind === 'review'
+           ? postJson<Claim>(`${base}/review`, { user })
++          : m.kind === 'assignReview'
++          ? postJson<Claim>(`${base}/assign-review`, { user, assignee: m.assignee })
+           : m.kind === 'proof'
+           ? postJson<Claim>(`${base}/proofs`, { user, kind: m.proofKind === '' ? null : m.proofKind })
+           : m.kind === 'delete'
+@@ -221,6 +230,7 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
+             : postJson<Claim>(`${base}/reject`, { user, reason: m.reason }),
+     onSuccess: async (_c, m) => {
+       if (m.kind === 'reject') setReason('');
++      if (m.kind === 'assignReview') setReviewUser('');
+       if (m.kind === 'status' && m.status === 'VOID') setVoidReason('');
+       if (m.kind === 'status' && m.status === 'SETTLED') setSettleOn('');
+       if (m.kind === 'defer') setDeferUntil('');
+@@ -346,6 +356,31 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
+       <button type="button" data-testid="claim-review" disabled={move.isPending} onClick={() => run({ kind: 'review' })}>
+         Review
+       </button>{' '}
++      reviewer <span data-testid="claim-review-assigned">{claim.reviewAssignee ?? ''}</span>{' '}
++      <input
++        aria-label="Assign review to"
++        placeholder="Reviewer"
++        data-testid="claim-review-user"
++        value={reviewUser}
++        onChange={(e) => {
++          setReviewUser(e.target.value);
++          setError('');
++        }}
++      />{' '}
++      <button
++        type="button"
++        data-testid="claim-review-assign"
++        disabled={move.isPending}
++        onClick={() => {
++          if (reviewUser.trim() === '') {
++            setError('Name the user to assign this review to.');
++            return;
++          }
++          run({ kind: 'assignReview', assignee: reviewUser.trim() });
++        }}
++      >
++        Assign review
++      </button>{' '}
+       <input
+         aria-label="Reject reason"
+         placeholder="Reason"
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 80fa2d2..d758581 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -70,6 +70,8 @@ export type Claim = { id: number; personId: number; amount: string; date: string
+   /** The people the claim is shared with, in the order shared, each with their share (a percent,
+    *  two decimals): each holds that part of the claim's due; its own person keeps the rest. */
+   shares: ClaimShare[];
++  /** The user a steward assigned the claim to while in REVIEW; null when never assigned. */
++  reviewAssignee: string | null;
+ };
+ 
+ /** A holder of a part of a claim: the person and their share (two decimals). */
+diff --git a/src/main/frontend/features/header/header.slot.tsx b/src/main/frontend/features/header/header.slot.tsx
+index 79d0054..a1f211b 100644
+--- a/src/main/frontend/features/header/header.slot.tsx
++++ b/src/main/frontend/features/header/header.slot.tsx
+@@ -52,7 +52,8 @@ function useMyCrewTotal(sheetId: string, user: string, people: Person[]): string
+ /**
+  * The sheet's header counters, shown at all times: the people on the sheet (retired included),
+  * the claims in each status (as the summary counts them), and the sheet's due- and overdue-totals
+- * (as the rollups show them), and the signed-in user's own due- and overdue-totals and crew total.
++ * (as the rollups show them), and the signed-in user's own due- and overdue-totals, crew total and count of REVIEW claims
++ * assigned to them.
+  */
+ function Header({ sheetId, user }: { sheetId: string; user: string }) {
+   const people = usePeople(sheetId).data ?? [];
+@@ -61,6 +62,7 @@ function Header({ sheetId, user }: { sheetId: string; user: string }) {
+   const overdue = useSheetOverdue(sheetId, user);
+   const mine = useMyFigures(sheetId, user, people);
+   const myCrew = useMyCrewTotal(sheetId, user, people);
++  const myReviews = claims.filter((c) => c.status === 'REVIEW' && c.reviewAssignee === user).length;
+   return (
+     <header data-testid="header">
+       <span>
+@@ -86,6 +88,9 @@ function Header({ sheetId, user }: { sheetId: string; user: string }) {
+       </span>{' '}
+       <span>
+         My crew due total: <strong data-testid="my-crew-due-total">{myCrew}</strong>
++      </span>{' '}
++      <span>
++        My reviews: <strong data-testid="my-reviews-count">{myReviews}</strong>
+       </span>
+     </header>
+   );
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 9433d5b..093e203 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -137,6 +137,10 @@ public class Claim {
+     @Column(name = "reminded_on")
+     private LocalDate remindedOn;
+ 
++    /** The user a steward assigned the claim to while in REVIEW; null when never assigned. */
++    @Column(name = "review_assignee", length = 200)
++    private String reviewAssignee;
++
+     /** Whether the claim was ever escalated (a claim is escalated at most once). */
+     @Column(name = "escalated", nullable = false)
+     private boolean escalated;
+@@ -259,6 +263,14 @@ public class Claim {
+         this.waived = waived;
+     }
+ 
++    public String getReviewAssignee() {
++        return reviewAssignee;
++    }
++
++    public void setReviewAssignee(String reviewAssignee) {
++        this.reviewAssignee = reviewAssignee;
++    }
++
+     public boolean isHeld() {
+         return held;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 1b85440..e2e2989 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -53,7 +53,8 @@ public class ClaimController {
+             String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
+             List<String> tags, String voidReason, List<CommentLine> comments, String editedBy,
+             Long settleBatch, List<LineView> lines, Long added, boolean waived, String statedLate,
+-            int proofReceipts, int proofPhotos, boolean held, List<ShareView> shares) {
++            int proofReceipts, int proofPhotos, boolean held, List<ShareView> shares,
++            String reviewAssignee) {
+         /** {@code deferred} is whether the claim's deferral date is still after the sheet's
+          *  {@code today} (whatever its status since), and
+          *  {@code deferredUntil} the date it was last deferred until (null when never deferred). */
+@@ -78,7 +79,7 @@ public class ClaimController {
+                     c.getSettleBatch(), lines.stream().map(LineView::of).toList(), c.getAddedStamp(), c.isWaived(),
+                     c.getStatedLate() == null ? null : c.getStatedLate().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                     c.getProofReceipts(), c.getProofPhotos(), c.isHeld(),
+-                    c.getShareList().stream().map(ShareView::of).toList());
++                    c.getShareList().stream().map(ShareView::of).toList(), c.getReviewAssignee());
+         }
+     }
+ 
+@@ -182,6 +183,10 @@ public class ClaimController {
+     public record RemindRequest(@NotBlank @Size(max = 200) String user) {
+     }
+ 
++    /** A claim in REVIEW assigned to a user. */
++    public record AssignReviewRequest(@NotBlank @Size(max = 200) String user, @Size(max = 200) String assignee) {
++    }
++
+     /** A split of an amount off an OPEN claim into a new OPEN claim. */
+     public record SplitRequest(@NotBlank @Size(max = 200) String user,
+             @NotNull @Digits(integer = 12, fraction = 2) BigDecimal amount) {
+@@ -302,6 +307,14 @@ public class ClaimController {
+         return view(sheetId.trim(), service.review(sheetId.trim(), request.user().trim(), id));
+     }
+ 
++    /** A steward assigns a claim in REVIEW to a user; refused (400/403/409) otherwise. */
++    @PostMapping("/claims/{id}/assign-review")
++    public ClaimView assignReview(@PathVariable String sheetId, @PathVariable long id,
++            @Valid @RequestBody AssignReviewRequest request) {
++        return view(sheetId.trim(), service.assignReview(sheetId.trim(), request.user().trim(), id,
++                request.assignee()));
++    }
++
+     /** A steward rejects a PENDING claim with a reason (it is OPEN again); refused (403/409) otherwise. */
+     @PostMapping("/claims/{id}/reject")
+     public ClaimView reject(@PathVariable String sheetId, @PathVariable long id,
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index a69cae0..f514eb5 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -682,6 +682,33 @@ public class ClaimService {
+         return saved;
+     }
+ 
++    /**
++     * A steward assigns a claim in REVIEW to a user (trimmed): the claim shows them as its reviewer.
++     * REVIEW_ASSIGNED is written, ending with {@code user=<the assignee>}. A blank user, a claim in
++     * any other status, or anyone but a steward, is refused.
++     */
++    @Transactional
++    public Claim assignReview(String sheetId, String user, long id, String assignee) {
++        sheets.lock(sheetId, user);
++        Claim claim = claims.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
++        if (roles.roleOf(sheetId, user) != Role.STEWARD) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can assign a review");
++        }
++        if (assignee == null || assignee.isBlank()) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Name the user to assign the review to");
++        }
++        if (claim.getStatus() != ClaimStatus.REVIEW) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a claim in REVIEW can be assigned");
++        }
++        Person person = person(sheetId, claim.getPersonId());
++        claim.setReviewAssignee(assignee.trim());
++        Claim saved = claims.saveAndFlush(claim);
++        audit.recordOnCommit(auditLine("REVIEW_ASSIGNED", sheetId, user, person, saved, saved.getNumber())
++                + " user=" + saved.getReviewAssignee());
++        return saved;
++    }
++
+     /** Whether a claim being opened has a due (as the screen shows it) above the review threshold in
+      *  force on its date (a due of n/a is above no threshold). */
+     private boolean aboveReviewThreshold(String sheetId, String user, Claim claim) {
+diff --git a/src/main/java/net/officefloor/hq/app/history/HistoryService.java b/src/main/java/net/officefloor/hq/app/history/HistoryService.java
+index e193bea..c0d2cf4 100644
+--- a/src/main/java/net/officefloor/hq/app/history/HistoryService.java
++++ b/src/main/java/net/officefloor/hq/app/history/HistoryService.java
+@@ -75,6 +75,12 @@ public class HistoryService {
+                 removed ? null : JSON.writeValueAsString(entity));
+     }
+ 
++    /** Record a snapshot of an entity whose only change was to one of its collections, which fires
++     *  no update callback of its own; call it after the change is flushed, within its transaction. */
++    public void recordChanged(Object entity) {
++        record(entity, false);
++    }
++
+     /** The sheet of the pool or crew ({@code table}) an entity belongs to through its {@code field}. */
+     private String ownerSheet(Object entity, String field, String table) {
+         String owner = field(entity, field);
+diff --git a/src/main/java/net/officefloor/hq/app/period/OpeningImportService.java b/src/main/java/net/officefloor/hq/app/period/OpeningImportService.java
+index 30599b0..f72b4f2 100644
+--- a/src/main/java/net/officefloor/hq/app/period/OpeningImportService.java
++++ b/src/main/java/net/officefloor/hq/app/period/OpeningImportService.java
+@@ -2,8 +2,10 @@ package net.officefloor.hq.app.period;
+ 
+ import java.math.BigDecimal;
+ import java.util.ArrayList;
++import java.util.LinkedHashSet;
+ import java.util.List;
+ import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.history.HistoryService;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
+ import net.officefloor.hq.app.sheet.SheetService;
+@@ -32,8 +34,11 @@ public class OpeningImportService {
+     private final PeriodRepository periods;
+     private final SheetService sheets;
+     private final Audit audit;
++    private final HistoryService history;
+ 
+-    public OpeningImportService(PersonRepository people, PeriodRepository periods, SheetService sheets, Audit audit) {
++    public OpeningImportService(PersonRepository people, PeriodRepository periods, SheetService sheets, Audit audit,
++            HistoryService history) {
++        this.history = history;
+         this.people = people;
+         this.periods = periods;
+         this.sheets = sheets;
+@@ -60,6 +65,9 @@ public class OpeningImportService {
+                     + " period=" + l.period().getName() + " amount=" + l.amount().toPlainString());
+         }
+         periods.flush();
++        // Only the periods' openings changed, which fires no update callback: journal them here so
++        // the sheet as of a date shows them.
++        new LinkedHashSet<>(lines.stream().map(Line::period).toList()).forEach(history::recordChanged);
+         return lines.size();
+     }
+ 
+diff --git a/src/main/resources/db/migration/V116__claim_review_assignee.sql b/src/main/resources/db/migration/V116__claim_review_assignee.sql
+new file mode 100644
+index 0000000..ef0a925
+--- /dev/null
++++ b/src/main/resources/db/migration/V116__claim_review_assignee.sql
+@@ -0,0 +1,2 @@
++-- The user a steward assigned a claim in REVIEW to; null when never assigned.
++ALTER TABLE claim ADD COLUMN review_assignee VARCHAR(200);
