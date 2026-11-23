@@ -414,7 +414,8 @@ public class Sheet {
     private BigDecimal lateCharge(Claim claim, String grade, BigDecimal figure, boolean open) {
         BigDecimal none = BigDecimal.ZERO.setScale(2);
         // A correction (a negative amount) carries no late charge.
-        if (figure == null || today == null || !open || claim.isCorrection()) {
+        // A claim whose late charge was waived bears none.
+        if (figure == null || today == null || !open || claim.isCorrection() || claim.isWaived()) {
             return none;
         }
         // Lateness counts from the due-by plus the grace of the claim's grade on its date.

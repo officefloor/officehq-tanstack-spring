@@ -39,6 +39,8 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   deferred: boolean;
   /** The date the claim was last deferred until (yyyy-mm-dd), kept once it has passed; null when never deferred. */
   deferredUntil: string | null;
+  /** Whether a steward waived the claim's late charge: it then bears none, whatever its overdue state. */
+  waived: boolean;
   /** How many proofs the claim has been given. */
   proofs: number;
   /** For a claim split off another, the number of the claim it was split from; else null. */

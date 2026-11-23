@@ -97,7 +97,8 @@ function daysBetween(from: string, to: string): number {
  *  before it (compounding), each rounded as the claim rounds by the policy date; 0 when not overdue or no figure. */
 export function lateCharge(claim: Claim, figure: bigint | null, late: Late): bigint {
   // A correction (a negative amount) carries no late charge.
-  if (figure === null || hundredths(claim.amount) < 0n || !isOverdue(claim, late)) return 0n;
+  // A claim whose late charge a steward waived bears none, whatever its overdue state.
+  if (figure === null || claim.waived || hundredths(claim.amount) < 0n || !isOverdue(claim, late)) return 0n;
   const from = lateFrom(claim, late);
   const periods = Math.floor(daysBetween(from, late.today) / 30);
   const rounds = late.roundsBy(claim);

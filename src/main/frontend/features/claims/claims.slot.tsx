@@ -29,7 +29,7 @@ const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
 /** What a claim's controls do: move it to a status, or a steward's approve or reject. */
 type Move = { kind: 'status'; status: ClaimStatus; voidReason?: string } | { kind: 'approve' } | { kind: 'reject'; reason: string }
   | { kind: 'review' }
-  | { kind: 'reassign'; personId: number } | { kind: 'resettle' } | { kind: 'defer'; until: string }
+  | { kind: 'reassign'; personId: number } | { kind: 'resettle' } | { kind: 'defer'; until: string } | { kind: 'waive' }
   | { kind: 'proof' } | { kind: 'remind' } | { kind: 'split'; amount: string } | { kind: 'redate'; date: string }
   | { kind: 'comment'; text: string } | { kind: 'delete' } | { kind: 'restore' }
   | { kind: 'line'; label: string; qty: string; unit: string };
@@ -84,6 +84,11 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
   }
   if (move.kind === 'resettle') {
     return 'This claim cannot be re-settled: only a steward can re-settle a SETTLED claim in an open period.';
+  }
+  if (move.kind === 'waive') {
+    return claim.waived
+      ? 'This claim\'s late charge is already waived.'
+      : 'This claim\'s late charge cannot be waived: only a steward can waive it, on an OPEN or PENDING claim.';
   }
   if (move.kind === 'defer') {
     return 'This claim cannot be deferred: only an OPEN claim in an open period can be deferred, to a date after today.';
@@ -174,6 +179,8 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
           ? postJson<Claim>(`${base}/lines`, { user, label: m.label, qty: m.qty, unit: m.unit })
           : m.kind === 'resettle'
           ? postJson<Claim>(`${base}/resettle`, { user })
+          : m.kind === 'waive'
+          ? postJson<Claim>(`${base}/waive`, { user })
           : m.kind === 'defer'
           ? postJson<Claim>(`${base}/defer`, { user, until: m.until })
           : m.kind === 'redate'
@@ -444,6 +451,15 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
         }}
       >
         Comment
+      </button>{' '}
+      waived <span data-testid="claim-waived">{claim.waived ? 'yes' : 'no'}</span>{' '}
+      <button
+        type="button"
+        data-testid="claim-waive"
+        disabled={move.isPending}
+        onClick={() => run({ kind: 'waive' })}
+      >
+        Waive late charge
       </button>{' '}
       deferred <span data-testid="claim-deferred">{claim.deferred ? 'yes' : 'no'}</span>{' '}
       until <span data-testid="claim-deferred-until">{claim.deferredUntil ?? ''}</span>{' '}

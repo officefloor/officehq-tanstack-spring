@@ -112,6 +112,10 @@ public class Claim {
     @Column(name = "settle_batch")
     private Long settleBatch;
 
+    /** Whether a steward waived the claim's late charge: it then bears none, whatever its overdue state. */
+    @Column(name = "waived", nullable = false)
+    private boolean waived;
+
     /** Whether the claim was added while its period was soft-closed. */
     @Column(name = "late_entry", nullable = false)
     private boolean lateEntry;
@@ -182,6 +186,14 @@ public class Claim {
 
     public void setRemindedOn(LocalDate remindedOn) {
         this.remindedOn = remindedOn;
+    }
+
+    public boolean isWaived() {
+        return waived;
+    }
+
+    public void setWaived(boolean waived) {
+        this.waived = waived;
     }
 
     public boolean isLateEntry() {

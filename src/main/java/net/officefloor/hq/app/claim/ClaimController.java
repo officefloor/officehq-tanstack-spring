@@ -51,7 +51,7 @@ public class ClaimController {
             LocalDate dueBy, List<LogLine> log, boolean deferred, LocalDate deferredUntil, int proofs,
             String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
             List<String> tags, String voidReason, List<CommentLine> comments, String editedBy,
-            Long settleBatch, List<LineView> lines, Long added) {
+            Long settleBatch, List<LineView> lines, Long added, boolean waived) {
         /** {@code deferred} is whether the claim's deferral date is still after the sheet's
          *  {@code today} (whatever its status since), and
          *  {@code deferredUntil} the date it was last deferred until (null when never deferred). */
@@ -73,7 +73,7 @@ public class ClaimController {
                     c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(),
                     c.getTags() == null ? List.of() : List.of(c.getTags().split(",")), c.getVoidReason(),
                     comments.stream().map(CommentLine::of).toList(), c.getEditedBy(),
-                    c.getSettleBatch(), lines.stream().map(LineView::of).toList(), c.getAddedStamp());
+                    c.getSettleBatch(), lines.stream().map(LineView::of).toList(), c.getAddedStamp(), c.isWaived());
         }
     }
 
@@ -146,6 +146,10 @@ public class ClaimController {
     }
 
     /** A steward's re-dating of an OPEN or PENDING claim. */
+    /** A steward's waiver of a claim's late charge. */
+    public record WaiveRequest(@NotBlank @Size(max = 200) String user) {
+    }
+
     public record RedateRequest(@NotBlank @Size(max = 200) String user, @NotNull LocalDate date) {
     }
 
@@ -303,6 +307,13 @@ public class ClaimController {
     public ClaimView defer(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody DeferRequest request) {
         return view(sheetId.trim(), service.defer(sheetId.trim(), request.user().trim(), id, request.until()));
+    }
+
+    /** A steward waives an OPEN or PENDING claim's late charge; refused (403/409) otherwise. */
+    @PostMapping("/claims/{id}/waive")
+    public ClaimView waive(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody WaiveRequest request) {
+        return view(sheetId.trim(), service.waive(sheetId.trim(), request.user().trim(), id));
     }
 
     /** A steward re-dates an OPEN or PENDING claim; refused (403/409) otherwise. */

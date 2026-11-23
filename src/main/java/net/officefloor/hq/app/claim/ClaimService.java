@@ -779,6 +779,33 @@ public class ClaimService {
     }
 
     /**
+     * A steward waives an OPEN or PENDING claim's late charge: from then on it bears none, whatever
+     * its overdue state. Anyone else, any other status, or a claim already waived is refused.
+     */
+    @Transactional
+    public Claim waive(String sheetId, String user, long id) {
+        sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (roles.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can waive a claim's late charge");
+        }
+        if (claim.getStatus() != ClaimStatus.OPEN && claim.getStatus() != ClaimStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only an OPEN or PENDING claim's late charge can be waived");
+        }
+        if (claim.isWaived()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This claim's late charge is already waived");
+        }
+        Person person = person(sheetId, claim.getPersonId());
+        claim.setWaived(true);
+        Claim saved = claims.saveAndFlush(claim);
+        audit.recordOnCommit(auditLine("CLAIM_WAIVED", sheetId, user, person, saved, saved.getNumber()));
+        rollup.recordChanges(sheetId, user, before);
+        return saved;
+    }
+
+    /**
      * A steward re-dates an OPEN or PENDING claim. Its due-by stays as it was fixed and a figure a
      * statement bound it to stays bound; as a claim belongs to the period its due-by falls in, its
      * period and number stay too. A date after the person's retirement, or a claim whose due-by is
