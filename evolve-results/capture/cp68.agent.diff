@@ -1,0 +1,67 @@
+diff --git a/src/main/frontend/features/patrons/patrons.slot.tsx b/src/main/frontend/features/patrons/patrons.slot.tsx
+index cca5071..8398fc3 100644
+--- a/src/main/frontend/features/patrons/patrons.slot.tsx
++++ b/src/main/frontend/features/patrons/patrons.slot.tsx
+@@ -6,10 +6,9 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { useClaims } from '../claims/claims';
+ import { usePeople } from '../people/people';
+ import type { Person } from '../people/people';
+-import { showHundredths, useCap, useFloor, useRateOn } from '../rates/rates';
+-import { personDue } from '../rates/rates.slot';
++import type { Claim } from '../claims/claims';
++import { hundredths, showHundredths } from '../rates/rates';
+ import { useSheetToday } from '../sheet/sheetToday';
+-import { useLate } from '../terms/terms';
+ import { patronsKey, usePatrons } from './patrons';
+ import type { PatronLink } from './patrons';
+ 
+@@ -25,17 +24,31 @@ function patronsOf(person: Person, links: PatronLink[], people: Person[]): Perso
+     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+ }
+ 
+-/** A person's patrons (names, sorted), their backing — the patrons' due-totals added up, skipping
+- *  n/a, 0.00 with no patrons — and the control that names another person on the sheet as a patron. */
++/** The first day (yyyy-mm-dd) of the 90 days up to and including {@code today}. */
++function windowStart(today: string): string {
++  const d = new Date(`${today}T00:00:00Z`);
++  d.setUTCDate(d.getUTCDate() - 89);
++  return d.toISOString().slice(0, 10);
++}
++
++/** A patron's settled figure: their SETTLED claims dated within the 90 days up to and including the
++ *  sheet's today, each at its frozen figure, added up; 0.00 with none. */
++function settledFigure(patron: Person, claims: Claim[], today: string): bigint {
++  if (!today) return 0n;
++  const from = windowStart(today);
++  return claims
++    .filter((c) => c.personId === patron.id && c.status === 'SETTLED' && c.settledDue !== null
++      && c.date >= from && c.date <= today)
++    .reduce((acc, c) => acc + hundredths(c.settledDue as string), 0n);
++}
++
++/** A person's patrons (names, sorted), their backing — the patrons' settled figures added up
++ *  (see settledFigure), 0.00 with no patrons — and the control that names another person on the sheet as a patron. */
+ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+   const people = usePeople(sheetId).data ?? [];
+   const links = usePatrons(sheetId).data ?? [];
+   const claims = useClaims(sheetId).data ?? [];
+-  const rate = useRateOn(sheetId);
+   const today = useSheetToday(sheetId, user);
+-  const floor = useFloor(sheetId);
+-  const late = useLate(sheetId, user);
+-  const cap = useCap(sheetId);
+   const [chosen, setChosen] = useState('');
+   const [error, setError] = useState('');
+   const queryClient = useQueryClient();
+@@ -55,10 +68,7 @@ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: strin
+   });
+ 
+   const patrons = patronsOf(person, links, people);
+-  const backing = patrons.reduce(
+-    (acc, p) => acc + (personDue(p, claims, rate, today, floor, late, cap) ?? 0n),
+-    0n,
+-  );
++  const backing = patrons.reduce((acc, p) => acc + settledFigure(p, claims, today), 0n);
+   const others = people.filter((p) => p.id !== person.id);
+ 
+   return (
