@@ -4,9 +4,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
 import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetMain } from '../../slots/defs/sheetMain';
-import { asNumber, useSearchParam } from '../../url/useSearchParam';
+import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
-import { GRADES, peopleKey, usePeople } from './people';
+import { GRADES, SHOW_RETIRED, peopleKey, usePeople } from './people';
 import type { Person } from './people';
 import { AMOUNT, claimsKey } from '../claims/claims';
 
@@ -96,6 +96,8 @@ const EMPTY: Fields = { name: '', grade: 'A' };
 /** The sheet's people: a form that adds a person (or edits the one opened), and the list. */
 function People({ sheetId, user }: { sheetId: string; user: string }) {
   const people = usePeople(sheetId);
+  // Retired people are left out of the list unless "show retired" is on.
+  const [showRetired] = useSearchParam(SHOW_RETIRED, asFlag);
   // Which person's editor is open lives in the URL.
   const [editingId, setEditingId] = useSearchParam('editPerson', asNumber);
   const [fields, setFields] = useState<Fields>(EMPTY);
@@ -217,7 +219,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
           </tr>
         </thead>
         <tbody>
-          {(people.data ?? []).map((p) => (
+          {(people.data ?? []).filter((p) => showRetired || !p.retired).map((p) => (
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name">{p.name}</td>
               <td data-testid="person-grade">{p.grade}</td>

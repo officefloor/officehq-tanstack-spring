@@ -53,6 +53,7 @@ public class ClaimService {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = person(sheetId, personId);
         LocalDate day = dateOrToday(sheetId, date);
+        requireNotRetired(person, day);
         periods.requireOpen(sheetId, day);
         Claim saved = claims.saveAndFlush(new Claim(sheetId, personId, amount, day, noteOf(note)));
         audit("CLAIM_ADDED", sheetId, user, person, saved);
@@ -75,6 +76,7 @@ public class ClaimService {
         // Neither the claim's date now nor the one it moves to may be in a closed period.
         periods.requireOpen(sheetId, claim.getDate());
         periods.requireOpen(sheetId, day);
+        requireNotRetired(person(sheetId, claim.getPersonId()), day);
         claim.setAmount(amount);
         claim.setDate(day);
         claim.setNote(noteOf(note));
@@ -130,6 +132,14 @@ public class ClaimService {
         audit.recordOnCommit(line);
         rollup.recordChanges(sheetId, user, before);
         return saved;
+    }
+
+    /** Refuses a claim dated after the person's retirement date. */
+    private static void requireNotRetired(Person person, LocalDate day) {
+        if (!person.acceptsClaimOn(day)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The claim is dated after the person's retirement date");
+        }
     }
 
     private Person person(String sheetId, long personId) {

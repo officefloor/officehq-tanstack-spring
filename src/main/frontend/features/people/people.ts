@@ -1,8 +1,19 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 
-/** `version` counts the person's saves; an edit sends the version it loaded. */
-export type Person = { id: number; name: string; grade: string; version: number };
+/** `version` counts the person's saves; an edit sends the version it loaded. `retiredFrom` is the
+ *  date the person is retired from (null while not retired); a date set means retired at once. */
+export type Person = {
+  id: number;
+  name: string;
+  grade: string;
+  version: number;
+  retired: boolean;
+  retiredFrom: string | null;
+};
+
+/** The search-param key of the "show retired" toggle: off unless set; loading a sheet leaves it. */
+export const SHOW_RETIRED = 'showRetired';
 
 export const GRADES = ['A', 'B', 'C'] as const;
 

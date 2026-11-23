@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
 import java.util.List;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -30,9 +31,16 @@ public class PersonController {
             Long version) {
     }
 
-    public record PersonView(long id, String name, String grade, long version) {
+    /** A retirement: the date the person is retired from; a null date is the sheet's today. */
+    public record RetireRequest(@NotBlank @Size(max = 200) String user, LocalDate from) {
+    }
+
+    /** {@code retiredFrom} is null while the person is not retired; {@code retired} is whether a date is set. */
+    public record PersonView(long id, String name, String grade, long version, boolean retired,
+            LocalDate retiredFrom) {
         static PersonView of(Person p) {
-            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion());
+            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(), p.isRetired(),
+                    p.getRetiredFrom());
         }
     }
 
@@ -59,6 +67,13 @@ public class PersonController {
             @Valid @RequestBody PersonRequest request) {
         return PersonView.of(service.update(sheetId.trim(), request.user().trim(), id, request.version(),
                 request.name(), request.grade()));
+    }
+
+    /** Retire the person from a date (the sheet's today when none is given). */
+    @PostMapping("/{id}/retire")
+    public PersonView retire(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody RetireRequest request) {
+        return PersonView.of(service.retire(sheetId.trim(), request.user().trim(), id, request.from()));
     }
 
     /** A save racing another save of the same person lost: refused as a stale edit. */
