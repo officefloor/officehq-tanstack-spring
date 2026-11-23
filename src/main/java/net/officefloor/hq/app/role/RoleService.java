@@ -378,6 +378,24 @@ public class RoleService {
         return saved;
     }
 
+    /** The sheet's alert threshold, or null when blank (off). */
+    @Transactional(readOnly = true)
+    public BigDecimal alertThreshold(String sheetId) {
+        return sheetRepository.findById(sheetId).map(Sheet::getAlertThreshold).orElse(null);
+    }
+
+    /** Set the sheet's alert threshold (two decimals); null (blank) is off. Not dated. */
+    @Transactional
+    public Sheet setAlertThreshold(String sheetId, String user, BigDecimal threshold) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        BigDecimal value = threshold == null ? null : threshold.setScale(2, RoundingMode.UNNECESSARY);
+        sheet.setAlertThreshold(value);
+        Sheet saved = sheetRepository.saveAndFlush(sheet);
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=alert-threshold value="
+                + (value == null ? "" : value.toPlainString()));
+        return saved;
+    }
+
     /** The sheet's parent sheet id, or null when none. */
     @Transactional(readOnly = true)
     public String parent(String sheetId) {

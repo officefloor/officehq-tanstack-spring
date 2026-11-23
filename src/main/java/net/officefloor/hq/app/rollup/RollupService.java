@@ -203,6 +203,29 @@ public class RollupService {
                     + " due-total=" + after.dueTotal().toPlainString()
                     + " overdue-total=" + after.overdueTotal().toPlainString());
         }
+        recordAlerts(sheetId, user, before, after);
+    }
+
+    /** Audit an ALERT line (in list order) for each person whose due-total went from at or below
+     *  the sheet's alert threshold (or none) to above it; nothing when the threshold is off. A
+     *  person already above it is not alerted again until they have been at or below it. */
+    private void recordAlerts(String sheetId, String user, Snapshot before, Snapshot after) {
+        BigDecimal threshold = sheets.findById(sheetId).map(Sheet::getAlertThreshold).orElse(null);
+        if (threshold == null) {
+            return;
+        }
+        for (Map.Entry<Long, Figures> e : after.people().entrySet()) {
+            BigDecimal now = e.getValue().due();
+            if (now == null || now.compareTo(threshold) <= 0) {
+                continue;
+            }
+            Figures was = before == null ? null : before.people().get(e.getKey());
+            if (was != null && was.due() != null && was.due().compareTo(threshold) > 0) {
+                continue;
+            }
+            audit.recordOnCommit("ALERT sheet=" + sheetId + " by=" + user + " name=" + e.getValue().name()
+                    + " due-total=" + now.toPlainString());
+        }
     }
 
     /** Audit the sheet's figures as they stand, whether or not they moved: a ROLLUP line for every
@@ -221,6 +244,7 @@ public class RollupService {
                 + " claimed-total=" + now.claimedTotal().toPlainString()
                 + " due-total=" + now.dueTotal().toPlainString()
                 + " overdue-total=" + now.overdueTotal().toPlainString());
+        recordAlerts(sheetId, user, null, now);
     }
 
     /** How a claim's live figures round: by the sheet's policy date and the day the claim rounds by

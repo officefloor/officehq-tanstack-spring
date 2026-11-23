@@ -150,6 +150,12 @@ public class RoleController {
             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value) {
     }
 
+    /** The alert threshold as entered: 0.00 or more with up to two decimals; null (blank) for off. */
+    public record AlertThresholdRequest(
+            @NotBlank @Size(max = 200) String user,
+            @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value) {
+    }
+
     /** The parent sheet id as entered; null (blank) for none. */
     public record ParentRequest(
             @NotBlank @Size(max = 200) String user,
@@ -193,12 +199,14 @@ public class RoleController {
      *  {@code gradeProofThreshold} each grade's proof threshold with two decimals, or null for none;
      *  {@code pot} with two decimals, or null for none;
      *  {@code parent} the parent sheet's id, or null for none;
-     *  {@code fiscalStartMonth} the fiscal year start month, 1 to 12. */
+     *  {@code fiscalStartMonth} the fiscal year start month, 1 to 12;
+     *  {@code alertThreshold} with two decimals, or null when off. */
     public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct,
             LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
             Map<String, List<DatedValue>> dated, String proofThreshold, Map<String, String> permissions,
             Integer graceDays, String noteThreshold, LocalDate entryDate, Map<String, Integer> gradeGrace,
-            Map<String, String> gradeProofThreshold, String pot, String parent, int fiscalStartMonth) {
+            Map<String, String> gradeProofThreshold, String pot, String parent, int fiscalStartMonth,
+            String alertThreshold) {
     }
 
     /** A dated setting's value from its from-date: two decimals for money and percents, whole days
@@ -249,7 +257,8 @@ public class RoleController {
                 gradeProofThreshold(id),
                 money(service.pot(id)),
                 service.parent(id),
-                service.fiscalStartMonth(id));
+                service.fiscalStartMonth(id),
+                money(service.alertThreshold(id)));
     }
 
     /** The sheet's settings as they stood at the end of {@code day}, each in force on that day. */
@@ -301,7 +310,8 @@ public class RoleController {
                 money(s.getPot()),
                 // The parent is not dated: it shows as it is now.
                 service.parent(sheetId),
-                s.getFiscalStartMonth());
+                s.getFiscalStartMonth(),
+                money(s.getAlertThreshold()));
     }
 
     private Map<String, String> permissions(String sheetId) {
@@ -495,6 +505,13 @@ public class RoleController {
     @PostMapping("/settings/pot")
     public SettingsView setPot(@PathVariable String sheetId, @Valid @RequestBody PotRequest request) {
         service.setPot(sheetId.trim(), request.user().trim(), request.value());
+        return settings(sheetId);
+    }
+
+    @PostMapping("/settings/alert-threshold")
+    public SettingsView setAlertThreshold(@PathVariable String sheetId,
+            @Valid @RequestBody AlertThresholdRequest request) {
+        service.setAlertThreshold(sheetId.trim(), request.user().trim(), request.value());
         return settings(sheetId);
     }
 
