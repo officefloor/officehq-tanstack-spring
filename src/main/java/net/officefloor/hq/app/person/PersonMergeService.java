@@ -42,6 +42,7 @@ public class PersonMergeService {
     private final StatementRepository statements;
     private final PatronRepository patrons;
     private final PoolMemberRepository poolMembers;
+    private final net.officefloor.hq.app.crew.CrewService crews;
     private final WatchRepository watches;
     private final RoleService roles;
     private final SheetService sheets;
@@ -50,7 +51,9 @@ public class PersonMergeService {
 
     public PersonMergeService(PersonRepository people, ClaimRepository claims, StatementRepository statements,
             PatronRepository patrons, PoolMemberRepository poolMembers, WatchRepository watches, RoleService roles,
-            SheetService sheets, RollupService rollup, Audit audit) {
+            SheetService sheets, RollupService rollup, Audit audit,
+            net.officefloor.hq.app.crew.CrewService crews) {
+        this.crews = crews;
         this.people = people;
         this.claims = claims;
         this.statements = statements;
@@ -138,6 +141,7 @@ public class PersonMergeService {
         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(from.getId()));
         watches.flush();
         String fromName = from.getName();
+        crews.merged(from.getId(), into.getId());
         people.delete(from);
         people.flush();
         Person saved = people.saveAndFlush(into);

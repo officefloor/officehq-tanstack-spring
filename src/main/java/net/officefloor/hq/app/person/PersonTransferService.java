@@ -63,6 +63,7 @@ public class PersonTransferService {
     private final StatementRepository statements;
     private final PatronRepository patrons;
     private final PoolMemberRepository poolMembers;
+    private final net.officefloor.hq.app.crew.CrewService crews;
     private final WatchRepository watches;
     private final RoleService roles;
     private final SheetService sheets;
@@ -75,7 +76,9 @@ public class PersonTransferService {
             ClaimCommentRepository comments, ClaimService claimService, SheetTagService sheetTags,
             StatementRepository statements, PatronRepository patrons, PoolMemberRepository poolMembers,
             WatchRepository watches, RoleService roles, SheetService sheets, RollupService rollup,
-            JdbcTemplate jdbc, Audit audit, PersonService personService, ClaimLineRepository claimLines) {
+            JdbcTemplate jdbc, Audit audit, PersonService personService, ClaimLineRepository claimLines,
+            net.officefloor.hq.app.crew.CrewService crews) {
+        this.crews = crews;
         this.claimLines = claimLines;
         this.personService = personService;
         this.people = people;
@@ -261,6 +264,7 @@ public class PersonTransferService {
         jdbc.update("DELETE FROM period_person_total WHERE person_id = ?", from.getId());
         jdbc.update("DELETE FROM period_person_carried WHERE person_id = ?", from.getId());
         String name = from.getName();
+        crews.removed(from.getId());
         people.delete(from);
         people.flush();
 
