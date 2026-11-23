@@ -88,9 +88,10 @@ public class PoolController {
     public List<PoolView> list(@PathVariable String sheetId) {
         String sheet = sheetId.trim();
         List<Pool> pools = service.list(sheet);
-        BigDecimal sheetPot = service.pot(sheet);
-        // With an as-of date set, members are in force by that date and people are as they stood then.
+        // With an as-of date set, members are in force by that date, people are as they stood then
+        // and the pot is the sheet's pot as it stood then.
         java.time.LocalDate day = asOf.date().orElse(null);
+        BigDecimal sheetPot = day != null ? history.sheetOrStartAsOf(sheet, day).getPot() : service.pot(sheet);
         java.time.LocalDate today = day != null ? day : service.today(sheet);
         List<Person> listed = day != null ? history.listAsOf(sheet, Person.class, day)
                 : people.findBySheetIdOrderByPositionAscIdAsc(sheet);
