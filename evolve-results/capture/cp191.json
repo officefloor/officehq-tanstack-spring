@@ -1,0 +1,64 @@
+{
+  "checkpoint": 191,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp191_clerk-limit-per-grade",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The clerk limit can be set per grade (settings, SETTING_CHANGED key=clerk-limit-<grade>\nvalue=<amount>, dated like the floor; blank means none): for a claim, the limit in force is its\nperson's grade's limit on the sheet's today when one is set, else the sheet's.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe clerk limit can be set per grade (settings, SETTING_CHANGED key=clerk-limit-<grade>\nvalue=<amount>, dated like the floor; blank means none): for a claim, the limit in force is its\nperson's grade's limit on the sheet's today when one is set, else the sheet's.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "cd7265fffa59db975854d533b02b13263f15f1c9",
+  "reset_sha": "",
+  "preagent_sha": "6e5b1f151baca227cfa00bb0c955bcfdacc13f1b",
+  "prev_sha": "6e5b1f151baca227cfa00bb0c955bcfdacc13f1b",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.4598858,
+    "input_tokens": 68,
+    "output_tokens": 16284,
+    "cache_read_tokens": 2247349,
+    "cache_creation_tokens": 85558,
+    "num_turns": 35,
+    "duration_ms": 531812,
+    "duration_api_ms": 168443,
+    "model": "claude-opus-5-5",
+    "session_id": "d33f80ac-3c5a-4049-a3b7-1949662fb0eb",
+    "stop_reason": "success",
+    "result_text": "The clerk limit can now be set per grade. `bin/e2e` passes 3 of 4 tests. \"scenario 1\" still fails at `acceptance.spec.ts:223`, on a step that doesn't involve clerk limits.\n\n**What changed**\n- **Store:** a grade's limit is a dated setting under the key `clerk-limit-<grade>`, the same way the per-grade proof threshold works, so no schema change was needed. `Sheet.clerkLimitFor(grade)` uses the grade's own limit on the sheet's today when one is set, otherwise the sheet's limit.\n- **Server:**\n  - New endpoint `POST /settings/clerk-limit/{grade}`. Blank means no limit for that grade, and a from-date is optional.\n  - It writes the requested audit line, for example `SETTING_CHANGED \u2026 key=clerk-limit-A value=0.50 from=2026-03-20`.\n  - The settings response has a new field, `gradeClerkLimit`, added at the end. It also works for past dates (\"as of\").\n  - When a clerk settles a claim, the check now uses the limit for the person's grade on the sheet's today. Before, it always used the sheet's limit.\n- **Front end:** the settings panel has a field for each of grades A, B and C (`setting-clerk-limit-<grade>`, with `-current` and `-from`), next to the sheet's clerk limit. Each value is checked and saved like the other per-grade settings.\n\n**The failing test**\nAt line 223, the steward reassigns `c_cam_1`, a \u22121.00 claim that corrects `X-1`, from Cam to Ben. The test expects this to work. The app refuses it with a 409, which I traced to an existing rule in `ClaimService.reassign`: \"A correction cannot be reassigned\". That rule exists because a correction must point at a settled claim of the same person. The claim's due there is 2.00, which is under every limit in that scenario, so the result is the same with or without my change.\n\nI left that rule alone because removing it is a separate business decision from this request. If you want the test to pass as written, the fix is to drop or relax that check in `ClaimService.reassign`. Should I do that?\n\nOne judgement call: I took \"its person's grade\" to mean the grade the person holds on the sheet's today, matching \"the limit on the sheet's today\". The tests don't change anyone's grade before a settle, so they don't tell the two readings apart. The alternative is the grade on the claim's date, which is what the proof threshold uses.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.4598858,
+        "num_turns": 35,
+        "duration_ms": 531812,
+        "duration_api_ms": 168443,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp191.agent.jsonl",
+  "agent_diff_file": "cp191.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
