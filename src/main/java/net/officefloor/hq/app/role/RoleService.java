@@ -458,6 +458,40 @@ public class RoleService {
         return saved;
     }
 
+    /** The sheet's proof kinds (comma separated), or null when none. */
+    @Transactional(readOnly = true)
+    public String proofKinds(String sheetId) {
+        return sheetRepository.findById(sheetId).map(Sheet::getProofKinds).orElse(null);
+    }
+
+    /** Set the sheet's proof kinds: a comma separated list of receipt and photo; null (blank) is
+     *  none. Not dated. An unknown kind is refused. */
+    @Transactional
+    public Sheet setProofKinds(String sheetId, String user, String kindsText) {
+        java.util.List<String> kinds = new ArrayList<>();
+        if (kindsText != null) {
+            for (String part : kindsText.split(",", -1)) {
+                String kind = part.trim();
+                if (kind.isEmpty()) {
+                    continue;
+                }
+                if (!net.officefloor.hq.app.claim.Claim.PROOF_KINDS.contains(kind)) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown proof kind: " + kind);
+                }
+                if (!kinds.contains(kind)) {
+                    kinds.add(kind);
+                }
+            }
+        }
+        String value = kinds.isEmpty() ? null : String.join(",", kinds);
+        Sheet sheet = sheets.lock(sheetId, user);
+        sheet.setProofKinds(value);
+        Sheet saved = sheetRepository.saveAndFlush(sheet);
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=proof-kinds value="
+                + (value == null ? "" : value));
+        return saved;
+    }
+
     /** The sheet's parent sheet id, or null when none. */
     @Transactional(readOnly = true)
     public String parent(String sheetId) {

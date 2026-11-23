@@ -182,6 +182,12 @@ public class RoleController {
             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value) {
     }
 
+    /** The proof kinds as entered: comma separated receipt and photo; null (blank) for none. */
+    public record ProofKindsRequest(
+            @NotBlank @Size(max = 200) String user,
+            @Size(max = 200) String value) {
+    }
+
     /** The parent sheet id as entered; null (blank) for none. */
     public record ParentRequest(
             @NotBlank @Size(max = 200) String user,
@@ -230,14 +236,15 @@ public class RoleController {
      *  {@code rounding} the rounding mode in force (half-up or half-even), or null for none;
      *  {@code reviewThreshold} with two decimals, or null for none;
      *  {@code escalateAfter} the escalation gap in days, or null when blank (off);
-     *  {@code reviewSla} the review SLA in days, or null when blank (none). */
+     *  {@code reviewSla} the review SLA in days, or null when blank (none);
+     *  {@code proofKinds} the proof kinds (comma separated), or null for none. */
     public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct,
             LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
             Map<String, List<DatedValue>> dated, String proofThreshold, Map<String, String> permissions,
             Integer graceDays, String noteThreshold, LocalDate entryDate, Map<String, Integer> gradeGrace,
             Map<String, String> gradeProofThreshold, String pot, String parent, int fiscalStartMonth,
             String alertThreshold, String rounding, String reviewThreshold, Integer escalateAfter,
-            Integer reviewSla) {
+            Integer reviewSla, String proofKinds) {
     }
 
     /** A dated setting's value from its from-date: two decimals for money and percents, whole days
@@ -293,7 +300,8 @@ public class RoleController {
                 shown(service.rounding(id)),
                 money(service.reviewThreshold(id)),
                 service.escalateAfter(id),
-                service.reviewSla(id));
+                service.reviewSla(id),
+                service.proofKinds(id));
     }
 
     /** The sheet's settings as they stood at the end of {@code day}, each in force on that day. */
@@ -350,7 +358,8 @@ public class RoleController {
                 shown(s.roundingModeOn(day)),
                 money(s.reviewThresholdOn(day)),
                 s.getEscalateAfter(),
-                s.getReviewSla());
+                s.getReviewSla(),
+                s.getProofKinds());
     }
 
     private Map<String, String> permissions(String sheetId) {
@@ -585,6 +594,12 @@ public class RoleController {
     public SettingsView setAlertThreshold(@PathVariable String sheetId,
             @Valid @RequestBody AlertThresholdRequest request) {
         service.setAlertThreshold(sheetId.trim(), request.user().trim(), request.value());
+        return settings(sheetId);
+    }
+
+    @PostMapping("/settings/proof-kinds")
+    public SettingsView setProofKinds(@PathVariable String sheetId, @Valid @RequestBody ProofKindsRequest request) {
+        service.setProofKinds(sheetId.trim(), request.user().trim(), request.value());
         return settings(sheetId);
     }
 

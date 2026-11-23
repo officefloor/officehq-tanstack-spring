@@ -105,6 +105,10 @@ public class Claim {
     @Column(name = "proofs", nullable = false)
     private int proofs;
 
+    /** How many of the claim's proofs are photos; the rest are receipts. */
+    @Column(name = "proof_photos", nullable = false)
+    private int proofPhotos;
+
     /** For a claim split off another, the number of the claim it was split from; else null. */
     @Column(name = "split_from")
     private String splitFrom;
@@ -450,7 +454,42 @@ public class Claim {
         this.proofs = proofs;
     }
 
-    /** Raise the claim's proofs count by one. */
+    public int getProofPhotos() {
+        return proofPhotos;
+    }
+
+    public void setProofPhotos(int proofPhotos) {
+        this.proofPhotos = proofPhotos;
+    }
+
+    /** How many of the claim's proofs are receipts. */
+    public int getProofReceipts() {
+        return proofs - proofPhotos;
+    }
+
+    /** How many of the claim's proofs are of a kind (receipt or photo). */
+    public int proofsOfKind(String kind) {
+        return switch (kind) {
+            case PROOF_PHOTO -> proofPhotos;
+            case PROOF_RECEIPT -> getProofReceipts();
+            default -> 0;
+        };
+    }
+
+    /** The proof kinds: a proof is a receipt unless it is a photo. */
+    public static final String PROOF_RECEIPT = "receipt";
+    public static final String PROOF_PHOTO = "photo";
+    public static final java.util.List<String> PROOF_KINDS = java.util.List.of(PROOF_RECEIPT, PROOF_PHOTO);
+
+    /** Raise the claim's proofs count by one, of a kind (receipt or photo). */
+    public void addProof(String kind) {
+        if (PROOF_PHOTO.equals(kind)) {
+            proofPhotos++;
+        }
+        addProof();
+    }
+
+    /** Raise the claim's proofs count by one (a receipt). */
     public void addProof() {
         proofs++;
     }

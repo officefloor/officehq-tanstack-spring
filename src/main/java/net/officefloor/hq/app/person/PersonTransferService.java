@@ -179,6 +179,7 @@ public class PersonTransferService {
             copy.setTerms(c.getTerms());
             copy.setDeferredUntil(c.getDeferredUntil());
             copy.setProofs(c.getProofs());
+            copy.setProofPhotos(c.getProofPhotos());
             copy.setLateEntry(c.isLateEntry());
             copy.setWaived(c.isWaived());
             copy.setRemindedOn(c.getRemindedOn());

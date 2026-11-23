@@ -30,7 +30,7 @@ const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
 type Move = { kind: 'status'; status: ClaimStatus; voidReason?: string } | { kind: 'approve' } | { kind: 'reject'; reason: string }
   | { kind: 'review' }
   | { kind: 'reassign'; personId: number } | { kind: 'resettle' } | { kind: 'defer'; until: string } | { kind: 'waive' }
-  | { kind: 'proof' } | { kind: 'remind' } | { kind: 'split'; amount: string } | { kind: 'redate'; date: string }
+  | { kind: 'proof'; proofKind: string } | { kind: 'remind' } | { kind: 'split'; amount: string } | { kind: 'redate'; date: string }
   | { kind: 'comment'; text: string } | { kind: 'delete' } | { kind: 'restore' }
   | { kind: 'line'; label: string; qty: string; unit: string };
 
@@ -71,7 +71,9 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
     return 'This claim cannot be given a proof: a SETTLED or VOID claim, or one in a closed period, cannot.';
   }
   const needsProof = claim.proofs === 0
-    ? ' A claim whose due is above the proof threshold needs a proof first.' : '';
+    ? ' A claim whose due is above the proof threshold needs a proof first.'
+    : claim.proofReceipts === 0 || claim.proofPhotos === 0
+    ? ' A claim whose due is above the proof threshold needs a proof of each of the sheet\'s proof kinds.' : '';
   if (move.kind === 'approve') {
     return claim.openedBy === user
       ? 'You opened this claim, so someone else must approve it.'
@@ -148,6 +150,7 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
   const [redateTo, setRedateTo] = useState('');
   const [inlineAmount, setInlineAmount] = useState('');
   const [voidReason, setVoidReason] = useState('');
+  const [proofKind, setProofKind] = useState('');
   const [commentText, setCommentText] = useState('');
   const [lineLabel, setLineLabel] = useState('');
   const [lineQty, setLineQty] = useState('');
@@ -166,7 +169,7 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
           : m.kind === 'review'
           ? postJson<Claim>(`${base}/review`, { user })
           : m.kind === 'proof'
-          ? postJson<Claim>(`${base}/proofs`, { user })
+          ? postJson<Claim>(`${base}/proofs`, { user, kind: m.proofKind === '' ? null : m.proofKind })
           : m.kind === 'delete'
           ? postJson<Claim>(`${base}/delete`, { user })
           : m.kind === 'restore'
@@ -197,6 +200,7 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
       if (m.kind === 'split') setSplitAmount('');
       if (m.kind === 'redate') setRedateTo('');
       if (m.kind === 'comment') setCommentText('');
+      if (m.kind === 'proof') setProofKind('');
       if (m.kind === 'line') {
         setLineLabel('');
         setLineQty('');
@@ -354,7 +358,15 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
         Restore
       </button>{' '}
       proofs <span data-testid="claim-proofs">{claim.proofs}</span>{' '}
-      <button type="button" data-testid="claim-proof" disabled={move.isPending} onClick={() => run({ kind: 'proof' })}>
+      (receipts <span data-testid="claim-proofs-receipt">{claim.proofReceipts}</span>,{' '}
+      photos <span data-testid="claim-proofs-photo">{claim.proofPhotos}</span>){' '}
+      <select data-testid="claim-proof-kind" aria-label="Proof kind" value={proofKind}
+        onChange={(e) => { setError(''); setProofKind(e.target.value); }}>
+        <option value="">(receipt)</option>
+        <option value="receipt">receipt</option>
+        <option value="photo">photo</option>
+      </select>{' '}
+      <button type="button" data-testid="claim-proof" disabled={move.isPending} onClick={() => run({ kind: 'proof', proofKind })}>
         Add proof
       </button>{' '}
       reminded <span data-testid="claim-reminded">{claim.remindedOn ?? ''}</span>{' '}

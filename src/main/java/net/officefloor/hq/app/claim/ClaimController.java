@@ -52,7 +52,8 @@ public class ClaimController {
             LocalDate dueBy, List<LogLine> log, boolean deferred, LocalDate deferredUntil, int proofs,
             String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
             List<String> tags, String voidReason, List<CommentLine> comments, String editedBy,
-            Long settleBatch, List<LineView> lines, Long added, boolean waived, String statedLate) {
+            Long settleBatch, List<LineView> lines, Long added, boolean waived, String statedLate,
+            int proofReceipts, int proofPhotos) {
         /** {@code deferred} is whether the claim's deferral date is still after the sheet's
          *  {@code today} (whatever its status since), and
          *  {@code deferredUntil} the date it was last deferred until (null when never deferred). */
@@ -75,7 +76,8 @@ public class ClaimController {
                     c.getTags() == null ? List.of() : List.of(c.getTags().split(",")), c.getVoidReason(),
                     comments.stream().map(CommentLine::of).toList(), c.getEditedBy(),
                     c.getSettleBatch(), lines.stream().map(LineView::of).toList(), c.getAddedStamp(), c.isWaived(),
-                    c.getStatedLate() == null ? null : c.getStatedLate().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+                    c.getStatedLate() == null ? null : c.getStatedLate().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                    c.getProofReceipts(), c.getProofPhotos());
         }
     }
 
@@ -156,7 +158,7 @@ public class ClaimController {
     }
 
     /** A proof added to a claim. */
-    public record ProofRequest(@NotBlank @Size(max = 200) String user) {
+    public record ProofRequest(@NotBlank @Size(max = 200) String user, @Size(max = 20) String kind) {
     }
 
     /** A reminder written for an OPEN or PENDING claim. */
@@ -329,7 +331,8 @@ public class ClaimController {
     @PostMapping("/claims/{id}/proofs")
     public ClaimView addProof(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody ProofRequest request) {
-        return view(sheetId.trim(), service.addProof(sheetId.trim(), request.user().trim(), id));
+        return view(sheetId.trim(), service.addProof(sheetId.trim(), request.user().trim(), id,
+                request.kind() == null || request.kind().isBlank() ? null : request.kind().trim()));
     }
 
     /** Remind an OPEN or PENDING claim, once per sheet-today; refused (409) otherwise. */

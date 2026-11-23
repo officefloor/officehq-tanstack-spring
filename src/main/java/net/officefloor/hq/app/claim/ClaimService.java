@@ -844,7 +844,10 @@ public class ClaimService {
      * refused.
      */
     @Transactional
-    public Claim addProof(String sheetId, String user, long id) {
+    public Claim addProof(String sheetId, String user, long id, String kind) {
+        if (kind != null && !Claim.PROOF_KINDS.contains(kind)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A proof is a receipt or a photo");
+        }
         sheets.lock(sheetId, user);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
@@ -854,10 +857,10 @@ public class ClaimService {
         }
         periods.requireOpen(sheetId, claim.getDueBy());
         Person person = person(sheetId, claim.getPersonId());
-        claim.addProof();
+        claim.addProof(kind);
         Claim saved = claims.saveAndFlush(claim);
         audit.recordOnCommit(auditLine("CLAIM_PROOF_ADDED", sheetId, user, person, saved, saved.getNumber())
-                + " proofs=" + saved.getProofs());
+                + " proofs=" + saved.getProofs() + (kind == null ? "" : " kind=" + kind));
         return saved;
     }
 
@@ -973,14 +976,21 @@ public class ClaimService {
      *  in force on the claim's date: its person's grade's (on that date) when one is set, else the
      *  sheet's (a due of n/a is above no threshold). */
     private void requireProofIfAboveThreshold(String sheetId, String user, Claim claim, Person person, BigDecimal due) {
-        if (due == null || claim.getProofs() > 0) {
+        if (due == null) {
             return;
         }
-        BigDecimal threshold = sheets.lock(sheetId, user)
-                .proofThresholdFor(person.gradeOn(claim.getDate()), claim.getDate());
+        Sheet sheet = sheets.lock(sheetId, user);
+        java.util.List<String> kinds = sheet.getProofKinds() == null ? java.util.List.of() : sheet.proofKindList();
+        boolean proven = kinds.isEmpty() ? claim.getProofs() > 0
+                : kinds.stream().allMatch(kind -> claim.proofsOfKind(kind) > 0);
+        if (proven) {
+            return;
+        }
+        BigDecimal threshold = sheet.proofThresholdFor(person.gradeOn(claim.getDate()), claim.getDate());
         if (threshold != null && due.compareTo(threshold) > 0) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "A claim whose due is above the proof threshold needs a proof first");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, kinds.isEmpty()
+                    ? "A claim whose due is above the proof threshold needs a proof first"
+                    : "A claim whose due is above the proof threshold needs a proof of each kind: " + String.join(",", kinds));
         }
     }
 

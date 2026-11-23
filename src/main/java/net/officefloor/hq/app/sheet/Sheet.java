@@ -168,6 +168,11 @@ public class Sheet {
     @Column(name = "alert_threshold", precision = 14, scale = 2)
     private BigDecimal alertThreshold;
 
+    /** The proof kinds (comma separated: receipt, photo) a claim above the proof threshold needs at
+     *  least one proof of each before it is settled or approved; null (blank) is none. Not dated. */
+    @Column(name = "proof_kinds")
+    private String proofKinds;
+
     /** The parent sheet's id, or null for none: its rates stand in where this sheet has none in force. */
     @Column(name = "parent_id")
     private String parentId;
@@ -202,6 +207,7 @@ public class Sheet {
         copy.reviewSla = reviewSla;
         copy.pot = pot;
         copy.alertThreshold = alertThreshold;
+        copy.proofKinds = proofKinds;
         copy.fiscalStartMonth = fiscalStartMonth;
         copy.lastSettleBatch = lastSettleBatch;
         return copy;
@@ -496,6 +502,19 @@ public class Sheet {
 
     public void setPot(BigDecimal pot) {
         this.pot = pot;
+    }
+
+    public String getProofKinds() {
+        return proofKinds;
+    }
+
+    public void setProofKinds(String proofKinds) {
+        this.proofKinds = proofKinds;
+    }
+
+    /** The proof kinds listed, in order; empty when none. */
+    public java.util.List<String> proofKindList() {
+        return proofKinds == null || proofKinds.isBlank() ? java.util.List.of() : java.util.List.of(proofKinds.split(","));
     }
 
     public BigDecimal getAlertThreshold() {

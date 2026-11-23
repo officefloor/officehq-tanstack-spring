@@ -46,6 +46,10 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   waived: boolean;
   /** How many proofs the claim has been given. */
   proofs: number;
+  /** How many of the claim's proofs are receipts. */
+  proofReceipts: number;
+  /** How many of the claim's proofs are photos. */
+  proofPhotos: number;
   /** For a claim split off another, the number of the claim it was split from; else null. */
   splitFrom: string | null;
   /** The user whose open editor locks the claim for everyone else; null when it is not locked.
