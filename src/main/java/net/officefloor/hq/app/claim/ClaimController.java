@@ -36,7 +36,8 @@ public class ClaimController {
             LocalDate date,
             @Size(max = 1000) String note,
             @Size(max = 250) String corrects,
-            @Size(max = 200) String ref) {
+            @Size(max = 200) String ref,
+            @Size(max = 1000) String tags) {
     }
 
     /** A claim as the screen sees it; {@code amount} is a string with exactly two decimals;
@@ -47,7 +48,8 @@ public class ClaimController {
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             LocalDate dueBy, List<LogLine> log, boolean deferred, LocalDate deferredUntil, int proofs,
-            String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref) {
+            String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
+            List<String> tags) {
         /** {@code deferred} is whether the claim is deferred on the sheet's {@code today}, and
          *  {@code deferredUntil} the date it was last deferred until (null when never deferred). */
         static ClaimView of(Claim c, List<ClaimLogEntry> log, LocalDate today) {
@@ -60,7 +62,8 @@ public class ClaimController {
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     c.getCorrects(), c.getDueBy(), log.stream().map(LogLine::of).toList(),
                     deferred, c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(),
-                    c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef());
+                    c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(),
+                    c.getTags() == null ? List.of() : List.of(c.getTags().split(",")));
         }
     }
 
@@ -126,8 +129,10 @@ public class ClaimController {
     private final ClaimService service;
     private final AsOf asOf;
     private final HistoryService history;
+    private final SheetTagService sheetTags;
 
-    public ClaimController(ClaimService service, AsOf asOf, HistoryService history) {
+    public ClaimController(ClaimService service, AsOf asOf, HistoryService history, SheetTagService sheetTags) {
+        this.sheetTags = sheetTags;
         this.service = service;
         this.asOf = asOf;
         this.history = history;
@@ -158,14 +163,20 @@ public class ClaimController {
     public ClaimView add(@PathVariable String sheetId, @PathVariable long personId,
             @Valid @RequestBody ClaimRequest request) {
         return view(sheetId.trim(), service.add(sheetId.trim(), request.user().trim(), personId,
-                request.amount(), request.date(), request.note(), correctsOf(request.corrects()), request.ref()));
+                request.amount(), request.date(), request.note(), correctsOf(request.corrects()), request.ref(), request.tags()));
     }
 
     @PutMapping("/claims/{id}")
     public ClaimView update(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody ClaimRequest request) {
         return view(sheetId.trim(), service.update(sheetId.trim(), request.user().trim(), id, request.amount(), request.date(), request.note(),
-                correctsOf(request.corrects()), request.ref()));
+                correctsOf(request.corrects()), request.ref(), request.tags()));
+    }
+
+    /** Every tag ever used on the sheet, sorted. */
+    @GetMapping("/tags")
+    public List<String> tags(@PathVariable String sheetId) {
+        return sheetTags.list(sheetId.trim());
     }
 
     /** The number a correction names, trimmed; blank names none. */

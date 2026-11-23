@@ -43,10 +43,12 @@ public class ClaimService {
     private final ClaimLogRepository log;
     private final WatchService watches;
     private final HolidayService holidays;
+    private final SheetTagService sheetTags;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateService rates, SheetService sheets,
             Audit audit, RollupService rollup, PeriodService periods, RoleService roles, ClaimLogRepository log,
-            WatchService watches, HolidayService holidays) {
+            WatchService watches, HolidayService holidays, SheetTagService sheetTags) {
+        this.sheetTags = sheetTags;
         this.holidays = holidays;
         this.watches = watches;
         this.log = log;
@@ -107,6 +109,13 @@ public class ClaimService {
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note,
             String corrects, String ref) {
+        return add(sheetId, user, personId, amount, date, note, corrects, ref, null);
+    }
+
+    /** Add a claim for a person, as above, carrying {@code tags} (comma separated; see {@link #tagsOf}). */
+    @Transactional
+    public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note,
+            String corrects, String ref, String tags) {
         // Take turns with closing a period, so a claim cannot slip into one as it closes.
         Sheet sheet = sheets.lock(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
@@ -127,6 +136,7 @@ public class ClaimService {
         Claim claim = new Claim(sheetId, personId, amount, day, noteOf(note));
         claim.setCorrects(corrects);
         claim.setRef(reference);
+        claim.setTags(tagsOf(tags));
         claim.setDueBy(dueBy);
         claim.setListSeq(claims.nextListSeq());
         // A claim added into a soft-closed period (by its due-by) is a late entry.
@@ -134,7 +144,9 @@ public class ClaimService {
         Claim saved = claims.saveAndFlush(claim);
         logStatus(sheet, user, saved, person);
         audit.recordOnCommit(auditLine("CLAIM_ADDED", sheetId, user, person, saved, saved.getNumber())
-                + (saved.getRef() != null ? " ref=" + saved.getRef() : ""));
+                + (saved.getRef() != null ? " ref=" + saved.getRef() : "")
+                + (saved.getTags() != null ? " tags=" + saved.getTags() : ""));
+        recordTags(sheetId, saved.getTags());
         if (saved.isLateEntry()) {
             audit("LATE_ENTRY", sheetId, user, person, saved);
         }
@@ -145,7 +157,7 @@ public class ClaimService {
     /** Change a claim's amount, date and note; a missing date takes the sheet's today. */
     @Transactional
     public Claim update(String sheetId, String user, long id, BigDecimal amount, LocalDate date, String note,
-            String corrects, String ref) {
+            String corrects, String ref, String tags) {
         sheets.lock(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
@@ -165,6 +177,7 @@ public class ClaimService {
             throw refUsed();
         }
         claim.setRef(reference);
+        claim.setTags(tagsOf(tags));
         claim.setAmount(amount);
         claim.setCorrects(corrects);
         claim.setDate(day);
@@ -172,6 +185,7 @@ public class ClaimService {
         // Saving the editor releases the claim.
         claim.setLockedBy(null);
         Claim saved = claims.saveAndFlush(claim);
+        recordTags(sheetId, saved.getTags());
         audit("CLAIM_EDITED", sheetId, user, person(sheetId, saved.getPersonId()), saved);
         rollup.recordChanges(sheetId, user, before);
         return saved;
@@ -592,6 +606,8 @@ public class ClaimService {
         // The part made into a soft-closed period (by its own due-by) is a late entry.
         part.setLateEntry(periods.periodOf(sheetId, part.getDueBy()).map(Period::isSoftClosed).orElse(false));
         part.setSplitFrom(original.getNumber());
+        // The part carries the original's tags.
+        part.setTags(original.getTags());
         number(sheetId, user, part);
         part.setOpenedBy(user);
         part.setStatus(ClaimStatus.OPEN);
@@ -800,6 +816,31 @@ public class ClaimService {
     /** An external reference as entered, trimmed; blank is none. */
     static String refOf(String ref) {
         return ref == null || ref.isBlank() ? null : ref.trim();
+    }
+
+    /** Tags as entered, comma separated: each trimmed and lower-cased, blanks and repeats dropped,
+     *  sorted and joined with commas; null when there are none. */
+    static String tagsOf(String tags) {
+        if (tags == null) {
+            return null;
+        }
+        java.util.TreeSet<String> set = new java.util.TreeSet<>();
+        for (String t : tags.split(",")) {
+            String tag = t.trim().toLowerCase(java.util.Locale.ROOT);
+            if (!tag.isEmpty()) {
+                set.add(tag);
+            }
+        }
+        return set.isEmpty() ? null : String.join(",", set);
+    }
+
+    /** Remember each of the tags as used on the sheet. */
+    private void recordTags(String sheetId, String tags) {
+        if (tags != null) {
+            for (String tag : tags.split(",")) {
+                sheetTags.record(sheetId, tag);
+            }
+        }
     }
 
     static ResponseStatusException refUsed() {

@@ -111,7 +111,19 @@ public class Claim {
     @Column(name = "ref", length = 200)
     private String ref;
 
+    /** The claim's tags: trimmed, lower-cased, without repeats, sorted and comma separated; null for none. */
+    @Column(name = "tags", length = 1000)
+    private String tags;
+
     protected Claim() {
+    }
+
+    public String getTags() {
+        return tags;
+    }
+
+    public void setTags(String tags) {
+        this.tags = tags;
     }
 
     public String getRef() {

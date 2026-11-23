@@ -21,6 +21,8 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   corrects: string | null;
   /** The claim's external reference, unique on its sheet without regard to case; null for none. */
   ref: string | null;
+  /** The claim's tags: trimmed, lower-cased, without repeats, sorted. */
+  tags: string[];
   /** The claim's due-by (yyyy-mm-dd), fixed when it was created from the terms of its person's
    *  grade on its date; it does not change when the terms or the claim's date change later. */
   dueBy: string;
@@ -99,6 +101,14 @@ export function countsAsOf(c: Claim, person: Person | undefined, day: string): b
 
 /** The query key for the sheet's claims; loading the sheet resets everything under ['sheet', id]. */
 export const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'] as const;
+
+/** Every tag ever used on the sheet, sorted. Kept under the claims' key, so it is re-read with them. */
+export function useSheetTags(sheetId: string) {
+  return useQuery({
+    queryKey: [...claimsKey(sheetId), 'tags'] as const,
+    queryFn: () => getJson<string[]>(`/api/sheets/${encodeURIComponent(sheetId)}/tags`),
+  });
+}
 
 /** Every claim on the sheet, newest first. */
 export function useClaims(sheetId: string) {
