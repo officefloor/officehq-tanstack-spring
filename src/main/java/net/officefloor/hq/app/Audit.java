@@ -6,6 +6,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import net.officefloor.hq.app.role.Delegations;
 import org.springframework.beans.factory.annotation.Value;
@@ -94,6 +98,54 @@ public class Audit {
         } else {
             write(entry);
         }
+    }
+
+    /**
+     * The sheet's lines exactly as the file holds them, newest first. With a name (compared trimmed
+     * and ignoring case) only the lines carrying {@code name=<the name>} or {@code person=<the
+     * name>}; a blank name keeps every line of the sheet.
+     */
+    public synchronized List<String> lines(String sheetId, String name) {
+        if (!Files.exists(file)) {
+            return List.of();
+        }
+        List<String> all;
+        try {
+            all = Files.readAllLines(file, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        String sheetField = "sheet=" + sheetId;
+        String wanted = name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
+        List<String> out = new ArrayList<>();
+        for (String line : all) {
+            String[] parts = line.split(" ", 3);
+            if (parts.length < 2 || !parts[1].equals(sheetField)) {
+                continue;
+            }
+            if (wanted.isEmpty() || about(line, wanted)) {
+                out.add(line);
+            }
+        }
+        Collections.reverse(out);
+        return out;
+    }
+
+    /** Whether the line carries name=<wanted> or person=<wanted> (wanted already trimmed, lower case). */
+    private static boolean about(String line, String wanted) {
+        String lower = line.toLowerCase(Locale.ROOT);
+        for (String key : new String[] {" name=", " person="}) {
+            String field = key + wanted;
+            int at = lower.indexOf(field);
+            while (at >= 0) {
+                int end = at + field.length();
+                if (end == lower.length() || lower.charAt(end) == ' ') {
+                    return true;
+                }
+                at = lower.indexOf(field, at + 1);
+            }
+        }
+        return false;
     }
 
     /** Remove the audit file. */
