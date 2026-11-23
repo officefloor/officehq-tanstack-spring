@@ -1,0 +1,342 @@
+diff --git a/src/main/frontend/features/notes/notes.slot.tsx b/src/main/frontend/features/notes/notes.slot.tsx
+new file mode 100644
+index 0000000..0c7be20
+--- /dev/null
++++ b/src/main/frontend/features/notes/notes.slot.tsx
+@@ -0,0 +1,75 @@
++import { useState } from 'react';
++import type { FormEvent } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { SheetMain } from '../../slots/defs/sheetMain';
++import { useSubmitOnce } from '../../query/useSubmitOnce';
++import { notesKey, useNotes } from './notes';
++import type { Note } from './notes';
++
++/** The sheet's notes, newest first, and the entry that adds one; a blank note is refused. */
++function Notes({ sheetId, user }: { sheetId: string; user: string }) {
++  const query = useNotes(sheetId);
++  const notes = query.data ?? [];
++  const [text, setText] = useState('');
++  const [error, setError] = useState('');
++  const queryClient = useQueryClient();
++  const once = useSubmitOnce();
++
++  const add = useMutation({
++    mutationFn: (t: string) =>
++      postJson<Note>(`/api/sheets/${encodeURIComponent(sheetId)}/notes`, { user, text: t }),
++    onSuccess: async () => {
++      setText('');
++      await queryClient.invalidateQueries({ queryKey: notesKey(sheetId) });
++    },
++    onError: () => setError('That note could not be added.'),
++  });
++
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    setError('');
++    const t = text.trim();
++    if (t === '') {
++      setError('Enter the note text.');
++      return;
++    }
++    once(() => add.mutateAsync(t));
++  };
++
++  // The entry shows only once the list has loaded, so a count taken before adding is the real one.
++  if (!query.data) return null;
++
++  return (
++    <section data-testid="notes-panel">
++      <h2>Notes</h2>
++      <ul>
++        {notes.map((n) => (
++          <li key={n.id} data-testid="note-line">
++            {`${n.date} ${n.user}: ${n.text}`}
++          </li>
++        ))}
++      </ul>
++      <form onSubmit={submit}>
++        <input
++          data-testid="note-text"
++          value={text}
++          onChange={(e) => {
++            setText(e.target.value);
++            setError('');
++          }}
++        />{' '}
++        <button type="submit" data-testid="note-add" disabled={add.isPending}>
++          Add note
++        </button>
++        {error && (
++          <span role="alert" data-testid="note-error">
++            {error}
++          </span>
++        )}
++      </form>
++    </section>
++  );
++}
++
++export const contribution = SheetMain.fill({ order: 7.5, Component: Notes });
+diff --git a/src/main/frontend/features/notes/notes.ts b/src/main/frontend/features/notes/notes.ts
+new file mode 100644
+index 0000000..2f4b95e
+--- /dev/null
++++ b/src/main/frontend/features/notes/notes.ts
+@@ -0,0 +1,19 @@
++import { queryOptions, useQuery } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++
++/** One note on the sheet: the sheet's today when it was added, who added it, and its text. */
++export type Note = { id: number; date: string; user: string; text: string };
++
++/** The query key for the sheet's notes; loading the sheet resets everything under ['sheet', id]. */
++export const notesKey = (sheetId: string) => ['sheet', sheetId, 'notes'] as const;
++
++/** The sheet's notes, newest first (under an as-of date, those added on or before it). */
++export const notesQuery = (sheetId: string) =>
++  queryOptions({
++    queryKey: notesKey(sheetId),
++    queryFn: () => getJson<Note[]>(`/api/sheets/${encodeURIComponent(sheetId)}/notes`),
++  });
++
++export function useNotes(sheetId: string) {
++  return useQuery(notesQuery(sheetId));
++}
+diff --git a/src/main/frontend/features/session/SheetPicker.tsx b/src/main/frontend/features/session/SheetPicker.tsx
+index 5144084..912b1b9 100644
+--- a/src/main/frontend/features/session/SheetPicker.tsx
++++ b/src/main/frontend/features/session/SheetPicker.tsx
+@@ -7,6 +7,7 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { peopleQuery } from '../people/people';
+ import { statementsQuery } from '../statements/statements';
+ import { claimsQuery } from '../claims/claims';
++import { notesQuery } from '../notes/notes';
+ 
+ type SheetView = { id: string };
+ 
+@@ -29,11 +30,13 @@ export function SheetPicker() {
+       queryClient.removeQueries({ type: 'inactive', predicate: other });
+       await queryClient.invalidateQueries({ predicate: other, refetchType: 'none' });
+       // The sheet shows as active once its people, their statement figures and its claims are
+-      // read, so a row never shows a figure (or a claim's comments) it has not loaded yet.
++      // read, so a row never shows a figure (or a claim's comments) it has not loaded yet; its notes
++      // too, so the notes list on screen is the stored one from the start.
+       await Promise.all([
+         queryClient.prefetchQuery(peopleQuery(sheet.id)),
+         queryClient.prefetchQuery(statementsQuery(sheet.id)),
+         queryClient.prefetchQuery(claimsQuery(sheet.id)),
++        queryClient.prefetchQuery(notesQuery(sheet.id)),
+       ]);
+       setCurrent(sheet.id);
+     },
+diff --git a/src/main/java/net/officefloor/hq/app/note/Note.java b/src/main/java/net/officefloor/hq/app/note/Note.java
+new file mode 100644
+index 0000000..50dadbf
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/note/Note.java
+@@ -0,0 +1,61 @@
++package net.officefloor.hq.app.note;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++import java.time.LocalDate;
++
++/** One note on a sheet: its text, the user who added it and the sheet's today when it was added. */
++@Entity
++@Table(name = "sheet_note")
++public class Note {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "added_on", nullable = false)
++    private LocalDate addedOn;
++
++    @Column(name = "added_by", nullable = false)
++    private String addedBy;
++
++    @Column(name = "text", nullable = false)
++    private String text;
++
++    protected Note() {
++    }
++
++    public Note(String sheetId, LocalDate addedOn, String addedBy, String text) {
++        this.sheetId = sheetId;
++        this.addedOn = addedOn;
++        this.addedBy = addedBy;
++        this.text = text;
++    }
++
++    public Long getId() {
++        return id;
++    }
++
++    public String getSheetId() {
++        return sheetId;
++    }
++
++    public LocalDate getAddedOn() {
++        return addedOn;
++    }
++
++    public String getAddedBy() {
++        return addedBy;
++    }
++
++    public String getText() {
++        return text;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/note/NoteController.java b/src/main/java/net/officefloor/hq/app/note/NoteController.java
+new file mode 100644
+index 0000000..58b63f2
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/note/NoteController.java
+@@ -0,0 +1,50 @@
++package net.officefloor.hq.app.note;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.Size;
++import java.time.LocalDate;
++import java.util.List;
++import net.officefloor.hq.app.history.AsOf;
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.ResponseStatus;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/sheets/{sheetId}/notes")
++public class NoteController {
++
++    public record NoteRequest(@NotBlank @Size(max = 200) String user, @NotBlank @Size(max = 2000) String text) {
++    }
++
++    public record NoteView(long id, LocalDate date, String user, String text) {
++        static NoteView of(Note n) {
++            return new NoteView(n.getId(), n.getAddedOn(), n.getAddedBy(), n.getText());
++        }
++    }
++
++    private final NoteService service;
++    private final AsOf asOf;
++
++    public NoteController(NoteService service, AsOf asOf) {
++        this.service = service;
++        this.asOf = asOf;
++    }
++
++    /** The sheet's notes, newest first; under an as-of date, those added while its today was on or before it. */
++    @GetMapping
++    public List<NoteView> list(@PathVariable String sheetId) {
++        return service.list(sheetId.trim(), asOf.date().orElse(null)).stream().map(NoteView::of).toList();
++    }
++
++    @PostMapping
++    @ResponseStatus(HttpStatus.CREATED)
++    public NoteView add(@PathVariable String sheetId, @Valid @RequestBody NoteRequest request) {
++        return NoteView.of(service.add(sheetId.trim(), request.user().trim(), request.text()));
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/note/NoteRepository.java b/src/main/java/net/officefloor/hq/app/note/NoteRepository.java
+new file mode 100644
+index 0000000..e8ed1d4
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/note/NoteRepository.java
+@@ -0,0 +1,14 @@
++package net.officefloor.hq.app.note;
++
++import java.time.LocalDate;
++import java.util.List;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface NoteRepository extends JpaRepository<Note, Long> {
++
++    /** The sheet's notes, newest first. */
++    List<Note> findBySheetIdOrderByIdDesc(String sheetId);
++
++    /** The sheet's notes added while its today was on or before the day, newest first. */
++    List<Note> findBySheetIdAndAddedOnLessThanEqualOrderByIdDesc(String sheetId, LocalDate day);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/note/NoteService.java b/src/main/java/net/officefloor/hq/app/note/NoteService.java
+new file mode 100644
+index 0000000..a00dbbf
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/note/NoteService.java
+@@ -0,0 +1,45 @@
++package net.officefloor.hq.app.note;
++
++import java.time.LocalDate;
++import java.util.List;
++import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.server.ResponseStatusException;
++
++/** The notes on each sheet. */
++@Service
++public class NoteService {
++
++    private final NoteRepository notes;
++    private final SheetService sheets;
++    private final Audit audit;
++
++    public NoteService(NoteRepository notes, SheetService sheets, Audit audit) {
++        this.notes = notes;
++        this.sheets = sheets;
++        this.audit = audit;
++    }
++
++    /** The sheet's notes, newest first; with a day, only those added while its today was on or before it. */
++    @Transactional(readOnly = true)
++    public List<Note> list(String sheetId, LocalDate day) {
++        return day == null ? notes.findBySheetIdOrderByIdDesc(sheetId)
++                : notes.findBySheetIdAndAddedOnLessThanEqualOrderByIdDesc(sheetId, day);
++    }
++
++    /** Add a note, stamped with the sheet's today; a blank note is refused. Audited as NOTE_ADDED. */
++    @Transactional
++    public Note add(String sheetId, String user, String text) {
++        String t = text == null ? "" : text.trim();
++        if (t.isEmpty()) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A note needs text");
++        }
++        sheets.lock(sheetId, user);
++        Note saved = notes.saveAndFlush(new Note(sheetId, sheets.today(sheetId), user, t));
++        audit.recordOnCommit("NOTE_ADDED sheet=" + sheetId + " by=" + user + " text=" + t);
++        return saved;
++    }
++}
+diff --git a/src/main/resources/db/migration/V101__sheet_note.sql b/src/main/resources/db/migration/V101__sheet_note.sql
+new file mode 100644
+index 0000000..805c7bd
+--- /dev/null
++++ b/src/main/resources/db/migration/V101__sheet_note.sql
+@@ -0,0 +1,9 @@
++-- A note on a sheet: its text, who added it, and the sheet's today when it was added.
++CREATE TABLE sheet_note (
++    id BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id VARCHAR(200) NOT NULL,
++    added_on DATE NOT NULL,
++    added_by VARCHAR(200) NOT NULL,
++    text VARCHAR(2000) NOT NULL
++);
++CREATE INDEX sheet_note_sheet ON sheet_note (sheet_id);
