@@ -104,8 +104,8 @@ public class ClaimService {
         requireValidCorrection(sheetId, personId, amount, corrects);
         Claim claim = new Claim(sheetId, personId, amount, day, noteOf(note));
         claim.setCorrects(corrects);
-        // The due-by is fixed now, from the terms of the person's grade on the claim's date.
-        claim.setDueBy(sheet.dueBy(day, person.gradeOn(day)));
+        // The due-by is fixed now, from the person's own terms, else their grade's, else the sheet's.
+        claim.setDueBy(sheet.dueBy(day, person.gradeOn(day), person.getTerms()));
         claim.setListSeq(claims.nextListSeq());
         Claim saved = claims.saveAndFlush(claim);
         logStatus(sheet, user, saved, person);
@@ -404,7 +404,7 @@ public class ClaimService {
 
         Claim part = new Claim(sheetId, claim.getPersonId(), amount.setScale(2, RoundingMode.UNNECESSARY),
                 claim.getDate(), claim.getNote());
-        part.setDueBy(sheet.dueBy(claim.getDate(), person.gradeOn(claim.getDate())));
+        part.setDueBy(sheet.dueBy(claim.getDate(), person.gradeOn(claim.getDate()), person.getTerms()));
         part.setListSeq(claims.nextListSeq());
         part.setSplitFrom(original.getNumber());
         number(sheetId, user, part);

@@ -210,6 +210,13 @@ public class Sheet {
         return claimDate.plusDays(termsFor(grade, claimDate));
     }
 
+    /** A claim's due-by as fixed when it is created: its date plus the first of the person's own
+     *  terms (when they have some), the terms of their grade, the sheet's terms, each in force on
+     *  the claim's date. */
+    public LocalDate dueBy(LocalDate claimDate, String grade, Integer personTerms) {
+        return personTerms != null ? claimDate.plusDays(personTerms) : dueBy(claimDate, grade);
+    }
+
     /**
      * The late charge on a claim with the given figure: when the claim is open (OPEN or PENDING) and its due-by is
      * before the sheet's today, for each full 30 days it is overdue the late percent in force on that

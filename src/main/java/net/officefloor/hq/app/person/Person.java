@@ -54,6 +54,10 @@ public class Person {
     @OrderColumn(name = "seq")
     private List<PersonHold> holds = new ArrayList<>();
 
+    /** The person's own terms in days, or null when they have none of their own. */
+    @Column(name = "terms")
+    private Integer terms;
+
     /** Bumped on every save; an edit made from an older version is refused. */
     @Version
     @Column(name = "version", nullable = false)
@@ -110,6 +114,14 @@ public class Person {
     public void setGradeFrom(LocalDate from, String grade) {
         grades.removeIf(g -> g.getFromDate().equals(from));
         grades.add(new PersonGrade(from, grade));
+    }
+
+    public Integer getTerms() {
+        return terms;
+    }
+
+    public void setTerms(Integer terms) {
+        this.terms = terms;
     }
 
     public long getVersion() {

@@ -19,6 +19,9 @@ export type Person = {
   /** Every grade the person has held, earliest first; `from` null is from the start. `grade` is
    *  the one in force on the sheet's today. */
   grades: { from: string | null; grade: string }[];
+  /** The person's own terms in days, or null when they have none (their grade's, else the
+   *  sheet's, terms apply to their new claims). */
+  terms: number | null;
 };
 
 /** The person's grade in force on a day (yyyy-mm-dd): the one with the latest from-date on or before it. */

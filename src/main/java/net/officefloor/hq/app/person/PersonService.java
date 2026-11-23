@@ -37,21 +37,23 @@ public class PersonService {
     }
 
     @Transactional
-    public Person add(String sheetId, String user, String name, String grade) {
+    public Person add(String sheetId, String user, String name, String grade, Integer terms) {
         sheets.requireWriter(sheetId, user);
         sheets.load(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         String trimmed = name.trim();
         requireUnique(sheetId, trimmed, -1L);
-        Person saved = people.saveAndFlush(new Person(sheetId, trimmed, grade));
-        audit("PERSON_ADDED", sheetId, user, saved);
+        Person person = new Person(sheetId, trimmed, grade);
+        person.setTerms(terms);
+        Person saved = people.saveAndFlush(person);
+        audit("PERSON_ADDED", sheetId, user, saved, terms == null ? "" : " terms=" + terms);
         rollup.recordChanges(sheetId, user, before);
         return saved;
     }
 
     @Transactional
     public Person update(String sheetId, String user, long id, Long version, String name, String grade,
-            LocalDate gradeFrom) {
+            LocalDate gradeFrom, Integer terms) {
         sheets.requireWriter(sheetId, user);
         Person person = people.findForUpdateByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
@@ -68,8 +70,12 @@ public class PersonService {
         if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
             person.setGradeFrom(gradeFrom != null ? gradeFrom : today, grade);
         }
+        // Terms the form gave differing from those the person had are recorded (blank when cleared).
+        Integer had = person.getTerms();
+        String termsChange = java.util.Objects.equals(had, terms) ? "" : " terms=" + (terms == null ? "" : terms);
+        person.setTerms(terms);
         Person saved = people.saveAndFlush(person);
-        audit("PERSON_EDITED", sheetId, user, saved);
+        audit("PERSON_EDITED", sheetId, user, saved, termsChange);
         rollup.recordChanges(sheetId, user, before);
         return saved;
     }
@@ -108,9 +114,9 @@ public class PersonService {
         return saved;
     }
 
-    private void audit(String event, String sheetId, String user, Person person) {
+    private void audit(String event, String sheetId, String user, Person person, String extra) {
         audit.recordOnCommit(event + " sheet=" + sheetId + " by=" + user
-                + " name=" + person.getName() + " grade=" + person.gradeOn(sheets.today(sheetId)));
+                + " name=" + person.getName() + " grade=" + person.gradeOn(sheets.today(sheetId)) + extra);
     }
 
     /** Refuses a name already used by another person on the sheet (ignoring case). */

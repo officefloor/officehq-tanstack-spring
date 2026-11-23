@@ -90,9 +90,14 @@ function QuickAdd({ sheetId, user }: { sheetId: string; user: string }) {
   );
 }
 
-/** `gradeFrom` is the date the form's grade applies from; blank means the sheet's today. */
-type Fields = { name: string; grade: string; gradeFrom: string };
-const EMPTY: Fields = { name: '', grade: 'A', gradeFrom: '' };
+/** `gradeFrom` is the date the form's grade applies from; blank means the sheet's today. `terms`
+ *  is the person's own terms in days; blank for none. */
+type Fields = { name: string; grade: string; gradeFrom: string; terms: string };
+const EMPTY: Fields = { name: '', grade: 'A', gradeFrom: '', terms: '' };
+
+/** A person's own terms as entered: a whole number of days, 0 or more, or blank for none. */
+const TERMS = /^\d{1,5}$/;
+const termsText = (t: number | null) => (t === null || t === undefined ? '' : String(t));
 
 /** The sheet's people: a form that adds a person (or edits the one opened), and the list. */
 function People({ sheetId, user }: { sheetId: string; user: string }) {
@@ -110,7 +115,14 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
   const base = `/api/sheets/${encodeURIComponent(sheetId)}/people`;
   const save = useMutation({
     mutationFn: (f: Fields) => {
-      const body = { user, name: f.name, grade: f.grade, gradeFrom: f.gradeFrom === '' ? null : f.gradeFrom };
+      const terms = f.terms.trim();
+      const body = {
+        user,
+        name: f.name,
+        grade: f.grade,
+        gradeFrom: f.gradeFrom === '' ? null : f.gradeFrom,
+        terms: terms === '' ? null : Number(terms),
+      };
       return editingId === undefined
         ? postJson<Person>(base, body)
         : putJson<Person>(`${base}/${editingId}`, { ...body, version });
@@ -127,7 +139,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
         await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
         const current = queryClient.getQueryData<Person[]>(peopleKey(sheetId))?.find((p) => p.id === editingId);
         if (current) {
-          setFields({ name: current.name, grade: current.grade, gradeFrom: '' });
+          setFields({ name: current.name, grade: current.grade, gradeFrom: '', terms: termsText(current.terms) });
           setVersion(current.version);
         }
         setError('Someone else saved this person since you opened it. The form now shows their changes.');
@@ -154,12 +166,20 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
       setError('Enter a name.');
       return;
     }
+    if (fields.terms.trim() !== '' && !TERMS.test(fields.terms.trim())) {
+      // Refused: nothing is saved and the editor is closed, so the form is back to adding a person.
+      setFields(EMPTY);
+      setVersion(undefined);
+      setEditingId(undefined);
+      setError('Those terms are not a whole number of days, so nothing was saved.');
+      return;
+    }
     once(() => save.mutateAsync(fields));
   };
 
   const openEditor = (p: Person) => {
     setError('');
-    setFields({ name: p.name, grade: p.grade, gradeFrom: '' });
+    setFields({ name: p.name, grade: p.grade, gradeFrom: '', terms: termsText(p.terms) });
     setVersion(p.version);
     setEditingId(p.id);
   };
@@ -206,6 +226,15 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
             onChange={(e) => change({ gradeFrom: e.target.value })}
           />
         </label>{' '}
+        <label>
+          Terms (days){' '}
+          <input
+            data-testid="person-form-terms"
+            inputMode="numeric"
+            value={fields.terms}
+            onChange={(e) => change({ terms: e.target.value })}
+          />
+        </label>{' '}
         <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
           {editingId === undefined ? 'Add' : 'Save'}
         </button>
@@ -226,6 +255,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
           <tr>
             <th>Name</th>
             <th>Grade</th>
+            <th>Terms</th>
             <th />
             <PeopleHead.Slot sheetId={sheetId} user={user} />
           </tr>
@@ -235,6 +265,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name">{p.name}</td>
               <td data-testid="person-grade">{p.grade}</td>
+              <td data-testid="person-terms">{termsText(p.terms)}</td>
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>
                   Edit
