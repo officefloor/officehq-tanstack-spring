@@ -10,13 +10,18 @@ import java.util.Set;
 import java.util.List;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * The paste box: lines of name,amount,date,note, each a DRAFT claim for the named person. The date
+ * The paste box: lines of name,amount,date,note, each a claim for the named person, added and then
+ * opened by the user exactly as the open button would (in paste order); any refusal refuses the whole
+ * paste. A line naming a person, date and note that match one of their claims as they stood before the
+ * paste (not void or deleted) updates the newest such DRAFT to its amount and opens it instead; a line
+ * whose matches include no DRAFT refuses the paste. The date
  * may be blank (the sheet's today), the note may be absent and may hold commas. Every line is checked
  * with the claim form's rules; the whole paste is one transaction, so a refused line adds nothing and
  * writes no audit record. A note may end with {@code " #<reference>"}: that part is the claim's external
@@ -34,12 +39,18 @@ public class PasteService {
     private record Line(Person person, BigDecimal amount, LocalDate date, String note, String ref) {
     }
 
+    /** A claim as it stood before the paste. */
+    private record Before(Claim claim, Long personId, LocalDate date, String note, boolean draft) {
+    }
+
     private final PersonRepository people;
     private final ClaimService claims;
+    private final SheetService sheets;
 
-    public PasteService(PersonRepository people, ClaimService claims) {
+    public PasteService(PersonRepository people, ClaimService claims, SheetService sheets) {
         this.people = people;
         this.claims = claims;
+        this.sheets = sheets;
     }
 
     @Transactional
@@ -60,10 +71,43 @@ public class PasteService {
                 throw ClaimService.refUsed();
             }
         }
+        // Each line is matched against the claims as they stood before the paste, so two lines of one
+        // paste never match each other; void and deleted claims never match.
+        LocalDate entryDay = sheets.lock(sheetId, user).entryDateOrToday();
+        List<Before> before = claims.list(sheetId).stream()
+                .filter(c -> c.getStatus() != ClaimStatus.VOID && c.getStatus() != ClaimStatus.DELETED)
+                .map(c -> new Before(c, c.getPersonId(), c.getDate(), c.getNote() == null ? "" : c.getNote(),
+                        c.getStatus() == ClaimStatus.DRAFT))
+                .toList();
         // The claim service applies the rest of the claim form's rules (retirement, closed periods,
-        // corrections); any refusal rolls the whole paste back.
+        // corrections) and the open button's (permission, period cap, note, numbering); any refusal
+        // rolls the whole paste back.
         for (Line l : lines) {
-            claims.add(sheetId, user, l.person().getId(), l.amount(), l.date(), l.note(), null, l.ref());
+            LocalDate day = l.date() != null ? l.date() : entryDay;
+            List<Before> matches = before.stream()
+                    .filter(c -> c.personId().equals(l.person().getId()) && day.equals(c.date())
+                            && l.note().equals(c.note()))
+                    .toList();
+            long id;
+            if (matches.isEmpty()) {
+                id = claims.add(sheetId, user, l.person().getId(), l.amount(), l.date(), l.note(), null, l.ref())
+                        .getId();
+            } else {
+                // Newest first: the first DRAFT in list order is the newest.
+                Claim current = matches.stream().filter(Before::draft).findFirst()
+                        .orElseThrow(() -> refused("A pasted line matches a claim that is not a draft"))
+                        .claim();
+                if (current.getStatus() != ClaimStatus.DRAFT) {
+                    // Another line of this paste has already opened it.
+                    throw refused("Two pasted lines match the same draft");
+                }
+                if (current.getAmount().compareTo(l.amount()) != 0) {
+                    claims.update(sheetId, user, current.getId(), l.amount(), current.getDate(), current.getNote(),
+                            current.getCorrects(), l.ref() != null ? l.ref() : current.getRef(), current.getTags());
+                }
+                id = current.getId();
+            }
+            claims.changeStatus(sheetId, user, id, ClaimStatus.OPEN);
         }
         return lines.size();
     }

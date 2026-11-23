@@ -7,8 +7,8 @@ import { claimsKey } from '../claims/claims';
 
 type Result = { added: number };
 
-/** A paste box: lines of name,amount,date,note, each adding a DRAFT claim for the named person.
- *  Every line is checked first; if any fails nothing is added. Shows how many were added. */
+/** A paste box: lines of name,amount,date,note, each adding (or updating a matching DRAFT) and opening a claim.
+ *  Every line is checked first; if any fails nothing is added. Shows how many lines went through. */
 function PasteClaims({ sheetId, user }: { sheetId: string; user: string }) {
   const [text, setText] = useState('');
   const [added, setAdded] = useState<number | null>(null);
@@ -22,7 +22,7 @@ function PasteClaims({ sheetId, user }: { sheetId: string; user: string }) {
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
       setAdded(r.added);
     },
-    onError: () => setError('The pasted claims could not be added; nothing was added.'),
+    onError: () => setError('The pasted claims could not be added and opened; nothing was changed.'),
   });
   return (
     <section data-testid="paste-box">

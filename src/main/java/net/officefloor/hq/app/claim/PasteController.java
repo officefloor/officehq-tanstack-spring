@@ -18,7 +18,7 @@ public class PasteController {
     public record PasteRequest(@NotBlank @Size(max = 200) String user, @NotNull @Size(max = 1_000_000) String text) {
     }
 
-    /** How many claims were added. */
+    /** How many lines went through (each added or updated, and opened). */
     public record PasteResult(int added) {
     }
 
@@ -28,7 +28,7 @@ public class PasteController {
         this.service = service;
     }
 
-    /** Add a DRAFT claim per pasted line, all or none. */
+    /** Add (or update a matching DRAFT) and open a claim per pasted line, all or none. */
     @PostMapping("/claims/paste")
     public PasteResult paste(@PathVariable String sheetId, @Valid @RequestBody PasteRequest request) {
         return new PasteResult(service.paste(sheetId.trim(), request.user().trim(), request.text()));
