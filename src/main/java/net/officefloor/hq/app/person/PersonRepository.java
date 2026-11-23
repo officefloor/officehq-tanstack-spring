@@ -17,6 +17,9 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
     @Lock(LockModeType.OPTIMISTIC_FORCE_INCREMENT)
     Optional<Person> findForUpdateByIdAndSheetId(Long id, String sheetId);
 
+    /** The sheet's person with this name, ignoring case. */
+    Optional<Person> findBySheetIdAndNameIgnoreCase(String sheetId, String name);
+
     /** Whether another person on the sheet already has this name, ignoring case. */
     boolean existsBySheetIdAndNameIgnoreCaseAndIdNot(String sheetId, String name, Long id);
 }

@@ -8,6 +8,87 @@ import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { GRADES, peopleKey, usePeople } from './people';
 import type { Person } from './people';
+import { AMOUNT, claimsKey } from '../claims/claims';
+
+type QuickFields = { name: string; amount: string };
+const QUICK_EMPTY: QuickFields = { name: '', amount: '' };
+
+/** The quick-add bar: a name and an amount make a draft claim dated the sheet's today; a name not
+ *  on the sheet adds that person first, with grade A. */
+function QuickAdd({ sheetId, user }: { sheetId: string; user: string }) {
+  const [fields, setFields] = useState<QuickFields>(QUICK_EMPTY);
+  const [error, setError] = useState('');
+  const queryClient = useQueryClient();
+  const add = useMutation({
+    mutationFn: (f: QuickFields) =>
+      postJson(`/api/sheets/${encodeURIComponent(sheetId)}/quick-add`, {
+        user,
+        name: f.name.trim(),
+        amount: f.amount.trim(),
+      }),
+    onSuccess: async () => {
+      setFields(QUICK_EMPTY);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+      ]);
+    },
+    onError: (e) => {
+      setError(
+        e instanceof HttpError && e.status === 409
+          ? 'That claim could not be added: its date is in a closed period, or the name is in use.'
+          : 'That claim could not be added.',
+      );
+    },
+  });
+  const once = useSubmitOnce();
+
+  const change = (f: Partial<QuickFields>) => {
+    setFields((prev) => ({ ...prev, ...f }));
+    setError('');
+  };
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (fields.name.trim() === '') {
+      setError('Enter a name.');
+      return;
+    }
+    if (!AMOUNT.test(fields.amount.trim())) {
+      setError('Enter an amount of 0.00 or more, with up to two decimals.');
+      return;
+    }
+    once(() => add.mutateAsync(fields));
+  };
+
+  return (
+    <form data-testid="quick-form" onSubmit={submit}>
+      <strong>Quick add</strong>{' '}
+      <label>
+        Name{' '}
+        <input data-testid="quick-name" value={fields.name} onChange={(e) => change({ name: e.target.value })} />
+      </label>{' '}
+      <label>
+        Amount{' '}
+        <input
+          data-testid="quick-amount"
+          inputMode="decimal"
+          value={fields.amount}
+          onChange={(e) => change({ amount: e.target.value })}
+        />
+      </label>{' '}
+      <button type="submit" data-testid="quick-submit" disabled={add.isPending}>
+        Add claim
+      </button>
+      {error && (
+        <p role="alert" data-testid="quick-error">
+          {error}
+        </p>
+      )}
+    </form>
+  );
+}
 
 type Fields = { name: string; grade: string };
 const EMPTY: Fields = { name: '', grade: 'A' };
@@ -125,6 +206,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
           </p>
         )}
       </form>
+      <QuickAdd sheetId={sheetId} user={user} />
       <table data-testid="people-list">
         <thead>
           <tr>
