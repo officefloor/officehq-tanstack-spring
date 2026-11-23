@@ -1,6 +1,7 @@
 package net.officefloor.hq.app.claim;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -102,6 +103,26 @@ public class BulkOpenService {
             }
         }
         return new ReassignResult(done, refused);
+    }
+
+    /** How many of the selected claims were re-dated and how many refused. */
+    public record RedateResult(int redated, int refused) {
+    }
+
+    /** Re-dates every selected claim that can be re-dated to {@code date}, each exactly as its
+     *  Re-date button would and in its own transaction, in list order. */
+    public RedateResult redate(String sheetId, String user, Collection<Long> ids, LocalDate date) {
+        int done = 0;
+        int refused = 0;
+        for (Long id : ordered(sheetId, ids)) {
+            try {
+                claims.redate(sheetId, user, id, date);
+                done++;
+            } catch (ResponseStatusException e) {
+                refused++;
+            }
+        }
+        return new RedateResult(done, refused);
     }
 
     /** Moves each selected claim to {@code status} in list order, each in its own transaction;

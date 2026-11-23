@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
 import java.util.List;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,6 +24,11 @@ public class BulkOpenController {
     /** The selected claims to move, by id, and the person to move them to. */
     public record BulkReassignRequest(@NotBlank @Size(max = 200) String user,
             @NotNull @Size(max = 10000) List<@NotNull Long> ids, @NotNull Long personId) {
+    }
+
+    /** The selected claims to re-date, by id, and the new date. */
+    public record BulkRedateRequest(@NotBlank @Size(max = 200) String user,
+            @NotNull @Size(max = 10000) List<@NotNull Long> ids, @NotNull LocalDate date) {
     }
 
     private final BulkOpenService service;
@@ -50,5 +56,12 @@ public class BulkOpenController {
     public BulkOpenService.ReassignResult reassign(@PathVariable String sheetId,
             @Valid @RequestBody BulkReassignRequest request) {
         return service.reassign(sheetId.trim(), request.user().trim(), request.ids(), request.personId());
+    }
+
+    /** Re-date every selected claim that can be re-dated; answers how many were re-dated and refused. */
+    @PostMapping("/claims/bulk-redate")
+    public BulkOpenService.RedateResult redate(@PathVariable String sheetId,
+            @Valid @RequestBody BulkRedateRequest request) {
+        return service.redate(sheetId.trim(), request.user().trim(), request.ids(), request.date());
     }
 }
