@@ -34,14 +34,16 @@ public class ClaimController {
     }
 
     /** A claim as the screen sees it; {@code amount} is a string with exactly two decimals;
-     *  {@code settledDue} is the due fixed at settling (two decimals), or null while the due is live. */
+     *  {@code settledDue} is the due fixed at settling (two decimals), or null while the due is live;
+     *  {@code openedBy} is the user who opened the claim, or null for a draft or void claim. */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
-            Long number, String settledDue) {
+            Long number, String settledDue, String openedBy) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(),
                     c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
-                    c.getSettledDue() == null ? null : c.getSettledDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+                    c.getSettledDue() == null ? null : c.getSettledDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                    c.getOpenedBy());
         }
     }
 

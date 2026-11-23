@@ -29,7 +29,12 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: 
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
-    onError: () => setError('That status change is not allowed.'),
+    onError: (_e, status) =>
+      setError(
+        status === 'SETTLED' && claim.openedBy === user
+          ? 'You opened this claim, so someone else must settle it.'
+          : 'That status change is not allowed.',
+      ),
   });
   return (
     <>
@@ -161,6 +166,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
               <span data-testid="claim-amount">{c.amount}</span>{' '}
               <span data-testid="claim-date">{c.date}</span>{' '}
               <span data-testid="claim-note">{c.note}</span>{' '}
+              <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
               <ClaimRow.Slot sheetId={sheetId} user={user} person={person} claim={c} />{' '}
               <ClaimStatusControls sheetId={sheetId} user={user} claim={c} />{' '}
               <button type="button" data-testid="claim-edit" onClick={() => openEditor(c)}>

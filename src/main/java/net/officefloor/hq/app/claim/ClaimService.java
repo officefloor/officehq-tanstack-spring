@@ -75,11 +75,17 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "A " + claim.getStatus() + " claim cannot become " + status);
         }
+        if (status == ClaimStatus.SETTLED && user.equals(claim.getOpenedBy())) {
+            // Four eyes: whoever opened a claim cannot also settle it.
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who opened a claim cannot settle it");
+        }
         Long number = claim.getNumber();
         if (status == ClaimStatus.OPEN) {
             claim.setNumber(sheets.nextClaimNumber(sheetId, user));
+            claim.setOpenedBy(user);
         } else if (status == ClaimStatus.VOID) {
             claim.setNumber(null);
+            claim.setOpenedBy(null);
         }
         Person person = person(sheetId, claim.getPersonId());
         if (status == ClaimStatus.SETTLED) {
