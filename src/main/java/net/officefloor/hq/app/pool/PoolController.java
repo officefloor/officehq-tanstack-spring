@@ -80,6 +80,7 @@ public class PoolController {
         String sheet = sheetId.trim();
         List<Pool> pools = service.list(sheet);
         BigDecimal sheetPot = service.pot(sheet);
+        java.time.LocalDate today = service.today(sheet);
         Map<Long, Person> byId = people.findBySheetIdOrderByPositionAscIdAsc(sheet).stream()
                 .collect(Collectors.toMap(Person::getId, Function.identity()));
         Map<Long, Pool> poolById = pools.stream().collect(Collectors.toMap(Pool::getId, Function.identity()));
@@ -95,33 +96,36 @@ public class PoolController {
         // Top-down from each pool that is a member of none, so each nested pool gets its pot first.
         for (Pool p : pools) {
             if (!nested.contains(p.getId())) {
-                view(p, sheetPot, byPool, byId, poolById, views, 0);
+                view(p, sheetPot, byPool, byId, poolById, views, 0, today);
             }
         }
         List<PoolView> out = new ArrayList<>();
         for (Pool p : pools) {
             // A pool left out (only by a cycle the service never allows) shows with no pot.
-            out.add(views.computeIfAbsent(p.getId(), id -> view(p, null, byPool, byId, poolById, new HashMap<>(), PoolService.MAX_DEPTH * 4)));
+            out.add(views.computeIfAbsent(p.getId(), id -> view(p, null, byPool, byId, poolById, new HashMap<>(), PoolService.MAX_DEPTH * 4, today)));
         }
         return out;
     }
 
     private PoolView view(Pool p, BigDecimal pot, Map<Long, List<PoolMember>> byPool, Map<Long, Person> byId,
-            Map<Long, Pool> poolById, Map<Long, PoolView> views, int depth) {
+            Map<Long, Pool> poolById, Map<Long, PoolView> views, int depth, java.time.LocalDate today) {
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         List<PoolMember> of = byPool.getOrDefault(p.getId(), List.of());
         List<Boolean> retiredFlags = new ArrayList<>();
+        // A retired member, or one with a hold in force on the sheet's today, gets no cut.
+        List<Boolean> noCut = new ArrayList<>();
         for (PoolMember m : of) {
             Person person = m.getPersonId() == null ? null : byId.get(m.getPersonId());
             boolean retired = person != null && person.isRetired();
             retiredFlags.add(retired);
+            noCut.add(retired || (person != null && person.heldOn(today)));
             if (!retired) {
                 total = total.add(m.getShare());
             }
         }
         boolean balanced = total.compareTo(HUNDRED) == 0;
         List<BigDecimal> cuts = balanced && pot != null
-                ? PoolService.cuts(pot, of.stream().map(PoolMember::getShare).toList(), retiredFlags)
+                ? PoolService.cuts(pot, of.stream().map(PoolMember::getShare).toList(), noCut)
                 : null;
         List<MemberView> members = new ArrayList<>();
         for (int i = 0; i < of.size(); i++) {
@@ -133,7 +137,7 @@ public class PoolController {
                 String name = sub == null ? "" : sub.getName();
                 members.add(new MemberView(null, name, name, share, false, cut));
                 if (sub != null && depth < PoolService.MAX_DEPTH * 4 && !views.containsKey(sub.getId())) {
-                    view(sub, cuts == null ? null : cuts.get(i), byPool, byId, poolById, views, depth + 1);
+                    view(sub, cuts == null ? null : cuts.get(i), byPool, byId, poolById, views, depth + 1, today);
                 }
             } else {
                 Person person = byId.get(m.getPersonId());

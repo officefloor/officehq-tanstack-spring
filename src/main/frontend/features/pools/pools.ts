@@ -4,7 +4,9 @@ import { getJson } from '../../api/http';
 /** A pool member: a person (personId) or another pool (pool, its name), its name, its share
  *  percent (two decimals), whether the person has a retirement date set (their share then counts
  *  0.00 toward the pool's total; a pool never is), and its cut of the pool's pot (two decimals), or
- *  null when the pool is not balanced or has no pot. A pool that is a member of none has the
+ *  null when the pool is not balanced or has no pot. A retired member, or a person with a hold in
+ *  force on the sheet's today, has a cut of 0.00; their share is spread over the members with a
+ *  cut in proportion to those members' shares. A pool that is a member of none has the
  *  sheet's pot; one that is a member of another has its cut there. */
 export type PoolMember = {
   personId: number | null;

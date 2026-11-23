@@ -59,27 +59,45 @@ public class PoolService {
         return sheetRepository.findById(sheetId).map(Sheet::getPot).orElse(null);
     }
 
-    /** The cut of each member of a balanced pool, in the members' order: the pot times the member's
-     *  share over 100, rounded half to even to two decimals (a retired member's is 0.00), and the
-     *  remainder (the pot less those cuts) to the member with the largest share, the earliest added
-     *  on a tie, so the cuts total exactly the pot. {@code shares} are the members' shares as they
-     *  count (a retired member's as 0.00); {@code retired} marks who is retired. */
-    public static List<BigDecimal> cuts(BigDecimal pot, List<BigDecimal> shares, List<Boolean> retired) {
-        List<BigDecimal> out = new java.util.ArrayList<>();
-        BigDecimal sum = BigDecimal.ZERO.setScale(2);
+    /** The sheet's today, which decides whose hold is in force. */
+    @Transactional(readOnly = true)
+    public java.time.LocalDate today(String sheetId) {
+        return sheets.today(sheetId);
+    }
+
+    /** The cut of each member of a balanced pool, in the members' order. A member with no cut (one
+     *  retired, or one with a hold in force on the sheet's today) gets 0.00; each other member gets
+     *  the pot times their share over the shares of the members with a cut added up, rounded half to
+     *  even to two decimals, and the remainder (the pot less those cuts) goes to the member with a
+     *  cut with the largest share, the earliest added on a tie, so the cuts total exactly the pot.
+     *  When no member is left with a cut, every cut is 0.00. {@code noCut} marks who gets none. */
+    public static List<BigDecimal> cuts(BigDecimal pot, List<BigDecimal> shares, List<Boolean> noCut) {
+        BigDecimal zero = BigDecimal.ZERO.setScale(2);
+        BigDecimal counted = BigDecimal.ZERO;
+        for (int i = 0; i < shares.size(); i++) {
+            if (!noCut.get(i)) {
+                counted = counted.add(shares.get(i));
+            }
+        }
+        List<BigDecimal> out = new ArrayList<>();
+        if (counted.signum() <= 0) {
+            for (int i = 0; i < shares.size(); i++) {
+                out.add(zero);
+            }
+            return out;
+        }
+        BigDecimal sum = zero;
         int largest = -1;
         for (int i = 0; i < shares.size(); i++) {
-            BigDecimal cut = retired.get(i) ? BigDecimal.ZERO.setScale(2)
-                    : pot.multiply(shares.get(i)).divide(HUNDRED, 2, RoundingMode.HALF_EVEN);
+            BigDecimal cut = noCut.get(i) ? zero
+                    : pot.multiply(shares.get(i)).divide(counted, 2, RoundingMode.HALF_EVEN);
             out.add(cut);
             sum = sum.add(cut);
-            if (!retired.get(i) && (largest < 0 || shares.get(i).compareTo(shares.get(largest)) > 0)) {
+            if (!noCut.get(i) && (largest < 0 || shares.get(i).compareTo(shares.get(largest)) > 0)) {
                 largest = i;
             }
         }
-        if (largest >= 0) {
-            out.set(largest, out.get(largest).add(pot.setScale(2, RoundingMode.HALF_EVEN).subtract(sum)));
-        }
+        out.set(largest, out.get(largest).add(pot.setScale(2, RoundingMode.HALF_EVEN).subtract(sum)));
         return out;
     }
 
