@@ -1,0 +1,74 @@
+{
+  "checkpoint": 136,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp136_bindings-follow",
+  "phase": "mid",
+  "type": "mutative",
+  "mutates": [
+    107,
+    108,
+    111,
+    128
+  ],
+  "replaced_tests": [
+    "cp107_merge-people.spec.ts::merge people",
+    "cp108_patron-shares.spec.ts::patron shares scenario 1",
+    "cp111_transfer-person.spec.ts::transfer person",
+    "cp128_transfer-merges.spec.ts::transfer merges"
+  ],
+  "request": {
+    "spec": "Claims that move with a merge or a transfer now keep the figure a statement bound them to, and\nthe receiving person's statement count becomes their own plus the other's; the receiving person's\nlast statement stays theirs (or, having none, becomes the other's).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nClaims that move with a merge or a transfer now keep the figure a statement bound them to, and\nthe receiving person's statement count becomes their own plus the other's; the receiving person's\nlast statement stays theirs (or, having none, becomes the other's).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "9ba189ac14962a65c40109a772063da5794e17ae",
+  "reset_sha": "",
+  "preagent_sha": "ea53fe92e1227fbd164d42ae7a6433e679063be4",
+  "prev_sha": "ea53fe92e1227fbd164d42ae7a6433e679063be4",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6468778000000002,
+    "input_tokens": 32,
+    "output_tokens": 8329,
+    "cache_read_tokens": 612529,
+    "cache_creation_tokens": 44708,
+    "num_turns": 17,
+    "duration_ms": 234132,
+    "duration_api_ms": 84394,
+    "model": "claude-opus-5-5",
+    "session_id": "ad381781-f459-4cad-b61d-7e68b8bcf418",
+    "stop_reason": "success",
+    "result_text": "I've made the change, and `bin/e2e` passes all 4 tests in the acceptance spec.\n\n**What now happens on a merge or a transfer:**\n- **Bound figures stay.** Claims that move with a merge keep the figure a statement bound them to. On a transfer, each copied claim keeps its binding (whether it was stated, and the figure).\n- **Statements come along.** Before, the merged or transferred person's statements were simply deleted. Now they move to the receiving person, on the same sheet for a merge or the target sheet for a transfer. The receiving person's statement count becomes their own plus the other's.\n- **Last statement.** If the receiving person already had statements, the ones that arrive are marked \"absorbed\". They add to the count but are never treated as the last statement, so the receiver's last statement stays their own. If the receiver had none, the arriving statements become theirs as normal, so the other person's last statement becomes their last.\n\n**How it's built:**\n- **Stored data:** a new migration, `V76__statement_absorbed.sql`, adds an `absorbed` flag to the `statement` table (default false).\n- **`Statement.java`:** gains the flag and a `movedTo(...)` method that copies a statement to its new person.\n- **`StatementService.java`:** the summary uses the new last-statement rule, including the historical view of statements. \"Cancel last statement\" uses the same rule.\n- **`PersonMergeService.java` and `PersonTransferService.java`:** they no longer clear bindings or delete statements; they move both. I also updated their doc comments, which described the old behaviour.\n\nNo front-end change was needed, because the screen already shows the count and last statement it gets from the server.\n\n**One edge case to know about:** a person can be left with only absorbed statements. That happens if a steward cancels every statement of their own after a merge. In that case the newest absorbed statement counts as their last, so the screen still shows one and it can still be cancelled.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6468778000000002,
+        "num_turns": 17,
+        "duration_ms": 234132,
+        "duration_api_ms": 84394,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp136.agent.jsonl",
+  "agent_diff_file": "cp136.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

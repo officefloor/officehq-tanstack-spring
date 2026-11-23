@@ -1,0 +1,183 @@
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java b/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java
+index db70ec6..6291c27 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java
+@@ -14,6 +14,7 @@ import net.officefloor.hq.app.role.Role;
+ import net.officefloor.hq.app.role.RoleService;
+ import net.officefloor.hq.app.rollup.RollupService;
+ import net.officefloor.hq.app.sheet.SheetService;
++import net.officefloor.hq.app.statement.Statement;
+ import net.officefloor.hq.app.statement.StatementRepository;
+ import net.officefloor.hq.app.watch.WatchRepository;
+ import org.springframework.http.HttpStatus;
+@@ -24,11 +25,12 @@ import org.springframework.web.server.ResponseStatusException;
+ /**
+  * A steward merges a person into another on the same sheet. The merged person's claims move to the
+  * other (numbers and dates kept, listed after the other's claims in the order they were added, each
+- * losing any figure a statement bound); their name and aliases become the other's aliases; their
++ * keeping any figure a statement bound); their name and aliases become the other's aliases; their
+  * patrons are added to the other's (never the other themselves, never twice) and anyone naming them
+  * as patron names the other instead (never twice, never themselves); their pool memberships move to
+- * the other (shares added where the other is already a member). Their statements, holds, watchers
+- * and contact are dropped, and the merged person is removed. Audited as PERSON_MERGED, then the
++ * the other (shares added where the other is already a member). Their statements move to the other
++ * (the other's count becomes both together; the other's last statement stays theirs, or, having
++ * none, becomes the merged person's). Their holds, watchers and contact are dropped, and the merged person is removed. Audited as PERSON_MERGED, then the
+  * figures that moved. Anyone but a steward, a merge into the same person, or either person retired
+  * is refused.
+  */
+@@ -81,7 +83,7 @@ public class PersonMergeService {
+         List<Claim> moving = claims.findBySheetIdAndPersonId(sheetId, from.getId()).stream()
+                 .sorted(Comparator.comparing(Claim::getId)).toList();
+         for (Claim claim : moving) {
+-            claim.unbind();
++            // A figure a statement bound the claim to goes with it.
+             claim.moveTo(into.getId(), claims.nextListSeq());
+         }
+         claims.saveAllAndFlush(moving);
+@@ -123,9 +125,16 @@ public class PersonMergeService {
+             poolMembers.flush();
+         }
+ 
+-        // Statements and watchers are dropped; holds and contact go with the person.
+-        statements.deleteAll(statements.findBySheetIdAndPersonId(sheetId, from.getId()));
++        // Statements move to the other, counted with theirs; their last statement stays their own
++        // (absorbed ones are never last) unless they have none. Watchers are dropped.
++        List<Statement> fromStatements = statements.findBySheetIdAndPersonId(sheetId, from.getId()).stream()
++                .sorted(Comparator.comparing(Statement::getId)).toList();
++        boolean intoHasOwn = !statements.findBySheetIdAndPersonId(sheetId, into.getId()).isEmpty();
++        List<Statement> movedStatements = fromStatements.stream()
++                .map(s -> s.movedTo(sheetId, into.getId(), intoHasOwn)).toList();
++        statements.deleteAll(fromStatements);
+         statements.flush();
++        statements.saveAllAndFlush(movedStatements);
+         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(from.getId()));
+         watches.flush();
+         String fromName = from.getName();
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+index c933599..8cc4e88 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+@@ -24,6 +24,7 @@ import net.officefloor.hq.app.role.Role;
+ import net.officefloor.hq.app.role.RoleService;
+ import net.officefloor.hq.app.rollup.RollupService;
+ import net.officefloor.hq.app.sheet.SheetService;
++import net.officefloor.hq.app.statement.Statement;
+ import net.officefloor.hq.app.statement.StatementRepository;
+ import net.officefloor.hq.app.watch.WatchRepository;
+ import org.springframework.http.HttpStatus;
+@@ -38,7 +39,8 @@ import org.springframework.web.server.ResponseStatusException;
+  * claims with their status, dates, notes, tags, frozen figures, logs and comments. Each claim that
+  * had a number receives the other sheet's next number, in the order the claims were opened (by the
+  * sheet's today when each was opened, then by the order they were added); figures a statement
+- * bound are lost, statements are not carried, and references are not carried. When the person's
++ * bound are kept, statements are carried (counted with those of a person they merge into, whose
++ * last statement stays theirs, or, having none, becomes the arriving person's), and references are not carried. When the person's
+  * name or an alias matches a person already on the other sheet they are merged into that person,
+  * as a merge does (claims listed after theirs, name and aliases joined to theirs, audited
+  * PERSON_MERGED after the arrival); otherwise a contact already on the other sheet refuses it. The person then leaves this sheet
+@@ -171,6 +173,9 @@ public class PersonTransferService {
+             copy.setTags(c.getTags());
+             copy.setVoidReason(c.getVoidReason());
+             copy.setListSeq(claims.nextListSeq());
++            if (c.isStated()) {
++                copy.bind(c.getStatedDue());
++            }
+             copies.put(c.getId(), copy);
+         }
+ 
+@@ -230,7 +235,15 @@ public class PersonTransferService {
+         poolMembers.flush();
+         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(from.getId()));
+         watches.flush();
+-        statements.deleteAll(statements.findBySheetIdAndPersonId(sheetId, from.getId()));
++        // Their statements go with them: counted with the person they merge into, whose last
++        // statement stays their own (or, having none, becomes the arriving person's).
++        List<Statement> fromStatements = statements.findBySheetIdAndPersonId(sheetId, from.getId()).stream()
++                .sorted(Comparator.comparing(Statement::getId)).toList();
++        boolean savedHasOwn = !statements.findBySheetIdAndPersonId(target, saved.getId()).isEmpty();
++        List<Statement> arrivingStatements = fromStatements.stream()
++                .map(s -> s.movedTo(target, saved.getId(), savedHasOwn)).toList();
++        statements.saveAllAndFlush(arrivingStatements);
++        statements.deleteAll(fromStatements);
+         statements.flush();
+         jdbc.update("DELETE FROM period_person_total WHERE person_id = ?", from.getId());
+         String name = from.getName();
+diff --git a/src/main/java/net/officefloor/hq/app/statement/Statement.java b/src/main/java/net/officefloor/hq/app/statement/Statement.java
+index 99cdd1e..4f2cc1b 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/Statement.java
++++ b/src/main/java/net/officefloor/hq/app/statement/Statement.java
+@@ -40,6 +40,10 @@ public class Statement {
+     @Column(name = "taken_by", nullable = false)
+     private String takenBy;
+ 
++    /** Came with a person merged into one who had their own statements: counted, never their last. */
++    @Column(name = "absorbed", nullable = false)
++    private boolean absorbed;
++
+     protected Statement() {
+     }
+ 
+@@ -53,6 +57,18 @@ public class Statement {
+         this.takenBy = takenBy;
+     }
+ 
++    /** A copy of this statement for a person (on a sheet) it moves to; absorbed when that person
++     *  already has statements of their own. */
++    public Statement movedTo(String toSheet, Long toPerson, boolean absorbedThere) {
++        Statement copy = new Statement(toSheet, toPerson, dueTotal, claimCount, statedOn, takenBy);
++        copy.absorbed = absorbed || absorbedThere;
++        return copy;
++    }
++
++    public boolean isAbsorbed() {
++        return absorbed;
++    }
++
+     public Long getId() {
+         return id;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index 2f9c2b3..d21f20e 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -71,11 +71,20 @@ public class StatementService {
+         Map<Long, Summary> byPerson = new LinkedHashMap<>();
+         for (Statement s : taken) {
+             Summary was = byPerson.get(s.getPersonId());
+-            byPerson.put(s.getPersonId(), new Summary(s.getPersonId(), was == null ? 1 : was.count() + 1, s));
++            // An absorbed statement (one that came with a merged person) counts but is not the last,
++            // unless the person has no statement of their own.
++            Statement last = was == null || !s.isAbsorbed() || was.last().isAbsorbed() ? s : was.last();
++            byPerson.put(s.getPersonId(), new Summary(s.getPersonId(), was == null ? 1 : was.count() + 1, last));
+         }
+         return List.copyOf(byPerson.values());
+     }
+ 
++    /** A person's last statement: their own last, else (having none of their own) the last absorbed. */
++    public static Optional<Statement> lastOf(List<Statement> taken) {
++        return summarise(taken.stream().sorted(java.util.Comparator.comparing(Statement::getId)).toList())
++                .stream().findFirst().map(Summary::last);
++    }
++
+     /**
+      * Take a statement for a person: record their due-total as it stands now and bind each of their
+      * counting claims to the figure it has in that total; their other claims are left unbound.
+@@ -203,7 +212,7 @@ public class StatementService {
+         }
+         Person person = people.findByIdAndSheetId(personId, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+-        Statement last = statements.findFirstBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId)
++        Statement last = lastOf(statements.findBySheetIdAndPersonId(sheetId, personId))
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "No statement to cancel"));
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         for (Claim c : claims.findBySheetIdAndPersonId(sheetId, personId)) {
+diff --git a/src/main/resources/db/migration/V76__statement_absorbed.sql b/src/main/resources/db/migration/V76__statement_absorbed.sql
+new file mode 100644
+index 0000000..16a9afe
+--- /dev/null
++++ b/src/main/resources/db/migration/V76__statement_absorbed.sql
+@@ -0,0 +1,3 @@
++-- A statement that came with a person merged or transferred into someone who already had their own
++-- statements: it counts in their statement count but is never their last statement.
++ALTER TABLE statement ADD COLUMN absorbed BOOLEAN DEFAULT FALSE NOT NULL;
