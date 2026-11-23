@@ -2,7 +2,6 @@ package net.officefloor.hq.app.period;
 
 import java.time.LocalDate;
 import java.util.List;
-import java.math.BigDecimal;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.role.Role;
 import net.officefloor.hq.app.role.RoleService;
@@ -70,11 +69,10 @@ public class PeriodService {
         if (period.isClosed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "That period is already closed");
         }
-        BigDecimal total = rollup.dueBetween(sheetId, period.getFromDate(), period.getToDate());
-        period.close(total);
+        period.close(rollup.dueByPersonBetween(sheetId, period.getFromDate(), period.getToDate()));
         Period saved = periods.saveAndFlush(period);
         audit.recordOnCommit("PERIOD_CLOSED sheet=" + sheetId + " by=" + user
-                + " period=" + saved.getName() + " total=" + total.toPlainString());
+                + " period=" + saved.getName() + " total=" + saved.getClosedTotal().toPlainString());
         return saved;
     }
 

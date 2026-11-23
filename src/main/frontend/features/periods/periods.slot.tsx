@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson } from '../../api/http';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { ClaimRow } from '../../slots/defs/claimRow';
+import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetMain } from '../../slots/defs/sheetMain';
 import { countsFor, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
@@ -19,13 +20,18 @@ import type { Period } from './periods';
 type Fields = { name: string; from: string; to: string };
 const EMPTY: Fields = { name: '', from: '', to: '' };
 
-/** An open period's due-total (a closed one shows the total fixed at closing): the figures (with late charges) of the claims that count whose date falls in it. */
+/** An open period's due-total (a closed one shows the total fixed at closing): the figures (with late charges) of the
+ *  claims that count whose date falls in it — the sum of every person's {@link personPeriodDue}. */
 export function periodDue(period: Period, claims: Claim[], people: Person[], rate: RateOn, floor: bigint, late: Late): bigint {
+  return people.reduce((acc, p) => acc + personPeriodDue(period, p, claims, rate, floor, late), 0n);
+}
+
+/** A person's live due-total for a period: the figures (with late charges) of their claims that count whose date falls in it. */
+export function personPeriodDue(period: Period, person: Person, claims: Claim[], rate: RateOn, floor: bigint, late: Late): bigint {
   let total = 0n;
   for (const c of claims) {
-    if (c.date < period.from || c.date > period.to) continue;
-    const person = people.find((p) => p.id === c.personId);
-    if (!person || !countsFor(c, person)) continue;
+    if (c.personId !== person.id || c.date < period.from || c.date > period.to) continue;
+    if (!countsFor(c, person)) continue;
     total += withLate(c, countingFigure(c, person, rate, floor, late.roundsBy), late) ?? 0n;
   }
   return total;
@@ -219,7 +225,46 @@ function ClaimPeriod({ sheetId, claim }: { sheetId: string; user: string; person
   );
 }
 
+/** A person's due-total shown for a period: fixed at closing while the period is closed (0.00 for a
+ *  person added after), else live. */
+export function personPeriodShown(period: Period, person: Person, claims: Claim[], rate: RateOn, floor: bigint, late: Late): string {
+  if (period.closed) return period.personTotals[String(person.id)] ?? '0.00';
+  return showHundredths(personPeriodDue(period, person, claims, rate, floor, late));
+}
+
+/** A header cell per period on the sheet. */
+function PeriodsHead({ sheetId }: { sheetId: string; user: string }) {
+  const periods = usePeriods(sheetId).data ?? [];
+  return (
+    <>
+      {periods.map((p) => (
+        <th key={p.id}>{p.name} due</th>
+      ))}
+    </>
+  );
+}
+
+/** The person's due-total for every period on the sheet. */
+function PersonPeriods({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+  const periods = usePeriods(sheetId).data ?? [];
+  const claims = useClaims(sheetId).data ?? [];
+  const rate = useRateOn(sheetId);
+  const floor = useFloor(sheetId);
+  const late = useLate(sheetId, user);
+  return (
+    <>
+      {periods.map((p) => (
+        <td key={p.id} data-testid={`person-period-${p.name}-due-total`}>
+          {personPeriodShown(p, person, claims, rate, floor, late)}
+        </td>
+      ))}
+    </>
+  );
+}
+
 export const contributions = [
+  PeopleHead.fill({ order: 32, Component: PeriodsHead }),
+  PersonRow.fill({ order: 32, Component: PersonPeriods }),
   SheetMain.fill({ order: 6, Component: Periods }),
   ClaimRow.fill({ order: 15, Component: ClaimPeriod }),
 ];

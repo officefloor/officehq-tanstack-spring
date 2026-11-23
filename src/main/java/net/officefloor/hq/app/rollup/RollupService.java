@@ -121,14 +121,23 @@ public class RollupService {
      *  each as it counts in its person's due-total; a claim with no figure adds nothing. */
     @Transactional(readOnly = true)
     public BigDecimal dueBetween(String sheetId, LocalDate from, LocalDate to) {
+        return dueByPersonBetween(sheetId, from, to).values().stream().reduce(ZERO, BigDecimal::add);
+    }
+
+    /** Each person's due-total for a date range (inclusive), for every person on the sheet (in the
+     *  order they were added): the figures of their counting claims dated in it, each as it counts
+     *  in their due-total; a claim with no figure adds nothing, and no claims sum to 0.00. */
+    @Transactional(readOnly = true)
+    public Map<Long, BigDecimal> dueByPersonBetween(String sheetId, LocalDate from, LocalDate to) {
         List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
         BigDecimal floor = floor(sheetId);
         Optional<Sheet> sheet = sheets.findById(sheetId);
         Map<Long, Person> byId = new LinkedHashMap<>();
+        Map<Long, BigDecimal> totals = new LinkedHashMap<>();
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
             byId.put(p.getId(), p);
+            totals.put(p.getId(), ZERO);
         }
-        BigDecimal total = ZERO;
         List<Claim> all = claims.findBySheetIdOrderByListSeqDescIdDesc(sheetId);
         for (Claim c : all) {
             Person p = byId.get(c.getPersonId());
@@ -138,10 +147,11 @@ public class RollupService {
             BigDecimal figure = figure(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate()), floor,
                     rounding(sheet, c, all));
             if (figure != null) {
-                total = total.add(figure).add(lateCharge(sheet, c, figure));
+                totals.merge(p.getId(), figure.add(lateCharge(sheet, c, figure)), BigDecimal::add);
             }
         }
-        return total.setScale(2);
+        totals.replaceAll((id, t) -> t.setScale(2));
+        return totals;
     }
 
     /** Audit how the sheet's figures moved since {@code before}: a ROLLUP line per person whose

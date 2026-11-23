@@ -8,6 +8,8 @@ import jakarta.validation.constraints.Size;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -32,13 +34,18 @@ public class PeriodController {
             @NotNull LocalDate to) {
     }
 
-    /** {@code closedTotal} is the due-total fixed at closing (two decimals), or null while open. */
+    /** {@code closedTotal} is the due-total fixed at closing (two decimals), or null while open;
+     *  {@code personTotals} each person's due-total fixed at closing, by person id (empty while open). */
     public record PeriodView(long id, String name, LocalDate from, LocalDate to, boolean closed,
-            String closedTotal) {
+            String closedTotal, Map<Long, String> personTotals) {
         static PeriodView of(Period p) {
+            Map<Long, String> totals = new TreeMap<>();
+            p.getPersonTotals().forEach((person, total) ->
+                    totals.put(person, total.setScale(2, RoundingMode.UNNECESSARY).toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(),
                     p.getClosedTotal() == null ? null
-                            : p.getClosedTotal().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+                            : p.getClosedTotal().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                    totals);
         }
     }
 

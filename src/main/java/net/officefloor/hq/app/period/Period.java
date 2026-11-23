@@ -1,6 +1,11 @@
 package net.officefloor.hq.app.period;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -8,6 +13,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /** A named stretch of days on a sheet, from and to inclusive. */
 @Entity
@@ -33,6 +40,13 @@ public class Period {
     /** The due-total fixed when the period was closed; null while it is open. */
     @Column(name = "closed_total", precision = 14, scale = 2)
     private BigDecimal closedTotal;
+
+    /** Each person's due-total for the period, fixed when it was closed; empty while it is open. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "period_person_total", joinColumns = @JoinColumn(name = "period_id"))
+    @MapKeyColumn(name = "person_id")
+    @Column(name = "total", precision = 14, scale = 2)
+    private Map<Long, BigDecimal> personTotals = new LinkedHashMap<>();
 
     protected Period() {
     }
@@ -72,14 +86,21 @@ public class Period {
         return closedTotal != null;
     }
 
-    /** Close the period, fixing its due-total. */
-    public void close(BigDecimal total) {
-        this.closedTotal = total;
+    public Map<Long, BigDecimal> getPersonTotals() {
+        return personTotals;
+    }
+
+    /** Close the period, fixing each person's due-total for it; its own due-total is their sum. */
+    public void close(Map<Long, BigDecimal> totals) {
+        this.personTotals.clear();
+        this.personTotals.putAll(totals);
+        this.closedTotal = totals.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2);
     }
 
     /** Reopen the period: its due-total is live again. */
     public void reopen() {
         this.closedTotal = null;
+        this.personTotals.clear();
     }
 
     /** Whether a day falls inside this period. */
