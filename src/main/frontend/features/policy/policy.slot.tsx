@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { getJson } from '../../api/http';
+import { downloadFile, getJson } from '../../api/http';
 import { SheetPanels } from '../../slots/defs/sheetPanels';
 
 /** One policy version: its number, from-date (null: from the start), the change that made it and its claim count. */
@@ -30,6 +30,13 @@ function PolicyViewer({ sheet }: { user: string; sheet: string }) {
       <h2>Policy versions</h2>
       <button type="button" data-testid="policy-show" onClick={show}>
         Show policy versions
+      </button>
+      <button
+        type="button"
+        data-testid="export-policy"
+        onClick={() => void downloadFile(`${policyVersionsPath(sheet)}/export`, 'policy.csv')}
+      >
+        Export policy versions CSV
       </button>
       <ul>
         {versions.map((v) => (
