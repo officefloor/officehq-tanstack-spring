@@ -1,11 +1,28 @@
 import { createFileRoute } from '@tanstack/react-router';
+import { SignIn } from '../features/session/SignIn';
+import { SheetPicker } from '../features/session/SheetPicker';
+import { useCurrentSheet, useCurrentUser } from '../features/session/session';
+import { SheetMain } from '../slots/defs/sheetMain';
 
-// The base home page (empty). A page is a file under routes/ — `createFileRoute('<its url>')` —
-// with its nav link under features/.
+// The one screen. Sign in first; then choose a sheet; then every per-sheet feature (filled into
+// the sheet.main slot) works on the active sheet.
 export const Route = createFileRoute('/')({
   component: Home,
 });
 
 function Home() {
-  return <p data-testid="home-empty">Nothing here yet.</p>;
+  const [user] = useCurrentUser();
+  const [sheet] = useCurrentSheet();
+
+  if (!user) return <SignIn />;
+  return (
+    <>
+      <SheetPicker />
+      {sheet ? (
+        <SheetMain.Slot key={sheet} sheetId={sheet} user={user} />
+      ) : (
+        <p data-testid="home-empty">Nothing here yet.</p>
+      )}
+    </>
+  );
 }

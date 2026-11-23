@@ -1,0 +1,66 @@
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { postJson } from '../../api/http';
+import { useCurrentSheet, useCurrentUser } from './session';
+
+type SheetView = { id: string };
+
+/** Choose a sheet by typing its id and loading it. A never-used id starts an empty sheet. */
+export function SheetPicker() {
+  const [user] = useCurrentUser();
+  const [current, setCurrent] = useCurrentSheet();
+  const [typed, setTyped] = useState('');
+  const [error, setError] = useState('');
+  const queryClient = useQueryClient();
+
+  const load = useMutation({
+    mutationFn: (id: string) => postJson<SheetView>('/api/sheets/load', { id, user }),
+    onSuccess: async (sheet) => {
+      // Loading a sheet (even the active one) re-reads everything kept under it from the store.
+      queryClient.removeQueries({ queryKey: ['sheet', sheet.id] });
+      setCurrent(sheet.id);
+    },
+    onError: () => setError('That sheet could not be loaded.'),
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    const id = typed.trim();
+    if (id === '') {
+      setError('Enter a sheet id to load.');
+      return;
+    }
+    load.mutate(id);
+  };
+
+  return (
+    <section data-testid="sheet-picker">
+      <form onSubmit={submit}>
+        <label>
+          Sheet id{' '}
+          <input
+            data-testid="sheet-id-input"
+            value={typed}
+            onChange={(e) => {
+              setTyped(e.target.value);
+              setError('');
+            }}
+          />
+        </label>{' '}
+        <button type="submit" data-testid="sheet-load" disabled={load.isPending}>
+          Load
+        </button>
+      </form>
+      <p>
+        Active sheet: <strong data-testid="sheet-current-id">{current}</strong>
+      </p>
+      {error && (
+        <p role="alert" data-testid="sheet-error">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
