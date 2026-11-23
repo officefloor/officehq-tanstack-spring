@@ -2,6 +2,7 @@ package net.officefloor.hq.app.person;
 
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -15,8 +16,10 @@ public class PersonService {
     private final PersonRepository people;
     private final SheetService sheets;
     private final Audit audit;
+    private final RollupService rollup;
 
-    public PersonService(PersonRepository people, SheetService sheets, Audit audit) {
+    public PersonService(PersonRepository people, SheetService sheets, Audit audit, RollupService rollup) {
+        this.rollup = rollup;
         this.people = people;
         this.sheets = sheets;
         this.audit = audit;
@@ -30,10 +33,12 @@ public class PersonService {
     @Transactional
     public Person add(String sheetId, String user, String name, String grade) {
         sheets.load(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         String trimmed = name.trim();
         requireUnique(sheetId, trimmed, -1L);
         Person saved = people.saveAndFlush(new Person(sheetId, trimmed, grade));
         audit("PERSON_ADDED", sheetId, user, saved);
+        rollup.recordChanges(sheetId, user, before);
         return saved;
     }
 
@@ -45,12 +50,14 @@ public class PersonService {
             throw new ResponseStatusException(HttpStatus.PRECONDITION_FAILED,
                     "Someone else saved this person since it was loaded");
         }
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         String trimmed = name.trim();
         requireUnique(sheetId, trimmed, id);
         person.setName(trimmed);
         person.setGrade(grade);
         Person saved = people.saveAndFlush(person);
         audit("PERSON_EDITED", sheetId, user, saved);
+        rollup.recordChanges(sheetId, user, before);
         return saved;
     }
 

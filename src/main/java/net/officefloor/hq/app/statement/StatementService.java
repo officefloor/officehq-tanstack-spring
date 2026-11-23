@@ -14,6 +14,7 @@ import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateService;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -34,9 +35,11 @@ public class StatementService {
     private final RateService rates;
     private final SheetService sheets;
     private final Audit audit;
+    private final RollupService rollup;
 
     public StatementService(StatementRepository statements, ClaimRepository claims, PersonRepository people,
-            RateService rates, SheetService sheets, Audit audit) {
+            RateService rates, SheetService sheets, Audit audit, RollupService rollup) {
+        this.rollup = rollup;
         this.statements = statements;
         this.claims = claims;
         this.people = people;
@@ -64,6 +67,7 @@ public class StatementService {
     public Statement take(String sheetId, String user, long personId) {
         // Statements and status changes on a sheet take turns, so the claims are read as they stand.
         sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         LocalDate today = sheets.today(sheetId);
@@ -76,7 +80,7 @@ public class StatementService {
                 c.unbind();
                 continue;
             }
-            BigDecimal figure = figure(c, rate);
+            BigDecimal figure = figure(c, rates.inForce(sheetId, person.getGrade(), c.getDate()));
             c.bind(figure);
             counted++;
             if (figure != null) {
@@ -90,12 +94,13 @@ public class StatementService {
         audit.recordOnCommit("STATEMENT sheet=" + sheetId + " by=" + user + " name=" + person.getName()
                 + " due-total=" + (dueTotal == null ? "n/a" : dueTotal.toPlainString())
                 + " claims=" + counted);
+        rollup.recordChanges(sheetId, user, before);
         return saved;
     }
 
     /** A counting claim's figure in its person's due-total now: a settled claim's frozen figure, else
      *  the figure the last statement bound it to, else its amount at the grade's rate in force on the
-     *  sheet's today; null when it has none. */
+     *  claim's date; null when it has none. */
     private static BigDecimal figure(Claim c, Optional<Rate> rate) {
         if (c.getSettledDue() != null) {
             return c.getSettledDue();

@@ -150,9 +150,9 @@ function claimDue(claim: Claim, person: Person, rate: RateOn): bigint | null {
 /** A person's due-total: the sum of the already-rounded figures of their claims that count (OPEN and
  *  SETTLED). A settled claim keeps its frozen figure; a claim bound by the person's last statement
  *  keeps the figure it was bound to; any other is live — its amount times the grade's
- *  rate in force on the sheet's today, rounded half to even. Nothing that counts sums to 0.00. With no
- *  rate today the live claims have no figure: the total is n/a unless a settled claim keeps a figure,
- *  in which case it is the sum of the figures there are. */
+ *  rate in force on the claim's date, rounded half to even. Nothing that counts sums to 0.00. A live
+ *  claim with no rate on its date has no figure: the total is n/a when no claim has a figure and the
+ *  grade has no rate on the sheet's today, otherwise the sum of the figures there are. */
 function personDue(person: Person, claims: Claim[], rate: RateOn, today: string): bigint | null {
   const pct = today ? rate(person.grade, today) : undefined;
   let total = 0n;
@@ -166,7 +166,7 @@ function personDue(person: Person, claims: Claim[], rate: RateOn, today: string)
           ? figureOf(c.statedDue)
           : c.status === 'SETTLED'
             ? null
-            : due(c.amount, pct);
+            : due(c.amount, rate(person.grade, c.date));
     if (figure === null) continue;
     total += figure;
     anyFigure = true;

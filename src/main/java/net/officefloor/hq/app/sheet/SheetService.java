@@ -3,6 +3,7 @@ package net.officefloor.hq.app.sheet;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,8 +18,10 @@ public class SheetService {
 
     private final SheetRepository sheets;
     private final Clock clock;
+    private final RollupService rollup;
 
-    public SheetService(SheetRepository sheets) {
+    public SheetService(SheetRepository sheets, RollupService rollup) {
+        this.rollup = rollup;
         this.sheets = sheets;
         this.clock = Clock.systemDefaultZone();
     }
@@ -38,8 +41,11 @@ public class SheetService {
     @Transactional
     public Sheet setToday(String id, String user, LocalDate today) {
         Sheet sheet = load(id, user);
+        RollupService.Snapshot before = rollup.snapshot(id);
         sheet.setToday(today);
-        return sheets.save(sheet);
+        Sheet saved = sheets.saveAndFlush(sheet);
+        rollup.recordChanges(id, user, before);
+        return saved;
     }
 
     /** Lock the sheet (creating it if new) until the caller's transaction ends. Changes that must
