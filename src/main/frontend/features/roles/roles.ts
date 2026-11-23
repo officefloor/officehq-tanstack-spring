@@ -17,7 +17,11 @@ export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: st
   gradeTerms: Record<string, number | null>;
   /** The cap (two decimals), or null when blank (no cap): a person's due-total is at most it. */
   cap: string | null;
-  /** Every value recorded for each dated key (floor, late-pct, terms, terms-A.., clerk-limit, cap),
+  /** The proof threshold (two decimals), or null when blank (none): a claim whose due is above the
+   *  threshold in force on its date cannot be settled or approved while it has no proofs. */
+  proofThreshold: string | null;
+  /** Every value recorded for each dated key (floor, late-pct, terms, terms-A.., clerk-limit, cap,
+   *  proof-threshold),
    *  by from-date ascending; a null value is blank. */
   dated?: Record<string, DatedValue[]> };
 

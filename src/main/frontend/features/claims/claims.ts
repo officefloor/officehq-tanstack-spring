@@ -27,8 +27,10 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** Whether the claim is deferred on the sheet's today: OPEN with a deferred-until date after it.
    *  A deferred claim counts in no total, is not overdue and cannot be settled. */
   deferred: boolean;
-  /** The date the claim is deferred until (yyyy-mm-dd) while it is deferred; else null. */
-  deferredUntil: string | null };
+  /** The date the claim was last deferred until (yyyy-mm-dd), kept once it has passed; null when never deferred. */
+  deferredUntil: string | null;
+  /** How many proofs the claim has been given. */
+  proofs: number };
 
 /** A line of a claim's status log: the status, who gave it, the sheet's today when they did, and
  *  the claim's due as it was then (two decimals, or null when n/a). */

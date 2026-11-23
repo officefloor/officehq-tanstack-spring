@@ -12,16 +12,16 @@ import type { RoleView, Settings } from './roles';
 /** A setting's field: null until the field is taken up (focused or typed in), showing the value in
  *  force until then; a save sends only the settings that were taken up. */
 type Edits = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null;
-  periodNumberingFrom: string | null; cap: string | null;
+  periodNumberingFrom: string | null; cap: string | null; proofThreshold: string | null;
   /** Each grade's own terms as entered (blank: the grade uses the sheet's terms). */
   gradeTerms: Record<string, string | null>;
   /** Each dated setting's from-date as entered, by key (clerk-limit, floor, terms, terms-A.., late-pct,
-   *  cap); blank: from the sheet's today. */
+   *  cap, proof-threshold); blank: from the sheet's today. */
   from: Record<string, string> };
 const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null,
-  periodNumberingFrom: null, cap: null, gradeTerms: {}, from: {} };
+  periodNumberingFrom: null, cap: null, proofThreshold: null, gradeTerms: {}, from: {} };
 type Send = { clerkLimit?: string | null; floor?: string; terms?: number; latePct?: string; policyDate?: string | null;
-  periodNumberingFrom?: string | null; cap?: string | null; gradeTerms?: Record<string, number | null>;
+  periodNumberingFrom?: string | null; cap?: string | null; proofThreshold?: string | null; gradeTerms?: Record<string, number | null>;
   /** The from-date sent with each dated setting, by key; absent: the sheet's today. */
   from: Record<string, string> };
 
@@ -94,6 +94,12 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         saved = await postJson<Settings>(`${base}/cap`, { user, value: send.cap, from: send.from['cap'] ?? null });
         setEdits((prev) => (prev.cap !== null && prev.cap.trim() === (send.cap ?? '') ? { ...prev, cap: null } : prev));
       }
+      if (send.proofThreshold !== undefined) {
+        saved = await postJson<Settings>(`${base}/proof-threshold`,
+          { user, value: send.proofThreshold, from: send.from['proof-threshold'] ?? null });
+        setEdits((prev) => (prev.proofThreshold !== null && prev.proofThreshold.trim() === (send.proofThreshold ?? '')
+          ? { ...prev, proofThreshold: null } : prev));
+      }
       // A from-date sent goes back to blank, unless it was typed in again while the save ran.
       setEdits((prev) => {
         const from = { ...prev.from };
@@ -154,6 +160,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       ...GRADES.map((g): [string, string | null, string] => [`terms-${g}`, edits.gradeTerms[g] ?? null, gradeTermsShown(settings, g)]),
       ['late-pct', edits.latePct, settings?.latePct ?? ''],
       ['cap', edits.cap, settings?.cap ?? ''],
+      ['proof-threshold', edits.proofThreshold, settings?.proofThreshold ?? ''],
     ];
     const taken: Record<string, string | null> = {};
     for (const [key, edited, shown] of dated) {
@@ -231,7 +238,16 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       }
       send.cap = value === '' ? null : value;
     }
+    if (taken['proof-threshold'] !== null) {
+      const value = taken['proof-threshold'].trim();
+      if (value !== '' && !AMOUNT.test(value)) {
+        setError('Enter a proof threshold of 0.00 or more with up to two decimals, or leave it blank for none.');
+        return;
+      }
+      send.proofThreshold = value === '' ? null : value;
+    }
     if (
+      send.proofThreshold === undefined &&
       send.cap === undefined &&
       send.periodNumberingFrom === undefined &&
       send.policyDate === undefined &&
@@ -363,6 +379,20 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
           now: <span data-testid="setting-cap-current">{settings?.cap ?? ''}</span>
         </span>{' '}
         {fromField('cap')}{' '}
+        <label>
+          Proof threshold (a claim due above it needs a proof to settle; blank: none){' '}
+          <input
+            data-testid="setting-proof-threshold"
+            inputMode="decimal"
+            value={edits.proofThreshold ?? settings?.proofThreshold ?? ''}
+            onFocus={() => edits.proofThreshold === null && change({ proofThreshold: settings?.proofThreshold ?? '' })}
+            onChange={(e) => change({ proofThreshold: e.target.value })}
+          />
+        </label>{' '}
+        <span>
+          now: <span data-testid="setting-proof-threshold-current">{settings?.proofThreshold ?? ''}</span>
+        </span>{' '}
+        {fromField('proof-threshold')}{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>

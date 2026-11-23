@@ -97,6 +97,20 @@ public class RoleService {
         return setDated(sheetId, user, Sheet.CAP, value, value == null ? "" : value.toPlainString(), from);
     }
 
+    /** The sheet's proof threshold (two decimals) in force on its today, or null for none. */
+    @Transactional(readOnly = true)
+    public BigDecimal proofThreshold(String sheetId) {
+        return sheetRepository.findById(sheetId).map(Sheet::getProofThreshold).orElse(null);
+    }
+
+    /** Record the sheet's proof threshold (two decimals) from a date; null is none. A claim whose
+     *  due is above the threshold in force on its date cannot be settled or approved without a proof. */
+    @Transactional
+    public Sheet setProofThreshold(String sheetId, String user, BigDecimal threshold, LocalDate from) {
+        BigDecimal value = threshold == null ? null : threshold.setScale(2, RoundingMode.UNNECESSARY);
+        return setDated(sheetId, user, Sheet.PROOF_THRESHOLD, value, value == null ? "" : value.toPlainString(), from);
+    }
+
     /**
      * Record a dated setting's value from a date (blank: the sheet's today), replacing a value
      * already recorded from that date, and audit it (with {@code from=} when one was given). The

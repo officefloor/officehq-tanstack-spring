@@ -28,6 +28,7 @@ public class Sheet {
     public static final String TERMS = "terms";
     public static final String CLERK_LIMIT = "clerk-limit";
     public static final String CAP = "cap";
+    public static final String PROOF_THRESHOLD = "proof-threshold";
 
     /** The values a sheet starts with, before any from-date. */
     public static final BigDecimal START_FLOOR = new BigDecimal("1.00");
@@ -251,6 +252,16 @@ public class Sheet {
      *  sheet's today is on or after it. */
     public boolean periodNumberingOn() {
         return periodNumberingFrom != null && today != null && !today.isBefore(periodNumberingFrom);
+    }
+
+    /** The proof threshold in force on a day (a claim's date); null: none. */
+    public BigDecimal proofThresholdOn(LocalDate day) {
+        return valueOn(PROOF_THRESHOLD, day, null);
+    }
+
+    /** The proof threshold in force on the sheet's today, or null for none. */
+    public BigDecimal getProofThreshold() {
+        return valueOn(PROOF_THRESHOLD, today, null);
     }
 
     /** The cap in force on the sheet's today; null: no cap. */

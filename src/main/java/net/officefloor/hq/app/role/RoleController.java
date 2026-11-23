@@ -85,6 +85,13 @@ public class RoleController {
             LocalDate from) {
     }
 
+    /** The proof threshold as entered: 0.00 or more with up to two decimals; null for none. */
+    public record ProofThresholdRequest(
+            @NotBlank @Size(max = 200) String user,
+            @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value,
+            LocalDate from) {
+    }
+
     /** The policy date as entered: a date, or null (blank) for the sheet's today. */
     public record PolicyDateRequest(
             @NotBlank @Size(max = 200) String user,
@@ -109,10 +116,11 @@ public class RoleController {
      *  {@code periodNumberingFrom} as set, or null when blank (period numbering is off);
      *  {@code gradeTerms} each grade's own terms in days, or null when it uses the sheet's terms;
      *  {@code cap} with two decimals, or null for no cap — each in force on the sheet's today;
+     *  {@code proofThreshold} with two decimals, or null for none;
      *  {@code dated} every value recorded for each dated key, by from-date ascending. */
     public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct,
             LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
-            Map<String, List<DatedValue>> dated) {
+            Map<String, List<DatedValue>> dated, String proofThreshold) {
     }
 
     /** A dated setting's value from its from-date: two decimals for money and percents, whole days
@@ -134,6 +142,7 @@ public class RoleController {
         String id = sheetId.trim();
         BigDecimal limit = service.clerkLimit(id);
         BigDecimal cap = service.cap(id);
+        BigDecimal proofThreshold = service.proofThreshold(id);
         return new SettingsView(limit == null ? null : limit.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                 service.list(id).stream().map(RoleView::of).toList(),
                 service.floor(id).setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
@@ -143,7 +152,8 @@ public class RoleController {
                 service.periodNumberingFrom(id),
                 gradeTerms(id),
                 cap == null ? null : cap.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                dated(id));
+                dated(id),
+                proofThreshold == null ? null : proofThreshold.setScale(2, RoundingMode.UNNECESSARY).toPlainString());
     }
 
     private Map<String, List<DatedValue>> dated(String sheetId) {
@@ -210,6 +220,13 @@ public class RoleController {
     @PostMapping("/settings/cap")
     public SettingsView setCap(@PathVariable String sheetId, @Valid @RequestBody CapRequest request) {
         service.setCap(sheetId.trim(), request.user().trim(), request.value(), request.from());
+        return settings(sheetId);
+    }
+
+    @PostMapping("/settings/proof-threshold")
+    public SettingsView setProofThreshold(@PathVariable String sheetId,
+            @Valid @RequestBody ProofThresholdRequest request) {
+        service.setProofThreshold(sheetId.trim(), request.user().trim(), request.value(), request.from());
         return settings(sheetId);
     }
 

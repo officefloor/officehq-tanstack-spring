@@ -84,6 +84,10 @@ public class Claim {
     @Column(name = "deferred_until")
     private LocalDate deferredUntil;
 
+    /** How many proofs the claim has been given. */
+    @Column(name = "proofs", nullable = false)
+    private int proofs;
+
     protected Claim() {
     }
 
@@ -256,5 +260,14 @@ public class Claim {
      *  statement; from its deferred-until date on it is an OPEN claim like any other. */
     public boolean isDeferredOn(LocalDate today) {
         return status == ClaimStatus.OPEN && deferredUntil != null && today != null && today.isBefore(deferredUntil);
+    }
+
+    public int getProofs() {
+        return proofs;
+    }
+
+    /** Raise the claim's proofs count by one. */
+    public void addProof() {
+        proofs++;
     }
 }

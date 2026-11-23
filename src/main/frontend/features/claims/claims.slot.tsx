@@ -23,14 +23,20 @@ const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
 
 /** What a claim's controls do: move it to a status, or a steward's approve or reject. */
 type Move = { kind: 'status'; status: ClaimStatus } | { kind: 'approve' } | { kind: 'reject'; reason: string }
-  | { kind: 'reassign'; personId: number } | { kind: 'resettle' } | { kind: 'defer'; until: string };
+  | { kind: 'reassign'; personId: number } | { kind: 'resettle' } | { kind: 'defer'; until: string }
+  | { kind: 'proof' };
 
 /** Why a move the server refused was refused, as the row shows it. */
 function refusal(move: Move, claim: Claim, user: string): string {
+  if (move.kind === 'proof') {
+    return 'This claim cannot be given a proof: a SETTLED or VOID claim, or one in a closed period, cannot.';
+  }
+  const needsProof = claim.proofs === 0
+    ? ' A claim whose due is above the proof threshold needs a proof first.' : '';
   if (move.kind === 'approve') {
     return claim.openedBy === user
       ? 'You opened this claim, so someone else must approve it.'
-      : 'This claim cannot be approved: only a steward can approve a PENDING claim.';
+      : `This claim cannot be approved: only a steward can approve a PENDING claim.${needsProof}`;
   }
   if (move.kind === 'reassign') {
     return 'This claim cannot be reassigned: only a steward can move a DRAFT, OPEN or PENDING claim to another person.';
@@ -44,7 +50,7 @@ function refusal(move: Move, claim: Claim, user: string): string {
   if (move.kind === 'reject') return 'This claim cannot be rejected: only a steward can reject a PENDING claim.';
   if (move.status === 'SETTLED' && claim.openedBy === user) return 'You opened this claim, so someone else must settle it.';
   if (move.status === 'SETTLED' && claim.deferred) return 'This claim is deferred: it cannot be settled until its date.';
-  if (move.status === 'SETTLED') return 'This claim cannot be settled: its status or period does not allow it.';
+  if (move.status === 'SETTLED') return `This claim cannot be settled: its status or period does not allow it.${needsProof}`;
   return 'That status change is not allowed.';
 }
 
@@ -64,6 +70,8 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: 
         ? postJson<Claim>(`${base}/status`, { user, status: m.status })
         : m.kind === 'approve'
           ? postJson<Claim>(`${base}/approve`, { user })
+          : m.kind === 'proof'
+          ? postJson<Claim>(`${base}/proofs`, { user })
           : m.kind === 'resettle'
           ? postJson<Claim>(`${base}/resettle`, { user })
           : m.kind === 'defer'
@@ -156,8 +164,12 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: 
       <button type="button" data-testid="claim-resettle" disabled={move.isPending} onClick={() => run({ kind: 'resettle' })}>
         Re-settle
       </button>{' '}
+      proofs <span data-testid="claim-proofs">{claim.proofs}</span>{' '}
+      <button type="button" data-testid="claim-proof" disabled={move.isPending} onClick={() => run({ kind: 'proof' })}>
+        Add proof
+      </button>{' '}
       deferred <span data-testid="claim-deferred">{claim.deferred ? 'yes' : 'no'}</span>{' '}
-      until <span data-testid="claim-deferred-until">{claim.deferred ? (claim.deferredUntil ?? '') : ''}</span>{' '}
+      until <span data-testid="claim-deferred-until">{claim.deferredUntil ?? ''}</span>{' '}
       <input
         type="date"
         aria-label="Defer until"
