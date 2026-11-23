@@ -125,6 +125,10 @@ public class Claim {
     @Column(name = "waived", nullable = false)
     private boolean waived;
 
+    /** Whether the claim is held: while open and not bound by a statement it counts in no live total. */
+    @Column(name = "held", nullable = false)
+    private boolean held;
+
     /** Whether the claim was added while its period was soft-closed. */
     @Column(name = "late_entry", nullable = false)
     private boolean lateEntry;
@@ -203,6 +207,14 @@ public class Claim {
 
     public void setWaived(boolean waived) {
         this.waived = waived;
+    }
+
+    public boolean isHeld() {
+        return held;
+    }
+
+    public void setHeld(boolean held) {
+        this.held = held;
     }
 
     public boolean isLateEntry() {

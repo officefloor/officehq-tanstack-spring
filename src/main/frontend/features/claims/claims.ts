@@ -44,6 +44,8 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   deferredUntil: string | null;
   /** Whether a steward waived the claim's late charge: it then bears none, whatever its overdue state. */
   waived: boolean;
+  /** Whether the claim is held: while open and not bound by a statement it counts in no live total. */
+  held: boolean;
   /** How many proofs the claim has been given. */
   proofs: number;
   /** How many of the claim's proofs are receipts. */
@@ -102,7 +104,7 @@ export const boundByStatement = (c: Claim): boolean => c.stated;
  *  statement that is dated within one of its person's holds or whose person's retirement date is
  *  reached. */
 export const countsFor = (c: Claim, person: Person | undefined): boolean =>
-  counts(c) && !c.deferred && !(person !== undefined && isOpen(c) && !boundByStatement(c) && leavesOut(person, c.date));
+  counts(c) && !c.deferred && !(isOpen(c) && !boundByStatement(c) && (c.held || (person !== undefined && leavesOut(person, c.date))));
 
 /** The status a claim had at the end of a day (yyyy-mm-dd), as its status log records it (the log's
  *  dates are the sheet's today when each change was made): the last line on or before the day; null
@@ -127,7 +129,7 @@ export function countsAsOf(c: Claim, person: Person | undefined, day: string): b
   // A hold leaves out, as the live rules say, a claim open now (and then) and not bound by a
   // statement: one since settled or voided is no longer held back.
   const open = (status === 'OPEN' || status === 'PENDING') && isOpen(c);
-  return !(person !== undefined && open && !boundByStatement(c) && leavesOut(person, c.date));
+  return !(open && !boundByStatement(c) && (c.held || (person !== undefined && leavesOut(person, c.date))));
 }
 
 /** The query key for the sheet's claims; loading the sheet resets everything under ['sheet', id]. */

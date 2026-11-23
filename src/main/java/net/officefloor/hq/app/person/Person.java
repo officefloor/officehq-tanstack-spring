@@ -326,9 +326,9 @@ public class Person {
 
     /** Whether an open claim, not bound by a statement, is left out of the live totals on
      *  {@code today}: dated within one of the person's holds, or the person's retirement date is
-     *  reached. */
+     *  reached, or the claim itself is held. */
     public boolean leavesOut(Claim claim, LocalDate today) {
-        return heldOn(claim.getDate()) || retiredOn(today);
+        return claim.isHeld() || heldOn(claim.getDate()) || retiredOn(today);
     }
 
     /** Whether this person's claim counts toward live totals on {@code today}: OPEN, PENDING and

@@ -53,7 +53,7 @@ public class ClaimController {
             String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
             List<String> tags, String voidReason, List<CommentLine> comments, String editedBy,
             Long settleBatch, List<LineView> lines, Long added, boolean waived, String statedLate,
-            int proofReceipts, int proofPhotos) {
+            int proofReceipts, int proofPhotos, boolean held) {
         /** {@code deferred} is whether the claim's deferral date is still after the sheet's
          *  {@code today} (whatever its status since), and
          *  {@code deferredUntil} the date it was last deferred until (null when never deferred). */
@@ -77,7 +77,7 @@ public class ClaimController {
                     comments.stream().map(CommentLine::of).toList(), c.getEditedBy(),
                     c.getSettleBatch(), lines.stream().map(LineView::of).toList(), c.getAddedStamp(), c.isWaived(),
                     c.getStatedLate() == null ? null : c.getStatedLate().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                    c.getProofReceipts(), c.getProofPhotos());
+                    c.getProofReceipts(), c.getProofPhotos(), c.isHeld());
         }
     }
 
@@ -150,6 +150,10 @@ public class ClaimController {
     }
 
     /** A steward's re-dating of an OPEN or PENDING claim. */
+    /** Holding or releasing a claim. */
+    public record HoldRequest(@NotBlank @Size(max = 200) String user) {
+    }
+
     /** A steward's waiver of a claim's late charge. */
     public record WaiveRequest(@NotBlank @Size(max = 200) String user) {
     }
@@ -318,6 +322,13 @@ public class ClaimController {
     public ClaimView waive(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody WaiveRequest request) {
         return view(sheetId.trim(), service.waive(sheetId.trim(), request.user().trim(), id));
+    }
+
+    /** Hold or release an OPEN or PENDING claim; refused (409) otherwise. */
+    @PostMapping("/claims/{id}/hold")
+    public ClaimView hold(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody HoldRequest request) {
+        return view(sheetId.trim(), service.toggleHold(sheetId.trim(), request.user().trim(), id));
     }
 
     /** A steward re-dates an OPEN or PENDING claim; refused (403/409) otherwise. */

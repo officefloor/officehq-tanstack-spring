@@ -809,6 +809,28 @@ public class ClaimService {
     }
 
     /**
+     * Hold or release an OPEN or PENDING claim: a held claim leaves the live totals as a held
+     * person's claims do (a figure bound by a statement stays in). Any other status is refused.
+     */
+    @Transactional
+    public Claim toggleHold(String sheetId, String user, long id) {
+        sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (claim.getStatus() != ClaimStatus.OPEN && claim.getStatus() != ClaimStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only an OPEN or PENDING claim can be held or released");
+        }
+        Person person = person(sheetId, claim.getPersonId());
+        claim.setHeld(!claim.isHeld());
+        Claim saved = claims.saveAndFlush(claim);
+        audit.recordOnCommit(auditLine(saved.isHeld() ? "CLAIM_HELD" : "CLAIM_RELEASED", sheetId, user, person,
+                saved, saved.getNumber()));
+        rollup.recordChanges(sheetId, user, before);
+        return saved;
+    }
+
+    /**
      * A steward re-dates an OPEN or PENDING claim. Its due-by stays as it was fixed and a figure a
      * statement bound it to stays bound; as a claim belongs to the period its due-by falls in, its
      * period and number stay too. A date after the person's retirement, or a claim whose due-by is

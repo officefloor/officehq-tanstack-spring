@@ -29,7 +29,7 @@ const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
 /** What a claim's controls do: move it to a status, or a steward's approve or reject. */
 type Move = { kind: 'status'; status: ClaimStatus; voidReason?: string } | { kind: 'approve' } | { kind: 'reject'; reason: string }
   | { kind: 'review' }
-  | { kind: 'reassign'; personId: number } | { kind: 'resettle' } | { kind: 'defer'; until: string } | { kind: 'waive' }
+  | { kind: 'reassign'; personId: number } | { kind: 'resettle' } | { kind: 'defer'; until: string } | { kind: 'waive' } | { kind: 'hold' }
   | { kind: 'proof'; proofKind: string } | { kind: 'remind' } | { kind: 'split'; amount: string } | { kind: 'redate'; date: string }
   | { kind: 'comment'; text: string } | { kind: 'delete' } | { kind: 'restore' }
   | { kind: 'line'; label: string; qty: string; unit: string };
@@ -86,6 +86,9 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
   }
   if (move.kind === 'resettle') {
     return 'This claim cannot be re-settled: only a steward can re-settle a SETTLED claim in an open period.';
+  }
+  if (move.kind === 'hold') {
+    return 'This claim cannot be held or released: only an OPEN or PENDING claim can be.';
   }
   if (move.kind === 'waive') {
     return claim.waived
@@ -184,6 +187,8 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
           ? postJson<Claim>(`${base}/resettle`, { user })
           : m.kind === 'waive'
           ? postJson<Claim>(`${base}/waive`, { user })
+          : m.kind === 'hold'
+          ? postJson<Claim>(`${base}/hold`, { user })
           : m.kind === 'defer'
           ? postJson<Claim>(`${base}/defer`, { user, until: m.until })
           : m.kind === 'redate'
@@ -463,6 +468,15 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
         }}
       >
         Comment
+      </button>{' '}
+      held <span data-testid="claim-held">{claim.held ? 'yes' : 'no'}</span>{' '}
+      <button
+        type="button"
+        data-testid="claim-hold"
+        disabled={move.isPending}
+        onClick={() => run({ kind: 'hold' })}
+      >
+        {claim.held ? 'Release' : 'Hold'}
       </button>{' '}
       waived <span data-testid="claim-waived">{claim.waived ? 'yes' : 'no'}</span>{' '}
       <button
