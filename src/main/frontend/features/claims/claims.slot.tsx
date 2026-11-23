@@ -287,6 +287,13 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
                   Cancel
                 </button>
               )}
+              <ol data-testid="claim-log">
+                {c.log.map((l, i) => (
+                  <li key={i} data-testid="claim-log-line">
+                    {`${l.status} by ${l.by} on ${l.on} due=${l.due ?? 'n/a'}`}
+                  </li>
+                ))}
+              </ol>
             </li>
           ))}
         </ul>

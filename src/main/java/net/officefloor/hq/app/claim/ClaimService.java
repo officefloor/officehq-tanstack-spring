@@ -3,7 +3,10 @@ package net.officefloor.hq.app.claim;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.period.Period;
 import net.officefloor.hq.app.period.PeriodService;
@@ -32,9 +35,11 @@ public class ClaimService {
     private final RollupService rollup;
     private final PeriodService periods;
     private final RoleService roles;
+    private final ClaimLogRepository log;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateService rates, SheetService sheets,
-            Audit audit, RollupService rollup, PeriodService periods, RoleService roles) {
+            Audit audit, RollupService rollup, PeriodService periods, RoleService roles, ClaimLogRepository log) {
+        this.log = log;
         this.roles = roles;
         this.periods = periods;
         this.rollup = rollup;
@@ -49,6 +54,22 @@ public class ClaimService {
     @Transactional(readOnly = true)
     public List<Claim> list(String sheetId) {
         return claims.findBySheetIdOrderByListSeqDescIdDesc(sheetId);
+    }
+
+    /** The sheet's claims' status logs, by claim id, each oldest first. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<ClaimLogEntry>> logs(String sheetId) {
+        Map<Long, List<ClaimLogEntry>> byClaim = new HashMap<>();
+        for (ClaimLogEntry e : log.findBySheetIdOrderByIdAsc(sheetId)) {
+            byClaim.computeIfAbsent(e.getClaimId(), k -> new ArrayList<>()).add(e);
+        }
+        return byClaim;
+    }
+
+    /** A claim's status log, oldest first. */
+    @Transactional(readOnly = true)
+    public List<ClaimLogEntry> logOf(String sheetId, long claimId) {
+        return log.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId);
     }
 
     /** Add a claim for a person; a missing date takes the sheet's today. */
@@ -76,6 +97,7 @@ public class ClaimService {
         claim.setDueBy(sheet.dueBy(day, person.gradeOn(day)));
         claim.setListSeq(claims.nextListSeq());
         Claim saved = claims.saveAndFlush(claim);
+        logStatus(sheet, user, saved, person);
         audit("CLAIM_ADDED", sheetId, user, person, saved);
         rollup.recordChanges(sheetId, user, before);
         return saved;
@@ -145,6 +167,7 @@ public class ClaimService {
         }
         claim.setStatus(status);
         Claim saved = claims.saveAndFlush(claim);
+        logStatus(sheets.lock(sheetId, user), user, saved, person);
         String event = switch (status) {
             case OPEN -> "CLAIM_OPENED";
             case PENDING -> "CLAIM_PENDING";
@@ -175,6 +198,7 @@ public class ClaimService {
         claim.setSettledDue(settlingDue(sheetId, user, claim, person, false));
         claim.setStatus(ClaimStatus.SETTLED);
         Claim saved = claims.saveAndFlush(claim);
+        logStatus(sheets.lock(sheetId, user), user, saved, person);
         audit.recordOnCommit(auditLine("CLAIM_APPROVED", sheetId, user, person, saved, saved.getNumber())
                 + " due=" + dueText(saved));
         rollup.recordChanges(sheetId, user, before);
@@ -191,6 +215,7 @@ public class ClaimService {
         Person person = person(sheetId, claim.getPersonId());
         claim.setStatus(ClaimStatus.OPEN);
         Claim saved = claims.saveAndFlush(claim);
+        logStatus(sheets.lock(sheetId, user), user, saved, person);
         audit.recordOnCommit(auditLine("CLAIM_REJECTED", sheetId, user, person, saved, saved.getNumber())
                 + " reason=" + reason);
         rollup.recordChanges(sheetId, user, before);
@@ -266,6 +291,33 @@ public class ClaimService {
                 : rates.inForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
                         .map(r -> r.dueOn(claim.getAmount(), floor, rounding))
                         .orElse(null);
+        return figure == null ? null : figure.add(sheet.lateCharge(claim, figure));
+    }
+
+    /** Write a claim's new status to its log, with the sheet's today and the claim's due as it is
+     *  shown now. */
+    private void logStatus(Sheet sheet, String user, Claim claim, Person person) {
+        log.save(new ClaimLogEntry(sheet.getId(), claim.getId(), claim.getStatus(), user, sheet.getToday(),
+                shownDue(sheet, claim, person)));
+    }
+
+    /** A claim's due as the screen shows it: its settled figure, else (not PENDING) the figure its
+     *  person's last statement bound it to, else its live figure; plus any late charge as it stands
+     *  on the sheet's today. Null when it has no figure. */
+    private BigDecimal shownDue(Sheet sheet, Claim claim, Person person) {
+        BigDecimal figure;
+        if (claim.getSettledDue() != null) {
+            figure = claim.getSettledDue();
+        } else if (claim.isStated() && claim.getStatus() != ClaimStatus.PENDING) {
+            figure = claim.getStatedDue();
+        } else {
+            RoundingMode rounding = sheet.roundingOn(claim.roundingDay(number -> claims
+                    .findBySheetIdAndPersonIdAndNumber(sheet.getId(), claim.getPersonId(), number)
+                    .map(Claim::getDate)));
+            figure = rates.inForce(sheet.getId(), person.gradeOn(claim.getDate()), claim.getDate())
+                    .map(r -> r.dueOn(claim.getAmount(), rollup.floor(sheet.getId()), rounding))
+                    .orElse(null);
+        }
         return figure == null ? null : figure.add(sheet.lateCharge(claim, figure));
     }
 

@@ -20,7 +20,13 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   corrects: string | null;
   /** The claim's due-by (yyyy-mm-dd), fixed when it was created from the terms of its person's
    *  grade on its date; it does not change when the terms or the claim's date change later. */
-  dueBy: string };
+  dueBy: string;
+  /** The claim's status log, oldest first: one line per status it has had. */
+  log: ClaimLogLine[] };
+
+/** A line of a claim's status log: the status, who gave it, the sheet's today when they did, and
+ *  the claim's due as it was then (two decimals, or null when n/a). */
+export type ClaimLogLine = { status: ClaimStatus; by: string; on: string; due: string | null };
 
 /** A claim's status: DRAFT → OPEN → SETTLED; DRAFT, OPEN or PENDING → VOID. A clerk settling
  *  above the clerk limit sends an OPEN claim to PENDING; a steward approves it (→ SETTLED) or

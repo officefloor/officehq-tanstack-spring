@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -41,16 +42,30 @@ public class ClaimController {
      *  decimals, or null when it had no figure). */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
-            LocalDate dueBy) {
-        static ClaimView of(Claim c) {
+            LocalDate dueBy, List<LogLine> log) {
+        static ClaimView of(Claim c, List<ClaimLogEntry> log) {
             return new ClaimView(c.getId(), c.getPersonId(),
                     c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                    c.getCorrects(), c.getDueBy());
+                    c.getCorrects(), c.getDueBy(), log.stream().map(LogLine::of).toList());
         }
+    }
+
+    /** A line of a claim's status log: the status, who gave it, the sheet's today then, and the
+     *  claim's due as it was then (two decimals, or null when n/a). */
+    public record LogLine(ClaimStatus status, String by, LocalDate on, String due) {
+        static LogLine of(ClaimLogEntry e) {
+            return new LogLine(e.getStatus(), e.getChangedBy(), e.getChangedOn(),
+                    e.getDue() == null ? null : e.getDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+        }
+    }
+
+    /** A claim as the screen sees it, with its status log. */
+    private ClaimView view(String sheetId, Claim c) {
+        return ClaimView.of(c, service.logOf(sheetId, c.getId()));
     }
 
     /** A status change: the status the claim is to move to. */
@@ -78,21 +93,23 @@ public class ClaimController {
     /** Every claim on the sheet, newest first. */
     @GetMapping("/claims")
     public List<ClaimView> list(@PathVariable String sheetId) {
-        return service.list(sheetId.trim()).stream().map(ClaimView::of).toList();
+        String id = sheetId.trim();
+        Map<Long, List<ClaimLogEntry>> logs = service.logs(id);
+        return service.list(id).stream().map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of()))).toList();
     }
 
     @PostMapping("/people/{personId}/claims")
     @ResponseStatus(HttpStatus.CREATED)
     public ClaimView add(@PathVariable String sheetId, @PathVariable long personId,
             @Valid @RequestBody ClaimRequest request) {
-        return ClaimView.of(service.add(sheetId.trim(), request.user().trim(), personId,
+        return view(sheetId.trim(), service.add(sheetId.trim(), request.user().trim(), personId,
                 request.amount(), request.date(), request.note(), correctsOf(request.corrects())));
     }
 
     @PutMapping("/claims/{id}")
     public ClaimView update(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody ClaimRequest request) {
-        return ClaimView.of(service.update(sheetId.trim(), request.user().trim(), id, request.amount(), request.date(), request.note(),
+        return view(sheetId.trim(), service.update(sheetId.trim(), request.user().trim(), id, request.amount(), request.date(), request.note(),
                 correctsOf(request.corrects())));
     }
 
@@ -105,27 +122,27 @@ public class ClaimController {
     @PostMapping("/claims/{id}/status")
     public ClaimView changeStatus(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody StatusRequest request) {
-        return ClaimView.of(service.changeStatus(sheetId.trim(), request.user().trim(), id, request.status()));
+        return view(sheetId.trim(), service.changeStatus(sheetId.trim(), request.user().trim(), id, request.status()));
     }
 
     /** A steward approves a PENDING claim (it becomes SETTLED); refused (403/409) otherwise. */
     @PostMapping("/claims/{id}/approve")
     public ClaimView approve(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody ApproveRequest request) {
-        return ClaimView.of(service.approve(sheetId.trim(), request.user().trim(), id));
+        return view(sheetId.trim(), service.approve(sheetId.trim(), request.user().trim(), id));
     }
 
     /** A steward rejects a PENDING claim with a reason (it is OPEN again); refused (403/409) otherwise. */
     @PostMapping("/claims/{id}/reject")
     public ClaimView reject(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody RejectRequest request) {
-        return ClaimView.of(service.reject(sheetId.trim(), request.user().trim(), id, request.reason().trim()));
+        return view(sheetId.trim(), service.reject(sheetId.trim(), request.user().trim(), id, request.reason().trim()));
     }
 
     /** A steward moves a DRAFT, OPEN or PENDING claim to another person; refused (403/409) otherwise. */
     @PostMapping("/claims/{id}/reassign")
     public ClaimView reassign(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody ReassignRequest request) {
-        return ClaimView.of(service.reassign(sheetId.trim(), request.user().trim(), id, request.personId()));
+        return view(sheetId.trim(), service.reassign(sheetId.trim(), request.user().trim(), id, request.personId()));
     }
 }
