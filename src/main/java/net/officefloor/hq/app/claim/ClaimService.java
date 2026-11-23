@@ -91,14 +91,22 @@ public class ClaimService {
     /** Add a claim for a person; a missing date takes the sheet's entry date, else its today. */
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note) {
-        return add(sheetId, user, personId, amount, date, note, null);
+        return add(sheetId, user, personId, amount, date, note, null, null);
     }
 
-    /** Add a claim for a person; a missing date takes the sheet's entry date, else its today. A negative amount is a
-     *  correction, allowed only when {@code corrects} names a settled claim of the same person. */
+    /** Add a claim for a person, with no external reference. */
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note,
             String corrects) {
+        return add(sheetId, user, personId, amount, date, note, corrects, null);
+    }
+
+    /** Add a claim for a person; a missing date takes the sheet's entry date, else its today. A negative amount is a
+     *  correction, allowed only when {@code corrects} names a settled claim of the same person. A
+     *  {@code ref} (trimmed; blank is none) already used on the sheet, without regard to case, is refused. */
+    @Transactional
+    public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note,
+            String corrects, String ref) {
         // Take turns with closing a period, so a claim cannot slip into one as it closes.
         Sheet sheet = sheets.lock(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
@@ -112,15 +120,21 @@ public class ClaimService {
         LocalDate dueBy = holidays.dueBy(sheetId, day, sheet.termsFor(day, person.gradeOn(day), person.getTerms()));
         periods.requireOpen(sheetId, dueBy);
         requireValidCorrection(sheetId, personId, amount, corrects);
+        String reference = refOf(ref);
+        if (reference != null && claims.existsBySheetIdAndRefIgnoreCase(sheetId, reference)) {
+            throw refUsed();
+        }
         Claim claim = new Claim(sheetId, personId, amount, day, noteOf(note));
         claim.setCorrects(corrects);
+        claim.setRef(reference);
         claim.setDueBy(dueBy);
         claim.setListSeq(claims.nextListSeq());
         // A claim added into a soft-closed period (by its due-by) is a late entry.
         claim.setLateEntry(periods.periodOf(sheetId, dueBy).map(Period::isSoftClosed).orElse(false));
         Claim saved = claims.saveAndFlush(claim);
         logStatus(sheet, user, saved, person);
-        audit("CLAIM_ADDED", sheetId, user, person, saved);
+        audit.recordOnCommit(auditLine("CLAIM_ADDED", sheetId, user, person, saved, saved.getNumber())
+                + (saved.getRef() != null ? " ref=" + saved.getRef() : ""));
         if (saved.isLateEntry()) {
             audit("LATE_ENTRY", sheetId, user, person, saved);
         }
@@ -131,7 +145,7 @@ public class ClaimService {
     /** Change a claim's amount, date and note; a missing date takes the sheet's today. */
     @Transactional
     public Claim update(String sheetId, String user, long id, BigDecimal amount, LocalDate date, String note,
-            String corrects) {
+            String corrects, String ref) {
         sheets.lock(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
@@ -146,6 +160,11 @@ public class ClaimService {
         periods.requireOpen(sheetId, claim.getDueBy());
         requireNotRetired(person(sheetId, claim.getPersonId()), day);
         requireValidCorrection(sheetId, claim.getPersonId(), amount, corrects);
+        String reference = refOf(ref);
+        if (reference != null && claims.existsBySheetIdAndRefIgnoreCaseAndIdNot(sheetId, reference, claim.getId())) {
+            throw refUsed();
+        }
+        claim.setRef(reference);
         claim.setAmount(amount);
         claim.setCorrects(corrects);
         claim.setDate(day);
@@ -776,6 +795,15 @@ public class ClaimService {
 
     private LocalDate dateOrToday(String sheetId, LocalDate date) {
         return date != null ? date : sheets.today(sheetId);
+    }
+
+    /** An external reference as entered, trimmed; blank is none. */
+    static String refOf(String ref) {
+        return ref == null || ref.isBlank() ? null : ref.trim();
+    }
+
+    static ResponseStatusException refUsed() {
+        return new ResponseStatusException(HttpStatus.CONFLICT, "That reference is already used on the sheet");
     }
 
     private static String noteOf(String note) {

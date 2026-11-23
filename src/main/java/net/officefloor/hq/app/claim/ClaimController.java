@@ -35,7 +35,8 @@ public class ClaimController {
             @NotNull @Digits(integer = 12, fraction = 2) BigDecimal amount,
             LocalDate date,
             @Size(max = 1000) String note,
-            @Size(max = 250) String corrects) {
+            @Size(max = 250) String corrects,
+            @Size(max = 200) String ref) {
     }
 
     /** A claim as the screen sees it; {@code amount} is a string with exactly two decimals;
@@ -46,7 +47,7 @@ public class ClaimController {
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             LocalDate dueBy, List<LogLine> log, boolean deferred, LocalDate deferredUntil, int proofs,
-            String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn) {
+            String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref) {
         /** {@code deferred} is whether the claim is deferred on the sheet's {@code today}, and
          *  {@code deferredUntil} the date it was last deferred until (null when never deferred). */
         static ClaimView of(Claim c, List<ClaimLogEntry> log, LocalDate today) {
@@ -59,7 +60,7 @@ public class ClaimController {
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     c.getCorrects(), c.getDueBy(), log.stream().map(LogLine::of).toList(),
                     deferred, c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(),
-                    c.getLockedBy(), c.isLateEntry(), c.getRemindedOn());
+                    c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef());
         }
     }
 
@@ -157,14 +158,14 @@ public class ClaimController {
     public ClaimView add(@PathVariable String sheetId, @PathVariable long personId,
             @Valid @RequestBody ClaimRequest request) {
         return view(sheetId.trim(), service.add(sheetId.trim(), request.user().trim(), personId,
-                request.amount(), request.date(), request.note(), correctsOf(request.corrects())));
+                request.amount(), request.date(), request.note(), correctsOf(request.corrects()), request.ref()));
     }
 
     @PutMapping("/claims/{id}")
     public ClaimView update(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody ClaimRequest request) {
         return view(sheetId.trim(), service.update(sheetId.trim(), request.user().trim(), id, request.amount(), request.date(), request.note(),
-                correctsOf(request.corrects())));
+                correctsOf(request.corrects()), request.ref()));
     }
 
     /** The number a correction names, trimmed; blank names none. */

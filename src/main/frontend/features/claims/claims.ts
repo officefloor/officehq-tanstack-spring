@@ -19,6 +19,8 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   statedDue: string | null;
   /** For a correction (a negative amount), the number of the settled claim it corrects; else null. */
   corrects: string | null;
+  /** The claim's external reference, unique on its sheet without regard to case; null for none. */
+  ref: string | null;
   /** The claim's due-by (yyyy-mm-dd), fixed when it was created from the terms of its person's
    *  grade on its date; it does not change when the terms or the claim's date change later. */
   dueBy: string;

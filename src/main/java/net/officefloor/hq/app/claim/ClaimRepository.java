@@ -40,5 +40,11 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     /** The sheet's claims some user's open editor locks. */
     List<Claim> findBySheetIdAndLockedByIsNotNull(String sheetId);
 
+    /** Whether a claim on the sheet carries the reference, compared without regard to case. */
+    boolean existsBySheetIdAndRefIgnoreCase(String sheetId, String ref);
+
+    /** Whether a claim on the sheet other than {@code id} carries the reference, compared without regard to case. */
+    boolean existsBySheetIdAndRefIgnoreCaseAndIdNot(String sheetId, String ref, Long id);
+
     Optional<Claim> findByIdAndSheetId(Long id, String sheetId);
 }

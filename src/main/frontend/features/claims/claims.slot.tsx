@@ -13,8 +13,8 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { periodOf, usePeriods } from '../periods/periods';
 import type { Period } from '../periods/periods';
 
-type Fields = { amount: string; date: string; note: string; corrects: string };
-const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '' };
+type Fields = { amount: string; date: string; note: string; corrects: string; ref: string };
+const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '', ref: '' };
 
 /** The status buttons, each the status it moves the claim to. */
 const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
@@ -161,7 +161,7 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
   const inline = useMutation({
     mutationFn: (amount: string) =>
       putJson<Claim>(base, { user, amount, date: claim.date, note: claim.note,
-        corrects: claim.corrects === null ? null : String(claim.corrects) }),
+        corrects: claim.corrects === null ? null : String(claim.corrects), ref: claim.ref }),
     onSuccess: async () => {
       setInlineAmount('');
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
@@ -427,8 +427,9 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   const save = useMutation({
     mutationFn: (f: Fields) => {
       const corrects = f.corrects.trim();
+      const ref = f.ref.trim();
       const body = { user, amount: f.amount.trim(), date: f.date || null, note: f.note,
-        corrects: corrects === '' ? null : corrects };
+        corrects: corrects === '' ? null : corrects, ref: ref === '' ? null : ref };
       return editingId === undefined
         ? postJson<Claim>(`${base}/people/${person.id}/claims`, body)
         : putJson<Claim>(`${base}/claims/${editingId}`, body);
@@ -446,6 +447,8 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
           ? 'Only a draft claim can be edited. To change an open or pending claim, void it and add a new one.'
           : f.amount.trim().startsWith('-')
             ? 'A negative amount is a correction: name the number of a settled claim of this person it corrects.'
+            : f.ref.trim() !== '' && e instanceof HttpError && e.status === 409
+            ? 'That reference is already used on the sheet, or the claim could not be saved.'
             : 'That claim could not be saved.',
       ),
   });
@@ -473,7 +476,8 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
 
   const fill = (c: Claim) => {
     setError('');
-    setFields({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects === null ? '' : String(c.corrects) });
+    setFields({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects === null ? '' : String(c.corrects),
+      ref: c.ref ?? '' });
     setEditingId(c.id);
   };
 
@@ -551,6 +555,14 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
             value={fields.corrects}
             onChange={(e) => change({ corrects: e.target.value })}
           />{' '}
+          <input
+            aria-label="External reference"
+            placeholder="Reference"
+            data-testid="claim-form-ref"
+            disabled={opening !== undefined}
+            value={fields.ref}
+            onChange={(e) => change({ ref: e.target.value })}
+          />{' '}
           <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
             {editingId === undefined ? 'Add claim' : 'Save claim'}
           </button>
@@ -568,6 +580,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
               <span data-testid="claim-date">{c.date}</span>{' '}
               <span data-testid="claim-note">{c.note}</span>{' '}
               <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
+              <span data-testid="claim-ref">{c.ref ?? ''}</span>{' '}
               <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
               <ClaimRow.Slot sheetId={sheetId} user={user} person={person} claim={c} />{' '}
               <ClaimStatusControls
