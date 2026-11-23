@@ -1,0 +1,69 @@
+package net.officefloor.hq.app.claim;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/sheets/{sheetId}")
+public class ClaimController {
+
+    /** A claim as entered: an amount of 0.00 or more with up to two decimals; a null date is the
+     *  sheet's today; the note may be empty. */
+    public record ClaimRequest(
+            @NotBlank @Size(max = 200) String user,
+            @NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal amount,
+            LocalDate date,
+            @Size(max = 1000) String note) {
+    }
+
+    /** A claim as the screen sees it; {@code amount} is a string with exactly two decimals. */
+    public record ClaimView(long id, long personId, String amount, LocalDate date, String note) {
+        static ClaimView of(Claim c) {
+            return new ClaimView(c.getId(), c.getPersonId(),
+                    c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote());
+        }
+    }
+
+    private final ClaimService service;
+
+    public ClaimController(ClaimService service) {
+        this.service = service;
+    }
+
+    /** Every claim on the sheet, newest first. */
+    @GetMapping("/claims")
+    public List<ClaimView> list(@PathVariable String sheetId) {
+        return service.list(sheetId.trim()).stream().map(ClaimView::of).toList();
+    }
+
+    @PostMapping("/people/{personId}/claims")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ClaimView add(@PathVariable String sheetId, @PathVariable long personId,
+            @Valid @RequestBody ClaimRequest request) {
+        return ClaimView.of(service.add(sheetId.trim(), request.user().trim(), personId,
+                request.amount(), request.date(), request.note()));
+    }
+
+    @PutMapping("/claims/{id}")
+    public ClaimView update(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody ClaimRequest request) {
+        return ClaimView.of(service.update(sheetId.trim(), id, request.amount(), request.date(), request.note()));
+    }
+}

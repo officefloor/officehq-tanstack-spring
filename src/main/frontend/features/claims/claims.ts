@@ -1,0 +1,31 @@
+import { useQuery } from '@tanstack/react-query';
+import { getJson } from '../../api/http';
+
+/** A claim; `amount` is a decimal string with exactly two decimals, `date` is yyyy-mm-dd. */
+export type Claim = { id: number; personId: number; amount: string; date: string; note: string };
+
+/** The query key for the sheet's claims; loading the sheet resets everything under ['sheet', id]. */
+export const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'] as const;
+
+/** Every claim on the sheet, newest first. */
+export function useClaims(sheetId: string) {
+  return useQuery({
+    queryKey: claimsKey(sheetId),
+    queryFn: () => getJson<Claim[]>(`/api/sheets/${encodeURIComponent(sheetId)}/claims`),
+  });
+}
+
+/** An amount as entered: 0 or more, with up to two decimals. */
+export const AMOUNT = /^\d+(\.\d{1,2})?$/;
+
+/** Add up two-decimal amounts exactly (in cents) and show the sum with two decimals. */
+export function sumAmounts(amounts: string[]): string {
+  let cents = 0n;
+  for (const a of amounts) {
+    const [whole, frac = ''] = a.split('.');
+    cents += BigInt(whole) * 100n + BigInt((frac + '00').slice(0, 2));
+  }
+  const whole = cents / 100n;
+  const frac = (cents % 100n).toString().padStart(2, '0');
+  return `${whole}.${frac}`;
+}

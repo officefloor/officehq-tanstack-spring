@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
+import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetMain } from '../../slots/defs/sheetMain';
 import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import { GRADES, peopleKey, usePeople } from './people';
@@ -111,6 +112,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
             <th>Name</th>
             <th>Grade</th>
             <th />
+            <PeopleHead.Slot sheetId={sheetId} user={user} />
           </tr>
         </thead>
         <tbody>
@@ -123,6 +125,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
                   Edit
                 </button>
               </td>
+              <PersonRow.Slot sheetId={sheetId} user={user} person={p} />
             </tr>
           ))}
         </tbody>
