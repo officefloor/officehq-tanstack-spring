@@ -478,7 +478,8 @@ public class ClaimService {
 
     /**
      * A user whose role may reassign (by default a steward) moves a DRAFT, OPEN or PENDING claim to another person on the sheet. The claim keeps
-     * its number and date, loses any figure a statement bound it to (it is live again until its new
+     * its date but takes the next number in the sequence it would be numbered in (a draft has none
+     * and gets none; its old number is never used again), loses any figure a statement bound it to (it is live again until its new
      * person's next statement) and is listed as its new person's newest claim. A settled or voided
      * claim cannot move, nor can a correction (it corrects a claim of its own person), nor a claim
      * in a closed period, nor one dated after the new person's retirement date.
@@ -513,6 +514,7 @@ public class ClaimService {
         requireNotRetired(to, claim.getDate());
         claim.unbind();
         claim.moveTo(to.getId(), claims.nextListSeq());
+        renumber(sheetId, user, claim);
         Claim saved = claims.saveAndFlush(claim);
         audit.recordOnCommit(auditLine("CLAIM_REASSIGNED", sheetId, user, to, saved, saved.getNumber())
                 + " from=" + from.getName() + " to=" + to.getName());
@@ -877,6 +879,19 @@ public class ClaimService {
         }
         String series = periods.periodOf(sheetId, claim.getDueBy()).map(Period::getName).orElse(NO_PERIOD_SERIES);
         claim.setPeriodNumber(series, nextSeq(sheetId, series));
+    }
+
+    /** Give a moved claim the next number in the sequence it would be numbered in now; its old
+     *  number is never given out again (a period number is kept as retired, and the sheet-wide
+     *  sequence never goes back). A draft has no number and gets none. */
+    private void renumber(String sheetId, String user, Claim claim) {
+        if (claim.getNumber() == null) {
+            return;
+        }
+        if (claim.getNumberSeries() != null && claim.getNumberSeq() != null) {
+            claims.retireNumber(sheetId, claim.getNumberSeries(), claim.getNumberSeq());
+        }
+        number(sheetId, user, claim);
     }
 
     /** The next place in a period-number series: past every number given out in it, including
