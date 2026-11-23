@@ -31,7 +31,7 @@ function periodDue(period: Period, claims: Claim[], people: Person[], rate: Rate
   return total;
 }
 
-/** A period's closed flag and the button that closes it; a refused close shows an error. */
+/** A period's closed flag and the buttons that close and reopen it; a refused action shows an error. */
 function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string; period: Period }) {
   const [error, setError] = useState('');
   const queryClient = useQueryClient();
@@ -47,6 +47,22 @@ function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string;
     },
     onError: () => setError('That period could not be closed.'),
   });
+  const reopen = useMutation({
+    mutationFn: () =>
+      postJson<Period>(
+        `/api/sheets/${encodeURIComponent(sheetId)}/periods/${encodeURIComponent(period.name)}/reopen`,
+        { user },
+      ),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+    },
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && e.status === 403
+          ? 'Only a steward may reopen a period.'
+          : 'That period could not be reopened.',
+      ),
+  });
   return (
     <>
       <td data-testid="period-closed">{period.closed ? 'yes' : 'no'}</td>
@@ -61,6 +77,17 @@ function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string;
           }}
         >
           Close
+        </button>{' '}
+        <button
+          type="button"
+          data-testid="period-reopen"
+          disabled={reopen.isPending}
+          onClick={() => {
+            setError('');
+            once(() => reopen.mutateAsync());
+          }}
+        >
+          Reopen
         </button>
         {error && (
           <span role="alert" data-testid="period-error">

@@ -72,6 +72,13 @@ public class PeriodController {
         return PeriodView.of(service.close(sheetId.trim(), request.user().trim(), name));
     }
 
+    /** Reopen a closed period; refused unless the user is a steward (403) and the period is closed (409). */
+    @PostMapping("/{name}/reopen")
+    public PeriodView reopen(@PathVariable String sheetId, @PathVariable String name,
+            @Valid @RequestBody ActionRequest request) {
+        return PeriodView.of(service.reopen(sheetId.trim(), request.user().trim(), name));
+    }
+
     /** A concurrent add that hit the unique-name index is refused like any other duplicate. */
     @ExceptionHandler(DataIntegrityViolationException.class)
     @ResponseStatus(HttpStatus.CONFLICT)

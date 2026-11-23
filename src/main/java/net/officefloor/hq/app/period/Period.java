@@ -77,6 +77,11 @@ public class Period {
         this.closedTotal = total;
     }
 
+    /** Reopen the period: its due-total is live again. */
+    public void reopen() {
+        this.closedTotal = null;
+    }
+
     /** Whether a day falls inside this period. */
     public boolean contains(LocalDate day) {
         return !day.isBefore(fromDate) && !day.isAfter(toDate);
