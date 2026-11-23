@@ -142,6 +142,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
             <th>From</th>
             <th>To</th>
             <th>Rate (%)</th>
+            <th>Versions</th>
           </tr>
         </thead>
         <tbody>
@@ -151,6 +152,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
               <td data-testid="rate-from">{r.from ?? 'start'}</td>
               <td data-testid="rate-to">{r.to ?? ''}</td>
               <td data-testid="rate-pct">{r.rate}</td>
+              <td data-testid="rate-version">{r.version ?? 1}</td>
             </tr>
           ))}
         </tbody>

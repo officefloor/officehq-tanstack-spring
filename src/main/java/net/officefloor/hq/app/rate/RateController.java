@@ -41,11 +41,12 @@ public class RateController {
             @NotNull @DecimalMin("0.00") @Digits(integer = 5, fraction = 2) BigDecimal rate) {
     }
 
-    /** A rate as the screen sees it; {@code rate} is a string with exactly two decimals, {@code from} null from the start, {@code to} null with no end. */
-    public record RateView(String grade, LocalDate from, LocalDate to, String rate) {
+    /** A rate as the screen sees it; {@code version} its version count; {@code rate} is a string with exactly two decimals, {@code from} null from the start, {@code to} null with no end. */
+    public record RateView(String grade, LocalDate from, LocalDate to, String rate, int version) {
         static RateView of(Rate r) {
             return new RateView(r.getGrade(), r.getFromDate(), r.getToDate(),
-                    r.getRate().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+                    r.getRate().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                    Math.max(1, r.getVersion()));
         }
     }
 

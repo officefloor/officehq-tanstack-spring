@@ -8,8 +8,9 @@ import { useSettings, valueOn } from '../roles/roles';
 
 /** A sheet's rate for one grade; `rate` is a percent string with exactly two decimals, in force from
  *  `from` (yyyy-mm-dd), or from the beginning of time when `from` is null, through `to` (inclusive),
- *  or with no end when `to` is null. */
-export type Rate = { grade: string; from: string | null; to: string | null; rate: string };
+ *  or with no end when `to` is null. `version` counts the values it has had for its grade and from-date;
+ *  `rate` is the newest, the one in force. */
+export type Rate = { grade: string; from: string | null; to: string | null; rate: string; version: number };
 
 /** The query key for the sheet's rates; loading the sheet resets everything under ['sheet', id]. */
 export const ratesKey = (sheetId: string) => ['sheet', sheetId, 'rates'] as const;

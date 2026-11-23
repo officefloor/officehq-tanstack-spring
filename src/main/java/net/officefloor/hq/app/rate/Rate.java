@@ -38,6 +38,11 @@ public class Rate {
     @Column(name = "to_date")
     private LocalDate toDate;
 
+    /** The rate's version: how many values it has had for its grade and from-date, the newest
+     *  (this one) in force; the older ones are kept as {@link RateVersion}s. */
+    @Column(name = "version", nullable = false)
+    private int version = 1;
+
     protected Rate() {
     }
 
@@ -88,6 +93,14 @@ public class Rate {
      *  the given way (half up or half to even, symmetric about zero). */
     public BigDecimal dueOn(BigDecimal amount, java.math.RoundingMode rounding) {
         return amount.multiply(rate).movePointLeft(2).setScale(2, rounding);
+    }
+
+    public int getVersion() {
+        return version;
+    }
+
+    public void setVersion(int version) {
+        this.version = version;
     }
 
     public BigDecimal getRate() {

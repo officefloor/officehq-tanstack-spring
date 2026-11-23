@@ -27,8 +27,11 @@ public class RateService {
     private final Audit audit;
     private final RollupService rollup;
     private final RateChain chain;
+    private final RateVersionRepository versions;
 
-    public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup, RateChain chain) {
+    public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup, RateChain chain,
+            RateVersionRepository versions) {
+        this.versions = versions;
         this.chain = chain;
         this.rollup = rollup;
         this.rates = rates;
@@ -60,7 +63,8 @@ public class RateService {
     }
 
     /** Set the grade's rate from a from-date (null: from the start) through an optional to-date,
-     *  replacing one already there. A to-date before the from-date is refused. */
+     *  replacing one already there as a new version (the value it replaces is kept as an older
+     *  version). A to-date before the from-date is refused. */
     @Transactional
     public Rate set(String sheetId, String user, String grade, LocalDate from, LocalDate to, BigDecimal pct) {
         if (from != null && to != null && to.isBefore(from)) {
@@ -75,6 +79,8 @@ public class RateService {
                 : rates.findBySheetIdAndGradeAndFromDate(sheetId, grade, from);
         Rate rate = existing
                 .map(r -> {
+                    versions.save(new RateVersion(r.getId(), r.getVersion(), r.getRate(), r.getToDate()));
+                    r.setVersion(r.getVersion() + 1);
                     r.setRate(value);
                     r.setToDate(to);
                     return r;
