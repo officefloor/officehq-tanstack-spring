@@ -1,0 +1,74 @@
+{
+  "checkpoint": 216,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp216_cuts-frozen-at-close",
+  "phase": "late",
+  "type": "mutative",
+  "mutates": [
+    187,
+    191,
+    201,
+    213
+  ],
+  "replaced_tests": [
+    "cp187_cut-history.spec.ts::cut history",
+    "cp191_clerk-limit-per-grade.spec.ts::clerk limit per grade scenario 2",
+    "cp201_consolidated-grades.spec.ts::consolidated grades scenario 3",
+    "cp213_parent-plans.spec.ts::parent plans scenario 3"
+  ],
+  "request": {
+    "spec": "Closing or soft-closing a period now fixes every pool member's cut for that period as it stood at\nthat moment (the per-period cut cell shows the fixed figure from then on, even when the period\nclosed after its to-date), and reopening makes it live again.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nClosing or soft-closing a period now fixes every pool member's cut for that period as it stood at\nthat moment (the per-period cut cell shows the fixed figure from then on, even when the period\nclosed after its to-date), and reopening makes it live again.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "5990f18e52e7942610b09629c59698e90d220ad7",
+  "reset_sha": "",
+  "preagent_sha": "c74af5664c26a9aedd0a9f94cc8a9ae4b72df512",
+  "prev_sha": "c74af5664c26a9aedd0a9f94cc8a9ae4b72df512",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8350414,
+    "input_tokens": 36,
+    "output_tokens": 11218,
+    "cache_read_tokens": 796607,
+    "cache_creation_tokens": 56402,
+    "num_turns": 18,
+    "duration_ms": 315785,
+    "duration_api_ms": 109782,
+    "model": "claude-opus-5-5",
+    "session_id": "d2a489e2-d44a-4cb1-a55e-16f5b1e65e80",
+    "stop_reason": "success",
+    "result_text": "The change is in, and `bin/e2e` passes all 4 tests: the main \"cuts frozen at close\" test and the three scenario tests.\n\n**What it does now**\n- **Close and soft-close save every member's cut.** At that moment the app records each pool and crew member's cut as it currently stands, with the pot and holds as they are then. Automatic closes (the grace-days rule) do the same.\n- **The per-period cut cell (`pool-cut-<period>`) shows the saved figure for a closed or soft-closed period.** This holds even when the period was closed after its to-date. In the test, P1 is closed on 03-15 with the pot at 20, so each cut is fixed at 10.00. Raising the pot to 30 and putting Ben on hold afterwards doesn't change those figures. A member who had no cut at the close shows blank.\n- **Reopening clears the saved cuts**, so the period goes back to the cut as it stood at the end of the period.\n\n**Changes**\n- **Database:** new migration `V114__period_pool_cut.sql` adds a `period_pool_cut` table. The `Period` entity stores the cuts in a map keyed by pool and member, and `reopen()` clears it.\n- **Server:** I moved the code that works out pools and cuts out of `PoolController` into a new `PoolViews` component, so `PeriodService` can use it when it closes or soft-closes a period. `PoolController.list` now uses the saved cuts for closed periods and the to-date figure for the others.\n- **Front end:** nothing changed. It already shows these cells.\n\n**Decision for you:** A closed or soft-closed period now gets a cut cell even if its to-date hasn't arrived yet. Before, only periods that had already ended were listed. I read \"shows the fixed figure from then on\" as meaning this, but it's a reading, not something the request states outright. If you'd rather only list periods that have ended, it's a one-line filter change in `PoolController.list`.\n\n**Not tested:** The reopen step is written, but the test never actually runs it. The test's reopen is refused because its user isn't allowed to reopen.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8350414,
+        "num_turns": 18,
+        "duration_ms": 315785,
+        "duration_api_ms": 109782,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp216.agent.jsonl",
+  "agent_diff_file": "cp216.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
