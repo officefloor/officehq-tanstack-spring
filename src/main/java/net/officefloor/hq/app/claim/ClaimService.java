@@ -19,6 +19,7 @@ import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
+import net.officefloor.hq.app.watch.WatchService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,9 +38,12 @@ public class ClaimService {
     private final PeriodService periods;
     private final RoleService roles;
     private final ClaimLogRepository log;
+    private final WatchService watches;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateService rates, SheetService sheets,
-            Audit audit, RollupService rollup, PeriodService periods, RoleService roles, ClaimLogRepository log) {
+            Audit audit, RollupService rollup, PeriodService periods, RoleService roles, ClaimLogRepository log,
+            WatchService watches) {
+        this.watches = watches;
         this.log = log;
         this.roles = roles;
         this.periods = periods;
@@ -201,6 +205,9 @@ public class ClaimService {
             line += " due=" + dueText(saved);
         }
         audit.recordOnCommit(line);
+        if (status == ClaimStatus.SETTLED) {
+            watches.notifyWatchers(sheetId, user, person, saved.getNumber());
+        }
         rollup.recordChanges(sheetId, user, before);
         return saved;
     }
@@ -224,6 +231,7 @@ public class ClaimService {
         logStatus(sheets.lock(sheetId, user), user, saved, person);
         audit.recordOnCommit(auditLine("CLAIM_APPROVED", sheetId, user, person, saved, saved.getNumber())
                 + " due=" + dueText(saved));
+        watches.notifyWatchers(sheetId, user, person, saved.getNumber());
         rollup.recordChanges(sheetId, user, before);
         return saved;
     }
@@ -308,6 +316,7 @@ public class ClaimService {
         logStatus(sheet, user, saved, person);
         audit.recordOnCommit(auditLine("CLAIM_RESETTLED", sheetId, user, person, saved, saved.getNumber())
                 + " old=" + old + " new=" + dueText(saved));
+        watches.notifyWatchers(sheetId, user, person, saved.getNumber());
         rollup.recordChanges(sheetId, user, before);
         return saved;
     }
