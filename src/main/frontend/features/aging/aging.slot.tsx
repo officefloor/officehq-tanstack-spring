@@ -1,7 +1,9 @@
 import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
+import { SheetMain } from '../../slots/defs/sheetMain';
 import { countsFor, isOpen, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
 import type { Person } from '../people/people';
+import { usePeople } from '../people/people';
 import { countingFigure, showHundredths, useFloor, useRateOn } from '../rates/rates';
 import type { FloorOn, RateOn } from '../rates/rates';
 import { useSheetToday } from '../sheet/sheetToday';
@@ -62,7 +64,40 @@ function PersonAged({ sheetId, user, person }: { sheetId: string; user: string; 
   );
 }
 
+/** The sheet's age buckets: everyone's age buckets added up, plainly (not trimmed). */
+export function sheetAged(people: Person[], claims: Claim[], rate: RateOn, today: string, floor: FloorOn,
+  late: Late): Aged {
+  const total: Aged = { upTo30: 0n, upTo60: 0n, over60: 0n };
+  for (const p of people) {
+    const aged = personAged(p, claims, rate, today, floor, late);
+    total.upTo30 += aged.upTo30;
+    total.upTo60 += aged.upTo60;
+    total.over60 += aged.over60;
+  }
+  return total;
+}
+
+function SheetAged({ sheetId, user }: { sheetId: string; user: string }) {
+  const people = usePeople(sheetId);
+  const claims = useClaims(sheetId);
+  const rate = useRateOn(sheetId);
+  const today = useSheetToday(sheetId, user);
+  const floor = useFloor(sheetId);
+  const late = useLate(sheetId, user);
+  const aged = sheetAged(people.data ?? [], claims.data ?? [], rate, today, floor, late);
+  return (
+    <section data-testid="aged-rollup">
+      <p>
+        Aged 0–30: <strong data-testid="rollup-aged-0-30">{showHundredths(aged.upTo30)}</strong>{' '}
+        Aged 31–60: <strong data-testid="rollup-aged-31-60">{showHundredths(aged.upTo60)}</strong>{' '}
+        Aged 61+: <strong data-testid="rollup-aged-61">{showHundredths(aged.over60)}</strong>
+      </p>
+    </section>
+  );
+}
+
 export const contributions = [
   PeopleHead.fill({ order: 34, Component: AgedHead }),
   PersonRow.fill({ order: 34, Component: PersonAged }),
+  SheetMain.fill({ order: 29, Component: SheetAged }),
 ];
