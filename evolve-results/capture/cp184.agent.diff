@@ -1,0 +1,105 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index f004fdf..9869cec 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -7,7 +7,7 @@ import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
+ import { SheetMain } from '../../slots/defs/sheetMain';
+ import { usePeople } from '../people/people';
+ import type { Person } from '../people/people';
+-import { AMOUNT, CLAIM_AMOUNT, CLAIM_NUMBER, claimsKey, countsFor, sumAmounts, useClaims } from './claims';
++import { AMOUNT, CLAIM_AMOUNT, CLAIM_NUMBER, claimsKey, countsFor, countsForClaimed, sumAmounts, useClaims } from './claims';
+ import type { Claim, ClaimStatus } from './claims';
+ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { periodOf, usePeriods } from '../periods/periods';
+@@ -775,7 +775,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
+     <>
+       {shows('claimed') && (
+         <>
+-        <td data-testid="person-claimed">{sumAmounts(mine.filter((c) => countsFor(c, person) && !isCorrection(c)).map((c) => c.amount))}</td>
++        <td data-testid="person-claimed">{sumAmounts(mine.filter((c) => countsForClaimed(c, person) && !isCorrection(c)).map((c) => c.amount))}</td>
+         </>
+       )}
+       <td>
+@@ -894,7 +894,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
+ }
+ 
+ /** The sheet's claimed-total: everyone's OPEN, PENDING and SETTLED claims added up (a held
+- *  person's open claims, and corrections, left out). */
++ *  claim still counts; a retired person's open claims, deferred claims and corrections are left out). */
+ function ClaimedTotal({ sheetId }: { sheetId: string; user: string }) {
+   const claims = useClaims(sheetId);
+   const people = usePeople(sheetId);
+@@ -904,7 +904,7 @@ function ClaimedTotal({ sheetId }: { sheetId: string; user: string }) {
+       <p>
+         Claimed total:{' '}
+         <strong data-testid="rollup-claimed-total">{sumAmounts(
+-            (claims.data ?? []).filter((c) => countsFor(c, byId.get(c.personId)) && !isCorrection(c)).map((c) => c.amount),
++            (claims.data ?? []).filter((c) => countsForClaimed(c, byId.get(c.personId)) && !isCorrection(c)).map((c) => c.amount),
+           )}</strong>
+       </p>
+     </section>
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index c678682..1412491 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -106,6 +106,13 @@ export const boundByStatement = (c: Claim): boolean => c.stated;
+ export const countsFor = (c: Claim, person: Person | undefined): boolean =>
+   counts(c) && !c.deferred && !(isOpen(c) && !boundByStatement(c) && (c.held || (person !== undefined && leavesOut(person, c.date))));
+ 
++/** Whether a claim counts toward its person's claimed (and the sheet's claimed-total): as
++ *  {@link countsFor}, except that a hold (the person's or the claim's) does not take it out —
++ *  only the due figures leave the totals while held. A deferred claim, or an open claim not bound
++ *  by a statement whose person's retirement date is reached, still does not count. */
++export const countsForClaimed = (c: Claim, person: Person | undefined): boolean =>
++  counts(c) && !c.deferred && !(isOpen(c) && !boundByStatement(c) && person !== undefined && person.retiredNow === true);
++
+ /** The status a claim had at the end of a day (yyyy-mm-dd), as its status log records it (the log's
+  *  dates are the sheet's today when each change was made): the last line on or before the day; null
+  *  when the claim was added after it. A claim with no log at all is taken at its status now. */
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index 6df6bfc..9a9d6f4 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -343,6 +343,17 @@ public class Person {
+         return !(status.isOpen() && !bound && leavesOut(claim, today));
+     }
+ 
++    /** Whether this person's claim counts toward their claimed (and the sheet's claimed-total) on
++     *  {@code today}: as {@link #counts}, except that a hold (the person's or the claim's) does not
++     *  take it out — only its due leaves the totals while held. */
++    public boolean countsInClaimed(Claim claim, LocalDate today) {
++        ClaimStatus status = claim.getStatus();
++        if (!status.counts()) {
++            return false;
++        }
++        return !(status.isOpen() && !claim.isStated() && retiredOn(today));
++    }
++
+     /** Flag the person with a reason until a date (inclusive), replacing any earlier flag. */
+     public void flag(String reason, LocalDate until) {
+         this.flagReason = reason;
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index e37dd62..bb5629f 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -127,13 +127,17 @@ public class RollupService {
+             BigDecimal overdue = ZERO;
+             boolean anyFigure = false;
+             for (Claim c : byPerson.getOrDefault(p.getId(), List.of())) {
+-                if (!p.counts(c, today) || c.isDeferredOn(today)) {
++                if (c.isDeferredOn(today)) {
+                     continue;
+                 }
+-                // A correction (a claim that corrects another) is left out of claimed; its due still counts.
+-                if (c.getCorrects() == null) {
++                // A held claim stays in claimed; only its due leaves the totals while held. A
++                // correction (a claim that corrects another) is left out of claimed; its due still counts.
++                if (c.getCorrects() == null && p.countsInClaimed(c, today)) {
+                     claimed = claimed.add(c.getAmount());
+                 }
++                if (!p.counts(c, today)) {
++                    continue;
++                }
+                 BigDecimal figure = figure(c, net.officefloor.hq.app.rate.RateChain.forClaim(sheetRates, p.gradeOn(c.getDate()), c),
+                         rounding(sheet, c, all));
+                 if (figure != null) {
