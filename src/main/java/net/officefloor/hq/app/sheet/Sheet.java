@@ -292,6 +292,19 @@ public class Sheet {
         return best;
     }
 
+    /** A grade's own clerk limit in force on a day, or null when none is set (keyed
+     *  {@code clerk-limit-<grade>}). */
+    public BigDecimal gradeClerkLimitOn(String grade, LocalDate day) {
+        return grade == null ? null : valueOn(CLERK_LIMIT + "-" + grade, day, null);
+    }
+
+    /** The clerk limit in force on the sheet's today for a person of a grade: the grade's own when
+     *  one is set, else the sheet's; null: no limit. */
+    public BigDecimal clerkLimitFor(String grade) {
+        BigDecimal own = gradeClerkLimitOn(grade, today);
+        return own != null ? own : getClerkLimit();
+    }
+
     /** The clerk limit in force on the sheet's today; null: no limit. */
     public BigDecimal getClerkLimit() {
         return valueOn(CLERK_LIMIT, today, null);

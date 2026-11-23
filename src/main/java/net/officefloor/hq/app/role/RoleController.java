@@ -244,14 +244,15 @@ public class RoleController {
      *  {@code escalateAfter} the escalation gap in days, or null when blank (off);
      *  {@code reviewSla} the review SLA in days, or null when blank (none);
      *  {@code proofKinds} the proof kinds (comma separated), or null for none;
-     *  {@code defaultGrade} the default grade, or null when blank (A). */
+     *  {@code defaultGrade} the default grade, or null when blank (A);
+     *  {@code gradeClerkLimit} each grade's clerk limit with two decimals, or null for none. */
     public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct,
             LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
             Map<String, List<DatedValue>> dated, String proofThreshold, Map<String, String> permissions,
             Integer graceDays, String noteThreshold, LocalDate entryDate, Map<String, Integer> gradeGrace,
             Map<String, String> gradeProofThreshold, String pot, String parent, int fiscalStartMonth,
             String alertThreshold, String rounding, String reviewThreshold, Integer escalateAfter,
-            Integer reviewSla, String proofKinds, String defaultGrade) {
+            Integer reviewSla, String proofKinds, String defaultGrade, Map<String, String> gradeClerkLimit) {
     }
 
     /** A dated setting's value from its from-date: two decimals for money and percents, whole days
@@ -309,7 +310,8 @@ public class RoleController {
                 service.escalateAfter(id),
                 service.reviewSla(id),
                 service.proofKinds(id),
-                service.defaultGrade(id));
+                service.defaultGrade(id),
+                gradeClerkLimit(id));
     }
 
     /** The sheet's settings as they stood at the end of {@code day}, each in force on that day. */
@@ -340,6 +342,10 @@ public class RoleController {
         for (String grade : GRADES) {
             gradeProof.put(grade, money(s.gradeProofThresholdOn(grade, day)));
         }
+        Map<String, String> gradeClerk = new LinkedHashMap<>();
+        for (String grade : GRADES) {
+            gradeClerk.put(grade, money(s.gradeClerkLimitOn(grade, day)));
+        }
         return new SettingsView(limit == null ? null : limit.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                 history.listAsOf(sheetId, SheetRole.class, day).stream()
                         .sorted(Comparator.comparing(SheetRole::getUserName)).map(RoleView::of).toList(),
@@ -368,7 +374,8 @@ public class RoleController {
                 s.getEscalateAfter(),
                 s.getReviewSla(),
                 s.getProofKinds(),
-                s.getDefaultGrade());
+                s.getDefaultGrade(),
+                gradeClerk);
     }
 
     private Map<String, String> permissions(String sheetId) {
@@ -419,6 +426,14 @@ public class RoleController {
         return thresholds;
     }
 
+    private Map<String, String> gradeClerkLimit(String sheetId) {
+        Map<String, String> limits = new LinkedHashMap<>();
+        for (String grade : GRADES) {
+            limits.put(grade, money(service.gradeClerkLimit(sheetId, grade)));
+        }
+        return limits;
+    }
+
     private static String shown(Sheet.Rounding rounding) {
         return rounding == null ? null : rounding.shown();
     }
@@ -452,6 +467,16 @@ public class RoleController {
     @PostMapping("/settings/clerk-limit")
     public SettingsView setClerkLimit(@PathVariable String sheetId, @Valid @RequestBody ClerkLimitRequest request) {
         service.setClerkLimit(sheetId.trim(), request.user().trim(), request.value(), request.from());
+        return settings(sheetId);
+    }
+
+    @PostMapping("/settings/clerk-limit/{grade}")
+    public SettingsView setGradeClerkLimit(@PathVariable String sheetId, @PathVariable String grade,
+            @Valid @RequestBody ClerkLimitRequest request) {
+        if (!GRADES.contains(grade)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No such grade");
+        }
+        service.setGradeClerkLimit(sheetId.trim(), request.user().trim(), grade, request.value(), request.from());
         return settings(sheetId);
     }
 

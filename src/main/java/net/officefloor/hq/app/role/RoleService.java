@@ -98,6 +98,28 @@ public class RoleService {
         return sheetRepository.findById(sheetId).map(Sheet::getClerkLimit).orElse(null);
     }
 
+    /** The clerk limit in force on the sheet's today for a person of a grade: the grade's own when
+     *  one is set, else the sheet's; null for no limit. */
+    @Transactional(readOnly = true)
+    public BigDecimal clerkLimit(String sheetId, String grade) {
+        return sheetRepository.findById(sheetId).map(s -> s.clerkLimitFor(grade)).orElse(null);
+    }
+
+    /** A grade's own clerk limit (two decimals) in force on the sheet's today, or null for none. */
+    @Transactional(readOnly = true)
+    public BigDecimal gradeClerkLimit(String sheetId, String grade) {
+        return sheetRepository.findById(sheetId).map(s -> s.gradeClerkLimitOn(grade, s.getToday())).orElse(null);
+    }
+
+    /** Record a grade's clerk limit (two decimals) from a date; null (blank) is none, and its
+     *  people's claims then use the sheet's limit. */
+    @Transactional
+    public Sheet setGradeClerkLimit(String sheetId, String user, String grade, BigDecimal limit, LocalDate from) {
+        BigDecimal value = limit == null ? null : limit.setScale(2, RoundingMode.UNNECESSARY);
+        return setDated(sheetId, user, Sheet.CLERK_LIMIT + "-" + grade, value,
+                value == null ? "" : value.toPlainString(), from);
+    }
+
     /** The sheet's floor in force on its today. */
     @Transactional(readOnly = true)
     public BigDecimal floor(String sheetId) {

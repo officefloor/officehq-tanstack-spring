@@ -19,16 +19,19 @@ type Edits = { clerkLimit: string | null; floor: string | null; terms: string | 
   gradeGrace: Record<string, string | null>;
   /** Each grade's proof threshold as entered (blank: none, the sheet's applies). */
   gradeProof: Record<string, string | null>;
+  /** Each grade's clerk limit as entered (blank: none, the sheet's applies). */
+  gradeClerk: Record<string, string | null>;
   /** Each action's roles as entered in the permission matrix (blank: the standing rule). */
   perms: Record<string, string | null>;
   /** Each dated setting's from-date as entered, by key (clerk-limit, floor, terms, terms-A.., late-pct,
    *  cap, proof-threshold, note-threshold, review-threshold, rounding); blank: from the sheet's today. */
   from: Record<string, string> };
 const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null,
-  periodNumberingFrom: null, entryDate: null, graceDays: null, escalateAfter: null, reviewSla: null, fiscalStartMonth: null, pot: null, alertThreshold: null, proofKinds: null, defaultGrade: null, parent: null, cap: null, proofThreshold: null, noteThreshold: null, reviewThreshold: null, rounding: null, gradeTerms: {}, gradeGrace: {}, gradeProof: {}, perms: {}, from: {} };
+  periodNumberingFrom: null, entryDate: null, graceDays: null, escalateAfter: null, reviewSla: null, fiscalStartMonth: null, pot: null, alertThreshold: null, proofKinds: null, defaultGrade: null, parent: null, cap: null, proofThreshold: null, noteThreshold: null, reviewThreshold: null, rounding: null, gradeTerms: {}, gradeGrace: {}, gradeProof: {}, gradeClerk: {}, perms: {}, from: {} };
 type Send = { clerkLimit?: string | null; floor?: string; terms?: number; latePct?: string; policyDate?: string | null;
   periodNumberingFrom?: string | null; entryDate?: string | null; graceDays?: number | null; escalateAfter?: number | null; reviewSla?: number | null; fiscalStartMonth?: number; pot?: string | null; alertThreshold?: string | null; proofKinds?: string | null; defaultGrade?: string | null; parent?: string | null; cap?: string | null; proofThreshold?: string | null; noteThreshold?: string | null; reviewThreshold?: string | null; rounding?: string | null; gradeTerms?: Record<string, number | null>; gradeGrace?: Record<string, number | null>;
   gradeProof?: Record<string, string | null>;
+  gradeClerk?: Record<string, string | null>;
   /** Each action's roles to save (blank: the standing rule). */
   perms?: Record<string, string>;
   /** The from-date sent with each dated setting, by key; absent: the sheet's today. */
@@ -49,6 +52,10 @@ const gradeGraceShown = (settings: Settings | undefined, grade: string): string 
 /** A grade's proof threshold as shown: in force on the sheet's today, or blank for none. */
 const gradeProofShown = (settings: Settings | undefined, grade: string): string =>
   settings?.gradeProofThreshold?.[grade] ?? '';
+
+/** A grade's clerk limit as shown: in force on the sheet's today, or blank for none. */
+const gradeClerkShown = (settings: Settings | undefined, grade: string): string =>
+  settings?.gradeClerkLimit?.[grade] ?? '';
 
 /** A date as entered: yyyy-mm-dd, a real day. */
 function isDate(v: string): boolean {
@@ -78,6 +85,16 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       if (send.clerkLimit !== undefined) {
         saved = await postJson<Settings>(`${base}/clerk-limit`, { user, value: send.clerkLimit, from: send.from['clerk-limit'] ?? null });
         setEdits((prev) => (prev.clerkLimit !== null && prev.clerkLimit.trim() === (send.clerkLimit ?? '') ? { ...prev, clerkLimit: null } : prev));
+      }
+      for (const [grade, value] of Object.entries(send.gradeClerk ?? {})) {
+        saved = await postJson<Settings>(`${base}/clerk-limit/${grade}`,
+          { user, value, from: send.from[`clerk-limit-${grade}`] ?? null });
+        const sent = value ?? '';
+        setEdits((prev) => {
+          const now = prev.gradeClerk[grade];
+          return now !== null && now !== undefined && now.trim() === sent
+            ? { ...prev, gradeClerk: { ...prev.gradeClerk, [grade]: null } } : prev;
+        });
       }
       if (send.floor !== undefined) {
         saved = await postJson<Settings>(`${base}/floor`, { user, value: send.floor, from: send.from['floor'] ?? null });
@@ -269,6 +286,11 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     setError('');
   };
 
+  const changeGradeClerk = (grade: string, value: string) => {
+    setEdits((prev) => ({ ...prev, gradeClerk: { ...prev.gradeClerk, [grade]: value } }));
+    setError('');
+  };
+
   const changePerm = (action: string, value: string) => {
     setEdits((prev) => ({ ...prev, perms: { ...prev.perms, [action]: value } }));
     setError('');
@@ -296,6 +318,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     };
     const dated: [string, string | null, string][] = [
       ['clerk-limit', edits.clerkLimit, settings?.clerkLimit ?? ''],
+      ...GRADES.map((g): [string, string | null, string] => [`clerk-limit-${g}`, edits.gradeClerk[g] ?? null, gradeClerkShown(settings, g)]),
       ['floor', edits.floor, settings?.floor ?? ''],
       ['terms', edits.terms, String(settings?.terms ?? '')],
       ...GRADES.map((g): [string, string | null, string] => [`terms-${g}`, edits.gradeTerms[g] ?? null, gradeTermsShown(settings, g)]),
@@ -325,6 +348,16 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         return;
       }
       send.clerkLimit = value === '' ? null : value;
+    }
+    for (const grade of GRADES) {
+      const edited = taken[`clerk-limit-${grade}`];
+      if (edited === null) continue;
+      const value = edited.trim();
+      if (value !== '' && !AMOUNT.test(value)) {
+        setError(`Enter grade ${grade}'s clerk limit of 0.00 or more with up to two decimals, or leave it blank for the sheet's.`);
+        return;
+      }
+      send.gradeClerk = { ...(send.gradeClerk ?? {}), [grade]: value === '' ? null : value };
     }
     if (taken['floor'] !== null) {
       const value = taken['floor'].trim();
@@ -548,6 +581,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       send.entryDate === undefined &&
       send.policyDate === undefined &&
       send.clerkLimit === undefined &&
+      send.gradeClerk === undefined &&
       send.floor === undefined &&
       send.terms === undefined &&
       send.gradeTerms === undefined &&
@@ -576,6 +610,24 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
           now: <span data-testid="setting-clerk-limit-current">{settings?.clerkLimit ?? ''}</span>
         </span>{' '}
         {fromField('clerk-limit')}{' '}
+        {GRADES.map((grade) => (
+          <span key={`clerk-limit-${grade}`}>
+            <label>
+              Grade {grade} clerk limit (blank: the sheet's){' '}
+              <input
+                data-testid={`setting-clerk-limit-${grade}`}
+                inputMode="decimal"
+                value={edits.gradeClerk[grade] ?? gradeClerkShown(settings, grade)}
+                onFocus={() => (edits.gradeClerk[grade] ?? null) === null && changeGradeClerk(grade, gradeClerkShown(settings, grade))}
+                onChange={(e) => changeGradeClerk(grade, e.target.value)}
+              />
+            </label>{' '}
+            <span>
+              now: <span data-testid={`setting-clerk-limit-${grade}-current`}>{gradeClerkShown(settings, grade)}</span>
+            </span>{' '}
+            {fromField(`clerk-limit-${grade}`)}{' '}
+          </span>
+        ))}
         <label>
           Floor (live due is at least){' '}
           <input

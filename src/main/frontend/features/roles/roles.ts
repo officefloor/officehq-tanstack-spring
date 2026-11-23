@@ -53,6 +53,9 @@ export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: st
   /** Each grade's proof threshold (two decimals) in force on the sheet's today, or null when none is
    *  set: a claim whose person's grade on its date has one then uses it in place of the sheet's. */
   gradeProofThreshold?: Record<string, string | null>;
+  /** Each grade's clerk limit (two decimals) in force on the sheet's today, or null when none is
+   *  set: a clerk settling a claim whose person has that grade is held to it in place of the sheet's. */
+  gradeClerkLimit?: Record<string, string | null>;
   /** The note threshold (two decimals), or null when blank (none): a claim whose due is above the
    *  threshold in force on its date cannot be opened with an empty note. */
   noteThreshold?: string | null;
@@ -62,7 +65,7 @@ export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: st
   /** The rounding mode in force on the sheet's today (half-up or half-even), or null when blank
    *  (none): a claim whose date has one in force rounds its live figures by it, else by the policy date. */
   rounding?: string | null;
-  /** Every value recorded for each dated key (floor, late-pct, terms, terms-A.., grace-A.., clerk-limit, cap,
+  /** Every value recorded for each dated key (floor, late-pct, terms, terms-A.., grace-A.., clerk-limit, clerk-limit-A.., cap,
    *  proof-threshold, proof-threshold-A.., note-threshold, review-threshold, rounding),
    *  by from-date ascending; a null value is blank. */
   dated?: Record<string, DatedValue[]>;
