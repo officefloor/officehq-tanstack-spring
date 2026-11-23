@@ -1,0 +1,224 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index cce1a52..e7a0b82 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -24,7 +24,7 @@ const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
+ /** What a claim's controls do: move it to a status, or a steward's approve or reject. */
+ type Move = { kind: 'status'; status: ClaimStatus } | { kind: 'approve' } | { kind: 'reject'; reason: string }
+   | { kind: 'reassign'; personId: number } | { kind: 'resettle' } | { kind: 'defer'; until: string }
+-  | { kind: 'proof' } | { kind: 'split'; amount: string };
++  | { kind: 'proof' } | { kind: 'split'; amount: string } | { kind: 'redate'; date: string };
+ 
+ /** Why a move the server refused was refused, as the row shows it. */
+ function refusal(move: Move, claim: Claim, user: string, forbidden = false): string {
+@@ -34,6 +34,9 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
+   }
+   if (forbidden && move.kind === 'reassign') return 'Your role may not reassign a claim.';
+   if (forbidden && move.kind === 'split') return 'Your role may not split a claim: it may not open the new one.';
++  if (move.kind === 'redate') {
++    return 'This claim cannot be re-dated: only a steward can re-date an OPEN or PENDING claim, not in a closed period nor into one, and not after the person\'s retirement.';
++  }
+   if (move.kind === 'split') {
+     return 'This claim cannot be split: only an OPEN claim, not deferred and not in a closed period, can be split, by an amount more than 0.00 and less than its own.';
+   }
+@@ -73,6 +76,7 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user:
+   const [to, setTo] = useState('');
+   const [deferUntil, setDeferUntil] = useState('');
+   const [splitAmount, setSplitAmount] = useState('');
++  const [redateTo, setRedateTo] = useState('');
+   const people = usePeople(sheetId);
+   const queryClient = useQueryClient();
+   const once = useSubmitOnce();
+@@ -89,6 +93,8 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user:
+           ? postJson<Claim>(`${base}/resettle`, { user })
+           : m.kind === 'defer'
+           ? postJson<Claim>(`${base}/defer`, { user, until: m.until })
++          : m.kind === 'redate'
++          ? postJson<Claim>(`${base}/redate`, { user, date: m.date })
+           : m.kind === 'split'
+           ? postJson<Claim>(`${base}/split`, { user, amount: m.amount })
+           : m.kind === 'reassign'
+@@ -98,6 +104,7 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user:
+       if (m.kind === 'reject') setReason('');
+       if (m.kind === 'defer') setDeferUntil('');
+       if (m.kind === 'split') setSplitAmount('');
++      if (m.kind === 'redate') setRedateTo('');
+       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+     },
+     onError: (e, m) => setError(refusal(m, claim, user, e instanceof HttpError && e.status === 403)),
+@@ -210,6 +217,30 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user:
+       >
+         Defer
+       </button>{' '}
++      <input
++        type="date"
++        aria-label="Re-date to"
++        data-testid="claim-date-new"
++        value={redateTo}
++        onChange={(e) => {
++          setRedateTo(e.target.value);
++          setError('');
++        }}
++      />{' '}
++      <button
++        type="button"
++        data-testid="claim-redate"
++        disabled={move.isPending}
++        onClick={() => {
++          if (!/^\d{4}-\d{2}-\d{2}$/.test(redateTo)) {
++            setError('Enter the new date for this claim.');
++            return;
++          }
++          run({ kind: 'redate', date: redateTo });
++        }}
++      >
++        Re-date
++      </button>{' '}
+       split from <span data-testid="claim-split-from">{claim.splitFrom ?? ''}</span>{' '}
+       <input
+         aria-label="Split amount"
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 9a7fd3d..800d283 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -97,6 +97,10 @@ public class ClaimController {
+     public record DeferRequest(@NotBlank @Size(max = 200) String user, @NotNull LocalDate until) {
+     }
+ 
++    /** A steward's re-dating of an OPEN or PENDING claim. */
++    public record RedateRequest(@NotBlank @Size(max = 200) String user, @NotNull LocalDate date) {
++    }
++
+     /** A proof added to a claim. */
+     public record ProofRequest(@NotBlank @Size(max = 200) String user) {
+     }
+@@ -184,6 +188,13 @@ public class ClaimController {
+         return view(sheetId.trim(), service.defer(sheetId.trim(), request.user().trim(), id, request.until()));
+     }
+ 
++    /** A steward re-dates an OPEN or PENDING claim; refused (403/409) otherwise. */
++    @PostMapping("/claims/{id}/redate")
++    public ClaimView redate(@PathVariable String sheetId, @PathVariable long id,
++            @Valid @RequestBody RedateRequest request) {
++        return view(sheetId.trim(), service.redate(sheetId.trim(), request.user().trim(), id, request.date()));
++    }
++
+     /** Raise a claim's proofs count by one; refused (409) for a SETTLED or VOID claim or one in a closed period. */
+     @PostMapping("/claims/{id}/proofs")
+     public ClaimView addProof(@PathVariable String sheetId, @PathVariable long id,
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java b/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
+index 9c40e93..f66f8b8 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
+@@ -3,6 +3,7 @@ package net.officefloor.hq.app.claim;
+ import java.util.List;
+ import java.util.Optional;
+ import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.Modifying;
+ import org.springframework.data.jpa.repository.Query;
+ import org.springframework.data.repository.query.Param;
+ 
+@@ -25,5 +26,16 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
+     @Query("select max(c.numberSeq) from Claim c where c.sheetId = :sheetId and c.numberSeries = :series")
+     Long maxNumberSeq(@Param("sheetId") String sheetId, @Param("series") String series);
+ 
++    /** The highest place a re-dated claim gave up in a period-number series on the sheet, or null for none. */
++    @Query(value = "SELECT MAX(number_seq) FROM claim_number_retired WHERE sheet_id = :sheetId AND number_series = :series",
++            nativeQuery = true)
++    Long maxRetiredNumberSeq(@Param("sheetId") String sheetId, @Param("series") String series);
++
++    /** Keep a period number a re-dated claim gave up, so it is never given out again. */
++    @Modifying
++    @Query(value = "INSERT INTO claim_number_retired (sheet_id, number_series, number_seq) VALUES (:sheetId, :series, :seq)",
++            nativeQuery = true)
++    void retireNumber(@Param("sheetId") String sheetId, @Param("series") String series, @Param("seq") long seq);
++
+     Optional<Claim> findByIdAndSheetId(Long id, String sheetId);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index d6af52a..98ff028 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -381,6 +381,49 @@ public class ClaimService {
+         return saved;
+     }
+ 
++    /**
++     * A steward re-dates an OPEN or PENDING claim. Its due-by stays as it was fixed and a figure a
++     * statement bound it to stays bound; its period follows the new date. When period numbering is
++     * on and the period changes, the claim takes the next number of its new period's sequence and
++     * its old number is never given out again. A date after the person's retirement, a claim in a
++     * closed period or a new date inside one is refused.
++     */
++    @Transactional
++    public Claim redate(String sheetId, String user, long id, LocalDate date) {
++        Sheet sheet = sheets.lock(sheetId, user);
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
++        Claim claim = claims.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
++        if (roles.roleOf(sheetId, user) != Role.STEWARD) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can re-date a claim");
++        }
++        if (claim.getStatus() != ClaimStatus.OPEN && claim.getStatus() != ClaimStatus.PENDING) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only an OPEN or PENDING claim can be re-dated");
++        }
++        if (date == null) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A new date is needed");
++        }
++        LocalDate old = claim.getDate();
++        periods.requireOpen(sheetId, old);
++        periods.requireOpen(sheetId, date);
++        Person person = person(sheetId, claim.getPersonId());
++        requireNotRetired(person, date);
++        String oldSeries = periods.periodOf(sheetId, old).map(Period::getName).orElse(NO_PERIOD_SERIES);
++        String newSeries = periods.periodOf(sheetId, date).map(Period::getName).orElse(NO_PERIOD_SERIES);
++        claim.setDate(date);
++        if (sheet.periodNumberingOn() && !oldSeries.equals(newSeries)) {
++            if (claim.getNumberSeries() != null && claim.getNumberSeq() != null) {
++                claims.retireNumber(sheetId, claim.getNumberSeries(), claim.getNumberSeq());
++            }
++            claim.setPeriodNumber(newSeries, nextSeq(sheetId, newSeries));
++        }
++        Claim saved = claims.saveAndFlush(claim);
++        audit.recordOnCommit(auditLine("CLAIM_REDATED", sheetId, user, person, saved, saved.getNumber())
++                + " old=" + old + " new=" + date);
++        rollup.recordChanges(sheetId, user, before);
++        return saved;
++    }
++
+     /**
+      * Raise a claim's proofs count by one. A SETTLED or VOID claim, or one in a closed period, is
+      * refused.
+@@ -548,8 +591,16 @@ public class ClaimService {
+             return;
+         }
+         String series = periods.periodOf(sheetId, claim.getDate()).map(Period::getName).orElse(NO_PERIOD_SERIES);
++        claim.setPeriodNumber(series, nextSeq(sheetId, series));
++    }
++
++    /** The next place in a period-number series: past every number given out in it, including
++     *  those re-dated claims gave up. */
++    private long nextSeq(String sheetId, String series) {
+         Long last = claims.maxNumberSeq(sheetId, series);
+-        claim.setPeriodNumber(series, last == null ? 1 : last + 1);
++        Long retired = claims.maxRetiredNumberSeq(sheetId, series);
++        long max = Math.max(last == null ? 0 : last, retired == null ? 0 : retired);
++        return max + 1;
+     }
+ 
+     /** The series a claim dated in no period is numbered in under period numbering. */
+diff --git a/src/main/resources/db/migration/V47__claim_number_retired.sql b/src/main/resources/db/migration/V47__claim_number_retired.sql
+new file mode 100644
+index 0000000..4c41282
+--- /dev/null
++++ b/src/main/resources/db/migration/V47__claim_number_retired.sql
+@@ -0,0 +1,9 @@
++-- Period numbers a claim gave up when it was re-dated into another period: such a number is never
++-- given out again, so the next number of a series is past both the claims' numbers and these.
++CREATE TABLE claim_number_retired (
++    id            BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id      VARCHAR(200) NOT NULL REFERENCES sheet (id),
++    number_series VARCHAR(200) NOT NULL,
++    number_seq    BIGINT       NOT NULL
++);
++CREATE INDEX claim_number_retired_series ON claim_number_retired (sheet_id, number_series);
