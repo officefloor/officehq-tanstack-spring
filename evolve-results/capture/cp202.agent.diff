@@ -1,0 +1,143 @@
+diff --git a/src/main/frontend/features/snapshotcompare/snapshotCompare.slot.tsx b/src/main/frontend/features/snapshotcompare/snapshotCompare.slot.tsx
+new file mode 100644
+index 0000000..a877b9b
+--- /dev/null
++++ b/src/main/frontend/features/snapshotcompare/snapshotCompare.slot.tsx
+@@ -0,0 +1,44 @@
++import { useState } from 'react';
++import { useMutation } from '@tanstack/react-query';
++import { SheetMain } from '../../slots/defs/sheetMain';
++import { fetchSnapshotCompare } from './snapshotCompare';
++
++/** Compare two snapshot dates, per person in list order. It writes nothing. */
++function SnapshotComparePanel({ sheetId }: { sheetId: string; user: string }) {
++  const [from, setFrom] = useState('');
++  const [to, setTo] = useState('');
++  const [lines, setLines] = useState<string[]>([]);
++  const compare = useMutation({
++    mutationFn: () => fetchSnapshotCompare(sheetId, from, to),
++    onMutate: () => setLines([]),
++    onSuccess: (data) => setLines(data),
++  });
++  return (
++    <section data-testid="snapshot-compare-panel">
++      <h2>Compare snapshots</h2>
++      <label>
++        From <input type="date" data-testid="snapshot-from" value={from} onChange={(e) => setFrom(e.target.value)} />
++      </label>{' '}
++      <label>
++        To <input type="date" data-testid="snapshot-to" value={to} onChange={(e) => setTo(e.target.value)} />
++      </label>{' '}
++      <button type="button" data-testid="snapshot-compare" disabled={compare.isPending} onClick={() => compare.mutate()}>
++        Compare
++      </button>
++      {compare.isError && (
++        <span role="alert" data-testid="snapshot-compare-error">
++          The snapshots could not be compared.
++        </span>
++      )}
++      <ul>
++        {lines.map((line, i) => (
++          <li key={i} data-testid="snapshot-line">
++            {line}
++          </li>
++        ))}
++      </ul>
++    </section>
++  );
++}
++
++export const contribution = SheetMain.fill({ order: 93, Component: SnapshotComparePanel });
+diff --git a/src/main/frontend/features/snapshotcompare/snapshotCompare.ts b/src/main/frontend/features/snapshotcompare/snapshotCompare.ts
+new file mode 100644
+index 0000000..c115f7d
+--- /dev/null
++++ b/src/main/frontend/features/snapshotcompare/snapshotCompare.ts
+@@ -0,0 +1,10 @@
++import { getJson } from '../../api/http';
++
++/** Compare two snapshot dates: one line "<name> <then> <now>" per person in list order, trimmed.
++ *  A blank to-date compares with each person's due-total now. */
++export function fetchSnapshotCompare(sheetId: string, from: string, to: string): Promise<string[]> {
++  const params = new URLSearchParams();
++  if (from.trim() !== '') params.set('from', from.trim());
++  if (to.trim() !== '') params.set('to', to.trim());
++  return getJson<string[]>(`/api/sheets/${encodeURIComponent(sheetId)}/snapshot-compare?${params.toString()}`);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/person/SnapshotCompareController.java b/src/main/java/net/officefloor/hq/app/person/SnapshotCompareController.java
+new file mode 100644
+index 0000000..6da89ff
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/person/SnapshotCompareController.java
+@@ -0,0 +1,71 @@
++package net.officefloor.hq.app.person;
++
++import java.time.LocalDate;
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++import net.officefloor.hq.app.rollup.RollupService;
++import org.springframework.format.annotation.DateTimeFormat;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.RestController;
++
++/**
++ * Compares two snapshot dates: one line {@code <name> <then> <now>} per person, in list order.
++ * {@code then} is the due-total of the SNAPSHOT written when the sheet's today was changed away from
++ * the from-date (empty when there is none); {@code now} likewise for the to-date, or the person's
++ * due-total now when no to-date is given. When a day was left more than once, the latest snapshot
++ * counts. Each line is trimmed. It writes nothing.
++ */
++@RestController
++@RequestMapping("/api/sheets/{sheetId}")
++public class SnapshotCompareController {
++
++    private final PersonRepository people;
++    private final PersonSnapshotRepository snapshots;
++    private final RollupService rollup;
++
++    public SnapshotCompareController(PersonRepository people, PersonSnapshotRepository snapshots,
++            RollupService rollup) {
++        this.people = people;
++        this.snapshots = snapshots;
++        this.rollup = rollup;
++    }
++
++    @GetMapping("/snapshot-compare")
++    @Transactional(readOnly = true)
++    public List<String> compare(@PathVariable String sheetId,
++            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
++            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
++        String sheet = sheetId.trim();
++        Map<Long, String> then = new HashMap<>();
++        Map<Long, String> now = new HashMap<>();
++        // Oldest first, so the latest snapshot of a day wins.
++        for (PersonSnapshot s : snapshots.findBySheetIdOrderByIdAsc(sheet)) {
++            if (from != null && s.getDay().equals(from)) {
++                then.put(s.getPersonId(), s.getDueTotal());
++            }
++            if (to != null && s.getDay().equals(to)) {
++                now.put(s.getPersonId(), s.getDueTotal());
++            }
++        }
++        RollupService.Snapshot current = to == null ? rollup.snapshot(sheet) : null;
++        List<String> out = new ArrayList<>();
++        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheet)) {
++            String a = then.getOrDefault(p.getId(), "");
++            String b;
++            if (current != null) {
++                RollupService.Figures f = current.people().get(p.getId());
++                b = f == null ? "" : f.due() == null ? "n/a" : f.due().toPlainString();
++            } else {
++                b = now.getOrDefault(p.getId(), "");
++            }
++            out.add((p.getName() + " " + a + " " + b).trim().replaceAll(" +", " "));
++        }
++        return out;
++    }
++}
