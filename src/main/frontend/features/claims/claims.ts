@@ -30,7 +30,9 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** The date the claim was last deferred until (yyyy-mm-dd), kept once it has passed; null when never deferred. */
   deferredUntil: string | null;
   /** How many proofs the claim has been given. */
-  proofs: number };
+  proofs: number;
+  /** For a claim split off another, the number of the claim it was split from; else null. */
+  splitFrom: string | null };
 
 /** A line of a claim's status log: the status, who gave it, the sheet's today when they did, and
  *  the claim's due as it was then (two decimals, or null when n/a). */

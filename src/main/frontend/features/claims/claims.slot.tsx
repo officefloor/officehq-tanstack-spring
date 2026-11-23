@@ -7,7 +7,7 @@ import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetMain } from '../../slots/defs/sheetMain';
 import { usePeople } from '../people/people';
 import type { Person } from '../people/people';
-import { CLAIM_AMOUNT, CLAIM_NUMBER, claimsKey, countsFor, sumAmounts, useClaims } from './claims';
+import { AMOUNT, CLAIM_AMOUNT, CLAIM_NUMBER, claimsKey, countsFor, sumAmounts, useClaims } from './claims';
 import type { Claim, ClaimStatus } from './claims';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 
@@ -24,7 +24,7 @@ const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
 /** What a claim's controls do: move it to a status, or a steward's approve or reject. */
 type Move = { kind: 'status'; status: ClaimStatus } | { kind: 'approve' } | { kind: 'reject'; reason: string }
   | { kind: 'reassign'; personId: number } | { kind: 'resettle' } | { kind: 'defer'; until: string }
-  | { kind: 'proof' };
+  | { kind: 'proof' } | { kind: 'split'; amount: string };
 
 /** Why a move the server refused was refused, as the row shows it. */
 function refusal(move: Move, claim: Claim, user: string, forbidden = false): string {
@@ -33,6 +33,10 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
     return `Your role may not ${verb} a claim.`;
   }
   if (forbidden && move.kind === 'reassign') return 'Your role may not reassign a claim.';
+  if (forbidden && move.kind === 'split') return 'Your role may not split a claim: it may not open the new one.';
+  if (move.kind === 'split') {
+    return 'This claim cannot be split: only an OPEN claim, not deferred and not in a closed period, can be split, by an amount more than 0.00 and less than its own.';
+  }
   if (move.kind === 'proof') {
     return 'This claim cannot be given a proof: a SETTLED or VOID claim, or one in a closed period, cannot.';
   }
@@ -65,6 +69,7 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: 
   const [reason, setReason] = useState('');
   const [to, setTo] = useState('');
   const [deferUntil, setDeferUntil] = useState('');
+  const [splitAmount, setSplitAmount] = useState('');
   const people = usePeople(sheetId);
   const queryClient = useQueryClient();
   const once = useSubmitOnce();
@@ -81,12 +86,15 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: 
           ? postJson<Claim>(`${base}/resettle`, { user })
           : m.kind === 'defer'
           ? postJson<Claim>(`${base}/defer`, { user, until: m.until })
+          : m.kind === 'split'
+          ? postJson<Claim>(`${base}/split`, { user, amount: m.amount })
           : m.kind === 'reassign'
             ? postJson<Claim>(`${base}/reassign`, { user, personId: m.personId })
             : postJson<Claim>(`${base}/reject`, { user, reason: m.reason }),
     onSuccess: async (_c, m) => {
       if (m.kind === 'reject') setReason('');
       if (m.kind === 'defer') setDeferUntil('');
+      if (m.kind === 'split') setSplitAmount('');
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
     onError: (e, m) => setError(refusal(m, claim, user, e instanceof HttpError && e.status === 403)),
@@ -198,6 +206,32 @@ function ClaimStatusControls({ sheetId, user, claim }: { sheetId: string; user: 
         }}
       >
         Defer
+      </button>{' '}
+      split from <span data-testid="claim-split-from">{claim.splitFrom ?? ''}</span>{' '}
+      <input
+        aria-label="Split amount"
+        placeholder="Split amount"
+        inputMode="decimal"
+        data-testid="claim-split-amount"
+        value={splitAmount}
+        onChange={(e) => {
+          setSplitAmount(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-split"
+        disabled={move.isPending}
+        onClick={() => {
+          if (!AMOUNT.test(splitAmount.trim())) {
+            setError('Enter the amount to split off, with up to two decimals.');
+            return;
+          }
+          run({ kind: 'split', amount: splitAmount.trim() });
+        }}
+      >
+        Split
       </button>
       {error && (
         <span role="alert" data-testid="claim-error">

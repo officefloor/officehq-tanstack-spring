@@ -88,7 +88,19 @@ public class Claim {
     @Column(name = "proofs", nullable = false)
     private int proofs;
 
+    /** For a claim split off another, the number of the claim it was split from; else null. */
+    @Column(name = "split_from")
+    private String splitFrom;
+
     protected Claim() {
+    }
+
+    public String getSplitFrom() {
+        return splitFrom;
+    }
+
+    public void setSplitFrom(String splitFrom) {
+        this.splitFrom = splitFrom;
     }
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {

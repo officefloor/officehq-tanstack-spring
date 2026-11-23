@@ -42,7 +42,8 @@ public class ClaimController {
      *  decimals, or null when it had no figure). */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
-            LocalDate dueBy, List<LogLine> log, boolean deferred, LocalDate deferredUntil, int proofs) {
+            LocalDate dueBy, List<LogLine> log, boolean deferred, LocalDate deferredUntil, int proofs,
+            String splitFrom) {
         /** {@code deferred} is whether the claim is deferred on the sheet's {@code today}, and
          *  {@code deferredUntil} the date it was last deferred until (null when never deferred). */
         static ClaimView of(Claim c, List<ClaimLogEntry> log, LocalDate today) {
@@ -54,7 +55,7 @@ public class ClaimController {
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     c.getCorrects(), c.getDueBy(), log.stream().map(LogLine::of).toList(),
-                    deferred, c.getDeferredUntil(), c.getProofs());
+                    deferred, c.getDeferredUntil(), c.getProofs(), c.getSplitFrom());
         }
     }
 
@@ -98,6 +99,11 @@ public class ClaimController {
 
     /** A proof added to a claim. */
     public record ProofRequest(@NotBlank @Size(max = 200) String user) {
+    }
+
+    /** A split of an amount off an OPEN claim into a new OPEN claim. */
+    public record SplitRequest(@NotBlank @Size(max = 200) String user,
+            @NotNull @Digits(integer = 12, fraction = 2) BigDecimal amount) {
     }
 
     private final ClaimService service;
@@ -183,5 +189,14 @@ public class ClaimController {
     public ClaimView addProof(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody ProofRequest request) {
         return view(sheetId.trim(), service.addProof(sheetId.trim(), request.user().trim(), id));
+    }
+
+    /** Split an amount off an OPEN claim into a new OPEN claim; the new claim is returned. Refused
+     *  (403/409) otherwise. */
+    @PostMapping("/claims/{id}/split")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ClaimView split(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody SplitRequest request) {
+        return view(sheetId.trim(), service.split(sheetId.trim(), request.user().trim(), id, request.amount()));
     }
 }

@@ -362,6 +362,54 @@ public class ClaimService {
         return saved;
     }
 
+    /**
+     * Split an amount (more than 0.00 and less than the claim's amount) off an OPEN claim that is not
+     * deferred and not in a closed period. The claim keeps the rest of its amount and loses any figure
+     * a statement bound it to; a new OPEN claim with the split-off amount, the same date and note,
+     * the next number, opened by the user and with a due-by fixed now from the terms in force on the
+     * date, names the original's number as the claim it was split from. Only a role that may open a
+     * claim may split one.
+     */
+    @Transactional
+    public Claim split(String sheetId, String user, long id, BigDecimal amount) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        roles.requireAllowed(sheetId, user, Permission.OPEN, "Your role may not split a claim");
+        if (claim.getStatus() != ClaimStatus.OPEN) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only an OPEN claim can be split");
+        }
+        if (claim.isDeferredOn(sheet.getToday())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A deferred claim cannot be split");
+        }
+        if (amount == null || amount.signum() <= 0 || amount.compareTo(claim.getAmount()) >= 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The amount split off must be more than 0.00 and less than the claim's amount");
+        }
+        periods.requireOpen(sheetId, claim.getDate());
+        Person person = person(sheetId, claim.getPersonId());
+        claim.setAmount(claim.getAmount().subtract(amount));
+        claim.unbind();
+        Claim original = claims.saveAndFlush(claim);
+
+        Claim part = new Claim(sheetId, claim.getPersonId(), amount.setScale(2, RoundingMode.UNNECESSARY),
+                claim.getDate(), claim.getNote());
+        part.setDueBy(sheet.dueBy(claim.getDate(), person.gradeOn(claim.getDate())));
+        part.setListSeq(claims.nextListSeq());
+        part.setSplitFrom(original.getNumber());
+        number(sheetId, user, part);
+        part.setOpenedBy(user);
+        part.setStatus(ClaimStatus.OPEN);
+        Claim saved = claims.saveAndFlush(part);
+        logStatus(sheet, user, saved, person);
+        audit.recordOnCommit(auditLine("CLAIM_SPLIT", sheetId, user, person, original, original.getNumber())
+                + " into=" + saved.getNumber());
+        audit("CLAIM_OPENED", sheetId, user, person, saved);
+        rollup.recordChanges(sheetId, user, before);
+        return saved;
+    }
+
     /** Refuses settling or approving a claim with no proofs whose due is above the proof threshold
      *  in force on the claim's date (a due of n/a is above no threshold). */
     private void requireProofIfAboveThreshold(String sheetId, String user, Claim claim, BigDecimal due) {
