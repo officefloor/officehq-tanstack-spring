@@ -209,6 +209,74 @@ function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string;
   );
 }
 
+/** A steward rolls a fiscal year over: the next year's periods are generated and each person's open figure at the
+ *  old year's end is carried into the new year's first period as an opening balance. Shows how many periods it made. */
+function Rollover({ sheetId, user }: { sheetId: string; user: string }) {
+  const [year, setYear] = useState('');
+  const [made, setMade] = useState<number | null>(null);
+  const [error, setError] = useState('');
+  const queryClient = useQueryClient();
+  const once = useSubmitOnce();
+
+  const rollover = useMutation({
+    mutationFn: (y: number) =>
+      postJson<{ made: number }>(`/api/sheets/${encodeURIComponent(sheetId)}/periods/rollover`, { user, year: y }),
+    onSuccess: async (r) => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+      setMade(r.made);
+    },
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && e.status === 403
+          ? 'Only a steward may roll the year over.'
+          : e instanceof HttpError && e.status === 409
+            ? 'That fiscal year has no periods.'
+            : 'The year could not be rolled over.',
+      ),
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setMade(null);
+    const y = year.trim();
+    if (!/^\d{4}$/.test(y) || Number(y) < 1 || Number(y) > 9998) {
+      setError('Enter the fiscal year as a four-digit year (yyyy).');
+      return;
+    }
+    once(() => rollover.mutateAsync(Number(y)));
+  };
+
+  return (
+    <form data-testid="rollover-form" onSubmit={submit}>
+      <label>
+        Roll over FY{' '}
+        <input
+          data-testid="rollover-year"
+          inputMode="numeric"
+          placeholder="yyyy"
+          value={year}
+          onChange={(e) => {
+            setYear(e.target.value);
+            setError('');
+          }}
+        />
+      </label>{' '}
+      <button type="submit" data-testid="rollover" disabled={rollover.isPending}>
+        Roll year over
+      </button>{' '}
+      <span>
+        made <span data-testid="rollover-made">{made ?? ''}</span>
+      </span>
+      {error && (
+        <p role="alert" data-testid="rollover-error">
+          {error}
+        </p>
+      )}
+    </form>
+  );
+}
+
 /** The form that generates a period per calendar month between two dates, or for the twelve months of a
  *  fiscal year, showing how many it made. */
 function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
@@ -471,6 +539,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
         )}
       </form>
       <GeneratePeriods sheetId={sheetId} user={user} />
+      <Rollover sheetId={sheetId} user={user} />
       <table data-testid="period-list">
         <thead>
           <tr>
