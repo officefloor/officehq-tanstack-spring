@@ -1,0 +1,64 @@
+{
+  "checkpoint": 182,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp182_claim-hold",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "An OPEN or PENDING claim can be held and released with a toggle on the claim (CLAIM_HELD and\nCLAIM_RELEASED naming the claim; any other status is refused with an error on the claim). A held\nclaim leaves every live total exactly as a held person's claims do (a figure bound by a statement\nstays in). Show held yes/no on the claim.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nAn OPEN or PENDING claim can be held and released with a toggle on the claim (CLAIM_HELD and\nCLAIM_RELEASED naming the claim; any other status is refused with an error on the claim). A held\nclaim leaves every live total exactly as a held person's claims do (a figure bound by a statement\nstays in). Show held yes/no on the claim.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "60d766fd9c52179ad64dbf02c7419713f0054dfc",
+  "reset_sha": "",
+  "preagent_sha": "cece4dae7c9b63961cf690f85b0999522cb76daa",
+  "prev_sha": "cece4dae7c9b63961cf690f85b0999522cb76daa",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7078232,
+    "input_tokens": 36,
+    "output_tokens": 7019,
+    "cache_read_tokens": 742296,
+    "cache_creation_tokens": 52355,
+    "num_turns": 18,
+    "duration_ms": 206136,
+    "duration_api_ms": 66176,
+    "model": "claude-opus-5-5",
+    "session_id": "8dad2388-c57a-4853-902d-4a6cc3e4db47",
+    "stop_reason": "success",
+    "result_text": "You can now hold and release an OPEN or PENDING claim, and all 4 acceptance tests pass in `bin/e2e`.\n\n**How it behaves**\n- Each claim row shows `held yes/no` (`claim-held`) next to a Hold/Release button (`claim-hold`). Pressing it writes `CLAIM_HELD` or `CLAIM_RELEASED` to the audit file with the claim's person, amount, date and number.\n- A claim in any other status is refused: the claim's error shows and nothing is saved or audited.\n- A held claim drops out of the live totals the same way a held person's claims do. A figure already fixed by a statement stays in. Overdue figures follow the same rule.\n\n**What changed**\n- **Stored data:** a new migration, `V102__claim_held.sql`, adds a `held` column to claims, with a matching field on `Claim`. Copying a sheet or moving a person's claims now carries the flag over.\n- **Server:** a new `POST /claims/{id}/hold` endpoint calls `ClaimService.toggleHold`, and the claim's data sent to the screen now includes `held`. I made the change in `Person.leavesOut`, the one place the server decides what a hold leaves out, so the totals, rollups and statements all follow it.\n- **Front end:** in `claims.ts`, `countsFor` and `countsAsOf` now also leave out a held claim. `claims.slot.tsx` has the new display, button and error message.\n\nUnlike waiving a late charge, any user can hold a claim, not only a steward. The request didn't limit it to a role, so I added no check.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7078232,
+        "num_turns": 18,
+        "duration_ms": 206136,
+        "duration_api_ms": 66176,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp182.agent.jsonl",
+  "agent_diff_file": "cp182.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
