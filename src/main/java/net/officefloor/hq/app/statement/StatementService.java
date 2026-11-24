@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.person.Person;
@@ -27,15 +28,17 @@ public class StatementService {
     private final RateRepository rates;
     private final SheetService sheets;
     private final Audit audit;
+    private final RollupService rollup;
 
     public StatementService(StatementRepository statements, PersonRepository people, ClaimRepository claims,
-            RateRepository rates, SheetService sheets, Audit audit) {
+            RateRepository rates, SheetService sheets, Audit audit, RollupService rollup) {
         this.statements = statements;
         this.people = people;
         this.claims = claims;
         this.rates = rates;
         this.sheets = sheets;
         this.audit = audit;
+        this.rollup = rollup;
     }
 
     /**
@@ -48,6 +51,7 @@ public class StatementService {
         // Locked until the transaction ends, so two statements for the person do not interleave.
         Person person = people.findForUpdate(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         List<Claim> own = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId);
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         boolean anyFixed = false;
@@ -74,6 +78,7 @@ public class StatementService {
         Statement saved = statements.saveAndFlush(new Statement(sheetId, personId, today, dueTotal, count, user));
         audit.recordChange("STATEMENT sheet=" + sheetId + " by=" + user + " name=" + person.getName()
                 + " due-total=" + (dueTotal == null ? "n/a" : dueTotal.toPlainString()) + " claims=" + count);
+        rollup.recordMoves(sheetId, user, before);
         return saved;
     }
 

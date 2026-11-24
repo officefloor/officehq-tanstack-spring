@@ -6,6 +6,7 @@ import java.util.Map;
 import net.officefloor.hq.app.statement.Statement;
 import net.officefloor.hq.app.statement.StatementRepository;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -21,12 +22,15 @@ public class PersonService {
     private final SheetService sheets;
     private final StatementRepository statements;
     private final Audit audit;
+    private final RollupService rollup;
 
-    public PersonService(PersonRepository people, StatementRepository statements, SheetService sheets, Audit audit) {
+    public PersonService(PersonRepository people, StatementRepository statements, SheetService sheets, Audit audit,
+            RollupService rollup) {
         this.people = people;
         this.statements = statements;
         this.sheets = sheets;
         this.audit = audit;
+        this.rollup = rollup;
     }
 
     @Transactional
@@ -54,17 +58,20 @@ public class PersonService {
     @Transactional
     public Person add(String sheetId, String user, String name, String grade) {
         sheets.load(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         String trimmed = name.strip();
         if (people.existsBySheetIdAndNameIgnoreCase(sheetId, trimmed)) {
             throw nameInUse();
         }
         Person saved = save(new Person(sheetId, trimmed, grade));
         audit.recordChange(entry("PERSON_ADDED", sheetId, user, saved));
+        rollup.recordMoves(sheetId, user, before);
         return saved;
     }
 
     @Transactional
     public Person update(String sheetId, String user, long id, String name, String grade, Long version) {
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         if (version != null && version != person.getVersion()) {
@@ -78,6 +85,7 @@ public class PersonService {
         person.setGrade(grade);
         Person saved = save(person);
         audit.recordChange(entry("PERSON_EDITED", sheetId, user, saved));
+        rollup.recordMoves(sheetId, user, before);
         return saved;
     }
 

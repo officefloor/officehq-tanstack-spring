@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
@@ -23,14 +24,16 @@ public class ClaimService {
     private final RateRepository rates;
     private final SheetService sheets;
     private final Audit audit;
+    private final RollupService rollup;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
-            Audit audit) {
+            Audit audit, RollupService rollup) {
         this.claims = claims;
         this.people = people;
         this.rates = rates;
         this.sheets = sheets;
         this.audit = audit;
+        this.rollup = rollup;
     }
 
     @Transactional
@@ -43,11 +46,13 @@ public class ClaimService {
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note) {
         LocalDate today = sheets.today(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         Claim saved = claims.saveAndFlush(new Claim(sheetId, personId, scaled(amount),
                 date != null ? date : today, note(note)));
         audit.recordChange(entry("CLAIM_ADDED", sheetId, user, person, saved));
+        rollup.recordMoves(sheetId, user, before);
         return saved;
     }
 
@@ -55,6 +60,7 @@ public class ClaimService {
     @Transactional
     public Claim update(String sheetId, String user, long id, BigDecimal amount, LocalDate date, String note) {
         LocalDate today = sheets.today(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
         claim.setAmount(scaled(amount));
@@ -64,6 +70,7 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(saved.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         audit.recordChange(entry("CLAIM_EDITED", sheetId, user, person, saved));
+        rollup.recordMoves(sheetId, user, before);
         return saved;
     }
 
@@ -72,6 +79,7 @@ public class ClaimService {
     @Transactional
     public Claim changeStatus(String sheetId, String user, long id, ClaimStatus next) {
         sheets.load(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findForUpdate(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
         if (!claim.getStatus().canBecome(next)) {
@@ -110,6 +118,7 @@ public class ClaimService {
                 ? " due=" + (saved.getSettledDue() == null ? "n/a" : saved.getSettledDue().setScale(2).toPlainString())
                 : "";
         audit.recordChange(entry(event, sheetId, user, person, saved) + (number != null ? " number=" + number : "") + due);
+        rollup.recordMoves(sheetId, user, before);
         return saved;
     }
 
