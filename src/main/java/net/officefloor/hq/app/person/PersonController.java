@@ -76,6 +76,16 @@ public class PersonController {
             @Min(0) @Max(36500) Integer terms,
             Long version) {}
 
+    /** The people selected for a bulk grade, by id, the grade to give them and its from-date
+     *  (blank: the sheet's today). */
+    public record BulkGradeRequest(
+            @NotNull @Size(max = 10000) List<@NotNull Long> ids,
+            @NotNull @Pattern(regexp = "[ABC]") String grade,
+            LocalDate from) {}
+
+    /** How many of the selected people a bulk grade changed. */
+    public record BulkGradeResult(int changed) {}
+
     /** The person to name as a patron. */
     public record PatronRequest(@NotNull Long patronId) {}
 
@@ -87,10 +97,22 @@ public class PersonController {
 
     private final PersonService service;
     private final SheetService sheets;
+    private final BulkGradeService bulkGrade;
 
-    public PersonController(PersonService service, SheetService sheets) {
+    public PersonController(PersonService service, SheetService sheets, BulkGradeService bulkGrade) {
         this.service = service;
         this.sheets = sheets;
+        this.bulkGrade = bulkGrade;
+    }
+
+    /** Gives each selected person the grade from the from-date, in list order, as the person form
+     *  would; a viewer, or anyone on an archived sheet, is refused (409) with nothing changed. */
+    @PostMapping("/grade")
+    public BulkGradeResult gradeAll(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid BulkGradeRequest body) {
+        return new BulkGradeResult(bulkGrade.grade(sheetId, user.trim(), body.ids(), body.grade(), body.from()));
     }
 
     @GetMapping

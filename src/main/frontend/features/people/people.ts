@@ -161,3 +161,13 @@ export function isActive<C extends { personId: number; status: string; date: str
   return liveClaims(claims.filter((c) => c.personId === person.id), [person], today).some(
     (c) => (c.status === 'OPEN' || c.status === 'PENDING') && since <= c.date && c.date <= today);
 }
+
+/** How many of the selected people a bulk grade changed. */
+export type BulkGradeResult = { changed: number };
+
+/** Gives each selected person the grade from a date (blank: the sheet's today), in list order, as
+ *  the person form would. */
+export function bulkGradePeople(sheetId: string, ids: number[], grade: string, from: string, user: string): Promise<BulkGradeResult> {
+  return postJson<BulkGradeResult>(`${base(sheetId)}/grade`,
+    { ids, grade, from: from.trim() === '' ? null : from.trim() }, asUser(user));
+}

@@ -6,8 +6,8 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { useSheetToday } from '../sheet/sheet';
-import { GRADES, addPatron, backingCents, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, cancelStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
-import type { Person, PersonInput } from './people';
+import { GRADES, addPatron, bulkGradePeople, backingCents, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, cancelStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
+import type { BulkGradeResult, Person, PersonInput } from './people';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
 import { bulkOpenClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, pasteClaims, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
 import type { BulkOpenResult, BulkSettleResult, PasteResult, QuickAddInput } from '../claims/claims';
@@ -48,6 +48,16 @@ function People({ sheetId }: { sheetId: string }) {
   const [selectedClaims, setSelectedClaims] = useState<ReadonlySet<number>>(new Set());
   const selectClaim = (id: number, on: boolean) =>
     setSelectedClaims((s) => {
+      const next = new Set(s);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
+  // The people selected (by their checkboxes) for a bulk grade.
+  const [selectedPeople, setSelectedPeople] = useState<ReadonlySet<number>>(new Set());
+  const selectPerson = (id: number, on: boolean) =>
+    setSelectedPeople((s) => {
       const next = new Set(s);
       if (on) next.add(id);
       else next.delete(id);
@@ -212,9 +222,11 @@ function People({ sheetId }: { sheetId: string }) {
       </button>
       <BulkOpen sheetId={sheetId} selected={selectedClaims} onDone={() => setSelectedClaims(new Set())} />
       <BulkSettle sheetId={sheetId} selected={selectedClaims} onDone={() => setSelectedClaims(new Set())} />
+      <BulkGrade sheetId={sheetId} selected={selectedPeople} onDone={() => setSelectedPeople(new Set())} />
       <table data-testid="people-list">
         <thead>
           <tr>
+            <th />
             <th>Name</th>
             <th>Grade</th>
             <th>Terms</th>
@@ -250,6 +262,15 @@ function People({ sheetId }: { sheetId: string }) {
             const late = overdue(live, today, (c) => claimDueCents(c, rates, p.grades, floor, lateTerms));
             return (
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
+              <td>
+                <input
+                  type="checkbox"
+                  data-testid="person-select"
+                  aria-label={`Select ${p.name}`}
+                  checked={selectedPeople.has(p.id)}
+                  onChange={(e) => selectPerson(p.id, e.target.checked)}
+                />
+              </td>
               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
               <td data-testid="person-grade">{shownGrade(p)}</td>
               <td data-testid="person-terms">{showTerms(p)}</td>
@@ -397,6 +418,83 @@ function BulkSettle({ sheetId, selected, onDone }: { sheetId: string; selected: 
       {settle.isError && (
         <span data-testid="bulk-settle-error" role="alert">
           The selected claims could not be settled.
+        </span>
+      )}
+    </div>
+  );
+}
+
+// Gives the selected people a grade together: each, in list order, gets the grade from the from-date
+// (blank: the sheet's today) exactly as the person form would. Shows how many were changed; the
+// count is cleared while it runs. A refusal (a viewer, an archived sheet) shows the error.
+function BulkGrade({ sheetId, selected, onDone }: { sheetId: string; selected: ReadonlySet<number>; onDone: () => void }) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const [grade, setGrade] = useState<string>('A');
+  const [from, setFrom] = useState('');
+  const apply = useMutation({
+    mutationFn: (v: { ids: number[]; grade: string; from: string }) => bulkGradePeople(sheetId, v.ids, v.grade, v.from, user),
+    onSuccess: async () => {
+      onDone();
+      setFrom('');
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+      ]);
+    },
+  });
+  const result: BulkGradeResult | undefined = apply.isSuccess ? apply.data : undefined;
+  return (
+    <div data-testid="bulk-grade-bar">
+      <label>
+        Grade{' '}
+        <select
+          data-testid="bulk-grade"
+          value={grade}
+          onChange={(e) => {
+            setGrade(e.target.value);
+            apply.reset();
+          }}
+        >
+          {GRADES.map((g) => (
+            <option key={g} value={g}>
+              {g}
+            </option>
+          ))}
+        </select>
+      </label>{' '}
+      <label>
+        From{' '}
+        <input
+          type="date"
+          data-testid="bulk-grade-from"
+          value={from}
+          onChange={(e) => {
+            setFrom(e.target.value);
+            apply.reset();
+          }}
+        />
+      </label>{' '}
+      <button
+        type="button"
+        data-testid="bulk-grade-apply"
+        disabled={apply.isPending}
+        onClick={() => {
+          apply.reset();
+          apply.mutate({ ids: [...selected], grade, from });
+        }}
+      >
+        Grade selected people
+      </button>
+      {result && (
+        <>
+          {' Changed '}
+          <span data-testid="bulk-graded">{result.changed}</span>
+        </>
+      )}
+      {apply.isError && (
+        <span data-testid="person-error" role="alert">
+          The selected people could not be given the grade.
         </span>
       )}
     </div>
