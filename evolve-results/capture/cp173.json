@@ -1,0 +1,64 @@
+{
+  "checkpoint": 173,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp173_opening-balances",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Opening balances can be pasted as lines of name,period,amount (a person on the sheet by name or\nalias, a period on the sheet, an amount of two decimals, 0.00 or more). All lines are checked\nfirst; any error refuses the whole paste. Each line adds its amount to the person's carried figure\nfor that period (OPENING_SET name=<name> period=<period> amount=<amount>). Show how many lines went\nthrough.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nOpening balances can be pasted as lines of name,period,amount (a person on the sheet by name or\nalias, a period on the sheet, an amount of two decimals, 0.00 or more). All lines are checked\nfirst; any error refuses the whole paste. Each line adds its amount to the person's carried figure\nfor that period (OPENING_SET name=<name> period=<period> amount=<amount>). Show how many lines went\nthrough.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "fefac130c34445f29ff31cc5743c76376a6e7211",
+  "reset_sha": "",
+  "preagent_sha": "ca4430847bc2075926850f2f6df0c94fd4dc5d76",
+  "prev_sha": "ca4430847bc2075926850f2f6df0c94fd4dc5d76",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.0879604,
+    "input_tokens": 40,
+    "output_tokens": 12221,
+    "cache_read_tokens": 1199342,
+    "cache_creation_tokens": 75439,
+    "num_turns": 22,
+    "duration_ms": 397598,
+    "duration_api_ms": 118057,
+    "model": "claude-opus-5-5",
+    "session_id": "0647d28e-eae4-4507-bf44-b2e869ae7178",
+    "stop_reason": "success",
+    "result_text": "I added the opening-balance paste, and all 4 acceptance tests pass with `bin/e2e`.\n\n**How it works**\n- A new paste box in the Periods section (`opening-import`, `opening-import-submit`) takes lines of `name,period,amount`. When the paste goes through, `opening-import-done` shows how many lines were applied. If anything is wrong, `opening-error` appears instead.\n- The server checks every line before applying any. A line is refused if:\n  - it doesn't have exactly three fields;\n  - the amount isn't two decimals, 0.00 or more;\n  - the name doesn't match a person on the sheet, by name or alias, ignoring case;\n  - the period isn't on the sheet.\n- One refused line refuses the whole paste and nothing is written. Blank lines are skipped.\n- Each line adds its amount to that person's opening balance for the period. It also writes one audit line: `OPENING_SET sheet=\u2026 by=\u2026 name=<the person's own name> period=\u2026 amount=\u2026`. So `benny` is recorded as `Ben`.\n\n**What changes on screen**\n- **Open period:** the carried figure is the opening balance plus the carried amount worked out from claims.\n- **Closing or soft-closing:** the opening is included in the carried figure that gets fixed. Openings pasted after a close are stored but don't change the shown figure until the period is reopened, which is what the test expects.\n- **Merging two people:** the merged person's openings move to the person they merge into.\n- **Transferring a person to another sheet:** their openings are dropped.\n\n**Files changed**\n- New: migration `V91__period_person_opening.sql`, `period/OpeningService.java`, and a `POST /periods/openings` endpoint in `PeriodController`.\n- Edited: `Period.java`, `PeriodService.java`, `PersonMergeService.java`, `PersonTransferService.java`, `periods.ts` and `periods.slot.tsx`.\n\n`tsc --noEmit` reports one error, at `features/settings/settings.slot.tsx:785` (`Cannot find name 'f'`). That file isn't one I touched, and the build and tests still pass.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.0879604,
+        "num_turns": 22,
+        "duration_ms": 397598,
+        "duration_api_ms": 118057,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp173.agent.jsonl",
+  "agent_diff_file": "cp173.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
