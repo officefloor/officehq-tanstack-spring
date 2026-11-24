@@ -1,0 +1,307 @@
+diff --git a/src/main/frontend/features/crews/crews.slot.tsx b/src/main/frontend/features/crews/crews.slot.tsx
+index c0740485..8efed471 100644
+--- a/src/main/frontend/features/crews/crews.slot.tsx
++++ b/src/main/frontend/features/crews/crews.slot.tsx
+@@ -4,7 +4,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { HomeMain } from '../../slots/defs/homeMain';
+ import { useSubmitOnce } from '../../api/once';
+ import { useCurrentUser } from '../session/session';
+-import { usePeople, type Person } from '../people/people';
++import { nameWithGrade, usePeople, type Person } from '../people/people';
++import { useSheetToday } from '../sheet/sheet';
+ import { usePeopleDue } from '../people/due';
+ import { fromCents } from '../rates/rates';
+ import { poolsKey } from '../pools/pools';
+@@ -17,6 +18,8 @@ function CrewRow({ sheetId, crew, people, due }: { sheetId: string; crew: Crew;
+   const queryClient = useQueryClient();
+   const submitOnce = useSubmitOnce();
+   const [member, setMember] = useState('');
++  const today = useSheetToday();
++  const leadPerson = crew.lead ? people.find((p) => p.id === crew.lead?.id) : undefined;
+ 
+   const add = useMutation({
+     mutationFn: (personId: string) => addCrewMember(sheetId, crew.id, personId === '' ? null : Number(personId), user),
+@@ -30,7 +33,7 @@ function CrewRow({ sheetId, crew, people, due }: { sheetId: string; crew: Crew;
+   return (
+     <li data-testid={`crew-row-${crew.name}`}>
+       <strong data-testid="crew-name">{crew.name}</strong>{' '}
+-      lead <span data-testid="crew-lead">{crew.lead.name}</span>{' '}
++      lead <span data-testid="crew-lead">{leadPerson ? nameWithGrade(leadPerson, today) : (crew.lead?.name ?? '')}</span>{' '}
+       due-total <span data-testid="crew-due-total"><Fig v={fromCents(due)} /></span>
+       <ul>
+         {crew.members.map((m) => (
+diff --git a/src/main/frontend/features/crews/crews.ts b/src/main/frontend/features/crews/crews.ts
+index 03fda364..3ef8685b 100644
+--- a/src/main/frontend/features/crews/crews.ts
++++ b/src/main/frontend/features/crews/crews.ts
+@@ -5,9 +5,9 @@ import { sheetKey } from '../sheet/sheet';
+ 
+ export type CrewPerson = { id: number; name: string };
+ 
+-/** One of the sheet's crews: a unique trimmed name, its lead, and its members in the order added
+- *  (the lead is never one of them). */
+-export type Crew = { id: number; name: string; lead: CrewPerson; members: CrewPerson[] };
++/** One of the sheet's crews: a unique trimmed name, its lead (null once the lead left the sheet), and
++ *  its members in the order added (the lead is never one of them). */
++export type Crew = { id: number; name: string; lead: CrewPerson | null; members: CrewPerson[] };
+ 
+ /** Under the sheet's key, so loading the sheet re-reads its crews. */
+ export const crewsKey = (sheetId: string) => [...sheetKey(sheetId), 'crews'] as const;
+@@ -37,6 +37,6 @@ export function useCrews(sheetId: string) {
+ /** A crew's due-total in hundredths: its lead's and members' due-totals added up, n/a skipped. */
+ export function crewDueCents(crew: Crew, dueById: Map<number, bigint | undefined>): bigint {
+   let cents = 0n;
+-  for (const p of [crew.lead, ...crew.members]) cents += dueById.get(p.id) ?? 0n;
++  for (const p of [...(crew.lead ? [crew.lead] : []), ...crew.members]) cents += dueById.get(p.id) ?? 0n;
+   return cents;
+ }
+diff --git a/src/main/frontend/features/header/header.slot.tsx b/src/main/frontend/features/header/header.slot.tsx
+index d41c8487..43aa6933 100644
+--- a/src/main/frontend/features/header/header.slot.tsx
++++ b/src/main/frontend/features/header/header.slot.tsx
+@@ -23,7 +23,7 @@ function Header({ sheetId }: { sheetId: string }) {
+   const crews = useCrews(sheetId).data ?? [];
+   const { dueById } = usePeopleDue(sheetId);
+   const me = findMe(people, user);
+-  const led = me ? crews.filter((c) => c.lead.id === me.id) : [];
++  const led = me ? crews.filter((c) => c.lead?.id === me.id) : [];
+   const myCrewCents = led.length > 0 ? led.reduce((sum, c) => sum + crewDueCents(c, dueById), 0n) : undefined;
+   return (
+     <header data-testid="header">
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 10ee141c..d8ad9cee 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -9,7 +9,7 @@ import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
+ import { useCurrentUser } from '../session/session';
+ import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
+ import { downloadCsv } from '../../api/csv';
+-import { GRADES, compareNames, addAlias, mergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, flagPerson, flagShown, movePerson, addHold, updatePerson, usePeople, importPeople, claimedClaims } from './people';
++import { GRADES, compareNames, addAlias, mergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, nameWithGrade, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, flagPerson, flagShown, movePerson, addHold, updatePerson, usePeople, importPeople, claimedClaims } from './people';
+ import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
+ import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
+ import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkRedateClaims, bulkSettleClaims, bulkVoidClaims, cappedCents, claimDueCents, claimed, claimsKey, tagsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
+@@ -370,7 +370,7 @@ function People({ sheetId }: { sheetId: string }) {
+         </thead>
+         <tbody>
+           {(() => {
+-            const nameById = new Map((people.data ?? []).map((q) => [q.id, q.name]));
++            const byId = new Map((people.data ?? []).map((q) => [q.id, q]));
+             return sortedPeople((people.data ?? []).filter((p) => showRetired || !p.retired)).map((p) => {
+             const own = (claims.data ?? []).filter((c) => c.personId === p.id);
+             // While held, the person's OPEN claims leave their due-total, but still count in claimed.
+@@ -390,7 +390,7 @@ function People({ sheetId }: { sheetId: string }) {
+                   onChange={(e) => selectPerson(p.id, e.target.checked)}
+                 />
+               </td>
+-              <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
++              <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{nameWithGrade(p, today)}</td>
+               <td data-testid="person-origin">{p.origin ?? ''}</td>
+               <td data-testid="person-grade">{shownGrade(p)}</td>
+               <td>
+@@ -450,9 +450,10 @@ function People({ sheetId }: { sheetId: string }) {
+                 {shows('patrons') && (
+ <span data-testid="person-patrons">
+                   {patronShares(p)
+-                    .map((s) => ({ name: nameById.get(s.patronId) ?? '', share: s.share }))
++                    .map((s) => ({ patron: byId.get(s.patronId), share: s.share }))
++                    .map((s) => ({ name: s.patron?.name ?? '', shown: s.patron ? nameWithGrade(s.patron, today) : '', share: s.share }))
+                     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+-                    .map((s) => `${s.name} ${fromCents(s.share)}`)
++                    .map((s) => `${s.shown} ${fromCents(s.share)}`)
+                     .join(', ')}
+                 </span>
+                 )}{' '}
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index 93a93bf9..fb4fd7b3 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -78,6 +78,11 @@ export function gradeOn(grades: GradeFrom[], date: string): string {
+   return best?.grade ?? '';
+ }
+ 
++/** A person's name as the screen shows it: `<name> (<grade in force on the day>)`. */
++export function nameWithGrade(p: Pick<Person, 'name' | 'grade' | 'grades'>, today: string): string {
++  return `${p.name} (${today !== '' ? gradeOn(p.grades, today) : p.grade})`;
++}
++
+ const request = (p: PersonInput) => ({
+   ...p,
+   gradeFrom: p.gradeFrom.trim() === '' ? null : p.gradeFrom.trim(),
+diff --git a/src/main/frontend/features/search/search.ts b/src/main/frontend/features/search/search.ts
+index b99cece4..a1da0260 100644
+--- a/src/main/frontend/features/search/search.ts
++++ b/src/main/frontend/features/search/search.ts
+@@ -1,6 +1,6 @@
+ import { asUser, getJsonNow } from '../../api/http';
+ import type { Sheet } from '../sheet/sheet';
+-import { liveClaims } from '../people/people';
++import { liveClaims, nameWithGrade } from '../people/people';
+ import type { Person } from '../people/people';
+ import { cappedCents, personDueCents } from '../claims/claims';
+ import type { Claim } from '../claims/claims';
+@@ -32,7 +32,7 @@ async function linesOf(sheet: Sheet, text: string, user: string): Promise<string
+   return people.filter((p) => matches(p, text)).map((p) => {
+     const live = liveClaims(claims.filter((c) => c.personId === p.id), [p], sheet.today);
+     const due = cappedCents(personDueCents(live, rates, p.grades, sheet.today, floor, late), cap);
+-    return `${sheet.id} ${p.name} ${showDue(due)}`;
++    return `${sheet.id} ${nameWithGrade(p, sheet.today)} ${showDue(due)}`;
+   });
+ }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/crew/Crew.java b/src/main/java/net/officefloor/hq/app/crew/Crew.java
+index 439146ba..bf42c6e3 100644
+--- a/src/main/java/net/officefloor/hq/app/crew/Crew.java
++++ b/src/main/java/net/officefloor/hq/app/crew/Crew.java
+@@ -7,7 +7,8 @@ import jakarta.persistence.GenerationType;
+ import jakarta.persistence.Id;
+ import jakarta.persistence.Table;
+ 
+-/** One of a sheet's crews: a trimmed name, at most once per sheet, and its lead (a person). */
++/** One of a sheet's crews: a trimmed name, at most once per sheet, and its lead (a person;
++ *  none once the lead left the sheet). */
+ @Entity
+ @Table(name = "crew")
+ public class Crew {
+@@ -22,7 +23,7 @@ public class Crew {
+     @Column(name = "name", nullable = false)
+     private String name;
+ 
+-    @Column(name = "lead_person_id", nullable = false)
++    @Column(name = "lead_person_id")
+     private Long leadPersonId;
+ 
+     protected Crew() {}
+diff --git a/src/main/java/net/officefloor/hq/app/crew/CrewController.java b/src/main/java/net/officefloor/hq/app/crew/CrewController.java
+index 0ea18e7c..6c64f140 100644
+--- a/src/main/java/net/officefloor/hq/app/crew/CrewController.java
++++ b/src/main/java/net/officefloor/hq/app/crew/CrewController.java
+@@ -23,11 +23,11 @@ public class CrewController {
+ 
+     public record PersonRef(long id, String name) {}
+ 
+-    /** A crew with its lead and its members (in the order added). */
++    /** A crew with its lead (null when it has none) and its members (in the order added). */
+     public record CrewView(long id, String name, PersonRef lead, List<PersonRef> members) {
+         static CrewView of(CrewService.CrewLine c) {
+             return new CrewView(c.crew().getId(), c.crew().getName(),
+-                    new PersonRef(c.lead().getId(), c.lead().getName()),
++                    c.lead() == null ? null : new PersonRef(c.lead().getId(), c.lead().getName()),
+                     c.members().stream().map(p -> new PersonRef(p.getId(), p.getName())).toList());
+         }
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/crew/CrewService.java b/src/main/java/net/officefloor/hq/app/crew/CrewService.java
+index 556c64cd..708e7816 100644
+--- a/src/main/java/net/officefloor/hq/app/crew/CrewService.java
++++ b/src/main/java/net/officefloor/hq/app/crew/CrewService.java
+@@ -19,7 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
+ @Service
+ public class CrewService {
+ 
+-    /** A crew as listed: its lead and its members (in the order added). */
++    /** A crew as listed: its lead (null when it has none) and its members (in the order added). */
+     public record CrewLine(Crew crew, Person lead, List<Person> members) {}
+ 
+     private final CrewRepository crews;
+@@ -47,8 +47,7 @@ public class CrewService {
+         Map<Long, List<CrewMember>> byCrew = members.findBySheetIdOrderByIdAsc(sheetId).stream()
+                 .collect(Collectors.groupingBy(CrewMember::getCrewId));
+         return crews.findBySheetIdOrderByIdAsc(sheetId).stream()
+-                .filter(c -> byId.containsKey(c.getLeadPersonId()))
+-                .map(c -> new CrewLine(c, byId.get(c.getLeadPersonId()),
++                .map(c -> new CrewLine(c, c.getLeadPersonId() == null ? null : byId.get(c.getLeadPersonId()),
+                         byCrew.getOrDefault(c.getId(), List.of()).stream()
+                                 .map(m -> byId.get(m.getPersonId())).filter(p -> p != null).toList()))
+                 .toList();
+@@ -149,6 +148,16 @@ public class CrewService {
+         return crews.existsBySheetIdAndLeadPersonId(sheetId, personId);
+     }
+ 
++    /** A person leaving the sheet: the crews they lead are left without a lead. */
++    public void dropLead(String sheetId, Long personId) {
++        for (Crew c : crews.findBySheetIdOrderByIdAsc(sheetId)) {
++            if (personId.equals(c.getLeadPersonId())) {
++                c.setLeadPersonId(null);
++            }
++        }
++        crews.flush();
++    }
++
+     /** A person leaving the sheet: their crew memberships are dropped. */
+     public void dropMemberships(String sheetId, Long personId) {
+         members.deleteAll(members.findBySheetIdOrderByIdAsc(sheetId).stream()
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+index 10b1c786..bd88b51a 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+@@ -167,10 +167,6 @@ public class PersonTransferService {
+             throw conflict("contact already in use on the other sheet");
+         }
+ 
+-        if (crews.leadsCrew(sheetId, personId)) {
+-            throw conflict("a crew's lead cannot be transferred");
+-        }
+-
+         RollupService.Snapshot beforeHere = rollup.snapshot(sheetId);
+         RollupService.Snapshot beforeThere = rollup.snapshot(to);
+ 
+@@ -182,6 +178,7 @@ public class PersonTransferService {
+                 .filter(m -> personId.equals(m.getPersonId())).toList());
+         poolMembers.flush();
+         crews.dropMemberships(sheetId, personId);
++        crews.dropLead(sheetId, personId);
+         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(personId));
+         watches.flush();
+         for (Period period : periods.findBySheetIdOrderByFromDateAsc(sheetId)) {
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolService.java b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+index e076c598..74504299 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolService.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+@@ -197,20 +197,23 @@ public class PoolService {
+         return new ArrayList<>(out.values());
+     }
+ 
+-    /** Each crew (whose lead is on the sheet) is also a pool, after the stored pools in the order the
+-     *  crews were added: named as the crew, with the lead and then the members (in the order added) as
+-     *  its members at equal shares, 100.00 split as patrons' shares are (each rounded half to even to
+-     *  two decimals, the remainder on the lead). */
++    /** Each crew (whose lead is on the sheet, or which has no lead) is also a pool, after the stored
++     *  pools in the order the crews were added: named as the crew, with the lead (if any) and then the
++     *  members (in the order added) as its members at equal shares, 100.00 split as patrons' shares
++     *  are (each rounded half to even to two decimals, the remainder on the first). */
+     private void addCrewPools(String sheetId, Map<Long, Person> byId, List<Pool> all,
+                               Map<Long, List<PoolMember>> byPool) {
+         Map<Long, List<CrewMember>> byCrew = crewMembers.findBySheetIdOrderByIdAsc(sheetId).stream()
+                 .collect(Collectors.groupingBy(CrewMember::getCrewId));
+         for (Crew c : crews.findBySheetIdOrderByIdAsc(sheetId)) {
+-            if (!byId.containsKey(c.getLeadPersonId())) {
++            Long lead = c.getLeadPersonId();
++            if (lead != null && !byId.containsKey(lead)) {
+                 continue;
+             }
+             List<Long> ids = new ArrayList<>();
+-            ids.add(c.getLeadPersonId());
++            if (lead != null) {
++                ids.add(lead);
++            }
+             byCrew.getOrDefault(c.getId(), List.of()).stream().map(CrewMember::getPersonId)
+                     .filter(id -> byId.containsKey(id) && !ids.contains(id)).forEach(ids::add);
+             Pool pool = Pool.ofCrew(sheetId, c.getId(), c.getName());
+@@ -227,6 +230,9 @@ public class PoolService {
+     /** 100.00 split n ways: each share rounded half to even to two decimals, the remainder (100.00
+      *  less the shares added up) on the first. */
+     static List<BigDecimal> equalShares(int n) {
++        if (n == 0) {
++            return List.of();
++        }
+         BigDecimal each = HUNDRED.divide(BigDecimal.valueOf(n), 2, RoundingMode.HALF_EVEN);
+         BigDecimal remainder = HUNDRED.subtract(each.multiply(BigDecimal.valueOf(n))).setScale(2);
+         List<BigDecimal> out = new ArrayList<>();
+diff --git a/src/main/resources/db/migration/V100__crew_lead_optional.sql b/src/main/resources/db/migration/V100__crew_lead_optional.sql
+new file mode 100644
+index 00000000..1825dac9
+--- /dev/null
++++ b/src/main/resources/db/migration/V100__crew_lead_optional.sql
+@@ -0,0 +1,2 @@
++-- A crew whose lead leaves the sheet (transferred away) keeps its members and has no lead.
++ALTER TABLE crew ALTER COLUMN lead_person_id SET NULL;
