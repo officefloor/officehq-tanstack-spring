@@ -13,7 +13,17 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.asof.SheetHistory;
+import net.officefloor.hq.app.period.Period;
+import net.officefloor.hq.app.period.PeriodRepository;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Savepoint;
+import javax.sql.DataSource;
+import org.springframework.jdbc.datasource.DataSourceUtils;
 import net.officefloor.hq.app.crew.Crew;
 import net.officefloor.hq.app.crew.CrewMember;
 import net.officefloor.hq.app.crew.CrewMemberRepository;
@@ -59,6 +69,14 @@ public class PoolService {
         public boolean balanced() { return total.compareTo(HUNDRED) == 0; }
     }
 
+    /** A pool member as it is known across the sheet's history: its pool and its member row. */
+    public record MemberKey(Long poolId, Long memberId) {}
+
+    /** The pools now, the names of the periods whose to-date is on or before the sheet's today (in
+     *  date order), and, for each of those periods, each member's cut as it stood at the end of the
+     *  period's to-date (a member with no cut then is not in the map). */
+    public record Listing(List<PoolLine> lines, List<String> periods, Map<String, Map<MemberKey, BigDecimal>> history) {}
+
     /** How deep a chain of pools (a pool, its member pool, theirs, ...) may be. */
     private static final int MAX_DEPTH = 3;
 
@@ -69,9 +87,19 @@ public class PoolService {
     private final CrewMemberRepository crewMembers;
     private final SheetService sheets;
     private final Audit audit;
+    private final PeriodRepository periods;
+    private final SheetHistory sheetHistory;
+    private final DataSource dataSource;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     public PoolService(PoolRepository pools, PoolMemberRepository members, PersonRepository people,
-                       CrewRepository crews, CrewMemberRepository crewMembers, SheetService sheets, Audit audit) {
+                       CrewRepository crews, CrewMemberRepository crewMembers, SheetService sheets, Audit audit,
+                       PeriodRepository periods, SheetHistory history, DataSource dataSource) {
+        this.dataSource = dataSource;
+        this.periods = periods;
+        this.sheetHistory = history;
         this.crews = crews;
         this.crewMembers = crewMembers;
         this.pools = pools;
@@ -79,6 +107,56 @@ public class PoolService {
         this.people = people;
         this.sheets = sheets;
         this.audit = audit;
+    }
+
+    /** The pools now, with each member's cut as it stood at the end of every period whose to-date is
+     *  on or before the sheet's today: the sheet rebuilt (see {@link SheetHistory#rebuild}) as of that
+     *  day, with that day as its today, inside a savepoint of this read's transaction that is always
+     *  rolled back, so nothing is written. */
+    @Transactional
+    public Listing listWithHistory(String sheetId, String user) {
+        LocalDate today = sheets.load(sheetId, user).getToday();
+        List<Period> ended = periods.findBySheetIdOrderByFromDateAsc(sheetId).stream()
+                .filter(p -> !p.getToDate().isAfter(today)).toList();
+        List<String> names = new ArrayList<>();
+        Map<String, Map<MemberKey, BigDecimal>> history = new LinkedHashMap<>();
+        for (Period period : ended) {
+            String name = period.getName();
+            LocalDate end = period.getToDate();
+            names.add(name);
+            Map<MemberKey, BigDecimal> cuts = new HashMap<>();
+            entityManager.flush();
+            // The transaction's own connection (the one the rebuild writes through), rolled back to here.
+            Connection connection = DataSourceUtils.getConnection(dataSource);
+            Savepoint savepoint;
+            try {
+                savepoint = connection.setSavepoint();
+            } catch (SQLException e) {
+                throw new IllegalStateException("cannot keep a savepoint", e);
+            }
+            try {
+                entityManager.clear();
+                sheetHistory.rebuild(sheetId, end);
+                for (PoolLine line : list(sheetId, user)) {
+                    for (MemberLine m : line.members()) {
+                        if (m.cut() != null) {
+                            cuts.put(new MemberKey(line.pool().getId(), m.member().getId()), m.cut());
+                        }
+                    }
+                }
+                entityManager.clear();
+            } finally {
+                try {
+                    connection.rollback(savepoint);
+                    connection.releaseSavepoint(savepoint);
+                } catch (SQLException e) {
+                    throw new IllegalStateException("cannot roll back to the savepoint", e);
+                }
+            }
+            entityManager.clear();
+            history.put(name, cuts);
+        }
+        return new Listing(list(sheetId, user), names, history);
     }
 
     @Transactional

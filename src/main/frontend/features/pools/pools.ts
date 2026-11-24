@@ -14,13 +14,18 @@ export type PoolMember = { id: number; personId: number | null; memberPoolId: nu
   cut: string | null;
   /** The membership's from-date and to-date (yyyy-mm-dd; null: none), and whether they include the
    *  sheet's today (a member they do not is left out: no share counted, no cut). */
-  from: string | null; to: string | null; active: boolean };
+  from: string | null; to: string | null; active: boolean;
+  /** Its cut as it stood at the end of each period whose to-date is on or before the sheet's today,
+   *  by period name (null: none then). */
+  cuts: Record<string, string | null> };
 
 /** One of the sheet's pools: a unique trimmed name, its members, the total of their counted
  *  shares, and whether that total is exactly 100.00. A crew is also a pool (crew: true), after the
  *  stored pools: its lead and members at equal shares; it takes no members here and is in no pool. */
 export type Pool = { id: number; name: string; members: PoolMember[]; totalShare: string; balanced: boolean;
-  crew: boolean };
+  crew: boolean;
+  /** The names of the periods whose to-date is on or before the sheet's today, in date order. */
+  periods: string[] };
 
 /** Under the sheet's key, so loading the sheet re-reads its pools. */
 export const poolsKey = (sheetId: string) => [...sheetKey(sheetId), 'pools'] as const;

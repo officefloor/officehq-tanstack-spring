@@ -46,6 +46,11 @@ function PoolRow({ sheetId, pool, people, pools }: { sheetId: string; pool: Pool
             <span data-testid="pool-member-name">{m.memberPoolId != null ? `pool:${m.name}` : m.name}</span>{' '}
             <span data-testid="pool-share"><Fig v={m.share} /></span>{' '}
             cut <span data-testid="pool-cut"><Fig v={m.cut ?? ''} /></span>
+            {pool.periods.map((name) => (
+              <span key={name}>
+                {' '}{name} <span data-testid={`pool-cut-${name}`}><Fig v={m.cuts[name] ?? ''} /></span>
+              </span>
+            ))}
             {m.retired && ' (retired)'}
             {(m.from != null || m.to != null) && ` (${m.from ?? '…'} to ${m.to ?? '…'})`}
             {!m.active && ' (not in force today)'}
