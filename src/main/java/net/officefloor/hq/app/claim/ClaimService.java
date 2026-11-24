@@ -72,6 +72,19 @@ public class ClaimService {
         return claims.findBySheetIdOrderByListOrderDesc(sheetId);
     }
 
+    /** The claim's timeline: the audit lines about it, newest first, as the file holds them. A
+     *  numbered claim: the lines carrying its number. A claim with no number: the lines naming its
+     *  person, amount and date together (and carrying no number). It writes nothing. */
+    @Transactional(readOnly = true)
+    public List<String> timeline(String sheetId, String user, long id) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        return audit.linesForClaim(sheetId, claim.getNumber(), person.getName(),
+                claim.getAmount().setScale(2).toPlainString(), claim.getDate().toString());
+    }
+
     /** Claims in list order: their people in list order (by position), each person's claims newest
      *  first (as the list shows them). */
     @Transactional

@@ -147,6 +147,11 @@ export function addClaimLine(sheetId: string, id: number, l: ClaimLineInput, use
 }
 
 /** Writes a reminder for an OPEN or PENDING claim, once per sheet's today. */
+/** The claim's timeline: the audit lines about it, newest first, as the audit file holds them. */
+export function fetchClaimTimeline(sheetId: string, id: number, user: string): Promise<string[]> {
+  return getJson<string[]>(`${sheetBase(sheetId)}/claims/${id}/timeline`, asUser(user));
+}
+
 export function remindClaim(sheetId: string, id: number, user: string): Promise<Claim> {
   return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/remind`, {}, asUser(user));
 }

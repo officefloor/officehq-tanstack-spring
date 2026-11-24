@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { addClaim, addClaimComment, addClaimLine, addClaimProof, remindClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, redateClaim, splitClaim, claimDueCents, claimsKey, isOverdue, tagsKey, updateClaim } from './claims';
+import { addClaim, addClaimComment, fetchClaimTimeline, addClaimLine, addClaimProof, remindClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, redateClaim, splitClaim, claimDueCents, claimsKey, isOverdue, tagsKey, updateClaim } from './claims';
 import { useSheetToday } from '../sheet/sheet';
 import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
@@ -322,6 +322,9 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
   });
+  // The claim's timeline: the audit lines about it, newest first, re-read on every press. It
+  // writes nothing.
+  const timeline = useMutation({ mutationFn: () => fetchClaimTimeline(sheetId, c.id, user) });
   // A comment on the claim (by the user, on the sheet's today).
   const [commentText, setCommentText] = useState('');
   const comment = useMutation({
@@ -404,6 +407,25 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       <ol data-testid="claim-log">
         {(c.log ?? []).map((line, i) => (
           <li key={i} data-testid="claim-log-line">{line}</li>
+        ))}
+      </ol>{' '}
+      <button
+        type="button"
+        data-testid="claim-timeline"
+        disabled={timeline.isPending}
+        onClick={() => {
+          timeline.reset();
+          timeline.mutate();
+        }}
+      >
+        Timeline
+      </button>
+      {timeline.isError && (
+        <span data-testid="claim-timeline-error" role="alert">The timeline could not be read.</span>
+      )}
+      <ol data-testid="claim-timeline-lines">
+        {(timeline.data ?? []).map((line, i) => (
+          <li key={i} data-testid="claim-timeline-line">{line}</li>
         ))}
       </ol>{' '}
       <ol data-testid="claim-comments">

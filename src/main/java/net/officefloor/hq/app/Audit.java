@@ -128,6 +128,48 @@ public class Audit {
     }
 
     /**
+     * The audit lines of a sheet about one claim, exactly as the file holds them, newest first. With
+     * a number: the lines carrying {@code number=<the number>}. Without: the lines carrying no number
+     * that name the person ({@code person=}, compared as names are), {@code amount=} and
+     * {@code date=} together.
+     */
+    public synchronized java.util.List<String> linesForClaim(String sheetId, String number, String person,
+            String amount, String date) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        String wanted = person == null ? "" : person.strip().toLowerCase(java.util.Locale.ROOT);
+        for (String line : linesFor(sheetId, "")) {
+            String[] fields = line.split(" ");
+            java.util.List<String> list = java.util.Arrays.asList(fields);
+            if (number != null && !number.isBlank()) {
+                if (list.contains("number=" + number)) {
+                    out.add(line);
+                }
+            } else if (field(fields, "number=") == null && list.contains("amount=" + amount)
+                    && list.contains("date=" + date) && namesPersonField(fields, wanted)) {
+                out.add(line);
+            }
+        }
+        return out;
+    }
+
+    /** Whether a record carries {@code person=} with the given (normalised) name. */
+    private static boolean namesPersonField(String[] fields, String wanted) {
+        for (int i = 1; i < fields.length; i++) {
+            if (!fields[i].startsWith("person=")) {
+                continue;
+            }
+            StringBuilder value = new StringBuilder(fields[i].substring("person=".length()));
+            for (int j = i + 1; j < fields.length && !fields[j].contains("="); j++) {
+                value.append(' ').append(fields[j]);
+            }
+            if (value.toString().strip().toLowerCase(java.util.Locale.ROOT).equals(wanted)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * The lines about a person on the sheet they were transferred from, exactly as the file holds
      * them, newest first: that sheet's lines naming them, up to and including the line recording
      * their transfer to {@code toSheetId} (lines on that sheet after it are about someone else).

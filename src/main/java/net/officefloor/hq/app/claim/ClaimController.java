@@ -252,6 +252,15 @@ public class ClaimController {
         return view(sheetId, user.trim(), service.unlockForEdit(sheetId, user.trim(), id));
     }
 
+    /** The claim's timeline: the audit lines about it, newest first, as the file holds them. */
+    @GetMapping("/claims/{id}/timeline")
+    public List<String> timeline(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        return service.timeline(sheetId, user.trim(), id);
+    }
+
     @PostMapping("/claims/{id}/open")
     public ClaimView open(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
