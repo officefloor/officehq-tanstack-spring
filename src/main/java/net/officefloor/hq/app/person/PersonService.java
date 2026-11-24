@@ -159,7 +159,10 @@ public class PersonService {
                 person.setTermsFrom(termsFrom, terms);
             }
         } else {
-            termsChanged = !java.util.Objects.equals(person.getTerms(), terms);
+            // Terms given without a from-date differ when they differ from those recorded from the
+            // beginning of time, or from those in force on the sheet's today.
+            termsChanged = !java.util.Objects.equals(person.getTerms(), terms)
+                    || !java.util.Objects.equals(person.termsOn(today), terms);
             person.setTerms(terms);
         }
         Integer inForce = person.termsOn(today);
