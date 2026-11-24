@@ -1,8 +1,9 @@
 import { HomeMain } from '../../slots/defs/homeMain';
 import { usePeople } from '../people/people';
-import { fromCents } from '../rates/rates';
+import { fromCents, showDue } from '../rates/rates';
+import { useCurrentUser } from '../session/session';
 import { useClaims } from '../claims/claims';
-import { STATUSES, statusCounts, useSheetTotals } from '../claims/totals';
+import { STATUSES, statusCounts, useMyFigures, useSheetTotals } from '../claims/totals';
 
 // The sheet's header counters, shown at the top at all times. Each repeats a figure shown elsewhere
 // and is computed by the same code: the people on the sheet (retired included), the claims per
@@ -11,6 +12,9 @@ function Header({ sheetId }: { sheetId: string }) {
   const people = usePeople(sheetId).data ?? [];
   const byStatus = statusCounts(useClaims(sheetId).data ?? []);
   const totals = useSheetTotals(sheetId);
+  // The signed-in user's own figures: blank when no person on the sheet has their name.
+  const [user] = useCurrentUser();
+  const mine = useMyFigures(sheetId, user);
   return (
     <header data-testid="header">
       <span>
@@ -27,6 +31,12 @@ function Header({ sheetId }: { sheetId: string }) {
       </span>
       <span>
         {' · '}Overdue: <strong data-testid="header-overdue-total">{fromCents(totals.overdueCents)}</strong>
+      </span>
+      <span>
+        {' · '}My due: <strong data-testid="my-due-total">{mine ? showDue(mine.dueCents) : ''}</strong>
+      </span>
+      <span>
+        {' · '}My overdue: <strong data-testid="my-overdue-total">{mine ? fromCents(mine.overdueCents) : ''}</strong>
       </span>
     </header>
   );
