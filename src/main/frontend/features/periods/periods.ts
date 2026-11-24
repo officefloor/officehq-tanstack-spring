@@ -54,9 +54,21 @@ export function periodOf(periods: Period[] | undefined, date: string): Period | 
   return (periods ?? []).find((p) => p.from <= date && date <= p.to);
 }
 
+/** The status a claim had at the end of the day (YYYY-MM-DD), as its status log records it: its last
+ *  log line made on or before that day; undefined when it has none by then (added after). */
+export function statusAsOf(c: Claim, day: string): string | undefined {
+  let status: string | undefined;
+  for (const line of c.log ?? []) {
+    const m = /^(\S+) by .* on (\d{4}-\d{2}-\d{2}) due=/.exec(line);
+    if (m && m[2] <= day) status = m[1];
+  }
+  return status;
+}
+
 /** A person's due-total for the period in cents: once closed, the figure fixed for them when it was
- *  closed (0 for a person added since); else the due of their counted (OPEN and SETTLED) live claims
- *  dated in it, a claim with no figure skipped. */
+ *  closed (0 for a person added since); else the due now of their live claims dated in it that
+ *  counted (OPEN, PENDING or SETTLED) at the end of its last day, as their status logs record it,
+ *  a claim with no figure skipped. */
 export function personPeriodDueCents(p: Period, person: Person, claims: Claim[], rates: Rate[] | undefined,
   floor: DatedCents, lateTerms: LateTerms): bigint {
   if (p.closed) {
@@ -64,7 +76,10 @@ export function personPeriodDueCents(p: Period, person: Person, claims: Claim[],
     return fixed == null ? 0n : hundredths(fixed);
   }
   return liveClaims(claims.filter((c) => c.personId === person.id), [person])
-    .filter((c) => counts(c) && p.from <= c.date && c.date <= p.to)
+    .filter((c) => {
+      const atEnd = statusAsOf(c, p.to);
+      return atEnd !== undefined && counts({ ...c, status: atEnd as Claim['status'] }) && p.from <= c.date && c.date <= p.to;
+    })
     .reduce((sum, c) => {
       const due = claimDueCents(c, rates, person.grades, floor, lateTerms);
       return due === undefined ? sum : sum + due;

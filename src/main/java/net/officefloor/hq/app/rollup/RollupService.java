@@ -11,6 +11,8 @@ import java.util.Objects;
 import java.util.Optional;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimLog;
+import net.officefloor.hq.app.claim.ClaimLogRepository;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
@@ -60,9 +62,11 @@ public class RollupService {
     private final ClaimRepository claims;
     private final RateRepository rates;
     private final Audit audit;
+    private final ClaimLogRepository logs;
 
     public RollupService(SheetRepository sheets, PersonRepository people, ClaimRepository claims,
-            RateRepository rates, Audit audit) {
+            RateRepository rates, Audit audit, ClaimLogRepository logs) {
+        this.logs = logs;
         this.sheets = sheets;
         this.people = people;
         this.claims = claims;
@@ -110,8 +114,11 @@ public class RollupService {
         return new Snapshot(figures);
     }
 
-    /** Every person's due-total for from..to (both inclusive): the due of their counted claims dated
-     *  in it, each at its figure (a claim with no figure skipped); by person id, everyone on the sheet. */
+    /** Every person's due-total for from..to (both inclusive): the due now of their claims dated in
+     *  it that counted at the end of its last day (by the status the claim's log records as of then;
+     *  a claim with no log line by then does not count), each at its figure (a claim with no figure
+     *  skipped), leaving out a deferred or held claim as the live rules do; by person id, everyone
+     *  on the sheet. */
     @Transactional
     public Map<Long, BigDecimal> dueBetweenByPerson(String sheetId, LocalDate from, LocalDate to) {
         List<Rate> sheetRates = rates.findBySheetIdOrdered(sheetId);
@@ -122,11 +129,19 @@ public class RollupService {
             byId.put(person.getId(), person);
             dues.put(person.getId(), ZERO);
         }
+        // Each claim's status at the end of the last day: its last log line made on or before it.
+        Map<Long, ClaimStatus> asOfEnd = new java.util.HashMap<>();
+        for (ClaimLog l : logs.findBySheetIdOrderByIdAsc(sheetId)) {
+            if (!l.getChangedOn().isAfter(to)) {
+                asOfEnd.put(l.getClaimId(), l.getStatus());
+            }
+        }
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
         for (Claim claim : sheetClaims) {
             Person person = byId.get(claim.getPersonId());
-            if (person == null || !claim.getStatus().counts() || claim.getDate().isBefore(from)
-                    || claim.getDate().isAfter(to) || !person.countsLive(claim)
+            ClaimStatus atEnd = asOfEnd.get(claim.getId());
+            if (person == null || atEnd == null || !atEnd.counts() || claim.getDate().isBefore(from)
+                    || claim.getDate().isAfter(to) || isHeld(person, claim)
                     || (sheet != null && claim.isDeferredOn(sheet.getToday()))) {
                 continue;
             }
@@ -138,6 +153,14 @@ public class RollupService {
         }
         dues.replaceAll((id, due) -> due.setScale(2));
         return dues;
+    }
+
+    /** Whether a hold takes the claim out of the live totals now: an OPEN or PENDING claim dated
+     *  within one of the person's holds, not bound by a statement. */
+    private static boolean isHeld(Person person, Claim claim) {
+        ClaimStatus status = claim.getStatus();
+        boolean bound = claim.isStated() && status != ClaimStatus.PENDING;
+        return status.isOpen() && !bound && person.isHeldOn(claim.getDate());
     }
 
     /** A claim's due as the screen shows it now (within the caller's transaction); null: n/a. */
