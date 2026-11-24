@@ -6,6 +6,8 @@ import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { GRADES, addPerson, peopleKey, updatePerson, usePeople } from './people';
 import type { Person, PersonInput } from './people';
+import { claimed, useClaims } from '../claims/claims';
+import { PersonClaims } from '../claims/PersonClaims';
 
 const EMPTY: PersonInput = { name: '', grade: 'A' };
 
@@ -15,6 +17,7 @@ function People({ sheetId }: { sheetId: string }) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
   const people = usePeople(sheetId);
+  const claims = useClaims(sheetId);
   const [editingId, setEditingId] = useSearchParam('editPerson', asNumber);
   const [form, setForm] = useState<PersonInput>(EMPTY);
 
@@ -93,21 +96,30 @@ function People({ sheetId }: { sheetId: string }) {
           <tr>
             <th>Name</th>
             <th>Grade</th>
+            <th>Claimed</th>
             <th />
+            <th>Claims</th>
           </tr>
         </thead>
         <tbody>
-          {(people.data ?? []).map((p) => (
+          {(people.data ?? []).map((p) => {
+            const own = (claims.data ?? []).filter((c) => c.personId === p.id);
+            return (
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
               <td data-testid="person-grade">{p.grade}</td>
+              <td data-testid="person-claimed">{claimed(own)}</td>
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>
                   Edit
                 </button>
               </td>
+              <td>
+                <PersonClaims sheetId={sheetId} personId={p.id} claims={own} />
+              </td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
     </section>

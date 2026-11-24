@@ -1,0 +1,74 @@
+package net.officefloor.hq.app.claim;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** The claims kept on a sheet: listing them, adding one for a person and editing one. */
+@RestController
+@Validated
+@RequestMapping("/api/sheets/{sheetId}")
+public class ClaimController {
+
+    /** A claim as the screen shows it: the amount with two decimals, the date as YYYY-MM-DD. */
+    public record ClaimView(long id, long personId, String amount, LocalDate date, String note) {
+        static ClaimView of(Claim c) {
+            return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
+                    c.getDate(), c.getNote());
+        }
+    }
+
+    /** An amount is required: 0.00 or more with up to two decimals. A missing date takes the
+     *  sheet's today; the note may be empty. */
+    public record ClaimRequest(
+            @NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal amount,
+            LocalDate date,
+            @Size(max = 1000) String note) {}
+
+    private final ClaimService service;
+
+    public ClaimController(ClaimService service) {
+        this.service = service;
+    }
+
+    @GetMapping("/claims")
+    public List<ClaimView> list(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        return service.list(sheetId, user.trim()).stream().map(ClaimView::of).toList();
+    }
+
+    @PostMapping("/people/{personId}/claims")
+    public ClaimView add(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long personId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid ClaimRequest body) {
+        return ClaimView.of(service.add(sheetId, user.trim(), personId, body.amount(), body.date(), body.note()));
+    }
+
+    @PutMapping("/claims/{id}")
+    public ClaimView update(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid ClaimRequest body) {
+        return ClaimView.of(service.update(sheetId, user.trim(), id, body.amount(), body.date(), body.note()));
+    }
+}
