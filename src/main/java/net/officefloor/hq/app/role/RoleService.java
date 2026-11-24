@@ -258,6 +258,18 @@ public class RoleService {
         return sheet;
     }
 
+    /** Sets the sheet's escalation gap in days (null: off). Not dated: it replaces the value it had. */
+    @Transactional
+    public Sheet setEscalateAfter(String sheetId, String user, Integer days) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        String value = days == null ? null : Integer.toString(days);
+        sheet.forget(Sheet.ESCALATE_AFTER);
+        sheet.record(Sheet.ESCALATE_AFTER, Sheet.UNDATED, value);
+        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=" + Sheet.ESCALATE_AFTER
+                + " value=" + (value == null ? "" : value));
+        return sheet;
+    }
+
     /** Sets the sheet's fiscal year start month, 1 to 12. Not dated: it replaces the value it had. */
     @Transactional
     public Sheet setFiscalStartMonth(String sheetId, String user, int month) {

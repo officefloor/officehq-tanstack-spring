@@ -35,6 +35,9 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
   /** The grace days: a period is closed once the sheet's today passes its to-date plus these many
    *  days; null when blank (off). Not dated. */
   graceDays: number | null;
+  /** The escalation gap: reminding a claim whose previous reminder was at least these many days
+   *  before the sheet's today escalates it; null when blank (off). Not dated. */
+  escalateAfter: number | null;
   /** The entry date (YYYY-MM-DD): while set, the default date of a new claim in place of the
    *  sheet's today; null when blank (off). Not dated. */
   entryDate: string | null;
@@ -200,6 +203,12 @@ export function setEntryDate(sheetId: string, value: string, user: string): Prom
 /** Sets the grace days (not dated); blank turns them off. */
 export function setGraceDays(sheetId: string, value: string, user: string): Promise<Settings> {
   return putJson<Settings>(`${base(sheetId)}/settings/grace-days`,
+    { value: value.trim() === '' ? null : Number(value.trim()) }, asUser(user));
+}
+
+/** Sets the escalation gap in days (not dated); blank turns it off. */
+export function setEscalateAfter(sheetId: string, value: string, user: string): Promise<Settings> {
+  return putJson<Settings>(`${base(sheetId)}/settings/escalate-after`,
     { value: value.trim() === '' ? null : Number(value.trim()) }, asUser(user));
 }
 

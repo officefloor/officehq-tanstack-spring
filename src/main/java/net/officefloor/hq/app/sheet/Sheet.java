@@ -58,6 +58,7 @@ public class Sheet {
     public static final String NOTE_THRESHOLD = "note-threshold";
     public static final String REVIEW_THRESHOLD = "review-threshold";
     public static final String GRACE_DAYS = "grace-days";
+    public static final String ESCALATE_AFTER = "escalate-after";
     public static final String POT = "pot";
     public static final String ALERT_THRESHOLD = "alert-threshold";
     public static final String PARENT = "parent";
@@ -105,6 +106,14 @@ public class Sheet {
      *  many days, the period is closed; null: off. Undated: the value recorded last is in force. */
     public Integer getGraceDays() {
         java.util.List<SheetSetting> recorded = history(GRACE_DAYS);
+        String v = recorded.isEmpty() ? null : recorded.get(recorded.size() - 1).getValue();
+        return v == null ? null : Integer.valueOf(v);
+    }
+
+    /** The escalation gap: reminding a claim whose previous reminder was at least these many days
+     *  before the sheet's today escalates it; null: off. Undated: the value recorded last is in force. */
+    public Integer getEscalateAfter() {
+        java.util.List<SheetSetting> recorded = history(ESCALATE_AFTER);
         String v = recorded.isEmpty() ? null : recorded.get(recorded.size() - 1).getValue();
         return v == null ? null : Integer.valueOf(v);
     }

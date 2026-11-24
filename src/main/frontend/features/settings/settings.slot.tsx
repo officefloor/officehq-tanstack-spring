@@ -8,7 +8,7 @@ import { GRADES } from '../people/people';
 import { poolsKey } from '../pools/pools';
 import { sheetKey } from '../sheet/sheet';
 import { periodsKey } from '../periods/periods';
-import { PERM_ACTIONS, PERM_PATTERN, rolesKey, setCap, setPermission, setProofThreshold, setNoteThreshold, setReviewThreshold, setClerkLimit, setFloor, setGraceDays, setGradeGrace, setGradeProofThreshold, setGradeTerms, setLatePct, setPeriodNumberingFrom, setEntryDate, setPolicyDate, setRounding, setPot, setAlertThreshold, setParent, setFiscalStartMonth, setRole, setTerms, settingsKey, useRoles, useSettings, delegate, delegationsKey, useDelegations, type DelegateInput } from './settings';
+import { PERM_ACTIONS, PERM_PATTERN, rolesKey, setCap, setPermission, setProofThreshold, setNoteThreshold, setReviewThreshold, setClerkLimit, setFloor, setGraceDays, setEscalateAfter, setGradeGrace, setGradeProofThreshold, setGradeTerms, setLatePct, setPeriodNumberingFrom, setEntryDate, setPolicyDate, setRounding, setPot, setAlertThreshold, setParent, setFiscalStartMonth, setRole, setTerms, settingsKey, useRoles, useSettings, delegate, delegationsKey, useDelegations, type DelegateInput } from './settings';
 
 // The sheet's settings (the clerk limit: the highest due a clerk may settle; blank for no limit;
 // and the floor: every live due is at least it) and the roles it gives user names (clerk, the default, or steward).
@@ -35,6 +35,8 @@ function Settings({ sheetId }: { sheetId: string }) {
   const [entry, setEntry] = useState<string | null>(null);
   // The grace days typed in; null while untouched (as the policy date): blank turns them off.
   const [grace, setGrace] = useState<string | null>(null);
+  // The escalation gap typed in; null while untouched (as the grace days): blank turns it off.
+  const [escalate, setEscalate] = useState<string | null>(null);
   // The pot typed in; null while untouched (as the grace days): blank sets no pot.
   const [pot, setPotValue] = useState<string | null>(null);
   // The alert threshold typed in; null while untouched (as the pot): blank turns it off.
@@ -66,7 +68,7 @@ function Settings({ sheetId }: { sheetId: string }) {
   // One save for the form: a floor, terms, late percent or policy date typed in is saved (with the
   // clerk limit when one is typed too); with none of them typed, the clerk limit is saved (blank: no limit).
   const save = useMutation({
-    mutationFn: async (f: { limit: string; floor: string; terms: string; gradeTerms: Record<string, string>; gradeGrace: Record<string, string>; latePct: string; policy: string | null; rounding: string | null; numbering: string | null; entry: string | null; grace: string | null; pot: string | null; alertThreshold: string | null; parent: string | null; fiscal: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; gradeProof: Record<string, string>; perms: Record<string, string>; from: Record<string, string> }) => {
+    mutationFn: async (f: { limit: string; floor: string; terms: string; gradeTerms: Record<string, string>; gradeGrace: Record<string, string>; latePct: string; policy: string | null; rounding: string | null; numbering: string | null; entry: string | null; grace: string | null; escalate: string | null; pot: string | null; alertThreshold: string | null; parent: string | null; fiscal: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; gradeProof: Record<string, string>; perms: Record<string, string>; from: Record<string, string> }) => {
       const fromOf = (key: string) => f.from[key] ?? '';
       if (Object.values(f.from).some((d) => d.trim() !== '' && !validDate(d.trim()))) throw new Error('a from-date is blank or YYYY-MM-DD');
       const hasFloor = f.floor.trim() !== '';
@@ -81,6 +83,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       const hasNumbering = f.numbering !== null;
       const hasEntry = f.entry !== null;
       const hasGrace = f.grace !== null;
+      const hasEscalate = f.escalate !== null;
       const hasPot = f.pot !== null;
       const hasAlertThreshold = f.alertThreshold !== null;
       const hasParent = f.parent !== null;
@@ -93,7 +96,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       const hasGradeProof = typedGradeProof.length > 0;
       const typedPerms = PERM_ACTIONS.filter((a) => f.perms[a] !== undefined);
       const hasPerms = typedPerms.length > 0;
-      if (!hasFloor && !hasTerms && !hasGradeTerms && !hasGradeGrace && !hasLatePct && !hasPolicy && !hasRounding && !hasNumbering && !hasEntry && !hasGrace && !hasPot && !hasAlertThreshold && !hasParent && !hasFiscal && !hasCap && !hasProofThreshold && !hasNoteThreshold && !hasReviewThreshold && !hasGradeProof && !hasPerms) return setClerkLimit(sheetId, f.limit, fromOf('clerk-limit'), user);
+      if (!hasFloor && !hasTerms && !hasGradeTerms && !hasGradeGrace && !hasLatePct && !hasPolicy && !hasRounding && !hasNumbering && !hasEntry && !hasGrace && !hasEscalate && !hasPot && !hasAlertThreshold && !hasParent && !hasFiscal && !hasCap && !hasProofThreshold && !hasNoteThreshold && !hasReviewThreshold && !hasGradeProof && !hasPerms) return setClerkLimit(sheetId, f.limit, fromOf('clerk-limit'), user);
       // Refuse a malformed value before saving anything, so a refused save writes nothing.
       if (hasFloor && !/^\d+(\.\d{1,2})?$/.test(f.floor.trim())) throw new Error('a floor is 0.00 or more with up to two decimals');
       if (hasTerms && !/^\d{1,5}$/.test(f.terms.trim())) throw new Error('terms are a whole number of days, 0 or more');
@@ -105,6 +108,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       if (hasNumbering && f.numbering!.trim() !== '' && !validDate(f.numbering!.trim())) throw new Error('a period-numbering-from date is blank or YYYY-MM-DD');
       if (hasEntry && f.entry!.trim() !== '' && !validDate(f.entry!.trim())) throw new Error('an entry date is blank or YYYY-MM-DD');
       if (hasGrace && f.grace!.trim() !== '' && !/^\d{1,5}$/.test(f.grace!.trim())) throw new Error('grace days are blank or a whole number of days, 0 or more');
+      if (hasEscalate && f.escalate!.trim() !== '' && !/^\d{1,5}$/.test(f.escalate!.trim())) throw new Error('an escalation gap is blank or a whole number of days, 0 or more');
       if (hasPot && f.pot!.trim() !== '' && !/^\d{1,12}(\.\d{1,2})?$/.test(f.pot!.trim())) throw new Error('a pot is blank or 0.00 or more with up to two decimals');
       if (hasAlertThreshold && f.alertThreshold!.trim() !== '' && !/^\d{1,12}(\.\d{1,2})?$/.test(f.alertThreshold!.trim())) throw new Error('an alert threshold is blank or 0.00 or more with up to two decimals');
       if (hasParent && !/^[A-Za-z0-9_.-]{0,100}$/.test(f.parent!.trim())) throw new Error('a parent is blank or a sheet id');
@@ -126,6 +130,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       if (hasNumbering) saved = await setPeriodNumberingFrom(sheetId, f.numbering!, user);
       if (hasEntry) saved = await setEntryDate(sheetId, f.entry!, user);
       if (hasGrace) saved = await setGraceDays(sheetId, f.grace!, user);
+      if (hasEscalate) saved = await setEscalateAfter(sheetId, f.escalate!, user);
       if (hasPot) saved = await setPot(sheetId, f.pot!, user);
       if (hasAlertThreshold) saved = await setAlertThreshold(sheetId, f.alertThreshold!, user);
       if (hasParent) saved = await setParent(sheetId, f.parent!, user);
@@ -151,6 +156,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       setNumbering((v) => (v === f.numbering ? null : v));
       setEntry((v) => (v === f.entry ? null : v));
       setGrace((v) => (v === f.grace ? null : v));
+      setEscalate((v) => (v === f.escalate ? null : v));
       setPotValue((v) => (v === f.pot ? null : v));
       setAlertThresholdValue((v) => (v === f.alertThreshold ? null : v));
       setParentValue((v) => (v === f.parent ? null : v));
@@ -180,7 +186,7 @@ function Settings({ sheetId }: { sheetId: string }) {
         data-testid="settings-form"
         onSubmit={(e) => {
           e.preventDefault();
-          const f = { limit, floor, terms, gradeTerms, gradeGrace, latePct, policy, rounding, numbering, entry, grace, pot, alertThreshold, parent, fiscal, cap, proofThreshold, noteThreshold, reviewThreshold, gradeProof, perms, from };
+          const f = { limit, floor, terms, gradeTerms, gradeGrace, latePct, policy, rounding, numbering, entry, grace, escalate, pot, alertThreshold, parent, fiscal, cap, proofThreshold, noteThreshold, reviewThreshold, gradeProof, perms, from };
           const values = JSON.stringify(f);
           const prior = inFlight.current;
           if (prior && prior.values === values) return;
@@ -456,6 +462,25 @@ function Settings({ sheetId }: { sheetId: string }) {
         </label>{' '}
         <span>
           In force: <span data-testid="setting-grace-days-current">{settings.data?.graceDays == null ? '' : String(settings.data.graceDays)}</span>
+        </span>{' '}
+        <label>
+          Escalate after{' '}
+          <input
+            data-testid="setting-escalate-after"
+            inputMode="numeric"
+            placeholder="days (blank: off)"
+            value={escalate ?? (settings.data?.escalateAfter == null ? '' : String(settings.data.escalateAfter))}
+            onChange={(e) => {
+              setEscalate(e.target.value);
+              save.reset();
+            }}
+            // Entering the field takes it into the next save even when left as it shows: blank turns
+            // escalation off.
+            onFocus={() => setEscalate((was) => (was === null ? (settings.data?.escalateAfter == null ? '' : String(settings.data.escalateAfter)) : was))}
+          />
+        </label>{' '}
+        <span>
+          In force: <span data-testid="setting-escalate-after-current">{settings.data?.escalateAfter == null ? '' : String(settings.data.escalateAfter)}</span>
         </span>{' '}
         <label>
           Pot{' '}
@@ -754,7 +779,7 @@ function Settings({ sheetId }: { sheetId: string }) {
           <span data-testid="settings-error" role="alert">
             A clerk limit is blank (no limit) or an amount of 0.00 or more with up to two decimals; a
             floor is an amount of 0.00 or more with up to two decimals; terms (the sheet's or a grade's) are a whole number of days, 0 or more; a late percent is 0.00 or more with up to two
-            decimals; a from-date is blank (the sheet's today) or a date YYYY-MM-DD; a policy date is blank (the sheet's today) or a date YYYY-MM-DD; period numbering from is blank (off) or a date YYYY-MM-DD; grace days are blank (off) or a whole number of days, 0 or more; a pot is blank (none) or an amount of 0.00 or more with up to two decimals; an alert threshold is blank (off) or an amount of 0.00 or more with up to two decimals; a fiscal start month is a month 1 to 12; a parent sheet is blank (none) or the id of another sheet that has been loaded and does not have this sheet as an ancestor; a cap is blank (no cap) or an amount of 0.00 or more with up to two decimals; a proof threshold is blank (none) or an amount of 0.00 or more with up to two decimals; a permission is blank (the standing rule) or a comma separated list of clerk and steward.
+            decimals; a from-date is blank (the sheet's today) or a date YYYY-MM-DD; a policy date is blank (the sheet's today) or a date YYYY-MM-DD; period numbering from is blank (off) or a date YYYY-MM-DD; grace days are blank (off) or a whole number of days, 0 or more; an escalation gap is blank (off) or a whole number of days, 0 or more; a pot is blank (none) or an amount of 0.00 or more with up to two decimals; an alert threshold is blank (off) or an amount of 0.00 or more with up to two decimals; a fiscal start month is a month 1 to 12; a parent sheet is blank (none) or the id of another sheet that has been loaded and does not have this sheet as an ancestor; a cap is blank (no cap) or an amount of 0.00 or more with up to two decimals; a proof threshold is blank (none) or an amount of 0.00 or more with up to two decimals; a permission is blank (the standing rule) or a comma separated list of clerk and steward.
           </span>
         )}
       </form>

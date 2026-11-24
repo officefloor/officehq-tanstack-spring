@@ -121,6 +121,10 @@ public class Claim {
     @Column(name = "reminded_on")
     private LocalDate remindedOn;
 
+    /** Whether the claim has been escalated (once per claim ever, see the sheet's escalate-after). */
+    @Column(name = "escalated", nullable = false)
+    private boolean escalated;
+
     /** The claim's external reference, trimmed; none when not given. Unique on the sheet, ignoring case. */
     @Column(name = "external_ref")
     private String ref;
@@ -278,6 +282,10 @@ public class Claim {
     public LocalDate getRemindedOn() { return remindedOn; }
 
     public void setRemindedOn(LocalDate remindedOn) { this.remindedOn = remindedOn; }
+
+    public boolean isEscalated() { return escalated; }
+
+    public void setEscalated(boolean escalated) { this.escalated = escalated; }
 
     public Long getSettleBatch() { return settleBatch; }
 
