@@ -1,6 +1,7 @@
 package net.officefloor.hq.app.rate;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
@@ -26,17 +27,24 @@ import org.springframework.web.bind.annotation.RestController;
 public class RateController {
 
     /** A rate as the screen shows it: the percent with two decimals, the from-date (null when none). */
-    public record RateView(String grade, String from, String pct) {
+    public record RateView(String grade, String from, String to, String pct) {
         static RateView of(Rate r) {
             return new RateView(r.getGrade(), r.getFromDate() == null ? null : r.getFromDate().toString(),
+                    r.getToDate() == null ? null : r.getToDate().toString(),
                     r.getPct().setScale(2).toPlainString());
         }
     }
 
     /** A percent is required: 0.00 or more, below 1000, with up to two decimals. The from-date is
-     *  optional (none: the rate applies from the beginning of time). */
+     *  optional (none: the rate applies from the beginning of time), as is the to-date (none: no end;
+     *  never before the from-date). */
     public record RateRequest(@NotNull @DecimalMin("0.00") @Digits(integer = 3, fraction = 2) BigDecimal pct,
-            LocalDate from) {}
+            LocalDate from, LocalDate to) {
+        @AssertTrue(message = "to-date before from-date")
+        public boolean isToOnOrAfterFrom() {
+            return from == null || to == null || !to.isBefore(from);
+        }
+    }
 
     private final RateService service;
 
@@ -57,6 +65,6 @@ public class RateController {
             @PathVariable @Pattern(regexp = "[ABC]") String grade,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid RateRequest body) {
-        return RateView.of(service.set(sheetId, user.trim(), grade, body.from(), body.pct()));
+        return RateView.of(service.set(sheetId, user.trim(), grade, body.from(), body.to(), body.pct()));
     }
 }

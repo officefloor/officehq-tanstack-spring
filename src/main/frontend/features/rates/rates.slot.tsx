@@ -7,11 +7,11 @@ import { GRADES } from '../people/people';
 import { useSheetToday } from '../sheet/sheet';
 import { rateOn, ratesKey, setRate, useRates } from './rates';
 
-type RateInput = { grade: string; pct: string; from: string };
-const EMPTY: RateInput = { grade: 'A', pct: '', from: '' };
+type RateInput = { grade: string; pct: string; from: string; to: string };
+const EMPTY: RateInput = { grade: 'A', pct: '', from: '', to: '' };
 
 // The sheet's rates: one form sets a grade's rate from a from-date (none: from the beginning of
-// time), replacing the one that grade had for that from-date. One table shows each grade's rate in
+// time) through an optional to-date, replacing the one that grade had for that from-date. One table shows each grade's rate in
 // force on the sheet's today (n/a when none), another every rate the sheet holds.
 function Rates({ sheetId }: { sheetId: string }) {
   const [user] = useCurrentUser();
@@ -21,9 +21,9 @@ function Rates({ sheetId }: { sheetId: string }) {
   const today = useSheetToday();
 
   const save = useMutation({
-    mutationFn: (r: RateInput) => setRate(sheetId, r.grade, r.pct, r.from, user),
+    mutationFn: (r: RateInput) => setRate(sheetId, r.grade, r.pct, r.from, r.to, user),
     onSuccess: async () => {
-      setForm((f) => ({ ...f, pct: '', from: '' }));
+      setForm((f) => ({ ...f, pct: '', from: '', to: '' }));
       await queryClient.invalidateQueries({ queryKey: ratesKey(sheetId) });
     },
   });
@@ -73,12 +73,16 @@ function Rates({ sheetId }: { sheetId: string }) {
           From{' '}
           <input data-testid="rate-form-from" type="date" value={form.from} onChange={(e) => change({ from: e.target.value })} />
         </label>{' '}
+        <label>
+          To{' '}
+          <input data-testid="rate-form-to" type="date" value={form.to} onChange={(e) => change({ to: e.target.value })} />
+        </label>{' '}
         <button type="submit" data-testid="rate-form-submit" disabled={save.isPending}>
           Set rate
         </button>
         {save.isError && (
           <span data-testid="rate-form-error" role="alert">
-            A rate needs a percent of 0.00 or more, below 1000, with up to two decimals, and a valid from-date if any.
+            A rate needs a percent of 0.00 or more, below 1000, with up to two decimals, a valid from-date if any, and a to-date (if any) not before the from-date.
           </span>
         )}
       </form>
@@ -103,6 +107,7 @@ function Rates({ sheetId }: { sheetId: string }) {
           <tr>
             <th>Grade</th>
             <th>From</th>
+            <th>To</th>
             <th>Rate %</th>
           </tr>
         </thead>
@@ -111,6 +116,7 @@ function Rates({ sheetId }: { sheetId: string }) {
             <tr key={`${r.grade}-${r.from ?? 'start'}`} data-testid={`rate-row-${r.grade}-${r.from ?? 'start'}`}>
               <td>{r.grade}</td>
               <td data-testid="rate-from">{r.from ?? ''}</td>
+              <td data-testid="rate-to">{r.to ?? ''}</td>
               <td data-testid="rate-pct">{r.pct}</td>
             </tr>
           ))}

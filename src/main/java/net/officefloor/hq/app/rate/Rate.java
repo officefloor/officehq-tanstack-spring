@@ -32,6 +32,10 @@ public class Rate {
     @Column(name = "from_date")
     private LocalDate fromDate;
 
+    /** The last date the rate applies to; null when it has no end. */
+    @Column(name = "to_date")
+    private LocalDate toDate;
+
     protected Rate() {}
 
     public Rate(String sheetId, String grade, LocalDate fromDate, BigDecimal pct) {
@@ -48,6 +52,13 @@ public class Rate {
     public String getGrade() { return grade; }
 
     public LocalDate getFromDate() { return fromDate; }
+
+    public LocalDate getToDate() { return toDate; }
+
+    public void setToDate(LocalDate toDate) { this.toDate = toDate; }
+
+    /** Whether the rate has ended before the date (its to-date is before it). */
+    public boolean endedBefore(LocalDate date) { return toDate != null && toDate.isBefore(date); }
 
     public BigDecimal getPct() { return pct; }
 

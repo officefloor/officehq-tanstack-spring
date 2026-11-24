@@ -22,8 +22,9 @@ public interface RateRepository extends JpaRepository<Rate, Long> {
             + " and (r.fromDate is null or r.fromDate <= :date) order by r.fromDate desc nulls last")
     List<Rate> findApplicable(String sheetId, String grade, LocalDate date);
 
-    /** The grade's rate in force on the date: the latest from-date on or before it; empty when none. */
+    /** The grade's rate in force on the date: the latest from-date on or before it, unless that rate's
+     *  to-date is before the date; empty when none. */
     default Optional<Rate> findInForce(String sheetId, String grade, LocalDate date) {
-        return findApplicable(sheetId, grade, date).stream().findFirst();
+        return findApplicable(sheetId, grade, date).stream().findFirst().filter(r -> !r.endedBefore(date));
     }
 }

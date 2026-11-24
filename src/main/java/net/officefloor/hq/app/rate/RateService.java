@@ -35,15 +35,16 @@ public class RateService {
     }
 
     /** Sets the grade's rate from the from-date (null: from the beginning of time) on the sheet,
-     *  replacing the rate the grade had for that same from-date. */
+     *  through the to-date (null: no end), replacing the rate the grade had for that same from-date. */
     @Transactional
-    public Rate set(String sheetId, String user, String grade, LocalDate from, BigDecimal pct) {
+    public Rate set(String sheetId, String user, String grade, LocalDate from, LocalDate to, BigDecimal pct) {
         sheets.load(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         BigDecimal scaled = pct.setScale(2, RoundingMode.UNNECESSARY);
         Rate rate = rates.findExact(sheetId, grade, from)
                 .orElseGet(() -> new Rate(sheetId, grade, from, scaled));
         rate.setPct(scaled);
+        rate.setToDate(to);
         Rate saved;
         try {
             saved = rates.saveAndFlush(rate);
@@ -53,7 +54,8 @@ public class RateService {
         }
         audit.recordChange("RATE_SET sheet=" + sheetId + " by=" + user
                 + " grade=" + saved.getGrade() + " rate=" + saved.getPct().setScale(2).toPlainString()
-                + (saved.getFromDate() != null ? " from=" + saved.getFromDate() : ""));
+                + (saved.getFromDate() != null ? " from=" + saved.getFromDate() : "")
+                + (saved.getToDate() != null ? " to=" + saved.getToDate() : ""));
         rollup.recordMoves(sheetId, user, before);
         return saved;
     }

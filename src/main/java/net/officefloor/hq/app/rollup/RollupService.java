@@ -192,7 +192,8 @@ public class RollupService {
                 : Sheet.liveDue(claim.getAmount(), pct, floor, rounding);
     }
 
-    /** The grade's rate in force on the date: the latest from-date on or before it (none: null). */
+    /** The grade's rate in force on the date: the latest from-date on or before it, unless its to-date is
+     *  before the date (none: null). */
     private static BigDecimal rateOn(List<Rate> sheetRates, String grade, LocalDate date) {
         Rate best = null;
         for (Rate r : sheetRates) {
@@ -204,7 +205,7 @@ public class RollupService {
                 best = r;
             }
         }
-        return best == null ? null : best.getPct();
+        return best == null || best.endedBefore(date) ? null : best.getPct();
     }
 
     private static boolean same(BigDecimal a, BigDecimal b) {
