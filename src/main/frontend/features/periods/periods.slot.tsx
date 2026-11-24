@@ -40,13 +40,13 @@ function Periods({ sheetId }: { sheetId: string }) {
     save.reset();
   };
 
-  const gradeOf = new Map(people.map((p) => [p.id, p.grade]));
+  const gradesOf = new Map(people.map((p) => [p.id, p.grades]));
   const dueTotal = (from: string, to: string) =>
     liveClaims(claims, people)
       .filter((c) => counts(c) && from <= c.date && c.date <= to)
       .reduce((sum, c) => {
-        const grade = gradeOf.get(c.personId);
-        const due = grade === undefined ? undefined : claimDueCents(c, rates, grade, floor, lateTerms);
+        const grades = gradesOf.get(c.personId);
+        const due = grades === undefined ? undefined : claimDueCents(c, rates, grades, floor, lateTerms);
         return due === undefined ? sum : sum + due;
       }, 0n);
 

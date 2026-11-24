@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { asUser, getJson, postJson, putJson } from '../../api/http';
 import { dueCents, hundredths, rateOn, type Rate } from '../rates/rates';
+import { gradeOn, type GradeFrom } from '../people/people';
 import { useCurrentUser } from '../session/session';
 import { sheetKey } from '../sheet/sheet';
 
@@ -106,19 +107,21 @@ export function lateCents(c: Claim, figure: bigint, late: LateTerms): bigint {
 }
 
 /** A claim's figure in cents: the figure its person's last statement bound it to, else live at the
- *  grade's rate in force on the claim's date and at least the sheet's floor (n/a without a rate). */
-function figureCents(c: Claim, rates: Rate[] | undefined, grade: string, floor: bigint): bigint | undefined {
+ *  rate in force on the claim's date for the person's grade in force on that date, and at least the
+ *  sheet's floor (n/a without a rate). */
+function figureCents(c: Claim, rates: Rate[] | undefined, grades: GradeFrom[], floor: bigint): bigint | undefined {
+  if (c.settledDue != null) return hundredths(c.settledDue);
   if (c.stated) return c.statedDue != null ? hundredths(c.statedDue) : undefined;
-  const live = dueCents(c.amount, rateOn(rates, grade, c.date));
+  const live = dueCents(c.amount, rateOn(rates, gradeOn(grades, c.date), c.date));
   return live === undefined ? undefined : live < floor ? floor : live;
 }
 
 /** A claim's due in cents: the due fixed when it was settled, else its figure (see figureCents)
  *  with the late charge on top while it is OPEN and overdue. A statement binds only the figure;
  *  the charge keeps following the sheet's today. */
-export function claimDueCents(c: Claim, rates: Rate[] | undefined, grade: string, floor: bigint, late: LateTerms): bigint | undefined {
+export function claimDueCents(c: Claim, rates: Rate[] | undefined, grades: GradeFrom[], floor: bigint, late: LateTerms): bigint | undefined {
   if (c.settledDue != null) return hundredths(c.settledDue);
-  const figure = figureCents(c, rates, grade, floor);
+  const figure = figureCents(c, rates, grades, floor);
   return figure === undefined ? undefined : figure + lateCents(c, figure, late);
 }
 
@@ -142,10 +145,11 @@ export function overdue(claims: Claim[], terms: number, today: string, dueOf: (c
 }
 
 /** A person's due-total in cents: the sum of their counted claims' already-rounded figures (a claim
- *  with no figure is skipped), 0 with nothing that counts. n/a when the grade has no rate in force
- *  on the sheet's today, unless a counted claim keeps a fixed figure (settled, or bound by a statement). */
-export function personDueCents(own: Claim[], rates: Rate[] | undefined, grade: string, today: string, floor: bigint, late: LateTerms): bigint | undefined {
+ *  with no figure is skipped), 0 with nothing that counts. n/a when the grade in force on the sheet's
+ *  today has no rate in force then, unless a counted claim has a figure. */
+export function personDueCents(own: Claim[], rates: Rate[] | undefined, grades: GradeFrom[], today: string, floor: bigint, late: LateTerms): bigint | undefined {
   const counted = own.filter(counts);
-  if (rateOn(rates, grade, today) === undefined && !counted.some((c) => c.settledDue != null || (c.stated && c.statedDue != null))) return undefined;
-  return counted.reduce((sum, c) => sum + (claimDueCents(c, rates, grade, floor, late) ?? 0n), 0n);
+  if (rateOn(rates, gradeOn(grades, today), today) === undefined
+    && !counted.some((c) => figureCents(c, rates, grades, floor) !== undefined)) return undefined;
+  return counted.reduce((sum, c) => sum + (claimDueCents(c, rates, grades, floor, late) ?? 0n), 0n);
 }

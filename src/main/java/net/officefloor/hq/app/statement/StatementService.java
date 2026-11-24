@@ -58,7 +58,7 @@ public class StatementService {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         List<Claim> own = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId);
         BigDecimal total = BigDecimal.ZERO.setScale(2);
-        boolean anyFixed = false;
+        boolean anyFigure = false;
         int count = 0;
         for (Claim claim : own) {
             // A held person's OPEN claims count in no total, so the statement neither counts nor binds them.
@@ -68,8 +68,8 @@ public class StatementService {
                 continue;
             }
             Optional<BigDecimal> figure = figure(sheetId, person, claim, floor);
-            if (claim.getSettledDue() != null || (claim.isStated() && claim.getStatedDue() != null)) {
-                anyFixed = true;
+            if (figure.isPresent()) {
+                anyFigure = true;
             }
             // The statement binds the figure; the late charge on top keeps following the sheet's today.
             total = total.add(figure.map(f -> sheet.withLateCharge(f, claim.getDate(),
@@ -78,8 +78,8 @@ public class StatementService {
             claim.setStatedDue(figure.orElse(null));
             count++;
         }
-        // As on screen: n/a when the grade has no rate today, unless a counted claim keeps a fixed figure.
-        BigDecimal dueTotal = anyFixed || rates.findInForce(sheetId, person.getGrade(), today).isPresent()
+        // As on screen: n/a when the grade in force today has no rate today, unless a counted claim has a figure.
+        BigDecimal dueTotal = anyFigure || rates.findInForce(sheetId, person.gradeOn(today), today).isPresent()
                 ? total : null;
         claims.saveAllAndFlush(own);
         Statement saved = statements.saveAndFlush(new Statement(sheetId, personId, today, dueTotal, count, user));
@@ -98,7 +98,7 @@ public class StatementService {
         if (claim.isStated()) {
             return Optional.ofNullable(claim.getStatedDue());
         }
-        return rates.findInForce(sheetId, person.getGrade(), claim.getDate())
+        return rates.findInForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
                 .map(Rate::getPct)
                 .map(pct -> Sheet.liveDue(claim.getAmount(), pct, floor));
     }

@@ -16,14 +16,14 @@ function ClaimsRollup({ sheetId }: { sheetId: string }) {
   const today = useSheetToday();
   const lateTerms = useLateTerms(sheetId);
   const dueTotal = people.reduce((sum, p) => {
-    const due = personDueCents(claims.filter((c) => c.personId === p.id), rates, p.grade, today, floor, lateTerms);
+    const due = personDueCents(claims.filter((c) => c.personId === p.id), rates, p.grades, today, floor, lateTerms);
     return due === undefined ? sum : sum + due;
   }, 0n);
   // The overdue claims that count, across everyone.
   const terms = useTerms(sheetId);
-  const grades = new Map(people.map((p) => [p.id, p.grade]));
+  const grades = new Map(people.map((p) => [p.id, p.grades]));
   const late = overdue(claims.filter((c) => grades.has(c.personId)), terms, today,
-    (c) => claimDueCents(c, rates, grades.get(c.personId) ?? '', floor, lateTerms));
+    (c) => claimDueCents(c, rates, grades.get(c.personId) ?? [], floor, lateTerms));
   return (
     <section data-testid="rollup">
       <p>

@@ -6,7 +6,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { useSheetToday } from '../sheet/sheet';
-import { GRADES, addPatron, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, toggleHold, updatePerson, usePeople } from './people';
+import { GRADES, addPatron, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, toggleHold, updatePerson, usePeople } from './people';
 import type { Person, PersonInput } from './people';
 import { useFloorCents, useLateTerms, useTerms } from '../settings/settings';
 import { claimDueCents, claimed, claimsKey, overdue, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
@@ -14,7 +14,7 @@ import type { QuickAddInput } from '../claims/claims';
 import { PersonClaims } from '../claims/PersonClaims';
 import { fromCents, showDue, useRates } from '../rates/rates';
 
-const EMPTY: PersonInput = { name: '', grade: 'A' };
+const EMPTY: PersonInput = { name: '', grade: 'A', gradeFrom: '' };
 
 // The people on the sheet: one form adds a person, or, with a person's editor open, saves their
 // changes. The list shows everyone in the order they were added.
@@ -47,7 +47,9 @@ function People({ sheetId }: { sheetId: string }) {
       if (!(error instanceof HttpError && error.status === 412) || editingId === undefined) return;
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
       const now = queryClient.getQueryData<Person[]>(peopleKey(sheetId))?.find((x) => x.id === editingId);
-      if (now && p.version !== undefined) setForm({ name: now.name, grade: now.grade, version: now.version });
+      if (now && p.version !== undefined) {
+        setForm({ name: now.name, grade: gradeOn(now.grades, today), gradeFrom: '', version: now.version });
+      }
     },
   });
   const submitOnce = useSubmitOnce();
@@ -59,7 +61,8 @@ function People({ sheetId }: { sheetId: string }) {
 
   const openEditor = (p: Person) => {
     save.reset();
-    setForm({ name: p.name, grade: p.grade, version: p.version });
+    // The grade as the row shows it, and no from-date: saving it unchanged records no grade.
+    setForm({ name: p.name, grade: gradeOn(p.grades, today), gradeFrom: '', version: p.version });
     setEditingId(p.id);
   };
 
@@ -98,6 +101,15 @@ function People({ sheetId }: { sheetId: string }) {
               </option>
             ))}
           </select>
+        </label>{' '}
+        <label>
+          Grade from{' '}
+          <input
+            type="date"
+            data-testid="person-form-grade-from"
+            value={form.gradeFrom}
+            onChange={(e) => change({ gradeFrom: e.target.value })}
+          />
         </label>{' '}
         <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
           {editingId !== undefined ? 'Save' : 'Add person'}
@@ -153,7 +165,7 @@ function People({ sheetId }: { sheetId: string }) {
             const dueById = new Map<number, bigint | undefined>();
             for (const q of people.data ?? []) {
               const live = liveClaims((claims.data ?? []).filter((c) => c.personId === q.id), [q]);
-              dueById.set(q.id, personDueCents(live, rates, q.grade, today, floor, lateTerms));
+              dueById.set(q.id, personDueCents(live, rates, q.grades, today, floor, lateTerms));
             }
             const nameById = new Map((people.data ?? []).map((q) => [q.id, q.name]));
             return (people.data ?? []).filter((p) => showRetired || !p.retired).map((p) => {
@@ -161,11 +173,11 @@ function People({ sheetId }: { sheetId: string }) {
             // While held, the person's OPEN claims count in neither their claimed nor due-total.
             const live = liveClaims(own, [p]);
             // The due-total is the sum of the counted claims' rounded figures (see personDueCents).
-            const late = overdue(live, terms, today, (c) => claimDueCents(c, rates, p.grade, floor, lateTerms));
+            const late = overdue(live, terms, today, (c) => claimDueCents(c, rates, p.grades, floor, lateTerms));
             return (
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
-              <td data-testid="person-grade">{p.grade}</td>
+              <td data-testid="person-grade">{today !== '' ? gradeOn(p.grades, today) : p.grade}</td>
               <td data-testid="person-claimed">{claimed(live)}</td>
               <td data-testid="person-due-total">{showDue(dueById.get(p.id))}</td>
               <td data-testid="person-overdue-count">{late.count}</td>
@@ -199,7 +211,7 @@ function People({ sheetId }: { sheetId: string }) {
                 <PersonStatement sheetId={sheetId} person={p} />
               </td>
               <td>
-                <PersonClaims sheetId={sheetId} personId={p.id} claims={own} rates={rates} grade={p.grade} />
+                <PersonClaims sheetId={sheetId} personId={p.id} claims={own} rates={rates} grades={p.grades} />
               </td>
             </tr>
             );

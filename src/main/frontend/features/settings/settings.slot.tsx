@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useSubmitOnce } from '../../api/once';
@@ -15,7 +15,9 @@ function Settings({ sheetId }: { sheetId: string }) {
   const [floor, setFloorValue] = useState('');
   const [terms, setTermsValue] = useState('');
   const [latePct, setLatePctValue] = useState('');
-  const submitOnce = useSubmitOnce();
+  // The save in flight and the values it sends: the same values submitted again meanwhile (a double
+  // click) are dropped; other values are saved once it has settled.
+  const inFlight = useRef<{ values: string; done: Promise<unknown> } | null>(null);
 
   // One save for the form: a floor, terms or late percent typed in is saved (with the clerk limit
   // when one is typed too); with none of them typed, the clerk limit is saved (blank: no limit).
@@ -35,11 +37,12 @@ function Settings({ sheetId }: { sheetId: string }) {
       if (hasLatePct) saved = await setLatePct(sheetId, f.latePct, user);
       return saved;
     },
-    onSuccess: async () => {
-      setLimit('');
-      setFloorValue('');
-      setTermsValue('');
-      setLatePctValue('');
+    onSuccess: async (_saved, f) => {
+      // Clear only what was saved: a value typed since the save was sent stays for the next one.
+      setLimit((v) => (v === f.limit ? '' : v));
+      setFloorValue((v) => (v === f.floor ? '' : v));
+      setTermsValue((v) => (v === f.terms ? '' : v));
+      setLatePctValue((v) => (v === f.latePct ? '' : v));
       // Every due may have moved (a late percent or terms move late charges); re-read the settings.
       await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
     },
@@ -52,10 +55,19 @@ function Settings({ sheetId }: { sheetId: string }) {
         data-testid="settings-form"
         onSubmit={(e) => {
           e.preventDefault();
-          submitOnce(() => {
+          const f = { limit, floor, terms, latePct };
+          const values = JSON.stringify(f);
+          const prior = inFlight.current;
+          if (prior && prior.values === values) return;
+          const run = async () => {
+            if (prior) await prior.done;
             save.reset();
-            return save.mutateAsync({ limit, floor, terms, latePct });
+            return save.mutateAsync(f);
+          };
+          const done: Promise<unknown> = run().catch(() => { /* the mutation shows its own error */ }).finally(() => {
+            if (inFlight.current?.done === done) inFlight.current = null;
           });
+          inFlight.current = { values, done };
         }}
       >
         <label>

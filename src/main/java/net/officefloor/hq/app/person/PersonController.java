@@ -9,6 +9,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.person.PersonService.Statements;
+import net.officefloor.hq.app.sheet.SheetService;
 import net.officefloor.hq.app.statement.Statement;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,26 +29,37 @@ public class PersonController {
 
     /** A person as the screen shows them, with how many statements were taken for them and the last
      *  one's due-total (null when none, or n/a) and date (null when none). */
-    public record PersonView(long id, String name, String grade, long version, int statementCount,
+    public record PersonView(long id, String name, String grade, List<GradeView> grades, long version, int statementCount,
             String statedTotal, LocalDate statementDate, boolean retired, LocalDate retiredFrom,
             boolean held, List<Long> patronIds) {
-        static PersonView of(Person p, Statements s, List<Long> patronIds) {
+        static PersonView of(Person p, LocalDate today, Statements s, List<Long> patronIds) {
             Statement last = s.last();
-            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(), s.count(),
+            return new PersonView(p.getId(), p.getName(), p.gradeOn(today),
+                    p.getGrades().stream().map(GradeView::of).toList(), p.getVersion(), s.count(),
                     last == null || last.getDueTotal() == null ? null : last.getDueTotal().setScale(2).toPlainString(),
                     last == null ? null : last.getTakenOn(), p.isRetired(), p.getRetiredFrom(),
                     p.isHeld(), patronIds);
         }
 
-        static PersonView of(Person p) {
-            return of(p, Statements.NONE, List.of());
+        static PersonView of(Person p, LocalDate today) {
+            return of(p, today, Statements.NONE, List.of());
         }
     }
 
-    /** A name is required (blank is refused); the grade is one of A, B or C. */
+    /** A grade the person was given, from its from-date (null: from the beginning of time). */
+    public record GradeView(String grade, LocalDate from) {
+        static GradeView of(PersonGrade g) {
+            return new GradeView(g.getGrade(), g.getFromDate());
+        }
+    }
+
+    /** A name is required (blank is refused); the grade is one of A, B or C, given from the
+     *  from-date (blank: the sheet's today; ignored when adding: a first grade applies from the
+     *  beginning of time). */
     public record PersonRequest(
             @NotBlank @Size(max = 200) String name,
             @NotNull @Pattern(regexp = "[ABC]") String grade,
+            LocalDate gradeFrom,
             Long version) {}
 
     /** The person to name as a patron. */
@@ -57,9 +69,11 @@ public class PersonController {
     public record RetireRequest(LocalDate date) {}
 
     private final PersonService service;
+    private final SheetService sheets;
 
-    public PersonController(PersonService service) {
+    public PersonController(PersonService service, SheetService sheets) {
         this.service = service;
+        this.sheets = sheets;
     }
 
     @GetMapping
@@ -69,8 +83,10 @@ public class PersonController {
         String by = user.trim();
         Map<Long, Statements> statements = service.statements(sheetId, by);
         Map<Long, List<Long>> patrons = service.patrons(sheetId, by);
-        return service.list(sheetId, by).stream()
-                .map(p -> PersonView.of(p, statements.getOrDefault(p.getId(), Statements.NONE),
+        List<Person> people = service.list(sheetId, by);
+        LocalDate today = sheets.today(sheetId, by);
+        return people.stream()
+                .map(p -> PersonView.of(p, today, statements.getOrDefault(p.getId(), Statements.NONE),
                         patrons.getOrDefault(p.getId(), List.of())))
                 .toList();
     }
@@ -80,7 +96,8 @@ public class PersonController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid PersonRequest body) {
-        return PersonView.of(service.add(sheetId, user.trim(), body.name(), body.grade()));
+        Person saved = service.add(sheetId, user.trim(), body.name(), body.grade());
+        return PersonView.of(saved, sheets.today(sheetId, user.trim()));
     }
 
     @PutMapping("/{id}")
@@ -89,7 +106,8 @@ public class PersonController {
             @PathVariable long id,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid PersonRequest body) {
-        Person saved = service.update(sheetId, user.trim(), id, body.name(), body.grade(), body.version());
+        Person saved = service.update(sheetId, user.trim(), id, body.name(), body.grade(), body.gradeFrom(),
+                body.version());
         return view(sheetId, user.trim(), saved);
     }
 
@@ -123,7 +141,7 @@ public class PersonController {
     }
 
     private PersonView view(String sheetId, String by, Person p) {
-        return PersonView.of(p, service.statements(sheetId, by).getOrDefault(p.getId(), Statements.NONE),
+        return PersonView.of(p, sheets.today(sheetId, by), service.statements(sheetId, by).getOrDefault(p.getId(), Statements.NONE),
                 service.patrons(sheetId, by).getOrDefault(p.getId(), List.of()));
     }
 }

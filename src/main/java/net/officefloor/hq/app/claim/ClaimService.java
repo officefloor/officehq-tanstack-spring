@@ -117,11 +117,11 @@ public class ClaimService {
         Long number = next == ClaimStatus.OPEN ? Long.valueOf(sheets.takeClaimNumber(sheetId, user)) : claim.getNumber();
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
-        // Settling fixes the due at the grade's rate in force on the claim's date; with no such
+        // Settling fixes the due at the rate, for the grade in force on the claim's date, in force on the claim's date; with no such
         // rate it stays live (n/a). A claim bound by a statement fixes the figure it was bound to.
         // The late charge the claim has on the sheet's today is frozen in with it.
         BigDecimal settledDue = next != ClaimStatus.SETTLED ? null : sheet.withLateCharge(claim.isStated() ? claim.getStatedDue()
-                : rates.findInForce(sheetId, person.getGrade(), claim.getDate())
+                : rates.findInForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
                         .map(Rate::getPct)
                         .map(pct -> Sheet.liveDue(claim.getAmount(), pct, sheet.getFloor()))
                         .orElse(null), claim.getDate(), claim.getStatus() == ClaimStatus.OPEN);

@@ -5,9 +5,17 @@ import { sheetKey } from '../sheet/sheet';
 
 export const GRADES = ['A', 'B', 'C'] as const;
 
+/** A grade a person was given, in force from its from-date (YYYY-MM-DD; null: from the beginning of
+ *  time) until their next later one. */
+export type GradeFrom = { grade: string; from: string | null };
+
 /** A person on a sheet, as the store holds them. */
 export type Person = {
-  id: number; name: string; grade: string; version: number;
+  id: number; name: string; version: number;
+  /** The grade in force on the sheet's today (as the server last read it; see gradeOn). */
+  grade: string;
+  /** Every grade they were given: the first (no from-date) first, then by from-date. */
+  grades: GradeFrom[];
   /** How many statements were taken for them, and the last one's due-total (null: none or n/a) and date. */
   statementCount: number; statedTotal: string | null; statementDate: string | null;
   /** Retired once a retirement date is set, whatever the date; claims dated after it are refused. */
@@ -17,8 +25,23 @@ export type Person = {
   /** The ids of the people they have named as patrons, in the order named. */
   patronIds: number[];
 };
-/** `version` is the version of the person the editor loaded; a save from an older one is refused. */
-export type PersonInput = { name: string; grade: string; version?: number };
+/** `version` is the version of the person the editor loaded; a save from an older one is refused.
+ *  `gradeFrom` (YYYY-MM-DD) is the date the grade applies from; blank takes the sheet's today, and an
+ *  edit leaving the grade as in force on the sheet's today with it blank records no grade. */
+export type PersonInput = { name: string; grade: string; gradeFrom: string; version?: number };
+
+/** The person's grade in force on a date (YYYY-MM-DD): the one with the latest from-date on or before
+ *  it, the first grade applying from the beginning of time. */
+export function gradeOn(grades: GradeFrom[], date: string): string {
+  let best: GradeFrom | undefined;
+  for (const g of grades) {
+    if (g.from !== null && g.from > date) continue;
+    if (best === undefined || (best.from ?? '') <= (g.from ?? '')) best = g;
+  }
+  return best?.grade ?? '';
+}
+
+const request = (p: PersonInput) => ({ ...p, gradeFrom: p.gradeFrom.trim() === '' ? null : p.gradeFrom.trim() });
 
 /** Under the sheet's key, so loading the sheet re-reads its people. */
 export const peopleKey = (sheetId: string) => [...sheetKey(sheetId), 'people'] as const;
@@ -26,11 +49,11 @@ export const peopleKey = (sheetId: string) => [...sheetKey(sheetId), 'people'] a
 const base = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/people`;
 
 export function addPerson(sheetId: string, p: PersonInput, user: string): Promise<Person> {
-  return postJson<Person>(base(sheetId), p, asUser(user));
+  return postJson<Person>(base(sheetId), request(p), asUser(user));
 }
 
 export function updatePerson(sheetId: string, id: number, p: PersonInput, user: string): Promise<Person> {
-  return putJson<Person>(`${base(sheetId)}/${id}`, p, asUser(user));
+  return putJson<Person>(`${base(sheetId)}/${id}`, request(p), asUser(user));
 }
 
 /** Takes a statement for the person: records their due-total and binds their counting claims. */

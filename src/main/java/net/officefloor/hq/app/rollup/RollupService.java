@@ -77,23 +77,22 @@ public class RollupService {
         for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
             BigDecimal claimed = ZERO;
             BigDecimal due = ZERO;
-            boolean anyFixed = false;
+            boolean anyFigure = false;
             for (Claim claim : sheetClaims) {
                 if (!claim.getPersonId().equals(person.getId()) || !person.countsLive(claim.getStatus())) {
                     continue;
                 }
                 claimed = claimed.add(claim.getAmount());
-                if (claim.getSettledDue() != null || (claim.isStated() && claim.getStatedDue() != null)) {
-                    anyFixed = true;
-                }
-                BigDecimal figure = due(sheet.orElse(null), sheetRates, person.getGrade(), claim, floor);
+                BigDecimal figure = due(sheet.orElse(null), sheetRates, person.gradeOn(claim.getDate()), claim, floor);
                 if (figure != null) {
+                    anyFigure = true;
                     due = due.add(figure);
                 }
             }
-            boolean rateToday = today.map(d -> rateOn(sheetRates, person.getGrade(), d) != null).orElse(false);
+            // n/a when no counted claim has a figure and the grade in force today has no rate today.
+            boolean rateToday = today.map(d -> rateOn(sheetRates, person.gradeOn(d), d) != null).orElse(false);
             figures.put(person.getId(), new Figures(person.getName(), claimed.setScale(2),
-                    anyFixed || rateToday ? due.setScale(2) : null));
+                    anyFigure || rateToday ? due.setScale(2) : null));
         }
         return new Snapshot(figures);
     }
@@ -116,7 +115,7 @@ public class RollupService {
                     || (person != null && !person.countsLive(claim.getStatus()))) {
                 continue;
             }
-            BigDecimal figure = person == null ? null : due(sheet, sheetRates, person.getGrade(), claim, floor);
+            BigDecimal figure = person == null ? null : due(sheet, sheetRates, person.gradeOn(claim.getDate()), claim, floor);
             if (figure != null) {
                 due = due.add(figure);
             }
@@ -153,7 +152,8 @@ public class RollupService {
                 : sheet.withLateCharge(figure, claim.getDate(), claim.getStatus() == ClaimStatus.OPEN);
     }
 
-    /** A claim's figure: fixed when settled, bound when stated, else live at its grade's rate in
+    /** A claim's figure: fixed when settled, bound when stated, else live at the rate in force on its
+     *  date for the person's grade in
      *  force on its date (null: n/a). */
     private static BigDecimal figure(List<Rate> sheetRates, String grade, Claim claim, BigDecimal floor) {
         if (claim.getSettledDue() != null) {

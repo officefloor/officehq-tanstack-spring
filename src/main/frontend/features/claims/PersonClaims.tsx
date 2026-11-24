@@ -6,6 +6,7 @@ import { addClaim, changeClaimStatus, claimDueCents, claimsKey, dueBy, isOverdue
 import { useSheetToday } from '../sheet/sheet';
 import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
+import type { GradeFrom } from '../people/people';
 import { periodOf, usePeriods } from '../periods/periods';
 import { hundredths } from '../rates/rates';
 import { roleOf, useFloorCents, useLateTerms, useRoles, useSettings, useTerms } from '../settings/settings';
@@ -13,10 +14,10 @@ import { roleOf, useFloorCents, useLateTerms, useRoles, useSettings, useTerms } 
 const EMPTY: ClaimInput = { amount: '', date: '', note: '' };
 
 // A person's claims, shown in their row: one form adds a claim, or, with a claim's editor open,
-// saves its changes. The claims are listed newest first, each with its due at the person's grade's
-// rate in force on the claim's date (n/a when that grade has none then).
-export function PersonClaims({ sheetId, personId, claims, rates, grade }: {
-  sheetId: string; personId: number; claims: Claim[]; rates: Rate[] | undefined; grade: string;
+// saves its changes. The claims are listed newest first, each with its due at the rate in force on
+// the claim's date for the person's grade in force on that date (n/a when that grade has none then).
+export function PersonClaims({ sheetId, personId, claims, rates, grades }: {
+  sheetId: string; personId: number; claims: Claim[]; rates: Rate[] | undefined; grades: GradeFrom[];
 }) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
@@ -91,7 +92,7 @@ export function PersonClaims({ sheetId, personId, claims, rates, grade }: {
             sheetId={sheetId}
             claim={c}
             rates={rates}
-            grade={grade}
+            grades={grades}
             editing={editingId === c.id}
             onEdit={() => openEditor(c)}
             onCancel={cancel}
@@ -111,15 +112,15 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
 // One claim: its values, its status, and the buttons that move it on. Every button is offered; the
 // server refuses a change the claim's status does not allow, and the row shows the error until the
 // next action on it.
-function ClaimRow({ sheetId, claim: c, rates, grade, editing, onEdit, onCancel }: {
-  sheetId: string; claim: Claim; rates: Rate[] | undefined; grade: string; editing: boolean; onEdit: () => void; onCancel: () => void;
+function ClaimRow({ sheetId, claim: c, rates, grades, editing, onEdit, onCancel }: {
+  sheetId: string; claim: Claim; rates: Rate[] | undefined; grades: GradeFrom[]; editing: boolean; onEdit: () => void; onCancel: () => void;
 }) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
   const periods = usePeriods(sheetId).data;
   const clerkLimit = useSettings(sheetId).data?.clerkLimit ?? null;
   const roles = useRoles(sheetId).data;
-  const due = claimDueCents(c, rates, grade, useFloorCents(sheetId), useLateTerms(sheetId));
+  const due = claimDueCents(c, rates, grades, useFloorCents(sheetId), useLateTerms(sheetId));
   const terms = useTerms(sheetId);
   const today = useSheetToday();
   const overLimit = clerkLimit !== null && due !== undefined && due > hundredths(clerkLimit)

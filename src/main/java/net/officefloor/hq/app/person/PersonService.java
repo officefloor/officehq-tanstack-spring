@@ -97,20 +97,25 @@ public class PersonService {
 
     @Transactional
     public Person add(String sheetId, String user, String name, String grade) {
-        sheets.load(sheetId, user);
+        LocalDate today = sheets.load(sheetId, user).getToday();
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         String trimmed = name.strip();
         if (people.existsBySheetIdAndNameIgnoreCase(sheetId, trimmed)) {
             throw nameInUse();
         }
         Person saved = save(new Person(sheetId, trimmed, grade));
-        audit.recordChange(entry("PERSON_ADDED", sheetId, user, saved));
+        audit.recordChange(entry("PERSON_ADDED", sheetId, user, saved, today));
         rollup.recordMoves(sheetId, user, before);
         return saved;
     }
 
+    /** Saves the person's name, and records the grade from the from-date (blank: the sheet's today),
+     *  keeping the grades already recorded; a grade left as in force on the sheet's today with a
+     *  blank from-date records nothing. */
     @Transactional
-    public Person update(String sheetId, String user, long id, String name, String grade, Long version) {
+    public Person update(String sheetId, String user, long id, String name, String grade, LocalDate gradeFrom,
+            Long version) {
+        LocalDate today = sheets.load(sheetId, user).getToday();
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
@@ -122,9 +127,11 @@ public class PersonService {
             throw nameInUse();
         }
         person.setName(trimmed);
-        person.setGrade(grade);
+        if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
+            person.setGradeFrom(grade, gradeFrom != null ? gradeFrom : today);
+        }
         Person saved = save(person);
-        audit.recordChange(entry("PERSON_EDITED", sheetId, user, saved));
+        audit.recordChange(entry("PERSON_EDITED", sheetId, user, saved, today));
         rollup.recordMoves(sheetId, user, before);
         return saved;
     }
@@ -159,9 +166,10 @@ public class PersonService {
         return saved;
     }
 
-    private static String entry(String event, String sheetId, String user, Person person) {
+    /** The person's audit line, with the grade in force on the sheet's today. */
+    private static String entry(String event, String sheetId, String user, Person person, LocalDate today) {
         return event + " sheet=" + sheetId + " by=" + user
-                + " name=" + person.getName() + " grade=" + person.getGrade();
+                + " name=" + person.getName() + " grade=" + person.gradeOn(today);
     }
 
     /** Saves the person; a name taken meanwhile by another request trips the store's unique key. */
