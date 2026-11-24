@@ -186,7 +186,7 @@ public class StatementService {
         for (Claim claim : own) {
             ClaimLog line = statusThen.get(claim.getId());
             ClaimStatus status = line == null ? null : line.getStatus();
-            boolean bound = status != null && status != ClaimStatus.PENDING && boundThen.containsKey(claim.getId());
+            boolean bound = status != null && boundThen.containsKey(claim.getId());
             boolean held = status != null && status.isOpen() && !bound
                     && (person.isHeldOn(claim.getDate(), asOf) || person.hasRetiredBy(asOf, true));
             boolean deferred = status == ClaimStatus.OPEN && claim.getDeferredUntil() != null
@@ -274,15 +274,14 @@ public class StatementService {
         bindings.saveAndFlush(new StatementBinding(sheetId, person.getId(), today, bound));
     }
 
-    /** A claim's figure now: fixed when settled, bound when stated (unless PENDING), else live at its grade's rate in
+    /** A claim's figure now: fixed when settled, bound when stated, else live at its grade's rate in
      *  force on its date (empty: n/a). */
     private Optional<BigDecimal> figure(String sheetId, Person person, Claim claim,
             RoundingMode rounding) {
         if (claim.getSettledDue() != null) {
             return Optional.of(claim.getSettledDue());
         }
-        // A PENDING claim is not bound by an earlier statement: it has its live figure.
-        if (claim.isStated() && claim.getStatus() != ClaimStatus.PENDING) {
+        if (claim.isStated()) {
             return Optional.ofNullable(claim.getStatedDue());
         }
         return rateChain.inForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate(), claim.getAddedSeq())

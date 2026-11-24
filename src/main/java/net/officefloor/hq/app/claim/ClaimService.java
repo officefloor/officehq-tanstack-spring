@@ -794,8 +794,8 @@ public class ClaimService {
         return sheets.today(sheetId, user);
     }
 
-    /** A steward approves a PENDING claim: it becomes SETTLED, its due frozen at its live figure (it
-     *  is not bound by a statement while PENDING) with the late charge it has now. Refuses (409) a
+    /** A steward approves a PENDING claim: it becomes SETTLED, its due frozen at its figure (bound
+     *  when a statement binds it) with the late charge it has now. Refuses (409) a
      *  claim not PENDING, a user who is not a steward, and the user who opened or last edited the claim. */
     @Transactional
     public Claim approve(String sheetId, String user, long id) {
@@ -810,7 +810,7 @@ public class ClaimService {
         }
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
-        BigDecimal settledDue = dueNow(sheet, person, claim, false);
+        BigDecimal settledDue = dueNow(sheet, person, claim, true);
         requireProof(sheet, person, claim, settledDue);
         claim.setStatus(ClaimStatus.SETTLED);
         claim.setSettledDue(settledDue);

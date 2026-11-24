@@ -334,8 +334,7 @@ export function lateCents(c: Claim, figure: bigint, grades: GradeFrom[], late: L
  *  force on that date (n/a without a rate). No floor: it is applied last (see claimDueCents). */
 function figureCents(c: Claim, rates: Rate[] | undefined, grades: GradeFrom[], late: LateTerms): bigint | undefined {
   if (c.settledDue != null) return hundredths(c.settledDue);
-  // A PENDING claim is not bound by a statement: it has its live figure.
-  if (c.stated && c.status !== 'PENDING') return c.statedDue != null ? hundredths(c.statedDue) : undefined;
+  if (c.stated) return c.statedDue != null ? hundredths(c.statedDue) : undefined;
   return dueCents(c.amount, rateOn(rates, gradeOn(grades, c.date), c.date, c.addedSeq ?? c.id), roundsHalfUp(c, late));
 }
 

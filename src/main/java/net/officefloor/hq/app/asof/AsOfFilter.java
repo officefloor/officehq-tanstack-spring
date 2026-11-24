@@ -109,9 +109,12 @@ public class AsOfFilter extends OncePerRequestFilter {
             rolledBack.executeWithoutResult(status -> {
                 status.setRollbackOnly();
                 history.rebuild(sheetId, asOf);
-                // The rates the sheet takes from its parents are theirs as of the same date.
+                // The rates the sheet takes from its parents are theirs as of the same date, by the parent's
+                // own today; a parent with no change made by then (by its today) gives them as they stand.
                 for (String ancestor : rateChain.ancestors(sheetId, net.officefloor.hq.app.rate.RateChain.LEVELS_UP)) {
-                    history.rebuild(ancestor, asOf);
+                    if (history.changedBy(ancestor, asOf)) {
+                        history.rebuild(ancestor, asOf);
+                    }
                 }
                 try {
                     chain.doFilter(request, response);

@@ -316,7 +316,7 @@ public class RollupService {
         return sheet == null ? RoundingMode.HALF_EVEN : sheet.roundingFor(Claim.roundingDate(claim, sheetClaims));
     }
 
-    /** A claim's figure: fixed when settled, bound when stated (unless PENDING), else live at the rate in force on its
+    /** A claim's figure: fixed when settled, bound when stated, else live at the rate in force on its
      *  date for the person's grade in
      *  force on its date (null: n/a). */
     private static BigDecimal figure(List<Rate> sheetRates, String grade, Claim claim,
@@ -324,8 +324,7 @@ public class RollupService {
         if (claim.getSettledDue() != null) {
             return claim.getSettledDue();
         }
-        // A PENDING claim is not bound by a statement: it shows its live figure.
-        if (claim.isStated() && claim.getStatus() != ClaimStatus.PENDING) {
+        if (claim.isStated()) {
             return claim.getStatedDue();
         }
         BigDecimal pct = rateOn(sheetRates, grade, claim.getDate(), claim.getAddedSeq());

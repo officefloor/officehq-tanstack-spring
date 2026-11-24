@@ -61,6 +61,14 @@ public class SheetHistory {
         return n != null && n > 0;
     }
 
+    /** Whether a change to the sheet was kept stamped on or before the date (its today then). */
+    public boolean changedBy(String sheetId, LocalDate asOf) {
+        Integer n = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM sheet_snapshot WHERE sheet_ref = ? AND recorded_on IS NOT NULL AND recorded_on <= ?",
+                Integer.class, sheetId, asOf);
+        return n != null && n > 0;
+    }
+
     /** Keeps the sheet as it stands now, stamped with its today; the first one kept (before any
      *  change) is kept undated, standing for every date before the first change. */
     @Transactional

@@ -289,7 +289,7 @@ public class Person {
      *  holds or with the sheet's today on or after their retirement date. */
     public boolean isHeld(Claim claim, LocalDate today) {
         ClaimStatus status = claim.getStatus();
-        boolean bound = claim.isStated() && status != ClaimStatus.PENDING;
+        boolean bound = claim.isStated();
         return status.isOpen() && !bound && (isHeldOn(claim.getDate()) || hasRetiredBy(today));
     }
 

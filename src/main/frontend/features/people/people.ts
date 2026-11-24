@@ -191,7 +191,7 @@ export function liveClaims<C extends { personId: number; status: string; date: s
   return claims.filter((c) => {
     if (c.deferred) return false;
     if (c.status !== 'OPEN' && c.status !== 'PENDING') return true;
-    if (c.stated && c.status !== 'PENDING') return true;
+    if (c.stated) return true;
     const person = byId.get(c.personId);
     // From the day the sheet's today reaches the person's retirement date, as a hold would.
     if (person?.retiredFrom != null && today !== '' && person.retiredFrom <= today) return false;
