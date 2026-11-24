@@ -134,16 +134,12 @@ public class ClaimService {
         // Settling fixes the due at the rate, for the grade in force on the claim's date, in force on the claim's date; with no such
         // rate it stays live (n/a). A claim bound by a statement fixes the figure it was bound to.
         // The late charge the claim has on the sheet's today is frozen in with it.
-        // Rounded by the policy for the claim's rounding date (a correction: the date of the claim it corrects).
-        RoundingMode rounding = sheet.roundingFor(roundingDate(sheetId, claim));
-        BigDecimal settledDue = next != ClaimStatus.SETTLED ? null : sheet.withLateCharge(claim.isStated() ? claim.getStatedDue()
-                : rates.findInForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
-                        .map(Rate::getPct)
-                        .map(pct -> Sheet.liveDue(claim.getAmount(), pct, sheet.getFloor(), rounding))
-                        .orElse(null), claim.getDate(), claim.getStatus() == ClaimStatus.OPEN, rounding);
-        // A clerk settles only a claim whose due is within the sheet's clerk limit.
-        if (next == ClaimStatus.SETTLED) {
-            roles.requireMaySettle(sheet, user, settledDue);
+        BigDecimal settledDue = next != ClaimStatus.SETTLED ? null : dueNow(sheet, person, claim, true);
+        // A clerk settles outright only a claim whose due is within the sheet's clerk limit; above it
+        // the claim goes to PENDING for a steward to approve.
+        if (next == ClaimStatus.SETTLED && !roles.maySettle(sheet, user, settledDue)) {
+            next = ClaimStatus.PENDING;
+            settledDue = null;
         }
         claim.setStatus(next);
         claim.setNumber(number);
@@ -156,16 +152,97 @@ public class ClaimService {
         Claim saved = claims.saveAndFlush(claim);
         String event = switch (next) {
             case OPEN -> "CLAIM_OPENED";
+            case PENDING -> "CLAIM_PENDING";
             case SETTLED -> "CLAIM_SETTLED";
             case VOID -> "CLAIM_VOIDED";
             case DRAFT -> throw new IllegalStateException();
         };
-        String due = next == ClaimStatus.SETTLED
-                ? " due=" + (saved.getSettledDue() == null ? "n/a" : saved.getSettledDue().setScale(2).toPlainString())
-                : "";
+        String due = next == ClaimStatus.SETTLED ? " due=" + showDue(saved.getSettledDue()) : "";
         audit.recordChange(entry(event, sheetId, user, person, saved) + (number != null ? " number=" + number : "") + due);
         rollup.recordMoves(sheetId, user, before);
         return saved;
+    }
+
+    /** A steward approves a PENDING claim: it becomes SETTLED, its due frozen at its live figure (it
+     *  is not bound by a statement while PENDING) with the late charge it has now. Refuses (409) a
+     *  claim not PENDING, a user who is not a steward, and the user who opened the claim. */
+    @Transactional
+    public Claim approve(String sheetId, String user, long id) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = pendingForSteward(sheetId, user, id, "approve");
+        if (user.equals(claim.getOpenedBy())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who opened a claim cannot approve it");
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        BigDecimal settledDue = dueNow(sheet, person, claim, false);
+        claim.setStatus(ClaimStatus.SETTLED);
+        claim.setSettledDue(settledDue);
+        Claim saved = claims.saveAndFlush(claim);
+        audit.recordChange(entry("CLAIM_APPROVED", sheetId, user, person, saved) + numbered(saved)
+                + " due=" + showDue(saved.getSettledDue()));
+        rollup.recordMoves(sheetId, user, before);
+        return saved;
+    }
+
+    /** A steward rejects a PENDING claim with a reason: it goes back to OPEN, bound again by its
+     *  person's last statement if that statement included it. Refuses (409) a claim not PENDING, a
+     *  user who is not a steward, and a blank reason. */
+    @Transactional
+    public Claim reject(String sheetId, String user, long id, String reason) {
+        sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        String why = reason == null ? "" : reason.strip();
+        if (why.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a rejection needs a reason");
+        }
+        Claim claim = pendingForSteward(sheetId, user, id, "reject");
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        claim.setStatus(ClaimStatus.OPEN);
+        Claim saved = claims.saveAndFlush(claim);
+        audit.recordChange(entry("CLAIM_REJECTED", sheetId, user, person, saved) + numbered(saved)
+                + " reason=" + why);
+        rollup.recordMoves(sheetId, user, before);
+        return saved;
+    }
+
+    /** The PENDING claim a steward approves or rejects, its date outside any closed period. */
+    private Claim pendingForSteward(String sheetId, String user, long id, String verb) {
+        Claim claim = claims.findForUpdate(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        periods.requireOpenOn(sheetId, claim.getDate());
+        if (claim.getStatus() != ClaimStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim cannot be " + verb + "d");
+        }
+        if (!roles.isSteward(sheetId, user)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward can " + verb + " a claim");
+        }
+        return claim;
+    }
+
+    /** The claim's due now, as settling would freeze it: its figure (the statement's when bound and
+     *  {@code bound}, else live at the rate in force on its date for the grade in force then; null
+     *  when n/a) with the late charge it has on the sheet's today. Rounded by the policy for the
+     *  claim's rounding date (a correction: the date of the claim it corrects). */
+    private BigDecimal dueNow(Sheet sheet, Person person, Claim claim, boolean bound) {
+        RoundingMode rounding = sheet.roundingFor(roundingDate(sheet.getId(), claim));
+        BigDecimal figure = bound && claim.isStated() ? claim.getStatedDue()
+                : rates.findInForce(sheet.getId(), person.gradeOn(claim.getDate()), claim.getDate())
+                        .map(Rate::getPct)
+                        .map(pct -> Sheet.liveDue(claim.getAmount(), pct, sheet.getFloor(), rounding))
+                        .orElse(null);
+        return sheet.withLateCharge(figure, claim.getDate(), claim.getStatus().isOpen(), rounding);
+    }
+
+    private static String numbered(Claim claim) {
+        return claim.getNumber() != null ? " number=" + claim.getNumber() : "";
+    }
+
+    private static String showDue(BigDecimal due) {
+        return due == null ? "n/a" : due.setScale(2).toPlainString();
     }
 
     /** The date that decides how the claim rounds: for a correction, the date of the claim it corrects. */

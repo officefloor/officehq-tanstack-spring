@@ -76,10 +76,10 @@ export function addPatron(sheetId: string, id: number, patronId: number, user: s
   return postJson<Person>(`${base(sheetId)}/${id}/patrons`, { patronId }, asUser(user));
 }
 
-/** The claims that count in live totals for their people: a held person's OPEN claims are left out. */
+/** The claims that count in live totals for their people: a held person's OPEN and PENDING claims are left out. */
 export function liveClaims<C extends { personId: number; status: string }>(claims: C[], people: Person[]): C[] {
   const held = new Set(people.filter((p) => p.held).map((p) => p.id));
-  return claims.filter((c) => !(c.status === 'OPEN' && held.has(c.personId)));
+  return claims.filter((c) => !((c.status === 'OPEN' || c.status === 'PENDING') && held.has(c.personId)));
 }
 
 /** The sheet's people, in the order they were added. */

@@ -107,9 +107,9 @@ public class Person {
     public void setHeld(boolean held) { this.held = held; }
 
     /** Whether a claim in this status counts toward the person's live totals: a counting status,
-     *  except an OPEN claim while the person is held. */
+     *  except an OPEN (or PENDING) claim while the person is held. */
     public boolean countsLive(ClaimStatus status) {
-        return status.counts() && !(held && status == ClaimStatus.OPEN);
+        return status.counts() && !(held && status.isOpen());
     }
 
     public boolean isRetired() { return retiredFrom != null; }

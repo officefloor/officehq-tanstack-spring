@@ -144,6 +144,28 @@ public class ClaimController {
         return view(sheetId, service.changeStatus(sheetId, user.trim(), id, ClaimStatus.VOID));
     }
 
+    /** A steward approves a PENDING claim: it becomes SETTLED (not by the user who opened it). */
+    @PostMapping("/claims/{id}/approve")
+    public ClaimView approve(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        return view(sheetId, service.approve(sheetId, user.trim(), id));
+    }
+
+    /** Why a steward rejects a PENDING claim: required, one line. */
+    public record RejectRequest(@NotBlank @Size(max = 500) @Pattern(regexp = "[^\\r\\n]*") String reason) {}
+
+    /** A steward rejects a PENDING claim with a reason: it goes back to OPEN. */
+    @PostMapping("/claims/{id}/reject")
+    public ClaimView reject(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid RejectRequest body) {
+        return view(sheetId, service.reject(sheetId, user.trim(), id, body.reason()));
+    }
+
     private ClaimView view(String sheetId, Claim c) {
         return ClaimView.of(c, service.roundingDate(sheetId, c));
     }

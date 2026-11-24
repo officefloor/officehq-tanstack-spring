@@ -153,6 +153,10 @@ function Settings({ sheetId }: { sheetId: string }) {
               setPolicy(e.target.value);
               save.reset();
             }}
+            // Entering the field takes it into the next save even when left as it shows (clearing a
+            // field that already shows blank is no change React would report): blank sets it back
+            // to its default.
+            onFocus={() => setPolicy((was) => (was === null ? settings.data?.policyDate ?? '' : was))}
           />
         </label>{' '}
         <span>
@@ -168,6 +172,10 @@ function Settings({ sheetId }: { sheetId: string }) {
               setNumbering(e.target.value);
               save.reset();
             }}
+            // Entering the field takes it into the next save even when left as it shows (clearing a
+            // field that already shows blank is no change React would report): blank sets it back
+            // to its default.
+            onFocus={() => setNumbering((was) => (was === null ? settings.data?.periodNumberingFrom ?? '' : was))}
           />
         </label>{' '}
         <span>

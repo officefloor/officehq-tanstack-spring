@@ -132,18 +132,21 @@ public class RoleService {
         return sheet;
     }
 
-    /** Refuses (409) a clerk settling a claim whose due is above the sheet's clerk limit. A due of
-     *  n/a (null) is within any limit; a steward settles anything. */
+    /** Whether the user may settle a claim with this due outright: a due of n/a (null) is within any
+     *  limit, and a steward settles anything; a clerk's settle above the clerk limit is left PENDING
+     *  for a steward to approve instead. */
     @Transactional
-    public void requireMaySettle(Sheet sheet, String user, BigDecimal due) {
+    public boolean maySettle(Sheet sheet, String user, BigDecimal due) {
         BigDecimal limit = sheet.getClerkLimit();
         if (limit == null || due == null || due.compareTo(limit) <= 0) {
-            return;
+            return true;
         }
-        if (SheetRole.STEWARD.equals(roleOf(sheet.getId(), user))) {
-            return;
-        }
-        throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "a clerk cannot settle a claim with due above the clerk limit " + limit.toPlainString());
+        return isSteward(sheet.getId(), user);
+    }
+
+    /** Whether the named user is a steward of the sheet. */
+    @Transactional
+    public boolean isSteward(String sheetId, String user) {
+        return SheetRole.STEWARD.equals(roleOf(sheetId, user));
     }
 }

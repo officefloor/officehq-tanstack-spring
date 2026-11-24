@@ -5,10 +5,17 @@ import { gradeOn, type GradeFrom } from '../people/people';
 import { useCurrentUser } from '../session/session';
 import { sheetKey } from '../sheet/sheet';
 
-/** A claim's status: DRAFT when added, then OPEN, then SETTLED; a DRAFT or OPEN claim may be VOID. */
-export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
+/** A claim's status: DRAFT when added, then OPEN, then SETTLED; a DRAFT, OPEN or PENDING claim may be
+ *  VOID. A clerk's settle above the clerk limit leaves it PENDING until a steward approves it
+ *  (SETTLED) or rejects it (back to OPEN). */
+export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';
 /** A status change a claim's buttons ask for; the server refuses one its status does not allow. */
-export type ClaimAction = 'open' | 'settle' | 'void';
+export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject';
+
+/** Whether a claim is open in every total: OPEN or PENDING (it goes overdue and bears the late charge). */
+export function isOpen(c: { status: string }): boolean {
+  return c.status === 'OPEN' || c.status === 'PENDING';
+}
 
 /** A claim as the store holds it: the amount with two decimals, the date as YYYY-MM-DD, and the due
  *  fixed when it was settled (null while its due is live: not settled, or settled with no rate), and
@@ -56,8 +63,9 @@ export function updateClaim(sheetId: string, id: number, c: ClaimInput, user: st
   return putJson<Claim>(`${sheetBase(sheetId)}/claims/${id}`, body(c), asUser(user));
 }
 
-export function changeClaimStatus(sheetId: string, id: number, action: ClaimAction, user: string): Promise<Claim> {
-  return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/${action}`, {}, asUser(user));
+export function changeClaimStatus(sheetId: string, id: number, action: ClaimAction, user: string, reason = ''): Promise<Claim> {
+  return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/${action}`,
+    action === 'reject' ? { reason } : {}, asUser(user));
 }
 
 /** How many of the selected claims a bulk open opened and how many it refused (left as they were). */
@@ -68,9 +76,9 @@ export function bulkOpenClaims(sheetId: string, ids: number[], user: string): Pr
   return postJson<BulkOpenResult>(`${sheetBase(sheetId)}/claims/open`, { ids }, asUser(user));
 }
 
-/** Whether a claim counts toward claimed, due-total and every total: only OPEN and SETTLED do. */
+/** Whether a claim counts toward claimed, due-total and every total: only OPEN, PENDING and SETTLED do. */
 export function counts(c: Claim): boolean {
-  return c.status === 'OPEN' || c.status === 'SETTLED';
+  return isOpen(c) || c.status === 'SETTLED';
 }
 
 /** Every claim on the sheet, newest first. */
@@ -88,7 +96,7 @@ function cents(amount: string): number {
   return Math.round(Number(amount) * 100);
 }
 
-/** The sum of the counted (OPEN and SETTLED) claims' amounts, with two decimals. */
+/** The sum of the counted (OPEN, PENDING and SETTLED) claims' amounts, with two decimals. */
 export function claimed(claims: Claim[]): string {
   return (claims.filter(counts).reduce((sum, c) => sum + cents(c.amount), 0) / 100).toFixed(2);
 }
@@ -116,7 +124,7 @@ const dayNumber = (date: string) => {
  *  every full 30 days past its due-by up to the sheet's today, rounded like its due (see roundsHalfUp). */
 export function lateCents(c: Claim, figure: bigint, late: LateTerms): bigint {
   // A correction (a negative figure) takes no late charge.
-  if (c.status !== 'OPEN' || late.today === '' || late.pct === 0n || figure < 0n) return 0n;
+  if (!isOpen(c) || late.today === '' || late.pct === 0n || figure < 0n) return 0n;
   const days = dayNumber(late.today) - dayNumber(dueBy(c.date, late.terms));
   const periods = days <= 0 ? 0 : Math.floor(days / LATE_PERIOD_DAYS);
   if (periods === 0) return 0n;
@@ -128,7 +136,8 @@ export function lateCents(c: Claim, figure: bigint, late: LateTerms): bigint {
  *  sheet's floor unless a correction (n/a without a rate). */
 function figureCents(c: Claim, rates: Rate[] | undefined, grades: GradeFrom[], floor: bigint, late: LateTerms): bigint | undefined {
   if (c.settledDue != null) return hundredths(c.settledDue);
-  if (c.stated) return c.statedDue != null ? hundredths(c.statedDue) : undefined;
+  // A PENDING claim is not bound by a statement: it has its live figure.
+  if (c.stated && c.status !== 'PENDING') return c.statedDue != null ? hundredths(c.statedDue) : undefined;
   const live = dueCents(c.amount, rateOn(rates, gradeOn(grades, c.date), c.date), roundsHalfUp(c, late));
   // A correction (a negative amount) has no floor.
   return live === undefined ? undefined : live < floor && !c.amount.trim().startsWith('-') ? floor : live;
@@ -150,9 +159,9 @@ export function dueBy(date: string, terms: number): string {
   return new Date(Date.UTC(y, m - 1, d + terms)).toISOString().slice(0, 10);
 }
 
-/** Whether a claim is overdue: OPEN, and its due-by is before the sheet's today. */
+/** Whether a claim is overdue: OPEN or PENDING, and its due-by is before the sheet's today. */
 export function isOverdue(c: Claim, terms: number, today: string): boolean {
-  return c.status === 'OPEN' && today !== '' && dueBy(c.date, terms) < today;
+  return isOpen(c) && today !== '' && dueBy(c.date, terms) < today;
 }
 
 /** How many of the claims are overdue, and the sum of their dues in cents (a claim with no figure

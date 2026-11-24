@@ -153,7 +153,7 @@ public class RollupService {
             RoundingMode rounding) {
         BigDecimal figure = figure(sheetRates, grade, claim, floor, rounding);
         return sheet == null ? figure
-                : sheet.withLateCharge(figure, claim.getDate(), claim.getStatus() == ClaimStatus.OPEN, rounding);
+                : sheet.withLateCharge(figure, claim.getDate(), claim.getStatus().isOpen(), rounding);
     }
 
     /** How the claim's live figures round on the sheet (see {@link Sheet#roundingFor}). */
@@ -161,7 +161,7 @@ public class RollupService {
         return sheet == null ? RoundingMode.HALF_EVEN : sheet.roundingFor(Claim.roundingDate(claim, sheetClaims));
     }
 
-    /** A claim's figure: fixed when settled, bound when stated, else live at the rate in force on its
+    /** A claim's figure: fixed when settled, bound when stated (unless PENDING), else live at the rate in force on its
      *  date for the person's grade in
      *  force on its date (null: n/a). */
     private static BigDecimal figure(List<Rate> sheetRates, String grade, Claim claim, BigDecimal floor,
@@ -169,7 +169,8 @@ public class RollupService {
         if (claim.getSettledDue() != null) {
             return claim.getSettledDue();
         }
-        if (claim.isStated()) {
+        // A PENDING claim is not bound by a statement: it shows its live figure.
+        if (claim.isStated() && claim.getStatus() != ClaimStatus.PENDING) {
             return claim.getStatedDue();
         }
         BigDecimal pct = rateOn(sheetRates, grade, claim.getDate());

@@ -61,7 +61,7 @@ public class StatementService {
         boolean anyFigure = false;
         int count = 0;
         for (Claim claim : own) {
-            // A held person's OPEN claims count in no total, so the statement neither counts nor binds them.
+            // A held person's OPEN and PENDING claims count in no total, so the statement neither counts nor binds them.
             if (!person.countsLive(claim.getStatus())) {
                 claim.setStated(false);
                 claim.setStatedDue(null);
@@ -74,7 +74,7 @@ public class StatementService {
             }
             // The statement binds the figure; the late charge on top keeps following the sheet's today.
             total = total.add(figure.map(f -> sheet.withLateCharge(f, claim.getDate(),
-                    claim.getStatus() == ClaimStatus.OPEN, rounding)).orElse(BigDecimal.ZERO));
+                    claim.getStatus().isOpen(), rounding)).orElse(BigDecimal.ZERO));
             claim.setStated(true);
             claim.setStatedDue(figure.orElse(null));
             count++;
@@ -90,14 +90,15 @@ public class StatementService {
         return saved;
     }
 
-    /** A claim's figure now: fixed when settled, bound when stated, else live at its grade's rate in
+    /** A claim's figure now: fixed when settled, bound when stated (unless PENDING), else live at its grade's rate in
      *  force on its date (empty: n/a). */
     private Optional<BigDecimal> figure(String sheetId, Person person, Claim claim, BigDecimal floor,
             RoundingMode rounding) {
         if (claim.getSettledDue() != null) {
             return Optional.of(claim.getSettledDue());
         }
-        if (claim.isStated()) {
+        // A PENDING claim is not bound by an earlier statement: it has its live figure.
+        if (claim.isStated() && claim.getStatus() != ClaimStatus.PENDING) {
             return Optional.ofNullable(claim.getStatedDue());
         }
         return rates.findInForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())

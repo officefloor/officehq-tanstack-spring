@@ -8,8 +8,7 @@ import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
 import type { GradeFrom } from '../people/people';
 import { periodOf, usePeriods } from '../periods/periods';
-import { hundredths } from '../rates/rates';
-import { roleOf, useFloorCents, useLateTerms, useRoles, useSettings, useTerms } from '../settings/settings';
+import { roleOf, useFloorCents, useLateTerms, useRoles, useTerms } from '../settings/settings';
 
 const EMPTY: ClaimInput = { amount: '', date: '', note: '', corrects: '' };
 
@@ -119,6 +118,7 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
   { action: 'open', label: 'Open' },
   { action: 'settle', label: 'Settle' },
   { action: 'void', label: 'Void' },
+  { action: 'approve', label: 'Approve' },
 ];
 
 // One claim: its values, its status, and the buttons that move it on. Every button is offered; the
@@ -131,18 +131,19 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
   const periods = usePeriods(sheetId).data;
-  const clerkLimit = useSettings(sheetId).data?.clerkLimit ?? null;
   const roles = useRoles(sheetId).data;
+  const steward = roleOf(roles, user) === 'steward';
   const due = claimDueCents(c, rates, grades, useFloorCents(sheetId), useLateTerms(sheetId));
   const terms = useTerms(sheetId);
   const today = useSheetToday();
-  const overLimit = clerkLimit !== null && due !== undefined && due > hundredths(clerkLimit)
-    && roleOf(roles, user) !== 'steward';
+  // Why a steward rejects a PENDING claim.
+  const [reason, setReason] = useState('');
   // Only a draft can be edited; pressing Edit on any other claim shows the row's error instead.
   const [editRefused, setEditRefused] = useState(false);
   const status = useMutation({
-    mutationFn: (action: ClaimAction) => changeClaimStatus(sheetId, c.id, action, user),
-    onSuccess: async () => {
+    mutationFn: (action: ClaimAction) => changeClaimStatus(sheetId, c.id, action, user, reason),
+    onSuccess: async (_saved, action) => {
+      if (action === 'reject') setReason('');
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
   });
@@ -202,7 +203,30 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
         >
           {label}
         </button>
-      ))}
+      ))}{' '}
+      <input
+        type="text"
+        data-testid="claim-reject-reason"
+        aria-label="Reason to reject"
+        placeholder="Reason"
+        value={reason}
+        onChange={(e) => {
+          setReason(e.target.value);
+          status.reset();
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-reject"
+        disabled={status.isPending}
+        onClick={() => {
+          status.reset();
+          setEditRefused(false);
+          status.mutate('reject');
+        }}
+      >
+        Reject
+      </button>
       {(status.isError || editRefused) && (
         <span data-testid="claim-error" role="alert">
           {editRefused
@@ -211,8 +235,12 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
             ? 'A claim dated in a closed period cannot be changed.'
             : status.variables === 'settle' && c.status === 'OPEN' && c.openedBy === user
               ? 'The user who opened a claim cannot settle it.'
-              : status.variables === 'settle' && c.status === 'OPEN' && overLimit
-              ? `A clerk cannot settle a claim with due above the clerk limit of ${clerkLimit}.`
+              : (status.variables === 'approve' || status.variables === 'reject') && c.status === 'PENDING' && !steward
+              ? `Only a steward can ${status.variables} a PENDING claim.`
+              : status.variables === 'approve' && c.status === 'PENDING' && c.openedBy === user
+              ? 'The user who opened a claim cannot approve it.'
+              : status.variables === 'reject' && c.status === 'PENDING'
+              ? 'A rejection needs a reason.'
               : `A ${c.status} claim cannot be changed that way.`}
         </span>
       )}
