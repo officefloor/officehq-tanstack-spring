@@ -1,0 +1,106 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index b55c5a27..ff4776fd 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -292,3 +292,18 @@ export function agedDueCents(claims: Claim[], today: string, dueOf: (c: Claim) =
+   }
+   return aged;
+ }
++
++/** A person's due in cents split by status: the settled-total (their SETTLED claims that count, at
++ *  their frozen figures, corrections included) and the open-total (their OPEN and PENDING claims that
++ *  count). Pass only the claims that count (see liveClaims): a held, deferred or retired-and-excluded
++ *  claim is left out as it is from the due-total. The two add up to the untrimmed due-total before the
++ *  cap; a claim with no figure is skipped. */
++export function settledOpenCents(claims: Claim[], dueOf: (c: Claim) => bigint | undefined): { settled: bigint; open: bigint } {
++  let settled = 0n;
++  let open = 0n;
++  for (const c of claims) {
++    if (c.status === 'SETTLED') settled += dueOf(c) ?? 0n;
++    else if (isOpen(c)) open += dueOf(c) ?? 0n;
++  }
++  return { settled, open };
++}
+diff --git a/src/main/frontend/features/claims/rollup.slot.tsx b/src/main/frontend/features/claims/rollup.slot.tsx
+index 7e74d261..9cbbf369 100644
+--- a/src/main/frontend/features/claims/rollup.slot.tsx
++++ b/src/main/frontend/features/claims/rollup.slot.tsx
+@@ -19,6 +19,10 @@ function ClaimsRollup({ sheetId }: { sheetId: string }) {
+         Overdue: <strong data-testid="rollup-overdue-count">{totals.overdueCount}</strong>, totalling{' '}
+         <strong data-testid="rollup-overdue-total">{fromCents(totals.overdueCents)}</strong>
+       </p>
++      <p>
++        Settled total: <strong data-testid="rollup-settled-total">{fromCents(totals.settledCents)}</strong>
++        {' · '}Open total: <strong data-testid="rollup-open-total">{fromCents(totals.openCents)}</strong>
++      </p>
+     </section>
+   );
+ }
+diff --git a/src/main/frontend/features/claims/totals.ts b/src/main/frontend/features/claims/totals.ts
+index 693a3850..ee114a94 100644
+--- a/src/main/frontend/features/claims/totals.ts
++++ b/src/main/frontend/features/claims/totals.ts
+@@ -2,7 +2,7 @@ import { liveClaims, usePeople } from '../people/people';
+ import { useRates } from '../rates/rates';
+ import { useSheetToday } from '../sheet/sheet';
+ import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
+-import { cappedCents, claimDueCents, overdue, personDueCents, useClaims } from './claims';
++import { cappedCents, claimDueCents, overdue, personDueCents, settledOpenCents, useClaims } from './claims';
+ import type { Claim } from './claims';
+ 
+ /** Every claim status, in the order shown. */
+@@ -50,5 +50,14 @@ export function useSheetTotals(sheetId: string) {
+   // Every person's overdue-total is a figure (0 with nothing overdue).
+   const overdueCents = trimmedSum(people.map((p) => overdue(claims.filter((c) => c.personId === p.id), today,
+     (c) => claimDueCents(c, rates, p.grades, floor, lateTerms)).cents));
+-  return { claims, dueCents, overdueCount: late.count, overdueCents };
++  // Everyone's settled- and open-totals simply added up (not trimmed).
++  let settledCents = 0n;
++  let openCents = 0n;
++  for (const p of people) {
++    const split = settledOpenCents(claims.filter((c) => c.personId === p.id),
++      (c) => claimDueCents(c, rates, p.grades, floor, lateTerms));
++    settledCents += split.settled;
++    openCents += split.open;
++  }
++  return { claims, dueCents, settledCents, openCents, overdueCount: late.count, overdueCents };
+ }
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 0cbf7418..92f32578 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -9,7 +9,7 @@ import { useSheetToday } from '../sheet/sheet';
+ import { GRADES, addPatron, bulkGradePeople, backingCents, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, cancelStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
+ import type { BulkGradeResult, Person, PersonInput } from './people';
+ import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
+-import { agedDueCents, bulkOpenClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, pasteClaims, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
++import { agedDueCents, bulkOpenClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
+ import type { BulkOpenResult, BulkSettleResult, PasteResult, QuickAddInput } from '../claims/claims';
+ import { PersonClaims } from '../claims/PersonClaims';
+ import { fromCents, showDue, useRates } from '../rates/rates';
+@@ -235,6 +235,8 @@ function People({ sheetId }: { sheetId: string }) {
+             {periods.map((pd) => (
+               <th key={pd.id}>Due {pd.name}</th>
+             ))}
++            <th>Settled total</th>
++            <th>Open total</th>
+             <th>Excess</th>
+             <th>Aged 0–30</th>
+             <th>Aged 31–60</th>
+@@ -264,6 +266,7 @@ function People({ sheetId }: { sheetId: string }) {
+             // The due-total is the sum of the counted claims' rounded figures (see personDueCents).
+             const late = overdue(live, today, (c) => claimDueCents(c, rates, p.grades, floor, lateTerms));
+             const aged = agedDueCents(live, today, (c) => claimDueCents(c, rates, p.grades, floor, lateTerms));
++            const split = settledOpenCents(live, (c) => claimDueCents(c, rates, p.grades, floor, lateTerms));
+             return (
+             <tr key={p.id} data-testid={`person-row-${p.id}`}>
+               <td>
+@@ -285,6 +288,8 @@ function People({ sheetId }: { sheetId: string }) {
+                   {fromCents(personPeriodDueCents(pd, p, own, rates, floor, lateTerms, today))}
+                 </td>
+               ))}
++              <td data-testid="person-settled-total">{fromCents(split.settled)}</td>
++              <td data-testid="person-open-total">{fromCents(split.open)}</td>
+               <td data-testid="person-excess">{fromCents(excessById.get(p.id) ?? 0n)}</td>
+               <td data-testid="person-aged-0-30">{fromCents(aged[0])}</td>
+               <td data-testid="person-aged-31-60">{fromCents(aged[1])}</td>
