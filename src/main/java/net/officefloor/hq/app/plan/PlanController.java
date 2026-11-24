@@ -29,9 +29,10 @@ public class PlanController {
 
     /** A plan as the screen shows it: the amount with two decimals, dates as YYYY-MM-DD, and how
      *  many claims it has made so far, and its next dates: the first five plan dates after the
-     *  sheet's today and on or before the end. */
+     *  sheet's today and on or before the end, leaving out those its pauses skip; and whether it is
+     *  paused now. */
     public record PlanView(long id, long personId, String amount, LocalDate start, Integer every, Integer day,
-            LocalDate end, long generated, List<LocalDate> nextDates) {}
+            LocalDate end, long generated, List<LocalDate> nextDates, boolean paused) {}
 
     /** The amount (as for a claim, not negative), the start (blank: the sheet's today), either the
      *  interval in whole days (1 or more) or the day of the month (1 to 31), and the end (required). */
@@ -49,9 +50,11 @@ public class PlanController {
     }
 
     private PlanView view(Plan p, LocalDate today) {
+        List<PlanPause> pauses = service.pauses(p.getId());
         return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2).toPlainString(), p.getStart(),
                 p.getEvery(), p.getDay(), p.getEnd(), service.generated(p.getId()),
-                p.nextDates(today, PlanService.NEXT_DATES));
+                p.nextDates(today, PlanService.NEXT_DATES, d -> PlanService.skipped(pauses, d)),
+                PlanService.paused(pauses));
     }
 
     @GetMapping("/plans")
@@ -71,6 +74,26 @@ public class PlanController {
         Plan added = service.add(sheetId, user.trim(), personId, body.amount(), body.start(), body.every(),
                 body.day(), body.end());
         return view(added, service.today(sheetId, user.trim()));
+    }
+
+    /** Pauses the plan as of the sheet's today; refused (409) when it is already paused. */
+    @PostMapping("/plans/{planId}/pause")
+    public PlanView pause(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long planId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        Plan p = service.pause(sheetId, user.trim(), planId, true);
+        return view(p, service.today(sheetId, user.trim()));
+    }
+
+    /** Resumes the plan as of the sheet's today; refused (409) when it is not paused. */
+    @PostMapping("/plans/{planId}/resume")
+    public PlanView resume(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long planId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        Plan p = service.pause(sheetId, user.trim(), planId, false);
+        return view(p, service.today(sheetId, user.trim()));
     }
 
     /** Makes the DRAFT claims the sheet's plans call for: how many were made. */

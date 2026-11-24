@@ -23,6 +23,7 @@ public class PlanService {
 
     private final PlanRepository plans;
     private final PlanClaimRepository planClaims;
+    private final PlanPauseRepository pauses;
     private final PersonRepository people;
     private final SheetService sheets;
     private final ClaimService claimService;
@@ -30,12 +31,13 @@ public class PlanService {
     private final TransactionTemplate each;
     private final net.officefloor.hq.app.role.RoleService roles;
 
-    public PlanService(PlanRepository plans, PlanClaimRepository planClaims, PersonRepository people,
+    public PlanService(PlanRepository plans, PlanClaimRepository planClaims, PlanPauseRepository pauses, PersonRepository people,
             SheetService sheets, ClaimService claimService, Audit audit, PlatformTransactionManager transactions,
             net.officefloor.hq.app.role.RoleService roles) {
         this.roles = roles;
         this.plans = plans;
         this.planClaims = planClaims;
+        this.pauses = pauses;
         this.people = people;
         this.sheets = sheets;
         this.claimService = claimService;
@@ -66,6 +68,48 @@ public class PlanService {
     @Transactional(readOnly = true)
     public long generated(long planId) {
         return planClaims.countByPlanId(planId);
+    }
+
+    /** The plan's pauses, in the order they were made. */
+    @Transactional(readOnly = true)
+    public List<PlanPause> pauses(long planId) {
+        return pauses.findByPlanIdOrderByIdAsc(planId);
+    }
+
+    /** Whether the plan is paused now (paused and not resumed). */
+    public static boolean paused(List<PlanPause> ps) {
+        return ps.stream().anyMatch(p -> p.getResumedOn() == null);
+    }
+
+    /** Whether a plan date falls in one of the pauses: skipped, not postponed. */
+    public static boolean skipped(List<PlanPause> ps, LocalDate date) {
+        return ps.stream().anyMatch(p -> p.skips(date));
+    }
+
+    /** Pauses (on) or resumes (off) the plan as of the sheet's today. Refused (409) when pausing a
+     *  paused plan or resuming a running one. */
+    @Transactional
+    public Plan pause(String sheetId, String user, long planId, boolean on) {
+        LocalDate today = sheets.lock(sheetId, user).getToday();
+        Plan plan = plans.findById(planId).filter(p -> p.getSheetId().equals(sheetId))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such plan"));
+        Person person = people.findByIdAndSheetId(plan.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        java.util.Optional<PlanPause> open = pauses.findFirstByPlanIdAndResumedOnIsNull(planId);
+        if (on) {
+            if (open.isPresent()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "the plan is already paused");
+            }
+            pauses.saveAndFlush(new PlanPause(planId, today));
+        } else {
+            PlanPause pause = open.orElseThrow(
+                    () -> new ResponseStatusException(HttpStatus.CONFLICT, "the plan is not paused"));
+            pause.resume(today);
+            pauses.saveAndFlush(pause);
+        }
+        audit.recordChange((on ? "PLAN_PAUSED" : "PLAN_RESUMED") + " sheet=" + sheetId + " by=" + user
+                + " name=" + person.getName() + " start=" + plan.getStart());
+        return plan;
     }
 
     /** Adds a plan for a person on the sheet; a blank start takes the sheet's today. It repeats either
@@ -109,7 +153,7 @@ public class PlanService {
      * day of the month in each month from the start's month, not before the start) up to
      * the plan's end and the sheet's today that has no claim from the plan yet. Each claim is added
      * as the claim form would, in its own change: a date the form refuses is skipped (writing
-     * nothing) and tried again next time.
+     * nothing) and tried again next time. A date in one of the plan's pauses is skipped for good.
      */
     public Result generate(String sheetId, String user) {
         if (roles.isViewer(sheetId, user) || roles.isArchived(sheetId)) {
@@ -120,7 +164,11 @@ public class PlanService {
         int made = 0;
         for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {
             LocalDate last = plan.getEnd().isBefore(today) ? plan.getEnd() : today;
+            List<PlanPause> planPauses = pauses.findByPlanIdOrderByIdAsc(plan.getId());
             for (LocalDate d : plan.dates(last)) {
+                if (skipped(planPauses, d)) {
+                    continue;
+                }
                 if (planClaims.existsByPlanIdAndDate(plan.getId(), d)) {
                     continue;
                 }

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { addPlan, plansKey, usePlans } from './plans';
+import { addPlan, pausePlan, plansKey, usePlans } from './plans';
 import type { PlanInput } from './plans';
 
 const EMPTY: PlanInput = { amount: '', start: '', every: '', day: '', end: '' };
@@ -25,9 +25,23 @@ export function PersonPlans({ sheetId, personId }: { sheetId: string; personId: 
       await queryClient.invalidateQueries({ queryKey: plansKey(sheetId) });
     },
   });
+  // Pausing or resuming a plan; the refused one's id shows its error, cleared by the next action.
+  const pause = useMutation({
+    mutationFn: ({ planId, on }: { planId: number; on: boolean }) => pausePlan(sheetId, planId, on, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: plansKey(sheetId) });
+    },
+  });
+  const pauseAction = (planId: number, on: boolean) =>
+    submitOnce(() => {
+      pause.reset();
+      add.reset();
+      return pause.mutateAsync({ planId, on });
+    });
   const change = (patch: Partial<PlanInput>) => {
     setForm((f) => ({ ...f, ...patch }));
     add.reset();
+    pause.reset();
   };
   return (
     <div data-testid="person-plans">
@@ -43,7 +57,17 @@ export function PersonPlans({ sheetId, personId }: { sheetId: string; personId: 
             )}
             <span data-testid="plan-end">{p.end}</span>{' · made '}
             <span data-testid="plan-generated">{p.generated}</span>{' · next '}
-            <span data-testid="plan-next-dates">{p.nextDates.join(', ')}</span>
+            <span data-testid="plan-next-dates">{p.nextDates.join(', ')}</span>{' · paused '}
+            <span data-testid="plan-paused">{p.paused ? 'yes' : 'no'}</span>{' '}
+            <button type="button" data-testid="plan-pause" disabled={pause.isPending}
+              onClick={() => pauseAction(p.id, true)}>Pause</button>{' '}
+            <button type="button" data-testid="plan-resume" disabled={pause.isPending}
+              onClick={() => pauseAction(p.id, false)}>Resume</button>
+            {pause.isError && pause.variables?.planId === p.id && (
+              <span data-testid="plan-error" role="alert">
+                {pause.variables.on ? 'The plan is already paused.' : 'The plan is not paused.'}
+              </span>
+            )}
           </li>
         ))}
       </ul>
@@ -53,6 +77,7 @@ export function PersonPlans({ sheetId, personId }: { sheetId: string; personId: 
           e.preventDefault();
           submitOnce(() => {
             add.reset();
+            pause.reset();
             return add.mutateAsync(form);
           });
         }}

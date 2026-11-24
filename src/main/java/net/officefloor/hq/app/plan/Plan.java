@@ -90,12 +90,19 @@ public class Plan {
 
     /** Up to {@code count} plan dates after {@code today} and on or before the end, in order. */
     public java.util.List<LocalDate> nextDates(LocalDate today, int count) {
+        return nextDates(today, count, d -> false);
+    }
+
+    /** Up to {@code count} plan dates after {@code today} and on or before the end, leaving out those
+     *  {@code skipped}, in order. */
+    public java.util.List<LocalDate> nextDates(LocalDate today, int count,
+            java.util.function.Predicate<LocalDate> skipped) {
         java.util.List<LocalDate> out = new java.util.ArrayList<>();
         if (day != null) {
             java.time.YearMonth m = java.time.YearMonth.from(today.isAfter(start) ? today : start);
             for (; out.size() < count && !m.atDay(1).isAfter(end); m = m.plusMonths(1)) {
                 LocalDate d = m.atDay(Math.min(day, m.lengthOfMonth()));
-                if (!d.isBefore(start) && d.isAfter(today) && !d.isAfter(end)) {
+                if (!d.isBefore(start) && d.isAfter(today) && !d.isAfter(end) && !skipped.test(d)) {
                     out.add(d);
                 }
             }
@@ -107,7 +114,9 @@ public class Plan {
                 d = start.plusDays(steps * every);
             }
             for (; out.size() < count && !d.isAfter(end); d = d.plusDays(every)) {
-                out.add(d);
+                if (!skipped.test(d)) {
+                    out.add(d);
+                }
             }
         }
         return out;
