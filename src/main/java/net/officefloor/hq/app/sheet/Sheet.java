@@ -61,6 +61,10 @@ public class Sheet {
     public static final String ALERT_THRESHOLD = "alert-threshold";
     public static final String PARENT = "parent";
     public static final String FISCAL_START_MONTH = "fiscal-start-month";
+    /** The rounding mode (dated): half-up or half-even; a blank value: none from that date. */
+    public static final String ROUNDING = "rounding";
+    public static final String HALF_UP = "half-up";
+    public static final String HALF_EVEN = "half-even";
 
     /** The fiscal year start month when none is set: January. */
     public static final int DEFAULT_FISCAL_START_MONTH = 1;
@@ -377,10 +381,22 @@ public class Sheet {
     /** The date a claim takes when none is given: the entry date while set, else the sheet's today. */
     public LocalDate defaultClaimDate() { return entryDate != null ? entryDate : today; }
 
+    /** The rounding mode in force on the date (half-up or half-even); null: none, the policy date rules. */
+    public String roundingOn(LocalDate date) {
+        return inForce(ROUNDING, date).map(SheetSetting::getValue).filter(v -> !v.isBlank()).orElse(null);
+    }
+
     /** How a claim whose rounding date (its own date, or for a correction the date of the claim it
      *  corrects) is {@code date} rounds: half up before the policy date (blank: the sheet's today),
-     *  half to even on or after it. */
+     *  half to even on or after it; unless a rounding mode is in force on the date, which rules. */
     public java.math.RoundingMode roundingFor(LocalDate date) {
+        String mode = roundingOn(date);
+        if (HALF_UP.equals(mode)) {
+            return java.math.RoundingMode.HALF_UP;
+        }
+        if (HALF_EVEN.equals(mode)) {
+            return java.math.RoundingMode.HALF_EVEN;
+        }
         LocalDate policy = policyDate != null ? policyDate : today;
         return date.isBefore(policy) ? java.math.RoundingMode.HALF_UP : java.math.RoundingMode.HALF_EVEN;
     }

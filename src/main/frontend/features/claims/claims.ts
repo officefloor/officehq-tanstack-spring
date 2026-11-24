@@ -256,11 +256,17 @@ export type DatedCents = (date: string) => bigint;
  *  (YYYY-MM-DD; '' while unknown) and the late percent in hundredths in force on a date; and the rounding policy date
  *  in force (the setting, or the sheet's today when it is blank; '' while unknown); and a grade's
  *  grace days in force on a date (0: none). */
-export type LateTerms = { today: string; pct: DatedCents; policyDate: string; grace: (grade: string, date: string) => number };
+export type LateTerms = { today: string; pct: DatedCents; policyDate: string; grace: (grade: string, date: string) => number;
+  /** The rounding mode in force on a date: 'half-up', 'half-even', or '' (none: the policy date rules). */
+  rounding?: (date: string) => string };
 
-/** Whether a claim's live figures round half up: its rounding date is before the policy date;
- *  on or after it they round half to even. */
+/** Whether a claim's live figures round half up: by the rounding mode in force on its rounding
+ *  date when there is one; else its rounding date is before the policy date (on or after it they
+ *  round half to even). */
 export function roundsHalfUp(c: Claim, late: LateTerms): boolean {
+  const mode = late.rounding?.(c.roundingDate ?? c.date) ?? '';
+  if (mode === 'half-up') return true;
+  if (mode === 'half-even') return false;
   return late.policyDate !== '' && (c.roundingDate ?? c.date) < late.policyDate;
 }
 

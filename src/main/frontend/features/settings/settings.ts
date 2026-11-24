@@ -52,7 +52,11 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
    *  its parent's, up to three levels up); null when none. Not dated. */
   parent: string | null;
   /** The fiscal year start month, 1 to 12 (1 unless set). Not dated. */
-  fiscalStartMonth: number };
+  fiscalStartMonth: number;
+  /** The rounding mode in force on the sheet's today ('half-up' or 'half-even'); null: none. */
+  rounding: string | null;
+  /** The rounding modes recorded, by from-date (earliest first; a null value: none from then). */
+  roundingFrom: DatedValue[] };
 
 /** The actions the permission matrix covers. */
 export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
@@ -158,6 +162,12 @@ export function setGradeProofThreshold(sheetId: string, grade: string, value: st
 
 export function setLatePct(sheetId: string, value: string, from: string, user: string): Promise<Settings> {
   return putJson<Settings>(`${base(sheetId)}/settings/late-pct`, dated(value.trim(), from), asUser(user));
+}
+
+/** Sets the rounding mode (half-up or half-even) from a date; blank: none. */
+export function setRounding(sheetId: string, value: string, from: string, user: string): Promise<Settings> {
+  return putJson<Settings>(`${base(sheetId)}/settings/rounding`,
+    dated(value.trim() === '' ? null : value.trim(), from), asUser(user));
 }
 
 /** Sets the rounding policy date; blank clears it (the sheet's today). */
@@ -269,6 +279,7 @@ export function lateTerms(settings: Settings | undefined, today: string): LateTe
     today,
     pct: (date) => hundredths(valueOn(settings?.latePctFrom, date, DEFAULT_LATE_PCT)),
     policyDate: settings?.policyDate ?? today,
+    rounding: (date) => valueOn(settings?.roundingFrom, date, ''),
     grace: (grade, date) => {
       const v = valueOn(settings?.gradeGraceFrom?.[grade], date, '');
       return v === '' ? 0 : Number(v);

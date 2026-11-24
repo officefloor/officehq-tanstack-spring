@@ -45,7 +45,7 @@ public class RoleController {
             LocalDate entryDate, java.util.Map<String, Integer> gradeGrace,
             java.util.Map<String, List<DatedValue>> gradeGraceFrom,
             java.util.Map<String, String> gradeProofThreshold, String pot, String parent,
-            int fiscalStartMonth, String alertThreshold) {
+            int fiscalStartMonth, String alertThreshold, String rounding, List<DatedValue> roundingFrom) {
         static SettingsView of(Sheet s) {
             LocalDate today = s.getToday();
             java.util.Map<String, Integer> gradeTerms = new java.util.TreeMap<>();
@@ -67,7 +67,8 @@ public class RoleController {
                     s.getEntryDate(), gradeGrace(s, today), gradeGraceFrom(s), gradeProofThreshold(s, today),
                     s.getPot() == null ? null : s.getPot().setScale(2).toPlainString(), s.getParent(),
                     s.getFiscalStartMonth(),
-                    s.getAlertThreshold() == null ? null : s.getAlertThreshold().setScale(2).toPlainString());
+                    s.getAlertThreshold() == null ? null : s.getAlertThreshold().setScale(2).toPlainString(),
+                    s.roundingOn(today), history(s, Sheet.ROUNDING));
         }
 
         /** Each grade's grace days in force on the date (a grade with none then is left out). */
@@ -159,6 +160,9 @@ public class RoleController {
 
     /** A grade's grace days: a whole number of days, 0 or more; null for blank (none). From a date (null: the sheet's today). */
     public record GradeGraceRequest(@Min(0) @Max(36500) Integer value, LocalDate from) {}
+
+    /** A rounding mode: half-up or half-even; null or blank for none. From a date (null: the sheet's today). */
+    public record RoundingRequest(@Pattern(regexp = "\\s*|half-up|half-even") String value, LocalDate from) {}
 
     /** A rounding policy date; null for blank (the sheet's today). */
     public record PolicyDateRequest(LocalDate value) {}
@@ -286,6 +290,14 @@ public class RoleController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid LatePctRequest body) {
         return SettingsView.of(service.setLatePct(sheetId, user.trim(), body.value(), body.from()));
+    }
+
+    @PutMapping("/settings/rounding")
+    public SettingsView setRounding(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid RoundingRequest body) {
+        return SettingsView.of(service.setRounding(sheetId, user.trim(), body.value(), body.from()));
     }
 
     @PutMapping("/settings/policy-date")

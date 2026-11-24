@@ -192,6 +192,18 @@ public class RoleService {
         return record(sheetId, user, Sheet.LATE_PCT, amount(pct), from);
     }
 
+    /** Sets the sheet's rounding mode (half-up or half-even; null: none) from a date: a claim whose
+     *  rounding date has a mode in force rounds its live figures by it, else by the policy date.
+     *  Anything else is refused (400). Moves live figures, so it is followed by how it moved the rollup. */
+    @Transactional
+    public Sheet setRounding(String sheetId, String user, String mode, LocalDate from) {
+        String value = mode == null || mode.isBlank() ? null : mode.strip();
+        if (value != null && !value.equals(Sheet.HALF_UP) && !value.equals(Sheet.HALF_EVEN)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a rounding mode is blank, half-up or half-even");
+        }
+        return record(sheetId, user, Sheet.ROUNDING, value, from);
+    }
+
     /** Sets the sheet's rounding policy date (null: the sheet's today): a claim dated before it rounds
      *  half up, one on or after it half to even. Moves live figures, so it is followed by how it
      *  moved the rollup. */
