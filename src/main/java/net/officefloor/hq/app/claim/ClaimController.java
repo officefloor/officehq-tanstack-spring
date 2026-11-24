@@ -35,15 +35,17 @@ public class ClaimController {
      *  figure it is bound to (null when unbound, or n/a then), and the number of the claim it corrects (null unless
      *  a correction), and the date that decides how its live figures round (a correction: the date
      *  of the claim it corrects), and its status log lines, oldest first, and the user whose open
-     *  editor holds it locked (null when none; a claim no longer a draft shows none). */
+     *  editor holds it locked (null when none; a claim no longer a draft shows none), and its
+     *  comments, oldest first, as {@code <user> on <date>: <text>}. */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             LocalDate roundingDate, LocalDate dueBy, List<String> log, boolean deferred, LocalDate deferredUntil,
             int proofs, String splitFrom, String lockedBy, boolean lateEntry, LocalDate reminded, String ref, List<String> tags,
-            String voidReason) {
+            String voidReason, List<String> comments) {
         /** {@code today}: the sheet's today, which decides whether the claim is still deferred (its
          *  deferred-until date stays shown once it has passed). */
-        static ClaimView of(Claim c, LocalDate roundingDate, List<String> log, LocalDate today) {
+        static ClaimView of(Claim c, LocalDate roundingDate, List<String> log, LocalDate today,
+                List<String> comments) {
             boolean deferred = c.isDeferredOn(today);
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
                     c.getDate(), c.getNote(), c.getStatus(), c.getNumber(),
@@ -55,7 +57,7 @@ public class ClaimController {
                     c.getStatus() == ClaimStatus.DRAFT ? c.getLockedBy() : null, c.isLateEntry(),
                     c.getRemindedOn(), c.getRef(),
                     c.getTags().isEmpty() ? List.of() : List.of(c.getTags().split(",")),
-                    c.getVoidReason());
+                    c.getVoidReason(), comments);
         }
     }
 
@@ -121,7 +123,8 @@ public class ClaimController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid QuickAddRequest body) {
         Claim c = quickAdd.quickAdd(sheetId, user.trim(), body.name(), body.amount());
-        return ClaimView.of(c, c.getDate(), service.logLines(sheetId, c.getId()), service.today(sheetId, user.trim()));
+        return ClaimView.of(c, c.getDate(), service.logLines(sheetId, c.getId()), service.today(sheetId, user.trim()),
+                service.commentLines(sheetId, c.getId()));
     }
 
     /** The paste box: lines of name,amount,date,note, one DRAFT claim per line. */
@@ -150,8 +153,10 @@ public class ClaimController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
         List<Claim> all = service.list(sheetId, user.trim());
         java.util.Map<Long, List<String>> logs = service.logLines(sheetId);
+        java.util.Map<Long, List<String>> comments = service.commentLines(sheetId);
         LocalDate today = service.today(sheetId, user.trim());
-        return all.stream().map(c -> ClaimView.of(c, Claim.roundingDate(c, all), logs.getOrDefault(c.getId(), List.of()), today))
+        return all.stream().map(c -> ClaimView.of(c, Claim.roundingDate(c, all), logs.getOrDefault(c.getId(), List.of()), today,
+                comments.getOrDefault(c.getId(), List.of())))
                 .toList();
     }
 
@@ -265,6 +270,19 @@ public class ClaimController {
         return view(sheetId, user.trim(), service.remind(sheetId, user.trim(), id));
     }
 
+    /** A comment on a claim: one line; a blank one is refused by the service. */
+    public record CommentRequest(@Size(max = 1000) @Pattern(regexp = "[^\\r\\n]*") String text) {}
+
+    /** Adds a comment to a claim, by the user on the sheet's today. */
+    @PostMapping("/claims/{id}/comments")
+    public ClaimView addComment(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid CommentRequest body) {
+        return view(sheetId, user.trim(), service.addComment(sheetId, user.trim(), id, body.text()));
+    }
+
     /** A steward approves a PENDING claim: it becomes SETTLED (not by the user who opened it). */
     @PostMapping("/claims/{id}/approve")
     public ClaimView approve(
@@ -325,6 +343,6 @@ public class ClaimController {
 
     private ClaimView view(String sheetId, String user, Claim c) {
         return ClaimView.of(c, service.roundingDate(sheetId, c), service.logLines(sheetId, c.getId()),
-                service.today(sheetId, user));
+                service.today(sheetId, user), service.commentLines(sheetId, c.getId()));
     }
 }

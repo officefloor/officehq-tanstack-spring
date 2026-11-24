@@ -58,6 +58,8 @@ export type Claim = {
   reminded: string | null;
   /** The reason it was voided with, from the sheet's list; null when voided without one. */
   voidReason: string | null;
+  /** Its comments, oldest first, as "<user> on <date>: <text>". */
+  comments: string[];
 };
 /** What the claim form submits; a blank date takes the sheet's today (decided by the server). */
 export type ClaimInput = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
@@ -113,6 +115,11 @@ export function changeClaimStatus(sheetId: string, id: number, action: ClaimActi
 /** Raises the claim's proofs count by one. */
 export function addClaimProof(sheetId: string, id: number, user: string): Promise<Claim> {
   return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/proof`, {}, asUser(user));
+}
+
+/** Adds a comment to a claim (a blank one is refused by the server). */
+export function addClaimComment(sheetId: string, id: number, text: string, user: string): Promise<Claim> {
+  return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/comments`, { text }, asUser(user));
 }
 
 /** Writes a reminder for an OPEN or PENDING claim, once per sheet's today. */

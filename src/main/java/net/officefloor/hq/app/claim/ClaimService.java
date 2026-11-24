@@ -39,11 +39,13 @@ public class ClaimService {
     private final HolidayService holidays;
     private final SheetTagRepository sheetTags;
     private final VoidReasonService voidReasons;
+    private final ClaimCommentRepository comments;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
             Audit audit, RollupService rollup, PeriodService periods, RoleService roles, ClaimLogRepository logs,
             PersonWatchRepository watches, HolidayService holidays, SheetTagRepository sheetTags,
-            VoidReasonService voidReasons) {
+            VoidReasonService voidReasons, ClaimCommentRepository comments) {
+        this.comments = comments;
         this.voidReasons = voidReasons;
         this.sheetTags = sheetTags;
         this.holidays = holidays;
@@ -468,6 +470,41 @@ public class ClaimService {
         Claim saved = claims.saveAndFlush(claim);
         audit.recordChange(entry("REMIND", sheetId, user, person, saved) + numbered(saved));
         return saved;
+    }
+
+    /** Adds a comment (trimmed) to a claim in any status, by the user on the sheet's today. Refuses
+     *  (409) a blank comment. */
+    @Transactional
+    public Claim addComment(String sheetId, String user, long id, String text) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        String comment = text == null ? "" : text.strip();
+        if (comment.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a comment cannot be empty");
+        }
+        Claim claim = claims.findForUpdate(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        comments.save(new ClaimComment(sheetId, claim.getId(), user, sheet.getToday(), comment));
+        audit.recordChange(entry("COMMENT_ADDED", sheetId, user, person, claim) + numbered(claim)
+                + " text=" + comment);
+        return claim;
+    }
+
+    /** Each claim's comment lines, oldest first, by claim id. */
+    @Transactional
+    public java.util.Map<Long, List<String>> commentLines(String sheetId) {
+        java.util.Map<Long, List<String>> lines = new java.util.HashMap<>();
+        for (ClaimComment c : comments.findBySheetIdOrderByIdAsc(sheetId)) {
+            lines.computeIfAbsent(c.getClaimId(), k -> new java.util.ArrayList<>()).add(c.line());
+        }
+        return lines;
+    }
+
+    /** A claim's comment lines, oldest first. */
+    @Transactional
+    public List<String> commentLines(String sheetId, long claimId) {
+        return comments.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId).stream().map(ClaimComment::line).toList();
     }
 
     /** Refuses (409) settling or approving a claim with no proofs whose due is above the sheet's proof

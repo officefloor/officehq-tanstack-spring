@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { addClaim, addClaimProof, remindClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, redateClaim, splitClaim, claimDueCents, claimsKey, isOverdue, tagsKey, updateClaim } from './claims';
+import { addClaim, addClaimComment, addClaimProof, remindClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, redateClaim, splitClaim, claimDueCents, claimsKey, isOverdue, tagsKey, updateClaim } from './claims';
 import { useSheetToday } from '../sheet/sheet';
 import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
@@ -277,6 +277,15 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
   });
+  // A comment on the claim (by the user, on the sheet's today).
+  const [commentText, setCommentText] = useState('');
+  const comment = useMutation({
+    mutationFn: (text: string) => addClaimComment(sheetId, c.id, text, user),
+    onSuccess: async () => {
+      setCommentText('');
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+  });
   // The row's own amount entry: saves a draft's new amount with its date, note and correction as
   // they are, through the same edit the claim form makes (and so under the same rules).
   const [inlineAmount, setInlineAmount] = useState('');
@@ -293,6 +302,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
     inline.reset();
     status.reset();
     remind.reset();
+    comment.reset();
     proof.reset();
     reassign.reset();
     defer.reset();
@@ -336,6 +346,32 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
           <li key={i} data-testid="claim-log-line">{line}</li>
         ))}
       </ol>{' '}
+      <ol data-testid="claim-comments">
+        {(c.comments ?? []).map((line, i) => (
+          <li key={i} data-testid="claim-comments-line" style={{ whiteSpace: 'pre' }}>{line}</li>
+        ))}
+      </ol>{' '}
+      <input
+        data-testid="claim-comment-text"
+        aria-label="Comment"
+        placeholder="Comment"
+        value={commentText}
+        onChange={(e) => {
+          setCommentText(e.target.value);
+          comment.reset();
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-comment-add"
+        disabled={comment.isPending}
+        onClick={() => {
+          resetAll();
+          comment.mutate(commentText);
+        }}
+      >
+        Comment
+      </button>{' '}
       <button
         type="button"
         data-testid="claim-edit"
@@ -546,7 +582,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       >
         Split
       </button>
-      {(status.isError || reassign.isError || defer.isError || redate.isError || proof.isError || remind.isError || split.isError || editRefused || inline.isError) && (
+      {(status.isError || reassign.isError || defer.isError || redate.isError || proof.isError || remind.isError || comment.isError || split.isError || editRefused || inline.isError) && (
         <span data-testid="claim-error" role="alert">
           {inline.isError
             ? role === 'viewer'
@@ -566,6 +602,12 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
               : c.status !== 'OPEN' || c.deferred
               ? `Only an OPEN claim that is not deferred can be split; this one is ${c.deferred ? 'deferred' : c.status}.`
               : `The amount split off must be more than 0.00 and less than the claim's amount (${c.amount}).`
+            : comment.isError
+            ? role === 'viewer'
+              ? 'A viewer may change nothing.'
+              : commentText.trim() === ''
+              ? 'A comment cannot be empty.'
+              : 'This comment could not be added.'
             : remind.isError
             ? role === 'viewer'
               ? 'A viewer may change nothing.'
