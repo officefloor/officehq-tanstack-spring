@@ -315,7 +315,7 @@ public class Person {
 
     /** Whether the claim counts toward the person's live totals on the sheet's today: a counting
      *  status, except an OPEN (or PENDING) claim not bound by a statement that is dated within one of
-     *  their holds, or whose person's retirement date the sheet's today has reached. */
+     *  whose person's retirement date the sheet's today has reached (a hold takes nothing out). */
     public boolean countsLive(Claim claim, LocalDate today) {
         ClaimStatus status = claim.getStatus();
         if (!status.counts()) {
@@ -324,18 +324,18 @@ public class Person {
         return !isHeld(claim, today);
     }
 
-    /** Whether a hold or the person's retirement takes the claim out of the live totals on the
-     *  sheet's today: an OPEN or PENDING claim not bound by a statement, dated within one of their
-     *  holds or with the sheet's today on or after their retirement date. */
+    /** Whether the person's retirement takes the claim out of the live totals on the sheet's
+     *  today: an OPEN or PENDING claim not bound by a statement, with the sheet's today on or after
+     *  their retirement date. A hold (the person's or the claim's) takes nothing out of any total;
+     *  it only takes the person's cut in the pools. */
     public boolean isHeld(Claim claim, LocalDate today) {
         ClaimStatus status = claim.getStatus();
         boolean bound = claim.isStated();
-        return status.isOpen() && !bound && (claim.isHeld() || isHeldOn(claim.getDate()) || hasRetiredBy(today));
+        return status.isOpen() && !bound && hasRetiredBy(today);
     }
 
     /** Whether the claim counts toward the person's claimed on the sheet's today: as
-     *  {@link #countsLive}, except a hold (the person's or the claim's) does not take it out — only
-     *  the due figures leave while held. */
+     *  {@link #countsLive}. */
     public boolean countsClaimed(Claim claim, LocalDate today) {
         ClaimStatus status = claim.getStatus();
         if (!status.counts()) {

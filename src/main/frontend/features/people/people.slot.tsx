@@ -396,7 +396,7 @@ function People({ sheetId }: { sheetId: string }) {
             const byId = new Map((people.data ?? []).map((q) => [q.id, q]));
             return sortedPeople((people.data ?? []).filter((p) => showRetired || !p.retired)).map((p) => {
             const own = (claims.data ?? []).filter((c) => c.personId === p.id);
-            // While held, the person's OPEN claims leave their due-total, but still count in claimed.
+            // A hold takes nothing out of the person's totals.
             const live = liveClaims(own, [p], today);
             // The due-total is the sum of the counted claims' rounded figures (see personDueCents).
             const late = overdue(live, lateTerms, () => p.grades, (c) => claimDueCents(c, rates, p.grades, floor, lateTerms));

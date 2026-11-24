@@ -109,7 +109,7 @@ public class RollupService {
                 if (claim.getCorrects() == null) {
                     claimed = claimed.add(claim.getAmount());
                 }
-                // A held claim still counts in claimed; only its due figures leave the totals.
+                // A held claim counts in every total, as any other claim.
                 if (!person.countsLive(claim, today.orElse(null))) {
                     continue;
                 }

@@ -60,7 +60,7 @@ export function sheetFigures(data: { today: string; people: Person[]; claims: Cl
 export function useSheetTotals(sheetId: string) {
   const people = usePeople(sheetId).data ?? [];
   const today = useSheetToday();
-  // A held person's OPEN claims count in no total.
+  // A retired person's OPEN claims count in no total (a hold takes nothing out).
   const allClaims = useClaims(sheetId).data ?? [];
   const claims = liveClaims(allClaims, people, today);
   const rates = useRates(sheetId).data;

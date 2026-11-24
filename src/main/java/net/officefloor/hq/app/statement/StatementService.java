@@ -90,7 +90,7 @@ public class StatementService {
         boolean anyFigure = false;
         int count = 0;
         for (Claim claim : own) {
-            // A held (or retired, from the retirement date) person's OPEN and PENDING claims count in no total, so the statement neither counts nor binds them.
+            // A retired (from the retirement date) person's OPEN and PENDING claims count in no total, so the statement neither counts nor binds them.
             // A deferred claim counts in no total either, and is left unbound.
             if (!person.countsLive(claim, today) || claim.isDeferredOn(today)) {
                 claim.setStated(false);
@@ -189,7 +189,7 @@ public class StatementService {
             ClaimStatus status = line == null ? null : line.getStatus();
             boolean bound = status != null && boundThen.containsKey(claim.getId());
             boolean held = status != null && status.isOpen() && !bound
-                    && (claim.isHeld() || person.isHeldOn(claim.getDate(), asOf) || person.hasRetiredBy(asOf, true));
+                    && person.hasRetiredBy(asOf, true);
             boolean deferred = status == ClaimStatus.OPEN && claim.getDeferredUntil() != null
                     && claim.getDeferredOn() != null && !claim.getDeferredOn().isAfter(asOf)
                     && asOf.isBefore(claim.getDeferredUntil());

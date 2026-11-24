@@ -216,36 +216,25 @@ export function watchPerson(sheetId: string, id: number, on: boolean, user: stri
 }
 
 /** The claims that count in live totals for their people: a deferred claim is left out, and a
- *  person's OPEN and PENDING claims dated within one of their holds (or held themselves), unless a
- *  statement binds them. */
+ *  retired person's OPEN and PENDING claims from the day the sheet's today reaches their retirement
+ *  date, unless a statement binds them. A hold (a person's or a claim's) takes nothing out of any
+ *  total; it only takes the person's cut in the pools. */
 export function liveClaims<C extends { personId: number; status: string; date: string; stated: boolean; deferred?: boolean; held?: boolean }>(
   claims: C[], people: Person[], today: string): C[] {
-  return countedClaims(claims, people, today, true);
-}
-
-/** The claims that count in their people's claimed (and the claimed-total): as liveClaims, except a
- *  hold (a person's or a claim's) does not take a claim out — only the due figures leave while held. */
-export function claimedClaims<C extends { personId: number; status: string; date: string; stated: boolean; deferred?: boolean; held?: boolean }>(
-  claims: C[], people: Person[], today: string): C[] {
-  return countedClaims(claims, people, today, false);
-}
-
-function countedClaims<C extends { personId: number; status: string; date: string; stated: boolean; deferred?: boolean; held?: boolean }>(
-  claims: C[], people: Person[], today: string, holdsCount: boolean): C[] {
   const byId = new Map(people.map((p) => [p.id, p]));
   return claims.filter((c) => {
     if (c.deferred) return false;
     if (c.status !== 'OPEN' && c.status !== 'PENDING') return true;
     if (c.stated) return true;
-    // A held claim, as a held person's claims.
-    if (holdsCount && c.held) return false;
     const person = byId.get(c.personId);
-    // From the day the sheet's today reaches the person's retirement date, as a hold would.
-    if (person?.retiredFrom != null && today !== '' && person.retiredFrom <= today) return false;
-    if (!holdsCount) return true;
-    const holds = person?.holds ?? [];
-    return !holds.some((h) => h.from <= c.date && (h.to === null || c.date <= h.to));
+    return !(person?.retiredFrom != null && today !== '' && person.retiredFrom <= today);
   });
+}
+
+/** The claims that count in their people's claimed (and the claimed-total): as liveClaims. */
+export function claimedClaims<C extends { personId: number; status: string; date: string; stated: boolean; deferred?: boolean; held?: boolean }>(
+  claims: C[], people: Person[], today: string): C[] {
+  return liveClaims(claims, people, today);
 }
 
 /** The sheet's people, in list order (by position; a new person goes to the end). */
