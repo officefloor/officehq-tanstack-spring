@@ -1100,7 +1100,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
                 {action}{' '}
                 <input
                   data-testid={`setting-perm-${action}`}
-                  placeholder={action === 'reassign' || action === 'reopen' ? 'steward' : 'clerk,steward'}
+                  placeholder={action === 'reassign' || action === 'reopen' ? 'steward' : action === 'today' ? 'clerk,steward,restricted' : 'clerk,steward'}
                   value={edits.perms[action] ?? permShown(action)}
                   onFocus={() => (edits.perms[action] ?? null) === null && changePerm(action, permShown(action))}
                   onChange={(e) => changePerm(action, e.target.value)}

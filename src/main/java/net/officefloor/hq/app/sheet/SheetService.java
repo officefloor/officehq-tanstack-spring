@@ -7,10 +7,13 @@ import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.person.PersonSnapshot;
 import net.officefloor.hq.app.person.PersonSnapshotRepository;
 import net.officefloor.hq.app.role.Delegations;
+import net.officefloor.hq.app.role.Permission;
 import net.officefloor.hq.app.role.Role;
+import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.role.SheetRole;
 import net.officefloor.hq.app.role.SheetRoleRepository;
 import net.officefloor.hq.app.rollup.RollupService;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -35,10 +38,14 @@ public class SheetService {
     private final Audit audit;
     private final PersonSnapshotRepository snapshots;
     private final net.officefloor.hq.app.person.PersonRepository people;
+    /** The role service (it depends on this one, so it is looked up when needed). */
+    private final ObjectProvider<RoleService> roleService;
 
     public SheetService(SheetRepository sheets, RollupService rollup, SheetRoleRepository roles,
             ApplicationEventPublisher events, Delegations delegations, Audit audit,
-            PersonSnapshotRepository snapshots, net.officefloor.hq.app.person.PersonRepository people) {
+            PersonSnapshotRepository snapshots, net.officefloor.hq.app.person.PersonRepository people,
+            ObjectProvider<RoleService> roleService) {
+        this.roleService = roleService;
         this.people = people;
         this.snapshots = snapshots;
         this.audit = audit;
@@ -343,6 +350,9 @@ public class SheetService {
     @Transactional
     public Sheet setToday(String id, String user, LocalDate today) {
         requireWriter(id, user);
+        // The permission matrix decides which roles may change the sheet's today.
+        roleService.getObject().requireAllowed(id, user, Permission.TODAY,
+                "Your role may not change the sheet's today");
         Sheet sheet = lock(id, user);
         RollupService.Snapshot before = rollup.snapshot(id);
         // Each person's due-total as it stood on the day being left, in list order.

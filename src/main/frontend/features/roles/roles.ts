@@ -81,7 +81,7 @@ export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: st
    *  by from-date ascending; a null value is blank. */
   dated?: Record<string, DatedValue[]>;
   /** The permission matrix: each action's roles as a comma separated list, blank for the standing
-   *  rule (open, settle, void and close by clerk and steward; reassign and reopen by steward). */
+   *  rule (open, settle, void and close by clerk and steward; reassign and reopen by steward; today by anyone but a viewer). */
   permissions?: Record<string, string> };
 
 /** A dated setting's value from its from-date (yyyy-mm-dd). */
@@ -123,7 +123,7 @@ export function fiscalYearOf(day: string, startMonth: number): string {
 export const ROLES = ['clerk', 'steward', 'viewer', 'restricted'] as const;
 
 /** The actions the permission matrix governs; each is the setting perm-<action>. */
-export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
+export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen', 'today'] as const;
 
 /** A roles list as entered: blank, or roles separated by commas. */
 export function isRolesList(v: string): boolean {
