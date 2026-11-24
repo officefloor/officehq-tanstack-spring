@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HomeTop } from '../../slots/defs/homeTop';
 import { useCurrentUser } from '../session/session';
-import { loadSheet, sheetKey, useSheet, useSheetId } from './sheet';
+import { loadSheet, saveToday, sheetKey, useSheet, useSheetId } from './sheet';
 
 // Choose a sheet by typing its id and loading it. Loading an id (again) re-reads everything kept
 // for that sheet from the store; an id never loaded before starts an empty sheet.
@@ -18,6 +18,16 @@ function SheetChooser() {
       queryClient.setQueryData(sheetKey(loaded.id), loaded);
       setSheetId(loaded.id);
       await queryClient.invalidateQueries({ queryKey: sheetKey(loaded.id) });
+    },
+  });
+
+  const [todayInput, setTodayInput] = useState('');
+  const today = useMutation({
+    mutationFn: (date: string) => saveToday(sheet.data!.id, date.trim(), user),
+    onSuccess: async (saved) => {
+      queryClient.setQueryData(sheetKey(saved.id), saved);
+      // Everything on the sheet that depends on the date is re-read under the sheet's key.
+      await queryClient.invalidateQueries({ queryKey: sheetKey(saved.id) });
     },
   });
 
@@ -39,22 +49,55 @@ function SheetChooser() {
             onChange={(e) => {
               setInput(e.target.value);
               load.reset();
+              today.reset();
             }}
           />
         </label>{' '}
-        <button type="submit" data-testid="sheet-load" disabled={load.isPending}>
+        <button
+          type="submit"
+          data-testid="sheet-load"
+          disabled={load.isPending}
+          onClick={() => today.reset()}
+        >
           Load
         </button>
-        {load.isError && (
+        {(load.isError || today.isError) && (
           <span data-testid="sheet-error" role="alert">
-            That sheet id cannot be loaded.
+            {today.isError ? 'That date cannot be set as today.' : 'That sheet id cannot be loaded.'}
           </span>
         )}
       </form>
       {sheet.data && (
-        <p>
-          Sheet: <strong data-testid="sheet-current-id">{sheet.data.id}</strong>
-        </p>
+        <>
+          <p>
+            Sheet: <strong data-testid="sheet-current-id">{sheet.data.id}</strong> — today{' '}
+            <strong data-testid="sheet-today">{sheet.data.today}</strong>
+          </p>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              load.reset();
+              today.reset();
+              today.mutate(todayInput);
+            }}
+          >
+            <label>
+              Today{' '}
+              <input
+                data-testid="sheet-today-input"
+                type="date"
+                value={todayInput}
+                onChange={(e) => {
+                  setTodayInput(e.target.value);
+                  today.reset();
+                }}
+              />
+            </label>{' '}
+            <button type="submit" data-testid="sheet-today-save" disabled={today.isPending}>
+              Set today
+            </button>
+          </form>
+        </>
       )}
     </section>
   );

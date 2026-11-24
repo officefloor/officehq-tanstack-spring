@@ -3,7 +3,9 @@ import { asUser, postJson } from '../../api/http';
 import { asString, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 
-export type Sheet = { id: string };
+/** A sheet as the store holds it. `today` (YYYY-MM-DD) is the sheet's own today: every date
+ *  decision and every default date on the sheet uses it, never the real clock. */
+export type Sheet = { id: string; today: string };
 
 /** The active sheet id ('' when none is loaded). It lives in the URL, as `sheet`. */
 export function useSheetId(): [string, (id: string | undefined) => void] {
@@ -15,6 +17,15 @@ export const sheetKey = (id: string) => ['sheet', id] as const;
 
 export function loadSheet(id: string, user: string): Promise<Sheet> {
   return postJson<Sheet>(`/api/sheets/${encodeURIComponent(id)}/load`, {}, asUser(user));
+}
+
+export function saveToday(id: string, today: string, user: string): Promise<Sheet> {
+  return postJson<Sheet>(`/api/sheets/${encodeURIComponent(id)}/today`, { today }, asUser(user));
+}
+
+/** The active sheet's today ('' when no sheet is loaded). Use this for every default date. */
+export function useSheetToday(): string {
+  return useSheet().data?.today ?? '';
 }
 
 /** The active sheet as the store holds it. */
