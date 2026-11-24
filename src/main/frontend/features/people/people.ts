@@ -136,6 +136,12 @@ export function showAliases(p: Person): string {
   return [...(p.aliases ?? [])].sort(compareNames).join(', ');
 }
 
+/** Swaps the person with the one above (up) or below (down) them in the list; the top person cannot
+ *  move up nor the bottom one down. */
+export function movePerson(sheetId: string, id: number, direction: 'up' | 'down', user: string): Promise<void> {
+  return postJson<void>(`${base(sheetId)}/${id}/move`, { direction }, asUser(user));
+}
+
 /** Starts (on) or stops the signed-in user watching the person. */
 export function watchPerson(sheetId: string, id: number, on: boolean, user: string): Promise<Person> {
   return postJson<Person>(`${base(sheetId)}/${id}/watch`, { on }, asUser(user));
@@ -158,7 +164,7 @@ export function liveClaims<C extends { personId: number; status: string; date: s
   });
 }
 
-/** The sheet's people, in the order they were added. */
+/** The sheet's people, in list order (by position; a new person goes to the end). */
 export function usePeople(sheetId: string) {
   const [user] = useCurrentUser();
   return useQuery({

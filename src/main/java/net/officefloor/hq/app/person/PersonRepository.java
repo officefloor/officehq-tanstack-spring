@@ -5,12 +5,22 @@ import java.util.Optional;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface PersonRepository extends JpaRepository<Person, Long> {
 
-    /** The sheet's people in the order they were added. */
-    List<Person> findBySheetIdOrderByIdAsc(String sheetId);
+    /** The sheet's people in list order: by position (a new person goes to the end), then by id. */
+    List<Person> findBySheetIdOrderByPositionAscIdAsc(String sheetId);
+
+    /** The highest position on the sheet; 0 when it has no one. */
+    @Query("select coalesce(max(p.position), 0) from Person p where p.sheetId = ?1")
+    int maxPosition(String sheetId);
+
+    /** Sets a person's place in the list without raising their version (a move is not an edit). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update Person p set p.position = ?2 where p.id = ?1")
+    int setPosition(Long id, int position);
 
     Optional<Person> findByIdAndSheetId(Long id, String sheetId);
 

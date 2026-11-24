@@ -95,7 +95,7 @@ public class RollupService {
         Optional<LocalDate> today = sheet.map(Sheet::getToday);
         List<Rate> sheetRates = rates.ratesFor(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
-        for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
+        for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
             BigDecimal claimed = ZERO;
             BigDecimal due = ZERO;
             BigDecimal overdue = ZERO;
@@ -140,7 +140,7 @@ public class RollupService {
         Sheet sheet = sheets.findById(sheetId).orElse(null);
         Map<Long, Person> byId = new LinkedHashMap<>();
         Map<Long, BigDecimal> dues = new LinkedHashMap<>();
-        for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
+        for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
             byId.put(person.getId(), person);
             dues.put(person.getId(), ZERO);
         }

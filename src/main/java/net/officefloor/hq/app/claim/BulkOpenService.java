@@ -34,10 +34,10 @@ public class BulkOpenService {
             // A viewer, or anyone on an archived sheet, changes nothing: every selected claim is refused.
             return new Result(0, wanted.size());
         }
-        // People are listed in the order they were added (by id).
+        // People in list order (by position), each person's claims newest first.
         List<Claim> selected = claimService.list(sheetId, user).stream()
                 .filter(c -> wanted.contains(c.getId()))
-                .sorted(Comparator.comparing(Claim::getPersonId).thenComparing(Claim::getListOrder, Comparator.nullsLast(Comparator.reverseOrder())).thenComparing(Claim::getId, Comparator.reverseOrder()))
+                .sorted(claimService.listOrder(sheetId))
                 .toList();
         int opened = 0;
         for (Claim c : selected) {

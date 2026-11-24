@@ -191,6 +191,7 @@ public class PersonTransferService {
 
         // The person moves, with their grades, terms, contact and aliases.
         person.moveToSheet(to);
+        person.setPosition(people.maxPosition(to) + 1);
         people.saveAndFlush(person);
         for (PersonAlias a : own) {
             a.setSheetId(to);

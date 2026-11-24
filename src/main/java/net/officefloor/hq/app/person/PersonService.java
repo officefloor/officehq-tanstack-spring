@@ -49,7 +49,7 @@ public class PersonService {
     @Transactional
     public List<Person> list(String sheetId, String user) {
         sheets.load(sheetId, user);
-        return people.findBySheetIdOrderByIdAsc(sheetId);
+        return people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
     }
 
     /** How many statements were taken for a person, and the last one (null when none). */
@@ -154,7 +154,7 @@ public class PersonService {
         Set<String> used = new HashSet<>();
         people.findBySheetIdIn(tree).forEach(p -> used.add(key(p.getName())));
         aliases.findBySheetIdIn(tree).forEach(a -> used.add(key(a.getAlias())));
-        for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
             if (used.contains(key(p.getName()))) {
                 ids.add(p.getId());
             }
@@ -253,6 +253,7 @@ public class PersonService {
         Person person = new Person(sheetId, trimmed, grade, today);
         person.setTerms(terms);
         person.setContact(key);
+        person.setPosition(people.maxPosition(sheetId) + 1);
         Person saved = save(person);
         audit.recordChange(entry("PERSON_ADDED", sheetId, user, saved, today)
                 + (terms != null ? " terms=" + terms : "")
@@ -348,6 +349,44 @@ public class PersonService {
                 + " name=" + saved.getName() + " from=" + start);
         rollup.recordMoves(sheetId, user, before);
         return saved;
+    }
+
+    /** Swaps the person with the one above (up) or below (down) them in the list. The top person
+     *  cannot move up nor the bottom one down (409), writing nothing. Returns their new position,
+     *  counting from 1. */
+    @Transactional
+    public int move(String sheetId, String user, long id, boolean up) {
+        sheets.lock(sheetId, user);
+        List<Person> list = people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
+        int at = -1;
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i).getId().equals(id)) {
+                at = i;
+            }
+        }
+        if (at < 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person");
+        }
+        int other = up ? at - 1 : at + 1;
+        if (other < 0 || other >= list.size()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    up ? "the top person cannot move up" : "the bottom person cannot move down");
+        }
+        String name = list.get(at).getName();
+        java.util.Collections.swap(list, at, other);
+        // Positions are renumbered 1..n in the new order (only the changed ones are written).
+        List<long[]> changes = new java.util.ArrayList<>();
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i).getPosition() != i + 1) {
+                changes.add(new long[] {list.get(i).getId(), i + 1});
+            }
+        }
+        for (long[] c : changes) {
+            people.setPosition(c[0], (int) c[1]);
+        }
+        audit.recordChange("PERSON_MOVED sheet=" + sheetId + " by=" + user + " name=" + name
+                + " position=" + (other + 1));
+        return other + 1;
     }
 
     /** The person's audit line, with the grade in force on the sheet's today. */

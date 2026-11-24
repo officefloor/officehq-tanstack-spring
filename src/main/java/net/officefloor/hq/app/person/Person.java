@@ -50,6 +50,11 @@ public class Person {
     @Column(name = "contact")
     private String contact;
 
+    /** The person's place in the sheet's list (people are listed by it, then by id); a new person
+     *  goes to the end. Changed only by a move, which leaves the version as it is. */
+    @Column(name = "position", nullable = false)
+    private int position;
+
     /** Raised on every save; an edit made from an older version is refused. */
     @Version
     @Column(name = "version", nullable = false)
@@ -83,6 +88,10 @@ public class Person {
     }
 
     public LocalDate getAddedOn() { return addedOn; }
+
+    public int getPosition() { return position; }
+
+    public void setPosition(int position) { this.position = position; }
 
     /** Whether the person had been added by the end of the date. */
     public boolean addedBy(LocalDate date) { return addedOn == null || !addedOn.isAfter(date); }

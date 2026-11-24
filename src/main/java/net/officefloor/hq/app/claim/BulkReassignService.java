@@ -37,7 +37,7 @@ public class BulkReassignService {
         }
         List<Claim> selected = claimService.list(sheetId, user).stream()
                 .filter(c -> wanted.contains(c.getId()))
-                .sorted(Comparator.comparing(Claim::getPersonId).thenComparing(Claim::getListOrder, Comparator.nullsLast(Comparator.reverseOrder())).thenComparing(Claim::getId, Comparator.reverseOrder()))
+                .sorted(claimService.listOrder(sheetId))
                 .toList();
         int moved = 0;
         for (Claim c : selected) {

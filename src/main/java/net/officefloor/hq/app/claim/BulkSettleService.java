@@ -49,7 +49,7 @@ public class BulkSettleService {
         }
         List<Claim> selected = claimService.list(sheetId, user).stream()
                 .filter(c -> wanted.contains(c.getId()))
-                .sorted(Comparator.comparing(Claim::getPersonId).thenComparing(Claim::getListOrder, Comparator.nullsLast(Comparator.reverseOrder())).thenComparing(Claim::getId, Comparator.reverseOrder()))
+                .sorted(claimService.listOrder(sheetId))
                 .toList();
         if (selected.size() != wanted.size()) {
             // A selected id that is not a claim of this sheet is refused, and so then is every one.

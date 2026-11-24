@@ -6,7 +6,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
-import { GRADES, addAlias, mergePerson, transferPerson, showAliases, addPatron, bulkGradePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, cancelStatement, watchPerson, addHold, updatePerson, usePeople, importPeople } from './people';
+import { GRADES, addAlias, mergePerson, transferPerson, showAliases, addPatron, bulkGradePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, cancelStatement, watchPerson, movePerson, addHold, updatePerson, usePeople, importPeople } from './people';
 import type { BulkGradeResult, ImportResult, Person, PersonInput } from './people';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
 import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
@@ -28,7 +28,7 @@ const showContact = (p: Person) => p.contact ?? '';
 const EMPTY: PersonInput = { name: '', grade: 'A', gradeFrom: '', terms: '', contact: '' };
 
 // The people on the sheet: one form adds a person, or, with a person's editor open, saves their
-// changes. The list shows everyone in the order they were added.
+// changes. The list shows everyone by their position in it (a new person goes to the end).
 function People({ sheetId }: { sheetId: string }) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
@@ -332,6 +332,9 @@ function People({ sheetId }: { sheetId: string }) {
               </td>
               <td data-testid="person-backing">
                 {fromCents(backingCents(p, claims.data ?? [], today))}
+              </td>
+              <td>
+                <PersonMove sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
               </td>
               <td>
                 <PersonWatch sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
@@ -797,6 +800,41 @@ function ImportPeople({ sheetId }: { sheetId: string }) {
         </span>
       )}
     </form>
+  );
+}
+
+// Moves a person up or down the list: swaps them with the one above or below. The top person
+// cannot move up nor the bottom one down, which shows the row's error.
+function PersonMove({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const move = useMutation({
+    mutationFn: (direction: 'up' | 'down') => movePerson(sheetId, p.id, direction, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+    },
+  });
+  const press = (direction: 'up' | 'down') => {
+    onAction('move');
+    move.reset();
+    move.mutate(direction);
+  };
+  return (
+    <>
+      <button type="button" data-testid="person-move-up" aria-label={`Move ${p.name} up`}
+        disabled={move.isPending} onClick={() => press('up')}>
+        ↑
+      </button>{' '}
+      <button type="button" data-testid="person-move-down" aria-label={`Move ${p.name} down`}
+        disabled={move.isPending} onClick={() => press('down')}>
+        ↓
+      </button>
+      {move.isError && lastAction === 'move' && (
+        <span data-testid="person-error" role="alert">
+          The person cannot move that way (the top person cannot move up, nor the bottom one down).
+        </span>
+      )}
+    </>
   );
 }
 

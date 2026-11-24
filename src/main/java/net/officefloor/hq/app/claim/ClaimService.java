@@ -70,6 +70,20 @@ public class ClaimService {
         return claims.findBySheetIdOrderByListOrderDesc(sheetId);
     }
 
+    /** Claims in list order: their people in list order (by position), each person's claims newest
+     *  first (as the list shows them). */
+    @Transactional
+    public java.util.Comparator<Claim> listOrder(String sheetId) {
+        java.util.Map<Long, Integer> place = new java.util.HashMap<>();
+        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
+            place.put(p.getId(), place.size());
+        }
+        return java.util.Comparator.<Claim, Integer>comparing(c -> place.getOrDefault(c.getPersonId(), Integer.MAX_VALUE))
+                .thenComparing(Claim::getPersonId)
+                .thenComparing(Claim::getListOrder, java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder()))
+                .thenComparing(Claim::getId, java.util.Comparator.reverseOrder());
+    }
+
     /** Adds a claim for a person on the sheet; a blank date takes the entry date (when set) or the sheet's today. */
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note) {

@@ -69,7 +69,7 @@ public class PoolService {
     @Transactional
     public List<PoolLine> list(String sheetId, String user) {
         BigDecimal sheetPot = sheets.load(sheetId, user).getPot();
-        Map<Long, Person> byId = people.findBySheetIdOrderByIdAsc(sheetId).stream()
+        Map<Long, Person> byId = people.findBySheetIdOrderByPositionAscIdAsc(sheetId).stream()
                 .collect(Collectors.toMap(Person::getId, Function.identity()));
         List<Pool> all = pools.findBySheetIdOrderByIdAsc(sheetId);
         Map<Long, Pool> poolsById = all.stream().collect(Collectors.toMap(Pool::getId, Function.identity()));

@@ -103,6 +103,8 @@ public class PersonController {
     public record AliasRequest(@NotBlank @Size(max = 200) String alias) {}
 
     /** Whether the signed-in user is to watch the person (true) or stop watching (false). */
+    public record MoveRequest(@NotNull @Pattern(regexp = "up|down") String direction) {}
+
     public record WatchRequest(@NotNull Boolean on) {}
 
     /** The date to retire from; blank takes the sheet's today. */
@@ -250,6 +252,18 @@ public class PersonController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid TransferRequest body) {
         transfers.transfer(sheetId, user.trim(), id, body.toSheetId());
+    }
+
+    /** Swaps the person with the one above (up) or below (down) them in the list; the top person
+     *  cannot move up nor the bottom one down (409). */
+    @PostMapping("/{id}/move")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void move(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid MoveRequest body) {
+        service.move(sheetId, user.trim(), id, body.direction().equals("up"));
     }
 
     @PostMapping("/{id}/watch")
