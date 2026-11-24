@@ -1,0 +1,64 @@
+{
+  "checkpoint": 166,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp166_crews",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet has crews: a name (unique, not blank) and a lead chosen from the people, from a form\n(CREW_ADDED name=<name> lead=<person>); members added from the crew's row (CREW_MEMBER_ADDED\ncrew=<crew> name=<person>; the lead, or a person already in the crew, is refused with an error on\nthe crew). Show for each crew its lead and its due-total: the lead's and the members' due-totals\nadded up, n/a skipped.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet has crews: a name (unique, not blank) and a lead chosen from the people, from a form\n(CREW_ADDED name=<name> lead=<person>); members added from the crew's row (CREW_MEMBER_ADDED\ncrew=<crew> name=<person>; the lead, or a person already in the crew, is refused with an error on\nthe crew). Show for each crew its lead and its due-total: the lead's and the members' due-totals\nadded up, n/a skipped.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "c30c0fc9dfd13cafa865f386b90a7a0f4de625ae",
+  "reset_sha": "",
+  "preagent_sha": "eb7a60151879a9c11e425dfe69252843cd4b2495",
+  "prev_sha": "eb7a60151879a9c11e425dfe69252843cd4b2495",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.1021498,
+    "input_tokens": 48,
+    "output_tokens": 17369,
+    "cache_read_tokens": 1190609,
+    "cache_creation_tokens": 64557,
+    "num_turns": 25,
+    "duration_ms": 377981,
+    "duration_api_ms": 148027,
+    "model": "claude-opus-5-5",
+    "session_id": "ea8cfd4f-dc89-476d-8b1c-e648ccc336c7",
+    "stop_reason": "success",
+    "result_text": "Crews are in, and `bin/e2e` passes all 4 tests in the spec (the main \"crews\" test and scenarios 1\u20133).\n\n**What a user can do now**\n- **Add a crew:** a form takes a name and a lead picked from the sheet's people. It's refused with an error if the name is blank or already used. A successful add writes `CREW_ADDED \u2026 name=<name> lead=<person>` to the audit file.\n- **Add members:** each crew's row has a person picker. Picking the lead, or someone already in the crew, is refused with an error on that crew. A successful add writes `CREW_MEMBER_ADDED \u2026 crew=<crew> name=<person>`.\n- **Crew row:** shows the lead and the crew's due-total, which is the lead's and members' due-totals added up, skipping any that are n/a.\n\n**How it's built**\n- **Database:** a new migration, `V88__crew.sql`, adds a `crew` table and a `crew_member` table. The name is unique per sheet, and a person can be in a crew only once.\n- **Server:** a new `crew` package that copies the existing pools feature: controller, service, entities and repositories at `/api/sheets/{id}/crews`.\n- **Screen:** the new crews section is in `features/crews/`. The crew due-total is worked out on the page from the same per-person due-totals the people table shows. I moved that calculation out of `people.slot.tsx` into a shared hook (`features/people/due.ts`) so both use it. The people table should behave exactly as before.\n\n**Choices I made where the request was silent** \u2014 check these:\n- **Transfer:** a person who leads a crew can no longer be transferred to another sheet; the transfer is refused. A member who is transferred is simply removed from their crews. Refusing keeps every crew with a lead, but it is a new rule on an existing action. The alternative is to delete the crew.\n- **Merge:** when a person is merged into someone else, any crew they lead gets the other person as lead. Their memberships move across, and are dropped where they would duplicate a member or the lead.\n- **Sheet clone:** crews and their members are copied to the new sheet.\n- **No due-totals:** a crew whose people are all n/a shows `0.00`, not `n/a`.\n\nNone of the tests exercise transfer, merge or clone for people in crews.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.1021498,
+        "num_turns": 25,
+        "duration_ms": 377981,
+        "duration_api_ms": 148027,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp166.agent.jsonl",
+  "agent_diff_file": "cp166.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
