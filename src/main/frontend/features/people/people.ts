@@ -52,6 +52,9 @@ export type Person = {
   clashing?: boolean;
   /** The sheet they were transferred from (null: never transferred). */
   origin?: string | null;
+  /** A steward's flag: its reason and last day in force (YYYY-MM-DD; both null: never flagged). */
+  flagReason?: string | null;
+  flagUntil?: string | null;
 };
 /** A hold on a person, from its from-date to its to-date (YYYY-MM-DD, both inclusive; null: no end). */
 export type Hold = { from: string; to: string | null };
@@ -182,6 +185,17 @@ export function showAliases(p: Person): string {
  *  move up nor the bottom one down. */
 export function movePerson(sheetId: string, id: number, direction: 'up' | 'down', user: string): Promise<void> {
   return postJson<void>(`${base(sheetId)}/${id}/move`, { direction }, asUser(user));
+}
+
+/** The person's flag reason while it is in force on the day (on or before its until-date); blank
+ *  otherwise. While in force only a steward may open their claims. */
+export function flagShown(p: Person, today: string): string {
+  return p.flagReason && p.flagUntil && today <= p.flagUntil ? p.flagReason : '';
+}
+
+/** A steward flags the person with a reason until a date (blank: the sheet's today). */
+export function flagPerson(sheetId: string, id: number, reason: string, until: string, user: string): Promise<Person> {
+  return postJson<Person>(`${base(sheetId)}/${id}/flag`, { reason, until: until.trim() === '' ? null : until.trim() }, asUser(user));
 }
 
 /** Starts (on) or stops the signed-in user watching the person. */

@@ -36,7 +36,7 @@ public class PersonController {
             String statedTotal, LocalDate statementDate, boolean retired, LocalDate retiredFrom,
             List<RetirementView> retirements, boolean held, List<HoldView> holds, List<Long> patronIds, boolean watched, Integer terms, String contact,
             List<String> aliases, boolean clashing, String origin, List<String> tags, List<SnapshotView> snapshots,
-            List<StatementLineView> statementLines) {
+            List<StatementLineView> statementLines, String flagReason, LocalDate flagUntil) {
         static PersonView of(Person p, LocalDate today, Statements s, List<Long> patronIds, boolean watched,
                 List<String> aliases, boolean clashing) {
             Statement last = s.last();
@@ -50,7 +50,8 @@ public class PersonController {
                     p.getSnapshots().stream().map(SnapshotView::of).toList(),
                     s.all().stream()
                             .sorted(java.util.Comparator.comparing(Statement::getTakenOn).thenComparing(Statement::getId))
-                            .map(StatementLineView::of).toList());
+                            .map(StatementLineView::of).toList(),
+                    p.getFlagReason(), p.getFlagUntil());
         }
 
         static PersonView of(Person p, LocalDate today) {
@@ -147,6 +148,10 @@ public class PersonController {
     public record MoveRequest(@NotNull @Pattern(regexp = "up|down") String direction) {}
 
     public record WatchRequest(@NotNull Boolean on) {}
+
+    /** A steward's flag: its reason (blank is refused) and the last day it is in force (blank: the
+     *  sheet's today). */
+    public record FlagRequest(@Size(max = 200) @Pattern(regexp = "[^\\r\\n]*") String reason, LocalDate until) {}
 
     /** The date to retire from; blank takes the sheet's today. */
     public record RetireRequest(LocalDate date) {}
@@ -364,6 +369,18 @@ public class PersonController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid WatchRequest body) {
         Person saved = service.watch(sheetId, user.trim(), id, body.on());
+        return view(sheetId, user.trim(), saved);
+    }
+
+    /** A steward flags the person with a reason until a date; anyone else (409) or a blank reason
+     *  (400) is refused, writing nothing. */
+    @PostMapping("/{id}/flag")
+    public PersonView flag(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid FlagRequest body) {
+        Person saved = service.flag(sheetId, user.trim(), id, body.reason(), body.until());
         return view(sheetId, user.trim(), saved);
     }
 

@@ -36,10 +36,12 @@ public class PersonService {
     private final PersonWatchRepository watches;
     private final PersonAliasRepository aliases;
     private final SheetTagRepository sheetTags;
+    private final net.officefloor.hq.app.role.RoleService roles;
 
     public PersonService(PersonRepository people, StatementRepository statements, SheetService sheets, Audit audit,
             RollupService rollup, PatronRepository patrons, PersonWatchRepository watches,
-            PersonAliasRepository aliases, SheetTagRepository sheetTags) {
+            PersonAliasRepository aliases, SheetTagRepository sheetTags, net.officefloor.hq.app.role.RoleService roles) {
+        this.roles = roles;
         this.sheetTags = sheetTags;
         this.people = people;
         this.aliases = aliases;
@@ -423,6 +425,28 @@ public class PersonService {
         audit.recordChange("PERSON_HELD sheet=" + sheetId + " by=" + user
                 + " name=" + saved.getName() + " from=" + start);
         rollup.recordMoves(sheetId, user, before);
+        return saved;
+    }
+
+    /** A steward flags the person with a reason until a date (blank: the sheet's today), replacing
+     *  any earlier flag. Anyone else is refused (409) and a blank reason (400), writing nothing. */
+    @Transactional
+    public Person flag(String sheetId, String user, long id, String reason, LocalDate until) {
+        LocalDate today = sheets.lock(sheetId, user).getToday();
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        if (!roles.isSteward(sheetId, user)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward may flag a person");
+        }
+        String trimmed = reason == null ? "" : reason.strip();
+        if (trimmed.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a reason is required");
+        }
+        LocalDate last = until != null ? until : today;
+        person.flag(trimmed, last);
+        Person saved = save(person);
+        audit.recordChange("PERSON_FLAGGED sheet=" + sheetId + " by=" + user
+                + " name=" + saved.getName() + " reason=" + trimmed + " until=" + last);
         return saved;
     }
 

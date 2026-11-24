@@ -324,6 +324,13 @@ public class ClaimService {
             case VOID -> "void";
             case DRAFT, DELETED, REVIEW -> throw new IllegalStateException();
         });
+        // While the person's flag is in force (the sheet's today on or before its until-date), only a
+        // steward may open their claim.
+        if (next == ClaimStatus.OPEN && !roles.isSteward(sheetId, user)
+                && people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                        .map(p -> p.isFlaggedOn(sheet.getToday())).orElse(false)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the person is flagged: only a steward may open their claim");
+        }
         // A SETTLED claim is voided only by a steward, within 7 days of its settlement (by the sheet's
         // today, against the status log's last SETTLED date); its frozen figure leaves every total.
         boolean reversing = next == ClaimStatus.VOID && claim.getStatus() == ClaimStatus.SETTLED;

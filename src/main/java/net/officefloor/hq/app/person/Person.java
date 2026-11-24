@@ -56,6 +56,14 @@ public class Person {
     @Column(name = "contact")
     private String contact;
 
+    /** The reason a steward flagged the person (null: never flagged). */
+    @Column(name = "flag_reason")
+    private String flagReason;
+
+    /** The last day the flag is in force, by the sheet's today (null: never flagged). */
+    @Column(name = "flag_until")
+    private LocalDate flagUntil;
+
     /** The person's tags: lower-cased, without repeats, sorted and comma separated; '' when none.
      *  A claim counts in a tag's total when it or its person carries the tag. */
     @Column(name = "tags", nullable = false)
@@ -233,6 +241,21 @@ public class Person {
     }
 
     public String getContact() { return contact; }
+
+    public String getFlagReason() { return flagReason; }
+
+    public LocalDate getFlagUntil() { return flagUntil; }
+
+    /** Flags the person with the reason until the date (inclusive). */
+    public void flag(String reason, LocalDate until) {
+        this.flagReason = reason;
+        this.flagUntil = until;
+    }
+
+    /** Whether the person's flag is in force on the day: on or before its until-date. */
+    public boolean isFlaggedOn(LocalDate day) {
+        return flagReason != null && flagUntil != null && !day.isAfter(flagUntil);
+    }
 
     public void setContact(String contact) { this.contact = contact; }
 

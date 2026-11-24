@@ -9,7 +9,7 @@ import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
 import { downloadCsv } from '../../api/csv';
-import { GRADES, compareNames, addAlias, mergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, movePerson, addHold, updatePerson, usePeople, importPeople } from './people';
+import { GRADES, compareNames, addAlias, mergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, flagPerson, flagShown, movePerson, addHold, updatePerson, usePeople, importPeople } from './people';
 import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
 import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkRedateClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, tagsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
@@ -358,6 +358,7 @@ function People({ sheetId }: { sheetId: string }) {
             <th>Patrons</th>
             {shows('backing') && <th>Backing</th>}
             <th>Watched</th>
+            <th>Flag</th>
             <th />
             <th>Retire</th>
             <th>Statements</th>
@@ -465,6 +466,9 @@ function People({ sheetId }: { sheetId: string }) {
               </td>
               <td>
                 <PersonWatch sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
+              </td>
+              <td>
+                <PersonFlag sheetId={sheetId} person={p} today={today} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
               </td>
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>
@@ -1117,6 +1121,64 @@ function PersonWatch({ sheetId, person: p, lastAction, onAction }: { sheetId: st
       {watch.isError && lastAction === 'watch' && (
         <span data-testid="person-error" role="alert">
           The watch could not be changed.
+        </span>
+      )}
+    </>
+  );
+}
+
+// A steward flags a person with a reason until a date (blank: the sheet's today). While the sheet's
+// today is on or before that date the row shows the reason and only a steward may open the person's
+// claims; after it the flag shows nothing and has no effect. Anyone else, or a blank reason, is refused.
+function PersonFlag({ sheetId, person: p, today, lastAction, onAction }: { sheetId: string; person: Person; today: string } & RowAction) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const [reason, setReason] = useState('');
+  const [until, setUntil] = useState('');
+  const flag = useMutation({
+    mutationFn: ({ r, u }: { r: string; u: string }) => flagPerson(sheetId, p.id, r, u, user),
+    onSuccess: async () => {
+      setReason('');
+      setUntil('');
+      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+    },
+  });
+  return (
+    <>
+      <span data-testid="person-flag-shown">{flagShown(p, today)}</span>{' '}
+      <input
+        data-testid="person-flag-reason"
+        placeholder="reason"
+        value={reason}
+        onChange={(e) => {
+          setReason(e.target.value);
+          flag.reset();
+        }}
+      />{' '}
+      <input
+        data-testid="person-flag-until"
+        placeholder="yyyy-mm-dd"
+        value={until}
+        onChange={(e) => {
+          setUntil(e.target.value);
+          flag.reset();
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="person-flag"
+        disabled={flag.isPending}
+        onClick={() => {
+          onAction('flag');
+          flag.reset();
+          flag.mutate({ r: reason, u: until });
+        }}
+      >
+        Flag
+      </button>
+      {flag.isError && lastAction === 'flag' && (
+        <span data-testid="person-error" role="alert">
+          The person could not be flagged.
         </span>
       )}
     </>
