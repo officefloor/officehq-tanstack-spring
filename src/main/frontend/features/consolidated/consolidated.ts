@@ -18,6 +18,12 @@ export type Figures = {
   peopleCount: number;
   dueCents: bigint;
   overdueCents: bigint;
+  /** Each person's capped due-total (n/a left out), untrimmed. */
+  dueFigures: bigint[];
+  /** Each person's overdue-total, untrimmed. */
+  overdueFigures: bigint[];
+  /** Each person's name and aliases. */
+  names: string[][];
   /** Per grade: the due-totals of the people on it (retired people left out), added up. */
   gradeCents: Record<string, bigint>;
   /** Per status: how many of the sheet's claims have it. */

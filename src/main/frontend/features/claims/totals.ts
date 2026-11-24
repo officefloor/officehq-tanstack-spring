@@ -39,16 +39,17 @@ function dueAndOverdue(people: Person[], claims: Claim[], rates: Rate[] | undefi
     .filter((d): d is bigint => d !== undefined);
   const dueCents = trimmedSum(dues);
   // Every person's overdue-total is a figure (0 with nothing overdue).
-  const overdueCents = trimmedSum(people.map((p) => overdue(claims.filter((c) => c.personId === p.id), lateTerms, () => p.grades,
-    (c) => claimDueCents(c, rates, p.grades, floor, lateTerms)).cents));
-  return { dueCents, overdueCents };
+  const overdueFigures = people.map((p) => overdue(claims.filter((c) => c.personId === p.id), lateTerms, () => p.grades,
+    (c) => claimDueCents(c, rates, p.grades, floor, lateTerms)).cents);
+  const overdueCents = trimmedSum(overdueFigures);
+  return { dueCents, overdueCents, dueFigures: dues, overdueFigures };
 }
 
 /** One sheet's people count, due-total and overdue-total exactly as that sheet's own header shows
  *  them, from the sheet's data as read from the store and the sheet's own today. */
 export function sheetFigures(data: { today: string; people: Person[]; claims: Claim[]; rates: Rate[]; settings: Settings }) {
   const claims = liveClaims(data.claims, data.people, data.today);
-  const { dueCents, overdueCents } = dueAndOverdue(data.people, claims, data.rates, data.today,
+  const { dueCents, overdueCents, dueFigures, overdueFigures } = dueAndOverdue(data.people, claims, data.rates, data.today,
     floorCents(data.settings), lateTermsOf(data.settings, data.today), capCents(data.settings));
   // Per grade, as the sheet's summary shows it: the due-totals of the people on it on the sheet's
   // today (retired people left out), added up (n/a skipped); per status, how many claims have it.
@@ -63,7 +64,9 @@ export function sheetFigures(data: { today: string; people: Person[]; claims: Cl
     const live = liveClaims(data.claims.filter((c) => c.personId === p.id), [p], data.today);
     gradeCents[grade] += cappedCents(personDueCents(live, data.rates, p.grades, data.today, floor, lateTerms), cap) ?? 0n;
   }
-  return { peopleCount: data.people.length, dueCents, overdueCents, gradeCents, statusCounts: statusCounts(data.claims) };
+  // Each person's names (their name and aliases), so people can be matched across sheets.
+  const names = data.people.map((p) => [p.name, ...(p.aliases ?? [])]);
+  return { peopleCount: data.people.length, dueCents, overdueCents, dueFigures, overdueFigures, names, gradeCents, statusCounts: statusCounts(data.claims) };
 }
 
 // The sheet's totals: everyone's due-total added up (a person whose due-total is n/a is skipped),
@@ -124,7 +127,31 @@ export function useSheetTotals(sheetId: string) {
 
 /** Whether the two names are the same as names are compared: trimmed, ignoring case. */
 function sameName(a: string, b: string): boolean {
-  return a.trim().toLowerCase() === b.trim().toLowerCase();
+  return nameKey(a) === nameKey(b);
+}
+
+/** A name as names are compared: trimmed, case ignored. */
+export function nameKey(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+/** How many distinct people there are among the given ones (each given as their name and
+ *  aliases): people whose names or aliases match, as names are compared, are one person (and so,
+ *  in turn, is anyone matching either of them). */
+export function distinctPeople(people: string[][]): number {
+  const parent = people.map((_, i) => i);
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  const byKey = new Map<string, number>();
+  people.forEach((names, i) => {
+    for (const n of names) {
+      const k = nameKey(n);
+      if (k === '') continue;
+      const j = byKey.get(k);
+      if (j === undefined) byKey.set(k, i);
+      else parent[find(i)] = find(j);
+    }
+  });
+  return new Set(people.map((_, i) => find(i))).size;
 }
 
 /** The person on the sheet who has the user's name (by their name, or else one of their aliases);

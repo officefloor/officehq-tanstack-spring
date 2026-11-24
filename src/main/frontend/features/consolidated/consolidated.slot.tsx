@@ -4,20 +4,22 @@ import { fromCents } from '../rates/rates';
 import { useConsolidatedFigures } from './consolidated';
 import type { Figures } from './consolidated';
 import { GRADES } from '../people/people';
-import { STATUSES } from '../claims/totals';
+import { STATUSES, distinctPeople, trimmedSum } from '../claims/totals';
 
-// The consolidated figures over the sheet and all its descendants: the number of people, and the
-// due- and overdue-totals, each sheet's as that sheet shows it (its header, at its own today, as
-// the store holds it now), added up; per grade, the due-totals of the people on that grade
+// The consolidated figures over the sheet and all its descendants: the number of people, each
+// counted once across the tree (people whose names or aliases match, as names are compared, are one
+// person); the due- and overdue-totals, every person's figure over the tree (each as their own sheet
+// shows it, at its own today, as the store holds it now) added up, leaving out the single highest
+// and the single lowest when three or more have one; per grade, the due-totals of the people on that grade
 // (retired people left out), and per status, the count of claims in it, each added up over the
 // tree. A sheet with no children shows its own figures.
 function Consolidated({ sheetId }: { sheetId: string }) {
   const all = useConsolidatedFigures(sheetId).data;
   const sum = (f: (x: Figures) => bigint) =>
     all === undefined ? undefined : all.reduce((a, x) => a + f(x), 0n);
-  const count = sum((x) => BigInt(x.peopleCount));
-  const due = sum((x) => x.dueCents);
-  const late = sum((x) => x.overdueCents);
+  const count = all === undefined ? undefined : distinctPeople(all.flatMap((x) => x.names));
+  const due = all === undefined ? undefined : trimmedSum(all.flatMap((x) => x.dueFigures));
+  const late = all === undefined ? undefined : trimmedSum(all.flatMap((x) => x.overdueFigures));
   return (
     <section data-testid="consolidated">
       Consolidated (this sheet and its descendants): people{' '}
