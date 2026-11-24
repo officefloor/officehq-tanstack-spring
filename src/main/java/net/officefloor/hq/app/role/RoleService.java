@@ -364,6 +364,23 @@ public class RoleService {
         return sheet;
     }
 
+    /** Sets the sheet's default grade (blank: A), one of the grades. Not dated: it replaces the value
+     *  it had. It changes no one: only people added after it take it. */
+    @Transactional
+    public Sheet setDefaultGrade(String sheetId, String user, String grade) {
+        String value = grade == null ? "" : grade.strip();
+        if (!value.isEmpty() && !Sheet.GRADES.contains(value)) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "a default grade is blank or one of the grades");
+        }
+        Sheet sheet = sheets.lock(sheetId, user);
+        sheet.forget(Sheet.DEFAULT_GRADE);
+        sheet.record(Sheet.DEFAULT_GRADE, Sheet.UNDATED, value);
+        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=" + Sheet.DEFAULT_GRADE
+                + " value=" + value);
+        return sheet;
+    }
+
     /** Sets an action's entry in the permission matrix (blank: the standing rule). Not dated: it
      *  applies from the beginning of time, replacing the entry it had. */
     @Transactional

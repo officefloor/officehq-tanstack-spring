@@ -44,6 +44,9 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
   /** The proof kinds: a comma separated list of receipt and photo; "" when none. While set, a claim
    *  above the proof threshold needs a proof of each before it is settled or approved. Not dated. */
   proofKinds?: string;
+  /** The default grade: the grade a quick-added person, or an imported line with a blank grade, is
+   *  given; "" when blank (A). Not dated. */
+  defaultGrade?: string;
   /** The entry date (YYYY-MM-DD): while set, the default date of a new claim in place of the
    *  sheet's today; null when blank (off). Not dated. */
   entryDate: string | null;
@@ -250,6 +253,11 @@ export function setParent(sheetId: string, value: string, user: string): Promise
 /** Sets the proof kinds (not dated): a comma separated list of receipt and photo; blank: none. */
 export function setProofKinds(sheetId: string, value: string, user: string): Promise<Settings> {
   return putJson<Settings>(`${base(sheetId)}/settings/proof-kinds`, { value: value.trim() }, asUser(user));
+}
+
+/** Sets the default grade (not dated): one of the grades; blank: A. */
+export function setDefaultGrade(sheetId: string, value: string, user: string): Promise<Settings> {
+  return putJson<Settings>(`${base(sheetId)}/settings/default-grade`, { value: value.trim() }, asUser(user));
 }
 
 /** Sets an action's entry in the permission matrix (not dated); blank keeps the standing rule. */

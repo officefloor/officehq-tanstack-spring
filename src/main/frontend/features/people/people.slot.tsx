@@ -878,7 +878,7 @@ function BulkRetire({ sheetId, selected, onDone }: { sheetId: string; selected: 
 const EMPTY_QUICK: QuickAddInput = { name: '', amount: '' };
 
 // The quick-add bar: a name and an amount make a DRAFT claim dated the sheet's today for that person,
-// who is added with grade A when the name is not on the sheet. The server refuses it as one change
+// who is added with the sheet’s default grade (A when blank) when the name is not on the sheet. The server refuses it as one change
 // (a blank name, a bad amount, a closed period, ...), showing the bar's error.
 function QuickAdd({ sheetId }: { sheetId: string }) {
   const [user] = useCurrentUser();

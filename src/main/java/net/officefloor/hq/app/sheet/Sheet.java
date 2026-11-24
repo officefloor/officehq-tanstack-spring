@@ -56,6 +56,11 @@ public class Sheet {
     public static final String CAP = "cap";
     public static final String PROOF_THRESHOLD = "proof-threshold";
     public static final String PROOF_KINDS = "proof-kinds";
+    /** The default grade (not dated): the grade a quick-added person, or an imported line with a
+     *  blank grade, is given; blank means A. */
+    public static final String DEFAULT_GRADE = "default-grade";
+    /** The grades a person may have. */
+    public static final java.util.List<String> GRADES = java.util.List.of("A", "B", "C");
 
     /** The kinds a proof may be. */
     public static final java.util.List<String> PROOF_KIND_VALUES = java.util.List.of("receipt", "photo");
@@ -106,6 +111,20 @@ public class Sheet {
         java.util.List<SheetSetting> recorded = history(PROOF_KINDS);
         String v = recorded.isEmpty() ? null : recorded.get(recorded.size() - 1).getValue();
         return v == null ? "" : v;
+    }
+
+    /** The default grade as written: one of the grades; "" when blank. Undated: the value recorded
+     *  last is in force. */
+    public String getDefaultGradeValue() {
+        java.util.List<SheetSetting> recorded = history(DEFAULT_GRADE);
+        String v = recorded.isEmpty() ? null : recorded.get(recorded.size() - 1).getValue();
+        return v == null ? "" : v;
+    }
+
+    /** The grade a new person takes when none is given: the default grade, or A when it is blank. */
+    public String getDefaultGrade() {
+        String v = getDefaultGradeValue();
+        return v.isBlank() ? "A" : v;
     }
 
     /** The proof kinds: a claim above the proof threshold needs a proof of each before it is settled

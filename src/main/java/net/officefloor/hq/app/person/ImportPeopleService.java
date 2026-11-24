@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /** The people import box: lines of {@code name,grade,terms,contact} (terms and contact may be absent
- *  or blank), each a person added as the person form would add them, or, when the name matches a person on the
+ *  or blank; a blank grade takes the sheet's default grade), each a person added as the person form would add them, or, when the name matches a person on the
  *  sheet (by name or alias, as names are compared), that person updated as the person form would:
  *  their grade recorded from the sheet's today, their terms and contact set when the line gives them. Every line is checked with the
  *  person form's rules first, and a name or contact repeated within the paste is refused; the whole
@@ -42,7 +42,7 @@ public class ImportPeopleService {
 
     @Transactional
     public Result importPeople(String sheetId, String user, String text) {
-        sheets.lock(sheetId, user);
+        String defaultGrade = sheets.lock(sheetId, user).getDefaultGrade();
         List<Line> lines = new ArrayList<>();
         Set<String> names = new HashSet<>();
         Set<Long> matched = new HashSet<>();
@@ -53,7 +53,7 @@ public class ImportPeopleService {
             if (raw.isBlank()) {
                 continue;
             }
-            PersonController.PersonRequest p = parse(number, raw);
+            PersonController.PersonRequest p = parse(number, raw, defaultGrade);
             String name = p.name().strip();
             if (!names.add(name.toUpperCase(Locale.ROOT))) {
                 throw refused(HttpStatus.CONFLICT, "line " + number + ": name repeated in the import");
@@ -104,13 +104,14 @@ public class ImportPeopleService {
     /** A parsed line, and the person on the sheet it names (null: a new person). */
     private record Line(PersonController.PersonRequest request, Person existing) {}
 
-    private PersonController.PersonRequest parse(int number, String raw) {
+    private PersonController.PersonRequest parse(int number, String raw, String defaultGrade) {
         String[] f = raw.split(",", -1);
         if (f.length < 2 || f.length > 4) {
             throw refused(HttpStatus.BAD_REQUEST, "line " + number + " needs name,grade,terms,contact");
         }
         String name = f[0].strip();
-        String grade = f[1].strip();
+        // A blank grade takes the sheet's default grade.
+        String grade = f[1].isBlank() ? defaultGrade : f[1].strip();
         String t = f.length > 2 ? f[2].strip() : "";
         String contact = f.length > 3 ? f[3].strip() : "";
         Integer terms;
