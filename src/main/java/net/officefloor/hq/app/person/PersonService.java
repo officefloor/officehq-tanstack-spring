@@ -178,6 +178,17 @@ public class PersonService {
         return saved;
     }
 
+    /** Every grade record of a person on one grade becomes another, whatever its date (a grade
+     *  merge, retroactive): nothing is audited here, the caller records the figures that moved. */
+    @Transactional
+    public void regrade(String sheetId, long id, String from, String into) {
+        Person person = people.findForUpdateByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        if (person.regrade(from, into)) {
+            people.saveAndFlush(person);
+        }
+    }
+
     /** Give a person a grade from the sheet's today, keeping everything else they have: saved as
      *  the person form would (PERSON_EDITED, then the figures that moved). */
     @Transactional

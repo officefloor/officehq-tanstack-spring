@@ -10,7 +10,8 @@ import type { Grade } from './grades';
 /** The grades, the adding of one (a code of one to three capital letters not yet a grade) and the
  *  retiring of one: a retired grade stays with the people on it, but can no
  *  longer be chosen for a new person or in an edit. Retiring a grade already retired is refused.
- *  A steward may also merge one grade into another: everyone on it today is given the other. */
+ *  A steward may also merge one grade into another: everyone on it today is given the other,
+ *  retroactively (every record of theirs on the merged grade becomes the other). */
 function Grades({ sheetId, user }: { sheetId: string; user: string }) {
   const gradeCodes = useGradeCodes(sheetId);
   const grades = useGrades(sheetId).data ?? [];

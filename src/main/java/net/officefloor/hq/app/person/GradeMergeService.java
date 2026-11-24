@@ -15,7 +15,10 @@ import org.springframework.web.server.ResponseStatusException;
  * sheet's today is the merged grade, in list order, is given the other grade from the sheet's
  * today exactly as the person form would save them (their name and terms as they are), each in its
  * own transaction through {@link PersonService#update}, so each writes the same PERSON_EDITED and
- * rollup lines; a person whose save is refused is left as they are. Last, the figures the merge as a
+ * rollup lines; a person whose save is refused is left as they are. The merge is retroactive:
+ * every grade record of a person it moved that is on the merged grade then becomes the other
+ * (whatever its date), so all their claims use the other grade (frozen and statement-bound
+ * figures stay as they are). Last, the figures the merge as a
  * whole moved are audited (a ROLLUP line per person whose figures moved, then TOTALS). Only a
  * steward may merge, and never a grade into itself.
  */
@@ -66,6 +69,8 @@ public class GradeMergeService {
             try {
                 people.update(sheetId, user, p.getId(), p.getVersion(), p.getName(), i, null, p.getTerms(),
                         p.getContact());
+                // Retroactive: every grade record of theirs on the merged grade becomes the other.
+                people.regrade(sheetId, p.getId(), f, i);
                 changed++;
             } catch (ResponseStatusException e) {
                 // refused: this person is left as they are

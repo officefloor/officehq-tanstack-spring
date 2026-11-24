@@ -164,6 +164,24 @@ public class Person {
         return all;
     }
 
+    /** Every grade record of the person on one grade becomes another (the first grade and each
+     *  dated one alike); answers whether any changed. */
+    public boolean regrade(String from, String into) {
+        boolean changed = false;
+        if (from.equals(grade)) {
+            grade = into;
+            changed = true;
+        }
+        for (int i = 0; i < grades.size(); i++) {
+            PersonGrade g = grades.get(i);
+            if (from.equals(g.getGrade())) {
+                grades.set(i, new PersonGrade(g.getFromDate(), into));
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
     /** Record a grade from a date, replacing any already recorded from that same date. */
     public void setGradeFrom(LocalDate from, String grade) {
         grades.removeIf(g -> g.getFromDate().equals(from));

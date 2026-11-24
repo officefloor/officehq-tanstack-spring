@@ -1062,10 +1062,10 @@ public class ClaimService {
 
         Claim part = new Claim(sheetId, claim.getPersonId(), amount.setScale(2, RoundingMode.UNNECESSARY),
                 claim.getDate(), claim.getNote());
-        // The part keeps the terms the original was fixed with when it was created.
+        // The part's due-by is fixed now, from the terms in force as it is made (the person's own,
+        // else their grade's, else the sheet's), as a claim added now would be.
         LocalDate created = sheet.getToday() != null ? sheet.getToday() : claim.getDate();
-        int partTerms = claim.getTerms() != null ? claim.getTerms()
-                : sheet.termsFor(created, person.gradeOn(created), person.termsOn(created));
+        int partTerms = sheet.termsFor(created, person.gradeOn(created), person.termsOn(created));
         part.setDueBy(holidays.dueBy(sheetId, claim.getDate(), partTerms));
         part.setTerms(partTerms);
         part.setListSeq(claims.nextListSeq());
