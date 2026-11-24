@@ -340,6 +340,17 @@ public class PersonService {
         return saved;
     }
 
+    /** Records the grade from the sheet's today, keeping the person's name, terms, contact and tags,
+     *  exactly as the person form would (refused as a stale edit when the version given is not the
+     *  person's current one). */
+    @Transactional
+    public Person grade(String sheetId, String user, long id, String grade, Long version) {
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        return update(sheetId, user, id, person.getName(), grade, null, person.getTerms(), person.getContact(),
+                null, version);
+    }
+
     /** Retires the person from a date (blank takes the sheet's today). From the day the sheet's
      *  today reaches it, their OPEN and PENDING claims not bound by a statement leave the live totals. */
     @Transactional

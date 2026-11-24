@@ -224,6 +224,21 @@ public class PersonController {
         return view(sheetId, user.trim(), saved);
     }
 
+    /** The grade chosen on the person's row, recorded from the sheet's today, and the version of the
+     *  person the row shows (null: any). */
+    public record GradeRequest(@NotNull @Pattern(regexp = "[ABC]") String grade, Long version) {}
+
+    /** Records the grade from the sheet's today as the person form would. */
+    @PostMapping("/{id}/grade")
+    public PersonView grade(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid GradeRequest body) {
+        Person saved = service.grade(sheetId, user.trim(), id, body.grade(), body.version());
+        return view(sheetId, user.trim(), saved);
+    }
+
     @PostMapping("/{id}/retire")
     public PersonView retire(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,

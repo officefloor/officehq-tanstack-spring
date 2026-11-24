@@ -40,7 +40,7 @@ public class SheetHistory {
 
     /** One table of a sheet's data: how to select a sheet's rows (one parameter, the sheet id) and
      *  which columns are stored (generated columns are not). */
-    private record Table(String name, String where, List<String> columns) {}
+    private record Table(String name, String where, List<String> columns, List<String> keys) {}
 
     private final DataSource dataSource;
     private final JdbcTemplate jdbc;
@@ -145,8 +145,12 @@ public class SheetHistory {
             if (kept == null || kept.isEmpty()) {
                 continue;
             }
-            String sql = "INSERT INTO " + q(t.name()) + " (" + String.join(", ", quoted(t.columns())) + ") VALUES ("
-                    + String.join(", ", java.util.Collections.nCopies(t.columns().size(), "?")) + ")";
+            // A row kept by its primary key may since have moved to another sheet (a transfer keeps
+            // its id): it is taken back in this (rolled-back) rebuild rather than inserted again.
+            String sql = (t.keys().isEmpty() ? "INSERT INTO " : "MERGE INTO ") + q(t.name())
+                    + " (" + String.join(", ", quoted(t.columns())) + ")"
+                    + (t.keys().isEmpty() ? "" : " KEY (" + String.join(", ", quoted(t.keys())) + ")")
+                    + " VALUES (" + String.join(", ", java.util.Collections.nCopies(t.columns().size(), "?")) + ")";
             jdbc.batchUpdate(sql, kept);
         }
     }
@@ -178,6 +182,7 @@ public class SheetHistory {
         }
         Map<String, List<String>> columns = new LinkedHashMap<>();
         Map<String, List<ForeignKey>> keys = new LinkedHashMap<>();
+        Map<String, List<String>> primaryKeys = new LinkedHashMap<>();
         for (String name : names) {
             List<String> cols = new ArrayList<>();
             try (ResultSet rs = meta.getColumns(null, "PUBLIC", name, "%")) {
@@ -188,6 +193,15 @@ public class SheetHistory {
                 }
             }
             columns.put(name, cols);
+            List<String> pk = new ArrayList<>();
+            try (ResultSet rs = meta.getPrimaryKeys(null, "PUBLIC", name)) {
+                while (rs.next()) {
+                    pk.add(rs.getString("COLUMN_NAME"));
+                }
+            }
+            if (cols.containsAll(pk)) {
+                primaryKeys.put(name, pk);
+            }
             List<ForeignKey> fks = new ArrayList<>();
             try (ResultSet rs = meta.getImportedKeys(null, "PUBLIC", name)) {
                 while (rs.next()) {
@@ -244,11 +258,11 @@ public class SheetHistory {
         for (String name : where.keySet()) {
             ordered.add(name);
         }
-        Table sheet = new Table(SHEET, where.get(SHEET), columns.get(SHEET));
+        Table sheet = new Table(SHEET, where.get(SHEET), columns.get(SHEET), List.of());
         List<Table> owned = new ArrayList<>();
         for (String name : ordered) {
             if (!name.equals(SHEET)) {
-                owned.add(new Table(name, where.get(name), columns.get(name)));
+                owned.add(new Table(name, where.get(name), columns.get(name), primaryKeys.getOrDefault(name, List.of())));
             }
         }
         return new Schema(sheet, owned);

@@ -7,7 +7,7 @@ import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
 import { downloadCsv } from '../../api/csv';
-import { GRADES, compareNames, addAlias, mergePerson, transferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, takeStatement, cancelStatement, watchPerson, movePerson, addHold, updatePerson, usePeople, importPeople } from './people';
+import { GRADES, compareNames, addAlias, mergePerson, transferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, movePerson, addHold, updatePerson, usePeople, importPeople } from './people';
 import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
 import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, tagsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
@@ -364,6 +364,9 @@ function People({ sheetId }: { sheetId: string }) {
               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
               <td data-testid="person-origin">{p.origin ?? ''}</td>
               <td data-testid="person-grade">{shownGrade(p)}</td>
+              <td>
+                <PersonInlineGrade sheetId={sheetId} person={p} shown={shownGrade(p)} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
+              </td>
               <td data-testid="person-terms">{showTerms(p)}</td>
               <td data-testid="person-contact">{showContact(p)}</td>
               <td data-testid="person-tags">{showTags(p)}</td>
@@ -1050,6 +1053,57 @@ function PersonRetire({ sheetId, person: p, lastAction, onAction }: { sheetId: s
       {retire.isError && lastAction === 'retire' && (
         <span data-testid="person-error" role="alert">
           The person could not be retired.
+        </span>
+      )}
+    </>
+  );
+}
+
+// The grade select on the person's row: saving records the chosen grade from the sheet's today, as
+// the person form would. A refusal (a viewer, an archived sheet, a stale row) shows the row's error.
+function PersonInlineGrade({ sheetId, person: p, shown, lastAction, onAction }:
+  { sheetId: string; person: Person; shown: string } & RowAction) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const [grade, setGrade] = useState<string | undefined>(undefined);
+  const chosen = grade ?? shown;
+  const save = useMutation({
+    mutationFn: (g: string) => gradePerson(sheetId, p.id, g, p.version, user),
+    onSuccess: async () => {
+      setGrade(undefined);
+      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
+    },
+  });
+  return (
+    <>
+      <select
+        data-testid="person-inline-grade"
+        aria-label={`Grade for ${p.name}`}
+        value={chosen}
+        onChange={(e) => {
+          setGrade(e.target.value);
+          save.reset();
+        }}
+      >
+        {GRADES.map((g) => (
+          <option key={g} value={g}>{g}</option>
+        ))}
+      </select>{' '}
+      <button
+        type="button"
+        data-testid="person-inline-grade-save"
+        disabled={save.isPending}
+        onClick={() => {
+          onAction('inline-grade');
+          save.reset();
+          save.mutate(chosen);
+        }}
+      >
+        Save grade
+      </button>
+      {save.isError && lastAction === 'inline-grade' && (
+        <span data-testid="person-error" role="alert">
+          The grade could not be saved.
         </span>
       )}
     </>

@@ -88,6 +88,12 @@ export function updatePerson(sheetId: string, id: number, p: PersonInput, user: 
   return putJson<Person>(`${base(sheetId)}/${id}`, request(p), asUser(user));
 }
 
+/** Records the grade chosen on the person's row from the sheet's today, as the person form would;
+ *  refused when the person changed since the row loaded them (`version`). */
+export function gradePerson(sheetId: string, id: number, grade: string, version: number, user: string): Promise<Person> {
+  return postJson<Person>(`${base(sheetId)}/${id}/grade`, { grade, version }, asUser(user));
+}
+
 /** Takes a statement for the person: records their due-total and binds their counting claims; as of
  *  a date (on or before the sheet's today) when one is given (blank: now). */
 export function takeStatement(sheetId: string, id: number, user: string, asOf = ''): Promise<unknown> {
