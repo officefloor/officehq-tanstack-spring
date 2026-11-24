@@ -133,8 +133,9 @@ public class PoolService {
      *  members in proportion to those members' shares. Every other member
      *  (a pool always) has a cut: the pot times their counted share divided by the counted shares of
      *  the members with a cut added up, rounded half to even to two decimals. The remainder, the pot
-     *  less the cuts added up, goes to the member with a cut with the largest counted share (the
-     *  earliest added on a tie), so the cuts total exactly the pot. When no member is left with a
+     *  less the cuts added up, goes to the member with the smallest non-zero cut (the latest
+     *  added on a tie; a member with no cut gets none), or, when no cut is non-zero, to the last
+     *  member with a share, so the cuts total exactly the pot. When no member is left with a
      *  cut, each cuts 0.00, except when every member (whose dates include the sheet's today) is
      *  retired: then the pool shows no cuts (null). A member whose dates do not include the sheet's
      *  today has no cut (null). */
@@ -148,17 +149,28 @@ public class PoolService {
         boolean allRetired = lines.stream().filter(MemberLine::active).allMatch(MemberLine::retired);
         BigDecimal base = weights.stream().reduce(zero, BigDecimal::add);
         List<BigDecimal> cuts = new ArrayList<>();
-        int largest = -1;
+        int lastShared = -1;
         for (int i = 0; i < lines.size(); i++) {
             BigDecimal weight = weights.get(i);
             cuts.add(base.signum() == 0 ? zero : pot.multiply(weight).divide(base, 2, RoundingMode.HALF_EVEN));
-            if (weight.signum() > 0 && (largest < 0 || weight.compareTo(weights.get(largest)) > 0)) {
-                largest = i;
+            if (weight.signum() > 0) {
+                lastShared = i;
             }
         }
-        if (largest >= 0) {
+        // The remainder goes to the member with the smallest non-zero cut (the latest added on a
+        // tie); when no member has a non-zero cut, to the last member with a share.
+        int smallest = -1;
+        for (int i = 0; i < lines.size(); i++) {
+            BigDecimal c = cuts.get(i);
+            if (weights.get(i).signum() > 0 && c.signum() != 0
+                    && (smallest < 0 || c.compareTo(cuts.get(smallest)) <= 0)) {
+                smallest = i;
+            }
+        }
+        int target = smallest >= 0 ? smallest : lastShared;
+        if (target >= 0) {
             BigDecimal sum = cuts.stream().reduce(zero, BigDecimal::add);
-            cuts.set(largest, cuts.get(largest).add(pot.subtract(sum)).setScale(2));
+            cuts.set(target, cuts.get(target).add(pot.subtract(sum)).setScale(2));
         }
         List<MemberLine> out = new ArrayList<>();
         for (int i = 0; i < lines.size(); i++) {

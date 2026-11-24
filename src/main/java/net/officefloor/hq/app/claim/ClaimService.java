@@ -811,7 +811,7 @@ public class ClaimService {
     }
 
     /** As {@link #reassign(String, String, long, long)}; a bulk move ({@code bulk}) takes a claim
-     *  already with the new person as moved (re-listed and recorded) instead of refusing it. */
+     *  already with the new person as moved (renumbered, re-listed and recorded) instead of refusing it. */
     @Transactional
     public Claim reassign(String sheetId, String user, long id, long toPersonId, boolean bulk) {
         Sheet sheet = sheets.lock(sheetId, user);
@@ -836,7 +836,7 @@ public class ClaimService {
         }
         requireNotRetiredOn(to, claim.getDate());
         claim.setPersonId(to.getId());
-        if (claim.getNumber() != null && !from.getId().equals(to.getId())) {
+        if (claim.getNumber() != null) {
             // It takes the next number in its sequence; the old one is retired, never used again.
             String fresh = nextNumber(sheet, user, claim.getDueBy());
             claim.retireNumber(claim.getNumber());
