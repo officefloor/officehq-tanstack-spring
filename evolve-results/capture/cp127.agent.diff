@@ -1,0 +1,73 @@
+diff --git a/src/main/frontend/features/claims/totals.ts b/src/main/frontend/features/claims/totals.ts
+index fcbb001b..582147cd 100644
+--- a/src/main/frontend/features/claims/totals.ts
++++ b/src/main/frontend/features/claims/totals.ts
+@@ -99,3 +99,29 @@ export function useSheetTotals(sheetId: string) {
+   }));
+   return { claims, tagDues, monthDues, dueCents, settledCents, openCents, overdueCount: late.count, overdueCents };
+ }
++
++/** Whether the two names are the same as names are compared: trimmed, ignoring case. */
++function sameName(a: string, b: string): boolean {
++  return a.trim().toLowerCase() === b.trim().toLowerCase();
++}
++
++/** The signed-in user's own figures: the due-total (undefined: n/a) and overdue-total of the person
++ *  on the sheet who has the user's name (by their name, or else one of their aliases), computed as
++ *  that person's row shows them; undefined when there is no such person. */
++export function useMyFigures(sheetId: string, user: string) {
++  const people = usePeople(sheetId).data ?? [];
++  const today = useSheetToday();
++  const allClaims = useClaims(sheetId).data ?? [];
++  const rates = useRates(sheetId).data;
++  const floor = useFloorCents(sheetId);
++  const lateTerms = useLateTerms(sheetId);
++  const cap = useCapCents(sheetId);
++  if (user.trim() === '') return undefined;
++  const me = people.find((p) => sameName(p.name, user))
++    ?? people.find((p) => (p.aliases ?? []).some((a) => sameName(a, user)));
++  if (!me) return undefined;
++  const live = liveClaims(allClaims.filter((c) => c.personId === me.id), [me], today);
++  const dueCents = cappedCents(personDueCents(live, rates, me.grades, today, floor, lateTerms), cap);
++  const overdueCents = overdue(live, lateTerms, () => me.grades, (c) => claimDueCents(c, rates, me.grades, floor, lateTerms)).cents;
++  return { dueCents, overdueCents };
++}
+diff --git a/src/main/frontend/features/header/header.slot.tsx b/src/main/frontend/features/header/header.slot.tsx
+index 41671ee3..ac3b95b1 100644
+--- a/src/main/frontend/features/header/header.slot.tsx
++++ b/src/main/frontend/features/header/header.slot.tsx
+@@ -1,8 +1,9 @@
+ import { HomeMain } from '../../slots/defs/homeMain';
+ import { usePeople } from '../people/people';
+-import { fromCents } from '../rates/rates';
++import { fromCents, showDue } from '../rates/rates';
++import { useCurrentUser } from '../session/session';
+ import { useClaims } from '../claims/claims';
+-import { STATUSES, statusCounts, useSheetTotals } from '../claims/totals';
++import { STATUSES, statusCounts, useMyFigures, useSheetTotals } from '../claims/totals';
+ 
+ // The sheet's header counters, shown at the top at all times. Each repeats a figure shown elsewhere
+ // and is computed by the same code: the people on the sheet (retired included), the claims per
+@@ -11,6 +12,9 @@ function Header({ sheetId }: { sheetId: string }) {
+   const people = usePeople(sheetId).data ?? [];
+   const byStatus = statusCounts(useClaims(sheetId).data ?? []);
+   const totals = useSheetTotals(sheetId);
++  // The signed-in user's own figures: blank when no person on the sheet has their name.
++  const [user] = useCurrentUser();
++  const mine = useMyFigures(sheetId, user);
+   return (
+     <header data-testid="header">
+       <span>
+@@ -28,6 +32,12 @@ function Header({ sheetId }: { sheetId: string }) {
+       <span>
+         {' · '}Overdue: <strong data-testid="header-overdue-total">{fromCents(totals.overdueCents)}</strong>
+       </span>
++      <span>
++        {' · '}My due: <strong data-testid="my-due-total">{mine ? showDue(mine.dueCents) : ''}</strong>
++      </span>
++      <span>
++        {' · '}My overdue: <strong data-testid="my-overdue-total">{mine ? fromCents(mine.overdueCents) : ''}</strong>
++      </span>
+     </header>
+   );
+ }
