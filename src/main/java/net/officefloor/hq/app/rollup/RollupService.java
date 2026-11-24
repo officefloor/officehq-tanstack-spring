@@ -84,7 +84,8 @@ public class RollupService {
             BigDecimal overdue = ZERO;
             boolean anyFigure = false;
             for (Claim claim : sheetClaims) {
-                if (!claim.getPersonId().equals(person.getId()) || !person.countsLive(claim)) {
+                if (!claim.getPersonId().equals(person.getId()) || !person.countsLive(claim)
+                        || claim.isDeferredOn(today.orElse(null))) {
                     continue;
                 }
                 claimed = claimed.add(claim.getAmount());
@@ -125,7 +126,8 @@ public class RollupService {
         for (Claim claim : sheetClaims) {
             Person person = byId.get(claim.getPersonId());
             if (person == null || !claim.getStatus().counts() || claim.getDate().isBefore(from)
-                    || claim.getDate().isAfter(to) || !person.countsLive(claim)) {
+                    || claim.getDate().isAfter(to) || !person.countsLive(claim)
+                    || (sheet != null && claim.isDeferredOn(sheet.getToday()))) {
                 continue;
             }
             BigDecimal figure = due(sheet, sheetRates, person.gradeOn(claim.getDate()), claim,
@@ -182,7 +184,8 @@ public class RollupService {
         BigDecimal floor = sheet == null ? Sheet.DEFAULT_FLOOR : sheet.floorOn(claim.getDate());
         BigDecimal figure = figure(sheetRates, grade, claim, floor, rounding);
         return sheet == null ? figure
-                : sheet.withLateCharge(figure, claim.getDate(), claim.getDueBy(), claim.getStatus().isOpen(), rounding);
+                : sheet.withLateCharge(figure, claim.getDate(), claim.getDueBy(),
+                        claim.getStatus().isOpen() && !claim.isDeferredOn(sheet.getToday()), rounding);
     }
 
     /** How the claim's live figures round on the sheet (see {@link Sheet#roundingFor}). */

@@ -36,6 +36,11 @@ export type Claim = {
   /** Its status log, oldest first: one line per status it has had, as
    *  "<STATUS> by <user> on <date> due=<due>" (the due as computed at that moment). */
   log: string[];
+  /** Whether the claim is deferred on the sheet's today (OPEN, deferred to a date after it): it then
+   *  counts in no total, is not overdue and cannot be settled. */
+  deferred: boolean;
+  /** The date it is deferred until (YYYY-MM-DD) while deferred; null otherwise. */
+  deferredUntil: string | null;
 };
 /** What the claim form submits; a blank date takes the sheet's today (decided by the server). */
 export type ClaimInput = { amount: string; date: string; note: string; corrects: string };
@@ -72,6 +77,12 @@ export function updateClaim(sheetId: string, id: number, c: ClaimInput, user: st
 export function changeClaimStatus(sheetId: string, id: number, action: ClaimAction, user: string, reason = ''): Promise<Claim> {
   return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/${action}`,
     action === 'reject' ? { reason } : {}, asUser(user));
+}
+
+/** Defers an OPEN claim until a date after the sheet's today ('' is sent as none, which is refused). */
+export function deferClaim(sheetId: string, id: number, until: string, user: string): Promise<Claim> {
+  return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/defer`,
+    { until: until.trim() === '' ? null : until.trim() }, asUser(user));
 }
 
 /** A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. */
@@ -155,7 +166,7 @@ const dayNumber = (date: string) => {
 export function lateCents(c: Claim, figure: bigint, late: LateTerms): bigint {
   // A correction (a negative figure) takes no late charge.
   const pct = late.pct(c.date);
-  if (!isOpen(c) || late.today === '' || pct === 0n || figure < 0n) return 0n;
+  if (!isOpen(c) || c.deferred || late.today === '' || pct === 0n || figure < 0n) return 0n;
   const days = dayNumber(late.today) - dayNumber(c.dueBy);
   const periods = days <= 0 ? 0 : Math.floor(days / LATE_PERIOD_DAYS);
   if (periods === 0) return 0n;
@@ -186,9 +197,9 @@ export function claimDueCents(c: Claim, rates: Rate[] | undefined, grades: Grade
 }
 
 
-/** Whether a claim is overdue: OPEN or PENDING, and its due-by is before the sheet's today. */
+/** Whether a claim is overdue: OPEN or PENDING, not deferred, and its due-by is before the sheet's today. */
 export function isOverdue(c: Claim, today: string): boolean {
-  return isOpen(c) && today !== '' && c.dueBy < today;
+  return isOpen(c) && !c.deferred && today !== '' && c.dueBy < today;
 }
 
 /** How many of the claims are overdue, and the sum of their dues in cents (a claim with no figure

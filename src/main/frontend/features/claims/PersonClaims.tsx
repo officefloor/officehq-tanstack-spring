@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { addClaim, changeClaimStatus, reassignClaim, claimDueCents, claimsKey, isOverdue, updateClaim } from './claims';
+import { addClaim, changeClaimStatus, deferClaim, reassignClaim, claimDueCents, claimsKey, isOverdue, updateClaim } from './claims';
 import { useSheetToday } from '../sheet/sheet';
 import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
@@ -156,10 +156,19 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
   });
+  // The date an OPEN claim is deferred until.
+  const [deferUntil, setDeferUntil] = useState('');
+  const defer = useMutation({
+    mutationFn: (until: string) => deferClaim(sheetId, c.id, until, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+  });
   // Every action on the row clears the error the last one left.
   const resetAll = () => {
     status.reset();
     reassign.reset();
+    defer.reset();
     setEditRefused(false);
   };
 
@@ -179,6 +188,8 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       <span data-testid="claim-due-by">{c.dueBy}</span>{' '}
       <span data-testid="claim-overdue">{isOverdue(c, today) ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-period">{periodOf(periods, c.date)?.name ?? ''}</span>{' '}
+      <span data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</span>{' '}
+      <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
       <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}
       <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
@@ -195,6 +206,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
         onClick={() => {
           status.reset();
           reassign.reset();
+          defer.reset();
           if (c.status !== 'DRAFT') {
             setEditRefused(true);
             return;
@@ -271,10 +283,35 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
         }}
       >
         Move
+      </button>{' '}
+      <input
+        type="date"
+        data-testid="claim-defer-date"
+        aria-label="Defer until"
+        value={deferUntil}
+        onChange={(e) => {
+          setDeferUntil(e.target.value);
+          defer.reset();
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-defer"
+        disabled={defer.isPending}
+        onClick={() => {
+          resetAll();
+          defer.mutate(deferUntil);
+        }}
+      >
+        Defer
       </button>
-      {(status.isError || reassign.isError || editRefused) && (
+      {(status.isError || reassign.isError || defer.isError || editRefused) && (
         <span data-testid="claim-error" role="alert">
-          {reassign.isError
+          {defer.isError
+            ? periodOf(periods, c.date)?.closed
+              ? 'A claim dated in a closed period cannot be deferred.'
+              : `Only an OPEN claim can be deferred, to a date after the sheet's today.`
+            : reassign.isError
             ? !steward
               ? 'Only a steward can move a claim to another person.'
               : `Only a DRAFT, OPEN or PENDING claim can move, to another person not retired before its date, outside any closed period; a correction cannot move.`
@@ -282,7 +319,9 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
             ? `Only a DRAFT claim can be edited; void this ${c.status} claim and add a new one.`
             : periodOf(periods, c.date)?.closed
             ? 'A claim dated in a closed period cannot be changed.'
-            : status.variables === 'settle' && c.status === 'OPEN' && c.openedBy === user
+            : status.variables === 'settle' && c.deferred
+              ? `A deferred claim cannot be settled until ${c.deferredUntil}.`
+              : status.variables === 'settle' && c.status === 'OPEN' && c.openedBy === user
               ? 'The user who opened a claim cannot settle it.'
               : status.variables === 'resettle' && c.status === 'SETTLED' && !steward
               ? 'Only a steward can re-settle a SETTLED claim.'

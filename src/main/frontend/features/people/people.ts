@@ -83,12 +83,13 @@ export function addPatron(sheetId: string, id: number, patronId: number, user: s
   return postJson<Person>(`${base(sheetId)}/${id}/patrons`, { patronId }, asUser(user));
 }
 
-/** The claims that count in live totals for their people: a person's OPEN and PENDING claims dated
- *  within one of their holds are left out, unless a statement binds them. */
-export function liveClaims<C extends { personId: number; status: string; date: string; stated: boolean }>(
+/** The claims that count in live totals for their people: a deferred claim is left out, and a
+ *  person's OPEN and PENDING claims dated within one of their holds, unless a statement binds them. */
+export function liveClaims<C extends { personId: number; status: string; date: string; stated: boolean; deferred?: boolean }>(
   claims: C[], people: Person[]): C[] {
   const holdsOf = new Map(people.map((p) => [p.id, p.holds]));
   return claims.filter((c) => {
+    if (c.deferred) return false;
     if (c.status !== 'OPEN' && c.status !== 'PENDING') return true;
     if (c.stated && c.status !== 'PENDING') return true;
     const holds = holdsOf.get(c.personId) ?? [];

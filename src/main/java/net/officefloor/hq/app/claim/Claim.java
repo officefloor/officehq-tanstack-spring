@@ -74,6 +74,10 @@ public class Claim {
     @Column(name = "due_by", nullable = false)
     private LocalDate dueBy;
 
+    /** The date an OPEN claim is deferred until; none if never deferred. */
+    @Column(name = "deferred_until")
+    private LocalDate deferredUntil;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -138,6 +142,17 @@ public class Claim {
 
     /** Whether the claim is a correction: a negative amount, with no floor and no late charge. */
     public boolean isCorrection() { return amount.signum() < 0; }
+
+    public LocalDate getDeferredUntil() { return deferredUntil; }
+
+    public void setDeferredUntil(LocalDate deferredUntil) { this.deferredUntil = deferredUntil; }
+
+    /** Whether the claim is deferred on {@code today}: OPEN, with a deferred-until date after today.
+     *  A deferred claim counts in no total, is not overdue, cannot be settled and is left unbound by
+     *  a statement; from its deferred-until date on it is an OPEN claim like any other. */
+    public boolean isDeferredOn(LocalDate today) {
+        return status == ClaimStatus.OPEN && deferredUntil != null && today != null && today.isBefore(deferredUntil);
+    }
 
     public String getOpenedBy() { return openedBy; }
 

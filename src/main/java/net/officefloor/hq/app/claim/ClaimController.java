@@ -36,14 +36,17 @@ public class ClaimController {
      *  of the claim it corrects), and its status log lines, oldest first. */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
-            LocalDate roundingDate, LocalDate dueBy, List<String> log) {
-        static ClaimView of(Claim c, LocalDate roundingDate, List<String> log) {
+            LocalDate roundingDate, LocalDate dueBy, List<String> log, boolean deferred, LocalDate deferredUntil) {
+        /** {@code today}: the sheet's today, which decides whether the claim is still deferred (its
+         *  deferred-until date is shown only while it is). */
+        static ClaimView of(Claim c, LocalDate roundingDate, List<String> log, LocalDate today) {
+            boolean deferred = c.isDeferredOn(today);
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
                     c.getDate(), c.getNote(), c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2).toPlainString(),
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2).toPlainString(),
-                    c.getCorrects(), roundingDate, c.getDueBy(), log);
+                    c.getCorrects(), roundingDate, c.getDueBy(), log, deferred, deferred ? c.getDeferredUntil() : null);
         }
     }
 
@@ -105,7 +108,7 @@ public class ClaimController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid QuickAddRequest body) {
         Claim c = quickAdd.quickAdd(sheetId, user.trim(), body.name(), body.amount());
-        return ClaimView.of(c, c.getDate(), service.logLines(sheetId, c.getId()));
+        return ClaimView.of(c, c.getDate(), service.logLines(sheetId, c.getId()), service.today(sheetId, user.trim()));
     }
 
     /** The paste box: lines of name,amount,date,note, one DRAFT claim per line. */
@@ -126,7 +129,8 @@ public class ClaimController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
         List<Claim> all = service.list(sheetId, user.trim());
         java.util.Map<Long, List<String>> logs = service.logLines(sheetId);
-        return all.stream().map(c -> ClaimView.of(c, Claim.roundingDate(c, all), logs.getOrDefault(c.getId(), List.of())))
+        LocalDate today = service.today(sheetId, user.trim());
+        return all.stream().map(c -> ClaimView.of(c, Claim.roundingDate(c, all), logs.getOrDefault(c.getId(), List.of()), today))
                 .toList();
     }
 
@@ -136,7 +140,7 @@ public class ClaimController {
             @PathVariable long personId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid ClaimRequest body) {
-        return view(sheetId, service.add(sheetId, user.trim(), personId, body.amount(), body.date(), body.note(), body.corrects()));
+        return view(sheetId, user.trim(), service.add(sheetId, user.trim(), personId, body.amount(), body.date(), body.note(), body.corrects()));
     }
 
     @PutMapping("/claims/{id}")
@@ -145,7 +149,7 @@ public class ClaimController {
             @PathVariable long id,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid ClaimRequest body) {
-        return view(sheetId, service.update(sheetId, user.trim(), id, body.amount(), body.date(), body.note(), body.corrects()));
+        return view(sheetId, user.trim(), service.update(sheetId, user.trim(), id, body.amount(), body.date(), body.note(), body.corrects()));
     }
 
     @PostMapping("/claims/{id}/open")
@@ -153,7 +157,7 @@ public class ClaimController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @PathVariable long id,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
-        return view(sheetId, service.changeStatus(sheetId, user.trim(), id, ClaimStatus.OPEN));
+        return view(sheetId, user.trim(), service.changeStatus(sheetId, user.trim(), id, ClaimStatus.OPEN));
     }
 
     @PostMapping("/claims/{id}/settle")
@@ -161,7 +165,7 @@ public class ClaimController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @PathVariable long id,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
-        return view(sheetId, service.changeStatus(sheetId, user.trim(), id, ClaimStatus.SETTLED));
+        return view(sheetId, user.trim(), service.changeStatus(sheetId, user.trim(), id, ClaimStatus.SETTLED));
     }
 
     @PostMapping("/claims/{id}/void")
@@ -169,7 +173,20 @@ public class ClaimController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @PathVariable long id,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
-        return view(sheetId, service.changeStatus(sheetId, user.trim(), id, ClaimStatus.VOID));
+        return view(sheetId, user.trim(), service.changeStatus(sheetId, user.trim(), id, ClaimStatus.VOID));
+    }
+
+    /** The date an OPEN claim is deferred until: required, after the sheet's today. */
+    public record DeferRequest(LocalDate until) {}
+
+    /** Defers an OPEN claim until a date after the sheet's today. */
+    @PostMapping("/claims/{id}/defer")
+    public ClaimView defer(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid DeferRequest body) {
+        return view(sheetId, user.trim(), service.defer(sheetId, user.trim(), id, body.until()));
     }
 
     /** A steward approves a PENDING claim: it becomes SETTLED (not by the user who opened it). */
@@ -178,7 +195,7 @@ public class ClaimController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @PathVariable long id,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
-        return view(sheetId, service.approve(sheetId, user.trim(), id));
+        return view(sheetId, user.trim(), service.approve(sheetId, user.trim(), id));
     }
 
     /** A steward re-settles a SETTLED claim: its due frozen again at its figure today as an open,
@@ -188,7 +205,7 @@ public class ClaimController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @PathVariable long id,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
-        return view(sheetId, service.resettle(sheetId, user.trim(), id));
+        return view(sheetId, user.trim(), service.resettle(sheetId, user.trim(), id));
     }
 
     /** Why a steward rejects a PENDING claim: required, one line. */
@@ -201,7 +218,7 @@ public class ClaimController {
             @PathVariable long id,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid RejectRequest body) {
-        return view(sheetId, service.reject(sheetId, user.trim(), id, body.reason()));
+        return view(sheetId, user.trim(), service.reject(sheetId, user.trim(), id, body.reason()));
     }
 
     /** The person, on the same sheet, a claim is moved to. */
@@ -214,10 +231,11 @@ public class ClaimController {
             @PathVariable long id,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid ReassignRequest body) {
-        return view(sheetId, service.reassign(sheetId, user.trim(), id, body.personId()));
+        return view(sheetId, user.trim(), service.reassign(sheetId, user.trim(), id, body.personId()));
     }
 
-    private ClaimView view(String sheetId, Claim c) {
-        return ClaimView.of(c, service.roundingDate(sheetId, c), service.logLines(sheetId, c.getId()));
+    private ClaimView view(String sheetId, String user, Claim c) {
+        return ClaimView.of(c, service.roundingDate(sheetId, c), service.logLines(sheetId, c.getId()),
+                service.today(sheetId, user));
     }
 }
