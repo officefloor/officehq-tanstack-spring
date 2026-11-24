@@ -1,0 +1,29 @@
+import { useQuery } from '@tanstack/react-query';
+import { asUser, postJson } from '../../api/http';
+import { asString, useSearchParam } from '../../url/useSearchParam';
+import { useCurrentUser } from '../session/session';
+
+export type Sheet = { id: string };
+
+/** The active sheet id ('' when none is loaded). It lives in the URL, as `sheet`. */
+export function useSheetId(): [string, (id: string | undefined) => void] {
+  return useSearchParam('sheet', asString);
+}
+
+/** Every query for a sheet's data is keyed under this, so loading the sheet re-reads all of it. */
+export const sheetKey = (id: string) => ['sheet', id] as const;
+
+export function loadSheet(id: string, user: string): Promise<Sheet> {
+  return postJson<Sheet>(`/api/sheets/${encodeURIComponent(id)}/load`, {}, asUser(user));
+}
+
+/** The active sheet as the store holds it. */
+export function useSheet() {
+  const [user] = useCurrentUser();
+  const [id] = useSheetId();
+  return useQuery({
+    queryKey: sheetKey(id),
+    queryFn: () => loadSheet(id, user),
+    enabled: id !== '' && user !== '',
+  });
+}

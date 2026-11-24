@@ -8,14 +8,19 @@ async function send<T>(path: string, init?: RequestInit): Promise<T> {
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
 
-export function getJson<T>(path: string): Promise<T> {
-  return send<T>(path);
+export function getJson<T>(path: string, headers?: Record<string, string>): Promise<T> {
+  return send<T>(path, { headers });
 }
 
-export function postJson<T>(path: string, body: unknown): Promise<T> {
+export function postJson<T>(path: string, body: unknown, headers?: Record<string, string>): Promise<T> {
   return send<T>(path, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify(body),
   });
+}
+
+/** The header that carries the signed-in name on every request made for a user. */
+export function asUser(user: string): Record<string, string> {
+  return { 'X-User': user };
 }
