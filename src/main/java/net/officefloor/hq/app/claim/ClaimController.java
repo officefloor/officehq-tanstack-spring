@@ -84,15 +84,30 @@ public class ClaimController {
     private final QuickAddService quickAdd;
     private final BulkOpenService bulkOpen;
     private final BulkSettleService bulkSettle;
+    private final BulkReassignService bulkReassign;
     private final PasteClaimsService paste;
 
     public ClaimController(ClaimService service, QuickAddService quickAdd, BulkOpenService bulkOpen,
-            BulkSettleService bulkSettle, PasteClaimsService paste) {
+            BulkSettleService bulkSettle, BulkReassignService bulkReassign, PasteClaimsService paste) {
+        this.bulkReassign = bulkReassign;
         this.paste = paste;
         this.service = service;
         this.quickAdd = quickAdd;
         this.bulkOpen = bulkOpen;
         this.bulkSettle = bulkSettle;
+    }
+
+    /** The claims selected for a bulk move, by id, and the person they move to. */
+    public record BulkReassignRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids, @NotNull Long personId) {}
+
+    /** Moves each selected claim that can be moved to the person, in list order; the rest are left as they are. */
+    @ViewerPasses
+    @PostMapping("/claims/reassign")
+    public BulkReassignService.Result reassignAll(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid BulkReassignRequest body) {
+        return bulkReassign.reassign(sheetId, user.trim(), body.ids(), body.personId());
     }
 
     /** Settles each selected claim that can be settled, in list order; the rest are left as they are. */

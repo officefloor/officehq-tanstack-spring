@@ -167,6 +167,14 @@ export function bulkOpenClaims(sheetId: string, ids: number[], user: string): Pr
   return postJson<BulkOpenResult>(`${sheetBase(sheetId)}/claims/open`, { ids }, asUser(user));
 }
 
+/** How many of the selected claims a bulk move moved and how many it refused (left as they were). */
+export type BulkReassignResult = { reassigned: number; refused: number };
+
+/** Moves each selected claim that can be moved to the person, in list order, exactly as its Move button would. */
+export function bulkReassignClaims(sheetId: string, ids: number[], personId: number, user: string): Promise<BulkReassignResult> {
+  return postJson<BulkReassignResult>(`${sheetBase(sheetId)}/claims/reassign`, { ids, personId }, asUser(user));
+}
+
 /** How many of the selected claims a bulk settle settled (PENDING counts) and how many it refused. */
 export type BulkSettleResult = { settled: number; refused: number };
 

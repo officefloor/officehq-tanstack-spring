@@ -638,6 +638,13 @@ public class ClaimService {
      *  and a new person retired before the claim's date. */
     @Transactional
     public Claim reassign(String sheetId, String user, long id, long toPersonId) {
+        return reassign(sheetId, user, id, toPersonId, false);
+    }
+
+    /** As {@link #reassign(String, String, long, long)}; a bulk move ({@code bulk}) takes a claim
+     *  already with the new person as moved (re-listed and recorded) instead of refusing it. */
+    @Transactional
+    public Claim reassign(String sheetId, String user, long id, long toPersonId, boolean bulk) {
         Sheet sheet = sheets.lock(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findForUpdate(id, sheetId)
@@ -655,7 +662,7 @@ public class ClaimService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         Person to = people.findByIdAndSheetId(toPersonId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "no such person on the sheet"));
-        if (from.getId().equals(to.getId())) {
+        if (!bulk && from.getId().equals(to.getId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim is already this person's");
         }
         requireNotRetiredOn(to, claim.getDate());

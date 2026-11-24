@@ -9,8 +9,8 @@ import { useSheetToday } from '../sheet/sheet';
 import { GRADES, addPatron, bulkGradePeople, backingCents, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, cancelStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
 import type { BulkGradeResult, Person, PersonInput } from './people';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
-import { agedDueCents, bulkOpenClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
-import type { BulkOpenResult, BulkSettleResult, PasteResult, QuickAddInput } from '../claims/claims';
+import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
+import type { BulkOpenResult, BulkReassignResult, BulkSettleResult, PasteResult, QuickAddInput } from '../claims/claims';
 import { PersonClaims } from '../claims/PersonClaims';
 import { fromCents, showDue, useRates } from '../rates/rates';
 import { personPeriodDueCents, usePeriods } from '../periods/periods';
@@ -222,6 +222,7 @@ function People({ sheetId }: { sheetId: string }) {
       </button>
       <BulkOpen sheetId={sheetId} selected={selectedClaims} onDone={() => setSelectedClaims(new Set())} />
       <BulkSettle sheetId={sheetId} selected={selectedClaims} onDone={() => setSelectedClaims(new Set())} />
+      <BulkReassign sheetId={sheetId} people={people.data ?? []} selected={selectedClaims} onDone={() => setSelectedClaims(new Set())} />
       <BulkGrade sheetId={sheetId} selected={selectedPeople} onDone={() => setSelectedPeople(new Set())} />
       <table data-testid="people-list">
         <thead>
@@ -430,6 +431,78 @@ function BulkSettle({ sheetId, selected, onDone }: { sheetId: string; selected: 
       {settle.isError && (
         <span data-testid="bulk-settle-error" role="alert">
           The selected claims could not be settled.
+        </span>
+      )}
+    </div>
+  );
+}
+
+// Moves the selected claims to another person together, each in list order exactly as its Move
+// button would; each that cannot be moved is left as it is. Shows how many were moved and how many
+// refused; the counts are cleared while it runs.
+function BulkReassign({ sheetId, people, selected, onDone }: {
+  sheetId: string; people: readonly Person[]; selected: ReadonlySet<number>; onDone: () => void;
+}) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const [moveTo, setMoveTo] = useState('');
+  const [noTarget, setNoTarget] = useState(false);
+  const move = useMutation({
+    mutationFn: ({ ids, personId }: { ids: number[]; personId: number }) =>
+      bulkReassignClaims(sheetId, ids, personId, user),
+    onSuccess: async () => {
+      onDone();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+      ]);
+    },
+  });
+  const result: BulkReassignResult | undefined = move.isSuccess ? move.data : undefined;
+  return (
+    <div data-testid="bulk-reassign-bar">
+      <select
+        data-testid="bulk-reassign-to"
+        aria-label="Move selected claims to"
+        value={moveTo}
+        onChange={(e) => {
+          setMoveTo(e.target.value);
+          setNoTarget(false);
+          move.reset();
+        }}
+      >
+        <option value="">Move to…</option>
+        {people.map((p) => (
+          <option key={p.id} value={String(p.id)}>{p.name}</option>
+        ))}
+      </select>{' '}
+      <button
+        type="button"
+        data-testid="bulk-reassign"
+        disabled={move.isPending}
+        onClick={() => {
+          move.reset();
+          if (moveTo === '') {
+            setNoTarget(true);
+            return;
+          }
+          setNoTarget(false);
+          move.mutate({ ids: [...selected], personId: Number(moveTo) });
+        }}
+      >
+        Move selected claims
+      </button>
+      {result && (
+        <>
+          {' Moved '}
+          <span data-testid="bulk-reassigned">{result.reassigned}</span>
+          {', refused '}
+          <span data-testid="bulk-reassign-refused">{result.refused}</span>
+        </>
+      )}
+      {(move.isError || noTarget) && (
+        <span data-testid="bulk-reassign-error" role="alert">
+          The selected claims could not be moved.
         </span>
       )}
     </div>
