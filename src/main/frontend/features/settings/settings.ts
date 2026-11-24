@@ -38,7 +38,10 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
   /** Each grade's grace days in force on the sheet's today; a grade with none then is left out. */
   gradeGrace: Record<string, number>;
   /** Each grade's grace days recorded, by from-date (earliest first; a null value: none from then). */
-  gradeGraceFrom: Record<string, DatedValue[]> };
+  gradeGraceFrom: Record<string, DatedValue[]>;
+  /** Each grade's own proof threshold in force on the sheet's today, two decimals; a grade with
+   *  none then is left out (a claim of that grade takes the sheet's). */
+  gradeProofThreshold: Record<string, string> };
 
 /** The actions the permission matrix covers. */
 export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
@@ -135,6 +138,11 @@ export function setGradeTerms(sheetId: string, grade: string, value: string, fro
 export function setGradeGrace(sheetId: string, grade: string, value: string, from: string, user: string): Promise<Settings> {
   return putJson<Settings>(`${base(sheetId)}/settings/grace/${encodeURIComponent(grade)}`,
     dated(value.trim() === '' ? null : Number(value.trim()), from), asUser(user));
+}
+
+export function setGradeProofThreshold(sheetId: string, grade: string, value: string, from: string, user: string): Promise<Settings> {
+  return putJson<Settings>(`${base(sheetId)}/settings/proof-threshold/${encodeURIComponent(grade)}`,
+    dated(value.trim() === '' ? null : value.trim(), from), asUser(user));
 }
 
 export function setLatePct(sheetId: string, value: string, from: string, user: string): Promise<Settings> {

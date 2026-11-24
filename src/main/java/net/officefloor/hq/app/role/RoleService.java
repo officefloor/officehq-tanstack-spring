@@ -145,6 +145,13 @@ public class RoleService {
         return record(sheetId, user, Sheet.PROOF_THRESHOLD, amount(threshold), from);
     }
 
+    /** Sets a grade's own proof threshold (null: none, the sheet's applies) from a date: a claim whose
+     *  person's grade on the claim's date has one in force then needs a proof above it instead. */
+    @Transactional
+    public Sheet setGradeProofThreshold(String sheetId, String user, String grade, BigDecimal threshold, LocalDate from) {
+        return record(sheetId, user, Sheet.gradeProofThresholdKey(grade), amount(threshold), from);
+    }
+
     /** Sets the sheet's note threshold (null: none) from a date: a claim whose due is above the one
      *  in force on its date cannot be opened with an empty note. */
     @Transactional

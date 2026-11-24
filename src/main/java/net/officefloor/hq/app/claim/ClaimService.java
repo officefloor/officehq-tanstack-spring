@@ -304,7 +304,7 @@ public class ClaimService {
         BigDecimal settledDue = next != ClaimStatus.SETTLED ? null : dueNow(sheet, person, claim, true);
         // A claim above the proof threshold needs a proof before it is settled (before the clerk limit).
         if (next == ClaimStatus.SETTLED) {
-            requireProof(sheet, claim, settledDue);
+            requireProof(sheet, person, claim, settledDue);
         }
         // A clerk settles outright only a claim whose due is within the sheet's clerk limit; above it
         // the claim goes to PENDING for a steward to approve.
@@ -513,10 +513,11 @@ public class ClaimService {
         return comments.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId).stream().map(ClaimComment::line).toList();
     }
 
-    /** Refuses (409) settling or approving a claim with no proofs whose due is above the sheet's proof
-     *  threshold in force on the claim's date (a due of n/a, or no threshold, needs none). */
-    private static void requireProof(Sheet sheet, Claim claim, BigDecimal due) {
-        BigDecimal threshold = sheet.proofThresholdOn(claim.getDate());
+    /** Refuses (409) settling or approving a claim with no proofs whose due is above the proof
+     *  threshold in force on the claim's date: its person's grade's (grade on the claim's date) when
+     *  one is set, else the sheet's (a due of n/a, or no threshold, needs none). */
+    private static void requireProof(Sheet sheet, Person person, Claim claim, BigDecimal due) {
+        BigDecimal threshold = sheet.proofThresholdFor(person.gradeOn(claim.getDate()), claim.getDate());
         if (claim.getProofs() == 0 && threshold != null && due != null && due.compareTo(threshold) > 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a claim whose due is above the proof threshold needs a proof first");
@@ -562,7 +563,7 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         BigDecimal settledDue = dueNow(sheet, person, claim, false);
-        requireProof(sheet, claim, settledDue);
+        requireProof(sheet, person, claim, settledDue);
         claim.setStatus(ClaimStatus.SETTLED);
         claim.setSettledDue(settledDue);
         Claim saved = claims.saveAndFlush(claim);

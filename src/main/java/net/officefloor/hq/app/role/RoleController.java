@@ -43,7 +43,8 @@ public class RoleController {
             List<DatedValue> floorFrom, List<DatedValue> latePctFrom, String proofThreshold,
             java.util.Map<String, String> perms, Integer graceDays, String noteThreshold,
             LocalDate entryDate, java.util.Map<String, Integer> gradeGrace,
-            java.util.Map<String, List<DatedValue>> gradeGraceFrom) {
+            java.util.Map<String, List<DatedValue>> gradeGraceFrom,
+            java.util.Map<String, String> gradeProofThreshold) {
         static SettingsView of(Sheet s) {
             LocalDate today = s.getToday();
             java.util.Map<String, Integer> gradeTerms = new java.util.TreeMap<>();
@@ -62,7 +63,7 @@ public class RoleController {
                     s.proofThresholdOn(today) == null ? null : s.proofThresholdOn(today).setScale(2).toPlainString(),
                     perms(s), s.getGraceDays(),
                     s.noteThresholdOn(today) == null ? null : s.noteThresholdOn(today).setScale(2).toPlainString(),
-                    s.getEntryDate(), gradeGrace(s, today), gradeGraceFrom(s));
+                    s.getEntryDate(), gradeGrace(s, today), gradeGraceFrom(s), gradeProofThreshold(s, today));
         }
 
         /** Each grade's grace days in force on the date (a grade with none then is left out). */
@@ -75,6 +76,18 @@ public class RoleController {
                 }
             }
             return grace;
+        }
+
+        /** Each grade's own proof threshold in force on the date (a grade with none then is left out). */
+        private static java.util.Map<String, String> gradeProofThreshold(Sheet s, LocalDate date) {
+            java.util.Map<String, String> thresholds = new java.util.TreeMap<>();
+            for (String g : List.of("A", "B", "C")) {
+                BigDecimal own = s.gradeProofThresholdOn(g, date);
+                if (own != null) {
+                    thresholds.put(g, own.setScale(2).toPlainString());
+                }
+            }
+            return thresholds;
         }
 
         /** Each grade's grace days recorded, by from-date (a null value: none from then). */
@@ -240,6 +253,15 @@ public class RoleController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid GradeGraceRequest body) {
         return SettingsView.of(service.setGradeGrace(sheetId, user.trim(), grade, body.value(), body.from()));
+    }
+
+    @PutMapping("/settings/proof-threshold/{grade}")
+    public SettingsView setGradeProofThreshold(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid ProofThresholdRequest body) {
+        return SettingsView.of(service.setGradeProofThreshold(sheetId, user.trim(), grade, body.value(), body.from()));
     }
 
     @PutMapping("/settings/late-pct")

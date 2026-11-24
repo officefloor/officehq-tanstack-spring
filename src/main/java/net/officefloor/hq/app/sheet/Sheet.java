@@ -254,6 +254,23 @@ public class Sheet {
      *  proof before it is settled or approved; null: none. */
     public BigDecimal proofThresholdOn(LocalDate date) { return amountOn(PROOF_THRESHOLD, date, null); }
 
+    /** The key of a grade's own proof threshold (dated; a blank value: none). */
+    public static String gradeProofThresholdKey(String grade) {
+        return PROOF_THRESHOLD + "-" + grade;
+    }
+
+    /** A grade's own proof threshold in force on the date; null when it has none then (none recorded, or blank). */
+    public BigDecimal gradeProofThresholdOn(String grade, LocalDate date) {
+        return grade == null ? null : amountOn(gradeProofThresholdKey(grade), date, null);
+    }
+
+    /** The proof threshold for a claim of the date whose person's grade on it is {@code grade}: the
+     *  grade's own in force on the date when it has one, else the sheet's. */
+    public BigDecimal proofThresholdFor(String grade, LocalDate date) {
+        BigDecimal own = gradeProofThresholdOn(grade, date);
+        return own != null ? own : proofThresholdOn(date);
+    }
+
     /** The note threshold in force on the date: a claim of that date whose due is above it cannot be
      *  opened with an empty note; null: none. */
     public BigDecimal noteThresholdOn(LocalDate date) { return amountOn(NOTE_THRESHOLD, date, null); }
