@@ -110,6 +110,12 @@ export function addAlias(sheetId: string, id: number, alias: string, user: strin
   return postJson<Person>(`${base(sheetId)}/${id}/aliases`, { alias }, asUser(user));
 }
 
+/** Merges the person into another (a steward only): their claims, aliases, patrons and pool
+ *  memberships go to the other, and they leave the sheet. */
+export function mergePerson(sheetId: string, id: number, intoId: number, user: string): Promise<Person> {
+  return postJson<Person>(`${base(sheetId)}/${id}/merge`, { intoId }, asUser(user));
+}
+
 /** Names compared as the sheet compares them: trimmed, ignoring case. */
 export function compareNames(a: string, b: string): number {
   const x = a.trim().toLowerCase();

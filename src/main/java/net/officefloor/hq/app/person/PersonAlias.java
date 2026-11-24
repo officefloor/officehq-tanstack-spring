@@ -40,5 +40,7 @@ public class PersonAlias {
 
     public Long getPersonId() { return personId; }
 
+    public void setPersonId(Long personId) { this.personId = personId; }
+
     public String getAlias() { return alias; }
 }

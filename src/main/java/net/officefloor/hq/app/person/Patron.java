@@ -40,4 +40,8 @@ public class Patron {
     public Long getPersonId() { return personId; }
 
     public Long getPatronId() { return patronId; }
+
+    public void setPersonId(Long personId) { this.personId = personId; }
+
+    public void setPatronId(Long patronId) { this.patronId = patronId; }
 }

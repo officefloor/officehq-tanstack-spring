@@ -93,6 +93,9 @@ public class PersonController {
     /** The person to name as a patron. */
     public record PatronRequest(@NotNull Long patronId) {}
 
+    /** The person to merge this one into. */
+    public record MergeRequest(@NotNull Long intoId) {}
+
     /** Another name for the person to go by; blank is refused. */
     public record AliasRequest(@NotBlank @Size(max = 200) String alias) {}
 
@@ -105,8 +108,11 @@ public class PersonController {
     private final PersonService service;
     private final SheetService sheets;
     private final BulkGradeService bulkGrade;
+    private final PersonMergeService merges;
 
-    public PersonController(PersonService service, SheetService sheets, BulkGradeService bulkGrade) {
+    public PersonController(PersonService service, SheetService sheets, BulkGradeService bulkGrade,
+            PersonMergeService merges) {
+        this.merges = merges;
         this.service = service;
         this.sheets = sheets;
         this.bulkGrade = bulkGrade;
@@ -200,6 +206,17 @@ public class PersonController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid AliasRequest body) {
         Person saved = service.addAlias(sheetId, user.trim(), id, body.alias());
+        return view(sheetId, user.trim(), saved);
+    }
+
+    /** A steward merges the person into another; returns the other. */
+    @PostMapping("/{id}/merge")
+    public PersonView merge(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid MergeRequest body) {
+        Person saved = merges.merge(sheetId, user.trim(), id, body.intoId());
         return view(sheetId, user.trim(), saved);
     }
 

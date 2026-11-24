@@ -6,7 +6,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
-import { GRADES, addAlias, showAliases, addPatron, bulkGradePeople, backingCents, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, cancelStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
+import { GRADES, addAlias, mergePerson, showAliases, addPatron, bulkGradePeople, backingCents, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, cancelStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
 import type { BulkGradeResult, Person, PersonInput } from './people';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
 import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
@@ -342,6 +342,10 @@ function People({ sheetId }: { sheetId: string }) {
               </td>
               <td>
                 <PersonStatement sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
+              </td>
+              <td>
+                <PersonMerge sheetId={sheetId} person={p} people={people.data ?? []} lastAction={lastAction[p.id]}
+                  onAction={(k) => takeAction(p.id, k)} />
               </td>
               <td>
                 <PersonClaims sheetId={sheetId} personId={p.id} claims={own} rates={rates} grades={p.grades}
@@ -848,6 +852,61 @@ function PersonAliasAdd({ sheetId, person: p, lastAction, onAction }: { sheetId:
           {add.error instanceof HttpError && add.error.status === 409
             ? 'That alias is already a name or alias on this sheet.'
             : 'The alias could not be added.'}
+        </span>
+      )}
+    </>
+  );
+}
+
+// Merges a person into another chosen by name (a steward only): the other takes their claims, name,
+// aliases, patrons and pool memberships, and the merged person leaves the list. The server refuses
+// anyone else, the same person, or either of them retired, which shows the row's error.
+function PersonMerge({ sheetId, person: p, people, lastAction, onAction }:
+  { sheetId: string; person: Person; people: Person[] } & RowAction) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const [intoId, setIntoId] = useState('');
+  const merge = useMutation({
+    mutationFn: (id: number) => mergePerson(sheetId, p.id, id, user),
+    onSuccess: async () => {
+      setIntoId('');
+      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
+    },
+  });
+  return (
+    <>
+      <select
+        data-testid="person-merge-into"
+        value={intoId}
+        onChange={(e) => {
+          setIntoId(e.target.value);
+          merge.reset();
+        }}
+      >
+        <option value="">Merge into…</option>
+        {people.map((q) => (
+          <option key={q.id} value={String(q.id)}>
+            {q.name}
+          </option>
+        ))}
+      </select>{' '}
+      <button
+        type="button"
+        data-testid="person-merge"
+        disabled={merge.isPending || intoId === ''}
+        onClick={() => {
+          onAction('merge');
+          merge.reset();
+          merge.mutate(Number(intoId));
+        }}
+      >
+        Merge
+      </button>
+      {merge.isError && lastAction === 'merge' && (
+        <span data-testid="person-error" role="alert">
+          {merge.error instanceof HttpError && merge.error.status === 409
+            ? 'The person cannot be merged (only a steward may, not into themselves, and neither may be retired).'
+            : 'The person could not be merged.'}
         </span>
       )}
     </>

@@ -47,4 +47,8 @@ public class PoolMember {
     public Long getPersonId() { return personId; }
 
     public BigDecimal getShare() { return share; }
+
+    public void setPersonId(Long personId) { this.personId = personId; }
+
+    public void setShare(BigDecimal share) { this.share = share; }
 }
