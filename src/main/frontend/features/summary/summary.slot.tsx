@@ -11,6 +11,7 @@ import { useSheetToday } from '../sheet/sheetToday';
 import { useLate } from '../terms/terms';
 import { useVoidReasons } from '../voidreasons/voidReasons';
 import { isReviewLate, useReviewSla } from '../reviewsla/reviewSla';
+import { isPendingLate, usePendingSla } from '../pendingsla/pendingSla';
 
 /** Every claim status the summary counts, in order. */
 export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'] as const;
@@ -39,6 +40,7 @@ function Summary({ sheetId, user }: { sheetId: string; user: string }) {
   const cap = useCap(sheetId);
   const voidReasons = useVoidReasons(sheetId).data ?? [];
   const reviewSla = useReviewSla(sheetId);
+  const pendingSla = usePendingSla(sheetId);
 
   const active = people.filter((p) => !p.retired);
   // Each period's due-total in hundredths, and its change from the period starting just before it.
@@ -118,6 +120,12 @@ function Summary({ sheetId, user }: { sheetId: string; user: string }) {
             <td>REVIEW late</td>
             <td data-testid="summary-review-late-count">
               {claims.filter((c) => isReviewLate(c, reviewSla, today)).length}
+            </td>
+          </tr>
+          <tr data-testid="summary-pending-late">
+            <td>PENDING late</td>
+            <td data-testid="summary-pending-late-count">
+              {claims.filter((c) => isPendingLate(c, pendingSla, today)).length}
             </td>
           </tr>
         </tbody>

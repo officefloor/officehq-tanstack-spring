@@ -165,6 +165,12 @@ public class RoleController {
             @Min(0) @Max(36500) Integer value) {
     }
 
+    /** The pending SLA as entered: a whole number of days, 0 or more, or null (blank) for none. */
+    public record PendingSlaRequest(
+            @NotBlank @Size(max = 200) String user,
+            @Min(0) @Max(36500) Integer value) {
+    }
+
     /** The maximum of open claims per person as entered: a whole number, or null (blank) for none. */
     public record MaxOpenRequest(
             @NotBlank @Size(max = 200) String user,
@@ -267,7 +273,8 @@ public class RoleController {
      *  {@code scoreMid} the mid score threshold, or null when blank;
      *  {@code scoreHigh} the high score threshold, or null when blank;
      *  {@code scoreLog} "on" while the score log switch is on, else null (blank);
-     *  {@code maxOpen} the most OPEN or PENDING claims a person may hold, or null when blank (none). */
+     *  {@code maxOpen} the most OPEN or PENDING claims a person may hold, or null when blank (none);
+     *  {@code pendingSla} the pending SLA in days, or null when blank (none). */
     public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct,
             LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
             Map<String, List<DatedValue>> dated, String proofThreshold, Map<String, String> permissions,
@@ -275,7 +282,7 @@ public class RoleController {
             Map<String, String> gradeProofThreshold, String pot, String parent, int fiscalStartMonth,
             String alertThreshold, String rounding, String reviewThreshold, Integer escalateAfter,
             Integer reviewSla, String proofKinds, String defaultGrade, Map<String, String> gradeClerkLimit,
-            Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen) {
+            Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen, Integer pendingSla) {
     }
 
     /** A dated setting's value from its from-date: two decimals for money and percents, whole days
@@ -338,7 +345,8 @@ public class RoleController {
                 service.scoreMid(id),
                 service.scoreHigh(id),
                 service.scoreLog(id) ? "on" : null,
-                service.maxOpen(id));
+                service.maxOpen(id),
+                service.pendingSla(id));
     }
 
     /** The sheet's settings as they stood at the end of {@code day}, each in force on that day. */
@@ -406,7 +414,8 @@ public class RoleController {
                 s.getScoreMid(),
                 s.getScoreHigh(),
                 s.isScoreLog() ? "on" : null,
-                s.getMaxOpen());
+                s.getMaxOpen(),
+                s.getPendingSla());
     }
 
     private Map<String, String> permissions(String sheetId) {
@@ -633,6 +642,12 @@ public class RoleController {
     @PostMapping("/settings/review-sla")
     public SettingsView setReviewSla(@PathVariable String sheetId, @Valid @RequestBody ReviewSlaRequest request) {
         service.setReviewSla(sheetId.trim(), request.user().trim(), request.value());
+        return settings(sheetId);
+    }
+
+    @PostMapping("/settings/pending-sla")
+    public SettingsView setPendingSla(@PathVariable String sheetId, @Valid @RequestBody PendingSlaRequest request) {
+        service.setPendingSla(sheetId.trim(), request.user().trim(), request.value());
         return settings(sheetId);
     }
 

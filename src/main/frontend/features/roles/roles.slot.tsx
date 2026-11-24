@@ -13,7 +13,7 @@ import type { RoleView, Settings } from './roles';
 /** A setting's field: null until the field is taken up (focused or typed in), showing the value in
  *  force until then; a save sends only the settings that were taken up. */
 type Edits = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null;
-  periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; maxOpen: string | null; scoreMid: string | null; scoreHigh: string | null; scoreLog: string | null; fiscalStartMonth: string | null; pot: string | null; alertThreshold: string | null; proofKinds: string | null; defaultGrade: string | null; parent: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; rounding: string | null;
+  periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; pendingSla: string | null; maxOpen: string | null; scoreMid: string | null; scoreHigh: string | null; scoreLog: string | null; fiscalStartMonth: string | null; pot: string | null; alertThreshold: string | null; proofKinds: string | null; defaultGrade: string | null; parent: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; rounding: string | null;
   /** Each grade's own terms as entered (blank: the grade uses the sheet's terms). */
   gradeTerms: Record<string, string | null>;
   /** Each grade's grace days as entered (blank: none). */
@@ -28,9 +28,9 @@ type Edits = { clerkLimit: string | null; floor: string | null; terms: string | 
    *  cap, proof-threshold, note-threshold, review-threshold, rounding); blank: from the sheet's today. */
   from: Record<string, string> };
 const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null,
-  periodNumberingFrom: null, entryDate: null, graceDays: null, escalateAfter: null, reviewSla: null, maxOpen: null, scoreMid: null, scoreHigh: null, scoreLog: null, fiscalStartMonth: null, pot: null, alertThreshold: null, proofKinds: null, defaultGrade: null, parent: null, cap: null, proofThreshold: null, noteThreshold: null, reviewThreshold: null, rounding: null, gradeTerms: {}, gradeGrace: {}, gradeProof: {}, gradeClerk: {}, perms: {}, from: {} };
+  periodNumberingFrom: null, entryDate: null, graceDays: null, escalateAfter: null, reviewSla: null, pendingSla: null, maxOpen: null, scoreMid: null, scoreHigh: null, scoreLog: null, fiscalStartMonth: null, pot: null, alertThreshold: null, proofKinds: null, defaultGrade: null, parent: null, cap: null, proofThreshold: null, noteThreshold: null, reviewThreshold: null, rounding: null, gradeTerms: {}, gradeGrace: {}, gradeProof: {}, gradeClerk: {}, perms: {}, from: {} };
 type Send = { clerkLimit?: string | null; floor?: string; terms?: number; latePct?: string; policyDate?: string | null;
-  periodNumberingFrom?: string | null; entryDate?: string | null; graceDays?: number | null; escalateAfter?: number | null; reviewSla?: number | null; maxOpen?: number | null; scoreMid?: number | null; scoreHigh?: number | null; scoreLog?: string; fiscalStartMonth?: number; pot?: string | null; alertThreshold?: string | null; proofKinds?: string | null; defaultGrade?: string | null; parent?: string | null; cap?: string | null; proofThreshold?: string | null; noteThreshold?: string | null; reviewThreshold?: string | null; rounding?: string | null; gradeTerms?: Record<string, number | null>; gradeGrace?: Record<string, number | null>;
+  periodNumberingFrom?: string | null; entryDate?: string | null; graceDays?: number | null; escalateAfter?: number | null; reviewSla?: number | null; pendingSla?: number | null; maxOpen?: number | null; scoreMid?: number | null; scoreHigh?: number | null; scoreLog?: string; fiscalStartMonth?: number; pot?: string | null; alertThreshold?: string | null; proofKinds?: string | null; defaultGrade?: string | null; parent?: string | null; cap?: string | null; proofThreshold?: string | null; noteThreshold?: string | null; reviewThreshold?: string | null; rounding?: string | null; gradeTerms?: Record<string, number | null>; gradeGrace?: Record<string, number | null>;
   gradeProof?: Record<string, string | null>;
   gradeClerk?: Record<string, string | null>;
   /** Each action's roles to save (blank: the standing rule). */
@@ -159,6 +159,11 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         saved = await postJson<Settings>(`${base}/review-sla`, { user, value: send.reviewSla });
         const sent = send.reviewSla === null ? '' : String(send.reviewSla);
         setEdits((prev) => (prev.reviewSla !== null && prev.reviewSla.trim() === sent ? { ...prev, reviewSla: null } : prev));
+      }
+      if (send.pendingSla !== undefined) {
+        saved = await postJson<Settings>(`${base}/pending-sla`, { user, value: send.pendingSla });
+        const sent = send.pendingSla === null ? '' : String(send.pendingSla);
+        setEdits((prev) => (prev.pendingSla !== null && prev.pendingSla.trim() === sent ? { ...prev, pendingSla: null } : prev));
       }
       if (send.maxOpen !== undefined) {
         saved = await postJson<Settings>(`${base}/max-open`, { user, value: send.maxOpen });
@@ -327,6 +332,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
 
   const maxOpenShown = settings?.maxOpen === null || settings?.maxOpen === undefined ? '' : String(settings.maxOpen);
   const reviewSlaShown = settings?.reviewSla === null || settings?.reviewSla === undefined ? '' : String(settings.reviewSla);
+  const pendingSlaShown = settings?.pendingSla === null || settings?.pendingSla === undefined ? '' : String(settings.pendingSla);
 
   const scoreMidShown = settings?.scoreMid === null || settings?.scoreMid === undefined ? '' : String(settings.scoreMid);
 
@@ -482,6 +488,14 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       }
       send.reviewSla = value === '' ? null : Number(value);
     }
+    if (edits.pendingSla !== null) {
+      const value = edits.pendingSla.trim();
+      if (value !== '' && !DAYS.test(value)) {
+        setError('Enter the pending SLA as a whole number of days, 0 or more, or leave it blank for none.');
+        return;
+      }
+      send.pendingSla = value === '' ? null : Number(value);
+    }
     if (edits.maxOpen !== null) {
       const value = edits.maxOpen.trim();
       if (value !== '' && !/^\d{1,6}$/.test(value)) {
@@ -635,6 +649,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       send.graceDays === undefined &&
       send.escalateAfter === undefined &&
       send.reviewSla === undefined &&
+      send.pendingSla === undefined &&
       send.maxOpen === undefined &&
       send.scoreMid === undefined &&
       send.scoreHigh === undefined &&
@@ -850,6 +865,19 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         </label>{' '}
         <span>
           now: <span data-testid="setting-review-sla-current">{reviewSlaShown}</span>
+        </span>{' '}
+        <label>
+          Pending SLA (days a claim may wait in PENDING; blank: none){' '}
+          <input
+            data-testid="setting-pending-sla"
+            inputMode="numeric"
+            value={edits.pendingSla ?? pendingSlaShown}
+            onFocus={() => edits.pendingSla === null && change({ pendingSla: pendingSlaShown })}
+            onChange={(e) => change({ pendingSla: e.target.value })}
+          />
+        </label>{' '}
+        <span>
+          now: <span data-testid="setting-pending-sla-current">{pendingSlaShown}</span>
         </span>{' '}
         <label>
           Max open claims per person (OPEN or PENDING; blank: none){' '}

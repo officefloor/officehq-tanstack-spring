@@ -389,6 +389,23 @@ public class RoleService {
         return saved;
     }
 
+    /** The sheet's pending SLA in days, or null when blank (none). */
+    @Transactional(readOnly = true)
+    public Integer pendingSla(String sheetId) {
+        return sheetRepository.findById(sheetId).map(Sheet::getPendingSla).orElse(null);
+    }
+
+    /** Set the sheet's pending SLA; null (blank) is none. */
+    @Transactional
+    public Sheet setPendingSla(String sheetId, String user, Integer days) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        sheet.setPendingSla(days);
+        Sheet saved = sheetRepository.saveAndFlush(sheet);
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=pending-sla value="
+                + (days == null ? "" : days.toString()));
+        return saved;
+    }
+
     /** The most OPEN or PENDING claims a person may hold at once, or null when blank (none). */
     @Transactional(readOnly = true)
     public Integer maxOpen(String sheetId) {
