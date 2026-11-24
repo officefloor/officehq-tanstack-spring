@@ -79,11 +79,16 @@ public class ClaimService {
         // The due-by is fixed now, from the terms in force on the claim's date.
         claim.setDueBy(dueBy(sheet, person, claim.getDate()));
         claim.setCorrects(corrects);
+        // Added while its period is soft-closed: a late entry.
+        claim.setLateEntry(periods.softClosedOn(sheetId, claim.getDate()));
         // The caller holds the sheet row locked, so list orders do not clash.
         claim.setListOrder(claims.maxListOrder(sheetId) + 1);
         Claim saved = claims.saveAndFlush(claim);
         log(sheet, user, saved);
         audit.recordChange(entry("CLAIM_ADDED", sheetId, user, person, saved));
+        if (saved.isLateEntry()) {
+            audit.recordChange(entry("LATE_ENTRY", sheetId, user, person, saved));
+        }
         rollup.recordMoves(sheetId, user, before);
         return saved;
     }

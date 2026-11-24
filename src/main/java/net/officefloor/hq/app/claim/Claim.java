@@ -96,6 +96,10 @@ public class Claim {
     @Column(name = "locked_by")
     private String lockedBy;
 
+    /** Whether the claim was added while the period its date falls in was soft-closed. */
+    @Column(name = "late_entry", nullable = false)
+    private boolean lateEntry;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -175,6 +179,10 @@ public class Claim {
     public String getSplitFrom() { return splitFrom; }
 
     public void setSplitFrom(String splitFrom) { this.splitFrom = splitFrom; }
+
+    public boolean isLateEntry() { return lateEntry; }
+
+    public void setLateEntry(boolean lateEntry) { this.lateEntry = lateEntry; }
 
     public String getFormerNumbers() { return formerNumbers; }
 

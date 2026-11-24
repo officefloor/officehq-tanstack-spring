@@ -111,6 +111,26 @@ public class PeriodService {
         return closeNow(sheetId, user, period, false);
     }
 
+    /** Soft-closes the period: fixes every person's due-total for it and its own as a close does,
+     *  while claims dated in it may still be added and changed. Allowed to the roles that may close;
+     *  refused when the period is already closed or soft-closed. */
+    @Transactional
+    public Period softClose(String sheetId, String user, long id) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        Period period = periods.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such period"));
+        roles.requireAllowed(sheet, user, "close");
+        if (period.isFixed()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the period is already closed");
+        }
+        period.softClose(rollup.dueBetweenByPerson(sheetId, period.getFromDate(), period.getToDate()));
+        BigDecimal total = period.getClosedTotal();
+        Period saved = periods.saveAndFlush(period);
+        audit.recordChange("PERIOD_SOFT_CLOSED sheet=" + sheetId + " by=" + user + " period=" + saved.getName()
+                + " total=" + total.toPlainString());
+        return saved;
+    }
+
     /** When the sheet's today changes, closes every open period whose to-date plus the sheet's grace
      *  days (blank: off) is before the new today, in order of their to-dates, as a close by hand would. */
     @EventListener
@@ -148,7 +168,7 @@ public class PeriodService {
         Period period = periods.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such period"));
         roles.requireAllowed(sheet, user, "reopen");
-        if (!period.isClosed()) {
+        if (!period.isFixed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the period is not closed");
         }
         period.reopen();
@@ -164,6 +184,12 @@ public class PeriodService {
         if (periods.closedOn(sheetId, date)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim's date is in a closed period");
         }
+    }
+
+    /** Whether the date falls inside one of the sheet's soft-closed periods. */
+    @Transactional
+    public boolean softClosedOn(String sheetId, LocalDate date) {
+        return periods.periodOn(sheetId, date).map(Period::isSoftClosed).orElse(false);
     }
 
     /** The sheet's period whose dates contain the date, if any (periods never overlap). */

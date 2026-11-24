@@ -39,7 +39,7 @@ public class ClaimController {
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             LocalDate roundingDate, LocalDate dueBy, List<String> log, boolean deferred, LocalDate deferredUntil,
-            int proofs, String splitFrom, String lockedBy) {
+            int proofs, String splitFrom, String lockedBy, boolean lateEntry) {
         /** {@code today}: the sheet's today, which decides whether the claim is still deferred (its
          *  deferred-until date stays shown once it has passed). */
         static ClaimView of(Claim c, LocalDate roundingDate, List<String> log, LocalDate today) {
@@ -51,7 +51,7 @@ public class ClaimController {
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2).toPlainString(),
                     c.getCorrects(), roundingDate, c.getDueBy(), log, deferred, c.getDeferredUntil(),
                     c.getProofs(), c.getSplitFrom(),
-                    c.getStatus() == ClaimStatus.DRAFT ? c.getLockedBy() : null);
+                    c.getStatus() == ClaimStatus.DRAFT ? c.getLockedBy() : null, c.isLateEntry());
         }
     }
 

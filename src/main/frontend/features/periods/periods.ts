@@ -10,7 +10,10 @@ import { claimDueCents, counts, type Claim, type LateTerms, type DatedCents } fr
  *  (YYYY-MM-DD), both inclusive. Periods never overlap. A closed period keeps the due-total fixed
  *  when it was closed (closedTotal), and no claim dated in it may change. */
 export type Period = {
-  id: number; name: string; from: string; to: string; closed: boolean; closedTotal: string | null;
+  id: number; name: string; from: string; to: string; closed: boolean;
+  /** Soft-closed: its figures are fixed as for a close, but claims dated in it may still change. */
+  soft: boolean;
+  closedTotal: string | null;
   /** Each person's due-total for the period fixed when it was closed, by person id; empty while open.
    *  A person missing from it (added after the close) has 0.00. */
   personTotals: Record<string, string>;
@@ -43,6 +46,12 @@ export function generatePeriods(sheetId: string, g: GenerateInput, user: string)
 /** Closes the period, fixing its due-total; the server refuses a period already closed. */
 export function closePeriod(sheetId: string, id: number, user: string): Promise<Period> {
   return postJson<Period>(`${base(sheetId)}/${id}/close`, {}, asUser(user));
+}
+
+/** Soft-closes the period, fixing its figures while its claims may still change; the server
+ *  refuses a period already closed or soft-closed, and a role that may not close. */
+export function softClosePeriod(sheetId: string, id: number, user: string): Promise<Period> {
+  return postJson<Period>(`${base(sheetId)}/${id}/soft-close`, {}, asUser(user));
 }
 
 /** Reopens a closed period, its due-total live again; the server refuses anyone but a steward,
@@ -83,7 +92,7 @@ export function statusAsOf(c: Claim, day: string): string | undefined {
  *  a claim with no figure skipped. */
 export function personPeriodDueCents(p: Period, person: Person, claims: Claim[], rates: Rate[] | undefined,
   floor: DatedCents, lateTerms: LateTerms): bigint {
-  if (p.closed) {
+  if (p.closed || p.soft) {
     const fixed = p.personTotals?.[String(person.id)];
     return fixed == null ? 0n : hundredths(fixed);
   }
@@ -102,6 +111,6 @@ export function personPeriodDueCents(p: Period, person: Person, claims: Claim[],
  *  once closed, the total fixed when it was closed, which is that sum. */
 export function periodDueCents(p: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined,
   floor: DatedCents, lateTerms: LateTerms): bigint {
-  if (p.closed && p.closedTotal != null) return hundredths(p.closedTotal);
+  if ((p.closed || p.soft) && p.closedTotal != null) return hundredths(p.closedTotal);
   return people.reduce((sum, q) => sum + personPeriodDueCents(p, q, claims, rates, floor, lateTerms), 0n);
 }

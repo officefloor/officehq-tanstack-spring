@@ -25,12 +25,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class PeriodController {
 
     /** A period as the screen shows it: its name and its dates as YYYY-MM-DD. */
-    public record PeriodView(long id, String name, LocalDate from, LocalDate to, boolean closed, String closedTotal,
+    public record PeriodView(long id, String name, LocalDate from, LocalDate to, boolean closed, boolean soft, String closedTotal,
             Map<Long, String> personTotals) {
         static PeriodView of(Period p) {
             Map<Long, String> byPerson = new TreeMap<>();
             p.getPersonTotals().forEach((person, total) -> byPerson.put(person, total.setScale(2).toPlainString()));
-            return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(),
+            return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(), p.isSoftClosed(),
                     p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), byPerson);
         }
     }
@@ -88,6 +88,16 @@ public class PeriodController {
             @PathVariable long id,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
         return PeriodView.of(service.close(sheetId, user.trim(), id));
+    }
+
+    /** Soft-closes the period, fixing its figures while its claims may still change; refused (409)
+     *  when it is already closed or soft-closed. */
+    @PostMapping("/{id}/soft-close")
+    public PeriodView softClose(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        return PeriodView.of(service.softClose(sheetId, user.trim(), id));
     }
 
     /** Reopens a closed period, its due-total live again; only a steward may (403), and refused

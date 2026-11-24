@@ -48,6 +48,8 @@ export type Claim = {
   splitFrom: string | null;
   /** The user whose open editor holds this draft locked against other users' edits; null when none. */
   lockedBy: string | null;
+  /** Whether the claim was added while its period was soft-closed. */
+  lateEntry: boolean;
 };
 /** What the claim form submits; a blank date takes the sheet's today (decided by the server). */
 export type ClaimInput = { amount: string; date: string; note: string; corrects: string };

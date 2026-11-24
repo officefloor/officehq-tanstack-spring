@@ -7,7 +7,7 @@ import { usePeople } from '../people/people';
 import { fromCents, useRates } from '../rates/rates';
 import { useFloorCents, useLateTerms } from '../settings/settings';
 import { useClaims } from '../claims/claims';
-import { addPeriod, generatePeriods, closePeriod, reopenPeriod, periodDueCents, periodsKey, usePeriods, type Period, type PeriodInput, type GenerateInput } from './periods';
+import { addPeriod, generatePeriods, closePeriod, softClosePeriod, reopenPeriod, periodDueCents, periodsKey, usePeriods, type Period, type PeriodInput, type GenerateInput } from './periods';
 
 const EMPTY: PeriodInput = { name: '', from: '', to: '' };
 
@@ -153,13 +153,19 @@ function PeriodRow({ sheetId, period: p, dueTotal }: { sheetId: string; period: 
       await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
     },
   });
+  const softClose = useMutation({
+    mutationFn: () => softClosePeriod(sheetId, p.id, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+    },
+  });
   const reopen = useMutation({
     mutationFn: () => reopenPeriod(sheetId, p.id, user),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
     },
   });
-  const pending = close.isPending || reopen.isPending;
+  const pending = close.isPending || softClose.isPending || reopen.isPending;
 
   return (
     <tr data-testid={`period-row-${p.name}`}>
@@ -167,7 +173,7 @@ function PeriodRow({ sheetId, period: p, dueTotal }: { sheetId: string; period: 
       <td data-testid="period-from">{p.from}</td>
       <td data-testid="period-to">{p.to}</td>
       <td data-testid="period-due-total">{fromCents(dueTotal)}</td>
-      <td data-testid="period-closed">{p.closed ? 'yes' : 'no'}</td>
+      <td data-testid="period-closed">{p.closed ? 'yes' : p.soft ? 'soft' : 'no'}</td>
       <td>
         <button
           type="button"
@@ -175,6 +181,7 @@ function PeriodRow({ sheetId, period: p, dueTotal }: { sheetId: string; period: 
           disabled={pending}
           onClick={() => {
             close.reset();
+            softClose.reset();
             reopen.reset();
             close.mutate();
           }}
@@ -183,10 +190,24 @@ function PeriodRow({ sheetId, period: p, dueTotal }: { sheetId: string; period: 
         </button>{' '}
         <button
           type="button"
+          data-testid="period-soft-close"
+          disabled={pending}
+          onClick={() => {
+            close.reset();
+            softClose.reset();
+            reopen.reset();
+            softClose.mutate();
+          }}
+        >
+          Soft close
+        </button>{' '}
+        <button
+          type="button"
           data-testid="period-reopen"
           disabled={pending}
           onClick={() => {
             close.reset();
+            softClose.reset();
             reopen.reset();
             reopen.mutate();
           }}
@@ -198,9 +219,14 @@ function PeriodRow({ sheetId, period: p, dueTotal }: { sheetId: string; period: 
             The period is already closed, or your role may not close a period.
           </span>
         )}
+        {softClose.isError && (
+          <span data-testid="period-error" role="alert">
+            The period is already closed or soft-closed, or your role may not close a period.
+          </span>
+        )}
         {reopen.isError && (
           <span data-testid="period-error" role="alert">
-            Only a closed period can be reopened, by a role allowed to reopen (by default a steward).
+            Only a closed or soft-closed period can be reopened, by a role allowed to reopen (by default a steward).
           </span>
         )}
       </td>
