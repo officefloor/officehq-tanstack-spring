@@ -1,0 +1,64 @@
+{
+  "checkpoint": 15,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp15_statements",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Each person's row gains a statement button. Taking a statement records the person's due-total at\nthat moment (STATEMENT name=<name> due-total=<due-total> claims=<count of their claims that\ncount>), and binds every claim of theirs that counts at that moment to the figure it has then:\nfrom now on that claim shows and totals that bound figure, whatever later changes to rates or\ngrades would have made it, until the person's next statement rebinds all their counting claims\nto their figures as of that moment. A claim of theirs that does not count at a statement is left\nunbound (live again). A settled claim's frozen figure is unaffected. Show on each claim stated\nyes/no, and on the person their statement count, the last statement's due-total and its date\n(the sheet's today when it was taken).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nEach person's row gains a statement button. Taking a statement records the person's due-total at\nthat moment (STATEMENT name=<name> due-total=<due-total> claims=<count of their claims that\ncount>), and binds every claim of theirs that counts at that moment to the figure it has then:\nfrom now on that claim shows and totals that bound figure, whatever later changes to rates or\ngrades would have made it, until the person's next statement rebinds all their counting claims\nto their figures as of that moment. A claim of theirs that does not count at a statement is left\nunbound (live again). A settled claim's frozen figure is unaffected. Show on each claim stated\nyes/no, and on the person their statement count, the last statement's due-total and its date\n(the sheet's today when it was taken).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "efdab651d8f2c86874d3d56acf8c681fc703fa67",
+  "reset_sha": "",
+  "preagent_sha": "75b12729bfa802b36d74a96a8fde728a6f2a1811",
+  "prev_sha": "75b12729bfa802b36d74a96a8fde728a6f2a1811",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.9466650000000001,
+    "input_tokens": 34,
+    "output_tokens": 14634,
+    "cache_read_tokens": 799205,
+    "cache_creation_tokens": 61751,
+    "num_turns": 19,
+    "duration_ms": 248059,
+    "duration_api_ms": 129100,
+    "model": "claude-opus-5-5",
+    "session_id": "05dcc80d-4f72-44e4-8a9e-190948bf60a1",
+    "stop_reason": "success",
+    "result_text": "Statements are in, and all 4 Playwright tests in `bin/e2e` pass, audit lines included.\n\n**What a person now has:** each row has a statement button. Next to it are the statement count, the last statement's due-total and its date, which is the sheet's today when it was taken. Each claim shows stated yes/no.\n\n**What taking a statement does:**\n- It writes `STATEMENT sheet=\u2026 by=\u2026 name=\u2026 due-total=\u2026 claims=\u2026` to the audit file.\n- Every claim of theirs that counts (OPEN or SETTLED) is bound to the figure it has at that moment. From then on it shows that figure and adds it to totals, whatever happens to rates or grades later.\n- A claim that doesn't count at that moment is unbound and goes back to its live figure. A claim stays bound if it's voided after the statement: it still shows stated \"yes\" and its old figure, but drops out of the totals. The test expects this.\n- A settled claim keeps its frozen figure.\n- Taking a statement doesn't raise the person's version, so an edit form someone already has open on that person isn't refused as out of date.\n\n**Server:**\n- A new migration, `V13__statement.sql`, adds a `statement` table and two columns on `claim`: `stated` and `stated_due`.\n- A new `statement` package holds the entity, repository, service and controller, behind `POST /api/sheets/{sheetId}/people/{personId}/statement`. The server works out the due-total with the same rules as the screen.\n- The person list now returns the statement count, the last due-total and its date.\n\n**Front end:** claims show and total the bound figure (a settled claim's frozen figure still comes first). The person's due-total counts a bound figure as fixed, the same way it already treats a settled claim's frozen figure, so the total isn't n/a just because the grade has no rate today. If a statement is refused, the row shows `person-error`.\n\n**Decisions the request didn't spell out, none of which the tests exercise:**\n- **Settling a bound claim** freezes the bound figure rather than recalculating it at the current rate, so the claim keeps showing the same figure after settling.\n- **Editing a bound claim's amount or date** keeps it bound to the old figure until the next statement.\n- **A due-total of n/a at statement time** is recorded as `due-total=n/a` in the audit file and shown as `n/a` on the person.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.9466650000000001,
+        "num_turns": 19,
+        "duration_ms": 248059,
+        "duration_api_ms": 129100,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp15.agent.jsonl",
+  "agent_diff_file": "cp15.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
