@@ -1,0 +1,112 @@
+diff --git a/src/main/frontend/features/claims/totals.ts b/src/main/frontend/features/claims/totals.ts
+index 92517036..204e0aff 100644
+--- a/src/main/frontend/features/claims/totals.ts
++++ b/src/main/frontend/features/claims/totals.ts
+@@ -1,4 +1,4 @@
+-import { claimedClaims, liveClaims, usePeople } from '../people/people';
++import { GRADES, claimedClaims, gradeOn, liveClaims, usePeople } from '../people/people';
+ import type { Person } from '../people/people';
+ import { useRates } from '../rates/rates';
+ import type { Rate } from '../rates/rates';
+@@ -50,7 +50,20 @@ export function sheetFigures(data: { today: string; people: Person[]; claims: Cl
+   const claims = liveClaims(data.claims, data.people, data.today);
+   const { dueCents, overdueCents } = dueAndOverdue(data.people, claims, data.rates, data.today,
+     floorCents(data.settings), lateTermsOf(data.settings, data.today), capCents(data.settings));
+-  return { peopleCount: data.people.length, dueCents, overdueCents };
++  // Per grade, as the sheet's summary shows it: the due-totals of the people on it on the sheet's
++  // today (retired people left out), added up (n/a skipped); per status, how many claims have it.
++  const floor = floorCents(data.settings);
++  const lateTerms = lateTermsOf(data.settings, data.today);
++  const cap = capCents(data.settings);
++  const gradeCents = Object.fromEntries(GRADES.map((g) => [g, 0n])) as Record<string, bigint>;
++  for (const p of data.people) {
++    if (p.retired) continue;
++    const grade = data.today !== '' ? gradeOn(p.grades, data.today) : p.grade;
++    if (!(grade in gradeCents)) continue;
++    const live = liveClaims(data.claims.filter((c) => c.personId === p.id), [p], data.today);
++    gradeCents[grade] += cappedCents(personDueCents(live, data.rates, p.grades, data.today, floor, lateTerms), cap) ?? 0n;
++  }
++  return { peopleCount: data.people.length, dueCents, overdueCents, gradeCents, statusCounts: statusCounts(data.claims) };
+ }
+ 
+ // The sheet's totals: everyone's due-total added up (a person whose due-total is n/a is skipped),
+diff --git a/src/main/frontend/features/consolidated/consolidated.slot.tsx b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+index 47eff377..3a5c5124 100644
+--- a/src/main/frontend/features/consolidated/consolidated.slot.tsx
++++ b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+@@ -3,10 +3,14 @@ import { HomeMain } from '../../slots/defs/homeMain';
+ import { fromCents } from '../rates/rates';
+ import { useConsolidatedFigures } from './consolidated';
+ import type { Figures } from './consolidated';
++import { GRADES } from '../people/people';
++import { STATUSES } from '../claims/totals';
+ 
+ // The consolidated figures over the sheet and all its descendants: the number of people, and the
+ // due- and overdue-totals, each sheet's as that sheet shows it (its header, at its own today, as
+-// the store holds it now), added up. A sheet with no children shows its own figures.
++// the store holds it now), added up; per grade, the due-totals of the people on that grade
++// (retired people left out), and per status, the count of claims in it, each added up over the
++// tree. A sheet with no children shows its own figures.
+ function Consolidated({ sheetId }: { sheetId: string }) {
+   const all = useConsolidatedFigures(sheetId).data;
+   const sum = (f: (x: Figures) => bigint) =>
+@@ -20,6 +24,38 @@ function Consolidated({ sheetId }: { sheetId: string }) {
+       <strong data-testid="consolidated-people-count">{count === undefined ? '' : count.toString()}</strong>
+       {' · '}Due: <strong data-testid="consolidated-due-total"><Fig v={due === undefined ? '' : fromCents(due)} /></strong>
+       {' · '}Overdue: <strong data-testid="consolidated-overdue-total"><Fig v={late === undefined ? '' : fromCents(late)} /></strong>
++      <table data-testid="consolidated-grades">
++        <thead>
++          <tr><th>Grade</th><th>Due total</th></tr>
++        </thead>
++        <tbody>
++          {GRADES.map((g) => {
++            const v = sum((x) => x.gradeCents[g] ?? 0n);
++            return (
++              <tr key={g}>
++                <td>{g}</td>
++                <td data-testid={`consolidated-grade-${g}-due-total`}><Fig v={v === undefined ? '' : fromCents(v)} /></td>
++              </tr>
++            );
++          })}
++        </tbody>
++      </table>
++      <table data-testid="consolidated-statuses">
++        <thead>
++          <tr><th>Status</th><th>Claims</th></tr>
++        </thead>
++        <tbody>
++          {STATUSES.map((s) => {
++            const v = sum((x) => BigInt(x.statusCounts[s] ?? 0));
++            return (
++              <tr key={s}>
++                <td>{s}</td>
++                <td data-testid={`consolidated-status-${s}-count`}>{v === undefined ? '' : v.toString()}</td>
++              </tr>
++            );
++          })}
++        </tbody>
++      </table>
+     </section>
+   );
+ }
+diff --git a/src/main/frontend/features/consolidated/consolidated.ts b/src/main/frontend/features/consolidated/consolidated.ts
+index da304e22..d5dd7444 100644
+--- a/src/main/frontend/features/consolidated/consolidated.ts
++++ b/src/main/frontend/features/consolidated/consolidated.ts
+@@ -14,7 +14,15 @@ const base = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
+ /** Under the sheet's key, so loading the sheet re-reads its descendants' figures. */
+ export const descendantsKey = (sheetId: string) => [...sheetKey(sheetId), 'descendants'] as const;
+ 
+-export type Figures = { peopleCount: number; dueCents: bigint; overdueCents: bigint };
++export type Figures = {
++  peopleCount: number;
++  dueCents: bigint;
++  overdueCents: bigint;
++  /** Per grade: the due-totals of the people on it (retired people left out), added up. */
++  gradeCents: Record<string, bigint>;
++  /** Per status: how many of the sheet's claims have it. */
++  statusCounts: Record<string, number>;
++};
+ 
+ /** The figures of one sheet as that sheet itself shows them now (at its own today); while an
+  *  as-of date is set, as it stood at the end of that date, with that date as its today. */
