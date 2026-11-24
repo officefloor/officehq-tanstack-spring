@@ -61,12 +61,26 @@ public class ClaimController {
             @NotBlank @Size(max = 200) String name,
             @NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal amount) {}
 
+    /** The claims selected for a bulk open, by id. */
+    public record BulkOpenRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids) {}
+
     private final ClaimService service;
     private final QuickAddService quickAdd;
+    private final BulkOpenService bulkOpen;
 
-    public ClaimController(ClaimService service, QuickAddService quickAdd) {
+    public ClaimController(ClaimService service, QuickAddService quickAdd, BulkOpenService bulkOpen) {
         this.service = service;
         this.quickAdd = quickAdd;
+        this.bulkOpen = bulkOpen;
+    }
+
+    /** Opens each selected claim that can be opened, in list order; the rest are left as they are. */
+    @PostMapping("/claims/open")
+    public BulkOpenService.Result openAll(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid BulkOpenRequest body) {
+        return bulkOpen.open(sheetId, user.trim(), body.ids());
     }
 
     /** Adds a DRAFT claim dated the sheet's today with an empty note for the named person, adding

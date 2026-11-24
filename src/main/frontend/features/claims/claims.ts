@@ -60,6 +60,14 @@ export function changeClaimStatus(sheetId: string, id: number, action: ClaimActi
   return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/${action}`, {}, asUser(user));
 }
 
+/** How many of the selected claims a bulk open opened and how many it refused (left as they were). */
+export type BulkOpenResult = { opened: number; refused: number };
+
+/** Opens each selected claim that can be opened, in list order (numbering them in that order). */
+export function bulkOpenClaims(sheetId: string, ids: number[], user: string): Promise<BulkOpenResult> {
+  return postJson<BulkOpenResult>(`${sheetBase(sheetId)}/claims/open`, { ids }, asUser(user));
+}
+
 /** Whether a claim counts toward claimed, due-total and every total: only OPEN and SETTLED do. */
 export function counts(c: Claim): boolean {
   return c.status === 'OPEN' || c.status === 'SETTLED';

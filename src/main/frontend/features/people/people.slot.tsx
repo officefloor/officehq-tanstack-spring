@@ -9,8 +9,8 @@ import { useSheetToday } from '../sheet/sheet';
 import { GRADES, addPatron, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, toggleHold, updatePerson, usePeople } from './people';
 import type { Person, PersonInput } from './people';
 import { useFloorCents, useLateTerms, useTerms } from '../settings/settings';
-import { claimDueCents, claimed, claimsKey, overdue, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
-import type { QuickAddInput } from '../claims/claims';
+import { bulkOpenClaims, claimDueCents, claimed, claimsKey, overdue, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
+import type { BulkOpenResult, QuickAddInput } from '../claims/claims';
 import { PersonClaims } from '../claims/PersonClaims';
 import { fromCents, showDue, useRates } from '../rates/rates';
 
@@ -32,6 +32,15 @@ function People({ sheetId }: { sheetId: string }) {
   const [form, setForm] = useState<PersonInput>(EMPTY);
   // Off when the screen is first opened; loading a sheet leaves it as it is.
   const [showRetired, setShowRetired] = useSearchParam('showRetired', asFlag);
+  // The claims selected (by their checkboxes) for a bulk action.
+  const [selectedClaims, setSelectedClaims] = useState<ReadonlySet<number>>(new Set());
+  const selectClaim = (id: number, on: boolean) =>
+    setSelectedClaims((s) => {
+      const next = new Set(s);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
 
   const save = useMutation({
     mutationFn: (p: PersonInput) =>
@@ -167,6 +176,7 @@ function People({ sheetId }: { sheetId: string }) {
       <button type="button" data-testid="export-people" onClick={exportPeople}>
         Export CSV
       </button>
+      <BulkOpen sheetId={sheetId} selected={selectedClaims} onDone={() => setSelectedClaims(new Set())} />
       <table data-testid="people-list">
         <thead>
           <tr>
@@ -233,7 +243,8 @@ function People({ sheetId }: { sheetId: string }) {
                 <PersonStatement sheetId={sheetId} person={p} />
               </td>
               <td>
-                <PersonClaims sheetId={sheetId} personId={p.id} claims={own} rates={rates} grades={p.grades} />
+                <PersonClaims sheetId={sheetId} personId={p.id} claims={own} rates={rates} grades={p.grades}
+                  selected={selectedClaims} onSelect={selectClaim} />
               </td>
             </tr>
             );
@@ -242,6 +253,53 @@ function People({ sheetId }: { sheetId: string }) {
         </tbody>
       </table>
     </section>
+  );
+}
+
+// Opens the selected claims together: each that can be opened is opened and numbered in list order
+// (people in list order, each person's claims newest first); each that cannot is left as it is.
+// Shows how many were opened and how many refused; the counts are cleared while it runs.
+function BulkOpen({ sheetId, selected, onDone }: { sheetId: string; selected: ReadonlySet<number>; onDone: () => void }) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const open = useMutation({
+    mutationFn: (ids: number[]) => bulkOpenClaims(sheetId, ids, user),
+    onSuccess: async () => {
+      onDone();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+      ]);
+    },
+  });
+  const result: BulkOpenResult | undefined = open.isSuccess ? open.data : undefined;
+  return (
+    <div data-testid="bulk-open-bar">
+      <button
+        type="button"
+        data-testid="bulk-open"
+        disabled={open.isPending}
+        onClick={() => {
+          open.reset();
+          open.mutate([...selected]);
+        }}
+      >
+        Open selected claims
+      </button>
+      {result && (
+        <>
+          {' Opened '}
+          <span data-testid="bulk-opened">{result.opened}</span>
+          {', refused '}
+          <span data-testid="bulk-refused">{result.refused}</span>
+        </>
+      )}
+      {open.isError && (
+        <span data-testid="bulk-open-error" role="alert">
+          The selected claims could not be opened.
+        </span>
+      )}
+    </div>
   );
 }
 

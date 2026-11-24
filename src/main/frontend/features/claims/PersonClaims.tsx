@@ -16,8 +16,10 @@ const EMPTY: ClaimInput = { amount: '', date: '', note: '', corrects: '' };
 // A person's claims, shown in their row: one form adds a claim, or, with a claim's editor open,
 // saves its changes. The claims are listed newest first, each with its due at the rate in force on
 // the claim's date for the person's grade in force on that date (n/a when that grade has none then).
-export function PersonClaims({ sheetId, personId, claims, rates, grades }: {
+export function PersonClaims({ sheetId, personId, claims, rates, grades, selected, onSelect }: {
   sheetId: string; personId: number; claims: Claim[]; rates: Rate[] | undefined; grades: GradeFrom[];
+  /** The claims selected for a bulk action, and how one is selected or unselected. */
+  selected: ReadonlySet<number>; onSelect: (id: number, on: boolean) => void;
 }) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
@@ -102,6 +104,8 @@ export function PersonClaims({ sheetId, personId, claims, rates, grades }: {
             rates={rates}
             grades={grades}
             editing={editingId === c.id}
+            selected={selected.has(c.id)}
+            onSelect={(on) => onSelect(c.id, on)}
             onEdit={() => openEditor(c)}
             onCancel={cancel}
           />
@@ -120,8 +124,9 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
 // One claim: its values, its status, and the buttons that move it on. Every button is offered; the
 // server refuses a change the claim's status does not allow, and the row shows the error until the
 // next action on it.
-function ClaimRow({ sheetId, claim: c, rates, grades, editing, onEdit, onCancel }: {
-  sheetId: string; claim: Claim; rates: Rate[] | undefined; grades: GradeFrom[]; editing: boolean; onEdit: () => void; onCancel: () => void;
+function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelect, onEdit, onCancel }: {
+  sheetId: string; claim: Claim; rates: Rate[] | undefined; grades: GradeFrom[]; editing: boolean;
+  selected: boolean; onSelect: (on: boolean) => void; onEdit: () => void; onCancel: () => void;
 }) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
@@ -144,6 +149,13 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, onEdit, onCancel 
 
   return (
     <li data-testid={`claim-row-${c.id}`}>
+      <input
+        type="checkbox"
+        data-testid="claim-select"
+        aria-label="Select claim"
+        checked={selected}
+        onChange={(e) => onSelect(e.target.checked)}
+      />{' '}
       <span data-testid="claim-amount">{c.amount}</span>{' '}
       <span data-testid="claim-date">{c.date}</span>{' '}
       <span data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</span>{' '}
