@@ -22,16 +22,17 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/sheets/{sheetId}/people")
 public class PersonController {
 
-    public record PersonView(long id, String name, String grade) {
+    public record PersonView(long id, String name, String grade, long version) {
         static PersonView of(Person p) {
-            return new PersonView(p.getId(), p.getName(), p.getGrade());
+            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion());
         }
     }
 
     /** A name is required (blank is refused); the grade is one of A, B or C. */
     public record PersonRequest(
             @NotBlank @Size(max = 200) String name,
-            @NotNull @Pattern(regexp = "[ABC]") String grade) {}
+            @NotNull @Pattern(regexp = "[ABC]") String grade,
+            Long version) {}
 
     private final PersonService service;
 
@@ -60,6 +61,6 @@ public class PersonController {
             @PathVariable long id,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid PersonRequest body) {
-        return PersonView.of(service.update(sheetId, user.trim(), id, body.name(), body.grade()));
+        return PersonView.of(service.update(sheetId, user.trim(), id, body.name(), body.grade(), body.version()));
     }
 }

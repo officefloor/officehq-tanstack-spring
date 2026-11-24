@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HomeTop } from '../../slots/defs/homeTop';
+import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
 import { loadSheet, saveToday, sheetKey, useSheet, useSheetId } from './sheet';
 
@@ -31,6 +32,9 @@ function SheetChooser() {
     },
   });
 
+  const loadOnce = useSubmitOnce();
+  const todayOnce = useSubmitOnce();
+
   if (!user) return <></>;
 
   return (
@@ -38,7 +42,7 @@ function SheetChooser() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          load.mutate(input);
+          loadOnce(() => load.mutateAsync(input));
         }}
       >
         <label>
@@ -76,9 +80,11 @@ function SheetChooser() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              load.reset();
-              today.reset();
-              today.mutate(todayInput);
+              todayOnce(() => {
+                load.reset();
+                today.reset();
+                return today.mutateAsync(todayInput);
+              });
             }}
           >
             <label>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HomeMain } from '../../slots/defs/homeMain';
+import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
 import { GRADES } from '../people/people';
 import { useSheetToday } from '../sheet/sheet';
@@ -27,6 +28,8 @@ function Rates({ sheetId }: { sheetId: string }) {
     },
   });
 
+  const submitOnce = useSubmitOnce();
+
   const change = (patch: Partial<RateInput>) => {
     setForm((f) => ({ ...f, ...patch }));
     save.reset();
@@ -39,9 +42,12 @@ function Rates({ sheetId }: { sheetId: string }) {
         data-testid="rate-form"
         onSubmit={(e) => {
           e.preventDefault();
-          save.reset();
           // The server refuses a missing or negative percent, or one with more than two decimals.
-          save.mutate(form);
+          // A submit made while one is unanswered is dropped.
+          submitOnce(() => {
+            save.reset();
+            return save.mutateAsync(form);
+          });
         }}
       >
         <label>

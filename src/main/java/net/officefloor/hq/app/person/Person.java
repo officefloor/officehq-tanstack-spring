@@ -6,6 +6,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 /** A person kept on a sheet: a name and a grade (A, B or C). */
 @Entity
@@ -25,6 +26,11 @@ public class Person {
     @Column(name = "grade", nullable = false)
     private String grade;
 
+    /** Raised on every save; an edit made from an older version is refused. */
+    @Version
+    @Column(name = "version", nullable = false)
+    private long version;
+
     protected Person() {}
 
     public Person(String sheetId, String name, String grade) {
@@ -42,6 +48,8 @@ public class Person {
     public void setName(String name) { this.name = name; }
 
     public String getGrade() { return grade; }
+
+    public long getVersion() { return version; }
 
     public void setGrade(String grade) { this.grade = grade; }
 }

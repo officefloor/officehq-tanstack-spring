@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
+import { useSubmitOnce } from '../../api/once';
 import { HomeTop } from '../../slots/defs/homeTop';
 import { useCurrentUser } from './session';
 
@@ -15,6 +16,7 @@ function SignIn() {
       setName('');
     },
   });
+  const submitOnce = useSubmitOnce();
 
   if (user) {
     return (
@@ -32,7 +34,7 @@ function SignIn() {
       data-testid="signin-form"
       onSubmit={(e) => {
         e.preventDefault();
-        signIn.mutate(name);
+        submitOnce(() => signIn.mutateAsync(name));
       }}
     >
       <label>

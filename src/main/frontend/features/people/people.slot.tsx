@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError } from '../../api/http';
+import { useSubmitOnce } from '../../api/once';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
@@ -33,7 +34,16 @@ function People({ sheetId }: { sheetId: string }) {
       setEditingId(undefined);
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
     },
+    // Someone else saved the person since the editor loaded them (412): nothing was stored. The
+    // editor stays open and shows the person as the store holds them now.
+    onError: async (error, p) => {
+      if (!(error instanceof HttpError && error.status === 412) || editingId === undefined) return;
+      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+      const now = queryClient.getQueryData<Person[]>(peopleKey(sheetId))?.find((x) => x.id === editingId);
+      if (now && p.version !== undefined) setForm({ name: now.name, grade: now.grade, version: now.version });
+    },
   });
+  const submitOnce = useSubmitOnce();
 
   const change = (patch: Partial<PersonInput>) => {
     setForm((f) => ({ ...f, ...patch }));
@@ -42,7 +52,7 @@ function People({ sheetId }: { sheetId: string }) {
 
   const openEditor = (p: Person) => {
     save.reset();
-    setForm({ name: p.name, grade: p.grade });
+    setForm({ name: p.name, grade: p.grade, version: p.version });
     setEditingId(p.id);
   };
 
@@ -59,10 +69,13 @@ function People({ sheetId }: { sheetId: string }) {
         data-testid="person-form"
         onSubmit={(e) => {
           e.preventDefault();
-          save.reset();
-          // The server refuses a blank name (400) or a name already in use on the sheet (409),
-          // either of which shows the form's error.
-          save.mutate(form);
+          // The server refuses a blank name (400), a name already in use on the sheet (409) or an
+          // edit of a person someone else has saved since the editor loaded them (412), each of
+          // which shows the form's error. A submit made while one is unanswered is dropped.
+          submitOnce(() => {
+            save.reset();
+            return save.mutateAsync(form);
+          });
         }}
       >
         <label>
@@ -89,9 +102,11 @@ function People({ sheetId }: { sheetId: string }) {
         )}
         {save.isError && (
           <span data-testid="person-form-error" role="alert">
-            {save.error instanceof HttpError && save.error.status === 409
-              ? 'That name is already in use on this sheet.'
-              : 'A person needs a name and a grade of A, B or C.'}
+            {save.error instanceof HttpError && save.error.status === 412
+              ? 'Someone else saved this person meanwhile; the form now shows their current values.'
+              : save.error instanceof HttpError && save.error.status === 409
+                ? 'That name is already in use on this sheet.'
+                : 'A person needs a name and a grade of A, B or C.'}
           </span>
         )}
       </form>

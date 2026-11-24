@@ -6,8 +6,9 @@ import { sheetKey } from '../sheet/sheet';
 export const GRADES = ['A', 'B', 'C'] as const;
 
 /** A person on a sheet, as the store holds them. */
-export type Person = { id: number; name: string; grade: string };
-export type PersonInput = { name: string; grade: string };
+export type Person = { id: number; name: string; grade: string; version: number };
+/** `version` is the version of the person the editor loaded; a save from an older one is refused. */
+export type PersonInput = { name: string; grade: string; version?: number };
 
 /** Under the sheet's key, so loading the sheet re-reads its people. */
 export const peopleKey = (sheetId: string) => [...sheetKey(sheetId), 'people'] as const;

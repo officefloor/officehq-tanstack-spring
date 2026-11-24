@@ -5,6 +5,7 @@ import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -41,9 +42,12 @@ public class PersonService {
     }
 
     @Transactional
-    public Person update(String sheetId, String user, long id, String name, String grade) {
+    public Person update(String sheetId, String user, long id, String name, String grade, Long version) {
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        if (version != null && version != person.getVersion()) {
+            throw staleEdit();
+        }
         String trimmed = name.strip();
         if (people.existsBySheetIdAndNameIgnoreCaseAndIdNot(sheetId, trimmed, id)) {
             throw nameInUse();
@@ -64,9 +68,16 @@ public class PersonService {
     private Person save(Person person) {
         try {
             return people.saveAndFlush(person);
+        } catch (ObjectOptimisticLockingFailureException e) {
+            throw staleEdit();
         } catch (DataIntegrityViolationException e) {
             throw nameInUse();
         }
+    }
+
+    /** Someone else saved the person after the editor loaded them. */
+    private static ResponseStatusException staleEdit() {
+        return new ResponseStatusException(HttpStatus.PRECONDITION_FAILED, "the person was changed by someone else");
     }
 
     private static ResponseStatusException nameInUse() {

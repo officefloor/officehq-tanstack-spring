@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
 import { addClaim, changeClaimStatus, claimDueCents, claimsKey, updateClaim } from './claims';
 import type { Claim, ClaimAction, ClaimInput } from './claims';
@@ -28,6 +29,8 @@ export function PersonClaims({ sheetId, personId, claims, rates, grade }: {
     },
   });
 
+  const submitOnce = useSubmitOnce();
+
   const change = (patch: Partial<ClaimInput>) => {
     setForm((f) => ({ ...f, ...patch }));
     save.reset();
@@ -51,9 +54,12 @@ export function PersonClaims({ sheetId, personId, claims, rates, grade }: {
         data-testid="claim-form"
         onSubmit={(e) => {
           e.preventDefault();
-          save.reset();
           // The server refuses a missing or negative amount, or one with more than two decimals.
-          save.mutate(form);
+          // A submit made while one is unanswered is dropped.
+          submitOnce(() => {
+            save.reset();
+            return save.mutateAsync(form);
+          });
         }}
       >
         <input
