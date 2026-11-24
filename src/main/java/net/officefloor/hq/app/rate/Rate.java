@@ -36,6 +36,11 @@ public class Rate {
     @Column(name = "to_date")
     private LocalDate toDate;
 
+    /** How many levels up the sheet chain the rate comes from: 0 for the sheet's own, 1 for its
+     *  parent's, and so on. Never stored: set on the detached copies {@link RateChain} hands out. */
+    @jakarta.persistence.Transient
+    private int level;
+
     protected Rate() {}
 
     public Rate(String sheetId, String grade, LocalDate fromDate, BigDecimal pct) {
@@ -61,6 +66,16 @@ public class Rate {
     public boolean endedBefore(LocalDate date) { return toDate != null && toDate.isBefore(date); }
 
     public BigDecimal getPct() { return pct; }
+
+    public int getLevel() { return level; }
+
+    /** A detached copy of the rate as inherited from a sheet {@code level} levels up. */
+    public Rate inherited(int level) {
+        Rate copy = new Rate(sheetId, grade, fromDate, pct);
+        copy.toDate = toDate;
+        copy.level = level;
+        return copy;
+    }
 
     public void setPct(BigDecimal pct) { this.pct = pct; }
 }

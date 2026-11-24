@@ -21,10 +21,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class SheetController {
 
     /** {@code lastSettleBatch}: the number of the sheet's last settle batch; null when none. */
-    public record SheetView(String id, LocalDate today, boolean archived, Long lastSettleBatch) {
+    /** {@code parent}: the parent sheet's id; null when none. */
+    public record SheetView(String id, LocalDate today, boolean archived, Long lastSettleBatch, String parent) {
         static SheetView of(Sheet sheet) {
             return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived(),
-                    sheet.getLastSettleBatch() == 0 ? null : sheet.getLastSettleBatch());
+                    sheet.getLastSettleBatch() == 0 ? null : sheet.getLastSettleBatch(), sheet.getParent());
         }
     }
 

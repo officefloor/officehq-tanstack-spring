@@ -21,9 +21,11 @@ public class RateService {
     private final Audit audit;
     private final RollupService rollup;
     private final RateLogRepository log;
+    private final RateChain chain;
 
     public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup,
-            RateLogRepository log) {
+            RateLogRepository log, RateChain chain) {
+        this.chain = chain;
         this.log = log;
         this.rates = rates;
         this.sheets = sheets;
@@ -31,10 +33,11 @@ public class RateService {
         this.rollup = rollup;
     }
 
+    /** The sheet's own rates, then those it takes from its parents (see {@link RateChain}). */
     @Transactional
     public List<Rate> list(String sheetId, String user) {
         sheets.load(sheetId, user);
-        return rates.findBySheetIdOrdered(sheetId);
+        return chain.ratesFor(sheetId);
     }
 
     /** Sets the grade's rate from the from-date (null: from the beginning of time) on the sheet,

@@ -5,7 +5,7 @@ import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
 import { GRADES } from '../people/people';
 import { useSheetToday } from '../sheet/sheet';
-import { previewRate, rateOn, ratesKey, setRate, useRates } from './rates';
+import { ownRates, previewRate, rateOn, ratesKey, setRate, useRates } from './rates';
 
 type RateInput = { grade: string; pct: string; from: string; to: string };
 const EMPTY: RateInput = { grade: 'A', pct: '', from: '', to: '' };
@@ -171,7 +171,7 @@ function Rates({ sheetId }: { sheetId: string }) {
           </tr>
         </thead>
         <tbody>
-          {(rates.data ?? []).map((r) => (
+          {ownRates(rates.data).map((r) => (
             <tr key={`${r.grade}-${r.from ?? 'start'}`} data-testid={`rate-row-${r.grade}-${r.from ?? 'start'}`}>
               <td>{r.grade}</td>
               <td data-testid="rate-from">{r.from ?? ''}</td>

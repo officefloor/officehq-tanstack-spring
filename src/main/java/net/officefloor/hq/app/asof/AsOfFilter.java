@@ -45,7 +45,11 @@ public class AsOfFilter extends OncePerRequestFilter {
     /** As-of reads of one sheet run one at a time: each rebuilds the same rows. */
     private final ConcurrentHashMap<String, ReentrantLock> locks = new ConcurrentHashMap<>();
 
-    public AsOfFilter(SheetHistory history, SheetService sheets, PlatformTransactionManager transactions) {
+    private final net.officefloor.hq.app.rate.RateChain rateChain;
+
+    public AsOfFilter(SheetHistory history, SheetService sheets, PlatformTransactionManager transactions,
+            net.officefloor.hq.app.rate.RateChain rateChain) {
+        this.rateChain = rateChain;
         this.history = history;
         this.sheets = sheets;
         this.rolledBack = new TransactionTemplate(transactions);
@@ -105,6 +109,10 @@ public class AsOfFilter extends OncePerRequestFilter {
             rolledBack.executeWithoutResult(status -> {
                 status.setRollbackOnly();
                 history.rebuild(sheetId, asOf);
+                // The rates the sheet takes from its parents are theirs as of the same date.
+                for (String ancestor : rateChain.ancestors(sheetId, net.officefloor.hq.app.rate.RateChain.LEVELS_UP)) {
+                    history.rebuild(ancestor, asOf);
+                }
                 try {
                     chain.doFilter(request, response);
                 } catch (IOException | ServletException e) {

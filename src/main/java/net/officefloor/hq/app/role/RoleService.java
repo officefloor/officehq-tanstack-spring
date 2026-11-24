@@ -24,9 +24,12 @@ public class RoleService {
     private final RollupService rollup;
     private final DelegationRepository delegationStore;
     private final Delegations delegations;
+    private final net.officefloor.hq.app.rate.RateChain rateChain;
 
     public RoleService(SheetRoleRepository roles, SheetService sheets, Audit audit, RollupService rollup,
-            DelegationRepository delegationStore, Delegations delegations) {
+            DelegationRepository delegationStore, Delegations delegations,
+            net.officefloor.hq.app.rate.RateChain rateChain) {
+        this.rateChain = rateChain;
         this.rollup = rollup;
         this.delegationStore = delegationStore;
         this.delegations = delegations;
@@ -246,6 +249,33 @@ public class RoleService {
         sheet.record(Sheet.POT, Sheet.UNDATED, value);
         audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=" + Sheet.POT
                 + " value=" + (value == null ? "" : value));
+        return sheet;
+    }
+
+    /** Sets the sheet's parent (null or blank: none). Not dated: it replaces the value it had.
+     *  Refused (409) when it names the sheet itself, a sheet never loaded, or a sheet that has this
+     *  sheet as an ancestor. Rates the sheet takes from its parents can move live figures, so it is
+     *  followed by how it moved the rollup. */
+    @Transactional
+    public Sheet setParent(String sheetId, String user, String parent) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        String value = parent == null ? "" : parent.strip();
+        if (!value.isEmpty()) {
+            if (value.equals(sheetId)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "a sheet cannot be its own parent");
+            }
+            if (!sheets.exists(value)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "the parent sheet has never been loaded");
+            }
+            if (rateChain.ancestors(value, Integer.MAX_VALUE).contains(sheetId)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "the parent sheet has this sheet as an ancestor");
+            }
+        }
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        sheet.setParent(value);
+        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=" + Sheet.PARENT
+                + " value=" + value);
+        rollup.recordMoves(sheetId, user, before);
         return sheet;
     }
 

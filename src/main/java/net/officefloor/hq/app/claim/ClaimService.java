@@ -14,6 +14,7 @@ import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.person.PersonWatch;
 import net.officefloor.hq.app.person.PersonWatchRepository;
 import net.officefloor.hq.app.rate.Rate;
+import net.officefloor.hq.app.rate.RateChain;
 import net.officefloor.hq.app.rate.RateRepository;
 import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.sheet.Sheet;
@@ -29,6 +30,7 @@ public class ClaimService {
     private final ClaimRepository claims;
     private final PersonRepository people;
     private final RateRepository rates;
+    private final RateChain rateChain;
     private final SheetService sheets;
     private final Audit audit;
     private final RollupService rollup;
@@ -41,7 +43,7 @@ public class ClaimService {
     private final VoidReasonService voidReasons;
     private final ClaimCommentRepository comments;
 
-    public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
+    public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, RateChain rateChain, SheetService sheets,
             Audit audit, RollupService rollup, PeriodService periods, RoleService roles, ClaimLogRepository logs,
             PersonWatchRepository watches, HolidayService holidays, SheetTagRepository sheetTags,
             VoidReasonService voidReasons, ClaimCommentRepository comments) {
@@ -56,6 +58,7 @@ public class ClaimService {
         this.claims = claims;
         this.people = people;
         this.rates = rates;
+        this.rateChain = rateChain;
         this.sheets = sheets;
         this.audit = audit;
         this.rollup = rollup;
@@ -810,8 +813,7 @@ public class ClaimService {
     private BigDecimal dueNow(Sheet sheet, Person person, Claim claim, boolean bound, boolean open) {
         RoundingMode rounding = sheet.roundingFor(roundingDate(sheet.getId(), claim));
         BigDecimal figure = bound && claim.isStated() ? claim.getStatedDue()
-                : rates.findInForce(sheet.getId(), person.gradeOn(claim.getDate()), claim.getDate())
-                        .map(Rate::getPct)
+                : rateChain.inForce(sheet.getId(), person.gradeOn(claim.getDate()), claim.getDate())
                         .map(pct -> Sheet.rateFigure(claim.getAmount(), pct, rounding))
                         .orElse(null);
         return sheet.liveDue(figure, claim.getDate(),

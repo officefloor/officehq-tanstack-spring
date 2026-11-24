@@ -44,7 +44,7 @@ public class RoleController {
             java.util.Map<String, String> perms, Integer graceDays, String noteThreshold,
             LocalDate entryDate, java.util.Map<String, Integer> gradeGrace,
             java.util.Map<String, List<DatedValue>> gradeGraceFrom,
-            java.util.Map<String, String> gradeProofThreshold, String pot) {
+            java.util.Map<String, String> gradeProofThreshold, String pot, String parent) {
         static SettingsView of(Sheet s) {
             LocalDate today = s.getToday();
             java.util.Map<String, Integer> gradeTerms = new java.util.TreeMap<>();
@@ -64,7 +64,7 @@ public class RoleController {
                     perms(s), s.getGraceDays(),
                     s.noteThresholdOn(today) == null ? null : s.noteThresholdOn(today).setScale(2).toPlainString(),
                     s.getEntryDate(), gradeGrace(s, today), gradeGraceFrom(s), gradeProofThreshold(s, today),
-                    s.getPot() == null ? null : s.getPot().setScale(2).toPlainString());
+                    s.getPot() == null ? null : s.getPot().setScale(2).toPlainString(), s.getParent());
         }
 
         /** Each grade's grace days in force on the date (a grade with none then is left out). */
@@ -141,6 +141,9 @@ public class RoleController {
 
     /** A pot: 0.00 or more with up to two decimals; null for blank (none). Not dated. */
     public record PotRequest(@DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value) {}
+
+    /** A parent sheet id: blank or null for none. */
+    public record ParentRequest(@Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]*") String value) {}
 
     /** Grace days: a whole number of days, 0 or more; null for blank (off). */
     public record GraceDaysRequest(@Min(0) @Max(36500) Integer value) {}
@@ -314,6 +317,14 @@ public class RoleController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid PotRequest body) {
         return SettingsView.of(service.setPot(sheetId, user.trim(), body.value()));
+    }
+
+    @PutMapping("/settings/parent")
+    public SettingsView setParent(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid ParentRequest body) {
+        return SettingsView.of(service.setParent(sheetId, user.trim(), body.value()));
     }
 
     @PutMapping("/settings/perm/{action}")

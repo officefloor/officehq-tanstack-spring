@@ -101,7 +101,8 @@ function SheetChooser() {
           <p>
             Sheet: <strong data-testid="sheet-current-id">{ready ? sheet.data.id : ''}</strong> — today{' '}
             <strong data-testid="sheet-today">{sheet.data.today}</strong> — archived{' '}
-            <strong data-testid="sheet-archived">{sheet.data.archived ? 'yes' : 'no'}</strong>{' '}
+            <strong data-testid="sheet-archived">{sheet.data.archived ? 'yes' : 'no'}</strong> — parent{' '}
+            <strong data-testid="sheet-parent">{sheet.data.parent ?? ''}</strong>{' '}
             <button
               type="button"
               data-testid="sheet-archive"

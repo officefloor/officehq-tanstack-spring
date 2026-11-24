@@ -29,11 +29,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class RateController {
 
     /** A rate as the screen shows it: the percent with two decimals, the from-date (null when none). */
-    public record RateView(String grade, String from, String to, String pct) {
+    /** {@code level}: 0 for the sheet's own rate, 1 for one it takes from its parent, and so on. */
+    public record RateView(String grade, String from, String to, String pct, int level) {
         static RateView of(Rate r) {
             return new RateView(r.getGrade(), r.getFromDate() == null ? null : r.getFromDate().toString(),
                     r.getToDate() == null ? null : r.getToDate().toString(),
-                    r.getPct().setScale(2).toPlainString());
+                    r.getPct().setScale(2).toPlainString(), r.getLevel());
         }
     }
 

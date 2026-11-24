@@ -18,7 +18,7 @@ import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
-import net.officefloor.hq.app.rate.RateRepository;
+import net.officefloor.hq.app.rate.RateChain;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetRepository;
 import org.springframework.stereotype.Service;
@@ -73,12 +73,12 @@ public class RollupService {
     private final SheetRepository sheets;
     private final PersonRepository people;
     private final ClaimRepository claims;
-    private final RateRepository rates;
+    private final RateChain rates;
     private final Audit audit;
     private final ClaimLogRepository logs;
 
     public RollupService(SheetRepository sheets, PersonRepository people, ClaimRepository claims,
-            RateRepository rates, Audit audit, ClaimLogRepository logs) {
+            RateChain rates, Audit audit, ClaimLogRepository logs) {
         this.logs = logs;
         this.sheets = sheets;
         this.people = people;
@@ -93,7 +93,7 @@ public class RollupService {
         Map<Long, Figures> figures = new LinkedHashMap<>();
         Optional<Sheet> sheet = sheets.findById(sheetId);
         Optional<LocalDate> today = sheet.map(Sheet::getToday);
-        List<Rate> sheetRates = rates.findBySheetIdOrdered(sheetId);
+        List<Rate> sheetRates = rates.ratesFor(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
         for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
             BigDecimal claimed = ZERO;
@@ -136,7 +136,7 @@ public class RollupService {
      *  on the sheet. */
     @Transactional
     public Map<Long, BigDecimal> dueBetweenByPerson(String sheetId, LocalDate from, LocalDate to) {
-        List<Rate> sheetRates = rates.findBySheetIdOrdered(sheetId);
+        List<Rate> sheetRates = rates.ratesFor(sheetId);
         Sheet sheet = sheets.findById(sheetId).orElse(null);
         Map<Long, Person> byId = new LinkedHashMap<>();
         Map<Long, BigDecimal> dues = new LinkedHashMap<>();
@@ -179,7 +179,7 @@ public class RollupService {
             return null;
         }
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
-        return due(sheet, rates.findBySheetIdOrdered(sheetId), person.gradeOn(claim.getDate()), claim,
+        return due(sheet, rates.ratesFor(sheetId), person.gradeOn(claim.getDate()), claim,
                 rounding(sheet, claim, sheetClaims));
     }
 
@@ -253,11 +253,24 @@ public class RollupService {
     }
 
     /** The grade's rate in force on the date: the latest from-date on or before it, unless its to-date is
-     *  before the date (none: null). */
+     *  before the date; with none on the sheet itself, the one in force at the nearest level up the
+     *  sheet chain (see {@link Rate#getLevel}) that has one (none: null). */
     public static BigDecimal rateOn(List<Rate> sheetRates, String grade, LocalDate date) {
+        int levels = sheetRates.stream().mapToInt(Rate::getLevel).max().orElse(0);
+        for (int level = 0; level <= levels; level++) {
+            BigDecimal pct = rateOnLevel(sheetRates, level, grade, date);
+            if (pct != null) {
+                return pct;
+            }
+        }
+        return null;
+    }
+
+    private static BigDecimal rateOnLevel(List<Rate> sheetRates, int level, String grade, LocalDate date) {
         Rate best = null;
         for (Rate r : sheetRates) {
-            if (!r.getGrade().equals(grade) || (r.getFromDate() != null && r.getFromDate().isAfter(date))) {
+            if (r.getLevel() != level || !r.getGrade().equals(grade)
+                    || (r.getFromDate() != null && r.getFromDate().isAfter(date))) {
                 continue;
             }
             if (best == null || (best.getFromDate() != null ? r.getFromDate() != null && r.getFromDate().isAfter(best.getFromDate())

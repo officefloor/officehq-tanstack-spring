@@ -21,6 +21,7 @@ import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateLog;
 import net.officefloor.hq.app.rate.RateLogRepository;
+import net.officefloor.hq.app.rate.RateChain;
 import net.officefloor.hq.app.rate.RateRepository;
 import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.sheet.Sheet;
@@ -37,6 +38,7 @@ public class StatementService {
     private final PersonRepository people;
     private final ClaimRepository claims;
     private final RateRepository rates;
+    private final RateChain rateChain;
     private final SheetService sheets;
     private final Audit audit;
     private final RollupService rollup;
@@ -46,7 +48,7 @@ public class StatementService {
     private final ClaimLogRepository claimLog;
 
     public StatementService(StatementRepository statements, PersonRepository people, ClaimRepository claims,
-            RateRepository rates, SheetService sheets, Audit audit, RollupService rollup, RoleService roles,
+            RateRepository rates, RateChain rateChain, SheetService sheets, Audit audit, RollupService rollup, RoleService roles,
             StatementBindingRepository bindings, RateLogRepository rateLog, ClaimLogRepository claimLog) {
         this.roles = roles;
         this.bindings = bindings;
@@ -56,6 +58,7 @@ public class StatementService {
         this.people = people;
         this.claims = claims;
         this.rates = rates;
+        this.rateChain = rateChain;
         this.sheets = sheets;
         this.audit = audit;
         this.rollup = rollup;
@@ -110,7 +113,7 @@ public class StatementService {
             count++;
         }
         // As on screen: n/a when the grade in force today has no rate today, unless a counted claim has a figure.
-        BigDecimal dueTotal = anyFigure || rates.findInForce(sheetId, person.gradeOn(today), today).isPresent()
+        BigDecimal dueTotal = anyFigure || rateChain.inForce(sheetId, person.gradeOn(today), today).isPresent()
                 ? sheet.capped(total) : null;
         claims.saveAllAndFlush(own);
         bind(sheetId, person, today, own);
@@ -164,7 +167,7 @@ public class StatementService {
         String sheetId = sheet.getId();
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Sheet then = sheet.asOf(asOf);
-        List<Rate> ratesThen = ratesAsOf(sheetId, asOf);
+        List<Rate> ratesThen = rateChain.withAncestors(sheetId, ratesAsOf(sheetId, asOf));
         // Each claim's last log line made by the end of the date: its status then (none: not yet made).
         Map<Long, ClaimLog> statusThen = new HashMap<>();
         for (ClaimLog l : claimLog.findBySheetIdOrderByIdAsc(sheetId)) {
@@ -271,8 +274,7 @@ public class StatementService {
         if (claim.isStated() && claim.getStatus() != ClaimStatus.PENDING) {
             return Optional.ofNullable(claim.getStatedDue());
         }
-        return rates.findInForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
-                .map(Rate::getPct)
+        return rateChain.inForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
                 .map(pct -> Sheet.rateFigure(claim.getAmount(), pct, rounding));
     }
 }

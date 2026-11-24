@@ -15,6 +15,9 @@ import java.time.LocalDate;
 /** A sheet: the unit everything else in the app is kept under, identified by a typed id. */
 @Entity
 @Table(name = "sheet")
+@jakarta.persistence.SecondaryTable(name = "sheet_parent",
+        pkJoinColumns = @jakarta.persistence.PrimaryKeyJoinColumn(name = "sheet_ref"))
+@org.hibernate.annotations.SecondaryRow(table = "sheet_parent", optional = true)
 public class Sheet {
 
     @Id
@@ -55,6 +58,7 @@ public class Sheet {
     public static final String NOTE_THRESHOLD = "note-threshold";
     public static final String GRACE_DAYS = "grace-days";
     public static final String POT = "pot";
+    public static final String PARENT = "parent";
 
     /** The actions the permission matrix covers. */
     public static final java.util.List<String> PERM_ACTIONS = java.util.List.of("open", "settle", "void", "reassign", "close", "reopen");
@@ -156,6 +160,11 @@ public class Sheet {
     @Column(name = "last_settle_batch", nullable = false)
     private long lastSettleBatch;
 
+    /** The parent sheet's id; null: none. Kept apart from the sheet's own row (in {@code sheet_parent},
+     *  which references no sheet) so it is not part of the sheet's history: the as-of view shows it too. */
+    @Column(name = "parent_ref", table = "sheet_parent")
+    private String parent;
+
     protected Sheet() {}
 
     public Sheet(String id, String createdBy, Instant createdAt, LocalDate today) {
@@ -204,6 +213,7 @@ public class Sheet {
         copy.periodNumberingFrom = periodNumberingFrom;
         copy.entryDate = entryDate;
         copy.archived = archived;
+        copy.parent = parent;
         copy.lastClaimNumber = lastClaimNumber;
         copy.lastSettleBatch = lastSettleBatch;
         if (settingLog.isEmpty()) {
@@ -263,6 +273,12 @@ public class Sheet {
         String v = recorded.isEmpty() ? null : recorded.get(recorded.size() - 1).getValue();
         return v == null ? null : new BigDecimal(v);
     }
+
+    /** The parent sheet's id (not dated): a grade with no rate in force on a date here takes the
+     *  parent's, then its parent's, up to three levels up; null: none. */
+    public String getParent() { return parent; }
+
+    public void setParent(String parent) { this.parent = parent == null || parent.isBlank() ? null : parent; }
 
     /** The proof threshold in force on the date: a claim of that date whose due is above it needs a
      *  proof before it is settled or approved; null: none. */

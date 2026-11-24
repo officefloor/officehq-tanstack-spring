@@ -6,7 +6,10 @@ import { sheetKey } from '../sheet/sheet';
 /** A sheet's rate for a grade, as the store holds it: a percent with two decimals ("12.50"), in force
  *  from its from-date (YYYY-MM-DD; null: from the beginning of time) until the grade's next one, and
  *  no later than its to-date (inclusive; null: no end). */
-export type Rate = { grade: string; from: string | null; to: string | null; pct: string };
+export type Rate = { grade: string; from: string | null; to: string | null; pct: string;
+  /** How many levels up the sheet chain the rate comes from: 0 (or missing) for the sheet's own,
+   *  1 for its parent's, and so on. */
+  level?: number };
 
 /** Under the sheet's key, so loading the sheet re-reads its rates. */
 export const ratesKey = (sheetId: string) => [...sheetKey(sheetId), 'rates'] as const;
@@ -48,16 +51,31 @@ export function useRates(sheetId: string) {
 }
 
 /** A grade's rate in force on a date (YYYY-MM-DD): the one with the latest from-date on or before
- *  it, a rate with no from-date applying from the beginning of time; undefined (n/a) when none, or
- *  when that rate's to-date is before the date. */
+ *  it, a rate with no from-date applying from the beginning of time; when that is none, or that
+ *  rate's to-date is before the date, the one in force at the nearest level up the sheet chain;
+ *  undefined (n/a) when no level has one. */
 export function rateOn(rates: Rate[] | undefined, grade: string, date: string): string | undefined {
+  const levels = Math.max(0, ...(rates ?? []).map((r) => r.level ?? 0));
+  for (let level = 0; level <= levels; level++) {
+    const pct = rateOnLevel(rates, level, grade, date);
+    if (pct !== undefined) return pct;
+  }
+  return undefined;
+}
+
+function rateOnLevel(rates: Rate[] | undefined, level: number, grade: string, date: string): string | undefined {
   let best: Rate | undefined;
   for (const r of rates ?? []) {
-    if (r.grade !== grade || (r.from !== null && r.from > date)) continue;
+    if ((r.level ?? 0) !== level || r.grade !== grade || (r.from !== null && r.from > date)) continue;
     if (best === undefined || (best.from ?? '') < (r.from ?? '')) best = r;
   }
   if (best?.to != null && best.to < date) return undefined;
   return best?.pct;
+}
+
+/** The sheet's own rates (not those it takes from its parents). */
+export function ownRates(rates: Rate[] | undefined): Rate[] {
+  return (rates ?? []).filter((r) => (r.level ?? 0) === 0);
 }
 
 /** A two-decimal value ("12.34") as a whole number of hundredths, exactly. */
