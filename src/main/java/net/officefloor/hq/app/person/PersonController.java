@@ -35,7 +35,7 @@ public class PersonController {
     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version, int statementCount,
             String statedTotal, LocalDate statementDate, boolean retired, LocalDate retiredFrom,
             List<RetirementView> retirements, boolean held, List<HoldView> holds, List<Long> patronIds, boolean watched, Integer terms, String contact,
-            List<String> aliases, boolean clashing, String origin, List<String> tags) {
+            List<String> aliases, boolean clashing, String origin, List<String> tags, List<SnapshotView> snapshots) {
         static PersonView of(Person p, LocalDate today, Statements s, List<Long> patronIds, boolean watched,
                 List<String> aliases, boolean clashing) {
             Statement last = s.last();
@@ -45,7 +45,8 @@ public class PersonController {
                     last == null ? null : last.getTakenOn(), p.isRetired(), p.getRetiredFrom(),
                     p.getRetirements().stream().map(RetirementView::of).toList(), p.isHeld(), p.getHolds().stream().map(HoldView::of).toList(), patronIds, watched, p.getTerms(), p.getContact(),
                     aliases, clashing, p.getTransferredFrom(),
-                    p.getTags().isEmpty() ? List.of() : List.of(p.getTags().split(",")));
+                    p.getTags().isEmpty() ? List.of() : List.of(p.getTags().split(",")),
+                    p.getSnapshots().stream().map(SnapshotView::of).toList());
         }
 
         static PersonView of(Person p, LocalDate today) {
@@ -71,6 +72,14 @@ public class PersonController {
     public record RetirementView(LocalDate from, LocalDate to) {
         static RetirementView of(PersonRetirement r) {
             return new RetirementView(r.getFromDate(), r.getToDate());
+        }
+    }
+
+    /** A snapshot line of the person: the day being left and their due-total then (null: n/a). */
+    public record SnapshotView(LocalDate day, String dueTotal) {
+        static SnapshotView of(PersonSnapshot s) {
+            return new SnapshotView(s.getDayLeft(),
+                    s.getDueTotal() == null ? null : s.getDueTotal().setScale(2).toPlainString());
         }
     }
 

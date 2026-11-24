@@ -80,6 +80,11 @@ public class Person {
     @JoinColumn(name = "person_id", nullable = false)
     private Set<PersonRetirement> retirements = new HashSet<>();
 
+    /** The person's snapshot lines, one per SNAPSHOT written for them, as kept. */
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @JoinColumn(name = "person_id", nullable = false)
+    private Set<PersonSnapshot> snapshots = new HashSet<>();
+
     /** The sheet's today when the person was added; null: before this was kept. */
     @Column(name = "added_on")
     private LocalDate addedOn;
@@ -275,5 +280,16 @@ public class Person {
         retirements.add(new PersonRetirement(retiredFrom, today));
         this.retiredFrom = null;
         this.retiredRecordedOn = today;
+    }
+
+    /** The person's snapshot lines, oldest first. */
+    public List<PersonSnapshot> getSnapshots() {
+        return snapshots.stream().sorted(Comparator.comparing(PersonSnapshot::getId,
+                Comparator.nullsLast(Comparator.naturalOrder()))).toList();
+    }
+
+    /** Keeps a snapshot line: the day being left and the due-total then (null: n/a). */
+    public void addSnapshot(LocalDate dayLeft, java.math.BigDecimal dueTotal) {
+        snapshots.add(new PersonSnapshot(dayLeft, dueTotal));
     }
 }

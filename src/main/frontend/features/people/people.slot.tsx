@@ -328,6 +328,7 @@ function People({ sheetId }: { sheetId: string }) {
             <th>Retired</th>
             <th>Retired from</th>
             <th>Past retirements</th>
+            <th>Snapshots</th>
             <th>Active</th>
             <th>Hold</th>
             <th>Patrons</th>
@@ -397,6 +398,11 @@ function People({ sheetId }: { sheetId: string }) {
               <td>
                 {(p.retirements ?? []).map((r, i) => (
                   <div key={i} data-testid="person-retirement-line">{`${r.from} to ${r.to}`}</div>
+                ))}
+              </td>
+              <td>
+                {(p.snapshots ?? []).map((s, i) => (
+                  <div key={i} data-testid="person-snapshot-line">{`${s.day ?? ''} ${s.dueTotal ?? 'n/a'}`.trim()}</div>
                 ))}
               </td>
               <td data-testid="person-active">{isActive(p, own, today) ? 'yes' : 'no'}</td>

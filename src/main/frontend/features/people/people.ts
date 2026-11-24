@@ -24,6 +24,9 @@ export type Person = {
   /** Their past retirements, each from its from-date to the day they were unretired, by from-date;
    *  a claim dated after the from and before the to of one is refused. */
   retirements: Retirement[];
+  /** Their snapshot lines, oldest first: one per SNAPSHOT written for them when the sheet's today
+   *  changed, with the day being left and their due-total then (null: n/a). */
+  snapshots?: SnapshotLine[];
   /** Whether they have any hold, whatever its dates. */
   held: boolean;
   /** Their holds, by from-date: while one covers a claim's date, their OPEN claims not bound by a
@@ -104,6 +107,9 @@ export function takeStatement(sheetId: string, id: number, user: string, asOf = 
 export function cancelStatement(sheetId: string, id: number, user: string): Promise<unknown> {
   return postJson<unknown>(`${base(sheetId)}/${id}/statement/cancel`, {}, asUser(user));
 }
+
+/** A snapshot line: the day being left (YYYY-MM-DD; null: no today yet) and the due-total then (null: n/a). */
+export type SnapshotLine = { day: string | null; dueTotal: string | null };
 
 /** A past retirement: from its from-date to the day the person was unretired (YYYY-MM-DD). */
 export type Retirement = { from: string; to: string };

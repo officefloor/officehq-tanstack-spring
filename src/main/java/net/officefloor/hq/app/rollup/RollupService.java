@@ -185,7 +185,14 @@ public class RollupService {
 
     /** Records one SNAPSHOT line per person, in list order, with their due-total as the snapshot
      *  holds it (taken before a change of the sheet's today). */
+    @Transactional
     public void recordSnapshot(String sheetId, String user, Snapshot before) {
+        // The day being left, kept on each person with their due-total as a snapshot line.
+        LocalDate dayLeft = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
+        for (Map.Entry<Long, Figures> e : before.people().entrySet()) {
+            people.findById(e.getKey()).ifPresent(p -> p.addSnapshot(dayLeft, e.getValue().dueTotal()));
+        }
+        people.flush();
         for (Figures f : before.people().values()) {
             audit.recordChange("SNAPSHOT sheet=" + sheetId + " by=" + user + " name=" + f.name()
                     + " due-total=" + show(f.dueTotal()));
