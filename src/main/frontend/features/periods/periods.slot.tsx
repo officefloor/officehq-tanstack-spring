@@ -7,7 +7,7 @@ import { liveClaims, usePeople } from '../people/people';
 import { fromCents, hundredths, useRates } from '../rates/rates';
 import { useFloorCents, useLateTerms } from '../settings/settings';
 import { claimDueCents, counts, useClaims } from '../claims/claims';
-import { addPeriod, closePeriod, periodsKey, usePeriods, type Period, type PeriodInput } from './periods';
+import { addPeriod, closePeriod, reopenPeriod, periodsKey, usePeriods, type Period, type PeriodInput } from './periods';
 
 const EMPTY: PeriodInput = { name: '', from: '', to: '' };
 
@@ -112,8 +112,9 @@ function Periods({ sheetId }: { sheetId: string }) {
   );
 }
 
-// One period: its values, whether it is closed, and the button that closes it. The server refuses
-// closing a period already closed; the row shows the error until the next action on it.
+// One period: its values, whether it is closed, and the buttons that close and reopen it. The
+// server refuses closing a period already closed, and reopening one not closed or by anyone but a
+// steward; the row shows the error until the next action on it.
 function PeriodRow({ sheetId, period: p, dueTotal }: { sheetId: string; period: Period; dueTotal: bigint }) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
@@ -123,6 +124,13 @@ function PeriodRow({ sheetId, period: p, dueTotal }: { sheetId: string; period: 
       await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
     },
   });
+  const reopen = useMutation({
+    mutationFn: () => reopenPeriod(sheetId, p.id, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+    },
+  });
+  const pending = close.isPending || reopen.isPending;
 
   return (
     <tr data-testid={`period-row-${p.name}`}>
@@ -135,17 +143,35 @@ function PeriodRow({ sheetId, period: p, dueTotal }: { sheetId: string; period: 
         <button
           type="button"
           data-testid="period-close"
-          disabled={close.isPending}
+          disabled={pending}
           onClick={() => {
             close.reset();
+            reopen.reset();
             close.mutate();
           }}
         >
           Close
+        </button>{' '}
+        <button
+          type="button"
+          data-testid="period-reopen"
+          disabled={pending}
+          onClick={() => {
+            close.reset();
+            reopen.reset();
+            reopen.mutate();
+          }}
+        >
+          Reopen
         </button>
         {close.isError && (
           <span data-testid="period-error" role="alert">
             The period is already closed.
+          </span>
+        )}
+        {reopen.isError && (
+          <span data-testid="period-error" role="alert">
+            Only a steward may reopen a period, and only a closed one.
           </span>
         )}
       </td>

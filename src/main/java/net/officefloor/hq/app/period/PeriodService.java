@@ -4,6 +4,8 @@ import java.time.LocalDate;
 import java.util.List;
 import java.math.BigDecimal;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.role.RoleService;
+import net.officefloor.hq.app.role.SheetRole;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -19,8 +21,11 @@ public class PeriodService {
     private final SheetService sheets;
     private final Audit audit;
     private final RollupService rollup;
+    private final RoleService roles;
 
-    public PeriodService(PeriodRepository periods, SheetService sheets, Audit audit, RollupService rollup) {
+    public PeriodService(PeriodRepository periods, SheetService sheets, Audit audit, RollupService rollup,
+            RoleService roles) {
+        this.roles = roles;
         this.periods = periods;
         this.sheets = sheets;
         this.audit = audit;
@@ -78,6 +83,25 @@ public class PeriodService {
         Period saved = periods.saveAndFlush(period);
         audit.recordChange("PERIOD_CLOSED sheet=" + sheetId + " by=" + user + " period=" + saved.getName()
                 + " total=" + total.toPlainString());
+        return saved;
+    }
+
+    /** Reopens a closed period, making its due-total live again. Only a steward may; refused
+     *  (409) for anyone else, or when the period is not closed. */
+    @Transactional
+    public Period reopen(String sheetId, String user, long id) {
+        sheets.lock(sheetId, user);
+        Period period = periods.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such period"));
+        if (!SheetRole.STEWARD.equals(roles.roleOf(sheetId, user))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward may reopen a period");
+        }
+        if (!period.isClosed()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the period is not closed");
+        }
+        period.reopen();
+        Period saved = periods.saveAndFlush(period);
+        audit.recordChange("PERIOD_REOPENED sheet=" + sheetId + " by=" + user + " period=" + saved.getName());
         return saved;
     }
 

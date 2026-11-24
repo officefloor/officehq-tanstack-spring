@@ -25,6 +25,12 @@ export function closePeriod(sheetId: string, id: number, user: string): Promise<
   return postJson<Period>(`${base(sheetId)}/${id}/close`, {}, asUser(user));
 }
 
+/** Reopens a closed period, its due-total live again; the server refuses anyone but a steward,
+ *  and a period not closed. */
+export function reopenPeriod(sheetId: string, id: number, user: string): Promise<Period> {
+  return postJson<Period>(`${base(sheetId)}/${id}/reopen`, {}, asUser(user));
+}
+
 /** The sheet's periods in date order. */
 export function usePeriods(sheetId: string) {
   const [user] = useCurrentUser();

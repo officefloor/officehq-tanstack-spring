@@ -66,4 +66,14 @@ public class PeriodController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
         return PeriodView.of(service.close(sheetId, user.trim(), id));
     }
+
+    /** Reopens a closed period, its due-total live again; only a steward may (403), and refused
+     *  (409) when it is not closed. */
+    @PostMapping("/{id}/reopen")
+    public PeriodView reopen(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        return PeriodView.of(service.reopen(sheetId, user.trim(), id));
+    }
 }
