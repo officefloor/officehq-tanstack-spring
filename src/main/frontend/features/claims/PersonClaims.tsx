@@ -18,8 +18,11 @@ const EMPTY: ClaimInput = { amount: '', date: '', note: '', corrects: '', ref: '
 // A person's claims, shown in their row: one form adds a claim, or, with a claim's editor open,
 // saves its changes. The claims are listed newest first, each with its due at the rate in force on
 // the claim's date for the person's grade in force on that date (n/a when that grade has none then).
-export function PersonClaims({ sheetId, personId, claims, rates, grades, selected, onSelect }: {
-  sheetId: string; personId: number; claims: Claim[]; rates: Rate[] | undefined; grades: GradeFrom[];
+export function PersonClaims({ sheetId, personId, approver = null, claims, rates, grades, selected, onSelect }: {
+  sheetId: string; personId: number;
+  /** The user who may approve or reject the person's PENDING claims as a steward may (null: none). */
+  approver?: string | null;
+  claims: Claim[]; rates: Rate[] | undefined; grades: GradeFrom[];
   /** The claims selected for a bulk action, and how one is selected or unselected. */
   selected: ReadonlySet<number>; onSelect: (id: number, on: boolean) => void;
 }) {
@@ -198,6 +201,7 @@ export function PersonClaims({ sheetId, personId, claims, rates, grades, selecte
             key={c.id}
             sheetId={sheetId}
             claim={c}
+            approver={approver}
             rates={rates}
             grades={grades}
             editing={editingId === c.id}
@@ -231,8 +235,8 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
 // One claim: its values, its status, and the buttons that move it on. Every button is offered; the
 // server refuses a change the claim's status does not allow, and the row shows the error until the
 // next action on it.
-function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelect, onEdit, onEditRefused, onLockSettled, serial, onCancel }: {
-  sheetId: string; claim: Claim; rates: Rate[] | undefined; grades: GradeFrom[]; editing: boolean;
+function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selected, onSelect, onEdit, onEditRefused, onLockSettled, serial, onCancel }: {
+  sheetId: string; claim: Claim; approver: string | null; rates: Rate[] | undefined; grades: GradeFrom[]; editing: boolean;
   selected: boolean; onSelect: (on: boolean) => void; onEdit: (claim: Claim) => void; onEditRefused: () => void; onCancel: () => void;
   /** Called once the lock request has been answered (and, when taken, the store re-read). */
   onLockSettled: () => void;
@@ -957,8 +961,8 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
                 : 'Only a steward can void a SETTLED claim.'
               : status.variables === 'resettle' && c.status === 'SETTLED' && !steward
               ? 'Only a steward can re-settle a SETTLED claim.'
-              : (status.variables === 'approve' || status.variables === 'reject') && c.status === 'PENDING' && !steward
-              ? `Only a steward can ${status.variables} a PENDING claim.`
+              : (status.variables === 'approve' || status.variables === 'reject') && c.status === 'PENDING' && !steward && approver !== user
+              ? `Only a steward or the person's approver can ${status.variables} a PENDING claim.`
               : status.variables === 'approve' && c.status === 'PENDING' && c.openedBy === user
               ? 'The user who opened a claim cannot approve it.'
               : status.variables === 'approve' && c.status === 'PENDING' && c.editedBy === user

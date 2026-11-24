@@ -9,7 +9,7 @@ import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
 import { downloadCsv } from '../../api/csv';
-import { GRADES, compareNames, addAlias, mergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, nameWithGrade, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, flagPerson, flagShown, movePerson, addHold, updatePerson, usePeople, importPeople, claimedClaims } from './people';
+import { GRADES, compareNames, addAlias, mergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, nameWithGrade, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, flagPerson, flagShown, setPersonApprover, movePerson, addHold, updatePerson, usePeople, importPeople, claimedClaims } from './people';
 import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
 import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkRedateClaims, bulkSettleClaims, bulkVoidClaims, cappedCents, claimDueCents, claimed, claimsKey, tagsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
@@ -383,6 +383,7 @@ function People({ sheetId }: { sheetId: string }) {
             {shows('backing') && <th>Backing</th>}
             <th>Watched</th>
             <th>Flag</th>
+            <th>Approver</th>
             <th />
             <th>Retire</th>
             <th>Statements</th>
@@ -496,6 +497,9 @@ function People({ sheetId }: { sheetId: string }) {
                 <PersonFlag sheetId={sheetId} person={p} today={today} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
               </td>
               <td>
+                <PersonApprover sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
+              </td>
+              <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>
                   Edit
                 </button>
@@ -521,7 +525,7 @@ function People({ sheetId }: { sheetId: string }) {
                 <PersonPlans sheetId={sheetId} personId={p.id} />
               </td>
               <td>
-                <PersonClaims sheetId={sheetId} personId={p.id} claims={own} rates={rates} grades={p.grades}
+                <PersonClaims sheetId={sheetId} personId={p.id} approver={p.approver ?? null} claims={own} rates={rates} grades={p.grades}
                   selected={selectedClaims} onSelect={selectClaim} />
               </td>
             </tr>
@@ -1215,6 +1219,52 @@ function PersonWatch({ sheetId, person: p, lastAction, onAction }: { sheetId: st
       {watch.isError && lastAction === 'watch' && (
         <span data-testid="person-error" role="alert">
           The watch could not be changed.
+        </span>
+      )}
+    </>
+  );
+}
+
+// The user who may approve or reject the person's PENDING claims as a steward may (the opener and
+// the last editor of a claim still may not approve it). Blank names none.
+function PersonApprover({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const [name, setName] = useState('');
+  const save = useMutation({
+    mutationFn: (n: string) => setPersonApprover(sheetId, p.id, n, user),
+    onSuccess: async () => {
+      setName('');
+      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+    },
+  });
+  return (
+    <>
+      <span data-testid="person-approver">{p.approver ?? ''}</span>{' '}
+      <input
+        data-testid="person-approver-input"
+        placeholder="user"
+        value={name}
+        onChange={(e) => {
+          setName(e.target.value);
+          save.reset();
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="person-approver-save"
+        disabled={save.isPending}
+        onClick={() => {
+          onAction('approver');
+          save.reset();
+          save.mutate(name);
+        }}
+      >
+        Set approver
+      </button>
+      {save.isError && lastAction === 'approver' && (
+        <span data-testid="person-error" role="alert">
+          The approver could not be set.
         </span>
       )}
     </>

@@ -36,7 +36,7 @@ public class PersonController {
             String statedTotal, LocalDate statementDate, boolean retired, LocalDate retiredFrom,
             List<RetirementView> retirements, boolean held, List<HoldView> holds, List<Long> patronIds, boolean watched, Integer terms, String contact,
             List<String> aliases, boolean clashing, String origin, List<String> tags, List<SnapshotView> snapshots,
-            List<StatementLineView> statementLines, String flagReason, LocalDate flagUntil) {
+            List<StatementLineView> statementLines, String flagReason, LocalDate flagUntil, String approver) {
         static PersonView of(Person p, LocalDate today, Statements s, List<Long> patronIds, boolean watched,
                 List<String> aliases, boolean clashing) {
             Statement last = s.last();
@@ -50,7 +50,7 @@ public class PersonController {
                     p.getSnapshots().stream().map(SnapshotView::of).toList(),
                     // In the order taken.
                     s.all().stream().map(StatementLineView::of).toList(),
-                    p.getFlagReason(), p.getFlagUntil());
+                    p.getFlagReason(), p.getFlagUntil(), p.getApprover());
         }
 
         static PersonView of(Person p, LocalDate today) {
@@ -147,6 +147,9 @@ public class PersonController {
     public record MoveRequest(@NotNull @Pattern(regexp = "up|down") String direction) {}
 
     public record WatchRequest(@NotNull Boolean on) {}
+
+    /** The approver named on a person: a single user name, no spaces (blank: none). */
+    public record ApproverRequest(@Size(max = 100) @Pattern(regexp = "\\s*\\S*\\s*") String user) {}
 
     /** A steward's flag: its reason (blank is refused) and the last day it is in force (blank: the
      *  sheet's today). */
@@ -380,6 +383,18 @@ public class PersonController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid FlagRequest body) {
         Person saved = service.flag(sheetId, user.trim(), id, body.reason(), body.until());
+        return view(sheetId, user.trim(), saved);
+    }
+
+    /** Names the user who may approve or reject the person's PENDING claims as a steward may
+     *  (blank: none). */
+    @PostMapping("/{id}/approver")
+    public PersonView approver(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid ApproverRequest body) {
+        Person saved = service.setApprover(sheetId, user.trim(), id, body.user());
         return view(sheetId, user.trim(), saved);
     }
 

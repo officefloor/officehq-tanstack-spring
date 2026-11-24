@@ -450,6 +450,21 @@ public class PersonService {
         return saved;
     }
 
+    /** Names the user who may approve or reject the person's PENDING claims as a steward may
+     *  (blank: none), replacing any earlier one. */
+    @Transactional
+    public Person setApprover(String sheetId, String user, long id, String approver) {
+        sheets.lock(sheetId, user);
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        String name = approver == null ? "" : approver.strip();
+        person.setApprover(name.isEmpty() ? null : name);
+        Person saved = save(person);
+        audit.recordChange("APPROVER_SET sheet=" + sheetId + " by=" + user
+                + " name=" + saved.getName() + " user=" + name);
+        return saved;
+    }
+
     /** Swaps the person with the one above (up) or below (down) them in the list. The top person
      *  cannot move up nor the bottom one down (409), writing nothing. Returns their new position,
      *  counting from 1. */

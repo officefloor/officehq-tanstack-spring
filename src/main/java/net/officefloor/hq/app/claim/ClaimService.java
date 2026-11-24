@@ -1167,6 +1167,14 @@ public class ClaimService {
         return l.getStatus() + " by " + l.getChangedBy() + " on " + l.getChangedOn() + " due=" + showDue(l.getDue());
     }
 
+    /** Whether the user is the approver named on the claim's person. */
+    private boolean isApproverOf(String sheetId, String user, Claim claim) {
+        return people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .map(Person::getApprover)
+                .filter(user::equals)
+                .isPresent();
+    }
+
     /** The PENDING claim a steward approves or rejects, its date outside any closed period. */
     private Claim pendingForSteward(String sheetId, String user, long id, String verb) {
         Claim claim = claims.findForUpdate(id, sheetId)
@@ -1176,8 +1184,8 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a " + claim.getStatus() + " claim cannot be " + verb + "d");
         }
-        if (!roles.isSteward(sheetId, user)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward can " + verb + " a claim");
+        if (!roles.isSteward(sheetId, user) && !isApproverOf(sheetId, user, claim)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward or the person's approver can " + verb + " a claim");
         }
         return claim;
     }

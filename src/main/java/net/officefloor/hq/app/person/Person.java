@@ -64,6 +64,10 @@ public class Person {
     @Column(name = "flag_until")
     private LocalDate flagUntil;
 
+    /** The user who may approve or reject the person's PENDING claims as a steward may (null: none). */
+    @Column(name = "approver")
+    private String approver;
+
     /** The person's tags: lower-cased, without repeats, sorted and comma separated; '' when none.
      *  A claim counts in a tag's total when it or its person carries the tag. */
     @Column(name = "tags", nullable = false)
@@ -245,6 +249,10 @@ public class Person {
     public String getFlagReason() { return flagReason; }
 
     public LocalDate getFlagUntil() { return flagUntil; }
+
+    public String getApprover() { return approver; }
+
+    public void setApprover(String approver) { this.approver = approver; }
 
     /** Flags the person with the reason until the date (inclusive). */
     public void flag(String reason, LocalDate until) {

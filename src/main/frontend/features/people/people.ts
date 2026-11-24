@@ -55,6 +55,8 @@ export type Person = {
   /** A steward's flag: its reason and last day in force (YYYY-MM-DD; both null: never flagged). */
   flagReason?: string | null;
   flagUntil?: string | null;
+  /** The user who may approve or reject their PENDING claims as a steward may (null: none). */
+  approver?: string | null;
 };
 /** A hold on a person, from its from-date to its to-date (YYYY-MM-DD, both inclusive; null: no end). */
 export type Hold = { from: string; to: string | null };
@@ -196,6 +198,11 @@ export function movePerson(sheetId: string, id: number, direction: 'up' | 'down'
  *  otherwise. While in force only a steward may open their claims. */
 export function flagShown(p: Person, today: string): string {
   return p.flagReason && p.flagUntil && today <= p.flagUntil ? p.flagReason : '';
+}
+
+/** Names the user who may approve or reject the person's PENDING claims (blank: none). */
+export function setPersonApprover(sheetId: string, id: number, approver: string, user: string): Promise<Person> {
+  return postJson<Person>(`${base(sheetId)}/${id}/approver`, { user: approver.trim() }, asUser(user));
 }
 
 /** A steward flags the person with a reason until a date (blank: the sheet's today). */
