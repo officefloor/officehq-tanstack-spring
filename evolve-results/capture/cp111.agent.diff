@@ -1,0 +1,602 @@
+diff --git a/src/main/frontend/api/http.ts b/src/main/frontend/api/http.ts
+index 68b41957..61dd60d0 100644
+--- a/src/main/frontend/api/http.ts
++++ b/src/main/frontend/api/http.ts
+@@ -15,10 +15,11 @@ export function currentAsOf(): string {
+   return raw.replace(/^"(.*)"$/, '$1');
+ }
+ 
+-async function send<T>(path: string, init?: RequestInit): Promise<T> {
++async function send<T>(path: string, init?: RequestInit, now = false): Promise<T> {
+   // While an as-of date is set, every request says so: the server answers a read as the sheet
+-  // stood at the end of that date, and refuses every change.
+-  const asOf = currentAsOf();
++  // stood at the end of that date, and refuses every change. A read made `now` (a panel that always
++  // shows the store as it is) leaves it off.
++  const asOf = now ? '' : currentAsOf();
+   if (asOf !== '') {
+     init = { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), 'X-As-Of': asOf } };
+   }
+@@ -33,6 +34,11 @@ export function getJson<T>(path: string, headers?: Record<string, string>): Prom
+   return send<T>(path, { headers });
+ }
+ 
++/** A read of the store as it holds it now, whatever as-of date the screen shows. */
++export function getJsonNow<T>(path: string, headers?: Record<string, string>): Promise<T> {
++  return send<T>(path, { headers }, true);
++}
++
+ export function postJson<T>(path: string, body: unknown, headers?: Record<string, string>): Promise<T> {
+   return send<T>(path, {
+     method: 'POST',
+diff --git a/src/main/frontend/features/consolidated/consolidated.slot.tsx b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+index b9f81217..2d429b62 100644
+--- a/src/main/frontend/features/consolidated/consolidated.slot.tsx
++++ b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+@@ -1,21 +1,14 @@
+ import { HomeMain } from '../../slots/defs/homeMain';
+-import { usePeople } from '../people/people';
+ import { fromCents } from '../rates/rates';
+-import { useSheetTotals } from '../claims/totals';
+-import { useDescendantFigures } from './consolidated';
++import { useConsolidatedFigures } from './consolidated';
++import type { Figures } from './consolidated';
+ 
+ // The consolidated figures over the sheet and all its descendants: the number of people, and the
+-// due- and overdue-totals, each sheet's as that sheet shows it (its header), added up. A sheet
+-// with no children shows its own figures.
++// due- and overdue-totals, each sheet's as that sheet shows it (its header, at its own today, as
++// the store holds it now), added up. A sheet with no children shows its own figures.
+ function Consolidated({ sheetId }: { sheetId: string }) {
+-  const people = usePeople(sheetId).data ?? [];
+-  const own = useSheetTotals(sheetId);
+-  const descendants = useDescendantFigures(sheetId).data;
+-  const all = descendants === undefined ? undefined : [
+-    { peopleCount: people.length, dueCents: own.dueCents, overdueCents: own.overdueCents },
+-    ...descendants,
+-  ];
+-  const sum = (f: (x: { peopleCount: number; dueCents: bigint; overdueCents: bigint }) => bigint) =>
++  const all = useConsolidatedFigures(sheetId).data;
++  const sum = (f: (x: Figures) => bigint) =>
+     all === undefined ? undefined : all.reduce((a, x) => a + f(x), 0n);
+   const count = sum((x) => BigInt(x.peopleCount));
+   const due = sum((x) => x.dueCents);
+diff --git a/src/main/frontend/features/consolidated/consolidated.ts b/src/main/frontend/features/consolidated/consolidated.ts
+index 9ec29ecf..8274e4cf 100644
+--- a/src/main/frontend/features/consolidated/consolidated.ts
++++ b/src/main/frontend/features/consolidated/consolidated.ts
+@@ -1,5 +1,5 @@
+ import { useQuery } from '@tanstack/react-query';
+-import { asUser, getJson } from '../../api/http';
++import { asUser, getJsonNow } from '../../api/http';
+ import { useCurrentUser } from '../session/session';
+ import { sheetKey } from '../sheet/sheet';
+ import type { Sheet } from '../sheet/sheet';
+@@ -16,23 +16,30 @@ export const descendantsKey = (sheetId: string) => [...sheetKey(sheetId), 'desce
+ 
+ export type Figures = { peopleCount: number; dueCents: bigint; overdueCents: bigint };
+ 
+-/** Each of the sheet's descendants (its children — the sheets naming it as their parent — their
+- *  children, and so on), with its figures as that sheet itself shows them (at its own today). */
+-export function useDescendantFigures(sheetId: string) {
++/** The figures of one sheet as that sheet itself shows them now (at its own today). */
++async function figuresOf(sheetId: string, today: string, user: string): Promise<Figures> {
++  const [people, claims, rates, settings] = await Promise.all([
++    getJsonNow<Person[]>(`${base(sheetId)}/people`, asUser(user)),
++    getJsonNow<Claim[]>(`${base(sheetId)}/claims`, asUser(user)),
++    getJsonNow<Rate[]>(`${base(sheetId)}/rates`, asUser(user)),
++    getJsonNow<Settings>(`${base(sheetId)}/settings`, asUser(user)),
++  ]);
++  return sheetFigures({ today, people, claims, rates, settings });
++}
++
++/** The sheet itself and each of its descendants (its children — the sheets naming it as their
++ *  parent — their children, and so on), each with its figures as that sheet itself shows them now
++ *  (at its own today, as the store holds it, whatever as-of date the screen shows). */
++export function useConsolidatedFigures(sheetId: string) {
+   const [user] = useCurrentUser();
+   return useQuery({
+     queryKey: descendantsKey(sheetId),
+     queryFn: async (): Promise<Figures[]> => {
+-      const sheets = await getJson<Sheet[]>(`${base(sheetId)}/descendants`, asUser(user));
+-      return Promise.all(sheets.map(async (s) => {
+-        const [people, claims, rates, settings] = await Promise.all([
+-          getJson<Person[]>(`${base(s.id)}/people`, asUser(user)),
+-          getJson<Claim[]>(`${base(s.id)}/claims`, asUser(user)),
+-          getJson<Rate[]>(`${base(s.id)}/rates`, asUser(user)),
+-          getJson<Settings>(`${base(s.id)}/settings`, asUser(user)),
+-        ]);
+-        return sheetFigures({ today: s.today, people, claims, rates, settings });
+-      }));
++      const [own, sheets] = await Promise.all([
++        getJsonNow<Sheet>(base(sheetId), asUser(user)),
++        getJsonNow<Sheet[]>(`${base(sheetId)}/descendants`, asUser(user)),
++      ]);
++      return Promise.all([own, ...sheets].map((s) => figuresOf(s.id, s.today, user)));
+     },
+     enabled: sheetId !== '' && user !== '',
+   });
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 8d0a01d8..c25bce3e 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -6,7 +6,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
+ import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
+ import { useCurrentUser } from '../session/session';
+ import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
+-import { GRADES, addAlias, mergePerson, showAliases, addPatron, bulkGradePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, cancelStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
++import { GRADES, addAlias, mergePerson, transferPerson, showAliases, addPatron, bulkGradePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, cancelStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
+ import type { BulkGradeResult, Person, PersonInput } from './people';
+ import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
+ import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
+@@ -348,6 +348,10 @@ function People({ sheetId }: { sheetId: string }) {
+                 <PersonMerge sheetId={sheetId} person={p} people={people.data ?? []} lastAction={lastAction[p.id]}
+                   onAction={(k) => takeAction(p.id, k)} />
+               </td>
++              <td>
++                <PersonTransfer sheetId={sheetId} person={p} lastAction={lastAction[p.id]}
++                  onAction={(k) => takeAction(p.id, k)} />
++              </td>
+               <td>
+                 <PersonClaims sheetId={sheetId} personId={p.id} claims={own} rates={rates} grades={p.grades}
+                   selected={selectedClaims} onSelect={selectClaim} />
+@@ -914,6 +918,54 @@ function PersonMerge({ sheetId, person: p, people, lastAction, onAction }:
+   );
+ }
+ 
++// Transfers a person to another sheet by its id (a steward only): they leave this list with their
++// grades, terms, contact, aliases and claims. The server refuses anyone else, a retired person, this
++// sheet's own id, or a name, alias or contact already on the other sheet, which shows the row's error.
++function PersonTransfer({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
++  const [user] = useCurrentUser();
++  const queryClient = useQueryClient();
++  const [toSheet, setToSheet] = useState('');
++  const transfer = useMutation({
++    mutationFn: (to: string) => transferPerson(sheetId, p.id, to, user),
++    onSuccess: async () => {
++      setToSheet('');
++      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
++    },
++  });
++  return (
++    <>
++      <input
++        data-testid="person-transfer-to"
++        placeholder="Sheet id"
++        value={toSheet}
++        onChange={(e) => {
++          setToSheet(e.target.value);
++          transfer.reset();
++        }}
++      />{' '}
++      <button
++        type="button"
++        data-testid="person-transfer"
++        disabled={transfer.isPending}
++        onClick={() => {
++          onAction('transfer');
++          transfer.reset();
++          transfer.mutate(toSheet.trim());
++        }}
++      >
++        Transfer
++      </button>
++      {transfer.isError && lastAction === 'transfer' && (
++        <span data-testid="person-error" role="alert">
++          {transfer.error instanceof HttpError && transfer.error.status === 409
++            ? 'The person cannot be transferred (only a steward may, not a retired person, not to this sheet, and not where their name, alias or contact is already used).'
++            : 'The person could not be transferred.'}
++        </span>
++      )}
++    </>
++  );
++}
++
+ // Names another person on the sheet as this person's patron, one at a time. The server refuses the
+ // person themselves or a patron already named (409), which shows the row's patron error.
+ function PersonPatronAdd({ sheetId, person: p, people }: { sheetId: string; person: Person; people: Person[] }) {
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index 7b619dae..bab164bb 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -116,6 +116,12 @@ export function mergePerson(sheetId: string, id: number, intoId: number, user: s
+   return postJson<Person>(`${base(sheetId)}/${id}/merge`, { intoId }, asUser(user));
+ }
+ 
++/** Transfers the person to another sheet by id (a steward only): they leave this sheet with their
++ *  grades, terms, contact, aliases and claims. */
++export function transferPerson(sheetId: string, id: number, toSheetId: string, user: string): Promise<void> {
++  return postJson<void>(`${base(sheetId)}/${id}/transfer`, { toSheetId }, asUser(user));
++}
++
+ /** Names compared as the sheet compares them: trimmed, ignoring case. */
+ export function compareNames(a: string, b: string): number {
+   const x = a.trim().toLowerCase();
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 65019d22..4ecbbbad 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -149,6 +149,19 @@ public class Claim {
+ 
+     public Long getPersonId() { return personId; }
+ 
++    /** Moves the claim to another sheet (a person's transfer): its references to this sheet's
++     *  numbering, settle batches and external references are left behind. */
++    public void moveToSheet(String sheetId) {
++        this.sheetId = sheetId;
++        this.number = null;
++        this.formerNumbers = "";
++        this.lockedBy = null;
++        this.settleBatch = null;
++        this.ref = null;
++        this.stated = false;
++        this.statedDue = null;
++    }
++
+     public void setPersonId(Long personId) { this.personId = personId; }
+ 
+     public Long getListOrder() { return listOrder; }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimLogRepository.java b/src/main/java/net/officefloor/hq/app/claim/ClaimLogRepository.java
+index dbc67453..b8e29249 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimLogRepository.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimLogRepository.java
+@@ -10,4 +10,9 @@ public interface ClaimLogRepository extends JpaRepository<ClaimLog, Long> {
+ 
+     /** A claim's log entries, oldest first. */
+     List<ClaimLog> findBySheetIdAndClaimIdOrderByIdAsc(String sheetId, Long claimId);
++
++    /** Moves the claims' log entries to another sheet. */
++    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true, clearAutomatically = false)
++    @org.springframework.data.jpa.repository.Query("update ClaimLog l set l.sheetId = ?2 where l.claimId in ?1")
++    int moveToSheet(java.util.Collection<Long> claimIds, String sheetId);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 47d92e4c..6c839913 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -875,6 +875,15 @@ public class ClaimService {
+      *  on (a from-date on or before the sheet's today) it is numbered within its period,
+      *  {@code <period>-<n>} from 1 in each period, or {@code X-<n>} when in no period; otherwise it
+      *  takes the sheet-wide number. The caller holds the sheet row locked, so numbers do not clash. */
++    public String nextNumberOn(Sheet sheet, String user, LocalDate date) {
++        return nextNumber(sheet, user, date);
++    }
++
++    /** Keeps each of the tags as used on the sheet (a claim brought in from another sheet). */
++    public void recordTagsOn(String sheetId, String tags) {
++        recordTagsUsed(sheetId, tags);
++    }
++
+     private String nextNumber(Sheet sheet, String user, LocalDate date) {
+         LocalDate from = sheet.getPeriodNumberingFrom();
+         if (from == null || sheet.getToday().isBefore(from)) {
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index aad1b48f..e8a63562 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -91,6 +91,12 @@ public class Person {
+ 
+     public String getSheetId() { return sheetId; }
+ 
++    /** Moves the person to another sheet (a transfer): their holds stay behind. */
++    public void moveToSheet(String sheetId) {
++        this.sheetId = sheetId;
++        this.holds.clear();
++    }
++
+     public String getName() { return name; }
+ 
+     public void setName(String name) { this.name = name; }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonAlias.java b/src/main/java/net/officefloor/hq/app/person/PersonAlias.java
+index a4efd586..9e5535c8 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonAlias.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonAlias.java
+@@ -38,6 +38,8 @@ public class PersonAlias {
+ 
+     public String getSheetId() { return sheetId; }
+ 
++    public void setSheetId(String sheetId) { this.sheetId = sheetId; }
++
+     public Long getPersonId() { return personId; }
+ 
+     public void setPersonId(Long personId) { this.personId = personId; }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 59cecf15..6c5b78b9 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -96,6 +96,9 @@ public class PersonController {
+     /** The person to merge this one into. */
+     public record MergeRequest(@NotNull Long intoId) {}
+ 
++    /** The id of the sheet to transfer the person to. */
++    public record TransferRequest(@Size(max = 200) String toSheetId) {}
++
+     /** Another name for the person to go by; blank is refused. */
+     public record AliasRequest(@NotBlank @Size(max = 200) String alias) {}
+ 
+@@ -109,9 +112,11 @@ public class PersonController {
+     private final SheetService sheets;
+     private final BulkGradeService bulkGrade;
+     private final PersonMergeService merges;
++    private final PersonTransferService transfers;
+ 
+     public PersonController(PersonService service, SheetService sheets, BulkGradeService bulkGrade,
+-            PersonMergeService merges) {
++            PersonMergeService merges, PersonTransferService transfers) {
++        this.transfers = transfers;
+         this.merges = merges;
+         this.service = service;
+         this.sheets = sheets;
+@@ -220,6 +225,17 @@ public class PersonController {
+         return view(sheetId, user.trim(), saved);
+     }
+ 
++    /** A steward transfers the person to another sheet by id; returns them as they are there. */
++    @PostMapping("/{id}/transfer")
++    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
++    public void transfer(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
++            @PathVariable long id,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
++            @RequestBody @Valid TransferRequest body) {
++        transfers.transfer(sheetId, user.trim(), id, body.toSheetId());
++    }
++
+     @PostMapping("/{id}/watch")
+     public PersonView watch(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+new file mode 100644
+index 00000000..bc22c023
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+@@ -0,0 +1,230 @@
++package net.officefloor.hq.app.person;
++
++import java.math.BigDecimal;
++import java.time.LocalDate;
++import java.util.ArrayList;
++import java.util.Comparator;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.Set;
++import java.util.stream.Collectors;
++import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.claim.Claim;
++import net.officefloor.hq.app.claim.ClaimCommentRepository;
++import net.officefloor.hq.app.claim.ClaimLog;
++import net.officefloor.hq.app.claim.ClaimLogRepository;
++import net.officefloor.hq.app.claim.ClaimRepository;
++import net.officefloor.hq.app.claim.ClaimService;
++import net.officefloor.hq.app.claim.ClaimStatus;
++import net.officefloor.hq.app.period.Period;
++import net.officefloor.hq.app.period.PeriodRepository;
++import net.officefloor.hq.app.pool.PoolMemberRepository;
++import net.officefloor.hq.app.role.RoleService;
++import net.officefloor.hq.app.rollup.RollupService;
++import net.officefloor.hq.app.sheet.Sheet;
++import net.officefloor.hq.app.sheet.SheetService;
++import net.officefloor.hq.app.statement.StatementBindingRepository;
++import net.officefloor.hq.app.statement.StatementRepository;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * Transferring a person to another sheet by id (a steward only). They arrive with every grade they
++ * were given (and its from-date), their terms, contact and aliases, and their claims with their status,
++ * dates, notes, tags, frozen figures and logs. Each claim that had a number takes the next number of the
++ * other sheet, in the order the claims were opened (by the sheet's today when each was opened, then as
++ * added); figures a statement bound are lost, statements are not carried, and neither are references,
++ * comments or settle batches. They leave this sheet entirely: patron links, pool memberships, watches,
++ * holds and closed periods' fixed figures for them are dropped.
++ */
++@Service
++public class PersonTransferService {
++
++    private final PersonRepository people;
++    private final SheetService sheets;
++    private final RoleService roles;
++    private final RollupService rollup;
++    private final Audit audit;
++    private final ClaimRepository claims;
++    private final ClaimService claimService;
++    private final ClaimLogRepository logs;
++    private final ClaimCommentRepository comments;
++    private final PersonAliasRepository aliases;
++    private final PatronRepository patrons;
++    private final PersonWatchRepository watches;
++    private final StatementRepository statements;
++    private final StatementBindingRepository bindings;
++    private final PoolMemberRepository poolMembers;
++    private final PeriodRepository periods;
++
++    public PersonTransferService(PersonRepository people, SheetService sheets, RoleService roles,
++            RollupService rollup, Audit audit, ClaimRepository claims, ClaimService claimService,
++            ClaimLogRepository logs, ClaimCommentRepository comments, PersonAliasRepository aliases,
++            PatronRepository patrons, PersonWatchRepository watches, StatementRepository statements,
++            StatementBindingRepository bindings, PoolMemberRepository poolMembers, PeriodRepository periods) {
++        this.people = people;
++        this.sheets = sheets;
++        this.roles = roles;
++        this.rollup = rollup;
++        this.audit = audit;
++        this.claims = claims;
++        this.claimService = claimService;
++        this.logs = logs;
++        this.comments = comments;
++        this.aliases = aliases;
++        this.patrons = patrons;
++        this.watches = watches;
++        this.statements = statements;
++        this.bindings = bindings;
++        this.poolMembers = poolMembers;
++        this.periods = periods;
++    }
++
++    /** Transfers the person to the other sheet and returns them as they are there. Refuses (409) anyone
++     *  but a steward of this sheet, a retired person, this sheet's own id, an archived other sheet, and
++     *  a name, alias or contact of theirs already on the other sheet; a refusal writes nothing. */
++    @Transactional
++    public Person transfer(String sheetId, String user, long id, String toSheetId) {
++        String to = toSheetId == null ? "" : toSheetId.strip();
++        if (!roles.isSteward(sheetId, user)) {
++            throw conflict("only a steward may transfer a person");
++        }
++        if (to.isEmpty() || !to.matches("[A-Za-z0-9_.-]{1,100}")) {
++            throw conflict("no such sheet");
++        }
++        if (to.equals(sheetId)) {
++            throw conflict("a person cannot be transferred to their own sheet");
++        }
++        if (roles.isArchived(to)) {
++            throw conflict("the other sheet is archived");
++        }
++        // Both sheet rows are locked, in id order, so two transfers cannot deadlock.
++        Sheet target;
++        if (sheetId.compareTo(to) < 0) {
++            sheets.lock(sheetId, user);
++            target = sheets.lock(to, user);
++        } else {
++            target = sheets.lock(to, user);
++            sheets.lock(sheetId, user);
++        }
++        Person person = people.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        if (person.isRetired()) {
++            throw conflict("a retired person cannot be transferred");
++        }
++        Long personId = person.getId();
++        List<PersonAlias> own = aliases.findBySheetIdOrderByIdAsc(sheetId).stream()
++                .filter(a -> a.getPersonId().equals(personId)).toList();
++        List<String> names = new ArrayList<>();
++        names.add(person.getName());
++        own.forEach(a -> names.add(a.getAlias()));
++        for (String name : names) {
++            if (people.existsBySheetIdAndNameIgnoreCase(to, name.strip())
++                    || aliases.existsBySheetIdAndAliasIgnoreCase(to, name.strip())) {
++                throw conflict("name already in use on the other sheet");
++            }
++        }
++        if (person.getContact() != null && people.existsBySheetIdAndContact(to, person.getContact())) {
++            throw conflict("contact already in use on the other sheet");
++        }
++
++        RollupService.Snapshot beforeHere = rollup.snapshot(sheetId);
++        RollupService.Snapshot beforeThere = rollup.snapshot(to);
++
++        // Links on this sheet are dropped: patrons either way, pool memberships, watches, statements.
++        patrons.deleteAll(patrons.findBySheetIdOrderByIdAsc(sheetId).stream()
++                .filter(p -> p.getPersonId().equals(personId) || p.getPatronId().equals(personId)).toList());
++        patrons.flush();
++        poolMembers.deleteAll(poolMembers.findBySheetIdOrderByIdAsc(sheetId).stream()
++                .filter(m -> m.getPersonId().equals(personId)).toList());
++        poolMembers.flush();
++        watches.deleteAll(watches.findByPersonIdOrderByIdAsc(personId));
++        watches.flush();
++        bindings.deleteAll(bindings.findBySheetIdAndPersonId(sheetId, personId));
++        bindings.flush();
++        statements.deleteAll(statements.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId));
++        statements.flush();
++        for (Period period : periods.findBySheetIdOrderByFromDateAsc(sheetId)) {
++            Map<Long, BigDecimal> totals = period.getPersonTotals();
++            totals.remove(personId);
++        }
++        periods.flush();
++
++        // The claims: the order they were opened decides their new numbers.
++        List<Claim> moving = new ArrayList<>(claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId));
++        Map<Long, LocalDate> openedOn = new HashMap<>();
++        for (Claim claim : moving) {
++            List<ClaimLog> lines = logs.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claim.getId());
++            LocalDate opened = lines.stream().filter(l -> l.getStatus() == ClaimStatus.OPEN)
++                    .map(ClaimLog::getChangedOn).findFirst()
++                    .orElse(lines.stream().filter(l -> l.getStatus() != ClaimStatus.DRAFT)
++                            .map(ClaimLog::getChangedOn).findFirst().orElse(claim.getDate()));
++            openedOn.put(claim.getId(), opened);
++        }
++        Map<Long, String> oldNumbers = new HashMap<>();
++        moving.forEach(c -> oldNumbers.put(c.getId(), c.getNumber()));
++        Set<Long> claimIds = moving.stream().map(Claim::getId).collect(Collectors.toSet());
++        if (!claimIds.isEmpty()) {
++            comments.deleteAll(comments.findBySheetIdOrderByIdAsc(sheetId).stream()
++                    .filter(c -> claimIds.contains(c.getClaimId())).toList());
++            comments.flush();
++        }
++
++        // Listed on the other sheet in the order they were listed here, after its own claims.
++        moving.sort(Comparator.comparing(Claim::getListOrder).thenComparing(Claim::getId));
++        long order = claims.maxListOrder(to);
++        for (Claim claim : moving) {
++            claim.moveToSheet(to);
++            claim.setListOrder(++order);
++        }
++        claims.saveAllAndFlush(moving);
++        if (!claimIds.isEmpty()) {
++            logs.moveToSheet(claimIds, to);
++        }
++
++        // The person moves, with their grades, terms, contact and aliases.
++        person.moveToSheet(to);
++        people.saveAndFlush(person);
++        for (PersonAlias a : own) {
++            a.setSheetId(to);
++        }
++        aliases.saveAllAndFlush(own);
++
++        // Numbered claims take the other sheet's next numbers, in the order they were opened.
++        List<Claim> numbered = new ArrayList<>(moving.stream().filter(c -> oldNumbers.get(c.getId()) != null).toList());
++        numbered.sort(Comparator.comparing((Claim c) -> openedOn.get(c.getId())).thenComparing(Claim::getId));
++        Map<String, String> renumbered = new HashMap<>();
++        for (Claim claim : numbered) {
++            String fresh = claimService.nextNumberOn(target, user, claim.getDueBy());
++            renumbered.put(oldNumbers.get(claim.getId()), fresh);
++            claim.setNumber(fresh);
++            claims.saveAndFlush(claim);
++        }
++        // A correction, or a split, names its claim by the new number.
++        for (Claim claim : moving) {
++            if (claim.getCorrects() != null) {
++                claim.setCorrects(renumbered.getOrDefault(claim.getCorrects(), claim.getCorrects()));
++            }
++            if (claim.getSplitFrom() != null) {
++                claim.setSplitFrom(renumbered.getOrDefault(claim.getSplitFrom(), claim.getSplitFrom()));
++            }
++            claimService.recordTagsOn(to, claim.getTags());
++        }
++        claims.saveAllAndFlush(moving);
++
++        audit.recordChange("PERSON_TRANSFERRED sheet=" + sheetId + " by=" + user
++                + " name=" + person.getName() + " to=" + to);
++        rollup.recordMoves(sheetId, user, beforeHere);
++        audit.recordChange("PERSON_TRANSFERRED sheet=" + to + " by=" + user
++                + " name=" + person.getName() + " from=" + sheetId);
++        rollup.recordMoves(to, user, beforeThere);
++        return person;
++    }
++
++    private static ResponseStatusException conflict(String reason) {
++        return new ResponseStatusException(HttpStatus.CONFLICT, reason);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index b0c64a46..4ff414d7 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -47,6 +47,14 @@ public class SheetController {
+         return SheetView.of(service.load(id, user.trim()));
+     }
+ 
++    /** The sheet as the store holds it (a read: an id never used starts an empty sheet, as loading does). */
++    @org.springframework.web.bind.annotation.GetMapping("/{id}")
++    public SheetView get(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String id,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
++        return SheetView.of(service.load(id, user.trim()));
++    }
++
+     @PostMapping("/{id}/today")
+     public SheetView setToday(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String id,

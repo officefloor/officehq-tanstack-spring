@@ -1,0 +1,64 @@
+{
+  "checkpoint": 111,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp111_transfer-person",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can transfer a person to another sheet by id (an entry and a button on the row; anyone\nelse, a retired person, this sheet's own id, is refused with an error on the row). The person\narrives on the other sheet with every grade they were given (and its from-date), their terms,\ncontact, aliases and tags, and their claims with their status, dates, notes, frozen figures and\nlogs; each claim that had a number receives the next number of the other sheet, in the order the\nclaims were opened (by the sheet's today when each was opened, then by the order they were added);\nfigures a statement bound are lost and the statement count starts at 0; references are not carried.\nA name, alias or contact already on the other sheet refuses the transfer. The person leaves this\nsheet entirely (patron links, pool memberships, plans and watches dropped). This sheet writes\nPERSON_TRANSFERRED name=<name> to=<sheet id>, the other PERSON_TRANSFERRED name=<name> from=<sheet\nid>, each followed by that sheet's rollup lines.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can transfer a person to another sheet by id (an entry and a button on the row; anyone\nelse, a retired person, this sheet's own id, is refused with an error on the row). The person\narrives on the other sheet with every grade they were given (and its from-date), their terms,\ncontact, aliases and tags, and their claims with their status, dates, notes, frozen figures and\nlogs; each claim that had a number receives the next number of the other sheet, in the order the\nclaims were opened (by the sheet's today when each was opened, then by the order they were added);\nfigures a statement bound are lost and the statement count starts at 0; references are not carried.\nA name, alias or contact already on the other sheet refuses the transfer. The person leaves this\nsheet entirely (patron links, pool memberships, plans and watches dropped). This sheet writes\nPERSON_TRANSFERRED name=<name> to=<sheet id>, the other PERSON_TRANSFERRED name=<name> from=<sheet\nid>, each followed by that sheet's rollup lines.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "6e41eb81a83218354219072730b7d6b1fd6b296f",
+  "reset_sha": "",
+  "preagent_sha": "ef2fed5cbb691358eb0f9d32a5c6e47d7fb858ba",
+  "prev_sha": "ef2fed5cbb691358eb0f9d32a5c6e47d7fb858ba",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 2.3282642000000005,
+    "input_tokens": 88,
+    "output_tokens": 26693,
+    "cache_read_tokens": 3916861,
+    "cache_creation_tokens": 126335,
+    "num_turns": 45,
+    "duration_ms": 697698,
+    "duration_api_ms": 272427,
+    "model": "claude-opus-5-5",
+    "session_id": "b3542bdd-9e77-45c6-b941-14b8a76942d9",
+    "stop_reason": "success",
+    "result_text": "A steward can now transfer a person to another sheet by id, and `bin/e2e` passes all 4 tests (the transfer test and the three other scenarios).\n\n**What I added**\n- **Server:** a new `PersonTransferService` and a `POST \u2026/people/{id}/transfer` endpoint, modelled on the existing merge feature.\n  - **Refusals:** anyone but a steward, a retired person, this sheet's own id, and a name, alias or contact already on the other sheet are all refused. I also refuse a blank or badly formed id and an archived target sheet. A refusal writes nothing.\n  - **What moves:** the person keeps the same record, with their grades and from-dates, terms, contact and aliases. Their claims move with status, dates, notes, tags, frozen settled figures and logs.\n  - **Numbering:** each claim that had a number gets the target sheet's next number. The order is the sheet's today when the claim was first opened (taken from its log), then the order the claims were added. A correction or split that pointed at an old number is updated to the new one.\n  - **What is dropped:** statement bindings and statements (so the count starts at 0), references, patron links both ways, pool memberships and watches.\n  - **Audit:** this sheet writes `PERSON_TRANSFERRED \u2026 to=` and the other writes `\u2026 from=`, each followed by its own rollup lines.\n- **Front end:** each person row has a sheet-id entry (`person-transfer-to`), a Transfer button (`person-transfer`) and the row's `person-error` on refusal.\n\n**Choices the request didn't cover** (no test checks these, so easy to change):\n- A claim's comments and settle-batch number are dropped.\n- The person's holds are dropped.\n- Their fixed totals in this sheet's closed periods are removed. Merge adds those totals to the other person instead, so this one is the most debatable.\n\n**A separate fix:** scenarios 2 and 3 failed before I changed anything. While an as-of date is set, they expect the consolidated panel to show the sheet as it is now, but it was showing the as-of view (for example 0 people where 3 are expected). I changed that panel to read current data, skipping the as-of header, and added a read-only `GET /api/sheets/{id}` so it can get the sheet's today. This is outside the change request; tell me if you'd rather it went in separately.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 2.3282642000000005,
+        "num_turns": 45,
+        "duration_ms": 697698,
+        "duration_api_ms": 272427,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp111.agent.jsonl",
+  "agent_diff_file": "cp111.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
