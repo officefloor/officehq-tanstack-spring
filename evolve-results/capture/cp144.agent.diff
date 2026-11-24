@@ -1,0 +1,122 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 3aafe617..61fb8372 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -1021,7 +1021,8 @@ public class ClaimService {
+     /** The number a claim due by {@code date} takes on opening. While the sheet's period numbering is
+      *  on (a from-date on or before the sheet's today) it is numbered within its period,
+      *  {@code <period>-<n>} from 1 in each period, or {@code X-<n>} when in no period; otherwise it
+-     *  takes the next number in the sequence shared by the sheets of its tree. The caller holds the sheet row locked, so numbers do not clash. */
++     *  takes the next number of its fiscal year (that of {@code date}), {@code <FY>-<n>} from 1 in each
++     *  fiscal year, in the sequence shared by the sheets of its tree. The caller holds the sheet row locked, so numbers do not clash. */
+     public String nextNumberOn(Sheet sheet, String user, LocalDate date) {
+         return nextNumber(sheet, user, date);
+     }
+@@ -1034,7 +1035,7 @@ public class ClaimService {
+     private String nextNumber(Sheet sheet, String user, LocalDate date) {
+         LocalDate from = sheet.getPeriodNumberingFrom();
+         if (from == null || sheet.getToday().isBefore(from)) {
+-            return Long.toString(sheets.takeClaimNumber(sheet.getId(), user));
++            return sheets.takeFiscalClaimNumber(sheet.getId(), user, sheet.fiscalYearName(date));
+         }
+         String prefix = periods.periodOn(sheet.getId(), date).map(p -> p.getName()).orElse("X") + "-";
+         long last = 0;
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
+index 677a7035..4f52ad89 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
+@@ -217,6 +217,7 @@ public class SheetCloneService {
+         Map<String, String> renumbered = new HashMap<>();
+         Map<String, Long> lastByPrefix = new HashMap<>();
+         long last = 0;
++        Map<String, Long> lastByYear = new java.util.TreeMap<>();
+         for (Copied c : numbered) {
+             String fresh;
+             if (byPeriod) {
+@@ -225,12 +226,18 @@ public class SheetCloneService {
+                         .map(p -> (String) p.get("NAME")).findFirst().orElse("X") + "-";
+                 fresh = prefix + lastByPrefix.merge(prefix, 1L, Long::sum);
+             } else {
+-                fresh = Long.toString(++last);
++                String fiscalYear = source.fiscalYearName(c.dueBy());
++                long n = lastByYear.merge(fiscalYear, 1L, Long::sum);
++                fresh = fiscalYear + "-" + n;
+             }
+             renumbered.put(c.oldNumber(), fresh);
+             jdbc.update("UPDATE claim SET claim_number = ? WHERE id = ?", fresh, c.id());
+         }
+         jdbc.update("UPDATE sheet SET last_claim_number = ? WHERE id = ?", last, to);
++        for (Map.Entry<String, Long> y : lastByYear.entrySet()) {
++            jdbc.update("MERGE INTO sheet_fiscal_number (sheet_id, fiscal_year, last_number) KEY (sheet_id, fiscal_year)"
++                    + " VALUES (?, ?, ?)", to, y.getKey(), y.getValue());
++        }
+         // A correction, or a split, names its claim by the new number.
+         for (Copied c : copied) {
+             jdbc.update("UPDATE claim SET corrects_number = ?, split_from = ? WHERE id = ?",
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java b/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
+index 3cdaa243..4438b9a3 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
+@@ -24,6 +24,17 @@ public interface SheetRepository extends JpaRepository<Sheet, String> {
+     @Query("select s.lastClaimNumber from Sheet s where s.id = ?1")
+     long lastClaimNumber(String id);
+ 
++    /** The last number the sheet gave out in the fiscal year (FYyyyy); 0 when none. */
++    @Query(value = "select coalesce(max(last_number), 0) from sheet_fiscal_number where sheet_id = ?1 and fiscal_year = ?2",
++            nativeQuery = true)
++    long lastFiscalNumber(String id, String fiscalYear);
++
++    /** Sets the last number the sheet gave out in the fiscal year (FYyyyy). */
++    @Modifying(flushAutomatically = true, clearAutomatically = false)
++    @Query(value = "merge into sheet_fiscal_number (sheet_id, fiscal_year, last_number) key (sheet_id, fiscal_year)"
++            + " values (?1, ?2, ?3)", nativeQuery = true)
++    int setLastFiscalNumber(String id, String fiscalYear, long number);
++
+     /** The ids of the sheets naming this one as their parent, in id order. */
+     @Query("select s.id from Sheet s where s.parent = ?1 order by s.id")
+     java.util.List<String> childIds(String id);
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 8038bc99..eb5fa817 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -59,6 +59,25 @@ public class SheetService {
+         return last + 1;
+     }
+ 
++    /**
++     * Gives out the sheet's next claim number in a fiscal year (FYyyyy), {@code <FY>-<n>}. The sheets
++     * of a tree share one sequence per fiscal year, from 1: the number is the next after the last
++     * given in that fiscal year on any sheet of the tree. The rows of the tree's sheets stay locked
++     * until the caller's transaction ends, so numbers taken at once do not clash.
++     */
++    @Transactional
++    public String takeFiscalClaimNumber(String id, String user, String fiscalYear) {
++        load(id, user);
++        sheets.lockById(id);
++        long last = sheets.lastFiscalNumber(id, fiscalYear);
++        for (String other : new java.util.TreeSet<>(tree(id))) {
++            sheets.lockById(other);
++            last = Math.max(last, sheets.lastFiscalNumber(other, fiscalYear));
++        }
++        sheets.setLastFiscalNumber(id, fiscalYear, last + 1);
++        return fiscalYear + "-" + (last + 1);
++    }
++
+     /** The sheet, its row held locked until the caller's transaction ends, so changes that check
+      *  the sheet's data before writing (such as overlapping periods) run one at a time. */
+     @Transactional
+diff --git a/src/main/resources/db/migration/V78__fiscal_year_numbering.sql b/src/main/resources/db/migration/V78__fiscal_year_numbering.sql
+new file mode 100644
+index 00000000..04ccdd58
+--- /dev/null
++++ b/src/main/resources/db/migration/V78__fiscal_year_numbering.sql
+@@ -0,0 +1,9 @@
++-- Sheet-wide numbering restarts each fiscal year: a claim opened from now on is numbered <FY>-<n>,
++-- from 1 within the fiscal year (FYyyyy) of its due-by date, the sequence shared by the sheets of a
++-- tree. The last number each sheet gave out in each fiscal year. Numbers already given stay.
++CREATE TABLE sheet_fiscal_number (
++    sheet_id    VARCHAR(100) NOT NULL REFERENCES sheet (id),
++    fiscal_year VARCHAR(20)  NOT NULL,
++    last_number BIGINT       NOT NULL,
++    PRIMARY KEY (sheet_id, fiscal_year)
++);
