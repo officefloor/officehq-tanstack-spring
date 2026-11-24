@@ -1,0 +1,246 @@
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 09423462..64d097a8 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -4,8 +4,8 @@ import { HomeMain } from '../../slots/defs/homeMain';
+ import { useSubmitOnce } from '../../api/once';
+ import { useCurrentUser } from '../session/session';
+ import { GRADES } from '../people/people';
+-import { useSheetToday } from '../sheet/sheet';
+-import { ownRates, previewRate, rateOn, ratesKey, setRate, useRates } from './rates';
++import { sheetKey, useSheetToday } from '../sheet/sheet';
++import { importRates, ownRates, previewRate, rateOn, ratesKey, setRate, useRates } from './rates';
+ 
+ type RateInput = { grade: string; pct: string; from: string; to: string };
+ const EMPTY: RateInput = { grade: 'A', pct: '', from: '', to: '' };
+@@ -145,6 +145,7 @@ function Rates({ sheetId }: { sheetId: string }) {
+           </span>
+         )}
+       </form>
++      <RateImport sheetId={sheetId} />
+       <table data-testid="rate-current">
+         <thead>
+           <tr>
+@@ -185,4 +186,59 @@ function Rates({ sheetId }: { sheetId: string }) {
+   );
+ }
+ 
++// The rate import box: lines of grade,rate,from,to. Every line is checked first; one refused line
++// sets nothing. The count of rates set is cleared when the box changes or is submitted again.
++function RateImport({ sheetId }: { sheetId: string }) {
++  const [user] = useCurrentUser();
++  const queryClient = useQueryClient();
++  const [text, setText] = useState('');
++  const run = useMutation({
++    mutationFn: (t: string) => importRates(sheetId, t, user),
++    onSuccess: async () => {
++      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
++    },
++  });
++  const submitOnce = useSubmitOnce();
++  return (
++    <form
++      data-testid="import-rates-box"
++      onSubmit={(e) => {
++        e.preventDefault();
++        submitOnce(() => {
++          run.reset();
++          return run.mutateAsync(text);
++        });
++      }}
++    >
++      <label>
++        Import rates (grade,rate,from,to per line){' '}
++        <textarea
++          data-testid="import-rates"
++          rows={3}
++          value={text}
++          onChange={(e) => {
++            setText(e.target.value);
++            run.reset();
++          }}
++        />
++      </label>{' '}
++      <button type="submit" data-testid="import-rates-submit" disabled={run.isPending}>
++        Import rates
++      </button>
++      {run.isSuccess && (
++        <span>
++          {' '}
++          Rates set: <span data-testid="import-rates-set">{run.data.set}</span>
++        </span>
++      )}
++      {run.isError && (
++        <span data-testid="import-rates-error" role="alert">
++          Nothing was set: every line needs a grade of A, B or C, a percent of 0.00 or more, below 1000,
++          with up to two decimals, a valid from-date if any, and a to-date (if any) not before the from-date.
++        </span>
++      )}
++    </form>
++  );
++}
++
+ export const contribution = HomeMain.fill({ order: 5, Component: Rates });
+diff --git a/src/main/frontend/features/rates/rates.ts b/src/main/frontend/features/rates/rates.ts
+index 7389ed51..46a5edeb 100644
+--- a/src/main/frontend/features/rates/rates.ts
++++ b/src/main/frontend/features/rates/rates.ts
+@@ -1,5 +1,5 @@
+ import { useQuery } from '@tanstack/react-query';
+-import { asUser, getJson, putJson } from '../../api/http';
++import { asUser, getJson, postJson, putJson } from '../../api/http';
+ import { useCurrentUser } from '../session/session';
+ import { sheetKey } from '../sheet/sheet';
+ 
+@@ -28,6 +28,12 @@ export function setRate(sheetId: string, grade: string, pct: string, from: strin
+   );
+ }
+ 
++/** Sets a rate per line of grade,rate,from,to (from and to may be absent or blank), in order, or
++ *  none when any line is refused; answers how many were set. */
++export function importRates(sheetId: string, text: string, user: string): Promise<{ set: number }> {
++  return postJson<{ set: number }>(`${base(sheetId)}/import`, { text }, asUser(user));
++}
++
+ /** A rate preview: how many OPEN and PENDING claims of people on the grade would show a different
+  *  due at the candidate percent on every date, and the sum of the differences (two decimals). */
+ export type RatePreview = { count: number; diff: string };
+diff --git a/src/main/java/net/officefloor/hq/app/rate/ImportRatesService.java b/src/main/java/net/officefloor/hq/app/rate/ImportRatesService.java
+new file mode 100644
+index 00000000..c4d6793c
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/rate/ImportRatesService.java
+@@ -0,0 +1,92 @@
++package net.officefloor.hq.app.rate;
++
++import jakarta.validation.Validator;
++import java.math.BigDecimal;
++import java.time.LocalDate;
++import java.time.format.DateTimeParseException;
++import java.util.ArrayList;
++import java.util.List;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.server.ResponseStatusException;
++
++/** The rate import box: lines of {@code grade,rate,from,to} (from and to may be absent or blank),
++ *  blank lines skipped. Every line is checked with the rate form's rules first; then each is set in
++ *  order exactly as the rate form would set it. The whole import is one change, so one refused line
++ *  refuses it all and (audit being written on commit) records nothing. */
++@Service
++public class ImportRatesService {
++
++    private final SheetService sheets;
++    private final RateService rates;
++    private final Validator validator;
++
++    public ImportRatesService(SheetService sheets, RateService rates, Validator validator) {
++        this.sheets = sheets;
++        this.rates = rates;
++        this.validator = validator;
++    }
++
++    /** A checked line: the grade and the rate form's request. */
++    private record Line(String grade, RateController.RateRequest request) {}
++
++    /** Sets every line's rate, in order; returns how many were set. */
++    @Transactional
++    public int importRates(String sheetId, String user, String text) {
++        sheets.lock(sheetId, user);
++        List<Line> lines = new ArrayList<>();
++        int number = 0;
++        for (String raw : text.split("\\r?\\n|\\r")) {
++            number++;
++            if (raw.isBlank()) {
++                continue;
++            }
++            lines.add(parse(number, raw));
++        }
++        if (lines.isEmpty()) {
++            throw refused("nothing to import");
++        }
++        for (Line line : lines) {
++            RateController.RateRequest r = line.request();
++            rates.set(sheetId, user, line.grade(), r.from(), r.to(), r.pct());
++        }
++        return lines.size();
++    }
++
++    private Line parse(int number, String raw) {
++        String[] f = raw.split(",", -1);
++        if (f.length < 2 || f.length > 4) {
++            throw refused("line " + number + " needs grade,rate,from,to");
++        }
++        String grade = f[0].strip();
++        if (!grade.matches("[ABC]")) {
++            throw refused("line " + number + " has an unknown grade");
++        }
++        BigDecimal pct;
++        LocalDate from;
++        LocalDate to;
++        try {
++            pct = new BigDecimal(f[1].strip());
++            from = date(f.length > 2 ? f[2] : "");
++            to = date(f.length > 3 ? f[3] : "");
++        } catch (NumberFormatException | DateTimeParseException e) {
++            throw refused("line " + number + " has a bad rate or date");
++        }
++        RateController.RateRequest request = new RateController.RateRequest(pct, from, to);
++        if (!validator.validate(request).isEmpty()) {
++            throw refused("line " + number + " is not a valid rate");
++        }
++        return new Line(grade, request);
++    }
++
++    private static LocalDate date(String s) {
++        String t = s.strip();
++        return t.isEmpty() ? null : LocalDate.parse(t);
++    }
++
++    private static ResponseStatusException refused(String why) {
++        return new ResponseStatusException(HttpStatus.BAD_REQUEST, why);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateController.java b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+index b83ec959..49a34e1c 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateController.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+@@ -15,6 +15,7 @@ import net.officefloor.hq.app.claim.ClaimService;
+ import org.springframework.validation.annotation.Validated;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
+ import org.springframework.web.bind.annotation.PutMapping;
+ import org.springframework.web.bind.annotation.RequestBody;
+ import org.springframework.web.bind.annotation.RequestHeader;
+@@ -51,10 +52,27 @@ public class RateController {
+ 
+     private final RateService service;
+     private final ClaimService claims;
++    private final ImportRatesService imports;
+ 
+-    public RateController(RateService service, ClaimService claims) {
++    public RateController(RateService service, ClaimService claims, ImportRatesService imports) {
+         this.service = service;
+         this.claims = claims;
++        this.imports = imports;
++    }
++
++    /** The rate import box: lines of grade,rate,from,to, one rate per line. */
++    public record ImportRequest(@NotNull @Size(max = 200000) String text) {}
++
++    /** How many rates an import set. */
++    public record ImportResult(int set) {}
++
++    /** Sets a rate per imported line, in order, as the rate form would, or none when any line is refused. */
++    @PostMapping("/import")
++    public ImportResult importRates(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
++            @RequestBody @Valid ImportRequest body) {
++        return new ImportResult(imports.importRates(sheetId, user.trim(), body.text()));
+     }
+ 
+     /** A preview's answer: how many claims would show a different due, and the sum of the differences. */

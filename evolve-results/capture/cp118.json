@@ -1,0 +1,64 @@
+{
+  "checkpoint": 118,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp118_import-rates",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Rates can be pasted as lines of grade,rate,from,to (the last two may be absent or blank) into a\nrate import box. Every line is checked first with the rate form's rules; if any fails, an error\nshows and nothing is set; otherwise every line is set in order exactly as the form would set it\n(replacing a rate for the same grade and from-date, writing RATE_SET). Show how many were set.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nRates can be pasted as lines of grade,rate,from,to (the last two may be absent or blank) into a\nrate import box. Every line is checked first with the rate form's rules; if any fails, an error\nshows and nothing is set; otherwise every line is set in order exactly as the form would set it\n(replacing a rate for the same grade and from-date, writing RATE_SET). Show how many were set.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "e384738e2916677ce5208a6a46d22a1b5db2dc8e",
+  "reset_sha": "",
+  "preagent_sha": "fe8b6449e09045386659ee96867bc937a026dfe4",
+  "prev_sha": "fe8b6449e09045386659ee96867bc937a026dfe4",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5379846,
+    "input_tokens": 22,
+    "output_tokens": 6336,
+    "cache_read_tokens": 366683,
+    "cache_creation_tokens": 42230,
+    "num_turns": 12,
+    "duration_ms": 281134,
+    "duration_api_ms": 55730,
+    "model": "claude-opus-5-5",
+    "session_id": "d19e684e-e230-482f-a991-2615a5cd4534",
+    "stop_reason": "success",
+    "result_text": "I've added a rate import box under the Rates section, and all 4 tests in `bin/e2e` pass.\n\n**What it does:**\n- You paste one rate per line as `grade,rate,from,to`. The from and to dates can be left out or blank, and blank lines are skipped.\n- Every line is checked against the rate form's rules before anything is saved: the grade must be A, B or C, the rate must be 0.00 or more, below 1000, with at most two decimals, and the to-date can't be before the from-date. A line with the wrong number of fields, a rate that isn't a number or a bad date is refused too, and so is a paste with no lines at all.\n- If any line is refused, an error shows and nothing is saved or written to the audit file.\n- If every line passes, each is set in order through the same code the rate form uses. So it replaces any rate for the same grade and from-date and writes the same `RATE_SET` audit lines.\n- It then shows how many rates were set. The count, or the error, clears as soon as you edit the box or press the button again.\n\n**Where the code is:**\n- **Server:** a new `rate/ImportRatesService.java` does the checking and setting, and `RateController` has a new endpoint, `POST /api/sheets/{sheetId}/rates/import`, that returns `{set: n}`. Both follow the existing people import. No database change was needed.\n- **Front end:** an `importRates` call in `features/rates/rates.ts` and the import box in `features/rates/rates.slot.tsx`. After an import it reloads the whole sheet's data, so rates and dues refresh.\n\nOne thing that differs from the people import: the same grade and from-date can appear twice in one paste. It isn't refused; the later line simply replaces the earlier one, just as two submissions of the rate form would.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5379846,
+        "num_turns": 12,
+        "duration_ms": 281134,
+        "duration_api_ms": 55730,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp118.agent.jsonl",
+  "agent_diff_file": "cp118.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
