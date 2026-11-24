@@ -794,6 +794,41 @@ public class ClaimService {
                 claim.isCorrection(), rounding);
     }
 
+    /** How many OPEN and PENDING claims would show a different due if the grade's rate were
+     *  {@code pct} on every date, and the sum of their differences (new due minus current due). */
+    public record RatePreview(int count, BigDecimal diff) {}
+
+    /** Previews a candidate rate for a grade: each OPEN or PENDING claim of a person on that grade
+     *  (the grade in force on the claim's date) is due again at {@code pct}; a claim bound by a
+     *  statement keeps its figure and a settled claim is not counted. Saves and audits nothing. */
+    @Transactional
+    public RatePreview previewRate(String sheetId, String user, String grade, BigDecimal pct) {
+        Sheet sheet = sheets.load(sheetId, user);
+        java.util.Map<Long, Person> byId = new java.util.HashMap<>();
+        int count = 0;
+        BigDecimal diff = BigDecimal.ZERO.setScale(2);
+        for (Claim claim : claims.findBySheetIdOrderByListOrderDesc(sheetId)) {
+            if (!claim.getStatus().isOpen() || claim.isStated()) {
+                continue;
+            }
+            Person person = byId.computeIfAbsent(claim.getPersonId(), id -> people.findById(id).orElse(null));
+            if (person == null || !grade.equals(person.gradeOn(claim.getDate()))) {
+                continue;
+            }
+            BigDecimal current = dueNow(sheet, person, claim, true);
+            RoundingMode rounding = sheet.roundingFor(roundingDate(sheetId, claim));
+            BigDecimal candidate = sheet.liveDue(Sheet.rateFigure(claim.getAmount(), pct, rounding), claim.getDate(),
+                    sheet.lateFrom(grade, claim.getDate(), claim.getDueBy()), true, claim.isCorrection(), rounding);
+            if (current == null ? candidate == null : candidate != null && current.compareTo(candidate) == 0) {
+                continue;
+            }
+            count++;
+            diff = diff.add((candidate == null ? BigDecimal.ZERO : candidate)
+                    .subtract(current == null ? BigDecimal.ZERO : current));
+        }
+        return new RatePreview(count, diff.setScale(2, RoundingMode.HALF_UP));
+    }
+
     private static String numbered(Claim claim) {
         return claim.getNumber() != null ? " number=" + claim.getNumber() : "";
     }

@@ -5,7 +5,7 @@ import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
 import { GRADES } from '../people/people';
 import { useSheetToday } from '../sheet/sheet';
-import { rateOn, ratesKey, setRate, useRates } from './rates';
+import { previewRate, rateOn, ratesKey, setRate, useRates } from './rates';
 
 type RateInput = { grade: string; pct: string; from: string; to: string };
 const EMPTY: RateInput = { grade: 'A', pct: '', from: '', to: '' };
@@ -29,6 +29,17 @@ function Rates({ sheetId }: { sheetId: string }) {
   });
 
   const submitOnce = useSubmitOnce();
+
+  // The preview: a grade and a candidate percent; nothing is saved. Its result is cleared when the
+  // form changes or the preview is pressed again.
+  const [previewForm, setPreviewForm] = useState({ grade: 'A', pct: '' });
+  const preview = useMutation({
+    mutationFn: (p: { grade: string; pct: string }) => previewRate(sheetId, p.grade, p.pct, user),
+  });
+  const changePreview = (patch: Partial<{ grade: string; pct: string }>) => {
+    setPreviewForm((f) => ({ ...f, ...patch }));
+    preview.reset();
+  };
 
   const change = (patch: Partial<RateInput>) => {
     setForm((f) => ({ ...f, ...patch }));
@@ -83,6 +94,54 @@ function Rates({ sheetId }: { sheetId: string }) {
         {save.isError && (
           <span data-testid="rate-form-error" role="alert">
             A rate needs a percent of 0.00 or more, below 1000, with up to two decimals, a valid from-date if any, and a to-date (if any) not before the from-date.
+          </span>
+        )}
+      </form>
+      <form
+        data-testid="rate-preview-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (preview.isPending) return;
+          preview.reset();
+          preview.mutate(previewForm);
+        }}
+      >
+        <label>
+          Preview grade{' '}
+          <select
+            data-testid="rate-preview-grade"
+            value={previewForm.grade}
+            onChange={(e) => changePreview({ grade: e.target.value })}
+          >
+            {GRADES.map((g) => (
+              <option key={g} value={g}>
+                {g}
+              </option>
+            ))}
+          </select>
+        </label>{' '}
+        <label>
+          Candidate rate %{' '}
+          <input
+            data-testid="rate-preview-pct"
+            inputMode="decimal"
+            value={previewForm.pct}
+            onChange={(e) => changePreview({ pct: e.target.value })}
+          />
+        </label>{' '}
+        <button type="submit" data-testid="rate-preview" disabled={preview.isPending}>
+          Preview
+        </button>
+        {preview.isSuccess && (
+          <span>
+            {' '}
+            Claims changed: <span data-testid="rate-preview-count">{preview.data.count}</span>, difference:{' '}
+            <span data-testid="rate-preview-diff">{preview.data.diff}</span>
+          </span>
+        )}
+        {preview.isError && (
+          <span data-testid="rate-preview-error" role="alert">
+            A preview needs a percent of 0.00 or more, below 1000, with up to two decimals.
           </span>
         )}
       </form>

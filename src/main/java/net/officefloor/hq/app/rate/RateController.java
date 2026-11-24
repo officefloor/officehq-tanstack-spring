@@ -11,6 +11,7 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import net.officefloor.hq.app.claim.ClaimService;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** The sheet's rates: per grade, a percent for each from-date (or none: from the beginning of time). */
@@ -47,9 +49,26 @@ public class RateController {
     }
 
     private final RateService service;
+    private final ClaimService claims;
 
-    public RateController(RateService service) {
+    public RateController(RateService service, ClaimService claims) {
         this.service = service;
+        this.claims = claims;
+    }
+
+    /** A preview's answer: how many claims would show a different due, and the sum of the differences. */
+    public record RatePreviewView(int count, String diff) {}
+
+    /** Previews a candidate percent for the grade on every date; saves nothing. The percent is
+     *  checked as when setting a rate. */
+    @GetMapping("/{grade}/preview")
+    public RatePreviewView preview(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable @Pattern(regexp = "[ABC]") String grade,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestParam @NotNull @DecimalMin("0.00") @Digits(integer = 3, fraction = 2) BigDecimal pct) {
+        ClaimService.RatePreview p = claims.previewRate(sheetId, user.trim(), grade, pct.setScale(2));
+        return new RatePreviewView(p.count(), p.diff().toPlainString());
     }
 
     @GetMapping

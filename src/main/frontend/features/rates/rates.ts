@@ -25,6 +25,18 @@ export function setRate(sheetId: string, grade: string, pct: string, from: strin
   );
 }
 
+/** A rate preview: how many OPEN and PENDING claims of people on the grade would show a different
+ *  due at the candidate percent on every date, and the sum of the differences (two decimals). */
+export type RatePreview = { count: number; diff: string };
+
+/** Previews a candidate percent for a grade; the server saves and audits nothing. */
+export function previewRate(sheetId: string, grade: string, pct: string, user: string): Promise<RatePreview> {
+  return getJson<RatePreview>(
+    `${base(sheetId)}/${encodeURIComponent(grade)}/preview?pct=${encodeURIComponent(pct.trim())}`,
+    asUser(user),
+  );
+}
+
 /** The sheet's rates: by grade, the one with no from-date first, then by from-date. */
 export function useRates(sheetId: string) {
   const [user] = useCurrentUser();
