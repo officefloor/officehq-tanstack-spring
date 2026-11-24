@@ -518,20 +518,21 @@ public class Sheet {
     }
 
     /** A claim's live due from its figure (the rate figure, or the figure a statement bound): the
-     *  greater of the floor in force on the claim's date and the figure plus the late charge it has
-     *  when {@code open}. A correction has no floor and no late charge (null stays null: n/a). */
+     *  floored figure (the greater of the floor in force on the claim's date and the figure) plus the
+     *  late charge worked out on that floored figure when {@code open}. A correction has no floor and
+     *  no late charge (null stays null: n/a). */
     public BigDecimal liveDue(BigDecimal figure, LocalDate claimDate, LocalDate dueBy, boolean open,
             boolean correction, java.math.RoundingMode rounding) {
         if (figure == null || correction) {
             return figure;
         }
-        BigDecimal due = withLateCharge(figure, claimDate, dueBy, open, rounding);
         BigDecimal floor = floorOn(claimDate);
-        return floor != null && due.compareTo(floor) < 0 ? floor.setScale(2) : due;
+        BigDecimal floored = floor != null && figure.compareTo(floor) < 0 ? floor.setScale(2) : figure;
+        return withLateCharge(floored, claimDate, dueBy, open, rounding);
     }
 
     /** A claim's rate figure on an amount at a rate (percent): amount × rate ÷ 100, rounded by
-     *  {@code rounding} (see {@link #roundingFor}) to two decimals. The floor is applied after the
+     *  {@code rounding} (see {@link #roundingFor}) to two decimals. The floor is applied before the
      *  late charge (see {@link #liveDue}). */
     public static BigDecimal rateFigure(BigDecimal amount, BigDecimal pct, java.math.RoundingMode rounding) {
         return amount.multiply(pct).movePointLeft(2).setScale(2, rounding);

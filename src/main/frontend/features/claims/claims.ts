@@ -368,16 +368,17 @@ export function lateCents(c: Claim, figure: bigint, grades: GradeFrom[], late: L
 
 /** A claim's figure in cents: the due fixed when it was settled, else the due its person's last
  *  statement bound it to (as shown then, late charge included), else live at the rate in force on the claim's date for the person's grade in
- *  force on that date (n/a without a rate). No floor: it is applied last (see claimDueCents). */
+ *  force on that date (n/a without a rate). No floor: it is applied in claimDueCents, before the late charge. */
 function figureCents(c: Claim, rates: Rate[] | undefined, grades: GradeFrom[], late: LateTerms): bigint | undefined {
   if (c.settledDue != null) return hundredths(c.settledDue);
   if (c.stated) return c.statedDue != null ? hundredths(c.statedDue) : undefined;
   return dueCents(c.amount, rateOn(rates, gradeOn(grades, c.date), c.date, c.addedSeq ?? c.id), roundsHalfUp(c, late));
 }
 
-/** A claim's due in cents: the due fixed when it was settled, else the greater of the sheet's floor in
- *  force on the claim's date and its figure (see figureCents) with the late charge on top while it is
- *  OPEN and overdue. A statement binds the due as shown, late charge and floor included: while bound,
+/** A claim's due in cents: the due fixed when it was settled, else its floored figure (the greater of
+ *  the sheet's floor in force on the claim's date and its figure, see figureCents) with the late charge
+ *  worked out on that floored figure on top while it is OPEN and overdue. A statement binds the due as
+ *  shown (the floored figure, late charge included): while bound,
  *  the claim's due is that figure and no longer follows the sheet's today. A correction (a negative
  *  amount) has no floor and no late charge. */
 export function claimDueCents(c: Claim, rates: Rate[] | undefined, grades: GradeFrom[], floor: DatedCents, late: LateTerms): bigint | undefined {
@@ -386,9 +387,9 @@ export function claimDueCents(c: Claim, rates: Rate[] | undefined, grades: Grade
   const figure = figureCents(c, rates, grades, late);
   if (figure === undefined) return undefined;
   if (c.amount.trim().startsWith('-')) return figure;
-  const due = figure + lateCents(c, figure, grades, late);
   const min = floor(c.date);
-  return due < min ? min : due;
+  const floored = figure < min ? min : figure;
+  return floored + lateCents(c, floored, grades, late);
 }
 
 
