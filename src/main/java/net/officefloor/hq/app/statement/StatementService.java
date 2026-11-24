@@ -14,6 +14,7 @@ import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateRepository;
+import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
@@ -31,9 +32,11 @@ public class StatementService {
     private final SheetService sheets;
     private final Audit audit;
     private final RollupService rollup;
+    private final RoleService roles;
 
     public StatementService(StatementRepository statements, PersonRepository people, ClaimRepository claims,
-            RateRepository rates, SheetService sheets, Audit audit, RollupService rollup) {
+            RateRepository rates, SheetService sheets, Audit audit, RollupService rollup, RoleService roles) {
+        this.roles = roles;
         this.statements = statements;
         this.people = people;
         this.claims = claims;
@@ -90,6 +93,37 @@ public class StatementService {
                 + " due-total=" + (dueTotal == null ? "n/a" : dueTotal.toPlainString()) + " claims=" + count);
         rollup.recordMoves(sheetId, user, before);
         return saved;
+    }
+
+    /**
+     * A steward cancels the person's last statement: the claims it bound are live again (a figure bound by
+     * an earlier statement is not restored), and the person's row shows the statement before it, if any.
+     * Refuses (409) anyone but a steward, and a person with no statement.
+     */
+    @Transactional
+    public void cancelLast(String sheetId, String user, long personId) {
+        sheets.load(sheetId, user);
+        if (!roles.isSteward(sheetId, user)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward may cancel a statement");
+        }
+        Person person = people.findForUpdate(personId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        Statement last = statements.findFirstBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "the person has no statement"));
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        // Each statement rebinds or unbinds every claim of its person, so the claims bound now are the ones
+        // the last statement bound.
+        List<Claim> own = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId);
+        for (Claim claim : own) {
+            claim.setStated(false);
+            claim.setStatedDue(null);
+        }
+        claims.saveAllAndFlush(own);
+        statements.delete(last);
+        statements.flush();
+        audit.recordChange("STATEMENT_CANCELLED sheet=" + sheetId + " by=" + user + " name=" + person.getName()
+                + " due-total=" + (last.getDueTotal() == null ? "n/a" : last.getDueTotal().toPlainString()));
+        rollup.recordMoves(sheetId, user, before);
     }
 
     /** A claim's figure now: fixed when settled, bound when stated (unless PENDING), else live at its grade's rate in

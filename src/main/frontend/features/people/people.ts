@@ -78,6 +78,11 @@ export function takeStatement(sheetId: string, id: number, user: string): Promis
   return postJson<unknown>(`${base(sheetId)}/${id}/statement`, {}, asUser(user));
 }
 
+/** Cancels the person's last statement (a steward only): the claims it bound are live again. */
+export function cancelStatement(sheetId: string, id: number, user: string): Promise<unknown> {
+  return postJson<unknown>(`${base(sheetId)}/${id}/statement/cancel`, {}, asUser(user));
+}
+
 /** Retires the person from a date (blank takes the sheet's today). */
 export function retirePerson(sheetId: string, id: number, date: string, user: string): Promise<Person> {
   return postJson<Person>(`${base(sheetId)}/${id}/retire`, { date: date === '' ? null : date }, asUser(user));

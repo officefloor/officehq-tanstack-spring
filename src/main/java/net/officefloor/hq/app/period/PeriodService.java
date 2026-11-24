@@ -132,7 +132,8 @@ public class PeriodService {
     }
 
     /** When the sheet's today changes, closes every open period whose to-date plus the sheet's grace
-     *  days (blank: off) is before the new today, in order of their to-dates, as a close by hand would. */
+     *  days (blank: off) is before the new today, in order of their to-dates, as a close by hand would.
+     *  A soft-closed period is not open: its fixed figures are left as they are. */
     @EventListener
     @Transactional
     public void onTodayChanged(SheetService.TodayChanged changed) {
@@ -143,7 +144,7 @@ public class PeriodService {
             return;
         }
         List<Period> due = periods.findBySheetIdOrderByFromDateAsc(sheetId).stream()
-                .filter(p -> !p.isClosed() && p.getToDate().plusDays(grace).isBefore(changed.today()))
+                .filter(p -> !p.isFixed() && p.getToDate().plusDays(grace).isBefore(changed.today()))
                 .sorted(java.util.Comparator.comparing(Period::getToDate))
                 .toList();
         for (Period period : due) {

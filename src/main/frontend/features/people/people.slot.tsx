@@ -6,7 +6,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { useSheetToday } from '../sheet/sheet';
-import { GRADES, addPatron, backingCents, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
+import { GRADES, addPatron, backingCents, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, cancelStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
 import type { Person, PersonInput } from './people';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
 import { bulkOpenClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, pasteClaims, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
@@ -723,13 +723,24 @@ function PersonHold({ sheetId, person: p, lastAction, onAction }: { sheetId: str
 }
 
 // A person's statements: how many were taken, the last one's due-total and date, and the button that
-// takes the next one (recording their due-total and binding their counting claims to their figures).
+// takes the next one (recording their due-total and binding their counting claims to their figures),
+// and the button that cancels the last one (a steward only: the claims it bound are live again).
 function PersonStatement({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
   const statement = useMutation({
     mutationFn: () => takeStatement(sheetId, p.id, user),
     // The statement changes the person and their claims: re-read both.
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+      ]);
+    },
+  });
+  const cancel = useMutation({
+    mutationFn: () => cancelStatement(sheetId, p.id, user),
+    // Cancelling changes the person and their claims: re-read both.
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
@@ -758,9 +769,26 @@ function PersonStatement({ sheetId, person: p, lastAction, onAction }: { sheetId
       >
         Statement
       </button>
+      <button
+        type="button"
+        data-testid="person-unstate"
+        disabled={cancel.isPending}
+        onClick={() => {
+          onAction('unstate');
+          cancel.reset();
+          cancel.mutate();
+        }}
+      >
+        Cancel statement
+      </button>
       {statement.isError && lastAction === 'statement' && (
         <span data-testid="person-error" role="alert">
           The statement could not be taken.
+        </span>
+      )}
+      {cancel.isError && lastAction === 'unstate' && (
+        <span data-testid="person-error" role="alert">
+          The statement could not be cancelled.
         </span>
       )}
     </>
