@@ -12,6 +12,7 @@ import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
 import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
 import type { BulkOpenResult, BulkReassignResult, BulkSettleResult, PasteResult, QuickAddInput } from '../claims/claims';
 import { PersonClaims } from '../claims/PersonClaims';
+import { PersonPlans } from '../plans/PersonPlans';
 import { fromCents, showDue, useRates } from '../rates/rates';
 import { periodOf, personPeriodDueCents, usePeriods } from '../periods/periods';
 import { personCutCents, usePools } from '../pools/pools';
@@ -287,6 +288,7 @@ function People({ sheetId }: { sheetId: string }) {
             <th />
             <th>Retire</th>
             <th>Statements</th>
+            <th>Plans</th>
             <th>Claims</th>
           </tr>
         </thead>
@@ -387,6 +389,9 @@ function People({ sheetId }: { sheetId: string }) {
               <td>
                 <PersonTransfer sheetId={sheetId} person={p} lastAction={lastAction[p.id]}
                   onAction={(k) => takeAction(p.id, k)} />
+              </td>
+              <td>
+                <PersonPlans sheetId={sheetId} personId={p.id} />
               </td>
               <td>
                 <PersonClaims sheetId={sheetId} personId={p.id} claims={own} rates={rates} grades={p.grades}
