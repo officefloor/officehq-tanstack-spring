@@ -1,0 +1,82 @@
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 15b79b2d..ce48ef30 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -72,6 +72,31 @@ function People({ sheetId }: { sheetId: string }) {
+     setEditingId(undefined);
+   };
+ 
++  // Every person's due-total (undefined: n/a), retired or not, for their clients' backing and the export.
++  const dueById = new Map<number, bigint | undefined>();
++  for (const q of people.data ?? []) {
++    const live = liveClaims((claims.data ?? []).filter((c) => c.personId === q.id), [q]);
++    dueById.set(q.id, personDueCents(live, rates, q.grades, today, floor, lateTerms));
++  }
++  const shownGrade = (p: Person) => (today !== '' ? gradeOn(p.grades, today) : p.grade);
++
++  // Downloads everyone, retired included, in list order, with the figures as the list shows them.
++  const exportPeople = () => {
++    const lines = [['name', 'grade', 'retired-from', 'due-total']];
++    for (const p of people.data ?? []) {
++      lines.push([p.name, shownGrade(p), p.retiredFrom ?? '', showDue(dueById.get(p.id))]);
++    }
++    const csv = lines.map((l) => l.map(csvValue).join(',') + '\n').join('');
++    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
++    const a = document.createElement('a');
++    a.href = url;
++    a.download = 'people.csv';
++    document.body.appendChild(a);
++    a.click();
++    a.remove();
++    setTimeout(() => URL.revokeObjectURL(url), 1000);
++  };
++
+   return (
+     <section data-testid="people">
+       <h2>People</h2>
+@@ -138,7 +163,10 @@ function People({ sheetId }: { sheetId: string }) {
+           onChange={(e) => setShowRetired(e.target.checked ? true : undefined)}
+         />{' '}
+         Show retired
+-      </label>
++      </label>{' '}
++      <button type="button" data-testid="export-people" onClick={exportPeople}>
++        Export CSV
++      </button>
+       <table data-testid="people-list">
+         <thead>
+           <tr>
+@@ -161,12 +189,6 @@ function People({ sheetId }: { sheetId: string }) {
+         </thead>
+         <tbody>
+           {(() => {
+-            // Every person's due-total (undefined: n/a), retired or not, for their clients' backing.
+-            const dueById = new Map<number, bigint | undefined>();
+-            for (const q of people.data ?? []) {
+-              const live = liveClaims((claims.data ?? []).filter((c) => c.personId === q.id), [q]);
+-              dueById.set(q.id, personDueCents(live, rates, q.grades, today, floor, lateTerms));
+-            }
+             const nameById = new Map((people.data ?? []).map((q) => [q.id, q.name]));
+             return (people.data ?? []).filter((p) => showRetired || !p.retired).map((p) => {
+             const own = (claims.data ?? []).filter((c) => c.personId === p.id);
+@@ -177,7 +199,7 @@ function People({ sheetId }: { sheetId: string }) {
+             return (
+             <tr key={p.id} data-testid={`person-row-${p.id}`}>
+               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
+-              <td data-testid="person-grade">{today !== '' ? gradeOn(p.grades, today) : p.grade}</td>
++              <td data-testid="person-grade">{shownGrade(p)}</td>
+               <td data-testid="person-claimed">{claimed(live)}</td>
+               <td data-testid="person-due-total">{showDue(dueById.get(p.id))}</td>
+               <td data-testid="person-overdue-count">{late.count}</td>
+@@ -223,6 +245,11 @@ function People({ sheetId }: { sheetId: string }) {
+   );
+ }
+ 
++/** A CSV value: wrapped in double quotes, inner quotes doubled, when it holds a comma, quote or line break. */
++function csvValue(v: string): string {
++  return /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
++}
++
+ const EMPTY_QUICK: QuickAddInput = { name: '', amount: '' };
+ 
+ // The quick-add bar: a name and an amount make a DRAFT claim dated the sheet's today for that person,
