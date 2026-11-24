@@ -76,7 +76,7 @@ public class RollupService {
             BigDecimal due = ZERO;
             boolean anyFixed = false;
             for (Claim claim : sheetClaims) {
-                if (!claim.getPersonId().equals(person.getId()) || !claim.getStatus().counts()) {
+                if (!claim.getPersonId().equals(person.getId()) || !person.countsLive(claim.getStatus())) {
                     continue;
                 }
                 claimed = claimed.add(claim.getAmount());
@@ -100,17 +100,18 @@ public class RollupService {
     @Transactional
     public BigDecimal dueBetween(String sheetId, LocalDate from, LocalDate to) {
         List<Rate> sheetRates = rates.findBySheetIdOrdered(sheetId);
-        Map<Long, String> grades = new LinkedHashMap<>();
+        Map<Long, Person> byId = new LinkedHashMap<>();
         for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
-            grades.put(person.getId(), person.getGrade());
+            byId.put(person.getId(), person);
         }
         BigDecimal due = ZERO;
         for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
-            if (!claim.getStatus().counts() || claim.getDate().isBefore(from) || claim.getDate().isAfter(to)) {
+            Person person = byId.get(claim.getPersonId());
+            if (!claim.getStatus().counts() || claim.getDate().isBefore(from) || claim.getDate().isAfter(to)
+                    || (person != null && !person.countsLive(claim.getStatus()))) {
                 continue;
             }
-            String grade = grades.get(claim.getPersonId());
-            BigDecimal figure = grade == null ? null : figure(sheetRates, grade, claim);
+            BigDecimal figure = person == null ? null : figure(sheetRates, person.getGrade(), claim);
             if (figure != null) {
                 due = due.add(figure);
             }

@@ -1,5 +1,5 @@
 import { HomeMain } from '../../slots/defs/homeMain';
-import { usePeople } from '../people/people';
+import { liveClaims, usePeople } from '../people/people';
 import { fromCents, useRates } from '../rates/rates';
 import { useSheetToday } from '../sheet/sheet';
 import { claimed, personDueCents, useClaims } from './claims';
@@ -7,8 +7,9 @@ import { claimed, personDueCents, useClaims } from './claims';
 // The sheet's totals: everyone's claims added up, and everyone's due-total added up (a person whose
 // due-total is n/a is skipped).
 function ClaimsRollup({ sheetId }: { sheetId: string }) {
-  const claims = useClaims(sheetId).data ?? [];
   const people = usePeople(sheetId).data ?? [];
+  // A held person's OPEN claims count in no total.
+  const claims = liveClaims(useClaims(sheetId).data ?? [], people);
   const rates = useRates(sheetId).data;
   const today = useSheetToday();
   const dueTotal = people.reduce((sum, p) => {

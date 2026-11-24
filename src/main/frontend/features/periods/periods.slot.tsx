@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { usePeople } from '../people/people';
+import { liveClaims, usePeople } from '../people/people';
 import { fromCents, hundredths, useRates } from '../rates/rates';
 import { claimDueCents, counts, useClaims } from '../claims/claims';
 import { addPeriod, closePeriod, periodsKey, usePeriods, type Period, type PeriodInput } from './periods';
@@ -39,7 +39,7 @@ function Periods({ sheetId }: { sheetId: string }) {
 
   const gradeOf = new Map(people.map((p) => [p.id, p.grade]));
   const dueTotal = (from: string, to: string) =>
-    claims
+    liveClaims(claims, people)
       .filter((c) => counts(c) && from <= c.date && c.date <= to)
       .reduce((sum, c) => {
         const grade = gradeOf.get(c.personId);

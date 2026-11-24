@@ -29,12 +29,14 @@ public class PersonController {
     /** A person as the screen shows them, with how many statements were taken for them and the last
      *  one's due-total (null when none, or n/a) and date (null when none). */
     public record PersonView(long id, String name, String grade, long version, int statementCount,
-            String statedTotal, LocalDate statementDate, boolean retired, LocalDate retiredFrom) {
+            String statedTotal, LocalDate statementDate, boolean retired, LocalDate retiredFrom,
+            boolean held) {
         static PersonView of(Person p, Statements s) {
             Statement last = s.last();
             return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(), s.count(),
                     last == null || last.getDueTotal() == null ? null : last.getDueTotal().setScale(2).toPlainString(),
-                    last == null ? null : last.getTakenOn(), p.isRetired(), p.getRetiredFrom());
+                    last == null ? null : last.getTakenOn(), p.isRetired(), p.getRetiredFrom(),
+                    p.isHeld());
         }
 
         static PersonView of(Person p) {
@@ -93,6 +95,15 @@ public class PersonController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody(required = false) RetireRequest body) {
         Person saved = service.retire(sheetId, user.trim(), id, body == null ? null : body.date());
+        return PersonView.of(saved, service.statements(sheetId, user.trim()).getOrDefault(id, Statements.NONE));
+    }
+
+    @PostMapping("/{id}/hold")
+    public PersonView hold(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        Person saved = service.toggleHold(sheetId, user.trim(), id);
         return PersonView.of(saved, service.statements(sheetId, user.trim()).getOrDefault(id, Statements.NONE));
     }
 }

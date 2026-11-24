@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.LocalDate;
+import net.officefloor.hq.app.claim.ClaimStatus;
 
 /** A person kept on a sheet: a name and a grade (A, B or C). */
 @Entity
@@ -36,6 +37,10 @@ public class Person {
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
 
+    /** Whether the person is on hold: their OPEN claims then count in no live total. */
+    @Column(name = "held", nullable = false)
+    private boolean held;
+
     protected Person() {}
 
     public Person(String sheetId, String name, String grade) {
@@ -61,6 +66,16 @@ public class Person {
     public LocalDate getRetiredFrom() { return retiredFrom; }
 
     public void setRetiredFrom(LocalDate retiredFrom) { this.retiredFrom = retiredFrom; }
+
+    public boolean isHeld() { return held; }
+
+    public void setHeld(boolean held) { this.held = held; }
+
+    /** Whether a claim in this status counts toward the person's live totals: a counting status,
+     *  except an OPEN claim while the person is held. */
+    public boolean countsLive(ClaimStatus status) {
+        return status.counts() && !(held && status == ClaimStatus.OPEN);
+    }
 
     public boolean isRetired() { return retiredFrom != null; }
 

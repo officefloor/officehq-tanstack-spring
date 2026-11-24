@@ -104,6 +104,22 @@ public class PersonService {
         return saved;
     }
 
+    /** Puts the person on hold, or takes them off it again: while held their OPEN claims count in
+     *  no live total. */
+    @Transactional
+    public Person toggleHold(String sheetId, String user, long id) {
+        sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        person.setHeld(!person.isHeld());
+        Person saved = save(person);
+        audit.recordChange((saved.isHeld() ? "PERSON_HELD" : "PERSON_RELEASED") + " sheet=" + sheetId
+                + " by=" + user + " name=" + saved.getName());
+        rollup.recordMoves(sheetId, user, before);
+        return saved;
+    }
+
     private static String entry(String event, String sheetId, String user, Person person) {
         return event + " sheet=" + sheetId + " by=" + user
                 + " name=" + person.getName() + " grade=" + person.getGrade();

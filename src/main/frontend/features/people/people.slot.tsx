@@ -6,7 +6,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { useSheetToday } from '../sheet/sheet';
-import { GRADES, addPerson, peopleKey, retirePerson, takeStatement, updatePerson, usePeople } from './people';
+import { GRADES, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, toggleHold, updatePerson, usePeople } from './people';
 import type { Person, PersonInput } from './people';
 import { claimed, claimsKey, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
 import type { QuickAddInput } from '../claims/claims';
@@ -132,6 +132,7 @@ function People({ sheetId }: { sheetId: string }) {
             <th>Due total</th>
             <th>Retired</th>
             <th>Retired from</th>
+            <th>Hold</th>
             <th />
             <th>Retire</th>
             <th>Statements</th>
@@ -141,15 +142,20 @@ function People({ sheetId }: { sheetId: string }) {
         <tbody>
           {(people.data ?? []).filter((p) => showRetired || !p.retired).map((p) => {
             const own = (claims.data ?? []).filter((c) => c.personId === p.id);
+            // While held, the person's OPEN claims count in neither their claimed nor due-total.
+            const live = liveClaims(own, [p]);
             // The due-total is the sum of the counted claims' rounded figures (see personDueCents).
             return (
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
               <td data-testid="person-grade">{p.grade}</td>
-              <td data-testid="person-claimed">{claimed(own)}</td>
-              <td data-testid="person-due-total">{showDue(personDueCents(own, rates, p.grade, today))}</td>
+              <td data-testid="person-claimed">{claimed(live)}</td>
+              <td data-testid="person-due-total">{showDue(personDueCents(live, rates, p.grade, today))}</td>
               <td data-testid="person-retired">{p.retired ? 'yes' : 'no'}</td>
               <td data-testid="person-retired-from">{p.retiredFrom ?? ''}</td>
+              <td>
+                <PersonHold sheetId={sheetId} person={p} />
+              </td>
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>
                   Edit
@@ -268,6 +274,39 @@ function PersonRetire({ sheetId, person: p }: { sheetId: string; person: Person 
       {retire.isError && (
         <span data-testid="person-error" role="alert">
           The person could not be retired.
+        </span>
+      )}
+    </>
+  );
+}
+
+// Puts a person on hold, or takes them off it: while held, their OPEN claims count in no live total.
+function PersonHold({ sheetId, person: p }: { sheetId: string; person: Person }) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const hold = useMutation({
+    mutationFn: () => toggleHold(sheetId, p.id, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+    },
+  });
+  return (
+    <>
+      <span data-testid="person-hold">{p.held ? 'yes' : 'no'}</span>{' '}
+      <button
+        type="button"
+        data-testid="person-hold-toggle"
+        disabled={hold.isPending}
+        onClick={() => {
+          hold.reset();
+          hold.mutate();
+        }}
+      >
+        {p.held ? 'Release' : 'Hold'}
+      </button>
+      {hold.isError && (
+        <span data-testid="person-error" role="alert">
+          The hold could not be changed.
         </span>
       )}
     </>

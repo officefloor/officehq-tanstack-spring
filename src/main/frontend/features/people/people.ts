@@ -12,6 +12,8 @@ export type Person = {
   statementCount: number; statedTotal: string | null; statementDate: string | null;
   /** Retired once a retirement date is set, whatever the date; claims dated after it are refused. */
   retired: boolean; retiredFrom: string | null;
+  /** On hold: their OPEN claims count in no live total (their SETTLED claims still do). */
+  held: boolean;
 };
 /** `version` is the version of the person the editor loaded; a save from an older one is refused. */
 export type PersonInput = { name: string; grade: string; version?: number };
@@ -37,6 +39,17 @@ export function takeStatement(sheetId: string, id: number, user: string): Promis
 /** Retires the person from a date (blank takes the sheet's today). */
 export function retirePerson(sheetId: string, id: number, date: string, user: string): Promise<Person> {
   return postJson<Person>(`${base(sheetId)}/${id}/retire`, { date: date === '' ? null : date }, asUser(user));
+}
+
+/** Puts the person on hold, or takes them off it again. */
+export function toggleHold(sheetId: string, id: number, user: string): Promise<Person> {
+  return postJson<Person>(`${base(sheetId)}/${id}/hold`, {}, asUser(user));
+}
+
+/** The claims that count in live totals for their people: a held person's OPEN claims are left out. */
+export function liveClaims<C extends { personId: number; status: string }>(claims: C[], people: Person[]): C[] {
+  const held = new Set(people.filter((p) => p.held).map((p) => p.id));
+  return claims.filter((c) => !(c.status === 'OPEN' && held.has(c.personId)));
 }
 
 /** The sheet's people, in the order they were added. */
