@@ -122,7 +122,7 @@ public class ClaimService {
         BigDecimal settledDue = next != ClaimStatus.SETTLED ? null : claim.isStated() ? claim.getStatedDue()
                 : rates.findInForce(sheetId, person.getGrade(), claim.getDate())
                         .map(Rate::getPct)
-                        .map(pct -> claim.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
+                        .map(pct -> Sheet.liveDue(claim.getAmount(), pct, sheet.getFloor()))
                         .orElse(null);
         // A clerk settles only a claim whose due is within the sheet's clerk limit.
         if (next == ClaimStatus.SETTLED) {

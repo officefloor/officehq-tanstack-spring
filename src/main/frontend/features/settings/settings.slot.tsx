@@ -3,21 +3,31 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { rolesKey, setClerkLimit, setRole, settingsKey, useRoles, useSettings } from './settings';
+import { rolesKey, setClerkLimit, setFloor, setRole, settingsKey, useRoles, useSettings } from './settings';
 
-// The sheet's settings (the clerk limit: the highest due a clerk may settle; blank for no limit)
-// and the roles it gives user names (clerk, the default, or steward).
+// The sheet's settings (the clerk limit: the highest due a clerk may settle; blank for no limit;
+// and the floor: every live due is at least it) and the roles it gives user names (clerk, the default, or steward).
 function Settings({ sheetId }: { sheetId: string }) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
   const settings = useSettings(sheetId);
   const [limit, setLimit] = useState('');
+  const [floor, setFloorValue] = useState('');
   const submitOnce = useSubmitOnce();
 
+  // One save for the form: a floor typed in is saved (with the clerk limit when one is typed too);
+  // with no floor typed, the clerk limit is saved (blank: no limit).
   const save = useMutation({
-    mutationFn: (value: string) => setClerkLimit(sheetId, value, user),
+    mutationFn: async (f: { limit: string; floor: string }) => {
+      if (f.floor.trim() === '') return setClerkLimit(sheetId, f.limit, user);
+      // Refuse a malformed floor before saving anything, so a refused save writes nothing.
+      if (!/^\d+(\.\d{1,2})?$/.test(f.floor.trim())) throw new Error('a floor is 0.00 or more with up to two decimals');
+      if (f.limit.trim() !== '') await setClerkLimit(sheetId, f.limit, user);
+      return setFloor(sheetId, f.floor, user);
+    },
     onSuccess: async () => {
       setLimit('');
+      setFloorValue('');
       await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
     },
   });
@@ -31,7 +41,7 @@ function Settings({ sheetId }: { sheetId: string }) {
           e.preventDefault();
           submitOnce(() => {
             save.reset();
-            return save.mutateAsync(limit);
+            return save.mutateAsync({ limit, floor });
           });
         }}
       >
@@ -50,12 +60,28 @@ function Settings({ sheetId }: { sheetId: string }) {
         <span>
           In force: <span data-testid="setting-clerk-limit-current">{settings.data?.clerkLimit ?? ''}</span>
         </span>{' '}
+        <label>
+          Floor{' '}
+          <input
+            data-testid="setting-floor"
+            inputMode="decimal"
+            value={floor}
+            onChange={(e) => {
+              setFloorValue(e.target.value);
+              save.reset();
+            }}
+          />
+        </label>{' '}
+        <span>
+          In force: <span data-testid="setting-floor-current">{settings.data?.floor ?? ''}</span>
+        </span>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
         {save.isError && (
           <span data-testid="settings-error" role="alert">
-            A clerk limit is blank (no limit) or an amount of 0.00 or more with up to two decimals.
+            A clerk limit is blank (no limit) or an amount of 0.00 or more with up to two decimals; a
+            floor is an amount of 0.00 or more with up to two decimals.
           </span>
         )}
       </form>

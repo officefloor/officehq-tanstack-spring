@@ -80,19 +80,20 @@ export function claimed(claims: Claim[]): string {
 
 /** A claim's due in cents: the figure fixed when it was settled, else the figure its person's last
  *  statement bound it to, else live at the grade's rate in
- *  force on the claim's date (n/a without one). */
-export function claimDueCents(c: Claim, rates: Rate[] | undefined, grade: string): bigint | undefined {
+ *  force on the claim's date and at least the sheet's floor (n/a without a rate). */
+export function claimDueCents(c: Claim, rates: Rate[] | undefined, grade: string, floor: bigint): bigint | undefined {
   if (c.settledDue != null) return hundredths(c.settledDue);
   if (c.stated) return c.statedDue != null ? hundredths(c.statedDue) : undefined;
-  return dueCents(c.amount, rateOn(rates, grade, c.date));
+  const live = dueCents(c.amount, rateOn(rates, grade, c.date));
+  return live === undefined ? undefined : live < floor ? floor : live;
 }
 
 
 /** A person's due-total in cents: the sum of their counted claims' already-rounded figures (a claim
  *  with no figure is skipped), 0 with nothing that counts. n/a when the grade has no rate in force
  *  on the sheet's today, unless a counted claim keeps a fixed figure (settled, or bound by a statement). */
-export function personDueCents(own: Claim[], rates: Rate[] | undefined, grade: string, today: string): bigint | undefined {
+export function personDueCents(own: Claim[], rates: Rate[] | undefined, grade: string, today: string, floor: bigint): bigint | undefined {
   const counted = own.filter(counts);
   if (rateOn(rates, grade, today) === undefined && !counted.some((c) => c.settledDue != null || (c.stated && c.statedDue != null))) return undefined;
-  return counted.reduce((sum, c) => sum + (claimDueCents(c, rates, grade) ?? 0n), 0n);
+  return counted.reduce((sum, c) => sum + (claimDueCents(c, rates, grade, floor) ?? 0n), 0n);
 }

@@ -8,6 +8,7 @@ import { useCurrentUser } from '../session/session';
 import { useSheetToday } from '../sheet/sheet';
 import { GRADES, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, toggleHold, updatePerson, usePeople } from './people';
 import type { Person, PersonInput } from './people';
+import { useFloorCents } from '../settings/settings';
 import { claimed, claimsKey, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
 import type { QuickAddInput } from '../claims/claims';
 import { PersonClaims } from '../claims/PersonClaims';
@@ -23,6 +24,7 @@ function People({ sheetId }: { sheetId: string }) {
   const people = usePeople(sheetId);
   const claims = useClaims(sheetId);
   const rates = useRates(sheetId).data;
+  const floor = useFloorCents(sheetId);
   const today = useSheetToday();
   const [editingId, setEditingId] = useSearchParam('editPerson', asNumber);
   const [form, setForm] = useState<PersonInput>(EMPTY);
@@ -150,7 +152,7 @@ function People({ sheetId }: { sheetId: string }) {
               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
               <td data-testid="person-grade">{p.grade}</td>
               <td data-testid="person-claimed">{claimed(live)}</td>
-              <td data-testid="person-due-total">{showDue(personDueCents(live, rates, p.grade, today))}</td>
+              <td data-testid="person-due-total">{showDue(personDueCents(live, rates, p.grade, today, floor))}</td>
               <td data-testid="person-retired">{p.retired ? 'yes' : 'no'}</td>
               <td data-testid="person-retired-from">{p.retiredFrom ?? ''}</td>
               <td>

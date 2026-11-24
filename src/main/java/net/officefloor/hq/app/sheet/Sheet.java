@@ -34,6 +34,12 @@ public class Sheet {
     @Column(name = "clerk_limit", precision = 14, scale = 2)
     private BigDecimal clerkLimit;
 
+    /** The floor: a claim's live due is at least this (two decimals); starts at 1.00. */
+    @Column(name = "due_floor", nullable = false, precision = 14, scale = 2)
+    private BigDecimal floor = DEFAULT_FLOOR;
+
+    public static final BigDecimal DEFAULT_FLOOR = new BigDecimal("1.00");
+
     protected Sheet() {}
 
     public Sheet(String id, String createdBy, Instant createdAt, LocalDate today) {
@@ -56,6 +62,17 @@ public class Sheet {
     public BigDecimal getClerkLimit() { return clerkLimit; }
 
     public void setClerkLimit(BigDecimal clerkLimit) { this.clerkLimit = clerkLimit; }
+
+    public BigDecimal getFloor() { return floor; }
+
+    public void setFloor(BigDecimal floor) { this.floor = floor; }
+
+    /** A claim's live due on an amount at a rate (percent): amount × rate ÷ 100, rounded half to
+     *  even to two decimals, and at least the floor. */
+    public static BigDecimal liveDue(BigDecimal amount, BigDecimal pct, BigDecimal floor) {
+        BigDecimal due = amount.multiply(pct).movePointLeft(2).setScale(2, java.math.RoundingMode.HALF_EVEN);
+        return floor != null && due.compareTo(floor) < 0 ? floor.setScale(2) : due;
+    }
 
     public long getLastClaimNumber() { return lastClaimNumber; }
 }

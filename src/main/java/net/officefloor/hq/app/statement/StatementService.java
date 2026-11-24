@@ -13,6 +13,7 @@ import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateRepository;
+import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -48,6 +49,7 @@ public class StatementService {
     @Transactional
     public Statement take(String sheetId, String user, long personId) {
         LocalDate today = sheets.today(sheetId, user);
+        BigDecimal floor = sheets.load(sheetId, user).getFloor();
         // Locked until the transaction ends, so two statements for the person do not interleave.
         Person person = people.findForUpdate(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
@@ -62,7 +64,7 @@ public class StatementService {
                 claim.setStatedDue(null);
                 continue;
             }
-            Optional<BigDecimal> figure = figure(sheetId, person, claim);
+            Optional<BigDecimal> figure = figure(sheetId, person, claim, floor);
             if (claim.getSettledDue() != null || (claim.isStated() && claim.getStatedDue() != null)) {
                 anyFixed = true;
             }
@@ -84,7 +86,7 @@ public class StatementService {
 
     /** A claim's figure now: fixed when settled, bound when stated, else live at its grade's rate in
      *  force on its date (empty: n/a). */
-    private Optional<BigDecimal> figure(String sheetId, Person person, Claim claim) {
+    private Optional<BigDecimal> figure(String sheetId, Person person, Claim claim, BigDecimal floor) {
         if (claim.getSettledDue() != null) {
             return Optional.of(claim.getSettledDue());
         }
@@ -93,6 +95,6 @@ public class StatementService {
         }
         return rates.findInForce(sheetId, person.getGrade(), claim.getDate())
                 .map(Rate::getPct)
-                .map(pct -> claim.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN));
+                .map(pct -> Sheet.liveDue(claim.getAmount(), pct, floor));
     }
 }

@@ -7,7 +7,7 @@ import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
 import { periodOf, usePeriods } from '../periods/periods';
 import { hundredths } from '../rates/rates';
-import { roleOf, useRoles, useSettings } from '../settings/settings';
+import { roleOf, useFloorCents, useRoles, useSettings } from '../settings/settings';
 
 const EMPTY: ClaimInput = { amount: '', date: '', note: '' };
 
@@ -118,7 +118,7 @@ function ClaimRow({ sheetId, claim: c, rates, grade, editing, onEdit, onCancel }
   const periods = usePeriods(sheetId).data;
   const clerkLimit = useSettings(sheetId).data?.clerkLimit ?? null;
   const roles = useRoles(sheetId).data;
-  const due = claimDueCents(c, rates, grade);
+  const due = claimDueCents(c, rates, grade, useFloorCents(sheetId));
   const overLimit = clerkLimit !== null && due !== undefined && due > hundredths(clerkLimit)
     && roleOf(roles, user) !== 'steward';
   // Only a draft can be edited; pressing Edit on any other claim shows the row's error instead.

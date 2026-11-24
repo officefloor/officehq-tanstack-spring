@@ -68,7 +68,9 @@ public class RollupService {
     @Transactional
     public Snapshot snapshot(String sheetId) {
         Map<Long, Figures> figures = new LinkedHashMap<>();
-        Optional<LocalDate> today = sheets.findById(sheetId).map(Sheet::getToday);
+        Optional<Sheet> sheet = sheets.findById(sheetId);
+        Optional<LocalDate> today = sheet.map(Sheet::getToday);
+        BigDecimal floor = sheet.map(Sheet::getFloor).orElse(Sheet.DEFAULT_FLOOR);
         List<Rate> sheetRates = rates.findBySheetIdOrdered(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
         for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
@@ -83,7 +85,7 @@ public class RollupService {
                 if (claim.getSettledDue() != null || (claim.isStated() && claim.getStatedDue() != null)) {
                     anyFixed = true;
                 }
-                BigDecimal figure = figure(sheetRates, person.getGrade(), claim);
+                BigDecimal figure = figure(sheetRates, person.getGrade(), claim, floor);
                 if (figure != null) {
                     due = due.add(figure);
                 }
@@ -100,6 +102,7 @@ public class RollupService {
     @Transactional
     public BigDecimal dueBetween(String sheetId, LocalDate from, LocalDate to) {
         List<Rate> sheetRates = rates.findBySheetIdOrdered(sheetId);
+        BigDecimal floor = sheets.findById(sheetId).map(Sheet::getFloor).orElse(Sheet.DEFAULT_FLOOR);
         Map<Long, Person> byId = new LinkedHashMap<>();
         for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
             byId.put(person.getId(), person);
@@ -111,7 +114,7 @@ public class RollupService {
                     || (person != null && !person.countsLive(claim.getStatus()))) {
                 continue;
             }
-            BigDecimal figure = person == null ? null : figure(sheetRates, person.getGrade(), claim);
+            BigDecimal figure = person == null ? null : figure(sheetRates, person.getGrade(), claim, floor);
             if (figure != null) {
                 due = due.add(figure);
             }
@@ -142,7 +145,7 @@ public class RollupService {
 
     /** A claim's figure: fixed when settled, bound when stated, else live at its grade's rate in
      *  force on its date (null: n/a). */
-    private static BigDecimal figure(List<Rate> sheetRates, String grade, Claim claim) {
+    private static BigDecimal figure(List<Rate> sheetRates, String grade, Claim claim, BigDecimal floor) {
         if (claim.getSettledDue() != null) {
             return claim.getSettledDue();
         }
@@ -151,7 +154,7 @@ public class RollupService {
         }
         BigDecimal pct = rateOn(sheetRates, grade, claim.getDate());
         return pct == null ? null
-                : claim.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN);
+                : Sheet.liveDue(claim.getAmount(), pct, floor);
     }
 
     /** The grade's rate in force on the date: the latest from-date on or before it (none: null). */

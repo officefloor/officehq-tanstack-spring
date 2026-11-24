@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -19,8 +20,10 @@ public class RoleService {
     private final SheetRoleRepository roles;
     private final SheetService sheets;
     private final Audit audit;
+    private final RollupService rollup;
 
-    public RoleService(SheetRoleRepository roles, SheetService sheets, Audit audit) {
+    public RoleService(SheetRoleRepository roles, SheetService sheets, Audit audit, RollupService rollup) {
+        this.rollup = rollup;
         this.roles = roles;
         this.sheets = sheets;
         this.audit = audit;
@@ -63,6 +66,19 @@ public class RoleService {
         sheet.setClerkLimit(scaled);
         audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=clerk-limit value="
                 + (scaled == null ? "" : scaled.toPlainString()));
+        return sheet;
+    }
+
+    /** Sets the sheet's floor: every live due is at least it. Moves the figures of every claim
+     *  whose due is live, so the change is followed by how it moved the rollup. */
+    @Transactional
+    public Sheet setFloor(String sheetId, String user, BigDecimal floor) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        BigDecimal scaled = floor.setScale(2, RoundingMode.UNNECESSARY);
+        sheet.setFloor(scaled);
+        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=floor value=" + scaled.toPlainString());
+        rollup.recordMoves(sheetId, user, before);
         return sheet;
     }
 

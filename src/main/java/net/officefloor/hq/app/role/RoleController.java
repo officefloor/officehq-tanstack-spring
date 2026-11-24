@@ -27,14 +27,18 @@ import org.springframework.web.bind.annotation.RestController;
 public class RoleController {
 
     /** The sheet's settings as the screen shows them: the clerk limit with two decimals (null: no limit). */
-    public record SettingsView(String clerkLimit) {
+    public record SettingsView(String clerkLimit, String floor) {
         static SettingsView of(Sheet s) {
-            return new SettingsView(s.getClerkLimit() == null ? null : s.getClerkLimit().setScale(2).toPlainString());
+            return new SettingsView(s.getClerkLimit() == null ? null : s.getClerkLimit().setScale(2).toPlainString(),
+                    s.getFloor().setScale(2).toPlainString());
         }
     }
 
     /** A clerk limit: 0.00 or more with up to two decimals; null for no limit. */
     public record ClerkLimitRequest(@DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value) {}
+
+    /** A floor: 0.00 or more with up to two decimals. */
+    public record FloorRequest(@NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value) {}
 
     public record RoleView(String user, String role) {
         static RoleView of(SheetRole r) {
@@ -65,6 +69,14 @@ public class RoleController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid ClerkLimitRequest body) {
         return SettingsView.of(service.setClerkLimit(sheetId, user.trim(), body.value()));
+    }
+
+    @PutMapping("/settings/floor")
+    public SettingsView setFloor(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid FloorRequest body) {
+        return SettingsView.of(service.setFloor(sheetId, user.trim(), body.value()));
     }
 
     @GetMapping("/roles")
