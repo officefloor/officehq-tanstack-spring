@@ -1,0 +1,82 @@
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index b8ddbea6..8d0a01d8 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -6,7 +6,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
+ import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
+ import { useCurrentUser } from '../session/session';
+ import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
+-import { GRADES, addAlias, mergePerson, showAliases, addPatron, bulkGradePeople, backingCents, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, cancelStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
++import { GRADES, addAlias, mergePerson, showAliases, addPatron, bulkGradePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, cancelStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
+ import type { BulkGradeResult, Person, PersonInput } from './people';
+ import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
+ import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
+@@ -319,9 +319,10 @@ function People({ sheetId }: { sheetId: string }) {
+               </td>
+               <td>
+                 <span data-testid="person-patrons">
+-                  {p.patronIds
+-                    .map((id) => nameById.get(id) ?? '')
+-                    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
++                  {patronShares(p)
++                    .map((s) => ({ name: nameById.get(s.patronId) ?? '', share: s.share }))
++                    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
++                    .map((s) => `${s.name} ${fromCents(s.share)}`)
+                     .join(', ')}
+                 </span>{' '}
+                 <PersonPatronAdd sheetId={sheetId} person={p} people={people.data ?? []} />
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index ad961361..7b619dae 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -1,4 +1,4 @@
+-import { hundredths } from '../rates/rates';
++import { hundredths, roundCents } from '../rates/rates';
+ import { useQuery } from '@tanstack/react-query';
+ import { asUser, getJson, postJson, putJson } from '../../api/http';
+ import { useCurrentUser } from '../session/session';
+@@ -167,17 +167,37 @@ function daysBefore(date: string, days: number): string {
+   return d.toISOString().slice(0, 10);
+ }
+ 
+-/** A person's backing in cents on the sheet's today: their patrons' SETTLED claims dated within the
+- *  90 days up to and including today, each at the due fixed when it was settled, added up (0 with none). */
++/** A person's patrons' shares in hundredths of a percent, in the order named: 100.00 split equally,
++ *  each share rounded half to even to two decimals, the remainder (100.00 minus the shares added up)
++ *  going to the first-named patron. */
++export function patronShares(person: Person): { patronId: number; share: bigint }[] {
++  const n = BigInt(person.patronIds.length);
++  if (n === 0n) return [];
++  // 10000 hundredths split n ways, rounded half to even.
++  let each = 10000n / n;
++  const rest = 10000n % n;
++  if (rest * 2n > n || (rest * 2n === n && each % 2n === 1n)) each += 1n;
++  const remainder = 10000n - each * n;
++  return person.patronIds.map((patronId, i) => ({ patronId, share: i === 0 ? each + remainder : each }));
++}
++
++/** A person's backing in cents on the sheet's today: for each patron, their SETTLED claims dated within
++ *  the 90 days up to and including today, each at the due fixed when it was settled, added up (their
++ *  figure), times the patron's share ÷ 100; summed over the patrons and rounded half to even (0 with none). */
+ export function backingCents<C extends { personId: number; status: string; date: string; settledDue: string | null }>(
+   person: Person, claims: C[], today: string): bigint {
+   if (today === '') return 0n;
+   const since = daysBefore(today, 89);
+-  const patrons = new Set(person.patronIds);
+-  return claims
+-    .filter((c) => patrons.has(c.personId) && c.status === 'SETTLED' && c.settledDue != null
+-      && since <= c.date && c.date <= today)
+-    .reduce((sum, c) => sum + hundredths(c.settledDue as string), 0n);
++  const figures = new Map<number, bigint>();
++  for (const c of claims) {
++    if (c.status === 'SETTLED' && c.settledDue != null && since <= c.date && c.date <= today) {
++      figures.set(c.personId, (figures.get(c.personId) ?? 0n) + hundredths(c.settledDue));
++    }
++  }
++  // Cents × hundredths of a percent is in 1/10000 of a cent.
++  const product = patronShares(person)
++    .reduce((sum, s) => sum + (figures.get(s.patronId) ?? 0n) * s.share, 0n);
++  return roundCents(product, false);
+ }
+ 
+ /** Whether a person is active on the sheet's today: they have an OPEN or PENDING claim that counts
