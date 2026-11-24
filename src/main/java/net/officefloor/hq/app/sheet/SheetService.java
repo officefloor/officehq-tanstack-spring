@@ -45,6 +45,14 @@ public class SheetService {
         return sheets.lastClaimNumber(id);
     }
 
+    /** The sheet, its row held locked until the caller's transaction ends, so changes that check
+     *  the sheet's data before writing (such as overlapping periods) run one at a time. */
+    @Transactional
+    public Sheet lock(String id, String user) {
+        load(id, user);
+        return sheets.lockById(id).orElseThrow();
+    }
+
     /** Change the sheet's today. */
     @Transactional
     public Sheet setToday(String id, String user, LocalDate today) {

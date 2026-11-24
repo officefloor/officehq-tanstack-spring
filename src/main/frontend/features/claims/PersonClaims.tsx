@@ -5,6 +5,7 @@ import { useCurrentUser } from '../session/session';
 import { addClaim, changeClaimStatus, claimDueCents, claimsKey, updateClaim } from './claims';
 import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
+import { periodOf, usePeriods } from '../periods/periods';
 
 const EMPTY: ClaimInput = { amount: '', date: '', note: '' };
 
@@ -112,6 +113,7 @@ function ClaimRow({ sheetId, claim: c, rates, grade, editing, onEdit, onCancel }
 }) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
+  const periods = usePeriods(sheetId).data;
   const status = useMutation({
     mutationFn: (action: ClaimAction) => changeClaimStatus(sheetId, c.id, action, user),
     onSuccess: async () => {
@@ -125,6 +127,7 @@ function ClaimRow({ sheetId, claim: c, rates, grade, editing, onEdit, onCancel }
       <span data-testid="claim-date">{c.date}</span>{' '}
       <span data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</span>{' '}
       <span data-testid="claim-due">{showDue(claimDueCents(c, rates, grade))}</span>{' '}
+      <span data-testid="claim-period">{periodOf(periods, c.date)?.name ?? ''}</span>{' '}
       <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}
       <span data-testid="claim-number">{c.number ?? ''}</span>{' '}

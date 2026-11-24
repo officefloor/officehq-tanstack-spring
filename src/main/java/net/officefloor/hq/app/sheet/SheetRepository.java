@@ -1,6 +1,9 @@
 package net.officefloor.hq.app.sheet;
 
+import jakarta.persistence.LockModeType;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
@@ -15,4 +18,9 @@ public interface SheetRepository extends JpaRepository<Sheet, String> {
     /** The last claim number the sheet gave out, as the store holds it now. */
     @Query("select s.lastClaimNumber from Sheet s where s.id = ?1")
     long lastClaimNumber(String id);
+
+    /** The sheet, its row locked until the transaction ends. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from Sheet s where s.id = ?1")
+    Optional<Sheet> lockById(String id);
 }
