@@ -23,6 +23,13 @@ function ClaimsRollup({ sheetId }: { sheetId: string }) {
         Settled total: <strong data-testid="rollup-settled-total">{fromCents(totals.settledCents)}</strong>
         {' · '}Open total: <strong data-testid="rollup-open-total">{fromCents(totals.openCents)}</strong>
       </p>
+      <ul data-testid="tag-totals">
+        {totals.tagDues.map((t) => (
+          <li key={t.tag}>
+            Tag {t.tag}: <strong data-testid={`tag-${t.tag}-due-total`}>{fromCents(t.cents)}</strong>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { addClaim, addClaimProof, remindClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, redateClaim, splitClaim, claimDueCents, claimsKey, isOverdue, updateClaim } from './claims';
+import { addClaim, addClaimProof, remindClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, redateClaim, splitClaim, claimDueCents, claimsKey, isOverdue, tagsKey, updateClaim } from './claims';
 import { useSheetToday } from '../sheet/sheet';
 import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
@@ -10,7 +10,7 @@ import { usePeople, type GradeFrom } from '../people/people';
 import { periodOf, usePeriods } from '../periods/periods';
 import { allows, useActingRole, useFloorCents, useLateTerms, useSettings } from '../settings/settings';
 
-const EMPTY: ClaimInput = { amount: '', date: '', note: '', corrects: '', ref: '' };
+const EMPTY: ClaimInput = { amount: '', date: '', note: '', corrects: '', ref: '', tags: '' };
 
 // A person's claims, shown in their row: one form adds a claim, or, with a claim's editor open,
 // saves its changes. The claims are listed newest first, each with its due at the rate in force on
@@ -31,7 +31,10 @@ export function PersonClaims({ sheetId, personId, claims, rates, grades, selecte
     onSuccess: async () => {
       setForm(EMPTY);
       setEditingId(undefined);
-      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: tagsKey(sheetId) }),
+      ]);
     },
   });
 
@@ -59,7 +62,7 @@ export function PersonClaims({ sheetId, personId, claims, rates, grades, selecte
   const openEditor = (c: Claim) => {
     save.reset();
     lockPending.current = c.id;
-    setForm({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects ?? '', ref: c.ref ?? '' });
+    setForm({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects ?? '', ref: c.ref ?? '', tags: (c.tags ?? []).join(', ') });
     setEditingId(c.id);
   };
 
@@ -92,7 +95,7 @@ export function PersonClaims({ sheetId, personId, claims, rates, grades, selecte
   useEffect(() => {
     if (lockedId !== undefined && lockedId !== editingId && locked) {
       save.reset();
-      setForm({ amount: locked.amount, date: locked.date, note: locked.note, corrects: locked.corrects ?? '', ref: locked.ref ?? '' });
+      setForm({ amount: locked.amount, date: locked.date, note: locked.note, corrects: locked.corrects ?? '', ref: locked.ref ?? '', tags: (locked.tags ?? []).join(', ') });
       setEditingId(lockedId);
     } else if (lockedId === undefined && editingId !== undefined && !save.isPending
         && lockPending.current !== editingId) {
@@ -136,6 +139,7 @@ export function PersonClaims({ sheetId, personId, claims, rates, grades, selecte
           onChange={(e) => change({ corrects: e.target.value })}
         />{' '}
         <input data-testid="claim-form-ref" placeholder="Reference" value={form.ref} onChange={(e) => change({ ref: e.target.value })} />{' '}
+        <input data-testid="claim-form-tags" placeholder="Tags (comma separated)" value={form.tags} onChange={(e) => change({ tags: e.target.value })} />{' '}
         <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
           {editingId !== undefined ? 'Save claim' : 'Add claim'}
         </button>
@@ -274,7 +278,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
   const [inlineAmount, setInlineAmount] = useState('');
   const inline = useMutation({
     mutationFn: (amount: string) =>
-      updateClaim(sheetId, c.id, { amount, date: c.date, note: c.note ?? '', corrects: c.corrects ?? '', ref: c.ref ?? '' }, user),
+      updateClaim(sheetId, c.id, { amount, date: c.date, note: c.note ?? '', corrects: c.corrects ?? '', ref: c.ref ?? '', tags: (c.tags ?? []).join(',') }, user),
     onSuccess: async () => {
       setInlineAmount('');
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
@@ -319,6 +323,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
       <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
       <span data-testid="claim-ref">{c.ref ?? ''}</span>{' '}
+      <span data-testid="claim-tags">{(c.tags ?? []).join(', ')}</span>{' '}
       <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
       <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
       <span data-testid="claim-reminded">{c.reminded ?? ''}</span>{' '}

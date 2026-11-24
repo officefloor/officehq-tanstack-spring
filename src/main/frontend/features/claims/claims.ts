@@ -29,6 +29,8 @@ export type Claim = {
   corrects: string | null;
   /** The claim's external reference (trimmed); null when none. Unique on the sheet, ignoring case. */
   ref: string | null;
+  /** The claim's tags: lower-cased, without repeats, sorted; empty when none. */
+  tags: string[];
   /** The claim's due-by (YYYY-MM-DD): fixed when it was created, from the terms of its person's
    *  grade in force on its date; it does not move when the terms or its date change later. */
   dueBy: string;
@@ -56,7 +58,7 @@ export type Claim = {
   reminded: string | null;
 };
 /** What the claim form submits; a blank date takes the sheet's today (decided by the server). */
-export type ClaimInput = { amount: string; date: string; note: string; corrects: string; ref: string };
+export type ClaimInput = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
 
 /** Under the sheet's key, so loading the sheet re-reads its claims. */
 export const claimsKey = (sheetId: string) => [...sheetKey(sheetId), 'claims'] as const;
@@ -69,6 +71,7 @@ const body = (c: ClaimInput) => ({
   note: c.note,
   corrects: c.corrects.trim() === '' ? null : c.corrects.trim(),
   ref: c.ref.trim() === '' ? null : c.ref.trim(),
+  tags: c.tags,
 });
 
 export function addClaim(sheetId: string, personId: number, c: ClaimInput, user: string): Promise<Claim> {
@@ -164,6 +167,19 @@ export function bulkSettleClaims(sheetId: string, ids: number[], user: string): 
 /** Whether a claim counts toward claimed, due-total and every total: only OPEN, PENDING and SETTLED do. */
 export function counts(c: Claim): boolean {
   return isOpen(c) || c.status === 'SETTLED';
+}
+
+/** Every tag ever used on the sheet's claims, under the sheet's key so loading the sheet re-reads them. */
+export const tagsKey = (sheetId: string) => [...sheetKey(sheetId), 'tags'] as const;
+
+/** Every tag ever used on the sheet's claims, in tag order. */
+export function useSheetTags(sheetId: string) {
+  const [user] = useCurrentUser();
+  return useQuery({
+    queryKey: tagsKey(sheetId),
+    queryFn: () => getJson<string[]>(`${sheetBase(sheetId)}/tags`, asUser(user)),
+    enabled: sheetId !== '' && user !== '',
+  });
 }
 
 /** Every claim on the sheet, newest first. */

@@ -36,10 +36,12 @@ public class ClaimService {
     private final ClaimLogRepository logs;
     private final PersonWatchRepository watches;
     private final HolidayService holidays;
+    private final SheetTagRepository sheetTags;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
             Audit audit, RollupService rollup, PeriodService periods, RoleService roles, ClaimLogRepository logs,
-            PersonWatchRepository watches, HolidayService holidays) {
+            PersonWatchRepository watches, HolidayService holidays, SheetTagRepository sheetTags) {
+        this.sheetTags = sheetTags;
         this.holidays = holidays;
         this.watches = watches;
         this.logs = logs;
@@ -77,8 +79,16 @@ public class ClaimService {
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note,
             String corrects, String ref) {
+        return add(sheetId, user, personId, amount, date, note, corrects, ref, null);
+    }
+
+    /** Adds a claim with tags (comma separated; each trimmed and lower-cased, repeats dropped). */
+    @Transactional
+    public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note,
+            String corrects, String ref, String tags) {
         corrects = correctsKey(corrects);
         ref = refKey(ref);
+        tags = tagsKey(tags);
         Sheet sheet = sheets.lock(sheetId, user);
         // A blank date takes the entry date while one is set, else the sheet's today.
         LocalDate today = sheet.defaultClaimDate();
@@ -96,6 +106,7 @@ public class ClaimService {
         }
         Claim claim = new Claim(sheetId, personId, scaled(amount), claimDate, note(note));
         claim.setRef(ref);
+        claim.setTags(tags);
         // The due-by is fixed now, from the terms in force on the claim's date.
         claim.setDueBy(fixedDueBy);
         claim.setCorrects(corrects);
@@ -104,9 +115,11 @@ public class ClaimService {
         // The caller holds the sheet row locked, so list orders do not clash.
         claim.setListOrder(claims.maxListOrder(sheetId) + 1);
         Claim saved = claims.saveAndFlush(claim);
+        recordTagsUsed(sheetId, tags);
         log(sheet, user, saved);
         audit.recordChange(entry("CLAIM_ADDED", sheetId, user, person, saved)
-                + (saved.getRef() == null ? "" : " ref=" + saved.getRef()));
+                + (saved.getRef() == null ? "" : " ref=" + saved.getRef())
+                + (saved.getTags().isEmpty() ? "" : " tags=" + saved.getTags()));
         if (saved.isLateEntry()) {
             audit.recordChange(entry("LATE_ENTRY", sheetId, user, person, saved));
         }
@@ -119,6 +132,13 @@ public class ClaimService {
     @Transactional
     public Claim update(String sheetId, String user, long id, BigDecimal amount, LocalDate date, String note,
             String corrects, String ref) {
+        return update(sheetId, user, id, amount, date, note, corrects, ref, null);
+    }
+
+    /** Changes a draft claim, its tags included (null leaves its tags as they are). */
+    @Transactional
+    public Claim update(String sheetId, String user, long id, BigDecimal amount, LocalDate date, String note,
+            String corrects, String ref, String tags) {
         corrects = correctsKey(corrects);
         ref = refKey(ref);
         LocalDate today = sheets.lock(sheetId, user).defaultClaimDate();
@@ -143,6 +163,10 @@ public class ClaimService {
         }
         claim.setAmount(scaled(amount));
         claim.setRef(ref);
+        if (tags != null) {
+            claim.setTags(tagsKey(tags));
+            recordTagsUsed(sheetId, claim.getTags());
+        }
         claim.setCorrects(corrects);
         claim.setDate(date != null ? date : today);
         claim.setNote(note(note));
@@ -620,6 +644,8 @@ public class ClaimService {
         split.setNumber(nextNumber(sheet, user, split.getDueBy()));
         split.setOpenedBy(user);
         split.setSplitFrom(original.getNumber());
+        // A split carries the original's tags.
+        split.setTags(original.getTags());
         // A split is judged by the original alone: it is a late entry when the original is.
         split.setLateEntry(original.isLateEntry());
         // The caller holds the sheet row locked, so list orders do not clash.
@@ -737,6 +763,38 @@ public class ClaimService {
             }
         }
         return prefix + (last + 1);
+    }
+
+    /** Typed tags, comma separated: each trimmed and lower-cased, blanks and repeats dropped, sorted
+     *  and joined with commas; '' when none. */
+    static String tagsKey(String tags) {
+        if (tags == null) {
+            return "";
+        }
+        return java.util.Arrays.stream(tags.split(","))
+                .map(t -> t.strip().toLowerCase(java.util.Locale.ROOT))
+                .filter(t -> !t.isEmpty())
+                .distinct().sorted()
+                .collect(java.util.stream.Collectors.joining(","));
+    }
+
+    /** Keeps each of the tags as used on the sheet. */
+    private void recordTagsUsed(String sheetId, String tags) {
+        if (tags == null || tags.isEmpty()) {
+            return;
+        }
+        for (String tag : tags.split(",")) {
+            if (!sheetTags.existsBySheetIdAndTag(sheetId, tag)) {
+                sheetTags.save(new SheetTag(sheetId, tag));
+            }
+        }
+    }
+
+    /** Every tag ever used on the sheet, in tag order. */
+    @Transactional
+    public List<String> tagsUsed(String sheetId, String user) {
+        sheets.load(sheetId, user);
+        return sheetTags.findBySheetIdOrderByTagAsc(sheetId).stream().map(SheetTag::getTag).toList();
     }
 
     /** A typed external reference, trimmed; blank is none. */

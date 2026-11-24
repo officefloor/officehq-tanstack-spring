@@ -111,6 +111,10 @@ public class Claim {
     @Column(name = "external_ref")
     private String ref;
 
+    /** The claim's tags: lower-cased, without repeats, sorted and comma separated; '' when none. */
+    @Column(name = "tags", nullable = false)
+    private String tags = "";
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -218,6 +222,10 @@ public class Claim {
     public String getRef() { return ref; }
 
     public void setRef(String ref) { this.ref = ref; }
+
+    public String getTags() { return tags; }
+
+    public void setTags(String tags) { this.tags = tags == null ? "" : tags; }
 
     public LocalDate getRemindedOn() { return remindedOn; }
 

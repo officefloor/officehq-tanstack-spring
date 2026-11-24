@@ -2,7 +2,7 @@ import { liveClaims, usePeople } from '../people/people';
 import { useRates } from '../rates/rates';
 import { useSheetToday } from '../sheet/sheet';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
-import { cappedCents, claimDueCents, overdue, personDueCents, settledOpenCents, useClaims } from './claims';
+import { cappedCents, claimDueCents, counts, overdue, personDueCents, settledOpenCents, useClaims, useSheetTags } from './claims';
 import type { Claim } from './claims';
 
 /** Every claim status, in the order shown. */
@@ -59,5 +59,13 @@ export function useSheetTotals(sheetId: string) {
     settledCents += split.settled;
     openCents += split.open;
   }
-  return { claims, dueCents, settledCents, openCents, overdueCount: late.count, overdueCents };
+  // Per tag ever used on the sheet: the dues of the claims that count which carry it (a claim with
+  // several tags counts in each); a claim with no figure is skipped.
+  const tagDues = (useSheetTags(sheetId).data ?? []).map((tag) => ({
+    tag,
+    cents: claims
+      .filter((c) => counts(c) && (c.tags ?? []).includes(tag) && grades.has(c.personId))
+      .reduce((sum, c) => sum + (claimDueCents(c, rates, grades.get(c.personId) ?? [], floor, lateTerms) ?? 0n), 0n),
+  }));
+  return { claims, tagDues, dueCents, settledCents, openCents, overdueCount: late.count, overdueCents };
 }

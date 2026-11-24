@@ -39,7 +39,7 @@ public class ClaimController {
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             LocalDate roundingDate, LocalDate dueBy, List<String> log, boolean deferred, LocalDate deferredUntil,
-            int proofs, String splitFrom, String lockedBy, boolean lateEntry, LocalDate reminded, String ref) {
+            int proofs, String splitFrom, String lockedBy, boolean lateEntry, LocalDate reminded, String ref, List<String> tags) {
         /** {@code today}: the sheet's today, which decides whether the claim is still deferred (its
          *  deferred-until date stays shown once it has passed). */
         static ClaimView of(Claim c, LocalDate roundingDate, List<String> log, LocalDate today) {
@@ -52,7 +52,8 @@ public class ClaimController {
                     c.getCorrects(), roundingDate, c.getDueBy(), log, deferred, c.getDeferredUntil(),
                     c.getProofs(), c.getSplitFrom(),
                     c.getStatus() == ClaimStatus.DRAFT ? c.getLockedBy() : null, c.isLateEntry(),
-                    c.getRemindedOn(), c.getRef());
+                    c.getRemindedOn(), c.getRef(),
+                    c.getTags().isEmpty() ? List.of() : List.of(c.getTags().split(",")));
         }
     }
 
@@ -64,7 +65,8 @@ public class ClaimController {
             LocalDate date,
             @Size(max = 1000) String note,
             @Size(max = 220) @jakarta.validation.constraints.Pattern(regexp = "\\s*[A-Za-z0-9_.-]*\\s*") String corrects,
-            @Size(max = 220) @Pattern(regexp = "[^\\r\\n]*") String ref) {}
+            @Size(max = 220) @Pattern(regexp = "[^\\r\\n]*") String ref,
+            @Size(max = 900) @Pattern(regexp = "[^\\r\\n]*") String tags) {}
 
     /** The quick-add bar: a name (required, as for a person) and an amount (as for a claim). */
     public record QuickAddRequest(
@@ -132,6 +134,14 @@ public class ClaimController {
         return paste.paste(sheetId, user.trim(), body.text());
     }
 
+    /** Every tag ever used on the sheet's claims, in tag order. */
+    @GetMapping("/tags")
+    public List<String> tags(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        return service.tagsUsed(sheetId, user.trim());
+    }
+
     @GetMapping("/claims")
     public List<ClaimView> list(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
@@ -149,7 +159,7 @@ public class ClaimController {
             @PathVariable long personId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid ClaimRequest body) {
-        return view(sheetId, user.trim(), service.add(sheetId, user.trim(), personId, body.amount(), body.date(), body.note(), body.corrects(), body.ref()));
+        return view(sheetId, user.trim(), service.add(sheetId, user.trim(), personId, body.amount(), body.date(), body.note(), body.corrects(), body.ref(), body.tags()));
     }
 
     @PutMapping("/claims/{id}")
@@ -158,7 +168,7 @@ public class ClaimController {
             @PathVariable long id,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid ClaimRequest body) {
-        return view(sheetId, user.trim(), service.update(sheetId, user.trim(), id, body.amount(), body.date(), body.note(), body.corrects(), body.ref()));
+        return view(sheetId, user.trim(), service.update(sheetId, user.trim(), id, body.amount(), body.date(), body.note(), body.corrects(), body.ref(), body.tags()));
     }
 
     /** Opens the claim's editor for the user, locking the claim against other users' edits. */

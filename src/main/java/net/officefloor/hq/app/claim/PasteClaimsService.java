@@ -90,7 +90,7 @@ public class PasteClaimsService {
             ref = note.substring(hash + 2).strip();
             note = note.substring(0, hash).strip();
         }
-        ClaimController.ClaimRequest claim = new ClaimController.ClaimRequest(amount, date, note, null, ref);
+        ClaimController.ClaimRequest claim = new ClaimController.ClaimRequest(amount, date, note, null, ref, null);
         Set<ConstraintViolation<ClaimController.ClaimRequest>> bad = validator.validate(claim);
         if (!bad.isEmpty()) {
             throw refused(HttpStatus.BAD_REQUEST, "line " + number + " is not a valid claim");
