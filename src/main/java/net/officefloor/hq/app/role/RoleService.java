@@ -239,6 +239,22 @@ public class RoleService {
         return sheet;
     }
 
+    /** Sets the sheet's fiscal year start month, 1 to 12. Not dated: it replaces the value it had. */
+    @Transactional
+    public Sheet setFiscalStartMonth(String sheetId, String user, int month) {
+        if (month < 1 || month > 12) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "a fiscal start month is 1 to 12");
+        }
+        Sheet sheet = sheets.lock(sheetId, user);
+        String value = Integer.toString(month);
+        sheet.forget(Sheet.FISCAL_START_MONTH);
+        sheet.record(Sheet.FISCAL_START_MONTH, Sheet.UNDATED, value);
+        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=" + Sheet.FISCAL_START_MONTH
+                + " value=" + value);
+        return sheet;
+    }
+
     /** Sets the sheet's pot (null: none). Not dated: it replaces the value it had. Each balanced
      *  pool splits it among its members by share. */
     @Transactional

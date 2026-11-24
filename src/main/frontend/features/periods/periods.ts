@@ -17,6 +17,8 @@ export type Period = {
   /** Each person's due-total for the period fixed when it was closed, by person id; empty while open.
    *  A person missing from it (added after the close) has 0.00. */
   personTotals: Record<string, string>;
+  /** The fiscal year its from-date falls in, named FY and the calendar year its first day falls in. */
+  fy: string;
 };
 /** What the period form submits; a blank from-date takes the sheet's today (decided by the server). */
 export type PeriodInput = { name: string; from: string; to: string };
@@ -41,6 +43,14 @@ export type Generated = { count: number; periods: Period[] };
 export function generatePeriods(sheetId: string, g: GenerateInput, user: string): Promise<Generated> {
   const blank = (v: string) => (v.trim() === '' ? null : v.trim());
   return postJson<Generated>(`${base(sheetId)}/generate`, { from: blank(g.from), to: blank(g.to) }, asUser(user));
+}
+
+/** Generates the twelve monthly periods of the fiscal year FY<year>, as generatePeriods does; the
+ *  year is a whole number, else refused before anything is sent. */
+export function generateFiscalYear(sheetId: string, year: string, user: string): Promise<Generated> {
+  const y = year.trim();
+  if (!/^\d{1,4}$/.test(y) || Number(y) < 1) return Promise.reject(new Error('a year is a whole number like 2026'));
+  return postJson<Generated>(`${base(sheetId)}/generate-fy`, { year: Number(y) }, asUser(user));
 }
 
 /** Closes the period, fixing its due-total; the server refuses a period already closed. */

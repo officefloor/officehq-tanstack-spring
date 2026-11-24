@@ -24,14 +24,16 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/sheets/{sheetId}/periods")
 public class PeriodController {
 
-    /** A period as the screen shows it: its name and its dates as YYYY-MM-DD. */
+    /** A period as the screen shows it: its name and its dates as YYYY-MM-DD, and {@code fy}: the
+     *  name of the fiscal year its from-date falls in (FYyyyy). */
     public record PeriodView(long id, String name, LocalDate from, LocalDate to, boolean closed, boolean soft, String closedTotal,
-            Map<Long, String> personTotals) {
-        static PeriodView of(Period p) {
+            Map<Long, String> personTotals, String fy) {
+        static PeriodView of(Period p, int fiscalStartMonth) {
             Map<Long, String> byPerson = new TreeMap<>();
             p.getPersonTotals().forEach((person, total) -> byPerson.put(person, total.setScale(2).toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(), p.isSoftClosed(),
-                    p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), byPerson);
+                    p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), byPerson,
+                    String.format("FY%04d", net.officefloor.hq.app.sheet.Sheet.fiscalYearOf(p.getFromDate(), fiscalStartMonth)));
         }
     }
 
@@ -48,11 +50,17 @@ public class PeriodController {
         this.service = service;
     }
 
+    private int fy(String sheetId, String user) {
+        return service.fiscalStartMonth(sheetId, user.trim());
+    }
+
     @GetMapping
     public List<PeriodView> list(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
-        return service.list(sheetId, user.trim()).stream().map(PeriodView::of).toList();
+        List<Period> list = service.list(sheetId, user.trim());
+        int start = fy(sheetId, user);
+        return list.stream().map(p -> PeriodView.of(p, start)).toList();
     }
 
     @PostMapping
@@ -60,7 +68,7 @@ public class PeriodController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid PeriodRequest body) {
-        return PeriodView.of(service.add(sheetId, user.trim(), body.name(), body.from(), body.to()));
+        return PeriodView.of(service.add(sheetId, user.trim(), body.name(), body.from(), body.to()), fy(sheetId, user));
     }
 
     /** The generate form: the from-date may be missing (the sheet's today), the to-date is required. */
@@ -76,8 +84,25 @@ public class PeriodController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid GenerateRequest body) {
-        List<PeriodView> made = service.generate(sheetId, user.trim(), body.from(), body.to()).stream()
-                .map(PeriodView::of).toList();
+        List<Period> generated = service.generate(sheetId, user.trim(), body.from(), body.to());
+        int start = fy(sheetId, user);
+        List<PeriodView> made = generated.stream().map(p -> PeriodView.of(p, start)).toList();
+        return new GenerateView(made.size(), made);
+    }
+
+    /** The generate-fiscal-year form: the calendar year the fiscal year's first day falls in. */
+    public record GenerateFiscalYearRequest(@NotNull @jakarta.validation.constraints.Min(1)
+            @jakarta.validation.constraints.Max(9998) Integer year) {}
+
+    /** Generates the twelve monthly periods of the fiscal year FY{@code year}, as the generator does. */
+    @PostMapping("/generate-fy")
+    public GenerateView generateFiscalYear(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid GenerateFiscalYearRequest body) {
+        List<Period> generated = service.generateFiscalYear(sheetId, user.trim(), body.year());
+        int start = fy(sheetId, user);
+        List<PeriodView> made = generated.stream().map(p -> PeriodView.of(p, start)).toList();
         return new GenerateView(made.size(), made);
     }
 
@@ -87,7 +112,7 @@ public class PeriodController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @PathVariable long id,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
-        return PeriodView.of(service.close(sheetId, user.trim(), id));
+        return PeriodView.of(service.close(sheetId, user.trim(), id), fy(sheetId, user));
     }
 
     /** Soft-closes the period, fixing its figures while its claims may still change; refused (409)
@@ -97,7 +122,7 @@ public class PeriodController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @PathVariable long id,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
-        return PeriodView.of(service.softClose(sheetId, user.trim(), id));
+        return PeriodView.of(service.softClose(sheetId, user.trim(), id), fy(sheetId, user));
     }
 
     /** Reopens a closed period, its due-total live again; only a steward may (403), and refused
@@ -107,6 +132,6 @@ public class PeriodController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @PathVariable long id,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
-        return PeriodView.of(service.reopen(sheetId, user.trim(), id));
+        return PeriodView.of(service.reopen(sheetId, user.trim(), id), fy(sheetId, user));
     }
 }

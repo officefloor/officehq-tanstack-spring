@@ -7,7 +7,7 @@ import { usePeople } from '../people/people';
 import { fromCents, useRates } from '../rates/rates';
 import { useFloorCents, useLateTerms } from '../settings/settings';
 import { useClaims } from '../claims/claims';
-import { addPeriod, generatePeriods, closePeriod, softClosePeriod, reopenPeriod, periodDueCents, periodsKey, usePeriods, type Period, type PeriodInput, type GenerateInput } from './periods';
+import { addPeriod, generatePeriods, generateFiscalYear, closePeriod, softClosePeriod, reopenPeriod, periodDueCents, periodsKey, usePeriods, type Period, type PeriodInput, type GenerateInput } from './periods';
 import { useSheetToday } from '../sheet/sheet';
 
 const EMPTY: PeriodInput = { name: '', from: '', to: '' };
@@ -37,8 +37,11 @@ function Periods({ sheetId }: { sheetId: string }) {
   });
   const submitOnce = useSubmitOnce();
   const [gen, setGen] = useState<GenerateInput>({ from: '', to: '' });
+  const [fyYear, setFyYear] = useState('');
+  // Both generate buttons share the count shown and the error: either press clears the other's.
   const generate = useMutation({
-    mutationFn: (g: GenerateInput) => generatePeriods(sheetId, g, user),
+    mutationFn: (g: GenerateInput | { year: string }) =>
+      'year' in g ? generateFiscalYear(sheetId, g.year, user) : generatePeriods(sheetId, g, user),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
     },
@@ -110,10 +113,34 @@ function Periods({ sheetId }: { sheetId: string }) {
         <button type="submit" data-testid="period-generate" disabled={generate.isPending}>
           Generate monthly periods
         </button>{' '}
+        <label>
+          Fiscal year{' '}
+          <input
+            data-testid="period-generate-fy-year"
+            inputMode="numeric"
+            placeholder="yyyy"
+            value={fyYear}
+            onChange={(e) => {
+              setFyYear(e.target.value);
+              generate.reset();
+            }}
+          />
+        </label>{' '}
+        <button
+          type="button"
+          data-testid="period-generate-fy"
+          disabled={generate.isPending}
+          onClick={() => {
+            generate.reset();
+            generate.mutate({ year: fyYear });
+          }}
+        >
+          Generate fiscal year
+        </button>{' '}
         Made: <span data-testid="period-generated">{generate.isSuccess ? String(generate.data.count) : ''}</span>
         {generate.isError && (
           <span data-testid="period-generate-error" role="alert">
-            The to-date must be on or after the from-date.
+            The to-date must be on or after the from-date, and a fiscal year is a year like 2026.
           </span>
         )}
       </form>
@@ -125,6 +152,7 @@ function Periods({ sheetId }: { sheetId: string }) {
             <th>To</th>
             <th>Due total</th>
             <th>Closed</th>
+            <th>Fiscal year</th>
             <th></th>
           </tr>
         </thead>
@@ -176,6 +204,7 @@ function PeriodRow({ sheetId, period: p, dueTotal }: { sheetId: string; period: 
       <td data-testid="period-to">{p.to}</td>
       <td data-testid="period-due-total">{fromCents(dueTotal)}</td>
       <td data-testid="period-closed">{p.closed ? 'yes' : p.soft ? 'soft' : 'no'}</td>
+      <td data-testid="period-fy">{p.fy}</td>
       <td>
         <button
           type="button"

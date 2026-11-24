@@ -59,6 +59,10 @@ public class Sheet {
     public static final String GRACE_DAYS = "grace-days";
     public static final String POT = "pot";
     public static final String PARENT = "parent";
+    public static final String FISCAL_START_MONTH = "fiscal-start-month";
+
+    /** The fiscal year start month when none is set: January. */
+    public static final int DEFAULT_FISCAL_START_MONTH = 1;
 
     /** The actions the permission matrix covers. */
     public static final java.util.List<String> PERM_ACTIONS = java.util.List.of("open", "settle", "void", "reassign", "close", "reopen");
@@ -272,6 +276,25 @@ public class Sheet {
         java.util.List<SheetSetting> recorded = history(POT);
         String v = recorded.isEmpty() ? null : recorded.get(recorded.size() - 1).getValue();
         return v == null ? null : new BigDecimal(v);
+    }
+
+    /** The fiscal year start month (not dated), 1 to 12: a fiscal year runs twelve months from the
+     *  first day of this month. 1 (January) unless set. */
+    public int getFiscalStartMonth() {
+        java.util.List<SheetSetting> recorded = history(FISCAL_START_MONTH);
+        String v = recorded.isEmpty() ? null : recorded.get(recorded.size() - 1).getValue();
+        return v == null ? DEFAULT_FISCAL_START_MONTH : Integer.parseInt(v);
+    }
+
+    /** The calendar year of the first day of the fiscal year the date falls in, for a fiscal year
+     *  starting on the first of {@code startMonth}: the fiscal year is named FY followed by it. */
+    public static int fiscalYearOf(LocalDate date, int startMonth) {
+        return date.getMonthValue() >= startMonth ? date.getYear() : date.getYear() - 1;
+    }
+
+    /** The name of the fiscal year the date falls in on this sheet: FY and the calendar year its first day falls in. */
+    public String fiscalYearName(LocalDate date) {
+        return String.format("FY%04d", fiscalYearOf(date, getFiscalStartMonth()));
     }
 
     /** The parent sheet's id (not dated): a grade with no rate in force on a date here takes the
