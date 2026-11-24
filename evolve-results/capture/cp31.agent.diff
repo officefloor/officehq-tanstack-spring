@@ -1,0 +1,170 @@
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 396a28d4..eb7cfbdb 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -3,11 +3,11 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { HomeMain } from '../../slots/defs/homeMain';
+ import { useSubmitOnce } from '../../api/once';
+ import { useCurrentUser } from '../session/session';
+-import { liveClaims, usePeople } from '../people/people';
+-import { fromCents, hundredths, useRates } from '../rates/rates';
++import { usePeople } from '../people/people';
++import { fromCents, useRates } from '../rates/rates';
+ import { useFloorCents, useLateTerms } from '../settings/settings';
+-import { claimDueCents, counts, useClaims } from '../claims/claims';
+-import { addPeriod, closePeriod, reopenPeriod, periodsKey, usePeriods, type Period, type PeriodInput } from './periods';
++import { useClaims } from '../claims/claims';
++import { addPeriod, closePeriod, reopenPeriod, periodDueCents, periodsKey, usePeriods, type Period, type PeriodInput } from './periods';
+ 
+ const EMPTY: PeriodInput = { name: '', from: '', to: '' };
+ 
+@@ -40,16 +40,6 @@ function Periods({ sheetId }: { sheetId: string }) {
+     save.reset();
+   };
+ 
+-  const gradesOf = new Map(people.map((p) => [p.id, p.grades]));
+-  const dueTotal = (from: string, to: string) =>
+-    liveClaims(claims, people)
+-      .filter((c) => counts(c) && from <= c.date && c.date <= to)
+-      .reduce((sum, c) => {
+-        const grades = gradesOf.get(c.personId);
+-        const due = grades === undefined ? undefined : claimDueCents(c, rates, grades, floor, lateTerms);
+-        return due === undefined ? sum : sum + due;
+-      }, 0n);
+-
+   return (
+     <section data-testid="periods">
+       <h2>Periods</h2>
+@@ -103,7 +93,7 @@ function Periods({ sheetId }: { sheetId: string }) {
+               key={p.id}
+               sheetId={sheetId}
+               period={p}
+-              dueTotal={p.closed && p.closedTotal != null ? hundredths(p.closedTotal) : dueTotal(p.from, p.to)}
++              dueTotal={periodDueCents(p, claims, people, rates, floor, lateTerms)}
+             />
+           ))}
+         </tbody>
+diff --git a/src/main/frontend/features/periods/periods.ts b/src/main/frontend/features/periods/periods.ts
+index 23c04260..9a4271d4 100644
+--- a/src/main/frontend/features/periods/periods.ts
++++ b/src/main/frontend/features/periods/periods.ts
+@@ -2,6 +2,9 @@ import { useQuery } from '@tanstack/react-query';
+ import { asUser, getJson, postJson } from '../../api/http';
+ import { useCurrentUser } from '../session/session';
+ import { sheetKey } from '../sheet/sheet';
++import { liveClaims, type Person } from '../people/people';
++import { hundredths, type Rate } from '../rates/rates';
++import { claimDueCents, counts, type Claim, type LateTerms } from '../claims/claims';
+ 
+ /** A sheet's period as the store holds it: a name unique on the sheet, and a from and to date
+  *  (YYYY-MM-DD), both inclusive. Periods never overlap. A closed period keeps the due-total fixed
+@@ -45,3 +48,18 @@ export function usePeriods(sheetId: string) {
+ export function periodOf(periods: Period[] | undefined, date: string): Period | undefined {
+   return (periods ?? []).find((p) => p.from <= date && date <= p.to);
+ }
++
++/** A period's due-total in cents: once closed, the total fixed when it was closed; else the due of
++ *  the counted (OPEN and SETTLED) live claims dated in it, a claim with no figure skipped. */
++export function periodDueCents(p: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined,
++  floor: bigint, lateTerms: LateTerms): bigint {
++  if (p.closed && p.closedTotal != null) return hundredths(p.closedTotal);
++  const gradesOf = new Map(people.map((q) => [q.id, q.grades]));
++  return liveClaims(claims, people)
++    .filter((c) => counts(c) && p.from <= c.date && c.date <= p.to)
++    .reduce((sum, c) => {
++      const grades = gradesOf.get(c.personId);
++      const due = grades === undefined ? undefined : claimDueCents(c, rates, grades, floor, lateTerms);
++      return due === undefined ? sum : sum + due;
++    }, 0n);
++}
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+new file mode 100644
+index 00000000..1992ebd9
+--- /dev/null
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -0,0 +1,85 @@
++import { HomeMain } from '../../slots/defs/homeMain';
++import { GRADES, gradeOn, liveClaims, usePeople } from '../people/people';
++import { fromCents, useRates } from '../rates/rates';
++import { useSheetToday } from '../sheet/sheet';
++import { useFloorCents, useLateTerms } from '../settings/settings';
++import { personDueCents, useClaims } from '../claims/claims';
++import { periodDueCents, usePeriods } from '../periods/periods';
++
++/** Every status the summary counts, in the order shown. */
++const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
++
++// The sheet's summary, computed from the same figures as the lists so it always agrees with them:
++// per grade, the people on it on the sheet's today (retired people left out) and their due-totals
++// added up (a due-total of n/a skipped); per period, its due-total as the period list shows it; per
++// status, how many of the sheet's claims have it.
++function Summary({ sheetId }: { sheetId: string }) {
++  const people = usePeople(sheetId).data ?? [];
++  const allClaims = useClaims(sheetId).data ?? [];
++  const periods = usePeriods(sheetId).data ?? [];
++  const rates = useRates(sheetId).data;
++  const floor = useFloorCents(sheetId);
++  const today = useSheetToday();
++  const lateTerms = useLateTerms(sheetId);
++
++  const byGrade = new Map<string, { count: number; cents: bigint }>(GRADES.map((g) => [g, { count: 0, cents: 0n }]));
++  for (const p of people) {
++    if (p.retired) continue;
++    const grade = today !== '' ? gradeOn(p.grades, today) : p.grade;
++    const entry = byGrade.get(grade);
++    if (entry === undefined) continue;
++    const live = liveClaims(allClaims.filter((c) => c.personId === p.id), [p]);
++    entry.count += 1;
++    entry.cents += personDueCents(live, rates, p.grades, today, floor, lateTerms) ?? 0n;
++  }
++
++  return (
++    <section data-testid="summary">
++      <h2>Summary</h2>
++      <table data-testid="summary-grades">
++        <thead>
++          <tr><th>Grade</th><th>People</th><th>Due total</th></tr>
++        </thead>
++        <tbody>
++          {GRADES.map((g) => (
++            <tr key={g}>
++              <td>{g}</td>
++              <td data-testid={`summary-grade-${g}-count`}>{byGrade.get(g)!.count}</td>
++              <td data-testid={`summary-grade-${g}-due-total`}>{fromCents(byGrade.get(g)!.cents)}</td>
++            </tr>
++          ))}
++        </tbody>
++      </table>
++      <table data-testid="summary-periods">
++        <thead>
++          <tr><th>Period</th><th>Due total</th></tr>
++        </thead>
++        <tbody>
++          {periods.map((p) => (
++            <tr key={p.id}>
++              <td>{p.name}</td>
++              <td data-testid={`summary-period-${p.name}-due-total`}>
++                {fromCents(periodDueCents(p, allClaims, people, rates, floor, lateTerms))}
++              </td>
++            </tr>
++          ))}
++        </tbody>
++      </table>
++      <table data-testid="summary-statuses">
++        <thead>
++          <tr><th>Status</th><th>Claims</th></tr>
++        </thead>
++        <tbody>
++          {STATUSES.map((s) => (
++            <tr key={s}>
++              <td>{s}</td>
++              <td data-testid={`summary-status-${s}-count`}>{allClaims.filter((c) => c.status === s).length}</td>
++            </tr>
++          ))}
++        </tbody>
++      </table>
++    </section>
++  );
++}
++
++export const contribution = HomeMain.fill({ order: 25, Component: Summary });
