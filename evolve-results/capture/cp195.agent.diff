@@ -1,0 +1,82 @@
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index d8ad9cee..707f013f 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -186,19 +186,41 @@ function People({ sheetId }: { sheetId: string }) {
+     downloadCsv(lines, 'claims.csv');
+   };
+ 
++  // Downloads the person's statement: their claims bound by their last statement, oldest first (the
++  // list holds them newest first), each with the bound figure as its row shows it.
++  const writeStatement = (personId: number) => {
++    const p = (people.data ?? []).find((q) => q.id === personId);
++    const lines = [['number', 'date', 'amount', 'figure', 'status']];
++    if (p !== undefined) {
++      const own = (claims.data ?? []).filter((c) => c.personId === p.id && c.stated).reverse();
++      for (const c of own) {
++        lines.push([
++          c.number == null ? '' : String(c.number),
++          c.date,
++          c.amount,
++          showDue(claimDueCents(c, rates, p.grades, floor, lateTerms)),
++          c.status,
++        ]);
++      }
++    }
++    downloadCsv(lines, `statement-${personId}.csv`);
++  };
++
+   // An export is written once every read on screen has its answer, so one taken just after the
+   // as-of date is set (or cleared) has the figures as of that date, not the ones being replaced.
+   const fetching = useIsFetching();
+-  const [pendingExport, setPendingExport] = useState<{ kind: 'people' | 'claims' } | undefined>();
++  const [pendingExport, setPendingExport] = useState<{ kind: 'people' | 'claims' | 'statement'; personId?: number } | undefined>();
+   useEffect(() => {
+     if (pendingExport === undefined || fetching > 0) return;
+     setPendingExport(undefined);
+     if (pendingExport.kind === 'people') writePeople();
++    else if (pendingExport.kind === 'statement') writeStatement(pendingExport.personId!);
+     else writeClaims();
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [pendingExport, fetching]);
+   const exportPeople = () => setPendingExport({ kind: 'people' });
+   const exportClaims = () => setPendingExport({ kind: 'claims' });
++  const exportStatement = (personId: number) => setPendingExport({ kind: 'statement', personId });
+ 
+   return (
+     <section data-testid="people">
+@@ -483,7 +505,7 @@ function People({ sheetId }: { sheetId: string }) {
+                 <PersonUnretire sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
+               </td>
+               <td>
+-                <PersonStatement sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
++                <PersonStatement sheetId={sheetId} person={p} onExport={() => exportStatement(p.id)} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
+               </td>
+               <td>
+                 <PersonMerge sheetId={sheetId} person={p} people={people.data ?? []} lastAction={lastAction[p.id]}
+@@ -1696,7 +1718,7 @@ function PersonHold({ sheetId, person: p, lastAction, onAction }: { sheetId: str
+ // A person's statements: how many were taken, the last one's due-total and date, and the button that
+ // takes the next one (recording their due-total and binding their counting claims to their figures),
+ // and the button that cancels the last one (a steward only: the claims it bound are live again).
+-function PersonStatement({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
++function PersonStatement({ sheetId, person: p, onExport, lastAction, onAction }: { sheetId: string; person: Person; onExport: () => void } & RowAction) {
+   const shows = useShowsColumn();
+   const [user] = useCurrentUser();
+   const queryClient = useQueryClient();
+@@ -1770,6 +1792,16 @@ function PersonStatement({ sheetId, person: p, lastAction, onAction }: { sheetId
+       >
+         Cancel statement
+       </button>
++      <button
++        type="button"
++        data-testid="person-export-statement"
++        onClick={() => {
++          onAction('export-statement');
++          onExport();
++        }}
++      >
++        Export statement
++      </button>
+       {statement.isError && lastAction === 'statement' && (
+         <span data-testid="person-error" role="alert">
+           The statement could not be taken.
