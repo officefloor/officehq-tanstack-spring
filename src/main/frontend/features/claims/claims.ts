@@ -44,6 +44,8 @@ export type Claim = {
   /** How many proofs the claim has (raised by one at a time). A claim whose due is above the
    *  sheet's proof threshold in force on its date cannot be settled or approved while it has none. */
   proofs: number;
+  /** The number of the claim this one was split off; null unless made by a split. */
+  splitFrom: string | null;
 };
 /** What the claim form submits; a blank date takes the sheet's today (decided by the server). */
 export type ClaimInput = { amount: string; date: string; note: string; corrects: string };
@@ -91,6 +93,12 @@ export function addClaimProof(sheetId: string, id: number, user: string): Promis
 export function deferClaim(sheetId: string, id: number, until: string, user: string): Promise<Claim> {
   return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/defer`,
     { until: until.trim() === '' ? null : until.trim() }, asUser(user));
+}
+
+/** Splits an amount off an OPEN claim into a new OPEN claim; answers the new claim. */
+export function splitClaim(sheetId: string, id: number, amount: string, user: string): Promise<Claim> {
+  return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/split`,
+    { amount: amount.trim() === '' ? null : amount.trim() }, asUser(user));
 }
 
 /** A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. */

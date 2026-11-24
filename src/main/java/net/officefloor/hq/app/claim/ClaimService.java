@@ -372,6 +372,54 @@ public class ClaimService {
         return saved;
     }
 
+    /** Splits an amount off an OPEN claim: the claim keeps the rest of its amount and loses any
+     *  figure a statement bound it to; a new OPEN claim with the split-off amount, the same date and
+     *  note, the next number, opened by the user and with a due-by fixed now from the terms in force
+     *  on the date, is listed as its person's newest claim, naming the original as split-from.
+     *  Refuses (409) an amount not above 0.00 and below the claim's amount, a claim not OPEN or
+     *  deferred, a claim dated in a closed period, and a user whose role may not open a claim. */
+    @Transactional
+    public Claim split(String sheetId, String user, long id, BigDecimal amount) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findForUpdate(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        periods.requireOpenOn(sheetId, claim.getDate());
+        if (claim.getStatus() != ClaimStatus.OPEN) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim cannot be split");
+        }
+        if (claim.isDeferredOn(sheet.getToday())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a deferred claim cannot be split");
+        }
+        roles.requireAllowed(sheet, user, "open");
+        BigDecimal part = scaled(amount);
+        if (part.signum() <= 0 || part.compareTo(claim.getAmount()) >= 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "the amount split off is more than 0.00 and less than the claim's amount");
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        claim.setAmount(claim.getAmount().subtract(part));
+        claim.setStated(false);
+        claim.setStatedDue(null);
+        Claim original = claims.saveAndFlush(claim);
+        Claim split = new Claim(sheetId, claim.getPersonId(), part, claim.getDate(), claim.getNote());
+        split.setDueBy(split.getDate().plusDays(sheet.termsFor(person.gradeOn(split.getDate()), split.getDate())));
+        split.setStatus(ClaimStatus.OPEN);
+        split.setNumber(nextNumber(sheet, user, split.getDate()));
+        split.setOpenedBy(user);
+        split.setSplitFrom(original.getNumber());
+        // The caller holds the sheet row locked, so list orders do not clash.
+        split.setListOrder(claims.maxListOrder(sheetId) + 1);
+        Claim saved = claims.saveAndFlush(split);
+        log(sheet, user, saved);
+        audit.recordChange(entry("CLAIM_SPLIT", sheetId, user, person, original) + numbered(original)
+                + " into=" + saved.getNumber());
+        audit.recordChange(entry("CLAIM_OPENED", sheetId, user, person, saved) + numbered(saved));
+        rollup.recordMoves(sheetId, user, before);
+        return saved;
+    }
+
     /** Appends the status the claim now has to its log: by the user, on the sheet's today, with its
      *  due as the screen shows it at this moment. */
     private void log(Sheet sheet, String user, Claim claim) {

@@ -38,7 +38,7 @@ public class ClaimController {
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             LocalDate roundingDate, LocalDate dueBy, List<String> log, boolean deferred, LocalDate deferredUntil,
-            int proofs) {
+            int proofs, String splitFrom) {
         /** {@code today}: the sheet's today, which decides whether the claim is still deferred (its
          *  deferred-until date stays shown once it has passed). */
         static ClaimView of(Claim c, LocalDate roundingDate, List<String> log, LocalDate today) {
@@ -49,7 +49,7 @@ public class ClaimController {
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2).toPlainString(),
                     c.getCorrects(), roundingDate, c.getDueBy(), log, deferred, c.getDeferredUntil(),
-                    c.getProofs());
+                    c.getProofs(), c.getSplitFrom());
         }
     }
 
@@ -233,6 +233,19 @@ public class ClaimController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid RejectRequest body) {
         return view(sheetId, user.trim(), service.reject(sheetId, user.trim(), id, body.reason()));
+    }
+
+    /** The amount split off an OPEN claim: required, up to two decimals. */
+    public record SplitRequest(@NotNull @Digits(integer = 12, fraction = 2) BigDecimal amount) {}
+
+    /** Splits an amount off an OPEN claim into a new OPEN claim; answers the new claim. */
+    @PostMapping("/claims/{id}/split")
+    public ClaimView split(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid SplitRequest body) {
+        return view(sheetId, user.trim(), service.split(sheetId, user.trim(), id, body.amount()));
     }
 
     /** The person, on the same sheet, a claim is moved to. */

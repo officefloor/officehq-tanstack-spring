@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { addClaim, addClaimProof, changeClaimStatus, deferClaim, reassignClaim, claimDueCents, claimsKey, isOverdue, updateClaim } from './claims';
+import { addClaim, addClaimProof, changeClaimStatus, deferClaim, reassignClaim, splitClaim, claimDueCents, claimsKey, isOverdue, updateClaim } from './claims';
 import { useSheetToday } from '../sheet/sheet';
 import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
@@ -166,6 +166,15 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
   });
+  // The amount split off an OPEN claim into a new one.
+  const [splitAmount, setSplitAmount] = useState('');
+  const split = useMutation({
+    mutationFn: (amount: string) => splitClaim(sheetId, c.id, amount, user),
+    onSuccess: async () => {
+      setSplitAmount('');
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+  });
   // Raising the proofs count by one.
   const proof = useMutation({
     mutationFn: () => addClaimProof(sheetId, c.id, user),
@@ -179,6 +188,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
     proof.reset();
     reassign.reset();
     defer.reset();
+    split.reset();
     setEditRefused(false);
   };
 
@@ -206,6 +216,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
       <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
       <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
+      <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
       <ol data-testid="claim-log">
         {(c.log ?? []).map((line, i) => (
           <li key={i} data-testid="claim-log-line">{line}</li>
@@ -219,6 +230,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
           reassign.reset();
           defer.reset();
           proof.reset();
+          split.reset();
           if (c.status !== 'DRAFT') {
             setEditRefused(true);
             return;
@@ -327,10 +339,40 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
         }}
       >
         Defer
+      </button>{' '}
+      <input
+        data-testid="claim-split-amount"
+        aria-label="Amount to split off"
+        placeholder="Split amount"
+        inputMode="decimal"
+        value={splitAmount}
+        onChange={(e) => {
+          setSplitAmount(e.target.value);
+          split.reset();
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-split"
+        disabled={split.isPending}
+        onClick={() => {
+          resetAll();
+          split.mutate(splitAmount);
+        }}
+      >
+        Split
       </button>
-      {(status.isError || reassign.isError || defer.isError || proof.isError || editRefused) && (
+      {(status.isError || reassign.isError || defer.isError || proof.isError || split.isError || editRefused) && (
         <span data-testid="claim-error" role="alert">
-          {proof.isError
+          {split.isError
+            ? periodOf(periods, c.date)?.closed
+              ? 'A claim dated in a closed period cannot be split.'
+              : !allows(perms, 'open', role)
+              ? `A ${role} may not open a claim, so may not split one.`
+              : c.status !== 'OPEN' || c.deferred
+              ? `Only an OPEN claim that is not deferred can be split; this one is ${c.deferred ? 'deferred' : c.status}.`
+              : `The amount split off must be more than 0.00 and less than the claim's amount (${c.amount}).`
+            : proof.isError
             ? periodOf(periods, c.date)?.closed
               ? 'A claim dated in a closed period takes no proof.'
               : `A ${c.status} claim takes no proof.`
