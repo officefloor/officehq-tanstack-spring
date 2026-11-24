@@ -107,6 +107,14 @@ function sameName(a: string, b: string): boolean {
   return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
 
+/** The person on the sheet who has the user's name (by their name, or else one of their aliases);
+ *  undefined when there is none. */
+export function findMe(people: Person[], user: string): Person | undefined {
+  if (user.trim() === '') return undefined;
+  return people.find((p) => sameName(p.name, user))
+    ?? people.find((p) => (p.aliases ?? []).some((a) => sameName(a, user)));
+}
+
 /** The signed-in user's own figures: the due-total (undefined: n/a) and overdue-total of the person
  *  on the sheet who has the user's name (by their name, or else one of their aliases), computed as
  *  that person's row shows them; undefined when there is no such person. */
@@ -118,9 +126,7 @@ export function useMyFigures(sheetId: string, user: string) {
   const floor = useFloorCents(sheetId);
   const lateTerms = useLateTerms(sheetId);
   const cap = useCapCents(sheetId);
-  if (user.trim() === '') return undefined;
-  const me = people.find((p) => sameName(p.name, user))
-    ?? people.find((p) => (p.aliases ?? []).some((a) => sameName(a, user)));
+  const me = findMe(people, user);
   if (!me) return undefined;
   const live = liveClaims(allClaims.filter((c) => c.personId === me.id), [me], today);
   const dueCents = cappedCents(personDueCents(live, rates, me.grades, today, floor, lateTerms), cap);

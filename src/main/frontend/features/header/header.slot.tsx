@@ -4,7 +4,9 @@ import { usePeople } from '../people/people';
 import { fromCents, showDue } from '../rates/rates';
 import { useCurrentUser } from '../session/session';
 import { useClaims } from '../claims/claims';
-import { STATUSES, statusCounts, useMyFigures, useSheetTotals } from '../claims/totals';
+import { STATUSES, findMe, statusCounts, useMyFigures, useSheetTotals } from '../claims/totals';
+import { crewDueCents, useCrews } from '../crews/crews';
+import { usePeopleDue } from '../people/due';
 
 // The sheet's header counters, shown at the top at all times. Each repeats a figure shown elsewhere
 // and is computed by the same code: the people on the sheet (retired included), the claims per
@@ -16,6 +18,13 @@ function Header({ sheetId }: { sheetId: string }) {
   // The signed-in user's own figures: blank when no person on the sheet has their name.
   const [user] = useCurrentUser();
   const mine = useMyFigures(sheetId, user);
+  // The user's crew total: the due-totals of the crews led by the person with the user's name, added
+  // up (as each crew's row shows it); blank when that person leads no crew.
+  const crews = useCrews(sheetId).data ?? [];
+  const { dueById } = usePeopleDue(sheetId);
+  const me = findMe(people, user);
+  const led = me ? crews.filter((c) => c.lead.id === me.id) : [];
+  const myCrewCents = led.length > 0 ? led.reduce((sum, c) => sum + crewDueCents(c, dueById), 0n) : undefined;
   return (
     <header data-testid="header">
       <span>
@@ -38,6 +47,9 @@ function Header({ sheetId }: { sheetId: string }) {
       </span>
       <span>
         {' · '}My overdue: <strong data-testid="my-overdue-total"><Fig v={mine ? fromCents(mine.overdueCents) : ''} /></strong>
+      </span>
+      <span>
+        {' · '}My crews: <strong data-testid="my-crew-due-total"><Fig v={myCrewCents !== undefined ? fromCents(myCrewCents) : ''} /></strong>
       </span>
     </header>
   );
