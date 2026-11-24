@@ -176,7 +176,7 @@ export function useCapCents(sheetId: string): bigint | undefined {
 }
 
 /** What an OPEN claim's late charge depends on: the sheet's today and the late percent in force on
- *  the claim's date in hundredths (the starting values until the settings are read); and the rounding policy date
+ *  a date in hundredths (the starting values until the settings are read); and the rounding policy date
  *  in force (blank: the sheet's today). */
 export function useLateTerms(sheetId: string): LateTerms {
   const settings = useSettings(sheetId).data;

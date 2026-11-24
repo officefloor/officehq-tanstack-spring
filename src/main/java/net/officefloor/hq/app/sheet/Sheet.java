@@ -226,22 +226,25 @@ public class Sheet {
         return dueBy.isBefore(today);
     }
 
-    /** The late charge on an OPEN claim dated {@code claimDate} (whose late percent is the one in
-     *  force on that date) due by {@code dueBy} whose figure is {@code figure}: the late
-     *  percent of the figure for every full 30 days past its due-by up to today, rounded like a due
-     *  (by {@code rounding}, two decimals). Zero when not overdue a full period; null when the figure is n/a. */
+    /** The late charge on an OPEN claim dated {@code claimDate} due by {@code dueBy} whose figure is
+     *  {@code figure}: for every full 30 days past its due-by up to today, the late percent in force on
+     *  that boundary date (the due-by plus 30, 60, 90 ... days) of the figure, each rounded like a due
+     *  (by {@code rounding}, two decimals), added up; a boundary whose percent is 0.00 adds nothing.
+     *  Zero when not overdue a full period; null when the figure is n/a. */
     public BigDecimal lateCharge(BigDecimal figure, LocalDate claimDate, LocalDate dueBy, java.math.RoundingMode rounding) {
         if (figure == null) {
             return null;
         }
-        BigDecimal latePct = latePctOn(claimDate);
         long days = java.time.temporal.ChronoUnit.DAYS.between(dueBy, today);
         long periods = days <= 0 ? 0 : days / LATE_PERIOD_DAYS;
-        if (periods == 0 || latePct.signum() == 0) {
-            return BigDecimal.ZERO.setScale(2);
+        BigDecimal charge = BigDecimal.ZERO.setScale(2);
+        for (long k = 1; k <= periods; k++) {
+            BigDecimal pct = latePctOn(dueBy.plusDays(k * LATE_PERIOD_DAYS));
+            if (pct.signum() != 0) {
+                charge = charge.add(figure.multiply(pct).movePointLeft(2).setScale(2, rounding));
+            }
         }
-        return figure.multiply(latePct).multiply(BigDecimal.valueOf(periods)).movePointLeft(2)
-                .setScale(2, rounding);
+        return charge;
     }
 
     /** A figure with the late charge on top when the claim is OPEN (null stays null: n/a). */

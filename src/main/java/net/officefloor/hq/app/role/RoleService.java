@@ -119,8 +119,8 @@ public class RoleService {
         return record(sheetId, user, Sheet.gradeTermsKey(grade), Integer.toString(terms), from);
     }
 
-    /** Sets the sheet's late percent from a date: an overdue claim's due gains the percent in force
-     *  on its date of its figure for every full 30 days overdue. */
+    /** Sets the sheet's late percent from a date: an overdue claim's due gains, for every full 30 days
+     *  overdue, the percent in force on that boundary date of its figure. */
     @Transactional
     public Sheet setLatePct(String sheetId, String user, BigDecimal pct, LocalDate from) {
         return record(sheetId, user, Sheet.LATE_PCT, amount(pct), from);

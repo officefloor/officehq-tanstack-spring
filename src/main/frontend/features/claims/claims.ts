@@ -151,7 +151,7 @@ export function claimed(claims: Claim[]): string {
 export type DatedCents = (date: string) => bigint;
 
 /** What an OPEN claim's late charge depends on: the sheet's today
- *  (YYYY-MM-DD; '' while unknown) and its late percent in hundredths in force on a claim's date; and the rounding policy date
+ *  (YYYY-MM-DD; '' while unknown) and the late percent in hundredths in force on a date; and the rounding policy date
  *  in force (the setting, or the sheet's today when it is blank; '' while unknown). */
 export type LateTerms = { today: string; pct: DatedCents; policyDate: string };
 
@@ -169,16 +169,25 @@ const dayNumber = (date: string) => {
   return Date.UTC(y, m - 1, d) / 86_400_000;
 };
 
-/** The late charge in cents on an OPEN claim with this figure: the late percent of the figure for
- *  every full 30 days past its due-by up to the sheet's today, rounded like its due (see roundsHalfUp). */
+const dateOf = (day: number) => new Date(day * 86_400_000).toISOString().slice(0, 10);
+
+/** The late charge in cents on an OPEN claim with this figure: for every full 30 days past its due-by
+ *  up to the sheet's today, the late percent in force on that boundary date (the due-by plus 30, 60,
+ *  90 ... days) of the figure, each rounded like its due (see roundsHalfUp), added up; a boundary
+ *  whose percent is 0.00 adds nothing. */
 export function lateCents(c: Claim, figure: bigint, late: LateTerms): bigint {
   // A correction (a negative figure) takes no late charge.
-  const pct = late.pct(c.date);
-  if (!isOpen(c) || c.deferred || late.today === '' || pct === 0n || figure < 0n) return 0n;
-  const days = dayNumber(late.today) - dayNumber(c.dueBy);
+  if (!isOpen(c) || c.deferred || late.today === '' || figure < 0n) return 0n;
+  const due = dayNumber(c.dueBy);
+  const days = dayNumber(late.today) - due;
   const periods = days <= 0 ? 0 : Math.floor(days / LATE_PERIOD_DAYS);
-  if (periods === 0) return 0n;
-  return roundCents(figure * pct * BigInt(periods), roundsHalfUp(c, late));
+  const halfUp = roundsHalfUp(c, late);
+  let charge = 0n;
+  for (let k = 1; k <= periods; k++) {
+    const pct = late.pct(dateOf(due + k * LATE_PERIOD_DAYS));
+    if (pct !== 0n) charge += roundCents(figure * pct, halfUp);
+  }
+  return charge;
 }
 
 /** A claim's figure in cents: the figure its person's last statement bound it to, else live at the
