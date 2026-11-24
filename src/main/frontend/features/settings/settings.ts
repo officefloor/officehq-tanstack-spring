@@ -1,15 +1,19 @@
 import { useQuery } from '@tanstack/react-query';
 import { asUser, getJson, putJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
-import { sheetKey } from '../sheet/sheet';
+import { sheetKey, useSheetToday } from '../sheet/sheet';
+import type { LateTerms } from '../claims/claims';
 import { hundredths } from '../rates/rates';
 
 /** The sheet's settings: the clerk limit with two decimals ("1.50"); null when there is no limit.
  *  The floor with two decimals: every live due is at least it. */
-export type Settings = { clerkLimit: string | null; floor: string; terms: number };
+export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string };
 
 /** The terms a sheet starts with: a claim's due-by is its date plus this many days. */
 export const DEFAULT_TERMS = 14;
+
+/** The late percent a sheet starts with. */
+export const DEFAULT_LATE_PCT = '0.00';
 
 /** The floor a sheet starts with. */
 export const DEFAULT_FLOOR = '1.00';
@@ -36,6 +40,10 @@ export function setFloor(sheetId: string, value: string, user: string): Promise<
 
 export function setTerms(sheetId: string, value: string, user: string): Promise<Settings> {
   return putJson<Settings>(`${base(sheetId)}/settings/terms`, { value: Number(value.trim()) }, asUser(user));
+}
+
+export function setLatePct(sheetId: string, value: string, user: string): Promise<Settings> {
+  return putJson<Settings>(`${base(sheetId)}/settings/late-pct`, { value: value.trim() }, asUser(user));
 }
 
 export function setRole(sheetId: string, name: string, role: string, user: string): Promise<Role> {
@@ -68,6 +76,17 @@ export function useFloorCents(sheetId: string): bigint {
 /** The sheet's terms in days (the starting terms until the settings are read). */
 export function useTerms(sheetId: string): number {
   return useSettings(sheetId).data?.terms ?? DEFAULT_TERMS;
+}
+
+/** What an OPEN claim's late charge depends on: the terms, the sheet's today and the late percent
+ *  in hundredths (the starting values until the settings are read). */
+export function useLateTerms(sheetId: string): LateTerms {
+  const settings = useSettings(sheetId).data;
+  return {
+    terms: settings?.terms ?? DEFAULT_TERMS,
+    today: useSheetToday(),
+    pct: hundredths(settings?.latePct ?? DEFAULT_LATE_PCT),
+  };
 }
 
 /** The role a user name has: clerk unless set otherwise. */

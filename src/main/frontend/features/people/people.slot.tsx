@@ -8,7 +8,7 @@ import { useCurrentUser } from '../session/session';
 import { useSheetToday } from '../sheet/sheet';
 import { GRADES, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, toggleHold, updatePerson, usePeople } from './people';
 import type { Person, PersonInput } from './people';
-import { useFloorCents, useTerms } from '../settings/settings';
+import { useFloorCents, useLateTerms, useTerms } from '../settings/settings';
 import { claimDueCents, claimed, claimsKey, overdue, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
 import type { QuickAddInput } from '../claims/claims';
 import { PersonClaims } from '../claims/PersonClaims';
@@ -27,6 +27,7 @@ function People({ sheetId }: { sheetId: string }) {
   const floor = useFloorCents(sheetId);
   const today = useSheetToday();
   const terms = useTerms(sheetId);
+  const lateTerms = useLateTerms(sheetId);
   const [editingId, setEditingId] = useSearchParam('editPerson', asNumber);
   const [form, setForm] = useState<PersonInput>(EMPTY);
   // Off when the screen is first opened; loading a sheet leaves it as it is.
@@ -150,13 +151,13 @@ function People({ sheetId }: { sheetId: string }) {
             // While held, the person's OPEN claims count in neither their claimed nor due-total.
             const live = liveClaims(own, [p]);
             // The due-total is the sum of the counted claims' rounded figures (see personDueCents).
-            const late = overdue(live, terms, today, (c) => claimDueCents(c, rates, p.grade, floor));
+            const late = overdue(live, terms, today, (c) => claimDueCents(c, rates, p.grade, floor, lateTerms));
             return (
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
               <td data-testid="person-grade">{p.grade}</td>
               <td data-testid="person-claimed">{claimed(live)}</td>
-              <td data-testid="person-due-total">{showDue(personDueCents(live, rates, p.grade, today, floor))}</td>
+              <td data-testid="person-due-total">{showDue(personDueCents(live, rates, p.grade, today, floor, lateTerms))}</td>
               <td data-testid="person-overdue-count">{late.count}</td>
               <td data-testid="person-overdue-total">{fromCents(late.cents)}</td>
               <td data-testid="person-retired">{p.retired ? 'yes' : 'no'}</td>

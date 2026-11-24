@@ -12,6 +12,7 @@ import java.util.Optional;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
@@ -85,7 +86,7 @@ public class RollupService {
                 if (claim.getSettledDue() != null || (claim.isStated() && claim.getStatedDue() != null)) {
                     anyFixed = true;
                 }
-                BigDecimal figure = figure(sheetRates, person.getGrade(), claim, floor);
+                BigDecimal figure = due(sheet.orElse(null), sheetRates, person.getGrade(), claim, floor);
                 if (figure != null) {
                     due = due.add(figure);
                 }
@@ -102,7 +103,8 @@ public class RollupService {
     @Transactional
     public BigDecimal dueBetween(String sheetId, LocalDate from, LocalDate to) {
         List<Rate> sheetRates = rates.findBySheetIdOrdered(sheetId);
-        BigDecimal floor = sheets.findById(sheetId).map(Sheet::getFloor).orElse(Sheet.DEFAULT_FLOOR);
+        Sheet sheet = sheets.findById(sheetId).orElse(null);
+        BigDecimal floor = sheet == null ? Sheet.DEFAULT_FLOOR : sheet.getFloor();
         Map<Long, Person> byId = new LinkedHashMap<>();
         for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
             byId.put(person.getId(), person);
@@ -114,7 +116,7 @@ public class RollupService {
                     || (person != null && !person.countsLive(claim.getStatus()))) {
                 continue;
             }
-            BigDecimal figure = person == null ? null : figure(sheetRates, person.getGrade(), claim, floor);
+            BigDecimal figure = person == null ? null : due(sheet, sheetRates, person.getGrade(), claim, floor);
             if (figure != null) {
                 due = due.add(figure);
             }
@@ -141,6 +143,14 @@ public class RollupService {
                     + " due-total=" + show(after.dueTotal()));
         }
         lines.forEach(audit::recordChange);
+    }
+
+    /** A claim's due as the screen shows it: its figure, and on an OPEN claim the late charge the
+     *  sheet's today puts on top of it (never bound by a statement; frozen in when settled). */
+    private static BigDecimal due(Sheet sheet, List<Rate> sheetRates, String grade, Claim claim, BigDecimal floor) {
+        BigDecimal figure = figure(sheetRates, grade, claim, floor);
+        return sheet == null ? figure
+                : sheet.withLateCharge(figure, claim.getDate(), claim.getStatus() == ClaimStatus.OPEN);
     }
 
     /** A claim's figure: fixed when settled, bound when stated, else live at its grade's rate in

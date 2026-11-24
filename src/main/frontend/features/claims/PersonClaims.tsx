@@ -8,7 +8,7 @@ import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
 import { periodOf, usePeriods } from '../periods/periods';
 import { hundredths } from '../rates/rates';
-import { roleOf, useFloorCents, useRoles, useSettings, useTerms } from '../settings/settings';
+import { roleOf, useFloorCents, useLateTerms, useRoles, useSettings, useTerms } from '../settings/settings';
 
 const EMPTY: ClaimInput = { amount: '', date: '', note: '' };
 
@@ -119,7 +119,7 @@ function ClaimRow({ sheetId, claim: c, rates, grade, editing, onEdit, onCancel }
   const periods = usePeriods(sheetId).data;
   const clerkLimit = useSettings(sheetId).data?.clerkLimit ?? null;
   const roles = useRoles(sheetId).data;
-  const due = claimDueCents(c, rates, grade, useFloorCents(sheetId));
+  const due = claimDueCents(c, rates, grade, useFloorCents(sheetId), useLateTerms(sheetId));
   const terms = useTerms(sheetId);
   const today = useSheetToday();
   const overLimit = clerkLimit !== null && due !== undefined && due > hundredths(clerkLimit)

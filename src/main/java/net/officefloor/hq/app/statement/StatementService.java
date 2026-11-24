@@ -9,6 +9,7 @@ import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
@@ -48,8 +49,9 @@ public class StatementService {
      */
     @Transactional
     public Statement take(String sheetId, String user, long personId) {
-        LocalDate today = sheets.today(sheetId, user);
-        BigDecimal floor = sheets.load(sheetId, user).getFloor();
+        Sheet sheet = sheets.load(sheetId, user);
+        LocalDate today = sheet.getToday();
+        BigDecimal floor = sheet.getFloor();
         // Locked until the transaction ends, so two statements for the person do not interleave.
         Person person = people.findForUpdate(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
@@ -59,7 +61,8 @@ public class StatementService {
         boolean anyFixed = false;
         int count = 0;
         for (Claim claim : own) {
-            if (!claim.getStatus().counts()) {
+            // A held person's OPEN claims count in no total, so the statement neither counts nor binds them.
+            if (!person.countsLive(claim.getStatus())) {
                 claim.setStated(false);
                 claim.setStatedDue(null);
                 continue;
@@ -68,7 +71,9 @@ public class StatementService {
             if (claim.getSettledDue() != null || (claim.isStated() && claim.getStatedDue() != null)) {
                 anyFixed = true;
             }
-            total = total.add(figure.orElse(BigDecimal.ZERO));
+            // The statement binds the figure; the late charge on top keeps following the sheet's today.
+            total = total.add(figure.map(f -> sheet.withLateCharge(f, claim.getDate(),
+                    claim.getStatus() == ClaimStatus.OPEN)).orElse(BigDecimal.ZERO));
             claim.setStated(true);
             claim.setStatedDue(figure.orElse(null));
             count++;

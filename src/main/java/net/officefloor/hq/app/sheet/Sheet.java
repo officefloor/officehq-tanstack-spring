@@ -46,6 +46,16 @@ public class Sheet {
 
     public static final int DEFAULT_TERMS = 14;
 
+    /** The late percent (two decimals): an overdue claim's due gains this percent of its figure for
+     *  every full 30 days it is overdue; starts at 0.00. */
+    @Column(name = "late_pct", nullable = false, precision = 7, scale = 2)
+    private BigDecimal latePct = DEFAULT_LATE_PCT;
+
+    public static final BigDecimal DEFAULT_LATE_PCT = new BigDecimal("0.00");
+
+    /** How many days make one late period. */
+    public static final int LATE_PERIOD_DAYS = 30;
+
     protected Sheet() {}
 
     public Sheet(String id, String createdBy, Instant createdAt, LocalDate today) {
@@ -76,6 +86,40 @@ public class Sheet {
     public int getTerms() { return terms; }
 
     public void setTerms(int terms) { this.terms = terms; }
+
+    public BigDecimal getLatePct() { return latePct; }
+
+    public void setLatePct(BigDecimal latePct) { this.latePct = latePct; }
+
+    /** Whether a claim dated {@code date} is overdue on this sheet's today, given it is OPEN: its
+     *  due-by (date plus the terms) is before today. */
+    public boolean isOverdue(LocalDate date) {
+        return date.plusDays(terms).isBefore(today);
+    }
+
+    /** The late charge on an OPEN claim dated {@code date} whose figure is {@code figure}: the late
+     *  percent of the figure for every full 30 days past its due-by up to today, rounded like a due
+     *  (half to even, two decimals). Zero when not overdue a full period; null when the figure is n/a. */
+    public BigDecimal lateCharge(BigDecimal figure, LocalDate date) {
+        if (figure == null) {
+            return null;
+        }
+        long days = java.time.temporal.ChronoUnit.DAYS.between(date.plusDays(terms), today);
+        long periods = days <= 0 ? 0 : days / LATE_PERIOD_DAYS;
+        if (periods == 0 || latePct.signum() == 0) {
+            return BigDecimal.ZERO.setScale(2);
+        }
+        return figure.multiply(latePct).multiply(BigDecimal.valueOf(periods)).movePointLeft(2)
+                .setScale(2, java.math.RoundingMode.HALF_EVEN);
+    }
+
+    /** A figure with the late charge on top when the claim is OPEN (null stays null: n/a). */
+    public BigDecimal withLateCharge(BigDecimal figure, LocalDate date, boolean open) {
+        if (figure == null || !open) {
+            return figure;
+        }
+        return figure.add(lateCharge(figure, date)).setScale(2);
+    }
 
     /** A claim's live due on an amount at a rate (percent): amount × rate ÷ 100, rounded half to
      *  even to two decimals, and at least the floor. */

@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { rolesKey, setClerkLimit, setFloor, setRole, setTerms, settingsKey, useRoles, useSettings } from './settings';
+import { rolesKey, setClerkLimit, setFloor, setLatePct, setRole, setTerms, settingsKey, useRoles, useSettings } from './settings';
 
 // The sheet's settings (the clerk limit: the highest due a clerk may settle; blank for no limit;
 // and the floor: every live due is at least it) and the roles it gives user names (clerk, the default, or steward).
@@ -14,27 +14,33 @@ function Settings({ sheetId }: { sheetId: string }) {
   const [limit, setLimit] = useState('');
   const [floor, setFloorValue] = useState('');
   const [terms, setTermsValue] = useState('');
+  const [latePct, setLatePctValue] = useState('');
   const submitOnce = useSubmitOnce();
 
-  // One save for the form: a floor or terms typed in is saved (with the clerk limit when one is
-  // typed too); with neither typed, the clerk limit is saved (blank: no limit).
+  // One save for the form: a floor, terms or late percent typed in is saved (with the clerk limit
+  // when one is typed too); with none of them typed, the clerk limit is saved (blank: no limit).
   const save = useMutation({
-    mutationFn: async (f: { limit: string; floor: string; terms: string }) => {
+    mutationFn: async (f: { limit: string; floor: string; terms: string; latePct: string }) => {
       const hasFloor = f.floor.trim() !== '';
       const hasTerms = f.terms.trim() !== '';
-      if (!hasFloor && !hasTerms) return setClerkLimit(sheetId, f.limit, user);
+      const hasLatePct = f.latePct.trim() !== '';
+      if (!hasFloor && !hasTerms && !hasLatePct) return setClerkLimit(sheetId, f.limit, user);
       // Refuse a malformed value before saving anything, so a refused save writes nothing.
       if (hasFloor && !/^\d+(\.\d{1,2})?$/.test(f.floor.trim())) throw new Error('a floor is 0.00 or more with up to two decimals');
       if (hasTerms && !/^\d{1,5}$/.test(f.terms.trim())) throw new Error('terms are a whole number of days, 0 or more');
+      if (hasLatePct && !/^\d{1,5}(\.\d{1,2})?$/.test(f.latePct.trim())) throw new Error('a late percent is 0.00 or more with up to two decimals');
       if (f.limit.trim() !== '') await setClerkLimit(sheetId, f.limit, user);
       let saved = hasFloor ? await setFloor(sheetId, f.floor, user) : undefined;
       if (hasTerms) saved = await setTerms(sheetId, f.terms, user);
+      if (hasLatePct) saved = await setLatePct(sheetId, f.latePct, user);
       return saved;
     },
     onSuccess: async () => {
       setLimit('');
       setFloorValue('');
       setTermsValue('');
+      setLatePctValue('');
+      // Every due may have moved (a late percent or terms move late charges); re-read the settings.
       await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
     },
   });
@@ -48,7 +54,7 @@ function Settings({ sheetId }: { sheetId: string }) {
           e.preventDefault();
           submitOnce(() => {
             save.reset();
-            return save.mutateAsync({ limit, floor, terms });
+            return save.mutateAsync({ limit, floor, terms, latePct });
           });
         }}
       >
@@ -97,13 +103,29 @@ function Settings({ sheetId }: { sheetId: string }) {
         <span>
           In force: <span data-testid="setting-terms-current">{settings.data?.terms ?? ''}</span>
         </span>{' '}
+        <label>
+          Late percent{' '}
+          <input
+            data-testid="setting-late-pct"
+            inputMode="decimal"
+            value={latePct}
+            onChange={(e) => {
+              setLatePctValue(e.target.value);
+              save.reset();
+            }}
+          />
+        </label>{' '}
+        <span>
+          In force: <span data-testid="setting-late-pct-current">{settings.data?.latePct ?? ''}</span>
+        </span>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
         {save.isError && (
           <span data-testid="settings-error" role="alert">
             A clerk limit is blank (no limit) or an amount of 0.00 or more with up to two decimals; a
-            floor is an amount of 0.00 or more with up to two decimals; terms are a whole number of days, 0 or more.
+            floor is an amount of 0.00 or more with up to two decimals; terms are a whole number of days, 0 or more; a late percent is 0.00 or more with up to two
+            decimals.
           </span>
         )}
       </form>

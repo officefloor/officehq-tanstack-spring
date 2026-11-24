@@ -119,11 +119,12 @@ public class ClaimService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         // Settling fixes the due at the grade's rate in force on the claim's date; with no such
         // rate it stays live (n/a). A claim bound by a statement fixes the figure it was bound to.
-        BigDecimal settledDue = next != ClaimStatus.SETTLED ? null : claim.isStated() ? claim.getStatedDue()
+        // The late charge the claim has on the sheet's today is frozen in with it.
+        BigDecimal settledDue = next != ClaimStatus.SETTLED ? null : sheet.withLateCharge(claim.isStated() ? claim.getStatedDue()
                 : rates.findInForce(sheetId, person.getGrade(), claim.getDate())
                         .map(Rate::getPct)
                         .map(pct -> Sheet.liveDue(claim.getAmount(), pct, sheet.getFloor()))
-                        .orElse(null);
+                        .orElse(null), claim.getDate(), claim.getStatus() == ClaimStatus.OPEN);
         // A clerk settles only a claim whose due is within the sheet's clerk limit.
         if (next == ClaimStatus.SETTLED) {
             roles.requireMaySettle(sheet, user, settledDue);

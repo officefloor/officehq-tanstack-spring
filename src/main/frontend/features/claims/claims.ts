@@ -78,14 +78,48 @@ export function claimed(claims: Claim[]): string {
   return (claims.filter(counts).reduce((sum, c) => sum + cents(c.amount), 0) / 100).toFixed(2);
 }
 
-/** A claim's due in cents: the figure fixed when it was settled, else the figure its person's last
- *  statement bound it to, else live at the grade's rate in
- *  force on the claim's date and at least the sheet's floor (n/a without a rate). */
-export function claimDueCents(c: Claim, rates: Rate[] | undefined, grade: string, floor: bigint): bigint | undefined {
-  if (c.settledDue != null) return hundredths(c.settledDue);
+/** What an OPEN claim's late charge depends on: the sheet's terms in days, its today
+ *  (YYYY-MM-DD; '' while unknown) and its late percent in hundredths. */
+export type LateTerms = { terms: number; today: string; pct: bigint };
+
+/** How many days make one late period. */
+const LATE_PERIOD_DAYS = 30;
+
+const dayNumber = (date: string) => {
+  const [y, m, d] = date.split('-').map(Number);
+  return Date.UTC(y, m - 1, d) / 86_400_000;
+};
+
+/** The late charge in cents on an OPEN claim with this figure: the late percent of the figure for
+ *  every full 30 days past its due-by up to the sheet's today, rounded like a due (half to even). */
+export function lateCents(c: Claim, figure: bigint, late: LateTerms): bigint {
+  if (c.status !== 'OPEN' || late.today === '' || late.pct === 0n) return 0n;
+  const days = dayNumber(late.today) - dayNumber(dueBy(c.date, late.terms));
+  const periods = days <= 0 ? 0 : Math.floor(days / LATE_PERIOD_DAYS);
+  if (periods === 0) return 0n;
+  const product = figure * late.pct * BigInt(periods);
+  const abs = product < 0n ? -product : product;
+  let rounded = abs / 10000n;
+  const rest = abs % 10000n;
+  if (rest > 5000n || (rest === 5000n && rounded % 2n === 1n)) rounded += 1n;
+  return product < 0n ? -rounded : rounded;
+}
+
+/** A claim's figure in cents: the figure its person's last statement bound it to, else live at the
+ *  grade's rate in force on the claim's date and at least the sheet's floor (n/a without a rate). */
+function figureCents(c: Claim, rates: Rate[] | undefined, grade: string, floor: bigint): bigint | undefined {
   if (c.stated) return c.statedDue != null ? hundredths(c.statedDue) : undefined;
   const live = dueCents(c.amount, rateOn(rates, grade, c.date));
   return live === undefined ? undefined : live < floor ? floor : live;
+}
+
+/** A claim's due in cents: the due fixed when it was settled, else its figure (see figureCents)
+ *  with the late charge on top while it is OPEN and overdue. A statement binds only the figure;
+ *  the charge keeps following the sheet's today. */
+export function claimDueCents(c: Claim, rates: Rate[] | undefined, grade: string, floor: bigint, late: LateTerms): bigint | undefined {
+  if (c.settledDue != null) return hundredths(c.settledDue);
+  const figure = figureCents(c, rates, grade, floor);
+  return figure === undefined ? undefined : figure + lateCents(c, figure, late);
 }
 
 
@@ -110,8 +144,8 @@ export function overdue(claims: Claim[], terms: number, today: string, dueOf: (c
 /** A person's due-total in cents: the sum of their counted claims' already-rounded figures (a claim
  *  with no figure is skipped), 0 with nothing that counts. n/a when the grade has no rate in force
  *  on the sheet's today, unless a counted claim keeps a fixed figure (settled, or bound by a statement). */
-export function personDueCents(own: Claim[], rates: Rate[] | undefined, grade: string, today: string, floor: bigint): bigint | undefined {
+export function personDueCents(own: Claim[], rates: Rate[] | undefined, grade: string, today: string, floor: bigint, late: LateTerms): bigint | undefined {
   const counted = own.filter(counts);
   if (rateOn(rates, grade, today) === undefined && !counted.some((c) => c.settledDue != null || (c.stated && c.statedDue != null))) return undefined;
-  return counted.reduce((sum, c) => sum + (claimDueCents(c, rates, grade, floor) ?? 0n), 0n);
+  return counted.reduce((sum, c) => sum + (claimDueCents(c, rates, grade, floor, late) ?? 0n), 0n);
 }

@@ -87,8 +87,24 @@ public class RoleService {
     @Transactional
     public Sheet setTerms(String sheetId, String user, int terms) {
         Sheet sheet = sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         sheet.setTerms(terms);
         audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=terms value=" + terms);
+        // Terms move the due-by, so they may move an overdue claim's late charge.
+        rollup.recordMoves(sheetId, user, before);
+        return sheet;
+    }
+
+    /** Sets the sheet's late percent: an overdue claim's due gains it of its figure for every full
+     *  30 days overdue. Moves the dues of overdue claims, so it is followed by how it moved the rollup. */
+    @Transactional
+    public Sheet setLatePct(String sheetId, String user, BigDecimal pct) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        BigDecimal scaled = pct.setScale(2, RoundingMode.UNNECESSARY);
+        sheet.setLatePct(scaled);
+        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=late-pct value=" + scaled.toPlainString());
+        rollup.recordMoves(sheetId, user, before);
         return sheet;
     }
 
