@@ -143,7 +143,7 @@ public class PersonTransferService {
                 .filter(p -> p.getPersonId().equals(personId) || p.getPatronId().equals(personId)).toList());
         patrons.flush();
         poolMembers.deleteAll(poolMembers.findBySheetIdOrderByIdAsc(sheetId).stream()
-                .filter(m -> m.getPersonId().equals(personId)).toList());
+                .filter(m -> personId.equals(m.getPersonId())).toList());
         poolMembers.flush();
         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(personId));
         watches.flush();

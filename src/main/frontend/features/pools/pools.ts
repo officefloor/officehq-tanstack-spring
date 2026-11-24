@@ -3,10 +3,12 @@ import { asUser, getJson, postJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
 import { sheetKey } from '../sheet/sheet';
 
-/** A person in a pool with their share percent (two decimals). A retired member's share counts
- *  0.00 toward the pool's total. */
-export type PoolMember = { id: number; personId: number; name: string; share: string; retired: boolean;
-  /** Their cut of the sheet's pot, two decimals; null when the pool is unbalanced or there is no pot. */
+/** A person, or another pool (memberPoolId), in a pool with a share percent (two decimals). A
+ *  retired member's share counts 0.00 toward the pool's total. */
+export type PoolMember = { id: number; personId: number | null; memberPoolId: number | null; name: string;
+  share: string; retired: boolean;
+  /** Its cut of the pool's pot (the sheet's pot for a pool that is a member of none, else its cut in
+   *  the pool above), two decimals; null when the pool is unbalanced or has no pot. */
   cut: string | null };
 
 /** One of the sheet's pools: a unique trimmed name, its members, the total of their counted
@@ -23,9 +25,11 @@ export function addPool(sheetId: string, name: string, user: string): Promise<un
   return postJson(base(sheetId), { name }, asUser(user));
 }
 
-/** Adds a person to a pool; the server refuses a bad share and a person already in the pool. */
-export function addPoolMember(sheetId: string, poolId: number, personId: number, share: string, user: string): Promise<unknown> {
-  return postJson(`${base(sheetId)}/${poolId}/members`, { personId, share }, asUser(user));
+/** Adds a person or another pool to a pool; the server refuses a bad share, a person already in the
+ *  pool, and a pool already in a pool, containing itself, or making a chain more than three deep. */
+export function addPoolMember(sheetId: string, poolId: number,
+  member: { personId: number } | { memberPoolId: number }, share: string, user: string): Promise<unknown> {
+  return postJson(`${base(sheetId)}/${poolId}/members`, { ...member, share }, asUser(user));
 }
 
 /** The sheet's pools in the order they were added. */

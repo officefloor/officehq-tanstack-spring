@@ -153,11 +153,11 @@ public class PersonMergeService {
         List<PoolMember> members = poolMembers.findBySheetIdOrderByIdAsc(sheetId);
         List<PoolMember> leaving = new ArrayList<>();
         for (PoolMember m : members) {
-            if (!m.getPersonId().equals(fromId)) {
+            if (!fromId.equals(m.getPersonId())) {
                 continue;
             }
             PoolMember existing = members.stream()
-                    .filter(o -> o.getPersonId().equals(toId) && Objects.equals(o.getPoolId(), m.getPoolId()))
+                    .filter(o -> toId.equals(o.getPersonId()) && Objects.equals(o.getPoolId(), m.getPoolId()))
                     .findFirst().orElse(null);
             if (existing != null) {
                 existing.setShare(existing.getShare().add(m.getShare()));

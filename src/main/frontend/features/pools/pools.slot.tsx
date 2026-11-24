@@ -7,16 +7,22 @@ import { usePeople, type Person } from '../people/people';
 import { addPool, addPoolMember, poolsKey, usePools, type Pool } from './pools';
 
 // One pool's row: its total share and whether it is balanced, its members with their shares, and
-// a person select with a share to add a member. A refused add shows the error on the pool.
-function PoolRow({ sheetId, pool, people }: { sheetId: string; pool: Pool; people: Person[] }) {
+// a member select (a person, or another pool as pool:<name>) with a share to add a member. A refused
+// add shows the error on the pool.
+function PoolRow({ sheetId, pool, people, pools }: { sheetId: string; pool: Pool; people: Person[]; pools: Pool[] }) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
   const submitOnce = useSubmitOnce();
-  const [personId, setPersonId] = useState('');
+  // The chosen member: "person:<id>" or "pool:<id>".
+  const [member, setMember] = useState('');
   const [share, setShare] = useState('');
 
   const add = useMutation({
-    mutationFn: (v: { personId: number; share: string }) => addPoolMember(sheetId, pool.id, v.personId, v.share, user),
+    mutationFn: (v: { member: string; share: string }) => {
+      const [kind, id] = v.member.split(':');
+      return addPoolMember(sheetId, pool.id, kind === 'pool' ? { memberPoolId: Number(id) } : { personId: Number(id) },
+        v.share, user);
+    },
     onSuccess: async () => {
       setShare('');
       await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
@@ -30,8 +36,8 @@ function PoolRow({ sheetId, pool, people }: { sheetId: string; pool: Pool; peopl
       balanced <span data-testid="pool-balanced">{pool.balanced ? 'yes' : 'no'}</span>
       <ul>
         {pool.members.map((m) => (
-          <li key={m.id} data-testid={`pool-member-${pool.name}-${m.personId}`}>
-            <span data-testid="pool-member-name">{m.name}</span>{' '}
+          <li key={m.id} data-testid={m.memberPoolId != null ? `pool-member-${pool.name}-pool-${m.name}` : `pool-member-${pool.name}-${m.personId}`}>
+            <span data-testid="pool-member-name">{m.memberPoolId != null ? `pool:${m.name}` : m.name}</span>{' '}
             <span data-testid="pool-share">{m.share}</span>{' '}
             cut <span data-testid="pool-cut">{m.cut ?? ''}</span>
             {m.retired && ' (retired)'}
@@ -43,22 +49,27 @@ function PoolRow({ sheetId, pool, people }: { sheetId: string; pool: Pool; peopl
           e.preventDefault();
           submitOnce(() => {
             add.reset();
-            return add.mutateAsync({ personId: Number(personId), share });
+            return add.mutateAsync({ member, share });
           });
         }}
       >
         <select
           data-testid="pool-member-select"
-          value={personId}
+          value={member}
           onChange={(e) => {
-            setPersonId(e.target.value);
+            setMember(e.target.value);
             add.reset();
           }}
         >
-          <option value="">(person)</option>
+          <option value="">(member)</option>
           {people.map((p) => (
-            <option key={p.id} value={String(p.id)}>
+            <option key={`person-${p.id}`} value={`person:${p.id}`}>
               {p.name}
+            </option>
+          ))}
+          {pools.map((p) => (
+            <option key={`pool-${p.id}`} value={`pool:${p.id}`}>
+              {`pool:${p.name}`}
             </option>
           ))}
         </select>{' '}
@@ -80,7 +91,9 @@ function PoolRow({ sheetId, pool, people }: { sheetId: string; pool: Pool; peopl
         </button>
         {add.isError && (
           <span data-testid="pool-error" role="alert">
-            Choose a person not already in the pool, with a share above 0.00 and at most 100.00 (two decimals).
+            Choose a person not already in the pool, or a pool not already in a pool that would not contain
+            itself or make a chain more than three pools deep, with a share above 0.00 and at most 100.00 (two
+            decimals).
           </span>
         )}
       </form>
@@ -141,7 +154,7 @@ function Pools({ sheetId }: { sheetId: string }) {
       </form>
       <ul data-testid="pool-list">
         {pools.map((p) => (
-          <PoolRow key={p.id} sheetId={sheetId} pool={p} people={people} />
+          <PoolRow key={p.id} sheetId={sheetId} pool={p} people={people} pools={pools} />
         ))}
       </ul>
     </section>

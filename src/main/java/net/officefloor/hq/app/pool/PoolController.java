@@ -2,7 +2,6 @@ package net.officefloor.hq.app.pool;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
@@ -21,12 +20,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/sheets/{sheetId}/pools")
 public class PoolController {
 
-    /** A member: the person, their share, whether they are retired (their share then counts 0.00),
-     *  and their cut of the sheet's pot (null: none, the pool is unbalanced or there is no pot). */
-    public record MemberView(long id, long personId, String name, String share, boolean retired, String cut) {
+    /** A member: the person (personId) or the pool (memberPoolId) it is, its name, its share,
+     *  whether a person is retired (their share then counts 0.00), and its cut of the pool's pot
+     *  (null: none, the pool is unbalanced or has no pot). */
+    public record MemberView(long id, Long personId, Long memberPoolId, String name, String share, boolean retired,
+                             String cut) {
         static MemberView of(PoolService.MemberLine m) {
-            return new MemberView(m.member().getId(), m.person().getId(), m.person().getName(),
-                    m.member().getShare().toPlainString(), m.person().isRetired(),
+            return new MemberView(m.member().getId(), m.member().getPersonId(), m.member().getMemberPoolId(),
+                    m.name(), m.member().getShare().toPlainString(), m.person() != null && m.person().isRetired(),
                     m.cut() == null ? null : m.cut().toPlainString());
         }
     }
@@ -41,13 +42,14 @@ public class PoolController {
 
     public record AddedPool(long id, String name) {}
 
-    public record AddedMember(long id, long personId, String share) {}
+    public record AddedMember(long id, Long personId, Long memberPoolId, String share) {}
 
     /** The name: required (not blank once trimmed), one line. */
     public record PoolRequest(@NotBlank @Size(max = 200) @Pattern(regexp = "[^\\r\\n]*") String name) {}
 
-    /** The person and their share percent (two decimals, checked by the service). */
-    public record MemberRequest(@NotNull Long personId, @NotBlank @Size(max = 20) String share) {}
+    /** The person, or the pool (memberPoolId), and the share percent (two decimals, checked by the
+     *  service); exactly one of personId and memberPoolId is given. */
+    public record MemberRequest(Long personId, Long memberPoolId, @NotBlank @Size(max = 20) String share) {}
 
     private final PoolService service;
 
@@ -77,7 +79,7 @@ public class PoolController {
             @PathVariable long poolId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid MemberRequest body) {
-        PoolMember m = service.addMember(sheetId, user.trim(), poolId, body.personId(), body.share());
-        return new AddedMember(m.getId(), m.getPersonId(), m.getShare().toPlainString());
+        PoolMember m = service.addMember(sheetId, user.trim(), poolId, body.personId(), body.memberPoolId(), body.share());
+        return new AddedMember(m.getId(), m.getPersonId(), m.getMemberPoolId(), m.getShare().toPlainString());
     }
 }
