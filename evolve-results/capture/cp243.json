@@ -1,0 +1,64 @@
+{
+  "checkpoint": 243,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp243_person-export",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A button on each person's row downloads their row as a CSV file: a header line cell,value then one\nline per cell for person-name, person-grade, person-claimed, person-due-total, person-statement-count,\nperson-overdue-total, person-hold, person-retired, person-aliases and person-score, in that order,\neach with the value as the row shows it.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA button on each person's row downloads their row as a CSV file: a header line cell,value then one\nline per cell for person-name, person-grade, person-claimed, person-due-total, person-statement-count,\nperson-overdue-total, person-hold, person-retired, person-aliases and person-score, in that order,\neach with the value as the row shows it.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "9c19ab32f76e64fcd91f15fd54b2783c76435093",
+  "reset_sha": "",
+  "preagent_sha": "0e59b7916e17065cfa81bce6138635d947e4598f",
+  "prev_sha": "0e59b7916e17065cfa81bce6138635d947e4598f",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.2764606,
+    "input_tokens": 18,
+    "output_tokens": 2847,
+    "cache_read_tokens": 217923,
+    "cache_creation_tokens": 21983,
+    "num_turns": 9,
+    "duration_ms": 308865,
+    "duration_api_ms": 29870,
+    "model": "claude-opus-5-5",
+    "session_id": "93aba363-e2e6-482f-9211-beb6e6e539b8",
+    "stop_reason": "success",
+    "result_text": "Each person's row now has an **Export (CSV)** button that downloads that row as a CSV file. `bin/e2e` passes all 4 tests in the spec.\n\n**What the file contains:** a `cell,value` header line, then one line for each of the ten cells in the order you listed, from `person-name` to `person-score`. Values that contain a comma are wrapped in quotes, so `Lee, Jo (B)` comes out as `\"Lee, Jo (B)\"`.\n\n**How it gets the values:** when the button is pressed, it reads the text of those ten cells straight from the person's row on screen. The export therefore always matches what the row shows, including after the sheet is re-loaded.\n\n- **No server or data changes:** the export doesn't recalculate any figures, so it needed no changes to the stored data or the server.\n- **Missing cells:** if a cell isn't on the row, its value comes out blank rather than causing an error.\n\n**Where it is:** a new file, `src/main/frontend/features/personexport/personExport.slot.tsx`. It adds an \"Export\" column to the people table with the `person-export` button the test expects. It reuses the CSV and download helpers from the existing export panel (`features/export/export.slot.tsx`). The file is named `person-<sheet>-<personId>.csv`.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.2764606,
+        "num_turns": 9,
+        "duration_ms": 308865,
+        "duration_api_ms": 29870,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp243.agent.jsonl",
+  "agent_diff_file": "cp243.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
