@@ -166,10 +166,10 @@ public class ClaimController {
                 service.commentLines(sheetId, c.getId()), service.lineTexts(sheetId, c.getId()));
     }
 
-    /** The paste box: lines of name,amount,date,note, one DRAFT claim per line. */
+    /** The paste box: lines of name,amount,date,note, one claim per line, opened. */
     public record PasteRequest(@NotNull @Size(max = 200000) String text) {}
 
-    /** Adds a DRAFT claim per pasted line, in order, or none when any line is refused. */
+    /** Adds (or updates a matching DRAFT) and opens a claim per pasted line, in order, or none when any line is refused. */
     @PostMapping("/claims/paste")
     public PasteClaimsService.Result paste(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,

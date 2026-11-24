@@ -889,9 +889,11 @@ function QuickAdd({ sheetId }: { sheetId: string }) {
 }
 
 // The paste box: lines of name,amount,date,note (the note may hold commas or be absent; a blank date
-// takes the sheet's today) each add a DRAFT claim, in order, for the named person on the sheet.
-// The server checks every line with the claim form's rules first: one bad line refuses the whole
-// paste, showing the box's error. Shows how many were added; the count is cleared while it runs.
+// takes the sheet's today) each add a claim, in order, for the named person on the sheet, and open it
+// as its open button would; a line matching a DRAFT of the person (same date and note) updates and
+// opens that DRAFT instead. The server checks every line with the claim form's rules first: one bad
+// line (or one refused open) refuses the whole paste, showing the box's error. Shows how many lines
+// went through; the count is cleared while it runs.
 function PasteClaims({ sheetId }: { sheetId: string }) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
@@ -934,14 +936,15 @@ function PasteClaims({ sheetId }: { sheetId: string }) {
       </button>
       {result && (
         <>
-          {' Added '}
+          {' Went through: '}
           <span data-testid="paste-added">{result.added}</span>
         </>
       )}
       {paste.isError && (
         <span data-testid="paste-error" role="alert">
           Nothing was added: every line needs a name on the sheet and an amount of 0.00 or more with up to two
-          decimals, its due-by may not be in a closed period, and its date may not be after the person’s retirement.
+          decimals, its due-by may not be in a closed period, its date may not be after the person’s retirement, a line
+          matching a claim of the person must match a draft, and every claim must be one you may open.
         </span>
       )}
     </form>
