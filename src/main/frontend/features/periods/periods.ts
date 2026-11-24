@@ -4,8 +4,9 @@ import { useCurrentUser } from '../session/session';
 import { sheetKey } from '../sheet/sheet';
 
 /** A sheet's period as the store holds it: a name unique on the sheet, and a from and to date
- *  (YYYY-MM-DD), both inclusive. Periods never overlap. */
-export type Period = { id: number; name: string; from: string; to: string };
+ *  (YYYY-MM-DD), both inclusive. Periods never overlap. A closed period keeps the due-total fixed
+ *  when it was closed (closedTotal), and no claim dated in it may change. */
+export type Period = { id: number; name: string; from: string; to: string; closed: boolean; closedTotal: string | null };
 /** What the period form submits; a blank from-date takes the sheet's today (decided by the server). */
 export type PeriodInput = { name: string; from: string; to: string };
 
@@ -17,6 +18,11 @@ const base = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/pe
 export function addPeriod(sheetId: string, p: PeriodInput, user: string): Promise<Period> {
   const blank = (v: string) => (v.trim() === '' ? null : v.trim());
   return postJson<Period>(base(sheetId), { name: p.name, from: blank(p.from), to: blank(p.to) }, asUser(user));
+}
+
+/** Closes the period, fixing its due-total; the server refuses a period already closed. */
+export function closePeriod(sheetId: string, id: number, user: string): Promise<Period> {
+  return postJson<Period>(`${base(sheetId)}/${id}/close`, {}, asUser(user));
 }
 
 /** The sheet's periods in date order. */

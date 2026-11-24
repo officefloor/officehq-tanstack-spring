@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
@@ -25,9 +26,11 @@ public class ClaimService {
     private final SheetService sheets;
     private final Audit audit;
     private final RollupService rollup;
+    private final PeriodService periods;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
-            Audit audit, RollupService rollup) {
+            Audit audit, RollupService rollup, PeriodService periods) {
+        this.periods = periods;
         this.claims = claims;
         this.people = people;
         this.rates = rates;
@@ -45,10 +48,11 @@ public class ClaimService {
     /** Adds a claim for a person on the sheet; a blank date takes the sheet's today. */
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note) {
-        LocalDate today = sheets.today(sheetId, user);
+        LocalDate today = sheets.lock(sheetId, user).getToday();
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        periods.requireOpenOn(sheetId, date != null ? date : today);
         Claim saved = claims.saveAndFlush(new Claim(sheetId, personId, scaled(amount),
                 date != null ? date : today, note(note)));
         audit.recordChange(entry("CLAIM_ADDED", sheetId, user, person, saved));
@@ -59,10 +63,13 @@ public class ClaimService {
     /** Changes a claim's amount, date and note; a blank date takes the sheet's today. */
     @Transactional
     public Claim update(String sheetId, String user, long id, BigDecimal amount, LocalDate date, String note) {
-        LocalDate today = sheets.today(sheetId, user);
+        LocalDate today = sheets.lock(sheetId, user).getToday();
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        // Neither the date it has nor the one it would take may be in a closed period.
+        periods.requireOpenOn(sheetId, claim.getDate());
+        periods.requireOpenOn(sheetId, date != null ? date : today);
         claim.setAmount(scaled(amount));
         claim.setDate(date != null ? date : today);
         claim.setNote(note(note));
@@ -78,10 +85,11 @@ public class ClaimService {
      *  and refusing the user who opened a claim to settle it. */
     @Transactional
     public Claim changeStatus(String sheetId, String user, long id, ClaimStatus next) {
-        sheets.load(sheetId, user);
+        sheets.lock(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findForUpdate(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        periods.requireOpenOn(sheetId, claim.getDate());
         if (!claim.getStatus().canBecome(next)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a " + claim.getStatus() + " claim cannot become " + next);

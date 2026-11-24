@@ -95,6 +95,29 @@ public class RollupService {
         return new Snapshot(figures);
     }
 
+    /** The due of the sheet's counted claims dated from..to (both inclusive), each at its figure
+     *  (a claim with no figure skipped); as a period's due-total shows it. */
+    @Transactional
+    public BigDecimal dueBetween(String sheetId, LocalDate from, LocalDate to) {
+        List<Rate> sheetRates = rates.findBySheetIdOrdered(sheetId);
+        Map<Long, String> grades = new LinkedHashMap<>();
+        for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
+            grades.put(person.getId(), person.getGrade());
+        }
+        BigDecimal due = ZERO;
+        for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
+            if (!claim.getStatus().counts() || claim.getDate().isBefore(from) || claim.getDate().isAfter(to)) {
+                continue;
+            }
+            String grade = grades.get(claim.getPersonId());
+            BigDecimal figure = grade == null ? null : figure(sheetRates, grade, claim);
+            if (figure != null) {
+                due = due.add(figure);
+            }
+        }
+        return due.setScale(2);
+    }
+
     /** Records, after the change's own audit lines, how the change moved the sheet's figures. */
     @Transactional
     public void recordMoves(String sheetId, String user, Snapshot before) {

@@ -4,15 +4,16 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
 import { usePeople } from '../people/people';
-import { fromCents, useRates } from '../rates/rates';
+import { fromCents, hundredths, useRates } from '../rates/rates';
 import { claimDueCents, counts, useClaims } from '../claims/claims';
-import { addPeriod, periodsKey, usePeriods, type PeriodInput } from './periods';
+import { addPeriod, closePeriod, periodsKey, usePeriods, type Period, type PeriodInput } from './periods';
 
 const EMPTY: PeriodInput = { name: '', from: '', to: '' };
 
 // The sheet's periods: one form adds a period (a name unique on the sheet, a from and to date,
 // both inclusive, overlapping no other). The table shows each period with its due-total: the due
-// of the counted (OPEN and SETTLED) claims dated in it, a claim with no figure skipped.
+// of the counted (OPEN and SETTLED) claims dated in it, a claim with no figure skipped — or, once
+// the period is closed, the total fixed when it was closed.
 function Periods({ sheetId }: { sheetId: string }) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
@@ -89,20 +90,63 @@ function Periods({ sheetId }: { sheetId: string }) {
             <th>From</th>
             <th>To</th>
             <th>Due total</th>
+            <th>Closed</th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
           {periods.map((p) => (
-            <tr key={p.id} data-testid={`period-row-${p.name}`}>
-              <td data-testid="period-name">{p.name}</td>
-              <td data-testid="period-from">{p.from}</td>
-              <td data-testid="period-to">{p.to}</td>
-              <td data-testid="period-due-total">{fromCents(dueTotal(p.from, p.to))}</td>
-            </tr>
+            <PeriodRow
+              key={p.id}
+              sheetId={sheetId}
+              period={p}
+              dueTotal={p.closed && p.closedTotal != null ? hundredths(p.closedTotal) : dueTotal(p.from, p.to)}
+            />
           ))}
         </tbody>
       </table>
     </section>
+  );
+}
+
+// One period: its values, whether it is closed, and the button that closes it. The server refuses
+// closing a period already closed; the row shows the error until the next action on it.
+function PeriodRow({ sheetId, period: p, dueTotal }: { sheetId: string; period: Period; dueTotal: bigint }) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const close = useMutation({
+    mutationFn: () => closePeriod(sheetId, p.id, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+    },
+  });
+
+  return (
+    <tr data-testid={`period-row-${p.name}`}>
+      <td data-testid="period-name">{p.name}</td>
+      <td data-testid="period-from">{p.from}</td>
+      <td data-testid="period-to">{p.to}</td>
+      <td data-testid="period-due-total">{fromCents(dueTotal)}</td>
+      <td data-testid="period-closed">{p.closed ? 'yes' : 'no'}</td>
+      <td>
+        <button
+          type="button"
+          data-testid="period-close"
+          disabled={close.isPending}
+          onClick={() => {
+            close.reset();
+            close.mutate();
+          }}
+        >
+          Close
+        </button>
+        {close.isError && (
+          <span data-testid="period-error" role="alert">
+            The period is already closed.
+          </span>
+        )}
+      </td>
+    </tr>
   );
 }
 

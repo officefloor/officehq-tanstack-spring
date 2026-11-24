@@ -16,4 +16,11 @@ public interface PeriodRepository extends JpaRepository<Period, Long> {
     @Query("select count(p) > 0 from Period p where p.sheetId = :sheetId"
             + " and p.fromDate <= :to and p.toDate >= :from")
     boolean overlaps(String sheetId, LocalDate from, LocalDate to);
+
+    java.util.Optional<Period> findByIdAndSheetId(Long id, String sheetId);
+
+    /** Whether the date falls inside one of the sheet's closed periods. */
+    @Query("select count(p) > 0 from Period p where p.sheetId = :sheetId and p.closed = true"
+            + " and p.fromDate <= :date and p.toDate >= :date")
+    boolean closedOn(String sheetId, LocalDate date);
 }

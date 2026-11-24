@@ -23,9 +23,10 @@ import org.springframework.web.bind.annotation.RestController;
 public class PeriodController {
 
     /** A period as the screen shows it: its name and its dates as YYYY-MM-DD. */
-    public record PeriodView(long id, String name, LocalDate from, LocalDate to) {
+    public record PeriodView(long id, String name, LocalDate from, LocalDate to, boolean closed, String closedTotal) {
         static PeriodView of(Period p) {
-            return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate());
+            return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(),
+                    p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString());
         }
     }
 
@@ -55,5 +56,14 @@ public class PeriodController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid PeriodRequest body) {
         return PeriodView.of(service.add(sheetId, user.trim(), body.name(), body.from(), body.to()));
+    }
+
+    /** Closes the period, fixing its due-total; refused (409) when it is already closed. */
+    @PostMapping("/{id}/close")
+    public PeriodView close(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        return PeriodView.of(service.close(sheetId, user.trim(), id));
     }
 }

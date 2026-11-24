@@ -77,7 +77,7 @@ export function PersonClaims({ sheetId, personId, claims, rates, grade }: {
         </button>
         {save.isError && (
           <span data-testid="claim-form-error" role="alert">
-            A claim needs an amount of 0.00 or more with up to two decimals.
+            A claim needs an amount of 0.00 or more with up to two decimals, and a date outside any closed period.
           </span>
         )}
       </form>
@@ -163,9 +163,11 @@ function ClaimRow({ sheetId, claim: c, rates, grade, editing, onEdit, onCancel }
       ))}
       {status.isError && (
         <span data-testid="claim-error" role="alert">
-          {status.variables === 'settle' && c.status === 'OPEN' && c.openedBy === user
-            ? 'The user who opened a claim cannot settle it.'
-            : `A ${c.status} claim cannot be changed that way.`}
+          {periodOf(periods, c.date)?.closed
+            ? 'A claim dated in a closed period cannot be changed.'
+            : status.variables === 'settle' && c.status === 'OPEN' && c.openedBy === user
+              ? 'The user who opened a claim cannot settle it.'
+              : `A ${c.status} claim cannot be changed that way.`}
         </span>
       )}
     </li>
