@@ -10,7 +10,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /** A person's plan: a claim of the amount is due on the start date, then every {@code every} days,
- *  up to the end date. */
+ *  up to the end date; or, for a monthly plan, on day {@code day} of every month from the start's
+ *  month (a day beyond the month's length falling on its last day, dates before the start left out). */
 @Entity
 @Table(name = "plan")
 public class Plan {
@@ -31,20 +32,25 @@ public class Plan {
     @Column(name = "start_date", nullable = false)
     private LocalDate start;
 
-    @Column(name = "every_days", nullable = false)
-    private int every;
+    @Column(name = "every_days")
+    private Integer every;
+
+    @Column(name = "day_of_month")
+    private Integer day;
 
     @Column(name = "end_date", nullable = false)
     private LocalDate end;
 
     protected Plan() {}
 
-    public Plan(String sheetId, long personId, BigDecimal amount, LocalDate start, int every, LocalDate end) {
+    public Plan(String sheetId, long personId, BigDecimal amount, LocalDate start, Integer every, Integer day,
+            LocalDate end) {
         this.sheetId = sheetId;
         this.personId = personId;
         this.amount = amount;
         this.start = start;
         this.every = every;
+        this.day = day;
         this.end = end;
     }
 
@@ -58,7 +64,29 @@ public class Plan {
 
     public LocalDate getStart() { return start; }
 
-    public int getEvery() { return every; }
+    /** Every N days; null for a monthly plan. */
+    public Integer getEvery() { return every; }
+
+    /** The day of the month (1 to 31) of a monthly plan; null for an every-N-days plan. */
+    public Integer getDay() { return day; }
+
+    /** The plan dates from the start up to and including {@code last}, in order. */
+    public java.util.List<LocalDate> dates(LocalDate last) {
+        java.util.List<LocalDate> out = new java.util.ArrayList<>();
+        if (day != null) {
+            for (java.time.YearMonth m = java.time.YearMonth.from(start); !m.atDay(1).isAfter(last); m = m.plusMonths(1)) {
+                LocalDate d = m.atDay(Math.min(day, m.lengthOfMonth()));
+                if (!d.isBefore(start) && !d.isAfter(last)) {
+                    out.add(d);
+                }
+            }
+        } else {
+            for (LocalDate d = start; !d.isAfter(last); d = d.plusDays(every)) {
+                out.add(d);
+            }
+        }
+        return out;
+    }
 
     public LocalDate getEnd() { return end; }
 }

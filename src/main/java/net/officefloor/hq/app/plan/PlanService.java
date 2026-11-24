@@ -53,25 +53,35 @@ public class PlanService {
         return planClaims.countByPlanId(planId);
     }
 
-    /** Adds a plan for a person on the sheet; a blank start takes the sheet's today. Refused (409)
-     *  when the end is before the start, or the interval is under 1 day. */
+    /** Adds a plan for a person on the sheet; a blank start takes the sheet's today. It repeats either
+     *  every N days or monthly on a day of the month, exactly one of the two. Refused (409) when the end
+     *  is before the start, the interval is under 1 day, the day is not 1 to 31, or neither or both
+     *  are given. */
     @Transactional
-    public Plan add(String sheetId, String user, long personId, BigDecimal amount, LocalDate start, int every,
-            LocalDate end) {
+    public Plan add(String sheetId, String user, long personId, BigDecimal amount, LocalDate start, Integer every,
+            Integer day, LocalDate end) {
         LocalDate today = sheets.lock(sheetId, user).getToday();
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         LocalDate from = start != null ? start : today;
-        if (every < 1) {
+        if ((every == null) == (day == null)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a plan repeats either every N days or on a day of the month");
+        }
+        if (every != null && every < 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "a plan repeats every 1 day or more");
+        }
+        if (day != null && (day < 1 || day > 31)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a plan's day of the month is 1 to 31");
         }
         if (end.isBefore(from)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "a plan's end may not be before its start");
         }
-        Plan saved = plans.saveAndFlush(new Plan(sheetId, personId, amount.setScale(2), from, every, end));
+        Plan saved = plans.saveAndFlush(new Plan(sheetId, personId, amount.setScale(2), from, every, day, end));
         audit.recordChange("PLAN_ADDED sheet=" + sheetId + " by=" + user + " name=" + person.getName()
                 + " amount=" + saved.getAmount().setScale(2).toPlainString() + " start=" + saved.getStart()
-                + " every=" + saved.getEvery() + " end=" + saved.getEnd());
+                + (saved.getDay() != null ? " day=" + saved.getDay() : " every=" + saved.getEvery())
+                + " end=" + saved.getEnd());
         return saved;
     }
 
@@ -80,7 +90,8 @@ public class PlanService {
 
     /**
      * For every plan on the sheet, in the order they were added, a DRAFT claim of the plan's amount,
-     * dated the plan date with an empty note, for each plan date (the start, then every N days) up to
+     * dated the plan date with an empty note, for each plan date (the start, then every N days; or the
+     * day of the month in each month from the start's month, not before the start) up to
      * the plan's end and the sheet's today that has no claim from the plan yet. Each claim is added
      * as the claim form would, in its own change: a date the form refuses is skipped (writing
      * nothing) and tried again next time.
@@ -90,7 +101,7 @@ public class PlanService {
         int made = 0;
         for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {
             LocalDate last = plan.getEnd().isBefore(today) ? plan.getEnd() : today;
-            for (LocalDate d = plan.getStart(); !d.isAfter(last); d = d.plusDays(plan.getEvery())) {
+            for (LocalDate d : plan.dates(last)) {
                 if (planClaims.existsByPlanIdAndDate(plan.getId(), d)) {
                     continue;
                 }

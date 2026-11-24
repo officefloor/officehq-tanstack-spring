@@ -5,11 +5,12 @@ import { useCurrentUser } from '../session/session';
 import { addPlan, plansKey, usePlans } from './plans';
 import type { PlanInput } from './plans';
 
-const EMPTY: PlanInput = { amount: '', start: '', every: '', end: '' };
+const EMPTY: PlanInput = { amount: '', start: '', every: '', day: '', end: '' };
 
 // A person's plans, each with how many claims it has made so far, and a form adding one: an
-// amount, a start (blank: the sheet's today), every N days and an end. A bad amount or interval, or
-// an end before the start, is refused with the error beside the form.
+// amount, a start (blank: the sheet's today), every N days or a day of the month, and an end. A bad
+// amount, interval or day, neither or both of an interval and a day, or an end before the start, is
+// refused with the error beside the form.
 export function PersonPlans({ sheetId, personId }: { sheetId: string; personId: number }) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
@@ -33,8 +34,12 @@ export function PersonPlans({ sheetId, personId }: { sheetId: string; personId: 
         {plans.map((p) => (
           <li key={p.id} data-testid={`plan-row-${p.id}`}>
             <span data-testid="plan-amount-shown">{p.amount}</span>{' from '}
-            <span data-testid="plan-start">{p.start}</span>{' every '}
-            <span data-testid="plan-every">{p.every}</span>{' days to '}
+            <span data-testid="plan-start">{p.start}</span>
+            {p.day != null ? (
+              <>{' monthly on day '}<span data-testid="plan-day">{p.day}</span>{' to '}</>
+            ) : (
+              <>{' every '}<span data-testid="plan-every">{p.every}</span>{' days to '}</>
+            )}
             <span data-testid="plan-end">{p.end}</span>{' · made '}
             <span data-testid="plan-generated">{p.generated}</span>
           </li>
@@ -55,7 +60,9 @@ export function PersonPlans({ sheetId, personId }: { sheetId: string; personId: 
         <input data-testid="plan-form-start" type="date" aria-label="Plan start" value={form.start}
           onChange={(e) => change({ start: e.target.value })} />{' '}
         <input data-testid="plan-form-every" placeholder="Every N days" aria-label="Plan every N days" value={form.every}
-          onChange={(e) => change({ every: e.target.value })} />{' '}
+          onChange={(e) => change({ every: e.target.value })} />{' or '}
+        <input data-testid="plan-form-day" placeholder="Day of month" aria-label="Plan day of the month" value={form.day}
+          onChange={(e) => change({ day: e.target.value })} />{' '}
         <input data-testid="plan-form-end" type="date" aria-label="Plan end" value={form.end}
           onChange={(e) => change({ end: e.target.value })} />{' '}
         <button type="submit" data-testid="plan-form-submit" disabled={add.isPending}>
@@ -63,8 +70,8 @@ export function PersonPlans({ sheetId, personId }: { sheetId: string; personId: 
         </button>
         {add.isError && (
           <span data-testid="plan-error" role="alert">
-            A plan needs an amount of 0.00 or more with up to two decimals, every N days as a whole number
-            of at least 1, and an end not before its start.
+            A plan needs an amount of 0.00 or more with up to two decimals, either every N days as a whole
+            number of at least 1 or a day of the month from 1 to 31, and an end not before its start.
           </span>
         )}
       </form>

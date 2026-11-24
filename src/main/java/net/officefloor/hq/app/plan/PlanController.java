@@ -29,15 +29,16 @@ public class PlanController {
 
     /** A plan as the screen shows it: the amount with two decimals, dates as YYYY-MM-DD, and how
      *  many claims it has made so far. */
-    public record PlanView(long id, long personId, String amount, LocalDate start, int every, LocalDate end,
-            long generated) {}
+    public record PlanView(long id, long personId, String amount, LocalDate start, Integer every, Integer day,
+            LocalDate end, long generated) {}
 
-    /** The amount (as for a claim, not negative), the start (blank: the sheet's today), the interval
-     *  in whole days (1 or more) and the end (required). */
+    /** The amount (as for a claim, not negative), the start (blank: the sheet's today), either the
+     *  interval in whole days (1 or more) or the day of the month (1 to 31), and the end (required). */
     public record PlanRequest(
             @NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal amount,
             LocalDate start,
-            @NotNull @Min(1) @Max(100000) Integer every,
+            @Min(1) @Max(100000) Integer every,
+            @Min(1) @Max(31) Integer day,
             @NotNull LocalDate end) {}
 
     private final PlanService service;
@@ -48,7 +49,7 @@ public class PlanController {
 
     private PlanView view(Plan p) {
         return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2).toPlainString(), p.getStart(),
-                p.getEvery(), p.getEnd(), service.generated(p.getId()));
+                p.getEvery(), p.getDay(), p.getEnd(), service.generated(p.getId()));
     }
 
     @GetMapping("/plans")
@@ -65,7 +66,7 @@ public class PlanController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid PlanRequest body) {
         return view(service.add(sheetId, user.trim(), personId, body.amount(), body.start(), body.every(),
-                body.end()));
+                body.day(), body.end()));
     }
 
     /** Makes the DRAFT claims the sheet's plans call for: how many were made. */
