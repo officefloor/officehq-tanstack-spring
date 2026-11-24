@@ -6,7 +6,11 @@ import { sheetKey } from '../sheet/sheet';
 export const GRADES = ['A', 'B', 'C'] as const;
 
 /** A person on a sheet, as the store holds them. */
-export type Person = { id: number; name: string; grade: string; version: number };
+export type Person = {
+  id: number; name: string; grade: string; version: number;
+  /** How many statements were taken for them, and the last one's due-total (null: none or n/a) and date. */
+  statementCount: number; statedTotal: string | null; statementDate: string | null;
+};
 /** `version` is the version of the person the editor loaded; a save from an older one is refused. */
 export type PersonInput = { name: string; grade: string; version?: number };
 
@@ -21,6 +25,11 @@ export function addPerson(sheetId: string, p: PersonInput, user: string): Promis
 
 export function updatePerson(sheetId: string, id: number, p: PersonInput, user: string): Promise<Person> {
   return putJson<Person>(`${base(sheetId)}/${id}`, p, asUser(user));
+}
+
+/** Takes a statement for the person: records their due-total and binds their counting claims. */
+export function takeStatement(sheetId: string, id: number, user: string): Promise<unknown> {
+  return postJson<unknown>(`${base(sheetId)}/${id}/statement`, {}, asUser(user));
 }
 
 /** The sheet's people, in the order they were added. */

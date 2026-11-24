@@ -6,9 +6,9 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { useSheetToday } from '../sheet/sheet';
-import { GRADES, addPerson, peopleKey, updatePerson, usePeople } from './people';
+import { GRADES, addPerson, peopleKey, takeStatement, updatePerson, usePeople } from './people';
 import type { Person, PersonInput } from './people';
-import { claimed, personDueCents, useClaims } from '../claims/claims';
+import { claimed, claimsKey, personDueCents, useClaims } from '../claims/claims';
 import { PersonClaims } from '../claims/PersonClaims';
 import { showDue, useRates } from '../rates/rates';
 
@@ -118,6 +118,7 @@ function People({ sheetId }: { sheetId: string }) {
             <th>Claimed</th>
             <th>Due total</th>
             <th />
+            <th>Statements</th>
             <th>Claims</th>
           </tr>
         </thead>
@@ -137,6 +138,9 @@ function People({ sheetId }: { sheetId: string }) {
                 </button>
               </td>
               <td>
+                <PersonStatement sheetId={sheetId} person={p} />
+              </td>
+              <td>
                 <PersonClaims sheetId={sheetId} personId={p.id} claims={own} rates={rates} grade={p.grade} />
               </td>
             </tr>
@@ -145,6 +149,50 @@ function People({ sheetId }: { sheetId: string }) {
         </tbody>
       </table>
     </section>
+  );
+}
+
+// A person's statements: how many were taken, the last one's due-total and date, and the button that
+// takes the next one (recording their due-total and binding their counting claims to their figures).
+function PersonStatement({ sheetId, person: p }: { sheetId: string; person: Person }) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const statement = useMutation({
+    mutationFn: () => takeStatement(sheetId, p.id, user),
+    // The statement changes the person and their claims: re-read both.
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+      ]);
+    },
+  });
+  return (
+    <>
+      Taken <span data-testid="person-statement-count">{p.statementCount}</span>
+      {', last '}
+      <span data-testid="person-stated-total">
+        {p.statementCount === 0 ? '' : (p.statedTotal ?? 'n/a')}
+      </span>
+      {' on '}
+      <span data-testid="person-statement-date">{p.statementDate ?? ''}</span>{' '}
+      <button
+        type="button"
+        data-testid="person-statement"
+        disabled={statement.isPending}
+        onClick={() => {
+          statement.reset();
+          statement.mutate();
+        }}
+      >
+        Statement
+      </button>
+      {statement.isError && (
+        <span data-testid="person-error" role="alert">
+          The statement could not be taken.
+        </span>
+      )}
+    </>
   );
 }
 

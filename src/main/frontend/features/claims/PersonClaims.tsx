@@ -125,6 +125,7 @@ function ClaimRow({ sheetId, claim: c, rates, grade, editing, onEdit, onCancel }
       <span data-testid="claim-date">{c.date}</span>{' '}
       <span data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</span>{' '}
       <span data-testid="claim-due">{showDue(claimDueCents(c, rates, grade))}</span>{' '}
+      <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}
       <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
       <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}

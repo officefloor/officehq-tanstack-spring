@@ -12,6 +12,9 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     /** The sheet's claims, newest first. */
     List<Claim> findBySheetIdOrderByIdDesc(String sheetId);
 
+    /** A person's claims, newest first. */
+    List<Claim> findBySheetIdAndPersonIdOrderByIdDesc(String sheetId, Long personId);
+
     Optional<Claim> findByIdAndSheetId(Long id, String sheetId);
 
     /** The claim, locked until the transaction ends, so two status changes cannot both pass the check. */

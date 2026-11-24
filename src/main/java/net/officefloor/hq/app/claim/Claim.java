@@ -51,6 +51,14 @@ public class Claim {
     @Column(name = "opened_by")
     private String openedBy;
 
+    /** Whether the claim is bound by its person's last statement to the figure it had then. */
+    @Column(name = "stated", nullable = false)
+    private boolean stated;
+
+    /** The figure the claim was bound to by its person's last statement; none if unbound or n/a then. */
+    @Column(name = "stated_due", precision = 14, scale = 2)
+    private BigDecimal statedDue;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -90,6 +98,14 @@ public class Claim {
     public BigDecimal getSettledDue() { return settledDue; }
 
     public void setSettledDue(BigDecimal settledDue) { this.settledDue = settledDue; }
+
+    public boolean isStated() { return stated; }
+
+    public void setStated(boolean stated) { this.stated = stated; }
+
+    public BigDecimal getStatedDue() { return statedDue; }
+
+    public void setStatedDue(BigDecimal statedDue) { this.statedDue = statedDue; }
 
     public String getOpenedBy() { return openedBy; }
 

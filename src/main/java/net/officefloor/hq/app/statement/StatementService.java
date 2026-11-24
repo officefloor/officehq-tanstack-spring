@@ -1,0 +1,93 @@
+package net.officefloor.hq.app.statement;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.person.Person;
+import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.rate.Rate;
+import net.officefloor.hq.app.rate.RateRepository;
+import net.officefloor.hq.app.sheet.SheetService;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class StatementService {
+
+    private final StatementRepository statements;
+    private final PersonRepository people;
+    private final ClaimRepository claims;
+    private final RateRepository rates;
+    private final SheetService sheets;
+    private final Audit audit;
+
+    public StatementService(StatementRepository statements, PersonRepository people, ClaimRepository claims,
+            RateRepository rates, SheetService sheets, Audit audit) {
+        this.statements = statements;
+        this.people = people;
+        this.claims = claims;
+        this.rates = rates;
+        this.sheets = sheets;
+        this.audit = audit;
+    }
+
+    /**
+     * Takes a statement for the person: records their due-total now, binds each of their counting
+     * claims to the figure it has now, and unbinds each of their claims that does not count.
+     */
+    @Transactional
+    public Statement take(String sheetId, String user, long personId) {
+        LocalDate today = sheets.today(sheetId, user);
+        // Locked until the transaction ends, so two statements for the person do not interleave.
+        Person person = people.findForUpdate(personId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        List<Claim> own = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId);
+        BigDecimal total = BigDecimal.ZERO.setScale(2);
+        boolean anyFixed = false;
+        int count = 0;
+        for (Claim claim : own) {
+            if (!claim.getStatus().counts()) {
+                claim.setStated(false);
+                claim.setStatedDue(null);
+                continue;
+            }
+            Optional<BigDecimal> figure = figure(sheetId, person, claim);
+            if (claim.getSettledDue() != null || (claim.isStated() && claim.getStatedDue() != null)) {
+                anyFixed = true;
+            }
+            total = total.add(figure.orElse(BigDecimal.ZERO));
+            claim.setStated(true);
+            claim.setStatedDue(figure.orElse(null));
+            count++;
+        }
+        // As on screen: n/a when the grade has no rate today, unless a counted claim keeps a fixed figure.
+        BigDecimal dueTotal = anyFixed || rates.findInForce(sheetId, person.getGrade(), today).isPresent()
+                ? total : null;
+        claims.saveAllAndFlush(own);
+        Statement saved = statements.saveAndFlush(new Statement(sheetId, personId, today, dueTotal, count, user));
+        audit.recordChange("STATEMENT sheet=" + sheetId + " by=" + user + " name=" + person.getName()
+                + " due-total=" + (dueTotal == null ? "n/a" : dueTotal.toPlainString()) + " claims=" + count);
+        return saved;
+    }
+
+    /** A claim's figure now: fixed when settled, bound when stated, else live at its grade's rate in
+     *  force on its date (empty: n/a). */
+    private Optional<BigDecimal> figure(String sheetId, Person person, Claim claim) {
+        if (claim.getSettledDue() != null) {
+            return Optional.of(claim.getSettledDue());
+        }
+        if (claim.isStated()) {
+            return Optional.ofNullable(claim.getStatedDue());
+        }
+        return rates.findInForce(sheetId, person.getGrade(), claim.getDate())
+                .map(Rate::getPct)
+                .map(pct -> claim.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN));
+    }
+}

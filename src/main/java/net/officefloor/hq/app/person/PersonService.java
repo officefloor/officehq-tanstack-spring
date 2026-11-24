@@ -1,6 +1,10 @@
 package net.officefloor.hq.app.person;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import net.officefloor.hq.app.statement.Statement;
+import net.officefloor.hq.app.statement.StatementRepository;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -15,10 +19,12 @@ public class PersonService {
 
     private final PersonRepository people;
     private final SheetService sheets;
+    private final StatementRepository statements;
     private final Audit audit;
 
-    public PersonService(PersonRepository people, SheetService sheets, Audit audit) {
+    public PersonService(PersonRepository people, StatementRepository statements, SheetService sheets, Audit audit) {
         this.people = people;
+        this.statements = statements;
         this.sheets = sheets;
         this.audit = audit;
     }
@@ -27,6 +33,22 @@ public class PersonService {
     public List<Person> list(String sheetId, String user) {
         sheets.load(sheetId, user);
         return people.findBySheetIdOrderByIdAsc(sheetId);
+    }
+
+    /** How many statements were taken for a person, and the last one (null when none). */
+    public record Statements(int count, Statement last) {
+        public static final Statements NONE = new Statements(0, null);
+    }
+
+    /** The statements taken on the sheet, by person id. */
+    @Transactional
+    public Map<Long, Statements> statements(String sheetId, String user) {
+        sheets.load(sheetId, user);
+        Map<Long, Statements> byPerson = new HashMap<>();
+        for (Statement s : statements.findBySheetIdOrderByIdAsc(sheetId)) {
+            byPerson.merge(s.getPersonId(), new Statements(1, s), (was, now) -> new Statements(was.count() + 1, s));
+        }
+        return byPerson;
     }
 
     @Transactional

@@ -93,8 +93,8 @@ public class ClaimService {
         }
         if (next == ClaimStatus.SETTLED) {
             // Settling fixes the due at the grade's rate in force on the claim's date; with no such
-            // rate it stays live (n/a).
-            claim.setSettledDue(rates.findInForce(sheetId, person.getGrade(), claim.getDate())
+            // rate it stays live (n/a). A claim bound by a statement fixes the figure it was bound to.
+            claim.setSettledDue(claim.isStated() ? claim.getStatedDue() : rates.findInForce(sheetId, person.getGrade(), claim.getDate())
                     .map(Rate::getPct)
                     .map(pct -> claim.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
                     .orElse(null));

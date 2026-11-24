@@ -5,7 +5,11 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import net.officefloor.hq.app.person.PersonService.Statements;
+import net.officefloor.hq.app.statement.Statement;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,9 +26,19 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/sheets/{sheetId}/people")
 public class PersonController {
 
-    public record PersonView(long id, String name, String grade, long version) {
+    /** A person as the screen shows them, with how many statements were taken for them and the last
+     *  one's due-total (null when none, or n/a) and date (null when none). */
+    public record PersonView(long id, String name, String grade, long version, int statementCount,
+            String statedTotal, LocalDate statementDate) {
+        static PersonView of(Person p, Statements s) {
+            Statement last = s.last();
+            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(), s.count(),
+                    last == null || last.getDueTotal() == null ? null : last.getDueTotal().setScale(2).toPlainString(),
+                    last == null ? null : last.getTakenOn());
+        }
+
         static PersonView of(Person p) {
-            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion());
+            return of(p, Statements.NONE);
         }
     }
 
@@ -44,7 +58,11 @@ public class PersonController {
     public List<PersonView> list(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
-        return service.list(sheetId, user.trim()).stream().map(PersonView::of).toList();
+        String by = user.trim();
+        Map<Long, Statements> statements = service.statements(sheetId, by);
+        return service.list(sheetId, by).stream()
+                .map(p -> PersonView.of(p, statements.getOrDefault(p.getId(), Statements.NONE)))
+                .toList();
     }
 
     @PostMapping
@@ -61,6 +79,7 @@ public class PersonController {
             @PathVariable long id,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid PersonRequest body) {
-        return PersonView.of(service.update(sheetId, user.trim(), id, body.name(), body.grade(), body.version()));
+        Person saved = service.update(sheetId, user.trim(), id, body.name(), body.grade(), body.version());
+        return PersonView.of(saved, service.statements(sheetId, user.trim()).getOrDefault(id, Statements.NONE));
     }
 }

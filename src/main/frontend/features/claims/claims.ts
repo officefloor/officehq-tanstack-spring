@@ -15,6 +15,8 @@ export type ClaimAction = 'open' | 'settle' | 'void';
 export type Claim = {
   id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: number | null;
   settledDue: string | null; openedBy: string | null;
+  /** Whether the person's last statement bound the claim, and the figure it bound it to (null: n/a). */
+  stated: boolean; statedDue: string | null;
 };
 /** What the claim form submits; a blank date takes the sheet's today (decided by the server). */
 export type ClaimInput = { amount: string; date: string; note: string };
@@ -67,18 +69,21 @@ export function claimed(claims: Claim[]): string {
   return (claims.filter(counts).reduce((sum, c) => sum + cents(c.amount), 0) / 100).toFixed(2);
 }
 
-/** A claim's due in cents: the figure fixed when it was settled, else live at the grade's rate in
+/** A claim's due in cents: the figure fixed when it was settled, else the figure its person's last
+ *  statement bound it to, else live at the grade's rate in
  *  force on the claim's date (n/a without one). */
 export function claimDueCents(c: Claim, rates: Rate[] | undefined, grade: string): bigint | undefined {
-  return c.settledDue != null ? hundredths(c.settledDue) : dueCents(c.amount, rateOn(rates, grade, c.date));
+  if (c.settledDue != null) return hundredths(c.settledDue);
+  if (c.stated) return c.statedDue != null ? hundredths(c.statedDue) : undefined;
+  return dueCents(c.amount, rateOn(rates, grade, c.date));
 }
 
 
 /** A person's due-total in cents: the sum of their counted claims' already-rounded figures (a claim
  *  with no figure is skipped), 0 with nothing that counts. n/a when the grade has no rate in force
- *  on the sheet's today, unless a counted settled claim keeps a frozen figure. */
+ *  on the sheet's today, unless a counted claim keeps a fixed figure (settled, or bound by a statement). */
 export function personDueCents(own: Claim[], rates: Rate[] | undefined, grade: string, today: string): bigint | undefined {
   const counted = own.filter(counts);
-  if (rateOn(rates, grade, today) === undefined && !counted.some((c) => c.settledDue != null)) return undefined;
+  if (rateOn(rates, grade, today) === undefined && !counted.some((c) => c.settledDue != null || (c.stated && c.statedDue != null))) return undefined;
   return counted.reduce((sum, c) => sum + (claimDueCents(c, rates, grade) ?? 0n), 0n);
 }
