@@ -292,3 +292,18 @@ export function agedDueCents(claims: Claim[], today: string, dueOf: (c: Claim) =
   }
   return aged;
 }
+
+/** A person's due in cents split by status: the settled-total (their SETTLED claims that count, at
+ *  their frozen figures, corrections included) and the open-total (their OPEN and PENDING claims that
+ *  count). Pass only the claims that count (see liveClaims): a held, deferred or retired-and-excluded
+ *  claim is left out as it is from the due-total. The two add up to the untrimmed due-total before the
+ *  cap; a claim with no figure is skipped. */
+export function settledOpenCents(claims: Claim[], dueOf: (c: Claim) => bigint | undefined): { settled: bigint; open: bigint } {
+  let settled = 0n;
+  let open = 0n;
+  for (const c of claims) {
+    if (c.status === 'SETTLED') settled += dueOf(c) ?? 0n;
+    else if (isOpen(c)) open += dueOf(c) ?? 0n;
+  }
+  return { settled, open };
+}

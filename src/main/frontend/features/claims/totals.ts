@@ -2,7 +2,7 @@ import { liveClaims, usePeople } from '../people/people';
 import { useRates } from '../rates/rates';
 import { useSheetToday } from '../sheet/sheet';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
-import { cappedCents, claimDueCents, overdue, personDueCents, useClaims } from './claims';
+import { cappedCents, claimDueCents, overdue, personDueCents, settledOpenCents, useClaims } from './claims';
 import type { Claim } from './claims';
 
 /** Every claim status, in the order shown. */
@@ -50,5 +50,14 @@ export function useSheetTotals(sheetId: string) {
   // Every person's overdue-total is a figure (0 with nothing overdue).
   const overdueCents = trimmedSum(people.map((p) => overdue(claims.filter((c) => c.personId === p.id), today,
     (c) => claimDueCents(c, rates, p.grades, floor, lateTerms)).cents));
-  return { claims, dueCents, overdueCount: late.count, overdueCents };
+  // Everyone's settled- and open-totals simply added up (not trimmed).
+  let settledCents = 0n;
+  let openCents = 0n;
+  for (const p of people) {
+    const split = settledOpenCents(claims.filter((c) => c.personId === p.id),
+      (c) => claimDueCents(c, rates, p.grades, floor, lateTerms));
+    settledCents += split.settled;
+    openCents += split.open;
+  }
+  return { claims, dueCents, settledCents, openCents, overdueCount: late.count, overdueCents };
 }

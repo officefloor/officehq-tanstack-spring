@@ -19,6 +19,10 @@ function ClaimsRollup({ sheetId }: { sheetId: string }) {
         Overdue: <strong data-testid="rollup-overdue-count">{totals.overdueCount}</strong>, totalling{' '}
         <strong data-testid="rollup-overdue-total">{fromCents(totals.overdueCents)}</strong>
       </p>
+      <p>
+        Settled total: <strong data-testid="rollup-settled-total">{fromCents(totals.settledCents)}</strong>
+        {' · '}Open total: <strong data-testid="rollup-open-total">{fromCents(totals.openCents)}</strong>
+      </p>
     </section>
   );
 }

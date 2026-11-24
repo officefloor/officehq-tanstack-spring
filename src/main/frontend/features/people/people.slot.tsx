@@ -9,7 +9,7 @@ import { useSheetToday } from '../sheet/sheet';
 import { GRADES, addPatron, bulkGradePeople, backingCents, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, cancelStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
 import type { BulkGradeResult, Person, PersonInput } from './people';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
-import { agedDueCents, bulkOpenClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, pasteClaims, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
+import { agedDueCents, bulkOpenClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
 import type { BulkOpenResult, BulkSettleResult, PasteResult, QuickAddInput } from '../claims/claims';
 import { PersonClaims } from '../claims/PersonClaims';
 import { fromCents, showDue, useRates } from '../rates/rates';
@@ -235,6 +235,8 @@ function People({ sheetId }: { sheetId: string }) {
             {periods.map((pd) => (
               <th key={pd.id}>Due {pd.name}</th>
             ))}
+            <th>Settled total</th>
+            <th>Open total</th>
             <th>Excess</th>
             <th>Aged 0–30</th>
             <th>Aged 31–60</th>
@@ -264,6 +266,7 @@ function People({ sheetId }: { sheetId: string }) {
             // The due-total is the sum of the counted claims' rounded figures (see personDueCents).
             const late = overdue(live, today, (c) => claimDueCents(c, rates, p.grades, floor, lateTerms));
             const aged = agedDueCents(live, today, (c) => claimDueCents(c, rates, p.grades, floor, lateTerms));
+            const split = settledOpenCents(live, (c) => claimDueCents(c, rates, p.grades, floor, lateTerms));
             return (
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td>
@@ -285,6 +288,8 @@ function People({ sheetId }: { sheetId: string }) {
                   {fromCents(personPeriodDueCents(pd, p, own, rates, floor, lateTerms, today))}
                 </td>
               ))}
+              <td data-testid="person-settled-total">{fromCents(split.settled)}</td>
+              <td data-testid="person-open-total">{fromCents(split.open)}</td>
               <td data-testid="person-excess">{fromCents(excessById.get(p.id) ?? 0n)}</td>
               <td data-testid="person-aged-0-30">{fromCents(aged[0])}</td>
               <td data-testid="person-aged-31-60">{fromCents(aged[1])}</td>
