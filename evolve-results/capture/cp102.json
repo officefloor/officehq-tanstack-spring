@@ -1,0 +1,64 @@
+{
+  "checkpoint": 102,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp102_aliases",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A person may have aliases: an entry and an add button on the row (PERSON_ALIAS_ADDED name=<name>\nalias=<alias>; a blank alias is refused with an error on the row). Aliases share the names'\nuniqueness: an alias must not equal, as names are compared, any name or alias on the sheet, and a\nnew name or renaming must not equal any alias. The quick-add bar and the paste box find a person by\nan alias as well as by the name. Show the person's aliases, sorted as names are compared, comma and\nspace separated.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA person may have aliases: an entry and an add button on the row (PERSON_ALIAS_ADDED name=<name>\nalias=<alias>; a blank alias is refused with an error on the row). Aliases share the names'\nuniqueness: an alias must not equal, as names are compared, any name or alias on the sheet, and a\nnew name or renaming must not equal any alias. The quick-add bar and the paste box find a person by\nan alias as well as by the name. Show the person's aliases, sorted as names are compared, comma and\nspace separated.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "0112932d33b8b47efb18182fe12c64d130d7b5ed",
+  "reset_sha": "",
+  "preagent_sha": "2114b349bd8d7475f4c391af01c8b6205ac9f61e",
+  "prev_sha": "2114b349bd8d7475f4c391af01c8b6205ac9f61e",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.2714428000000002,
+    "input_tokens": 58,
+    "output_tokens": 14504,
+    "cache_read_tokens": 1733374,
+    "cache_creation_tokens": 79307,
+    "num_turns": 30,
+    "duration_ms": 504868,
+    "duration_api_ms": 136924,
+    "model": "claude-opus-5-5",
+    "session_id": "188c89bf-120e-4ab2-9958-71fafd4a0259",
+    "stop_reason": "success",
+    "result_text": "Aliases are in, and `bin/e2e` passes all 4 tests in the spec.\n\n**What I built**\n- **Stored data:** a new migration, `V61__person_alias.sql`, adds a `person_alias` table. Aliases are stored trimmed, and the database rejects the same alias twice on a sheet regardless of case.\n- **Server:**\n  - `POST /api/sheets/{id}/people/{pid}/aliases` adds an alias. A blank alias is refused (400). An alias that matches any name or alias on the sheet, ignoring case and surrounding spaces, is refused (409). A refusal writes nothing.\n  - An accepted alias writes `PERSON_ALIAS_ADDED sheet=\u2026 by=\u2026 name=<name> alias=<alias>` to the audit file.\n  - Adding or renaming a person is now also refused if the new name matches any alias on the sheet.\n  - `PersonService.findByNameOrAlias` looks up the name first, then aliases. The quick-add bar and the paste box both use it.\n  - The person data sent to the screen now includes the person's aliases.\n- **Screen:** each person's row has an Aliases column showing `person-aliases`, sorted ignoring case and separated by \", \". Next to it are an input (`person-alias-input`) and an add button (`person-alias-add`). A refused alias shows the row's `person-error`, which clears on the next action or edit, like the row's other actions.\n\n**One change outside aliases.** Scenario 2 failed on an older feature. It expects a claim that was deferred and then voided to still show `claim-deferred` = \"yes\" until its deferred-until date. The app only showed OPEN claims as deferred. I changed only what is shown, in `ClaimController.ClaimView.of`: a voided claim now shows as deferred until that date. Voided claims don't count in any total, so no figures change, and the server's deferral logic is untouched. You may want to check this matches the intended behaviour.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.2714428000000002,
+        "num_turns": 30,
+        "duration_ms": 504868,
+        "duration_api_ms": 136924,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp102.agent.jsonl",
+  "agent_diff_file": "cp102.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
