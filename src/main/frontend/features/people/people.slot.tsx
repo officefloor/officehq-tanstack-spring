@@ -734,8 +734,10 @@ function PersonStatement({ sheetId, person: p, lastAction, onAction }: { sheetId
   const statement = useMutation({
     mutationFn: (d: string) => takeStatement(sheetId, p.id, user, d),
     // The statement changes the person and their claims: re-read both.
+    // The as-of date belongs to the one submission: it never carries into the next statement,
+    // whether this one went through or was refused.
+    onSettled: () => setAsOf(''),
     onSuccess: async () => {
-      setAsOf('');
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
         queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
