@@ -1,0 +1,64 @@
+{
+  "checkpoint": 181,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp181_sheet-notes",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet has notes: a text and an add button (NOTE_ADDED text=<text>; a blank note is refused with\nan error beside the entry). Show the notes newest first as <sheet's today when added> <user>:\n<text>. Under an as-of date the list shows the notes added while the sheet's today was on or before\nthat date.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet has notes: a text and an add button (NOTE_ADDED text=<text>; a blank note is refused with\nan error beside the entry). Show the notes newest first as <sheet's today when added> <user>:\n<text>. Under an as-of date the list shows the notes added while the sheet's today was on or before\nthat date.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "8fbdcd40867d2783ab29dbe81036eb40ae917a23",
+  "reset_sha": "",
+  "preagent_sha": "e9c2d36335089f0d84c299d8195be2f6c06aa0dd",
+  "prev_sha": "e9c2d36335089f0d84c299d8195be2f6c06aa0dd",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5736814000000001,
+    "input_tokens": 26,
+    "output_tokens": 7957,
+    "cache_read_tokens": 413707,
+    "cache_creation_tokens": 41462,
+    "num_turns": 14,
+    "duration_ms": 266968,
+    "duration_api_ms": 65924,
+    "model": "claude-opus-5-5",
+    "session_id": "e25aed7f-2502-4ef4-8f3b-eac668fa767f",
+    "stop_reason": "success",
+    "result_text": "Sheet notes are in, and all 4 acceptance tests pass with `bin/e2e`.\n\n**What it does**\n- A Notes section on the main screen has a text box (`note-text`), an add button (`note-add`) and the list of notes (`note-line`).\n- Each note shows as `<sheet's today when added> <user>: <text>`, newest first.\n- A blank note shows `note-error` and saves nothing. The error clears as soon as you type or submit again.\n- Adding a note writes `NOTE_ADDED sheet=\u2026 by=\u2026 text=\u2026` to the audit file. When someone adds a note while covering for another steward, `for=<steward>` goes on the end of the line.\n- Viewers can't add notes, nor can anyone on an archived sheet or while viewing as of a date. The app's existing checks already refuse these, so I added no new code for them.\n- Under an as-of date, the list shows only notes added while the sheet's today was on or before that date. I filter on the stored date rather than relying only on the app's as-of rebuild, so the list stays right even if the sheet's today was moved backwards. The tests don't cover this filtering: they only check that the note list is empty in some views.\n\n**Files**\n- `src/main/resources/db/migration/V96__sheet_note.sql`: a new `sheet_note` table holding the sheet, the date added, who added it and the text.\n- `src/main/java/net/officefloor/hq/app/note/`: the server side (`SheetNote`, `SheetNoteRepository`, `SheetNoteService`, `SheetNoteController`) at `/api/sheets/{sheetId}/notes`.\n- `src/main/frontend/features/notes/notes.ts` and `notes.slot.tsx`: the screen.\n\nCopying a sheet does not copy its notes; the request didn't mention copying, so I left it out.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5736814000000001,
+        "num_turns": 14,
+        "duration_ms": 266968,
+        "duration_api_ms": 65924,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp181.agent.jsonl",
+  "agent_diff_file": "cp181.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
