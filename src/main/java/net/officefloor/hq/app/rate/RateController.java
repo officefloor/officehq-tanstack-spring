@@ -35,7 +35,7 @@ public class RateController {
     /** A rate as entered: a grade, an optional from-date, an optional to-date (not before the from-date) and a percent of 0.00 or more with up to two decimals. */
     public record RateRequest(
             @NotBlank @Size(max = 200) String user,
-            @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
             LocalDate from,
             LocalDate to,
             @NotNull @DecimalMin("0.00") @Digits(integer = 5, fraction = 2) BigDecimal rate) {
@@ -124,7 +124,7 @@ public class RateController {
     @GetMapping("/preview")
     public PreviewView preview(@PathVariable String sheetId, @RequestParam String user,
             @RequestParam String grade, @RequestParam String rate) {
-        if (!grade.matches("[ABC]") || !rate.trim().matches("\\d{1,5}(\\.\\d{1,2})?")) {
+        if (!grade.matches("[A-Z]{1,3}") || !rate.trim().matches("\\d{1,5}(\\.\\d{1,2})?")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a grade and a percent of 0.00 or more");
         }
         ClaimService.RatePreview p = claims.previewRate(sheetId.trim(), user.trim(), grade, new BigDecimal(rate.trim()));

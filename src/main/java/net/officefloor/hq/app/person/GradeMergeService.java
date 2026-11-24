@@ -2,7 +2,6 @@ package net.officefloor.hq.app.person;
 
 import java.time.LocalDate;
 import net.officefloor.hq.app.Audit;
-import net.officefloor.hq.app.grade.GradeService;
 import net.officefloor.hq.app.role.Role;
 import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.rollup.RollupService;
@@ -46,7 +45,7 @@ public class GradeMergeService {
     public Result merge(String sheetId, String user, String from, String into) {
         String f = from == null ? "" : from.trim();
         String i = into == null ? "" : into.trim();
-        if (!GradeService.GRADES.contains(f) || !GradeService.GRADES.contains(i)) {
+        if (!sheets.isGrade(sheetId, f) || !sheets.isGrade(sheetId, i)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a grade");
         }
         if (f.equals(i)) {

@@ -113,7 +113,7 @@ public class PersonImportService {
         if (grade.isEmpty()) {
             grade = defaultGrade;
         }
-        if (!grade.matches("[ABC]")) {
+        if (!grade.matches("[A-Z]{1,3}")) {
             throw refused("Not a grade: " + grade);
         }
         Integer terms = null;

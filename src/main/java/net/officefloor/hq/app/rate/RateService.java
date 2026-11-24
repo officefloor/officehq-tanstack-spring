@@ -91,6 +91,7 @@ public class RateService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A rate cannot end before it starts");
         }
         sheets.requireWriter(sheetId, user);
+        sheets.requireGrade(sheetId, grade);
         LocalDate today = sheets.load(sheetId, user).getToday();
         // Saved with a from-date on or after the sheet's today, the rate is forward-only: it
         // applies only to the claims added from now on.

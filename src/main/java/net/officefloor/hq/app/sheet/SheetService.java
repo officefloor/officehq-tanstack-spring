@@ -260,6 +260,25 @@ public class SheetService {
         return sheets.findById(sheetId).map(Sheet::getToday).orElseGet(() -> LocalDate.now(clock));
     }
 
+    /** Every grade on the sheet, in order (A, B and C on a sheet not yet started). */
+    @Transactional(readOnly = true)
+    public java.util.List<String> grades(String id) {
+        return sheets.findById(id).map(Sheet::gradeList).orElse(Sheet.BASE_GRADES);
+    }
+
+    /** Whether the code is a grade on the sheet. */
+    @Transactional(readOnly = true)
+    public boolean isGrade(String id, String grade) {
+        return grade != null && grades(id).contains(grade);
+    }
+
+    /** Refuses anything that is not a grade on the sheet. */
+    public void requireGrade(String id, String grade) {
+        if (!isGrade(id, grade)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a grade: " + grade);
+        }
+    }
+
     /** Whether the grade is retired on the sheet. */
     @Transactional(readOnly = true)
     public boolean isGradeRetired(String id, String grade) {

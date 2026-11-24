@@ -3,9 +3,10 @@ import type { FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
+import { useGradeCodes } from '../grades/grades';
 import { SheetMain } from '../../slots/defs/sheetMain';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
-import { GRADES, peopleKey } from '../people/people';
+import { peopleKey } from '../people/people';
 import type { Person } from '../people/people';
 import { claimsKey } from '../claims/claims';
 import { usePersonSelection } from './personSelection';
@@ -34,6 +35,7 @@ type Result = { changed: number };
 /** Gives every selected person a grade from a date (blank: the sheet's today), in list order, each
  *  as the person form would save it; shows how many were changed. */
 function BulkGrade({ sheetId, user }: { sheetId: string; user: string }) {
+  const gradeCodes = useGradeCodes(sheetId);
   const { ids, clear } = usePersonSelection(sheetId);
   const [grade, setGrade] = useState<string>('A');
   const [from, setFrom] = useState('');
@@ -77,7 +79,7 @@ function BulkGrade({ sheetId, user }: { sheetId: string; user: string }) {
             setError('');
           }}
         >
-          {GRADES.map((g) => (
+          {gradeCodes.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>

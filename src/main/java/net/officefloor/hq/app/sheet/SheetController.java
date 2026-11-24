@@ -91,15 +91,12 @@ public class SheetController {
         return service.descendantCounts(id.trim(), asOf.date().orElse(null));
     }
 
-    /** The sheet's grades the comparison lists, in order. */
-    private static final java.util.List<String> GRADES = java.util.List.of("A", "B", "C");
-
     /** This sheet compared with another: one line per grade, {@code <grade> <this sheet's
      *  due-total> <the other's>}; no lines when the other sheet does not exist. While the screen has
      *  an as-of date both are taken as of it. */
     @GetMapping("/{id}/compare")
     public java.util.List<String> compare(@PathVariable String id, @RequestParam String other) {
-        return service.compare(id.trim(), other.trim(), asOf.date().orElse(null), GRADES);
+        return service.compare(id.trim(), other.trim(), asOf.date().orElse(null), service.grades(id.trim()));
     }
 
     /** The people on the sheet and the other sheets of its tree whose name or an alias contains

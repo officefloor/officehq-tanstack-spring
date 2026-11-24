@@ -32,7 +32,7 @@ public class PersonController {
     public record PersonRequest(
             @NotBlank @Size(max = 200) String user,
             @NotBlank @Size(max = 200) String name,
-            @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
             Long version,
             LocalDate gradeFrom,
             @Min(0) @Max(36500) Integer terms,
@@ -184,7 +184,7 @@ public class PersonController {
 
     /** A grade chosen on the person's row, with the version of the person the row was loaded at. */
     public record GradeRequest(@NotBlank @Size(max = 200) String user,
-            @NotNull @Pattern(regexp = "[ABC]") String grade, Long version) {
+            @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade, Long version) {
     }
 
     /** Give the person a grade from the sheet's today, saved exactly as the person form would. */

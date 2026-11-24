@@ -1,7 +1,8 @@
+import { useGradeCodes } from '../grades/grades';
 import { SheetMain } from '../../slots/defs/sheetMain';
 import { isActive } from '../active/active';
 import { useClaims } from '../claims/claims';
-import { GRADES, gradeOn, usePeople } from '../people/people';
+import { gradeOn, usePeople } from '../people/people';
 import { usePeriods } from '../periods/periods';
 import { periodDue } from '../periods/periods.slot';
 import { hundredths, showHundredths, useCap, useFloor, useRateOn } from '../rates/rates';
@@ -27,6 +28,7 @@ export function statusCount(claims: readonly { status: string }[], status: strin
  * reason on the sheet's list of void reasons, the count of VOID claims voided with it.
  */
 function Summary({ sheetId, user }: { sheetId: string; user: string }) {
+  const gradeCodes = useGradeCodes(sheetId);
   const people = usePeople(sheetId).data ?? [];
   const claims = useClaims(sheetId).data ?? [];
   const periods = usePeriods(sheetId).data ?? [];
@@ -62,7 +64,7 @@ function Summary({ sheetId, user }: { sheetId: string; user: string }) {
           </tr>
         </thead>
         <tbody>
-          {GRADES.map((g) => {
+          {gradeCodes.map((g) => {
             const onGrade = active.filter((p) => gradeToday(p) === g);
             const total = onGrade.reduce((acc, p) => acc + (personDue(p, claims, rate, today, floor, late, cap, people) ?? 0n), 0n);
             return (

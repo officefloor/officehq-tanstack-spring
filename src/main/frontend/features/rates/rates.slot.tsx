@@ -4,10 +4,11 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { getJson, postJson } from '../../api/http';
 import { ClaimRow } from '../../slots/defs/claimRow';
 import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
+import { useGradeCodes } from '../grades/grades';
 import { SheetMain } from '../../slots/defs/sheetMain';
 import { countsFor, isOpen, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
-import { GRADES, usePeople } from '../people/people';
+import { usePeople } from '../people/people';
 import { gradeOn } from '../people/people';
 import type { Person } from '../people/people';
 import { useSheetToday } from '../sheet/sheetToday';
@@ -27,6 +28,7 @@ const EMPTY: Fields = { grade: 'A', pct: '', from: '', to: '' };
 
 /** The sheet's rates, the rate in force on the sheet's today for each grade, and the form that sets one. */
 function Rates({ sheetId, user }: { sheetId: string; user: string }) {
+  const gradeCodes = useGradeCodes(sheetId);
   const rates = useRates(sheetId).data ?? [];
   const chain = useRateChain(sheetId);
   const today = useSheetToday(sheetId, user);
@@ -79,7 +81,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
         <label>
           Grade{' '}
           <select data-testid="rate-form-grade" value={fields.grade} onChange={(e) => change({ grade: e.target.value })}>
-            {GRADES.map((g) => (
+            {gradeCodes.map((g) => (
               <option key={g} value={g}>
                 {g}
               </option>
@@ -131,7 +133,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
           </tr>
         </thead>
         <tbody>
-          {GRADES.map((g) => (
+          {gradeCodes.map((g) => (
             <tr key={g}>
               <td>{g}</td>
               <td data-testid={`rate-current-${g}`}>{(today && rateOnChain(chain, g, today)) || NA}</td>
@@ -150,7 +152,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
             </tr>
           </thead>
           <tbody>
-            {GRADES.map((g) => (
+            {gradeCodes.map((g) => (
               <tr key={g}>
                 <td>{g}</td>
                 {MONTHS.map((m) => {
@@ -198,6 +200,7 @@ type Preview = { count: number; diff: string };
  *  that grade would show a different due, and the sum of the differences. Nothing is saved. A shown
  *  result is cleared as soon as the grade or percent is changed, so it never describes another candidate. */
 function RatePreview({ sheetId, user }: { sheetId: string; user: string }) {
+  const gradeCodes = useGradeCodes(sheetId);
   const [grade, setGrade] = useState('A');
   const [pct, setPct] = useState('');
   const [result, setResult] = useState<Preview | null>(null);
@@ -236,7 +239,7 @@ function RatePreview({ sheetId, user }: { sheetId: string; user: string }) {
             setResult(null);
           }}
         >
-          {GRADES.map((g) => (
+          {gradeCodes.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>

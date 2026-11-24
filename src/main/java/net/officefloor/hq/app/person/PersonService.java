@@ -433,6 +433,7 @@ public class PersonService {
 
     /** Refuses a grade retired on the sheet: it cannot be chosen for a new person or in an edit. */
     private void requireNotRetired(String sheetId, String grade) {
+        sheets.requireGrade(sheetId, grade);
         if (sheets.isGradeRetired(sheetId, grade)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Grade " + grade + " is retired");
         }

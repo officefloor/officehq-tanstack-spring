@@ -596,7 +596,7 @@ public class RoleService {
     @Transactional
     public Sheet setDefaultGrade(String sheetId, String user, String grade) {
         String value = grade == null || grade.isBlank() ? null : grade.trim();
-        if (value != null && !java.util.List.of("A", "B", "C").contains(value)) {
+        if (value != null && !sheets.isGrade(sheetId, value)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a grade: " + value);
         }
         Sheet sheet = sheets.lock(sheetId, user);

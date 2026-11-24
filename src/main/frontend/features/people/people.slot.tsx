@@ -6,8 +6,9 @@ import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetMain } from '../../slots/defs/sheetMain';
 import { asFlag, asNumber, asString, useSearchParam } from '../../url/useSearchParam';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
-import { GRADES, SHOW_RETIRED, nameWithGrade, peopleKey, usePeople } from './people';
+import { SHOW_RETIRED, nameWithGrade, peopleKey, usePeople } from './people';
 import type { Person } from './people';
+import { useGradeCodes } from '../grades/grades';
 import { AMOUNT, claimsKey } from '../claims/claims';
 import { usePersonDueOf } from '../rates/rates.slot';
 import { useShowsColumn } from '../columns/columns';
@@ -169,6 +170,7 @@ const tagsText = (tags: string[] | undefined) => (tags ?? []).join(', ');
 
 /** The sheet's people: a form that adds a person (or edits the one opened), and the list. */
 function People({ sheetId, user }: { sheetId: string; user: string }) {
+  const gradeCodes = useGradeCodes(sheetId);
   const shows = useShowsColumn(sheetId, user);
   const people = usePeople(sheetId);
   // Retired people are left out of the list unless "show retired" is on.
@@ -286,7 +288,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
             value={fields.grade}
             onChange={(e) => change({ grade: e.target.value })}
           >
-            {GRADES.map((g) => (
+            {gradeCodes.map((g) => (
               <option key={g} value={g}>
                 {g}
               </option>

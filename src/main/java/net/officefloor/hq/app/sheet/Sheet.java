@@ -198,6 +198,10 @@ public class Sheet {
     @Column(name = "retired_grades")
     private String retiredGrades;
 
+    /** The grades added on the sheet beyond A, B and C (comma separated, in the order added); null is none. */
+    @Column(name = "added_grades")
+    private String addedGrades;
+
     /** The parent sheet's id, or null for none: its rates stand in where this sheet has none in force. */
     @Column(name = "parent_id")
     private String parentId;
@@ -243,6 +247,7 @@ public class Sheet {
         copy.proofKinds = proofKinds;
         copy.defaultGrade = defaultGrade;
         copy.retiredGrades = retiredGrades;
+        copy.addedGrades = addedGrades;
         copy.fiscalStartMonth = fiscalStartMonth;
         copy.lastSettleBatch = lastSettleBatch;
         copy.clonedFrom = id;
@@ -624,6 +629,27 @@ public class Sheet {
     public String gradeForNewPerson() {
         String grade = defaultGradeOrA();
         return isGradeRetired(grade) ? "A" : grade;
+    }
+
+    /** The grades every sheet starts with. */
+    public static final java.util.List<String> BASE_GRADES = java.util.List.of("A", "B", "C");
+
+    /** Every grade on the sheet, in order: A, B and C, then those added, in the order added. */
+    public java.util.List<String> gradeList() {
+        java.util.List<String> list = new java.util.ArrayList<>(BASE_GRADES);
+        if (addedGrades != null && !addedGrades.isBlank()) {
+            list.addAll(java.util.List.of(addedGrades.split(",")));
+        }
+        return java.util.List.copyOf(list);
+    }
+
+    public boolean isGrade(String grade) {
+        return gradeList().contains(grade);
+    }
+
+    /** Add a grade (one not already a grade). */
+    public void addGrade(String grade) {
+        addedGrades = addedGrades == null || addedGrades.isBlank() ? grade : addedGrades + "," + grade;
     }
 
     /** The grades retired on the sheet, in the order retired. */

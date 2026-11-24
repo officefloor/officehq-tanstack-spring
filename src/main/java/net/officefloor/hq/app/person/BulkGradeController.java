@@ -20,7 +20,7 @@ public class BulkGradeController {
     /** The selected people, by id, and the grade they get from a date (null: the sheet's today). */
     public record BulkGradeRequest(@NotBlank @Size(max = 200) String user,
             @NotNull @Size(max = 10000) List<@NotNull Long> ids,
-            @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
             LocalDate from) {
     }
 

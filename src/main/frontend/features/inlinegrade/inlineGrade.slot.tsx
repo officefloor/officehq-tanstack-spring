@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useGradeCodes } from '../grades/grades';
 import { postJson } from '../../api/http';
 import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
-import { GRADES, peopleKey } from '../people/people';
+import { peopleKey } from '../people/people';
 import type { Person } from '../people/people';
 import { claimsKey } from '../claims/claims';
 import { useRowError } from '../people/rowError';
@@ -15,6 +16,7 @@ function InlineGradeHead() {
 /** A grade select and a save button on the person's row: saves the chosen grade from the sheet's
  *  today exactly as the person form would, sending the version of the person the row shows. */
 function PersonInlineGrade({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+  const gradeCodes = useGradeCodes(sheetId);
   const [grade, setGrade] = useState<string>(person.grade);
   const { error, setError, act } = useRowError(person.id);
   const queryClient = useQueryClient();
@@ -44,7 +46,7 @@ function PersonInlineGrade({ sheetId, user, person }: { sheetId: string; user: s
           setError('');
         }}
       >
-        {GRADES.map((g) => (
+        {gradeCodes.map((g) => (
           <option key={g} value={g}>
             {g}
           </option>

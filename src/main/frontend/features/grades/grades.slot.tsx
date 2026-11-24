@@ -4,16 +4,17 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { SheetMain } from '../../slots/defs/sheetMain';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
-import { GRADES } from '../people/people';
-import { gradesKey, useGrades } from './grades';
+import { gradesKey, useGradeCodes, useGrades } from './grades';
 import type { Grade } from './grades';
 
-/** The grades and the retiring of one: a retired grade stays with the people on it, but can no
+/** The grades, the adding of one (a code of one to three capital letters not yet a grade) and the
+ *  retiring of one: a retired grade stays with the people on it, but can no
  *  longer be chosen for a new person or in an edit. Retiring a grade already retired is refused.
  *  A steward may also merge one grade into another: everyone on it today is given the other. */
 function Grades({ sheetId, user }: { sheetId: string; user: string }) {
+  const gradeCodes = useGradeCodes(sheetId);
   const grades = useGrades(sheetId).data ?? [];
-  const [grade, setGrade] = useState<string>(GRADES[0]);
+  const [grade, setGrade] = useState<string>('A');
   const [error, setError] = useState('');
   const queryClient = useQueryClient();
   const once = useSubmitOnce();
@@ -25,8 +26,25 @@ function Grades({ sheetId, user }: { sheetId: string; user: string }) {
     onError: () => setError('That grade could not be retired.'),
   });
 
-  const [mergeFrom, setMergeFrom] = useState<string>(GRADES[0]);
-  const [mergeInto, setMergeInto] = useState<string>(GRADES[1]);
+  const [code, setCode] = useState('');
+  const add = useMutation({
+    mutationFn: (g: string) =>
+      postJson<Grade[]>(`/api/sheets/${encodeURIComponent(sheetId)}/grades`, { user, grade: g }),
+    onSuccess: (list) => {
+      queryClient.setQueryData(gradesKey(sheetId), list);
+      setCode('');
+    },
+    onError: () => setError('That grade could not be added: enter one to three capital letters not yet a grade.'),
+  });
+
+  const submitAdd = (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    once(() => add.mutateAsync(code));
+  };
+
+  const [mergeFrom, setMergeFrom] = useState<string>('A');
+  const [mergeInto, setMergeInto] = useState<string>('B');
   const [merged, setMerged] = useState<number | null>(null);
   const merge = useMutation({
     mutationFn: (v: { from: string; into: string }) =>
@@ -65,6 +83,20 @@ function Grades({ sheetId, user }: { sheetId: string; user: string }) {
           ))}
         </tbody>
       </table>
+      <form onSubmit={submitAdd}>
+        <input
+          data-testid="grade-add-code"
+          value={code}
+          placeholder="New grade"
+          onChange={(e) => {
+            setCode(e.target.value);
+            setError('');
+          }}
+        />{' '}
+        <button type="submit" data-testid="grade-add" disabled={add.isPending}>
+          Add grade
+        </button>
+      </form>
       <form onSubmit={submit}>
         <select
           data-testid="grade-retire-select"
@@ -74,7 +106,7 @@ function Grades({ sheetId, user }: { sheetId: string; user: string }) {
             setError('');
           }}
         >
-          {GRADES.map((g) => (
+          {gradeCodes.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>
@@ -94,7 +126,7 @@ function Grades({ sheetId, user }: { sheetId: string; user: string }) {
             setError('');
           }}
         >
-          {GRADES.map((g) => (
+          {gradeCodes.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>
@@ -109,7 +141,7 @@ function Grades({ sheetId, user }: { sheetId: string; user: string }) {
             setError('');
           }}
         >
-          {GRADES.map((g) => (
+          {gradeCodes.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>

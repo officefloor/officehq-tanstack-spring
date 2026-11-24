@@ -6,6 +6,7 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { SheetMain } from '../../slots/defs/sheetMain';
 import { AMOUNT } from '../claims/claims';
 import { PCT, ratesKey } from '../rates/rates';
+import { useGradeCodes } from '../grades/grades';
 import { DAYS, GRADES, PERM_ACTIONS, ROLES, ROUNDING_MODES, isRolesList, settingsKey, useSettings } from './roles';
 import type { RoleView, Settings } from './roles';
 
@@ -73,6 +74,7 @@ function isDate(v: string): boolean {
  *  half up, one on or after it half to even; blank: the sheet's today) and period numbering from (blank:
  *  off). Saving sends each edited setting; one left untouched is not saved again. */
 function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
+  const gradeCodes = useGradeCodes(sheetId);
   const settings = useSettings(sheetId).data;
   const [edits, setEdits] = useState<Edits>(UNEDITED);
   const [error, setError] = useState('');
@@ -547,8 +549,8 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     }
     if (edits.defaultGrade !== null) {
       const value = edits.defaultGrade.trim();
-      if (value !== '' && !(GRADES as readonly string[]).includes(value)) {
-        setError(`Enter a default grade of ${GRADES.join(', ')}, or leave it blank for A.`);
+      if (value !== '' && !gradeCodes.includes(value)) {
+        setError(`Enter a default grade of ${gradeCodes.join(', ')}, or leave it blank for A.`);
         return;
       }
       send.defaultGrade = value === '' ? null : value;

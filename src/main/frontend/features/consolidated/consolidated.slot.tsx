@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useIsFetching, useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
+import { useGradeCodes } from '../grades/grades';
 import { SheetMain } from '../../slots/defs/sheetMain';
-import { GRADES } from '../people/people';
 import { STATUSES } from '../summary/summary.slot';
 
 /** The consolidated figures: the people (matching names or aliases counted once), and the due- and
@@ -28,6 +28,7 @@ const isConsolidated = (key: readonly unknown[]) => key[0] === 'sheet' && key[2]
  * sheet's other reads settle, so they follow every change made on this screen.
  */
 function Consolidated({ sheetId }: { sheetId: string; user: string }) {
+  const gradeCodes = useGradeCodes(sheetId);
   const fetching = useIsFetching({
     predicate: (q) => q.queryKey[0] === 'sheet' && !isConsolidated(q.queryKey),
   });
@@ -57,7 +58,7 @@ function Consolidated({ sheetId }: { sheetId: string; user: string }) {
           </tr>
         </thead>
         <tbody>
-          {GRADES.map((g) => (
+          {gradeCodes.map((g) => (
             <tr key={g} data-testid={`consolidated-grade-${g}`}>
               <td>{g}</td>
               <td data-testid={`consolidated-grade-${g}-due-total`}>

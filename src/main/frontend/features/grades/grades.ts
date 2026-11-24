@@ -14,3 +14,12 @@ export function useGrades(sheetId: string) {
     queryFn: () => getJson<Grade[]>(`/api/sheets/${encodeURIComponent(sheetId)}/grades`),
   });
 }
+
+/** The grades every sheet starts with; shown until the sheet's own list is read. */
+export const BASE_GRADES = ['A', 'B', 'C'] as const;
+
+/** Every grade code on the sheet, in order: A, B and C, then those added. */
+export function useGradeCodes(sheetId: string): readonly string[] {
+  const grades = useGrades(sheetId).data;
+  return grades ? grades.map((g) => g.grade) : BASE_GRADES;
+}

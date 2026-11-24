@@ -53,7 +53,7 @@ public class RateImportService {
             throw refused("A line needs grade,rate and optionally from,to");
         }
         String grade = f[0].trim();
-        if (!grade.matches("[ABC]")) {
+        if (!grade.matches("[A-Z]{1,3}")) {
             throw refused("Unknown grade");
         }
         String pct = f[1].trim();
