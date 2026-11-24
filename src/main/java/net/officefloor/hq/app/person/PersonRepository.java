@@ -28,6 +28,12 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
     /** As above, but not counting the person with this id (the one being edited). */
     boolean existsBySheetIdAndNameIgnoreCaseAndIdNot(String sheetId, String name, Long id);
 
+    /** Whether a person on any of these sheets has this (trimmed) name, ignoring case. */
+    boolean existsBySheetIdInAndNameIgnoreCase(java.util.Collection<String> sheetIds, String name);
+
+    /** The people on any of these sheets. */
+    List<Person> findBySheetIdIn(java.util.Collection<String> sheetIds);
+
     /** Whether a person on the sheet already has this contact. */
     boolean existsBySheetIdAndContact(String sheetId, String contact);
 

@@ -108,6 +108,28 @@ public class SheetService {
         return found;
     }
 
+    /** The other sheets of the sheet's tree, as the store holds them now: its ancestors (its parent,
+     *  their parent, and so on) and its descendants; the sheet itself is left out. */
+    @Transactional(readOnly = true)
+    public java.util.Set<String> tree(String id) {
+        java.util.Set<String> found = new java.util.LinkedHashSet<>();
+        java.util.Set<String> seen = new java.util.HashSet<>(java.util.List.of(id));
+        String at = id;
+        while (true) {
+            String parent = sheets.findById(at).map(Sheet::getParent).orElse(null);
+            if (parent == null || !seen.add(parent)) {
+                break;
+            }
+            if (sheets.existsById(parent)) {
+                found.add(parent);
+            }
+            at = parent;
+        }
+        descendants(id).forEach(s -> found.add(s.getId()));
+        found.remove(id);
+        return found;
+    }
+
     private Sheet create(String id, String user) {
         try {
             // The only place the real clock is read: a new sheet's today starts as the real date.

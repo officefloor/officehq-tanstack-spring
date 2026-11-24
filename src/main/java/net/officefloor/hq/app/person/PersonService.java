@@ -115,7 +115,8 @@ public class PersonService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "an alias is required");
         }
         if (people.existsBySheetIdAndNameIgnoreCase(sheetId, trimmed)
-                || aliases.existsBySheetIdAndAliasIgnoreCase(sheetId, trimmed)) {
+                || aliases.existsBySheetIdAndAliasIgnoreCase(sheetId, trimmed)
+                || usedInTree(sheetId, trimmed)) {
             throw nameInUse();
         }
         try {
@@ -126,6 +127,48 @@ public class PersonService {
         audit.recordChange("PERSON_ALIAS_ADDED sheet=" + sheetId + " by=" + user
                 + " name=" + person.getName() + " alias=" + trimmed);
         return person;
+    }
+
+    /** Whether the (trimmed) text is a name or alias on any other sheet of the sheet's tree (its
+     *  ancestors and descendants), ignoring case. */
+    @Transactional(readOnly = true)
+    public boolean usedInTree(String sheetId, String text) {
+        return usedIn(sheets.tree(sheetId), text);
+    }
+
+    private boolean usedIn(Set<String> tree, String text) {
+        return !tree.isEmpty() && (people.existsBySheetIdInAndNameIgnoreCase(tree, text)
+                || aliases.existsBySheetIdInAndAliasIgnoreCase(tree, text));
+    }
+
+    /** The ids of the people on the sheet whose name or one of whose aliases is a name or alias on
+     *  another sheet of its tree (ignoring case). */
+    @Transactional
+    public Set<Long> clashing(String sheetId, String user) {
+        sheets.load(sheetId, user);
+        Set<String> tree = sheets.tree(sheetId);
+        Set<Long> ids = new HashSet<>();
+        if (tree.isEmpty()) {
+            return ids;
+        }
+        Set<String> used = new HashSet<>();
+        people.findBySheetIdIn(tree).forEach(p -> used.add(key(p.getName())));
+        aliases.findBySheetIdIn(tree).forEach(a -> used.add(key(a.getAlias())));
+        for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+            if (used.contains(key(p.getName()))) {
+                ids.add(p.getId());
+            }
+        }
+        for (PersonAlias a : aliases.findBySheetIdOrderByIdAsc(sheetId)) {
+            if (used.contains(key(a.getAlias()))) {
+                ids.add(a.getPersonId());
+            }
+        }
+        return ids;
+    }
+
+    private static String key(String name) {
+        return name.strip().toUpperCase(java.util.Locale.ROOT);
     }
 
     /** The ids of the people on the sheet the user watches. */
@@ -199,7 +242,8 @@ public class PersonService {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         String trimmed = name.strip();
         if (people.existsBySheetIdAndNameIgnoreCase(sheetId, trimmed)
-                || aliases.existsBySheetIdAndAliasIgnoreCase(sheetId, trimmed)) {
+                || aliases.existsBySheetIdAndAliasIgnoreCase(sheetId, trimmed)
+                || usedInTree(sheetId, trimmed)) {
             throw nameInUse();
         }
         String key = contactKey(contact);
@@ -234,6 +278,19 @@ public class PersonService {
         if (people.existsBySheetIdAndNameIgnoreCaseAndIdNot(sheetId, trimmed, id)
                 || aliases.existsBySheetIdAndAliasIgnoreCase(sheetId, trimmed)) {
             throw nameInUse();
+        }
+        // A person whose name or aliases clash across the sheet's tree may only be saved with a
+        // name that does not clash, and only while none of their aliases clashes.
+        Set<String> tree = sheets.tree(sheetId);
+        if (!tree.isEmpty()) {
+            if (usedIn(tree, trimmed)) {
+                throw nameInUse();
+            }
+            for (PersonAlias a : aliases.findBySheetIdOrderByIdAsc(sheetId)) {
+                if (a.getPersonId().equals(person.getId()) && usedIn(tree, a.getAlias().strip())) {
+                    throw nameInUse();
+                }
+            }
         }
         String key = contactKey(contact);
         if (key != null && people.existsBySheetIdAndContactAndIdNot(sheetId, key, id)) {

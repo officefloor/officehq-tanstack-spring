@@ -240,6 +240,7 @@ function People({ sheetId }: { sheetId: string }) {
             <th>Terms</th>
             <th>Contact</th>
             <th>Aliases</th>
+            <th>Clashing</th>
             <th>Claimed</th>
             <th>Due total</th>
             {periods.map((pd) => (
@@ -296,6 +297,7 @@ function People({ sheetId }: { sheetId: string }) {
                 <span data-testid="person-aliases">{showAliases(p)}</span>{' '}
                 <PersonAliasAdd sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
               </td>
+              <td data-testid="person-clashing">{p.clashing ? 'yes' : 'no'}</td>
               <td data-testid="person-claimed">{claimed(live)}</td>
               <td data-testid="person-due-total">{showDue(dueById.get(p.id))}</td>
               {periods.map((pd) => (

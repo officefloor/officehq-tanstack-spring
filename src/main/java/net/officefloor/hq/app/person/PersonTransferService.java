@@ -121,9 +121,13 @@ public class PersonTransferService {
         List<String> names = new ArrayList<>();
         names.add(person.getName());
         own.forEach(a -> names.add(a.getAlias()));
+        java.util.Set<String> tree = new java.util.HashSet<>(sheets.tree(to));
+        tree.remove(sheetId);
         for (String name : names) {
             if (people.existsBySheetIdAndNameIgnoreCase(to, name.strip())
-                    || aliases.existsBySheetIdAndAliasIgnoreCase(to, name.strip())) {
+                    || aliases.existsBySheetIdAndAliasIgnoreCase(to, name.strip())
+                    || (!tree.isEmpty() && (people.existsBySheetIdInAndNameIgnoreCase(tree, name.strip())
+                            || aliases.existsBySheetIdInAndAliasIgnoreCase(tree, name.strip())))) {
                 throw conflict("name already in use on the other sheet");
             }
         }

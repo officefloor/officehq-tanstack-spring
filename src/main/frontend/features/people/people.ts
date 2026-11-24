@@ -37,6 +37,8 @@ export type Person = {
   contact: string | null;
   /** The other names they go by, as added; unique on the sheet among names and aliases. */
   aliases: string[];
+  /** Whether their name or an alias is already a name or alias on another sheet of the tree. */
+  clashing?: boolean;
 };
 /** A hold on a person, from its from-date to its to-date (YYYY-MM-DD, both inclusive; null: no end). */
 export type Hold = { from: string; to: string | null };
