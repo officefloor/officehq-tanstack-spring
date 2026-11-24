@@ -1,0 +1,74 @@
+{
+  "checkpoint": 136,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp136_bindings-follow",
+  "phase": "mid",
+  "type": "mutative",
+  "mutates": [
+    107,
+    108,
+    111,
+    128
+  ],
+  "replaced_tests": [
+    "cp107_merge-people.spec.ts::merge people",
+    "cp108_patron-shares.spec.ts::patron shares scenario 1",
+    "cp111_transfer-person.spec.ts::transfer person",
+    "cp128_transfer-merges.spec.ts::transfer merges"
+  ],
+  "request": {
+    "spec": "Claims that move with a merge or a transfer now keep the figure a statement bound them to, and\nthe receiving person's statement count becomes their own plus the other's; the receiving person's\nlast statement stays theirs (or, having none, becomes the other's).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nClaims that move with a merge or a transfer now keep the figure a statement bound them to, and\nthe receiving person's statement count becomes their own plus the other's; the receiving person's\nlast statement stays theirs (or, having none, becomes the other's).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "866289a2b9210b4b024a0155008b09ef26bf8039",
+  "reset_sha": "",
+  "preagent_sha": "23298ddc8ed6fe905f6b1bed488f379274c6c418",
+  "prev_sha": "23298ddc8ed6fe905f6b1bed488f379274c6c418",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.1330415999999996,
+    "input_tokens": 56,
+    "output_tokens": 13780,
+    "cache_read_tokens": 1601368,
+    "cache_creation_tokens": 67118,
+    "num_turns": 29,
+    "duration_ms": 763111,
+    "duration_api_ms": 142902,
+    "model": "claude-opus-5-5",
+    "session_id": "412ba85f-1cc3-4046-8ac7-aa38dc5dd8b4",
+    "stop_reason": "success",
+    "result_text": "The change is in and `bin/e2e` passes all 4 tests: the new \"bindings follow\" test and the three existing scenarios.\n\n**What changed**\n\n- **Claims keep their bound figure.** A merge no longer clears a moved claim's figure. A transfer kept clearing it too, because `Claim.moveToSheet` reset it; that method is only used by transfers, so I removed the reset there.\n- **Statements now move with the person.** Before, the merged or transferred person's statements were deleted. Now they are re-pointed to the receiving person, and to the new sheet for a transfer. So the receiver's statement count is their own plus the other's.\n- **The receiver's last statement stays theirs.** A new migration, `V75__statement_carried.sql`, adds a `carried` column to statements. Moved statements are marked as carried. A person's \"last statement\" is now their latest own statement, or the latest carried one if they have none. `Statement.last` holds this rule, and both the people list (`PersonService.statements`) and \"cancel last statement\" (`StatementRepository.findLast`) use it.\n- **Binding history.** A plain transfer (no merge) moves the person's binding records to the new sheet as they are. A merge, or a transfer that merges into someone, deletes the incoming person's binding records and saves one new binding for the receiver listing all their currently bound claims, dated the sheet's today. This history is used when a statement is taken as of an earlier date.\n\nThe doc comments in `PersonMergeService` and `PersonTransferService` are updated to describe the new behaviour. No front-end changes were needed, because the screen already shows whatever the server returns.\n\n**Choices the request didn't settle**\n\n- In a transfer that doesn't merge, the person's statements go with them. They stay the person's own, not \"carried\".\n- For merges, as-of statements dated before the merge can't use the merged person's old binding records, because those are deleted; only the new combined binding from merge day onward is kept.\n- If the receiver cancels all their own statements, the latest carried statement becomes their last.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.1330415999999996,
+        "num_turns": 29,
+        "duration_ms": 763111,
+        "duration_api_ms": 142902,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp136.agent.jsonl",
+  "agent_diff_file": "cp136.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
