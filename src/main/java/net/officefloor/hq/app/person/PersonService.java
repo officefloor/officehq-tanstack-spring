@@ -150,18 +150,23 @@ public class PersonService {
         return saved;
     }
 
-    /** Puts the person on hold, or takes them off it again: while held their OPEN claims count in
-     *  no live total. */
+    /** Puts the person on hold from a date (blank: the sheet's today) to a date (blank: no end);
+     *  their OPEN claims dated within it then count in no live total. A to-date before the
+     *  from-date is refused (400), writing nothing. */
     @Transactional
-    public Person toggleHold(String sheetId, String user, long id) {
-        sheets.lock(sheetId, user);
+    public Person hold(String sheetId, String user, long id, LocalDate from, LocalDate to) {
+        LocalDate today = sheets.lock(sheetId, user).getToday();
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
-        person.setHeld(!person.isHeld());
+        LocalDate start = from != null ? from : today;
+        if (to != null && to.isBefore(start)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a hold cannot end before it starts");
+        }
+        person.addHold(start, to);
         Person saved = save(person);
-        audit.recordChange((saved.isHeld() ? "PERSON_HELD" : "PERSON_RELEASED") + " sheet=" + sheetId
-                + " by=" + user + " name=" + saved.getName());
+        audit.recordChange("PERSON_HELD sheet=" + sheetId + " by=" + user
+                + " name=" + saved.getName() + " from=" + start);
         rollup.recordMoves(sheetId, user, before);
         return saved;
     }

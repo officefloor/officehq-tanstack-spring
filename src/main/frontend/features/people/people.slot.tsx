@@ -6,7 +6,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { useSheetToday } from '../sheet/sheet';
-import { GRADES, addPatron, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, toggleHold, updatePerson, usePeople } from './people';
+import { GRADES, addPatron, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, addHold, updatePerson, usePeople } from './people';
 import type { Person, PersonInput } from './people';
 import { useFloorCents, useLateTerms } from '../settings/settings';
 import { bulkOpenClaims, claimDueCents, claimed, claimsKey, overdue, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
@@ -460,33 +460,64 @@ function PersonPatronAdd({ sheetId, person: p, people }: { sheetId: string; pers
   );
 }
 
-// Puts a person on hold, or takes them off it: while held, their OPEN claims count in no live total.
+// Puts a person on hold from a date (blank: the sheet's today) to a date (blank: no end), and lists
+// their holds. While a hold covers a claim's date, their OPEN claims not bound by a statement count
+// in no live total; a hold ends on its to-date, so there is no release.
 function PersonHold({ sheetId, person: p }: { sheetId: string; person: Person }) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const hold = useMutation({
-    mutationFn: () => toggleHold(sheetId, p.id, user),
+    mutationFn: (d: { from: string; to: string }) => addHold(sheetId, p.id, d.from, d.to, user),
     onSuccess: async () => {
+      setFrom('');
+      setTo('');
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
     },
   });
   return (
     <>
-      <span data-testid="person-hold">{p.held ? 'yes' : 'no'}</span>{' '}
+      <span data-testid="person-hold">{p.held ? 'yes' : 'no'}</span>
+      <ul>
+        {p.holds.map((h, i) => (
+          <li key={i} data-testid="person-hold-line">
+            {h.from} – {h.to ?? 'open'}
+          </li>
+        ))}
+      </ul>
+      <input
+        data-testid="person-hold-from"
+        placeholder="from yyyy-mm-dd (blank: today)"
+        value={from}
+        onChange={(e) => {
+          setFrom(e.target.value);
+          hold.reset();
+        }}
+      />{' '}
+      <input
+        data-testid="person-hold-to"
+        placeholder="to yyyy-mm-dd (blank: no end)"
+        value={to}
+        onChange={(e) => {
+          setTo(e.target.value);
+          hold.reset();
+        }}
+      />{' '}
       <button
         type="button"
         data-testid="person-hold-toggle"
         disabled={hold.isPending}
         onClick={() => {
           hold.reset();
-          hold.mutate();
+          hold.mutate({ from: from.trim(), to: to.trim() });
         }}
       >
-        {p.held ? 'Release' : 'Hold'}
+        Hold
       </button>
       {hold.isError && (
         <span data-testid="person-error" role="alert">
-          The hold could not be changed.
+          The hold could not be added.
         </span>
       )}
     </>

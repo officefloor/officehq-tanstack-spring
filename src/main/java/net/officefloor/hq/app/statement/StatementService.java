@@ -62,7 +62,7 @@ public class StatementService {
         int count = 0;
         for (Claim claim : own) {
             // A held person's OPEN and PENDING claims count in no total, so the statement neither counts nor binds them.
-            if (!person.countsLive(claim.getStatus())) {
+            if (!person.countsLive(claim)) {
                 claim.setStated(false);
                 claim.setStatedDue(null);
                 continue;

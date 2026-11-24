@@ -31,14 +31,14 @@ public class PersonController {
      *  one's due-total (null when none, or n/a) and date (null when none). */
     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version, int statementCount,
             String statedTotal, LocalDate statementDate, boolean retired, LocalDate retiredFrom,
-            boolean held, List<Long> patronIds) {
+            boolean held, List<HoldView> holds, List<Long> patronIds) {
         static PersonView of(Person p, LocalDate today, Statements s, List<Long> patronIds) {
             Statement last = s.last();
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today),
                     p.getGrades().stream().map(GradeView::of).toList(), p.getVersion(), s.count(),
                     last == null || last.getDueTotal() == null ? null : last.getDueTotal().setScale(2).toPlainString(),
                     last == null ? null : last.getTakenOn(), p.isRetired(), p.getRetiredFrom(),
-                    p.isHeld(), patronIds);
+                    p.isHeld(), p.getHolds().stream().map(HoldView::of).toList(), patronIds);
         }
 
         static PersonView of(Person p, LocalDate today) {
@@ -52,6 +52,16 @@ public class PersonController {
             return new GradeView(g.getGrade(), g.getFromDate());
         }
     }
+
+    /** A hold on the person, from its from-date to its to-date (null: no end). */
+    public record HoldView(LocalDate from, LocalDate to) {
+        static HoldView of(PersonHold h) {
+            return new HoldView(h.getFromDate(), h.getToDate());
+        }
+    }
+
+    /** The dates of a new hold: from (blank: the sheet's today) and to (blank: no end). */
+    public record HoldRequest(LocalDate from, LocalDate to) {}
 
     /** A name is required (blank is refused); the grade is one of A, B or C, given from the
      *  from-date (blank: the sheet's today; ignored when adding: a first grade applies from the
@@ -125,8 +135,10 @@ public class PersonController {
     public PersonView hold(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @PathVariable long id,
-            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
-        Person saved = service.toggleHold(sheetId, user.trim(), id);
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody(required = false) HoldRequest body) {
+        Person saved = service.hold(sheetId, user.trim(), id, body == null ? null : body.from(),
+                body == null ? null : body.to());
         return view(sheetId, user.trim(), saved);
     }
 

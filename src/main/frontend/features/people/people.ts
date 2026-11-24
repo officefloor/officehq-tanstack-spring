@@ -20,11 +20,17 @@ export type Person = {
   statementCount: number; statedTotal: string | null; statementDate: string | null;
   /** Retired once a retirement date is set, whatever the date; claims dated after it are refused. */
   retired: boolean; retiredFrom: string | null;
-  /** On hold: their OPEN claims count in no live total (their SETTLED claims still do). */
+  /** Whether they have any hold, whatever its dates. */
   held: boolean;
+  /** Their holds, by from-date: while one covers a claim's date, their OPEN claims not bound by a
+   *  statement count in no live total. */
+  holds: Hold[];
   /** The ids of the people they have named as patrons, in the order named. */
   patronIds: number[];
 };
+/** A hold on a person, from its from-date to its to-date (YYYY-MM-DD, both inclusive; null: no end). */
+export type Hold = { from: string; to: string | null };
+
 /** `version` is the version of the person the editor loaded; a save from an older one is refused.
  *  `gradeFrom` (YYYY-MM-DD) is the date the grade applies from; blank takes the sheet's today, and an
  *  edit leaving the grade as in force on the sheet's today with it blank records no grade. */
@@ -66,9 +72,10 @@ export function retirePerson(sheetId: string, id: number, date: string, user: st
   return postJson<Person>(`${base(sheetId)}/${id}/retire`, { date: date === '' ? null : date }, asUser(user));
 }
 
-/** Puts the person on hold, or takes them off it again. */
-export function toggleHold(sheetId: string, id: number, user: string): Promise<Person> {
-  return postJson<Person>(`${base(sheetId)}/${id}/hold`, {}, asUser(user));
+/** Puts the person on hold from a date (blank: the sheet's today) to a date (blank: no end). */
+export function addHold(sheetId: string, id: number, from: string, to: string, user: string): Promise<Person> {
+  return postJson<Person>(`${base(sheetId)}/${id}/hold`,
+    { from: from === '' ? null : from, to: to === '' ? null : to }, asUser(user));
 }
 
 /** Names another person on the sheet as the person's patron (not themselves, not one already named). */
@@ -76,10 +83,17 @@ export function addPatron(sheetId: string, id: number, patronId: number, user: s
   return postJson<Person>(`${base(sheetId)}/${id}/patrons`, { patronId }, asUser(user));
 }
 
-/** The claims that count in live totals for their people: a held person's OPEN and PENDING claims are left out. */
-export function liveClaims<C extends { personId: number; status: string }>(claims: C[], people: Person[]): C[] {
-  const held = new Set(people.filter((p) => p.held).map((p) => p.id));
-  return claims.filter((c) => !((c.status === 'OPEN' || c.status === 'PENDING') && held.has(c.personId)));
+/** The claims that count in live totals for their people: a person's OPEN and PENDING claims dated
+ *  within one of their holds are left out, unless a statement binds them. */
+export function liveClaims<C extends { personId: number; status: string; date: string; stated: boolean }>(
+  claims: C[], people: Person[]): C[] {
+  const holdsOf = new Map(people.map((p) => [p.id, p.holds]));
+  return claims.filter((c) => {
+    if (c.status !== 'OPEN' && c.status !== 'PENDING') return true;
+    if (c.stated && c.status !== 'PENDING') return true;
+    const holds = holdsOf.get(c.personId) ?? [];
+    return !holds.some((h) => h.from <= c.date && (h.to === null || c.date <= h.to));
+  });
 }
 
 /** The sheet's people, in the order they were added. */
