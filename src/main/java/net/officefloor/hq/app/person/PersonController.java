@@ -34,7 +34,7 @@ public class PersonController {
      *  one's due-total (null when none, or n/a) and date (null when none). */
     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version, int statementCount,
             String statedTotal, LocalDate statementDate, boolean retired, LocalDate retiredFrom,
-            boolean held, List<HoldView> holds, List<Long> patronIds, boolean watched, Integer terms, String contact,
+            List<RetirementView> retirements, boolean held, List<HoldView> holds, List<Long> patronIds, boolean watched, Integer terms, String contact,
             List<String> aliases, boolean clashing, String origin) {
         static PersonView of(Person p, LocalDate today, Statements s, List<Long> patronIds, boolean watched,
                 List<String> aliases, boolean clashing) {
@@ -43,7 +43,7 @@ public class PersonController {
                     p.getGrades().stream().map(GradeView::of).toList(), p.getVersion(), s.count(),
                     last == null || last.getDueTotal() == null ? null : last.getDueTotal().setScale(2).toPlainString(),
                     last == null ? null : last.getTakenOn(), p.isRetired(), p.getRetiredFrom(),
-                    p.isHeld(), p.getHolds().stream().map(HoldView::of).toList(), patronIds, watched, p.getTerms(), p.getContact(),
+                    p.getRetirements().stream().map(RetirementView::of).toList(), p.isHeld(), p.getHolds().stream().map(HoldView::of).toList(), patronIds, watched, p.getTerms(), p.getContact(),
                     aliases, clashing, p.getTransferredFrom());
         }
 
@@ -63,6 +63,13 @@ public class PersonController {
     public record HoldView(LocalDate from, LocalDate to) {
         static HoldView of(PersonHold h) {
             return new HoldView(h.getFromDate(), h.getToDate());
+        }
+    }
+
+    /** A past retirement of the person, from its from-date to the day they were unretired. */
+    public record RetirementView(LocalDate from, LocalDate to) {
+        static RetirementView of(PersonRetirement r) {
+            return new RetirementView(r.getFromDate(), r.getToDate());
         }
     }
 
@@ -222,6 +229,16 @@ public class PersonController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody(required = false) RetireRequest body) {
         Person saved = service.retire(sheetId, user.trim(), id, body == null ? null : body.date());
+        return view(sheetId, user.trim(), saved);
+    }
+
+    /** Unretires a retired person on the sheet's today; anyone not retired is refused (409). */
+    @PostMapping("/{id}/unretire")
+    public PersonView unretire(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        Person saved = service.unretire(sheetId, user.trim(), id);
         return view(sheetId, user.trim(), saved);
     }
 

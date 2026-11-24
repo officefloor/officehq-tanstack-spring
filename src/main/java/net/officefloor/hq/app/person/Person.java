@@ -70,6 +70,11 @@ public class Person {
     @JoinColumn(name = "person_id", nullable = false)
     private Set<PersonHold> holds = new HashSet<>();
 
+    /** The person's past retirements, each ended by an unretire. */
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @JoinColumn(name = "person_id", nullable = false)
+    private Set<PersonRetirement> retirements = new HashSet<>();
+
     /** The sheet's today when the person was added; null: before this was kept. */
     @Column(name = "added_on")
     private LocalDate addedOn;
@@ -241,6 +246,25 @@ public class Person {
 
     public boolean isRetired() { return retiredFrom != null; }
 
-    /** Whether a claim on this date is refused: the person is retired from an earlier date. */
-    public boolean isRetiredOn(LocalDate date) { return retiredFrom != null && date.isAfter(retiredFrom); }
+    /** Whether a claim on this date is refused: the person is retired from an earlier date, or the
+     *  date falls after the from and before the to of a past retirement. */
+    public boolean isRetiredOn(LocalDate date) {
+        return (retiredFrom != null && date.isAfter(retiredFrom))
+                || retirements.stream().anyMatch(r -> r.refuses(date));
+    }
+
+    /** The person's past retirements, by from-date then as kept. */
+    public List<PersonRetirement> getRetirements() {
+        return retirements.stream().sorted(Comparator.comparing(PersonRetirement::getFromDate)
+                .thenComparing(PersonRetirement::getToDate)
+                .thenComparing(PersonRetirement::getId, Comparator.nullsLast(Comparator.naturalOrder()))).toList();
+    }
+
+    /** Unretires the person on the sheet's today: their retirement is kept as a past one, from its
+     *  date to today, and they are no longer retired. */
+    public void unretire(LocalDate today) {
+        retirements.add(new PersonRetirement(retiredFrom, today));
+        this.retiredFrom = null;
+        this.retiredRecordedOn = today;
+    }
 }

@@ -6,7 +6,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
-import { GRADES, addAlias, mergePerson, transferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, cancelStatement, watchPerson, movePerson, addHold, updatePerson, usePeople, importPeople } from './people';
+import { GRADES, addAlias, mergePerson, transferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, takeStatement, cancelStatement, watchPerson, movePerson, addHold, updatePerson, usePeople, importPeople } from './people';
 import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
 import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
@@ -262,6 +262,7 @@ function People({ sheetId }: { sheetId: string }) {
             <th>Overdue total</th>
             <th>Retired</th>
             <th>Retired from</th>
+            <th>Past retirements</th>
             <th>Active</th>
             <th>Hold</th>
             <th>Patrons</th>
@@ -323,6 +324,11 @@ function People({ sheetId }: { sheetId: string }) {
               <td data-testid="person-overdue-total">{fromCents(late.cents)}</td>
               <td data-testid="person-retired">{p.retired ? 'yes' : 'no'}</td>
               <td data-testid="person-retired-from">{p.retiredFrom ?? ''}</td>
+              <td>
+                {(p.retirements ?? []).map((r, i) => (
+                  <div key={i} data-testid="person-retirement-line">{`${r.from} to ${r.to}`}</div>
+                ))}
+              </td>
               <td data-testid="person-active">{isActive(p, own, today) ? 'yes' : 'no'}</td>
               <td>
                 <PersonHold sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
@@ -352,7 +358,8 @@ function People({ sheetId }: { sheetId: string }) {
                 </button>
               </td>
               <td>
-                <PersonRetire sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
+                <PersonRetire sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />{' '}
+                <PersonUnretire sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
               </td>
               <td>
                 <PersonStatement sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
@@ -979,6 +986,40 @@ function PersonRetire({ sheetId, person: p, lastAction, onAction }: { sheetId: s
       {retire.isError && lastAction === 'retire' && (
         <span data-testid="person-error" role="alert">
           The person could not be retired.
+        </span>
+      )}
+    </>
+  );
+}
+
+// Unretires a retired person on the sheet's today: they are no longer retired, and their retirement
+// is kept on the row as a past one. Anyone not retired is refused, which shows the row's error.
+function PersonUnretire({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const unretire = useMutation({
+    mutationFn: () => unretirePerson(sheetId, p.id, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+    },
+  });
+  return (
+    <>
+      <button
+        type="button"
+        data-testid="person-unretire"
+        disabled={unretire.isPending}
+        onClick={() => {
+          onAction('unretire');
+          unretire.reset();
+          unretire.mutate();
+        }}
+      >
+        Unretire
+      </button>
+      {unretire.isError && lastAction === 'unretire' && (
+        <span data-testid="person-error" role="alert">
+          The person could not be unretired.
         </span>
       )}
     </>

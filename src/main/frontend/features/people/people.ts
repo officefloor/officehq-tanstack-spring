@@ -21,6 +21,9 @@ export type Person = {
   statementCount: number; statedTotal: string | null; statementDate: string | null;
   /** Retired once a retirement date is set, whatever the date; claims dated after it are refused. */
   retired: boolean; retiredFrom: string | null;
+  /** Their past retirements, each from its from-date to the day they were unretired, by from-date;
+   *  a claim dated after the from and before the to of one is refused. */
+  retirements: Retirement[];
   /** Whether they have any hold, whatever its dates. */
   held: boolean;
   /** Their holds, by from-date: while one covers a claim's date, their OPEN claims not bound by a
@@ -91,6 +94,14 @@ export function takeStatement(sheetId: string, id: number, user: string, asOf = 
 /** Cancels the person's last statement (a steward only): the claims it bound are live again. */
 export function cancelStatement(sheetId: string, id: number, user: string): Promise<unknown> {
   return postJson<unknown>(`${base(sheetId)}/${id}/statement/cancel`, {}, asUser(user));
+}
+
+/** A past retirement: from its from-date to the day the person was unretired (YYYY-MM-DD). */
+export type Retirement = { from: string; to: string };
+
+/** Unretires a retired person on the sheet's today; anyone not retired is refused. */
+export function unretirePerson(sheetId: string, id: number, user: string): Promise<Person> {
+  return postJson<Person>(`${base(sheetId)}/${id}/unretire`, {}, asUser(user));
 }
 
 /** Retires the person from a date (blank takes the sheet's today). */
