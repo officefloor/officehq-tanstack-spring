@@ -7,10 +7,11 @@ import { sheetKey } from '../sheet/sheet';
 
 /** A claim's status: DRAFT when added, then OPEN, then SETTLED; a DRAFT, OPEN or PENDING claim may be
  *  VOID, and a steward may void a SETTLED claim within 7 days of its settlement. A clerk's settle above the clerk limit leaves it PENDING until a steward approves it
- *  (SETTLED) or rejects it (back to OPEN). */
-export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';
+ *  (SETTLED) or rejects it (back to OPEN). A DRAFT claim may be DELETED (counting nowhere) and restored
+ *  to a DRAFT on the sheet's today it was deleted. */
+export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID' | 'DELETED';
 /** A status change a claim's buttons ask for; the server refuses one its status does not allow. */
-export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
+export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle' | 'delete' | 'restore';
 
 /** Whether a claim is open in every total: OPEN or PENDING (it goes overdue and bears the late charge). */
 export function isOpen(c: { status: string }): boolean {

@@ -222,6 +222,8 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
   { action: 'void', label: 'Void' },
   { action: 'approve', label: 'Approve' },
   { action: 'resettle', label: 'Re-settle' },
+  { action: 'delete', label: 'Delete' },
+  { action: 'restore', label: 'Restore' },
 ];
 
 // One claim: its values, its status, and the buttons that move it on. Every button is offered; the
@@ -686,6 +688,12 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
               : `This claim is being edited by ${c.lockedBy && c.lockedBy !== user ? c.lockedBy : 'another user'}; try again once they save or cancel.`
             : periodOf(periods, c.dueBy)?.closed
             ? 'A claim due by a day in a closed period cannot be changed.'
+            : status.variables === 'delete'
+              ? `Only a DRAFT claim can be deleted; this one is ${c.status}.`
+            : status.variables === 'restore'
+              ? c.status === 'DELETED'
+                ? 'A deleted claim can be restored only on the sheet\'s today it was deleted.'
+                : `Only a DELETED claim can be restored; this one is ${c.status}.`
             : (status.variables === 'open' || status.variables === 'settle' || status.variables === 'void')
                 && !allows(perms, status.variables, role)
               ? `A ${role} may not ${status.variables} a claim.`

@@ -263,6 +263,24 @@ public class ClaimController {
                 body == null ? null : body.reason()));
     }
 
+    /** Deletes a DRAFT claim (not one dated in a closed period). */
+    @PostMapping("/claims/{id}/delete")
+    public ClaimView delete(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        return view(sheetId, user.trim(), service.delete(sheetId, user.trim(), id));
+    }
+
+    /** Restores a DELETED claim to a DRAFT, on the sheet's today it was deleted. */
+    @PostMapping("/claims/{id}/restore")
+    public ClaimView restore(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        return view(sheetId, user.trim(), service.restore(sheetId, user.trim(), id));
+    }
+
     /** The date an OPEN claim is deferred until: required, after the sheet's today. */
     public record DeferRequest(LocalDate until) {}
 
