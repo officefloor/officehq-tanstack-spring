@@ -71,6 +71,13 @@ export function getJson<T>(path: string): Promise<T> {
   return send<T>(path);
 }
 
+/** Reads a text body (such as a CSV file) from the server. */
+export async function getText(path: string): Promise<string> {
+  const res = await fetch(path);
+  if (!res.ok) throw new HttpError(`GET ${path} -> ${res.status}`, res.status);
+  return res.text();
+}
+
 export function postJson<T>(path: string, body: unknown): Promise<T> {
   return send<T>(path, {
     method: 'POST',

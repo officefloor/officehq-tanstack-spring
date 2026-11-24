@@ -76,6 +76,12 @@ public class SheetController {
         return service.withDescendants(id.trim());
     }
 
+    /** The people of the sheet's whole tree as a CSV file (see {@link SheetService#treeCsv}). */
+    @GetMapping(value = "/{id}/tree-export", produces = "text/csv")
+    public String treeExport(@PathVariable String id) {
+        return service.treeCsv(id.trim());
+    }
+
     /** The consolidated figures over the sheet and its descendants: as they stand now, or, while
      *  the screen has an as-of date, each sheet of the tree as it stood at the end of that date (the
      *  date standing in for its today). The tree itself is as it is linked now. */

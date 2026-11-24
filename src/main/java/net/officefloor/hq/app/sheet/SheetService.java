@@ -96,6 +96,43 @@ public class SheetService {
         return out;
     }
 
+    /** The people of the sheet's whole tree as CSV: a header line {@code sheet,name,grade,due-total},
+     *  then one line per person (retired included) — this sheet's people first in list order, then
+     *  those of the tree's other sheets by sheet id, each in its list order. The grade is the one in
+     *  force on that sheet's today; the due-total as the list shows it (n/a when there is none). */
+    @Transactional(readOnly = true)
+    public String treeCsv(String id) {
+        java.util.List<String> order = new java.util.ArrayList<>();
+        order.add(id);
+        tree(id).stream().filter(s -> !s.equals(id)).sorted().forEach(order::add);
+        StringBuilder out = new StringBuilder("sheet,name,grade,due-total\n");
+        for (String sheetId : order) {
+            java.util.Optional<Sheet> sheet = sheets.findById(sheetId);
+            if (sheet.isEmpty()) {
+                continue;
+            }
+            LocalDate today = sheet.get().getToday();
+            RollupService.Snapshot figures = rollup.snapshot(sheetId);
+            for (net.officefloor.hq.app.person.Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
+                RollupService.Figures f = figures.people().get(p.getId());
+                java.math.BigDecimal due = f == null ? null : f.due();
+                out.append(csvField(sheetId)).append(',')
+                        .append(csvField(p.getName())).append(',')
+                        .append(csvField(p.gradeOn(today))).append(',')
+                        .append(due == null ? "n/a" : due.setScale(2, java.math.RoundingMode.HALF_EVEN).toPlainString())
+                        .append('\n');
+            }
+        }
+        return out.toString();
+    }
+
+    /** A CSV field: wrapped in double quotes (inner quotes doubled) when it holds a comma, a quote
+     *  or a line break. */
+    private static String csvField(String value) {
+        String v = value == null ? "" : value;
+        return v.matches("(?s).*[\",\r\n].*") ? '"' + v.replace("\"", "\"\"") + '"' : v;
+    }
+
     /** The consolidated figures over the sheet and its descendants: the people on them (people
      *  whose names or aliases match, as names are compared, counted once), and the due- and
      *  overdue-totals of every person on them added up, the single highest and single lowest

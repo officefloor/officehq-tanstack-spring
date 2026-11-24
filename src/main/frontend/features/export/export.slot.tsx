@@ -1,3 +1,4 @@
+import { getText } from '../../api/http';
 import { SheetMain } from '../../slots/defs/sheetMain';
 import { useClaims } from '../claims/claims';
 import { gradeOn, usePeople } from '../people/people';
@@ -118,6 +119,12 @@ function ExportPeople({ sheetId, user }: { sheetId: string; user: string }) {
     save(toCsv(rows), `periods-${sheetId}.csv`);
   };
 
+  /** The people of the whole tree (the sheet, its ancestors and all their descendants), as the
+   *  server builds it from the store: this sheet first in list order, then the other sheets by id. */
+  const downloadTree = async () => {
+    save(await getText(`/api/sheets/${encodeURIComponent(sheetId)}/tree-export`), `tree-${sheetId}.csv`);
+  };
+
   return (
     <section data-testid="export-panel">
       <button type="button" data-testid="export-people" onClick={download} disabled={!people.data}>
@@ -136,6 +143,9 @@ function ExportPeople({ sheetId, user }: { sheetId: string; user: string }) {
         disabled={!people.data || !claims.data || !periods.data}
       >
         Export period figures (CSV)
+      </button>{' '}
+      <button type="button" data-testid="export-tree" onClick={() => void downloadTree()}>
+        Export tree people (CSV)
       </button>
     </section>
   );
