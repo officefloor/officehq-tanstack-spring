@@ -1,0 +1,154 @@
+diff --git a/src/main/java/net/officefloor/hq/app/Audit.java b/src/main/java/net/officefloor/hq/app/Audit.java
+index b6167ed..430f607 100644
+--- a/src/main/java/net/officefloor/hq/app/Audit.java
++++ b/src/main/java/net/officefloor/hq/app/Audit.java
+@@ -8,6 +8,8 @@ import java.nio.file.Path;
+ import java.nio.file.StandardOpenOption;
+ import org.springframework.beans.factory.annotation.Value;
+ import org.springframework.stereotype.Service;
++import org.springframework.transaction.support.TransactionSynchronization;
++import org.springframework.transaction.support.TransactionSynchronizationManager;
+ 
+ /**
+  * Audit sink: appends one record per line to a KNOWN FILE (app.audit.file, default .run/audit.log)
+@@ -41,6 +43,25 @@ public class Audit {
+         }
+     }
+ 
++    /**
++     * Append one audit record for a change, once the change is committed. Inside a transaction the
++     * record is written only after a successful commit, so a change that is refused or rolled back
++     * (by any rule, including one checked at commit) writes nothing. Outside a transaction it is
++     * written at once.
++     */
++    public void recordChange(String entry) {
++        if (TransactionSynchronizationManager.isSynchronizationActive()) {
++            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
++                @Override
++                public void afterCommit() {
++                    record(entry);
++                }
++            });
++        } else {
++            record(entry);
++        }
++    }
++
+     /** Remove the audit file. */
+     public synchronized void clear() {
+         try {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 4469826..d8d2894 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -4,6 +4,8 @@ import java.math.BigDecimal;
+ import java.math.RoundingMode;
+ import java.time.LocalDate;
+ import java.util.List;
++import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.http.HttpStatus;
+@@ -17,11 +19,13 @@ public class ClaimService {
+     private final ClaimRepository claims;
+     private final PersonRepository people;
+     private final SheetService sheets;
++    private final Audit audit;
+ 
+-    public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets) {
++    public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit) {
+         this.claims = claims;
+         this.people = people;
+         this.sheets = sheets;
++        this.audit = audit;
+     }
+ 
+     @Transactional
+@@ -34,10 +38,12 @@ public class ClaimService {
+     @Transactional
+     public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note) {
+         LocalDate today = sheets.today(sheetId, user);
+-        people.findByIdAndSheetId(personId, sheetId)
++        Person person = people.findByIdAndSheetId(personId, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+-        return claims.saveAndFlush(new Claim(sheetId, personId, scaled(amount),
++        Claim saved = claims.saveAndFlush(new Claim(sheetId, personId, scaled(amount),
+                 date != null ? date : today, note(note)));
++        audit.recordChange(entry("CLAIM_ADDED", sheetId, user, person, saved));
++        return saved;
+     }
+ 
+     /** Changes a claim's amount, date and note; a blank date takes the sheet's today. */
+@@ -49,7 +55,17 @@ public class ClaimService {
+         claim.setAmount(scaled(amount));
+         claim.setDate(date != null ? date : today);
+         claim.setNote(note(note));
+-        return claims.saveAndFlush(claim);
++        Claim saved = claims.saveAndFlush(claim);
++        Person person = people.findByIdAndSheetId(saved.getPersonId(), sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        audit.recordChange(entry("CLAIM_EDITED", sheetId, user, person, saved));
++        return saved;
++    }
++
++    /** An audit record for a claim: the amount as the screen shows it, the date as yyyy-mm-dd. */
++    private static String entry(String event, String sheetId, String user, Person person, Claim claim) {
++        return event + " sheet=" + sheetId + " by=" + user + " person=" + person.getName()
++                + " amount=" + claim.getAmount().setScale(2).toPlainString() + " date=" + claim.getDate();
+     }
+ 
+     private static BigDecimal scaled(BigDecimal amount) {
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index c18f751..93906d0 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -1,6 +1,7 @@
+ package net.officefloor.hq.app.person;
+ 
+ import java.util.List;
++import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.dao.DataIntegrityViolationException;
+ import org.springframework.http.HttpStatus;
+@@ -13,10 +14,12 @@ public class PersonService {
+ 
+     private final PersonRepository people;
+     private final SheetService sheets;
++    private final Audit audit;
+ 
+-    public PersonService(PersonRepository people, SheetService sheets) {
++    public PersonService(PersonRepository people, SheetService sheets, Audit audit) {
+         this.people = people;
+         this.sheets = sheets;
++        this.audit = audit;
+     }
+ 
+     @Transactional
+@@ -32,7 +35,9 @@ public class PersonService {
+         if (people.existsBySheetIdAndNameIgnoreCase(sheetId, trimmed)) {
+             throw nameInUse();
+         }
+-        return save(new Person(sheetId, trimmed, grade));
++        Person saved = save(new Person(sheetId, trimmed, grade));
++        audit.recordChange(entry("PERSON_ADDED", sheetId, user, saved));
++        return saved;
+     }
+ 
+     @Transactional
+@@ -45,7 +50,14 @@ public class PersonService {
+         }
+         person.setName(trimmed);
+         person.setGrade(grade);
+-        return save(person);
++        Person saved = save(person);
++        audit.recordChange(entry("PERSON_EDITED", sheetId, user, saved));
++        return saved;
++    }
++
++    private static String entry(String event, String sheetId, String user, Person person) {
++        return event + " sheet=" + sheetId + " by=" + user
++                + " name=" + person.getName() + " grade=" + person.getGrade();
+     }
+ 
+     /** Saves the person; a name taken meanwhile by another request trips the store's unique key. */
