@@ -91,6 +91,11 @@ public class Claim {
     @Column(name = "former_numbers", nullable = false)
     private String formerNumbers = "";
 
+    /** The user whose open editor holds the claim locked against other users' edits; none when
+     *  unlocked. Released when that editor is saved or cancelled, or the sheet's today changes. */
+    @Column(name = "locked_by")
+    private String lockedBy;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -172,6 +177,10 @@ public class Claim {
     public void setSplitFrom(String splitFrom) { this.splitFrom = splitFrom; }
 
     public String getFormerNumbers() { return formerNumbers; }
+
+    public String getLockedBy() { return lockedBy; }
+
+    public void setLockedBy(String lockedBy) { this.lockedBy = lockedBy; }
 
     /** Records a number the claim gave up, so it is never taken again. */
     public void retireNumber(String number) {

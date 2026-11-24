@@ -5,6 +5,7 @@ import java.util.Optional;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface ClaimRepository extends JpaRepository<Claim, Long> {
@@ -29,4 +30,14 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from Claim c where c.id = ?1 and c.sheetId = ?2")
     Optional<Claim> findForUpdate(Long id, String sheetId);
+
+    /** Releases every claim lock on the sheet. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update Claim c set c.lockedBy = null where c.sheetId = ?1 and c.lockedBy is not null")
+    int releaseLocks(String sheetId);
+
+    /** Releases the locks the user holds on the person's other claims (one editor per person's form). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update Claim c set c.lockedBy = null where c.sheetId = ?1 and c.personId = ?2 and c.lockedBy = ?3 and c.id <> ?4")
+    int releaseOtherLocks(String sheetId, Long personId, String user, Long keepId);
 }

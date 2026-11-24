@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { addClaim, addClaimProof, changeClaimStatus, deferClaim, reassignClaim, redateClaim, splitClaim, claimDueCents, claimsKey, isOverdue, updateClaim } from './claims';
+import { addClaim, addClaimProof, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, redateClaim, splitClaim, claimDueCents, claimsKey, isOverdue, updateClaim } from './claims';
 import { useSheetToday } from '../sheet/sheet';
 import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
@@ -49,10 +49,35 @@ export function PersonClaims({ sheetId, personId, claims, rates, grades, selecte
   };
 
   const cancel = () => {
+    const id = editingId;
     save.reset();
     setForm(EMPTY);
     setEditingId(undefined);
+    // Cancelling releases the lock the editor holds on the claim.
+    if (id !== undefined) {
+      void unlockClaimForEdit(sheetId, id, user)
+        .catch(() => undefined)
+        .then(() => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }));
+    }
   };
+
+  // The editor is open on the claim this user holds locked, as the store says: it comes back when
+  // the sheet is loaded again, and closes once the lock is gone (the sheet's today changed).
+  const locked = claims.find((c) => c.lockedBy === user && c.status === 'DRAFT');
+  const lockedId = locked?.id;
+  useEffect(() => {
+    if (lockedId !== undefined && lockedId !== editingId && locked) {
+      save.reset();
+      setForm({ amount: locked.amount, date: locked.date, note: locked.note, corrects: locked.corrects ?? '' });
+      setEditingId(lockedId);
+    } else if (lockedId === undefined && editingId !== undefined && !save.isPending) {
+      save.reset();
+      setForm(EMPTY);
+      setEditingId(undefined);
+    }
+    // Only a change in what the store holds locked moves the editor.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lockedId]);
 
   return (
     <div data-testid="person-claims">
@@ -105,7 +130,7 @@ export function PersonClaims({ sheetId, personId, claims, rates, grades, selecte
             editing={editingId === c.id}
             selected={selected.has(c.id)}
             onSelect={(on) => onSelect(c.id, on)}
-            onEdit={() => openEditor(c)}
+            onEdit={(locked) => openEditor(locked)}
             onCancel={cancel}
           />
         ))}
@@ -127,7 +152,7 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
 // next action on it.
 function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelect, onEdit, onCancel }: {
   sheetId: string; claim: Claim; rates: Rate[] | undefined; grades: GradeFrom[]; editing: boolean;
-  selected: boolean; onSelect: (on: boolean) => void; onEdit: () => void; onCancel: () => void;
+  selected: boolean; onSelect: (on: boolean) => void; onEdit: (locked: Claim) => void; onCancel: () => void;
 }) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
@@ -139,8 +164,19 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
   const today = useSheetToday();
   // Why a steward rejects a PENDING claim.
   const [reason, setReason] = useState('');
-  // Only a draft can be edited; pressing Edit on any other claim shows the row's error instead.
-  const [editRefused, setEditRefused] = useState(false);
+  // Pressing Edit asks the server to lock the claim for this user's editor; it refuses a claim that
+  // is not a draft, one dated in a closed period, one another user is editing, and a viewer, and the
+  // row shows the error until the next action on it.
+  const lock = useMutation({
+    mutationFn: () => lockClaimForEdit(sheetId, c.id, user),
+    onSuccess: async (locked) => {
+      onEdit(locked);
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+  });
+  // A refusal the screen already knows of shows at once, without asking the server.
+  const [editKnownRefused, setEditKnownRefused] = useState(false);
+  const editRefused = lock.isError || editKnownRefused;
   const status = useMutation({
     mutationFn: (action: ClaimAction) => changeClaimStatus(sheetId, c.id, action, user, reason),
     onSuccess: async (_saved, action) => {
@@ -197,7 +233,8 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
     defer.reset();
     redate.reset();
     split.reset();
-    setEditRefused(false);
+    lock.reset();
+    setEditKnownRefused(false);
   };
 
   return (
@@ -233,19 +270,15 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       <button
         type="button"
         data-testid="claim-edit"
+        disabled={lock.isPending}
         onClick={() => {
-          status.reset();
-          reassign.reset();
-          defer.reset();
-          redate.reset();
-          proof.reset();
-          split.reset();
-          if (c.status !== 'DRAFT') {
-            setEditRefused(true);
+          resetAll();
+          if (role === 'viewer' || c.status !== 'DRAFT' || periodOf(periods, c.date)?.closed
+              || (c.lockedBy != null && c.lockedBy !== user)) {
+            setEditKnownRefused(true);
             return;
           }
-          setEditRefused(false);
-          onEdit();
+          lock.mutate();
         }}
       >
         Edit
@@ -423,7 +456,13 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
               ? `A ${role} may not move a claim to another person.`
               : `Only a DRAFT, OPEN or PENDING claim can move, to another person not retired before its date, outside any closed period; a correction cannot move.`
             : editRefused
-            ? `Only a DRAFT claim can be edited; void this ${c.status} claim and add a new one.`
+            ? role === 'viewer'
+              ? 'A viewer may change nothing.'
+              : c.status !== 'DRAFT'
+              ? `Only a DRAFT claim can be edited; void this ${c.status} claim and add a new one.`
+              : periodOf(periods, c.date)?.closed
+              ? 'A claim dated in a closed period cannot be edited.'
+              : `This claim is being edited by ${c.lockedBy && c.lockedBy !== user ? c.lockedBy : 'another user'}; try again once they save or cancel.`
             : periodOf(periods, c.date)?.closed
             ? 'A claim dated in a closed period cannot be changed.'
             : (status.variables === 'open' || status.variables === 'settle' || status.variables === 'void')

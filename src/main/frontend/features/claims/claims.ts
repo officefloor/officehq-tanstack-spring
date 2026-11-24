@@ -46,6 +46,8 @@ export type Claim = {
   proofs: number;
   /** The number of the claim this one was split off; null unless made by a split. */
   splitFrom: string | null;
+  /** The user whose open editor holds this draft locked against other users' edits; null when none. */
+  lockedBy: string | null;
 };
 /** What the claim form submits; a blank date takes the sheet's today (decided by the server). */
 export type ClaimInput = { amount: string; date: string; note: string; corrects: string };
@@ -77,6 +79,17 @@ export function quickAddClaim(sheetId: string, q: QuickAddInput, user: string): 
 
 export function updateClaim(sheetId: string, id: number, c: ClaimInput, user: string): Promise<Claim> {
   return putJson<Claim>(`${sheetBase(sheetId)}/claims/${id}`, body(c), asUser(user));
+}
+
+/** Opens the claim's editor for the user, locking it against other users' edits; refused for a
+ *  claim that cannot be edited, one locked by another user, and a viewer. */
+export function lockClaimForEdit(sheetId: string, id: number, user: string): Promise<Claim> {
+  return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/edit`, {}, asUser(user));
+}
+
+/** Cancels the user's editor on the claim, releasing the lock the user holds on it. */
+export function unlockClaimForEdit(sheetId: string, id: number, user: string): Promise<Claim> {
+  return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/cancel`, {}, asUser(user));
 }
 
 export function changeClaimStatus(sheetId: string, id: number, action: ClaimAction, user: string, reason = ''): Promise<Claim> {
