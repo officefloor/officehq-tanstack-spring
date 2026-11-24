@@ -1,0 +1,186 @@
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 71cc44e5..b869d8cb 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -9,7 +9,7 @@ import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
+ import { useCurrentUser } from '../session/session';
+ import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
+ import { downloadCsv } from '../../api/csv';
+-import { GRADES, compareNames, addAlias, mergePerson, transferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, movePerson, addHold, updatePerson, usePeople, importPeople } from './people';
++import { GRADES, compareNames, addAlias, mergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, movePerson, addHold, updatePerson, usePeople, importPeople } from './people';
+ import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
+ import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
+ import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkRedateClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, tagsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
+@@ -484,6 +484,8 @@ function People({ sheetId }: { sheetId: string }) {
+               </td>
+               <td>
+                 <PersonTransfer sheetId={sheetId} person={p} lastAction={lastAction[p.id]}
++                  onAction={(k) => takeAction(p.id, k)} />{' '}
++                <PersonTransferUndo sheetId={sheetId} person={p} lastAction={lastAction[p.id]}
+                   onAction={(k) => takeAction(p.id, k)} />
+               </td>
+               <td>
+@@ -1402,6 +1404,43 @@ function PersonTransfer({ sheetId, person: p, lastAction, onAction }: { sheetId:
+   );
+ }
+ 
++// Undoes the person's transfer to this sheet (a steward only, on the sheet-today they arrived): they
++// go back to the sheet they came from. The server refuses anyone else, a later day, or a person who
++// did not arrive by transfer, which shows the row's error.
++function PersonTransferUndo({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
++  const [user] = useCurrentUser();
++  const queryClient = useQueryClient();
++  const undo = useMutation({
++    mutationFn: () => undoTransferPerson(sheetId, p.id, user),
++    onSuccess: async () => {
++      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
++    },
++  });
++  return (
++    <>
++      <button
++        type="button"
++        data-testid="person-transfer-undo"
++        disabled={undo.isPending}
++        onClick={() => {
++          onAction('transfer-undo');
++          undo.reset();
++          undo.mutate();
++        }}
++      >
++        Undo transfer
++      </button>
++      {undo.isError && lastAction === 'transfer-undo' && (
++        <span data-testid="person-error" role="alert">
++          {undo.error instanceof HttpError && undo.error.status === 409
++            ? 'The transfer cannot be undone (only a steward may, only on the day the person arrived, and only for a person who arrived by transfer).'
++            : 'The transfer could not be undone.'}
++        </span>
++      )}
++    </>
++  );
++}
++
+ // Names another person on the sheet as this person's patron, one at a time. The server refuses the
+ // person themselves or a patron already named (409), which shows the row's patron error.
+ function PersonPatronAdd({ sheetId, person: p, people }: { sheetId: string; person: Person; people: Person[] }) {
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index 84b6e170..3000bc0f 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -160,6 +160,12 @@ export function transferPerson(sheetId: string, id: number, toSheetId: string, u
+   return postJson<void>(`${base(sheetId)}/${id}/transfer`, { toSheetId }, asUser(user));
+ }
+ 
++/** Undoes the person's transfer to this sheet (a steward only, on the sheet-today they arrived): they
++ *  are transferred back to the sheet they came from. */
++export function undoTransferPerson(sheetId: string, id: number, user: string): Promise<void> {
++  return postJson<void>(`${base(sheetId)}/${id}/transfer-undo`, {}, asUser(user));
++}
++
+ /** Names compared as the sheet compares them: trimmed, ignoring case. */
+ export function compareNames(a: string, b: string): number {
+   const x = a.trim().toLowerCase();
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index fdf24d1f..9980c734 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -103,6 +103,10 @@ public class Person {
+     @Column(name = "transferred_from")
+     private String transferredFrom;
+ 
++    /** The arriving sheet's today when the person was last transferred; null: never transferred. */
++    @Column(name = "transferred_on")
++    private LocalDate transferredOn;
++
+     protected Person() {}
+ 
+     public Person(String sheetId, String name, String grade, LocalDate addedOn) {
+@@ -128,6 +132,11 @@ public class Person {
+     /** The sheet the person was transferred from; null when they were never transferred. */
+     public String getTransferredFrom() { return transferredFrom; }
+ 
++    /** The arriving sheet's today of the person's last transfer; null when never transferred. */
++    public LocalDate getTransferredOn() { return transferredOn; }
++
++    public void setTransferredOn(LocalDate transferredOn) { this.transferredOn = transferredOn; }
++
+     /** Moves the person to another sheet (a transfer): their holds stay behind, and the sheet they
+      *  leave is kept as the one they came from. */
+     public void moveToSheet(String sheetId) {
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index e45bd9d2..aeeb0e69 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -335,6 +335,16 @@ public class PersonController {
+         transfers.transfer(sheetId, user.trim(), id, body.toSheetId());
+     }
+ 
++    /** A steward undoes the person's transfer to this sheet on the day they arrived. */
++    @PostMapping("/{id}/transfer-undo")
++    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
++    public void transferUndo(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
++            @PathVariable long id,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
++        transfers.undo(sheetId, user.trim(), id);
++    }
++
+     /** Swaps the person with the one above (up) or below (down) them in the list; the top person
+      *  cannot move up nor the bottom one down (409). */
+     @PostMapping("/{id}/move")
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+index f0f172fb..10b1c786 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+@@ -260,6 +260,7 @@ public class PersonTransferService {
+         if (match == null) {
+             // The person moves, with their grades, terms, contact and aliases.
+             person.moveToSheet(to);
++            person.setTransferredOn(target.getToday());
+             claimService.recordTagsOn(to, person.getTags());
+             person.setPosition(people.maxPosition(to) + 1);
+             people.saveAndFlush(person);
+@@ -331,6 +332,34 @@ public class PersonTransferService {
+         return match != null ? match : person;
+     }
+ 
++    /** Undoes the person's transfer to this sheet: a steward of this sheet only, on the same sheet-today
++     *  they arrived, and only a person who arrived by transfer (409 otherwise, writing nothing). They are
++     *  transferred back to the sheet they came from exactly as a transfer does, then this sheet records
++     *  PERSON_TRANSFER_UNDONE and the figures it moved. */
++    @Transactional
++    public Person undo(String sheetId, String user, long id) {
++        if (!roles.isSteward(sheetId, user)) {
++            throw conflict("only a steward may undo a transfer");
++        }
++        Sheet here = sheets.lock(sheetId, user);
++        Person person = people.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        String from = person.getTransferredFrom();
++        if (from == null || person.getTransferredOn() == null) {
++            throw conflict("the person did not arrive by transfer");
++        }
++        if (!person.getTransferredOn().equals(here.getToday())) {
++            throw conflict("a transfer can only be undone on the day it arrived");
++        }
++        String name = person.getName();
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
++        Person back = transfer(sheetId, user, id, from);
++        audit.recordChange("PERSON_TRANSFER_UNDONE sheet=" + sheetId + " by=" + user
++                + " name=" + name + " to=" + from);
++        rollup.recordMoves(sheetId, user, before);
++        return back;
++    }
++
+     private static ResponseStatusException conflict(String reason) {
+         return new ResponseStatusException(HttpStatus.CONFLICT, reason);
+     }
+diff --git a/src/main/resources/db/migration/V93__person_transferred_on.sql b/src/main/resources/db/migration/V93__person_transferred_on.sql
+new file mode 100644
+index 00000000..6ffdd661
+--- /dev/null
++++ b/src/main/resources/db/migration/V93__person_transferred_on.sql
+@@ -0,0 +1,2 @@
++-- The sheet-today (of the sheet they arrived on) of a person's last transfer; null: never transferred.
++ALTER TABLE person ADD COLUMN transferred_on DATE;
