@@ -1,4 +1,4 @@
-import { claimedClaims, liveClaims, usePeople } from '../people/people';
+import { GRADES, claimedClaims, gradeOn, liveClaims, usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import { useRates } from '../rates/rates';
 import type { Rate } from '../rates/rates';
@@ -50,7 +50,20 @@ export function sheetFigures(data: { today: string; people: Person[]; claims: Cl
   const claims = liveClaims(data.claims, data.people, data.today);
   const { dueCents, overdueCents } = dueAndOverdue(data.people, claims, data.rates, data.today,
     floorCents(data.settings), lateTermsOf(data.settings, data.today), capCents(data.settings));
-  return { peopleCount: data.people.length, dueCents, overdueCents };
+  // Per grade, as the sheet's summary shows it: the due-totals of the people on it on the sheet's
+  // today (retired people left out), added up (n/a skipped); per status, how many claims have it.
+  const floor = floorCents(data.settings);
+  const lateTerms = lateTermsOf(data.settings, data.today);
+  const cap = capCents(data.settings);
+  const gradeCents = Object.fromEntries(GRADES.map((g) => [g, 0n])) as Record<string, bigint>;
+  for (const p of data.people) {
+    if (p.retired) continue;
+    const grade = data.today !== '' ? gradeOn(p.grades, data.today) : p.grade;
+    if (!(grade in gradeCents)) continue;
+    const live = liveClaims(data.claims.filter((c) => c.personId === p.id), [p], data.today);
+    gradeCents[grade] += cappedCents(personDueCents(live, data.rates, p.grades, data.today, floor, lateTerms), cap) ?? 0n;
+  }
+  return { peopleCount: data.people.length, dueCents, overdueCents, gradeCents, statusCounts: statusCounts(data.claims) };
 }
 
 // The sheet's totals: everyone's due-total added up (a person whose due-total is n/a is skipped),

@@ -14,7 +14,15 @@ const base = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
 /** Under the sheet's key, so loading the sheet re-reads its descendants' figures. */
 export const descendantsKey = (sheetId: string) => [...sheetKey(sheetId), 'descendants'] as const;
 
-export type Figures = { peopleCount: number; dueCents: bigint; overdueCents: bigint };
+export type Figures = {
+  peopleCount: number;
+  dueCents: bigint;
+  overdueCents: bigint;
+  /** Per grade: the due-totals of the people on it (retired people left out), added up. */
+  gradeCents: Record<string, bigint>;
+  /** Per status: how many of the sheet's claims have it. */
+  statusCounts: Record<string, number>;
+};
 
 /** The figures of one sheet as that sheet itself shows them now (at its own today); while an
  *  as-of date is set, as it stood at the end of that date, with that date as its today. */
