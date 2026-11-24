@@ -1,0 +1,387 @@
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 4b42349c..b2d42fbb 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -15,6 +15,10 @@ import { PersonClaims } from '../claims/PersonClaims';
+ import { fromCents, showDue, useRates } from '../rates/rates';
+ import { personPeriodDueCents, usePeriods } from '../periods/periods';
+ 
++/** The row's last action taken (hold, retire or statement): only its error shows, so taking the
++ *  next action on a row removes the error an earlier one left. */
++type RowAction = { lastAction: string | undefined; onAction: (key: string) => void };
++
+ const EMPTY: PersonInput = { name: '', grade: 'A', gradeFrom: '' };
+ 
+ // The people on the sheet: one form adds a person, or, with a person's editor open, saves their
+@@ -32,6 +36,9 @@ function People({ sheetId }: { sheetId: string }) {
+   const periods = usePeriods(sheetId).data ?? [];
+   const [editingId, setEditingId] = useSearchParam('editPerson', asNumber);
+   const [form, setForm] = useState<PersonInput>(EMPTY);
++  // Each row's last action taken (see RowAction).
++  const [lastAction, setLastAction] = useState<Record<number, string>>({});
++  const takeAction = (id: number, key: string) => setLastAction((m) => ({ ...m, [id]: key }));
+   // Off when the screen is first opened; loading a sheet leaves it as it is.
+   const [showRetired, setShowRetired] = useSearchParam('showRetired', asFlag);
+   // The claims selected (by their checkboxes) for a bulk action.
+@@ -236,7 +243,7 @@ function People({ sheetId }: { sheetId: string }) {
+               <td data-testid="person-retired">{p.retired ? 'yes' : 'no'}</td>
+               <td data-testid="person-retired-from">{p.retiredFrom ?? ''}</td>
+               <td>
+-                <PersonHold sheetId={sheetId} person={p} />
++                <PersonHold sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
+               </td>
+               <td>
+                 <span data-testid="person-patrons">
+@@ -256,10 +263,10 @@ function People({ sheetId }: { sheetId: string }) {
+                 </button>
+               </td>
+               <td>
+-                <PersonRetire sheetId={sheetId} person={p} />
++                <PersonRetire sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
+               </td>
+               <td>
+-                <PersonStatement sheetId={sheetId} person={p} />
++                <PersonStatement sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
+               </td>
+               <td>
+                 <PersonClaims sheetId={sheetId} personId={p.id} claims={own} rates={rates} grades={p.grades}
+@@ -494,7 +501,7 @@ function PasteClaims({ sheetId }: { sheetId: string }) {
+ 
+ // Retires a person from a date (blank: the sheet's today). Claims dated after it are then refused;
+ // a retired person leaves the list unless "show retired" is on, but their claims keep counting.
+-function PersonRetire({ sheetId, person: p }: { sheetId: string; person: Person }) {
++function PersonRetire({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
+   const [user] = useCurrentUser();
+   const queryClient = useQueryClient();
+   const [date, setDate] = useState('');
+@@ -521,13 +528,14 @@ function PersonRetire({ sheetId, person: p }: { sheetId: string; person: Person
+         data-testid="person-retire"
+         disabled={retire.isPending}
+         onClick={() => {
++          onAction('retire');
+           retire.reset();
+           retire.mutate(date.trim());
+         }}
+       >
+         Retire
+       </button>
+-      {retire.isError && (
++      {retire.isError && lastAction === 'retire' && (
+         <span data-testid="person-error" role="alert">
+           The person could not be retired.
+         </span>
+@@ -591,7 +599,7 @@ function PersonPatronAdd({ sheetId, person: p, people }: { sheetId: string; pers
+ // Puts a person on hold from a date (blank: the sheet's today) to a date (blank: no end), and lists
+ // their holds. While a hold covers a claim's date, their OPEN claims not bound by a statement count
+ // in no live total; a hold ends on its to-date, so there is no release.
+-function PersonHold({ sheetId, person: p }: { sheetId: string; person: Person }) {
++function PersonHold({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
+   const [user] = useCurrentUser();
+   const queryClient = useQueryClient();
+   const [from, setFrom] = useState('');
+@@ -637,13 +645,14 @@ function PersonHold({ sheetId, person: p }: { sheetId: string; person: Person })
+         data-testid="person-hold-toggle"
+         disabled={hold.isPending}
+         onClick={() => {
++          onAction('hold');
+           hold.reset();
+           hold.mutate({ from: from.trim(), to: to.trim() });
+         }}
+       >
+         Hold
+       </button>
+-      {hold.isError && (
++      {hold.isError && lastAction === 'hold' && (
+         <span data-testid="person-error" role="alert">
+           The hold could not be added.
+         </span>
+@@ -654,7 +663,7 @@ function PersonHold({ sheetId, person: p }: { sheetId: string; person: Person })
+ 
+ // A person's statements: how many were taken, the last one's due-total and date, and the button that
+ // takes the next one (recording their due-total and binding their counting claims to their figures).
+-function PersonStatement({ sheetId, person: p }: { sheetId: string; person: Person }) {
++function PersonStatement({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
+   const [user] = useCurrentUser();
+   const queryClient = useQueryClient();
+   const statement = useMutation({
+@@ -681,13 +690,14 @@ function PersonStatement({ sheetId, person: p }: { sheetId: string; person: Pers
+         data-testid="person-statement"
+         disabled={statement.isPending}
+         onClick={() => {
++          onAction('statement');
+           statement.reset();
+           statement.mutate();
+         }}
+       >
+         Statement
+       </button>
+-      {statement.isError && (
++      {statement.isError && lastAction === 'statement' && (
+         <span data-testid="person-error" role="alert">
+           The statement could not be taken.
+         </span>
+diff --git a/src/main/java/net/officefloor/hq/app/WebConfig.java b/src/main/java/net/officefloor/hq/app/WebConfig.java
+new file mode 100644
+index 00000000..d11f79fd
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/WebConfig.java
+@@ -0,0 +1,22 @@
++package net.officefloor.hq.app;
++
++import net.officefloor.hq.app.role.ViewerGuard;
++import org.springframework.context.annotation.Configuration;
++import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
++import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
++
++/** Registers the API's request interceptors. */
++@Configuration
++public class WebConfig implements WebMvcConfigurer {
++
++    private final ViewerGuard viewerGuard;
++
++    public WebConfig(ViewerGuard viewerGuard) {
++        this.viewerGuard = viewerGuard;
++    }
++
++    @Override
++    public void addInterceptors(InterceptorRegistry registry) {
++        registry.addInterceptor(viewerGuard).addPathPatterns("/api/sheets/**");
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/BulkOpenService.java b/src/main/java/net/officefloor/hq/app/claim/BulkOpenService.java
+index 24b49294..222834f0 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/BulkOpenService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/BulkOpenService.java
+@@ -5,6 +5,7 @@ import java.util.Comparator;
+ import java.util.HashSet;
+ import java.util.List;
+ import java.util.Set;
++import net.officefloor.hq.app.role.RoleService;
+ import org.springframework.stereotype.Service;
+ import org.springframework.web.server.ResponseStatusException;
+ 
+@@ -19,14 +20,20 @@ public class BulkOpenService {
+     public record Result(int opened, int refused) {}
+ 
+     private final ClaimService claimService;
++    private final RoleService roles;
+ 
+-    public BulkOpenService(ClaimService claimService) {
++    public BulkOpenService(ClaimService claimService, RoleService roles) {
+         this.claimService = claimService;
++        this.roles = roles;
+     }
+ 
+     /** Not one transaction: each claim is opened in its own (see ClaimService.changeStatus). */
+     public Result open(String sheetId, String user, Collection<Long> ids) {
+         Set<Long> wanted = new HashSet<>(ids);
++        if (roles.isViewer(sheetId, user)) {
++            // A viewer changes nothing: every selected claim is refused.
++            return new Result(0, wanted.size());
++        }
+         // People are listed in the order they were added (by id).
+         List<Claim> selected = claimService.list(sheetId, user).stream()
+                 .filter(c -> wanted.contains(c.getId()))
+diff --git a/src/main/java/net/officefloor/hq/app/claim/BulkSettleService.java b/src/main/java/net/officefloor/hq/app/claim/BulkSettleService.java
+index 315b2194..ed15a7c9 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/BulkSettleService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/BulkSettleService.java
+@@ -5,6 +5,7 @@ import java.util.Comparator;
+ import java.util.HashSet;
+ import java.util.List;
+ import java.util.Set;
++import net.officefloor.hq.app.role.RoleService;
+ import org.springframework.stereotype.Service;
+ import org.springframework.web.server.ResponseStatusException;
+ 
+@@ -19,14 +20,20 @@ public class BulkSettleService {
+     public record Result(int settled, int refused) {}
+ 
+     private final ClaimService claimService;
++    private final RoleService roles;
+ 
+-    public BulkSettleService(ClaimService claimService) {
++    public BulkSettleService(ClaimService claimService, RoleService roles) {
+         this.claimService = claimService;
++        this.roles = roles;
+     }
+ 
+     /** Not one transaction: each claim is settled in its own (see ClaimService.changeStatus). */
+     public Result settle(String sheetId, String user, Collection<Long> ids) {
+         Set<Long> wanted = new HashSet<>(ids);
++        if (roles.isViewer(sheetId, user)) {
++            // A viewer changes nothing: every selected claim is refused.
++            return new Result(0, wanted.size());
++        }
+         List<Claim> selected = claimService.list(sheetId, user).stream()
+                 .filter(c -> wanted.contains(c.getId()))
+                 .sorted(Comparator.comparing(Claim::getPersonId).thenComparing(Claim::getId, Comparator.reverseOrder()))
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 6b8a8557..c3557032 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -11,6 +11,7 @@ import jakarta.validation.constraints.Size;
+ import java.math.BigDecimal;
+ import java.time.LocalDate;
+ import java.util.List;
++import net.officefloor.hq.app.role.ViewerPasses;
+ import org.springframework.validation.annotation.Validated;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+@@ -85,6 +86,7 @@ public class ClaimController {
+     }
+ 
+     /** Settles each selected claim that can be settled, in list order; the rest are left as they are. */
++    @ViewerPasses
+     @PostMapping("/claims/settle")
+     public BulkSettleService.Result settleAll(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+@@ -94,6 +96,7 @@ public class ClaimController {
+     }
+ 
+     /** Opens each selected claim that can be opened, in list order; the rest are left as they are. */
++    @ViewerPasses
+     @PostMapping("/claims/open")
+     public BulkOpenService.Result openAll(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+diff --git a/src/main/java/net/officefloor/hq/app/role/RoleController.java b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+index b1d060ab..3f1b17a3 100644
+--- a/src/main/java/net/officefloor/hq/app/role/RoleController.java
++++ b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+@@ -109,7 +109,7 @@ public class RoleController {
+         }
+     }
+ 
+-    public record RoleRequest(@NotNull @Pattern(regexp = "clerk|steward") String role) {}
++    public record RoleRequest(@NotNull @Pattern(regexp = "clerk|steward|viewer") String role) {}
+ 
+     private final RoleService service;
+     private final SheetService sheets;
+diff --git a/src/main/java/net/officefloor/hq/app/role/RoleService.java b/src/main/java/net/officefloor/hq/app/role/RoleService.java
+index 7783bbc3..7ca552ac 100644
+--- a/src/main/java/net/officefloor/hq/app/role/RoleService.java
++++ b/src/main/java/net/officefloor/hq/app/role/RoleService.java
+@@ -183,6 +183,12 @@ public class RoleService {
+         return isSteward(sheet.getId(), user);
+     }
+ 
++    /** Whether the named user is a viewer of the sheet: one who may change nothing. */
++    @Transactional(readOnly = true)
++    public boolean isViewer(String sheetId, String user) {
++        return SheetRole.VIEWER.equals(roleOf(sheetId, user));
++    }
++
+     /** Whether the named user is a steward of the sheet. */
+     @Transactional
+     public boolean isSteward(String sheetId, String user) {
+diff --git a/src/main/java/net/officefloor/hq/app/role/SheetRole.java b/src/main/java/net/officefloor/hq/app/role/SheetRole.java
+index 2fe55084..68e64aca 100644
+--- a/src/main/java/net/officefloor/hq/app/role/SheetRole.java
++++ b/src/main/java/net/officefloor/hq/app/role/SheetRole.java
+@@ -7,13 +7,15 @@ import jakarta.persistence.GenerationType;
+ import jakarta.persistence.Id;
+ import jakarta.persistence.Table;
+ 
+-/** The role a user name has on a sheet: clerk or steward. A name with no role set is a clerk. */
++/** The role a user name has on a sheet: clerk, steward or viewer. A name with no role set is a clerk. */
+ @Entity
+ @Table(name = "sheet_role")
+ public class SheetRole {
+ 
+     public static final String CLERK = "clerk";
+     public static final String STEWARD = "steward";
++    /** Sees everything, changes nothing. */
++    public static final String VIEWER = "viewer";
+ 
+     @Id
+     @GeneratedValue(strategy = GenerationType.IDENTITY)
+diff --git a/src/main/java/net/officefloor/hq/app/role/ViewerGuard.java b/src/main/java/net/officefloor/hq/app/role/ViewerGuard.java
+new file mode 100644
+index 00000000..dca41de5
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/role/ViewerGuard.java
+@@ -0,0 +1,43 @@
++package net.officefloor.hq.app.role;
++
++import jakarta.servlet.http.HttpServletRequest;
++import jakarta.servlet.http.HttpServletResponse;
++import java.util.Map;
++import org.springframework.http.HttpMethod;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Component;
++import org.springframework.web.method.HandlerMethod;
++import org.springframework.web.server.ResponseStatusException;
++import org.springframework.web.servlet.HandlerInterceptor;
++import org.springframework.web.servlet.HandlerMapping;
++
++/** Refuses (409) every changing request a viewer makes on a sheet, before anything is written or
++ *  audited, unless its handler is marked {@link ViewerPasses}. */
++@Component
++public class ViewerGuard implements HandlerInterceptor {
++
++    private final RoleService roles;
++
++    public ViewerGuard(RoleService roles) {
++        this.roles = roles;
++    }
++
++    @Override
++    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
++        if (!(handler instanceof HandlerMethod method) || HttpMethod.GET.matches(request.getMethod())
++                || method.hasMethodAnnotation(ViewerPasses.class)) {
++            return true;
++        }
++        @SuppressWarnings("unchecked")
++        Map<String, String> vars = (Map<String, String>) request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
++        String sheetId = vars == null ? null : vars.getOrDefault("sheetId", vars.get("id"));
++        String user = request.getHeader("X-User");
++        if (sheetId == null || user == null || user.isBlank()) {
++            return true;
++        }
++        if (roles.isViewer(sheetId, user.trim())) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "a viewer may change nothing");
++        }
++        return true;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/role/ViewerPasses.java b/src/main/java/net/officefloor/hq/app/role/ViewerPasses.java
+new file mode 100644
+index 00000000..53c69c81
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/role/ViewerPasses.java
+@@ -0,0 +1,14 @@
++package net.officefloor.hq.app.role;
++
++import java.lang.annotation.ElementType;
++import java.lang.annotation.Retention;
++import java.lang.annotation.RetentionPolicy;
++import java.lang.annotation.Target;
++
++/** Marks a changing request a viewer still makes: loading a sheet (which changes nothing), or a
++ *  bulk or generate action, which goes through for a viewer with nothing done (its service reports
++ *  every selected item refused). Every other changing request by a viewer is refused by
++ *  {@link ViewerGuard}. */
++@Target(ElementType.METHOD)
++@Retention(RetentionPolicy.RUNTIME)
++public @interface ViewerPasses {}
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index 922dfb50..d87ba380 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -34,6 +34,7 @@ public class SheetController {
+         this.service = service;
+     }
+ 
++    @net.officefloor.hq.app.role.ViewerPasses
+     @PostMapping("/{id}/load")
+     public SheetView load(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String id,
+diff --git a/src/main/resources/db/migration/V38__role_viewer.sql b/src/main/resources/db/migration/V38__role_viewer.sql
+new file mode 100644
+index 00000000..4519900a
+--- /dev/null
++++ b/src/main/resources/db/migration/V38__role_viewer.sql
+@@ -0,0 +1,3 @@
++-- A third role, viewer: sees every screen and figure and can change nothing.
++ALTER TABLE sheet_role DROP CONSTRAINT sheet_role_role;
++ALTER TABLE sheet_role ADD CONSTRAINT sheet_role_role CHECK (role IN ('clerk', 'steward', 'viewer'));
