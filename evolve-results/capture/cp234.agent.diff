@@ -1,0 +1,115 @@
+diff --git a/src/main/frontend/api/http.ts b/src/main/frontend/api/http.ts
+index 4d8602d..f5e0955 100644
+--- a/src/main/frontend/api/http.ts
++++ b/src/main/frontend/api/http.ts
+@@ -71,6 +71,13 @@ export function getJson<T>(path: string): Promise<T> {
+   return send<T>(path);
+ }
+ 
++/** Reads a text body (such as a CSV file) from the server. */
++export async function getText(path: string): Promise<string> {
++  const res = await fetch(path);
++  if (!res.ok) throw new HttpError(`GET ${path} -> ${res.status}`, res.status);
++  return res.text();
++}
++
+ export function postJson<T>(path: string, body: unknown): Promise<T> {
+   return send<T>(path, {
+     method: 'POST',
+diff --git a/src/main/frontend/features/export/export.slot.tsx b/src/main/frontend/features/export/export.slot.tsx
+index c381a82..11a4bbb 100644
+--- a/src/main/frontend/features/export/export.slot.tsx
++++ b/src/main/frontend/features/export/export.slot.tsx
+@@ -1,3 +1,4 @@
++import { getText } from '../../api/http';
+ import { SheetMain } from '../../slots/defs/sheetMain';
+ import { useClaims } from '../claims/claims';
+ import { gradeOn, usePeople } from '../people/people';
+@@ -118,6 +119,12 @@ function ExportPeople({ sheetId, user }: { sheetId: string; user: string }) {
+     save(toCsv(rows), `periods-${sheetId}.csv`);
+   };
+ 
++  /** The people of the whole tree (the sheet, its ancestors and all their descendants), as the
++   *  server builds it from the store: this sheet first in list order, then the other sheets by id. */
++  const downloadTree = async () => {
++    save(await getText(`/api/sheets/${encodeURIComponent(sheetId)}/tree-export`), `tree-${sheetId}.csv`);
++  };
++
+   return (
+     <section data-testid="export-panel">
+       <button type="button" data-testid="export-people" onClick={download} disabled={!people.data}>
+@@ -136,6 +143,9 @@ function ExportPeople({ sheetId, user }: { sheetId: string; user: string }) {
+         disabled={!people.data || !claims.data || !periods.data}
+       >
+         Export period figures (CSV)
++      </button>{' '}
++      <button type="button" data-testid="export-tree" onClick={() => void downloadTree()}>
++        Export tree people (CSV)
+       </button>
+     </section>
+   );
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index fe4bf48..19393f2 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -76,6 +76,12 @@ public class SheetController {
+         return service.withDescendants(id.trim());
+     }
+ 
++    /** The people of the sheet's whole tree as a CSV file (see {@link SheetService#treeCsv}). */
++    @GetMapping(value = "/{id}/tree-export", produces = "text/csv")
++    public String treeExport(@PathVariable String id) {
++        return service.treeCsv(id.trim());
++    }
++
+     /** The consolidated figures over the sheet and its descendants: as they stand now, or, while
+      *  the screen has an as-of date, each sheet of the tree as it stood at the end of that date (the
+      *  date standing in for its today). The tree itself is as it is linked now. */
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index e49d2cf..b066d12 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -96,6 +96,43 @@ public class SheetService {
+         return out;
+     }
+ 
++    /** The people of the sheet's whole tree as CSV: a header line {@code sheet,name,grade,due-total},
++     *  then one line per person (retired included) — this sheet's people first in list order, then
++     *  those of the tree's other sheets by sheet id, each in its list order. The grade is the one in
++     *  force on that sheet's today; the due-total as the list shows it (n/a when there is none). */
++    @Transactional(readOnly = true)
++    public String treeCsv(String id) {
++        java.util.List<String> order = new java.util.ArrayList<>();
++        order.add(id);
++        tree(id).stream().filter(s -> !s.equals(id)).sorted().forEach(order::add);
++        StringBuilder out = new StringBuilder("sheet,name,grade,due-total\n");
++        for (String sheetId : order) {
++            java.util.Optional<Sheet> sheet = sheets.findById(sheetId);
++            if (sheet.isEmpty()) {
++                continue;
++            }
++            LocalDate today = sheet.get().getToday();
++            RollupService.Snapshot figures = rollup.snapshot(sheetId);
++            for (net.officefloor.hq.app.person.Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
++                RollupService.Figures f = figures.people().get(p.getId());
++                java.math.BigDecimal due = f == null ? null : f.due();
++                out.append(csvField(sheetId)).append(',')
++                        .append(csvField(p.getName())).append(',')
++                        .append(csvField(p.gradeOn(today))).append(',')
++                        .append(due == null ? "n/a" : due.setScale(2, java.math.RoundingMode.HALF_EVEN).toPlainString())
++                        .append('\n');
++            }
++        }
++        return out.toString();
++    }
++
++    /** A CSV field: wrapped in double quotes (inner quotes doubled) when it holds a comma, a quote
++     *  or a line break. */
++    private static String csvField(String value) {
++        String v = value == null ? "" : value;
++        return v.matches("(?s).*[\",\r\n].*") ? '"' + v.replace("\"", "\"\"") + '"' : v;
++    }
++
+     /** The consolidated figures over the sheet and its descendants: the people on them (people
+      *  whose names or aliases match, as names are compared, counted once), and the due- and
+      *  overdue-totals of every person on them added up, the single highest and single lowest
