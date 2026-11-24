@@ -1,0 +1,172 @@
+diff --git a/src/main/frontend/features/claims/rollup.slot.tsx b/src/main/frontend/features/claims/rollup.slot.tsx
+index 22edf036..7e74d261 100644
+--- a/src/main/frontend/features/claims/rollup.slot.tsx
++++ b/src/main/frontend/features/claims/rollup.slot.tsx
+@@ -1,39 +1,23 @@
+ import { HomeMain } from '../../slots/defs/homeMain';
+-import { liveClaims, usePeople } from '../people/people';
+-import { fromCents, useRates } from '../rates/rates';
+-import { useSheetToday } from '../sheet/sheet';
+-import { useFloorCents, useLateTerms } from '../settings/settings';
+-import { claimDueCents, claimed, overdue, personDueCents, useClaims } from './claims';
++import { fromCents } from '../rates/rates';
++import { claimed } from './claims';
++import { useSheetTotals } from './totals';
+ 
+ // The sheet's totals: everyone's claims added up, and everyone's due-total added up (a person whose
+ // due-total is n/a is skipped).
+ function ClaimsRollup({ sheetId }: { sheetId: string }) {
+-  const people = usePeople(sheetId).data ?? [];
+-  // A held person's OPEN claims count in no total.
+-  const claims = liveClaims(useClaims(sheetId).data ?? [], people);
+-  const rates = useRates(sheetId).data;
+-  const floor = useFloorCents(sheetId);
+-  const today = useSheetToday();
+-  const lateTerms = useLateTerms(sheetId);
+-  const dueTotal = people.reduce((sum, p) => {
+-    const due = personDueCents(claims.filter((c) => c.personId === p.id), rates, p.grades, today, floor, lateTerms);
+-    return due === undefined ? sum : sum + due;
+-  }, 0n);
+-  // The overdue claims that count, across everyone.
+-  const grades = new Map(people.map((p) => [p.id, p.grades]));
+-  const late = overdue(claims.filter((c) => grades.has(c.personId)), today,
+-    (c) => claimDueCents(c, rates, grades.get(c.personId) ?? [], floor, lateTerms));
++  const totals = useSheetTotals(sheetId);
+   return (
+     <section data-testid="rollup">
+       <p>
+-        Claimed total: <strong data-testid="rollup-claimed-total">{claimed(claims)}</strong>
++        Claimed total: <strong data-testid="rollup-claimed-total">{claimed(totals.claims)}</strong>
+       </p>
+       <p>
+-        Due total: <strong data-testid="rollup-due-total">{fromCents(dueTotal)}</strong>
++        Due total: <strong data-testid="rollup-due-total">{fromCents(totals.dueCents)}</strong>
+       </p>
+       <p>
+-        Overdue: <strong data-testid="rollup-overdue-count">{late.count}</strong>, totalling{' '}
+-        <strong data-testid="rollup-overdue-total">{fromCents(late.cents)}</strong>
++        Overdue: <strong data-testid="rollup-overdue-count">{totals.overdueCount}</strong>, totalling{' '}
++        <strong data-testid="rollup-overdue-total">{fromCents(totals.overdueCents)}</strong>
+       </p>
+     </section>
+   );
+diff --git a/src/main/frontend/features/claims/totals.ts b/src/main/frontend/features/claims/totals.ts
+new file mode 100644
+index 00000000..a8f162af
+--- /dev/null
++++ b/src/main/frontend/features/claims/totals.ts
+@@ -0,0 +1,39 @@
++import { liveClaims, usePeople } from '../people/people';
++import { useRates } from '../rates/rates';
++import { useSheetToday } from '../sheet/sheet';
++import { useFloorCents, useLateTerms } from '../settings/settings';
++import { claimDueCents, overdue, personDueCents, useClaims } from './claims';
++import type { Claim } from './claims';
++
++/** Every claim status, in the order shown. */
++export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
++
++/** How many of the given claims have each status. */
++export function statusCounts(claims: Claim[]): Record<(typeof STATUSES)[number], number> {
++  const counts = Object.fromEntries(STATUSES.map((s) => [s, 0])) as Record<(typeof STATUSES)[number], number>;
++  for (const c of claims) {
++    if (c.status in counts) counts[c.status as (typeof STATUSES)[number]] += 1;
++  }
++  return counts;
++}
++
++// The sheet's totals: everyone's due-total added up (a person whose due-total is n/a is skipped),
++// and the overdue claims that count across everyone. One computation, shared by every panel that
++// shows them, so they always agree.
++export function useSheetTotals(sheetId: string) {
++  const people = usePeople(sheetId).data ?? [];
++  // A held person's OPEN claims count in no total.
++  const claims = liveClaims(useClaims(sheetId).data ?? [], people);
++  const rates = useRates(sheetId).data;
++  const floor = useFloorCents(sheetId);
++  const today = useSheetToday();
++  const lateTerms = useLateTerms(sheetId);
++  const dueCents = people.reduce((sum, p) => {
++    const due = personDueCents(claims.filter((c) => c.personId === p.id), rates, p.grades, today, floor, lateTerms);
++    return due === undefined ? sum : sum + due;
++  }, 0n);
++  const grades = new Map(people.map((p) => [p.id, p.grades]));
++  const late = overdue(claims.filter((c) => grades.has(c.personId)), today,
++    (c) => claimDueCents(c, rates, grades.get(c.personId) ?? [], floor, lateTerms));
++  return { claims, dueCents, overdueCount: late.count, overdueCents: late.cents };
++}
+diff --git a/src/main/frontend/features/header/header.slot.tsx b/src/main/frontend/features/header/header.slot.tsx
+new file mode 100644
+index 00000000..41671ee3
+--- /dev/null
++++ b/src/main/frontend/features/header/header.slot.tsx
+@@ -0,0 +1,35 @@
++import { HomeMain } from '../../slots/defs/homeMain';
++import { usePeople } from '../people/people';
++import { fromCents } from '../rates/rates';
++import { useClaims } from '../claims/claims';
++import { STATUSES, statusCounts, useSheetTotals } from '../claims/totals';
++
++// The sheet's header counters, shown at the top at all times. Each repeats a figure shown elsewhere
++// and is computed by the same code: the people on the sheet (retired included), the claims per
++// status (as the summary counts them), and the sheet's due- and overdue-totals (as the rollup).
++function Header({ sheetId }: { sheetId: string }) {
++  const people = usePeople(sheetId).data ?? [];
++  const byStatus = statusCounts(useClaims(sheetId).data ?? []);
++  const totals = useSheetTotals(sheetId);
++  return (
++    <header data-testid="header">
++      <span>
++        People: <strong data-testid="header-people-count">{people.length}</strong>
++      </span>
++      {STATUSES.map((s) => (
++        <span key={s}>
++          {' · '}
++          {s}: <strong data-testid={`header-claims-${s}-count`}>{byStatus[s]}</strong>
++        </span>
++      ))}
++      <span>
++        {' · '}Due: <strong data-testid="header-due-total">{fromCents(totals.dueCents)}</strong>
++      </span>
++      <span>
++        {' · '}Overdue: <strong data-testid="header-overdue-total">{fromCents(totals.overdueCents)}</strong>
++      </span>
++    </header>
++  );
++}
++
++export const contribution = HomeMain.fill({ order: 0, Component: Header });
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index 1992ebd9..3054b43c 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -4,11 +4,9 @@ import { fromCents, useRates } from '../rates/rates';
+ import { useSheetToday } from '../sheet/sheet';
+ import { useFloorCents, useLateTerms } from '../settings/settings';
+ import { personDueCents, useClaims } from '../claims/claims';
++import { STATUSES, statusCounts } from '../claims/totals';
+ import { periodDueCents, usePeriods } from '../periods/periods';
+ 
+-/** Every status the summary counts, in the order shown. */
+-const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
+-
+ // The sheet's summary, computed from the same figures as the lists so it always agrees with them:
+ // per grade, the people on it on the sheet's today (retired people left out) and their due-totals
+ // added up (a due-total of n/a skipped); per period, its due-total as the period list shows it; per
+@@ -22,6 +20,7 @@ function Summary({ sheetId }: { sheetId: string }) {
+   const today = useSheetToday();
+   const lateTerms = useLateTerms(sheetId);
+ 
++  const byStatus = statusCounts(allClaims);
+   const byGrade = new Map<string, { count: number; cents: bigint }>(GRADES.map((g) => [g, { count: 0, cents: 0n }]));
+   for (const p of people) {
+     if (p.retired) continue;
+@@ -73,7 +72,7 @@ function Summary({ sheetId }: { sheetId: string }) {
+           {STATUSES.map((s) => (
+             <tr key={s}>
+               <td>{s}</td>
+-              <td data-testid={`summary-status-${s}-count`}>{allClaims.filter((c) => c.status === s).length}</td>
++              <td data-testid={`summary-status-${s}-count`}>{byStatus[s]}</td>
+             </tr>
+           ))}
+         </tbody>
