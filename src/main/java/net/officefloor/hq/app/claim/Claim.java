@@ -78,6 +78,10 @@ public class Claim {
     @Column(name = "deferred_until")
     private LocalDate deferredUntil;
 
+    /** How many proofs the claim has: raised by one at a time. */
+    @Column(name = "proofs", nullable = false)
+    private int proofs;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -153,6 +157,10 @@ public class Claim {
     public boolean isDeferredOn(LocalDate today) {
         return status == ClaimStatus.OPEN && deferredUntil != null && today != null && today.isBefore(deferredUntil);
     }
+
+    public int getProofs() { return proofs; }
+
+    public void setProofs(int proofs) { this.proofs = proofs; }
 
     public String getOpenedBy() { return openedBy; }
 

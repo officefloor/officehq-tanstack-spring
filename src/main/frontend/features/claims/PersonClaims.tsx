@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { addClaim, changeClaimStatus, deferClaim, reassignClaim, claimDueCents, claimsKey, isOverdue, updateClaim } from './claims';
+import { addClaim, addClaimProof, changeClaimStatus, deferClaim, reassignClaim, claimDueCents, claimsKey, isOverdue, updateClaim } from './claims';
 import { useSheetToday } from '../sheet/sheet';
 import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
@@ -164,9 +164,17 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
   });
+  // Raising the proofs count by one.
+  const proof = useMutation({
+    mutationFn: () => addClaimProof(sheetId, c.id, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+  });
   // Every action on the row clears the error the last one left.
   const resetAll = () => {
     status.reset();
+    proof.reset();
     reassign.reset();
     defer.reset();
     setEditRefused(false);
@@ -195,6 +203,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
       <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
       <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
+      <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
       <ol data-testid="claim-log">
         {(c.log ?? []).map((line, i) => (
           <li key={i} data-testid="claim-log-line">{line}</li>
@@ -207,6 +216,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
           status.reset();
           reassign.reset();
           defer.reset();
+          proof.reset();
           if (c.status !== 'DRAFT') {
             setEditRefused(true);
             return;
@@ -284,6 +294,17 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       >
         Move
       </button>{' '}
+      <button
+        type="button"
+        data-testid="claim-proof"
+        disabled={proof.isPending}
+        onClick={() => {
+          resetAll();
+          proof.mutate();
+        }}
+      >
+        Add proof
+      </button>{' '}
       <input
         type="date"
         data-testid="claim-defer-date"
@@ -305,9 +326,13 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       >
         Defer
       </button>
-      {(status.isError || reassign.isError || defer.isError || editRefused) && (
+      {(status.isError || reassign.isError || defer.isError || proof.isError || editRefused) && (
         <span data-testid="claim-error" role="alert">
-          {defer.isError
+          {proof.isError
+            ? periodOf(periods, c.date)?.closed
+              ? 'A claim dated in a closed period takes no proof.'
+              : `A ${c.status} claim takes no proof.`
+            : defer.isError
             ? periodOf(periods, c.date)?.closed
               ? 'A claim dated in a closed period cannot be deferred.'
               : `Only an OPEN claim can be deferred, to a date after the sheet's today.`
@@ -323,12 +348,16 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
               ? `A deferred claim cannot be settled until ${c.deferredUntil}.`
               : status.variables === 'settle' && c.status === 'OPEN' && c.openedBy === user
               ? 'The user who opened a claim cannot settle it.'
+              : status.variables === 'settle' && c.status === 'OPEN' && (c.proofs ?? 0) === 0
+              ? 'A claim whose due is above the proof threshold needs a proof before it is settled.'
               : status.variables === 'resettle' && c.status === 'SETTLED' && !steward
               ? 'Only a steward can re-settle a SETTLED claim.'
               : (status.variables === 'approve' || status.variables === 'reject') && c.status === 'PENDING' && !steward
               ? `Only a steward can ${status.variables} a PENDING claim.`
               : status.variables === 'approve' && c.status === 'PENDING' && c.openedBy === user
               ? 'The user who opened a claim cannot approve it.'
+              : status.variables === 'approve' && c.status === 'PENDING' && (c.proofs ?? 0) === 0
+              ? 'A claim whose due is above the proof threshold needs a proof before it is approved.'
               : status.variables === 'reject' && c.status === 'PENDING'
               ? 'A rejection needs a reason.'
               : `A ${c.status} claim cannot be changed that way.`}

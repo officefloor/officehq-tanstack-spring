@@ -4,7 +4,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
 import { GRADES } from '../people/people';
-import { rolesKey, setCap, setClerkLimit, setFloor, setGradeTerms, setLatePct, setPeriodNumberingFrom, setPolicyDate, setRole, setTerms, settingsKey, useRoles, useSettings } from './settings';
+import { rolesKey, setCap, setProofThreshold, setClerkLimit, setFloor, setGradeTerms, setLatePct, setPeriodNumberingFrom, setPolicyDate, setRole, setTerms, settingsKey, useRoles, useSettings } from './settings';
 
 // The sheet's settings (the clerk limit: the highest due a clerk may settle; blank for no limit;
 // and the floor: every live due is at least it) and the roles it gives user names (clerk, the default, or steward).
@@ -26,6 +26,8 @@ function Settings({ sheetId }: { sheetId: string }) {
   // The cap typed in; null while untouched, when the field shows the cap in force (so clearing it
   // is a change: blank removes the cap).
   const [cap, setCapValue] = useState<string | null>(null);
+  // The proof threshold typed in; null while untouched (as the cap): blank removes it.
+  const [proofThreshold, setProofThresholdValue] = useState<string | null>(null);
   // The from-dates typed in per dated setting key ('' or missing: the sheet's today).
   const [from, setFromValue] = useState<Record<string, string>>({});
   // The save in flight and the values it sends: the same values submitted again meanwhile (a double
@@ -35,7 +37,7 @@ function Settings({ sheetId }: { sheetId: string }) {
   // One save for the form: a floor, terms, late percent or policy date typed in is saved (with the
   // clerk limit when one is typed too); with none of them typed, the clerk limit is saved (blank: no limit).
   const save = useMutation({
-    mutationFn: async (f: { limit: string; floor: string; terms: string; gradeTerms: Record<string, string>; latePct: string; policy: string | null; numbering: string | null; cap: string | null; from: Record<string, string> }) => {
+    mutationFn: async (f: { limit: string; floor: string; terms: string; gradeTerms: Record<string, string>; latePct: string; policy: string | null; numbering: string | null; cap: string | null; proofThreshold: string | null; from: Record<string, string> }) => {
       const fromOf = (key: string) => f.from[key] ?? '';
       if (Object.values(f.from).some((d) => d.trim() !== '' && !validDate(d.trim()))) throw new Error('a from-date is blank or YYYY-MM-DD');
       const hasFloor = f.floor.trim() !== '';
@@ -46,7 +48,8 @@ function Settings({ sheetId }: { sheetId: string }) {
       const hasPolicy = f.policy !== null;
       const hasNumbering = f.numbering !== null;
       const hasCap = f.cap !== null;
-      if (!hasFloor && !hasTerms && !hasGradeTerms && !hasLatePct && !hasPolicy && !hasNumbering && !hasCap) return setClerkLimit(sheetId, f.limit, fromOf('clerk-limit'), user);
+      const hasProofThreshold = f.proofThreshold !== null;
+      if (!hasFloor && !hasTerms && !hasGradeTerms && !hasLatePct && !hasPolicy && !hasNumbering && !hasCap && !hasProofThreshold) return setClerkLimit(sheetId, f.limit, fromOf('clerk-limit'), user);
       // Refuse a malformed value before saving anything, so a refused save writes nothing.
       if (hasFloor && !/^\d+(\.\d{1,2})?$/.test(f.floor.trim())) throw new Error('a floor is 0.00 or more with up to two decimals');
       if (hasTerms && !/^\d{1,5}$/.test(f.terms.trim())) throw new Error('terms are a whole number of days, 0 or more');
@@ -55,6 +58,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       if (hasPolicy && f.policy!.trim() !== '' && !validDate(f.policy!.trim())) throw new Error('a policy date is blank or YYYY-MM-DD');
       if (hasNumbering && f.numbering!.trim() !== '' && !validDate(f.numbering!.trim())) throw new Error('a period-numbering-from date is blank or YYYY-MM-DD');
       if (hasCap && f.cap!.trim() !== '' && !/^\d{1,12}(\.\d{1,2})?$/.test(f.cap!.trim())) throw new Error('a cap is blank or 0.00 or more with up to two decimals');
+      if (hasProofThreshold && f.proofThreshold!.trim() !== '' && !/^\d{1,12}(\.\d{1,2})?$/.test(f.proofThreshold!.trim())) throw new Error('a proof threshold is blank or 0.00 or more with up to two decimals');
       if (f.limit.trim() !== '') await setClerkLimit(sheetId, f.limit, fromOf('clerk-limit'), user);
       let saved = hasFloor ? await setFloor(sheetId, f.floor, fromOf('floor'), user) : undefined;
       if (hasTerms) saved = await setTerms(sheetId, f.terms, fromOf('terms'), user);
@@ -63,6 +67,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       if (hasPolicy) saved = await setPolicyDate(sheetId, f.policy!, user);
       if (hasNumbering) saved = await setPeriodNumberingFrom(sheetId, f.numbering!, user);
       if (hasCap) saved = await setCap(sheetId, f.cap!, fromOf('cap'), user);
+      if (hasProofThreshold) saved = await setProofThreshold(sheetId, f.proofThreshold!, fromOf('proof-threshold'), user);
       return saved;
     },
     onSuccess: async (_saved, f) => {
@@ -75,6 +80,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       setPolicy((v) => (v === f.policy ? null : v));
       setNumbering((v) => (v === f.numbering ? null : v));
       setCapValue((v) => (v === f.cap ? null : v));
+      setProofThresholdValue((v) => (v === f.proofThreshold ? null : v));
       setFromValue((v) => Object.fromEntries(Object.entries(v).filter(([k, d]) => d !== (f.from[k] ?? ''))));
       // Every due may have moved (a late percent or terms move late charges); re-read the settings.
       await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
@@ -88,7 +94,7 @@ function Settings({ sheetId }: { sheetId: string }) {
         data-testid="settings-form"
         onSubmit={(e) => {
           e.preventDefault();
-          const f = { limit, floor, terms, gradeTerms, latePct, policy, numbering, cap, from };
+          const f = { limit, floor, terms, gradeTerms, latePct, policy, numbering, cap, proofThreshold, from };
           const values = JSON.stringify(f);
           const prior = inFlight.current;
           if (prior && prior.values === values) return;
@@ -321,6 +327,37 @@ function Settings({ sheetId }: { sheetId: string }) {
             }}
           />
         </label>{' '}
+        <label>
+          Proof threshold{' '}
+          <input
+            data-testid="setting-proof-threshold"
+            inputMode="decimal"
+            placeholder="blank: none"
+            value={proofThreshold ?? settings.data?.proofThreshold ?? ''}
+            onChange={(e) => {
+              setProofThresholdValue(e.target.value);
+              save.reset();
+            }}
+            // As the cap: entering the field takes it into the next save; blank removes the threshold.
+            onFocus={() => setProofThresholdValue((was) => (was === null ? settings.data?.proofThreshold ?? '' : was))}
+          />
+        </label>{' '}
+        <span>
+          In force: <span data-testid="setting-proof-threshold-current">{settings.data?.proofThreshold ?? ''}</span>
+        </span>{' '}
+        <label>
+          from{' '}
+          <input
+            data-testid="setting-proof-threshold-from"
+            placeholder="YYYY-MM-DD (blank: today)"
+            value={from['proof-threshold'] ?? ''}
+            onChange={(e) => {
+              const value = e.target.value;
+              setFromValue((v) => ({ ...v, 'proof-threshold': value }));
+              save.reset();
+            }}
+          />
+        </label>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
@@ -328,7 +365,7 @@ function Settings({ sheetId }: { sheetId: string }) {
           <span data-testid="settings-error" role="alert">
             A clerk limit is blank (no limit) or an amount of 0.00 or more with up to two decimals; a
             floor is an amount of 0.00 or more with up to two decimals; terms (the sheet's or a grade's) are a whole number of days, 0 or more; a late percent is 0.00 or more with up to two
-            decimals; a from-date is blank (the sheet's today) or a date YYYY-MM-DD; a policy date is blank (the sheet's today) or a date YYYY-MM-DD; period numbering from is blank (off) or a date YYYY-MM-DD; a cap is blank (no cap) or an amount of 0.00 or more with up to two decimals.
+            decimals; a from-date is blank (the sheet's today) or a date YYYY-MM-DD; a policy date is blank (the sheet's today) or a date YYYY-MM-DD; period numbering from is blank (off) or a date YYYY-MM-DD; a cap is blank (no cap) or an amount of 0.00 or more with up to two decimals; a proof threshold is blank (none) or an amount of 0.00 or more with up to two decimals.
           </span>
         )}
       </form>

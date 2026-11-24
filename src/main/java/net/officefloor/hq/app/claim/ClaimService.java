@@ -148,6 +148,10 @@ public class ClaimService {
         // rate it stays live (n/a). A claim bound by a statement fixes the figure it was bound to.
         // The late charge the claim has on the sheet's today is frozen in with it.
         BigDecimal settledDue = next != ClaimStatus.SETTLED ? null : dueNow(sheet, person, claim, true);
+        // A claim above the proof threshold needs a proof before it is settled (before the clerk limit).
+        if (next == ClaimStatus.SETTLED) {
+            requireProof(sheet, claim, settledDue);
+        }
         // A clerk settles outright only a claim whose due is within the sheet's clerk limit; above it
         // the claim goes to PENDING for a steward to approve.
         if (next == ClaimStatus.SETTLED && !roles.maySettle(sheet, user, settledDue)) {
@@ -203,6 +207,37 @@ public class ClaimService {
         return saved;
     }
 
+    /** Raises a claim's proofs count by one. Refuses (409) a SETTLED or VOID claim and a claim dated
+     *  in a closed period. */
+    @Transactional
+    public Claim addProof(String sheetId, String user, long id) {
+        sheets.lock(sheetId, user);
+        Claim claim = claims.findForUpdate(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim takes no proof");
+        }
+        periods.requireOpenOn(sheetId, claim.getDate());
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        claim.setProofs(claim.getProofs() + 1);
+        Claim saved = claims.saveAndFlush(claim);
+        audit.recordChange(entry("CLAIM_PROOF_ADDED", sheetId, user, person, saved) + numbered(saved)
+                + " proofs=" + saved.getProofs());
+        return saved;
+    }
+
+    /** Refuses (409) settling or approving a claim with no proofs whose due is above the sheet's proof
+     *  threshold in force on the claim's date (a due of n/a, or no threshold, needs none). */
+    private static void requireProof(Sheet sheet, Claim claim, BigDecimal due) {
+        BigDecimal threshold = sheet.proofThresholdOn(claim.getDate());
+        if (claim.getProofs() == 0 && threshold != null && due != null && due.compareTo(threshold) > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a claim whose due is above the proof threshold needs a proof first");
+        }
+    }
+
     /** The sheet's today. */
     @Transactional
     public LocalDate today(String sheetId, String user) {
@@ -223,6 +258,7 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         BigDecimal settledDue = dueNow(sheet, person, claim, false);
+        requireProof(sheet, claim, settledDue);
         claim.setStatus(ClaimStatus.SETTLED);
         claim.setSettledDue(settledDue);
         Claim saved = claims.saveAndFlush(claim);

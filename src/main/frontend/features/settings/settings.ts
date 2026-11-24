@@ -20,7 +20,9 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
   /** The floors recorded, by from-date (earliest first); before the first, the starting floor. */
   floorFrom: DatedValue[];
   /** The late percents recorded, by from-date (earliest first); before the first, the starting one. */
-  latePctFrom: DatedValue[] };
+  latePctFrom: DatedValue[];
+  /** The proof threshold in force on the sheet's today, two decimals; null when blank (none). */
+  proofThreshold: string | null };
 
 /** A setting's value recorded from a date (YYYY-MM-DD). */
 export type DatedValue = { from: string; value: string | null };
@@ -69,6 +71,12 @@ export function setFloor(sheetId: string, value: string, from: string, user: str
 /** Sets the cap; blank clears it (no cap). */
 export function setCap(sheetId: string, value: string, from: string, user: string): Promise<Settings> {
   return putJson<Settings>(`${base(sheetId)}/settings/cap`,
+    dated(value.trim() === '' ? null : value.trim(), from), asUser(user));
+}
+
+/** Sets the proof threshold; blank clears it (none). */
+export function setProofThreshold(sheetId: string, value: string, from: string, user: string): Promise<Settings> {
+  return putJson<Settings>(`${base(sheetId)}/settings/proof-threshold`,
     dated(value.trim() === '' ? null : value.trim(), from), asUser(user));
 }
 

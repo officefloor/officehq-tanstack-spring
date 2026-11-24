@@ -39,8 +39,11 @@ export type Claim = {
   /** Whether the claim is deferred on the sheet's today (OPEN, deferred to a date after it): it then
    *  counts in no total, is not overdue and cannot be settled. */
   deferred: boolean;
-  /** The date it is deferred until (YYYY-MM-DD) while deferred; null otherwise. */
+  /** The date it was last deferred until (YYYY-MM-DD), kept once passed; null if never deferred. */
   deferredUntil: string | null;
+  /** How many proofs the claim has (raised by one at a time). A claim whose due is above the
+   *  sheet's proof threshold in force on its date cannot be settled or approved while it has none. */
+  proofs: number;
 };
 /** What the claim form submits; a blank date takes the sheet's today (decided by the server). */
 export type ClaimInput = { amount: string; date: string; note: string; corrects: string };
@@ -80,6 +83,11 @@ export function changeClaimStatus(sheetId: string, id: number, action: ClaimActi
 }
 
 /** Defers an OPEN claim until a date after the sheet's today ('' is sent as none, which is refused). */
+/** Raises the claim's proofs count by one. */
+export function addClaimProof(sheetId: string, id: number, user: string): Promise<Claim> {
+  return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/proof`, {}, asUser(user));
+}
+
 export function deferClaim(sheetId: string, id: number, until: string, user: string): Promise<Claim> {
   return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/defer`,
     { until: until.trim() === '' ? null : until.trim() }, asUser(user));

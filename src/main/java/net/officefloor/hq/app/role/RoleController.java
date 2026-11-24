@@ -39,7 +39,7 @@ public class RoleController {
      *  screen can tell the ones in force on a claim's date. */
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, LocalDate policyDate,
             LocalDate periodNumberingFrom, java.util.Map<String, Integer> gradeTerms, String cap,
-            List<DatedValue> floorFrom, List<DatedValue> latePctFrom) {
+            List<DatedValue> floorFrom, List<DatedValue> latePctFrom, String proofThreshold) {
         static SettingsView of(Sheet s) {
             LocalDate today = s.getToday();
             java.util.Map<String, Integer> gradeTerms = new java.util.TreeMap<>();
@@ -54,7 +54,8 @@ public class RoleController {
                     s.latePctOn(today).setScale(2).toPlainString(),
                     s.getPolicyDate(), s.getPeriodNumberingFrom(), gradeTerms,
                     s.getCap() == null ? null : s.getCap().setScale(2).toPlainString(),
-                    history(s, Sheet.FLOOR), history(s, Sheet.LATE_PCT));
+                    history(s, Sheet.FLOOR), history(s, Sheet.LATE_PCT),
+                    s.proofThresholdOn(today) == null ? null : s.proofThresholdOn(today).setScale(2).toPlainString());
         }
 
         private static List<DatedValue> history(Sheet s, String key) {
@@ -70,6 +71,9 @@ public class RoleController {
 
     /** A cap: 0.00 or more with up to two decimals; null for no cap. From a date (null: the sheet's today). */
     public record CapRequest(@DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value, LocalDate from) {}
+
+    /** A proof threshold: 0.00 or more with up to two decimals; null for none. From a date (null: the sheet's today). */
+    public record ProofThresholdRequest(@DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value, LocalDate from) {}
 
     /** Terms: a whole number of days, 0 or more. From a date (null: the sheet's today). */
     public record TermsRequest(@NotNull @Min(0) @Max(36500) Integer value, LocalDate from) {}
@@ -128,6 +132,14 @@ public class RoleController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid CapRequest body) {
         return SettingsView.of(service.setCap(sheetId, user.trim(), body.value(), body.from()));
+    }
+
+    @PutMapping("/settings/proof-threshold")
+    public SettingsView setProofThreshold(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid ProofThresholdRequest body) {
+        return SettingsView.of(service.setProofThreshold(sheetId, user.trim(), body.value(), body.from()));
     }
 
     @PutMapping("/settings/terms")

@@ -36,9 +36,10 @@ public class ClaimController {
      *  of the claim it corrects), and its status log lines, oldest first. */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
-            LocalDate roundingDate, LocalDate dueBy, List<String> log, boolean deferred, LocalDate deferredUntil) {
+            LocalDate roundingDate, LocalDate dueBy, List<String> log, boolean deferred, LocalDate deferredUntil,
+            int proofs) {
         /** {@code today}: the sheet's today, which decides whether the claim is still deferred (its
-         *  deferred-until date is shown only while it is). */
+         *  deferred-until date stays shown once it has passed). */
         static ClaimView of(Claim c, LocalDate roundingDate, List<String> log, LocalDate today) {
             boolean deferred = c.isDeferredOn(today);
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
@@ -46,7 +47,8 @@ public class ClaimController {
                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2).toPlainString(),
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2).toPlainString(),
-                    c.getCorrects(), roundingDate, c.getDueBy(), log, deferred, deferred ? c.getDeferredUntil() : null);
+                    c.getCorrects(), roundingDate, c.getDueBy(), log, deferred, c.getDeferredUntil(),
+                    c.getProofs());
         }
     }
 
@@ -187,6 +189,15 @@ public class ClaimController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid DeferRequest body) {
         return view(sheetId, user.trim(), service.defer(sheetId, user.trim(), id, body.until()));
+    }
+
+    /** Raises the claim's proofs count by one (not on a SETTLED or VOID claim, nor one dated in a closed period). */
+    @PostMapping("/claims/{id}/proof")
+    public ClaimView addProof(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        return view(sheetId, user.trim(), service.addProof(sheetId, user.trim(), id));
     }
 
     /** A steward approves a PENDING claim: it becomes SETTLED (not by the user who opened it). */
