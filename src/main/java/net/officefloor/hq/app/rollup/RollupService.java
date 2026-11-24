@@ -206,6 +206,8 @@ public class RollupService {
             BigDecimal open = ZERO;
             int overdueCount = 0;
             boolean anyFigure = false;
+            // The date of the person's latest claim that counts: their cap is the one in force then.
+            LocalDate latest = null;
             for (Claim c : byPerson.getOrDefault(p.getId(), List.of())) {
                 if (c.isDeferredOn(today)) {
                     continue;
@@ -217,6 +219,9 @@ public class RollupService {
                 }
                 if (!p.counts(c, today)) {
                     continue;
+                }
+                if (c.getDate() != null && (latest == null || c.getDate().isAfter(latest))) {
+                    latest = c.getDate();
                 }
                 BigDecimal figure = figure(c, net.officefloor.hq.app.rate.RateChain.forClaim(sheetRates, p.gradeOn(c.getDate()), c),
                         rounding(sheet, c, all));
@@ -251,8 +256,9 @@ public class RollupService {
             settledAll = settledAll.add(heldSettledAll.getOrDefault(p.getId(), ZERO));
             open = open.add(heldOpen.getOrDefault(p.getId(), ZERO));
             BigDecimal cut = cutTotals.getOrDefault(p.getId(), ZERO);
-            // The due-total is held to the sheet's cap less the person's cut total; n/a is not capped.
-            BigDecimal personDue = rate.isEmpty() && !anyFigure ? null : capped(sheet, due, cutTotals.get(p.getId()));
+            // The due-total is held to the cap in force on the date of the person's latest claim that
+            // counts, less their cut total; n/a is not capped.
+            BigDecimal personDue = rate.isEmpty() && !anyFigure ? null : capped(sheet, due, cutTotals.get(p.getId()), latest);
             figures.put(p.getId(), new Figures(p.getName(), claimed.setScale(2), personDue,
                     overdue.setScale(2), p.getAliases(), settled, overdueCount, settledAll.setScale(2),
                     open.setScale(2), cut.setScale(2)));
@@ -494,8 +500,8 @@ public class RollupService {
         return from.isBefore(today);
     }
 
-    private static BigDecimal capped(Optional<Sheet> sheet, BigDecimal sum, BigDecimal cutTotal) {
-        return sheet.map(s -> s.capped(sum, cutTotal)).orElse(sum);
+    private static BigDecimal capped(Optional<Sheet> sheet, BigDecimal sum, BigDecimal cutTotal, LocalDate day) {
+        return sheet.map(s -> s.capped(sum, cutTotal, day)).orElse(sum);
     }
 
     /** A claim's due from its figure: a settled claim's frozen figure, else the figure plus its late

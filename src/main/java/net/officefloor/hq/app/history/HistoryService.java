@@ -136,6 +136,7 @@ public class HistoryService {
             return null;
         }
         sheet.restoreSettings(asOf(sheetId, SheetSetting.class, day).values());
+        sheet.restorePolicyVersions(asOf(sheetId, net.officefloor.hq.app.sheet.PolicyVersion.class, day).values());
         sheet.setToday(day);
         return sheet;
     }

@@ -182,16 +182,18 @@ export function useFloor(sheetId: string): FloorOn {
   };
 }
 
-/** Each person's cap in hundredths (by their id), or null for no cap: the sheet's cap less the
- *  person's cut total, not below 0.00. A person's due-total is at most it. */
-export type Cap = (personId: number) => bigint | null;
+/** Each person's cap in hundredths (by their id), or null for no cap: the sheet's cap in force on
+ *  `day` (the date of the person's latest claim that counts; null or left out: the sheet's today)
+ *  less the person's cut total, not below 0.00. A person's due-total is at most it. */
+export type Cap = (personId: number, day?: string | null) => bigint | null;
 
 /** The sheet's cap as it holds each person ({@link Cap}). */
 export function useCap(sheetId: string): Cap {
-  const cap = useSettings(sheetId).data?.cap;
+  const settings = useSettings(sheetId).data;
   const pools = usePools(sheetId).data ?? [];
-  const sheetCap = cap === undefined || cap === null ? null : hundredths(cap);
-  return (personId: number) => {
+  return (personId: number, day?: string | null) => {
+    const cap = day == null ? settings?.cap : valueOn(settings, 'cap', day, null);
+    const sheetCap = cap === undefined || cap === null ? null : hundredths(cap);
     if (sheetCap === null) return null;
     const left = sheetCap - personCutTotal(personId, pools);
     return left > 0n ? left : 0n;

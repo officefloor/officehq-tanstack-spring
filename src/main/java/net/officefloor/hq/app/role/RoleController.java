@@ -274,7 +274,9 @@ public class RoleController {
      *  {@code scoreHigh} the high score threshold, or null when blank;
      *  {@code scoreLog} "on" while the score log switch is on, else null (blank);
      *  {@code maxOpen} the most OPEN or PENDING claims a person may hold, or null when blank (none);
-     *  {@code pendingSla} the pending SLA in days, or null when blank (none). */
+     *  {@code pendingSla} the pending SLA in days, or null when blank (none);
+     *  {@code policyVersion} the current policy version's number (0 before any);
+     *  {@code policyVersions} each policy version's from-date in number order (null: counts always). */
     public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct,
             LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
             Map<String, List<DatedValue>> dated, String proofThreshold, Map<String, String> permissions,
@@ -282,7 +284,8 @@ public class RoleController {
             Map<String, String> gradeProofThreshold, String pot, String parent, int fiscalStartMonth,
             String alertThreshold, String rounding, String reviewThreshold, Integer escalateAfter,
             Integer reviewSla, String proofKinds, String defaultGrade, Map<String, String> gradeClerkLimit,
-            Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen, Integer pendingSla) {
+            Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen, Integer pendingSla,
+            int policyVersion, List<LocalDate> policyVersions) {
     }
 
     /** A dated setting's value from its from-date: two decimals for money and percents, whole days
@@ -346,7 +349,9 @@ public class RoleController {
                 service.scoreHigh(id),
                 service.scoreLog(id) ? "on" : null,
                 service.maxOpen(id),
-                service.pendingSla(id));
+                service.pendingSla(id),
+                service.policyVersion(id),
+                service.policyVersions(id));
     }
 
     /** The sheet's settings as they stood at the end of {@code day}, each in force on that day. */
@@ -415,7 +420,9 @@ public class RoleController {
                 s.getScoreHigh(),
                 s.isScoreLog() ? "on" : null,
                 s.getMaxOpen(),
-                s.getPendingSla());
+                s.getPendingSla(),
+                s.policyVersion(),
+                s.policyVersionFromDates());
     }
 
     private Map<String, String> permissions(String sheetId) {

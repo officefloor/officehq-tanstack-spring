@@ -92,10 +92,30 @@ public class RoleService {
         return sheetRepository.findById(sheetId).map(s -> List.copyOf(s.getSettings())).orElse(List.of());
     }
 
+    /** The sheet's current policy version's number (0 before any). */
+    @Transactional(readOnly = true)
+    public int policyVersion(String sheetId) {
+        return sheetRepository.findById(sheetId).map(Sheet::policyVersion).orElse(0);
+    }
+
+    /** Each of the sheet's policy versions' from-dates, in number order (null: counts always). */
+    @Transactional(readOnly = true)
+    public List<LocalDate> policyVersions(String sheetId) {
+        return sheetRepository.findById(sheetId).map(Sheet::policyVersionFromDates)
+                .orElse(List.of());
+    }
+
     /** The sheet's clerk limit in force on its today, or null for no limit. */
     @Transactional(readOnly = true)
     public BigDecimal clerkLimit(String sheetId) {
         return sheetRepository.findById(sheetId).map(Sheet::getClerkLimit).orElse(null);
+    }
+
+    /** The clerk limit in force on a day (a claim's date) for a person of a grade: the grade's own
+     *  when one is set, else the sheet's; null for no limit. */
+    @Transactional(readOnly = true)
+    public BigDecimal clerkLimit(String sheetId, String grade, LocalDate day) {
+        return sheetRepository.findById(sheetId).map(s -> s.clerkLimitFor(grade, day)).orElse(null);
     }
 
     /** The clerk limit in force on the sheet's today for a person of a grade: the grade's own when
@@ -239,6 +259,7 @@ public class RoleService {
         Sheet sheet = sheets.lock(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         sheet.record(key, from != null ? from : sheet.getToday(), value);
+        sheet.versionPolicy(key, from != null ? from : sheet.getToday());
         Sheet saved = sheetRepository.saveAndFlush(sheet);
         audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=" + key + " value=" + shown
                 + (from != null ? " from=" + from : ""));

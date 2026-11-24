@@ -82,7 +82,18 @@ export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: st
   dated?: Record<string, DatedValue[]>;
   /** The permission matrix: each action's roles as a comma separated list, blank for the standing
    *  rule (open, settle, void and close by clerk and steward; reassign and reopen by steward; today by anyone but a viewer). */
-  permissions?: Record<string, string> };
+  permissions?: Record<string, string>;
+  /** The current policy version's number (0 before any): every change to a policy setting
+   *  (rounding, floor, cap, terms, late percent, clerk limit) is a new version, numbered from 1. */
+  policyVersion?: number;
+  /** Each policy version's from-date (yyyy-mm-dd) in number order; null counts always. */
+  policyVersions?: (string | null)[] };
+
+/** The policy version in force on a day (a claim's date): the number of versions whose from-date
+ *  is on or before it, a version with no from-date counting always. */
+export function policyVersionOn(settings: Settings | undefined, day: string): number {
+  return (settings?.policyVersions ?? []).filter((from) => from === null || from <= day).length;
+}
 
 /** A dated setting's value from its from-date (yyyy-mm-dd). */
 export type DatedValue = { from: string; value: string | null };

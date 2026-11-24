@@ -482,7 +482,7 @@ public class ClaimService {
             if (!judgedElsewhere) {
                 requireProofIfAboveThreshold(sheetId, user, claim, person, due);
             }
-            if (aboveClerkLimit(sheetId, user, person, due)) {
+            if (aboveClerkLimit(sheetId, user, person, claim, due)) {
                 // A clerk settling above the limit sends the claim to a steward for approval; it
                 // stays open (and unfrozen) until then.
                 status = ClaimStatus.PENDING;
@@ -1447,14 +1447,14 @@ public class ClaimService {
     /** The series a claim dated in no period is numbered in under period numbering. */
     static final String NO_PERIOD_SERIES = "X";
 
-    /** Whether a clerk's settling is above the clerk limit in force (the person's grade's limit on
-     *  the sheet's today when one is set, else the sheet's; a due of n/a is within any limit); a
-     *  steward is bound by no limit. */
-    private boolean aboveClerkLimit(String sheetId, String user, Person person, BigDecimal due) {
+    /** Whether a clerk's settling is above the clerk limit in force on the claim's date (the
+     *  person's grade's limit when one is set, else the sheet's; a due of n/a is within any limit);
+     *  a steward is bound by no limit. */
+    private boolean aboveClerkLimit(String sheetId, String user, Person person, Claim claim, BigDecimal due) {
         if (due == null || roles.roleOf(sheetId, user) == Role.STEWARD) {
             return false;
         }
-        BigDecimal limit = roles.clerkLimit(sheetId, person.gradeOn(sheets.today(sheetId)));
+        BigDecimal limit = roles.clerkLimit(sheetId, person.gradeOn(sheets.today(sheetId)), claim.getDate());
         return limit != null && due.compareTo(limit) > 0;
     }
 

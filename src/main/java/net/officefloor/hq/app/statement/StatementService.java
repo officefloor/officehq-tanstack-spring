@@ -141,6 +141,7 @@ public class StatementService {
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         boolean anyFigure = false;
         int counted = 0;
+        LocalDate latest = null;
         for (Claim c : claims.findBySheetIdAndPersonId(sheetId, personId)) {
             Claim was = claimsThen.get(String.valueOf(c.getId()));
             // A claim not yet made then, or then another person's, did not count in their statement.
@@ -155,12 +156,13 @@ public class StatementService {
             BigDecimal bound = boundFigure(sheetThen, was, figure);
             c.bind(bound, boundLate(sheetThen, was, then.gradeOn(was.getDate()), bound));
             counted++;
+            latest = later(latest, was.getDate());
             if (figure != null) {
                 total = total.add(sheetThen.dueOf(was, then.gradeOn(was.getDate()), figure));
                 anyFigure = true;
             }
         }
-        BigDecimal dueTotal = rate.isEmpty() && !anyFigure ? null : sheetThen.capped(total, poolViews.cutTotals(sheetId, asOf).get(personId));
+        BigDecimal dueTotal = rate.isEmpty() && !anyFigure ? null : sheetThen.capped(total, poolViews.cutTotals(sheetId, asOf).get(personId), latest);
         Statement saved = statements.saveAndFlush(new Statement(sheetId, personId, dueTotal, counted, asOf, user));
         claims.flush();
         audit.recordOnCommit("STATEMENT sheet=" + sheetId + " by=" + user + " name=" + person.getName()
@@ -168,6 +170,11 @@ public class StatementService {
                 + " claims=" + counted + " asof=" + asOf);
         rollup.recordChanges(sheetId, user, before);
         return saved;
+    }
+
+    /** The later of two days; null is before every day. */
+    private static LocalDate later(LocalDate a, LocalDate b) {
+        return a == null || (b != null && b.isAfter(a)) ? b : a;
     }
 
     /** The rate of each holder of a claim, by person id: their own grade's on the claim's date. */
@@ -187,6 +194,7 @@ public class StatementService {
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         boolean anyFigure = false;
         int counted = 0;
+        LocalDate latest = null;
         Sheet sheet = sheets.load(sheetId, user);
         List<Claim> personClaims = claims.findBySheetIdAndPersonId(sheetId, personId);
         for (Claim c : personClaims) {
@@ -204,6 +212,7 @@ public class StatementService {
             BigDecimal bound = boundFigure(sheet, c, figure);
             c.bind(bound, boundLate(sheet, c, grade, bound));
             counted++;
+            latest = later(latest, c.getDate());
             if (figure != null) {
                 // A shared claim's own person counts its due less its holders' parts.
                 total = total.add(Claim.ownPart(due, c.parts(due, holderRate(sheetId, c),
@@ -234,7 +243,7 @@ public class StatementService {
                 }
             }
         }
-        BigDecimal dueTotal = rate.isEmpty() && !anyFigure ? null : sheet.capped(total, poolViews.cutTotals(sheetId, null).get(personId));
+        BigDecimal dueTotal = rate.isEmpty() && !anyFigure ? null : sheet.capped(total, poolViews.cutTotals(sheetId, null).get(personId), latest);
         Statement saved = statements.saveAndFlush(new Statement(sheetId, personId, dueTotal, counted, today, user));
         claims.flush();
         audit.recordOnCommit("STATEMENT sheet=" + sheetId + " by=" + user + " name=" + person.getName()

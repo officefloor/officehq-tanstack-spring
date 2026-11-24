@@ -40,6 +40,11 @@ public class Sheet {
      *  date then decides. */
     public static final String ROUNDING = "rounding";
 
+    /** The policy settings: they are versioned together, every change to one of them making a new
+     *  {@link PolicyVersion}. */
+    public static final java.util.Set<String> POLICY_KEYS = java.util.Set.of(ROUNDING, FLOOR, CAP, TERMS, LATE_PCT,
+            CLERK_LIMIT);
+
     /** A rounding mode a claim's live figures can be set to round by, kept as a dated setting under
      *  its code. */
     public enum Rounding {
@@ -125,6 +130,12 @@ public class Sheet {
     @OneToMany(fetch = FetchType.EAGER, cascade = CascadeType.ALL, orphanRemoval = true)
     @JoinColumn(name = "sheet_id", referencedColumnName = "id", insertable = false, updatable = false)
     private List<SheetSetting> settings = new ArrayList<>();
+
+    /** The sheet's policy versions, in the order made. */
+    @OneToMany(fetch = FetchType.EAGER, cascade = CascadeType.ALL, orphanRemoval = true)
+    @JoinColumn(name = "sheet_id", referencedColumnName = "id", insertable = false, updatable = false)
+    @jakarta.persistence.OrderBy("number ASC")
+    private List<PolicyVersion> policyVersions = new ArrayList<>();
 
     /** The policy date: a claim dated before it rounds half up, one on or after it half to even;
      *  null (blank) means the sheet's today. */
@@ -237,6 +248,9 @@ public class Sheet {
         for (SheetSetting s : settings) {
             copy.settings.add(new SheetSetting(newId, s.getKey(), s.getFrom(), s.getValue()));
         }
+        for (PolicyVersion v : policyVersions) {
+            copy.policyVersions.add(new PolicyVersion(newId, v.getNumber(), v.getKey(), v.getFrom()));
+        }
         copy.policyDate = policyDate;
         copy.periodNumberingFrom = periodNumberingFrom;
         copy.entryDate = entryDate;
@@ -303,6 +317,45 @@ public class Sheet {
         settings.add(new SheetSetting(id, key, from, value));
     }
 
+    /** The sheet's policy versions, in the order made. */
+    public List<PolicyVersion> getPolicyVersions() {
+        return policyVersions;
+    }
+
+    /** The current policy version's number: how many versions have been made (0 before any). */
+    public int policyVersion() {
+        return policyVersions.stream().mapToInt(PolicyVersion::getNumber).max().orElse(0);
+    }
+
+    /** Each policy version's from-date, in number order (null: counts always). */
+    public List<LocalDate> policyVersionFromDates() {
+        List<LocalDate> dates = new ArrayList<>();
+        policyVersions.stream().sorted(java.util.Comparator.comparingInt(PolicyVersion::getNumber))
+                .forEach(v -> dates.add(v.getFrom()));
+        return dates;
+    }
+
+    /** The policy version in force on a day (a claim's date): the number of versions whose
+     *  from-date is on or before it (a version with no from-date counts always). */
+    public int policyVersionOn(LocalDate day) {
+        return (int) policyVersions.stream().filter(v -> v.inForceOn(day)).count();
+    }
+
+    /** Make a new policy version for a change to a policy setting from a date; a change to any
+     *  other setting makes none. */
+    public void versionPolicy(String key, LocalDate from) {
+        if (POLICY_KEYS.contains(key)) {
+            policyVersions.add(new PolicyVersion(id, policyVersion() + 1, key, from));
+        }
+    }
+
+    /** Replace the policy versions with the given ones: for a copy of the sheet rebuilt as it stood
+     *  on a past date (never on a managed sheet). */
+    public void restorePolicyVersions(java.util.Collection<PolicyVersion> asOf) {
+        this.policyVersions = new ArrayList<>(asOf);
+        this.policyVersions.sort(java.util.Comparator.comparingInt(PolicyVersion::getNumber));
+    }
+
     /** Replace the settings with the given ones: for a copy of the sheet rebuilt as it stood on a
      *  past date (never on a managed sheet). */
     public void restoreSettings(java.util.Collection<SheetSetting> asOf) {
@@ -344,8 +397,14 @@ public class Sheet {
     /** The clerk limit in force on the sheet's today for a person of a grade: the grade's own when
      *  one is set, else the sheet's; null: no limit. */
     public BigDecimal clerkLimitFor(String grade) {
-        BigDecimal own = gradeClerkLimitOn(grade, getToday());
-        return own != null ? own : getClerkLimit();
+        return clerkLimitFor(grade, getToday());
+    }
+
+    /** The clerk limit in force on a day (a claim's date) for a person of a grade: the grade's own
+     *  when one is set, else the sheet's; null: no limit. */
+    public BigDecimal clerkLimitFor(String grade, LocalDate day) {
+        BigDecimal own = gradeClerkLimitOn(grade, day);
+        return own != null ? own : valueOn(CLERK_LIMIT, day, null);
     }
 
     /** The clerk limit in force on the sheet's today; null: no limit. */
@@ -787,7 +846,18 @@ public class Sheet {
      *  none), not below 0.00: the sum of their figures, or that when the sum is above it; n/a
      *  (null) is not capped. */
     public BigDecimal capped(BigDecimal sum, BigDecimal cutTotal) {
-        BigDecimal cap = getCap();
+        return capped(sum, cutTotal, getToday());
+    }
+
+    /** The cap in force on a day (the date of a person's latest claim that counts); null: no cap. */
+    public BigDecimal capOn(LocalDate day) {
+        return valueOn(CAP, day, null);
+    }
+
+    /** As {@link #capped(BigDecimal, BigDecimal)}, held to the cap in force on {@code day}: the
+     *  date of the person's latest claim that counts (the sheet's today when they have none). */
+    public BigDecimal capped(BigDecimal sum, BigDecimal cutTotal, LocalDate day) {
+        BigDecimal cap = capOn(day == null ? getToday() : day);
         if (sum == null || cap == null) {
             return sum;
         }

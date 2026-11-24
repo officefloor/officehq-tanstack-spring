@@ -399,11 +399,23 @@ export function personParts(person: Person, claims: Claim[], people: Person[], r
   return out;
 }
 
+/** The date of a person's latest claim that counts, or null when none does: their cap is the one
+ *  in force on it. */
+export function latestCountingDate(person: Person, claims: Claim[]): string | null {
+  let latest: string | null = null;
+  for (const c of claims) {
+    if (c.personId !== person.id || !countsFor(c, person)) continue;
+    if (latest === null || c.date > latest) latest = c.date;
+  }
+  return latest;
+}
+
 /** A person's due-total as everything shows and adds it up: the sum of their figures
- *  ({@link personFigures}) held to the sheet's cap; n/a is not capped. */
+ *  ({@link personFigures}) held to their cap (the one in force on the date of their latest claim
+ *  that counts); n/a is not capped. */
 export function personDue(person: Person, claims: Claim[], rate: RateOn, today: string, floor: FloorOn, late: Late,
   cap: Cap, people: Person[] = []): bigint | null {
-  return capped(personFigures(person, claims, rate, today, floor, late, people), cap(person.id));
+  return capped(personFigures(person, claims, rate, today, floor, late, people), cap(person.id, latestCountingDate(person, claims)));
 }
 
 /** A person's excess: how far the sum of their figures is above their cap (the sheet's cap less
@@ -411,7 +423,7 @@ export function personDue(person: Person, claims: Claim[], rate: RateOn, today: 
 export function personExcess(person: Person, claims: Claim[], rate: RateOn, today: string, floor: FloorOn, late: Late,
   cap: Cap, people: Person[] = []): bigint {
   const sum = personFigures(person, claims, rate, today, floor, late, people);
-  const held = cap(person.id);
+  const held = cap(person.id, latestCountingDate(person, claims));
   return sum === null || held === null || sum <= held ? 0n : sum - held;
 }
 
