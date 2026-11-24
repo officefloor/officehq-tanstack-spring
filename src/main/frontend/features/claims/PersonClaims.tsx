@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { addClaim, changeClaimStatus, claimDueCents, claimsKey, dueBy, isOverdue, updateClaim } from './claims';
+import { addClaim, changeClaimStatus, reassignClaim, claimDueCents, claimsKey, dueBy, isOverdue, updateClaim } from './claims';
 import { useSheetToday } from '../sheet/sheet';
 import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
-import type { GradeFrom } from '../people/people';
+import { usePeople, type GradeFrom } from '../people/people';
 import { periodOf, usePeriods } from '../periods/periods';
 import { roleOf, useFloorCents, useLateTerms, useRoles, useTerms } from '../settings/settings';
 
@@ -147,6 +147,21 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
   });
+  // The person a steward moves the claim to ('' until one is chosen).
+  const people = usePeople(sheetId).data ?? [];
+  const [moveTo, setMoveTo] = useState('');
+  const reassign = useMutation({
+    mutationFn: (personId: number) => reassignClaim(sheetId, c.id, personId, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+  });
+  // Every action on the row clears the error the last one left.
+  const resetAll = () => {
+    status.reset();
+    reassign.reset();
+    setEditRefused(false);
+  };
 
   return (
     <li data-testid={`claim-row-${c.id}`}>
@@ -174,6 +189,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
         data-testid="claim-edit"
         onClick={() => {
           status.reset();
+          reassign.reset();
           if (c.status !== 'DRAFT') {
             setEditRefused(true);
             return;
@@ -196,8 +212,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
           data-testid={`claim-${action}`}
           disabled={status.isPending}
           onClick={() => {
-            status.reset();
-            setEditRefused(false);
+            resetAll();
             status.mutate(action);
           }}
         >
@@ -220,16 +235,45 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
         data-testid="claim-reject"
         disabled={status.isPending}
         onClick={() => {
-          status.reset();
-          setEditRefused(false);
+          resetAll();
           status.mutate('reject');
         }}
       >
         Reject
+      </button>{' '}
+      <select
+        data-testid="claim-reassign-to"
+        aria-label="Move claim to"
+        value={moveTo}
+        onChange={(e) => {
+          setMoveTo(e.target.value);
+          reassign.reset();
+        }}
+      >
+        <option value="">Move to…</option>
+        {people.map((p) => (
+          <option key={p.id} value={String(p.id)}>{p.name}</option>
+        ))}
+      </select>{' '}
+      <button
+        type="button"
+        data-testid="claim-reassign"
+        disabled={reassign.isPending}
+        onClick={() => {
+          resetAll();
+          // The server refuses a move with no person chosen, as it does any other it does not allow.
+          reassign.mutate(moveTo === '' ? -1 : Number(moveTo));
+        }}
+      >
+        Move
       </button>
-      {(status.isError || editRefused) && (
+      {(status.isError || reassign.isError || editRefused) && (
         <span data-testid="claim-error" role="alert">
-          {editRefused
+          {reassign.isError
+            ? !steward
+              ? 'Only a steward can move a claim to another person.'
+              : `Only a DRAFT, OPEN or PENDING claim can move, to another person not retired before its date, outside any closed period; a correction cannot move.`
+            : editRefused
             ? `Only a DRAFT claim can be edited; void this ${c.status} claim and add a new one.`
             : periodOf(periods, c.date)?.closed
             ? 'A claim dated in a closed period cannot be changed.'

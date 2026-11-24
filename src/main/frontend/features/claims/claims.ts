@@ -68,6 +68,11 @@ export function changeClaimStatus(sheetId: string, id: number, action: ClaimActi
     action === 'reject' ? { reason } : {}, asUser(user));
 }
 
+/** A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. */
+export function reassignClaim(sheetId: string, id: number, personId: number, user: string): Promise<Claim> {
+  return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/reassign`, { personId }, asUser(user));
+}
+
 /** How many of the selected claims a bulk open opened and how many it refused (left as they were). */
 export type BulkOpenResult = { opened: number; refused: number };
 

@@ -64,6 +64,11 @@ public class Claim {
     @Column(name = "corrects_number")
     private String corrects;
 
+    /** Where the claim is listed under its person: the sheet's claims are listed by this, newest
+     *  (highest) first. Taken when added, and again when reassigned to another person. */
+    @Column(name = "list_order", nullable = false)
+    private Long listOrder;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -79,6 +84,12 @@ public class Claim {
     public String getSheetId() { return sheetId; }
 
     public Long getPersonId() { return personId; }
+
+    public void setPersonId(Long personId) { this.personId = personId; }
+
+    public Long getListOrder() { return listOrder; }
+
+    public void setListOrder(Long listOrder) { this.listOrder = listOrder; }
 
     public BigDecimal getAmount() { return amount; }
 

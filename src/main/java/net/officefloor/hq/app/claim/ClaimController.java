@@ -166,6 +166,19 @@ public class ClaimController {
         return view(sheetId, service.reject(sheetId, user.trim(), id, body.reason()));
     }
 
+    /** The person, on the same sheet, a claim is moved to. */
+    public record ReassignRequest(@NotNull Long personId) {}
+
+    /** A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. */
+    @PostMapping("/claims/{id}/reassign")
+    public ClaimView reassign(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid ReassignRequest body) {
+        return view(sheetId, service.reassign(sheetId, user.trim(), id, body.personId()));
+    }
+
     private ClaimView view(String sheetId, Claim c) {
         return ClaimView.of(c, service.roundingDate(sheetId, c));
     }
