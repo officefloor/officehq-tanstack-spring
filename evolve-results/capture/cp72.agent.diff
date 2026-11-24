@@ -1,0 +1,288 @@
+diff --git a/src/main/frontend/features/claims/totals.ts b/src/main/frontend/features/claims/totals.ts
+index 9d6d0d43..693a3850 100644
+--- a/src/main/frontend/features/claims/totals.ts
++++ b/src/main/frontend/features/claims/totals.ts
+@@ -33,11 +33,11 @@ export function trimmedSum(figures: bigint[]): bigint {
+ // shows them, so they always agree.
+ export function useSheetTotals(sheetId: string) {
+   const people = usePeople(sheetId).data ?? [];
++  const today = useSheetToday();
+   // A held person's OPEN claims count in no total.
+-  const claims = liveClaims(useClaims(sheetId).data ?? [], people);
++  const claims = liveClaims(useClaims(sheetId).data ?? [], people, today);
+   const rates = useRates(sheetId).data;
+   const floor = useFloorCents(sheetId);
+-  const today = useSheetToday();
+   const lateTerms = useLateTerms(sheetId);
+   const cap = useCapCents(sheetId);
+   const dues = people
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 2f4482b1..be0d53bd 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -105,7 +105,7 @@ function People({ sheetId }: { sheetId: string }) {
+   const dueById = new Map<number, bigint | undefined>();
+   const excessById = new Map<number, bigint>();
+   for (const q of people.data ?? []) {
+-    const live = liveClaims((claims.data ?? []).filter((c) => c.personId === q.id), [q]);
++    const live = liveClaims((claims.data ?? []).filter((c) => c.personId === q.id), [q], today);
+     const sum = personDueCents(live, rates, q.grades, today, floor, lateTerms);
+     const due = cappedCents(sum, cap);
+     dueById.set(q.id, due);
+@@ -245,7 +245,7 @@ function People({ sheetId }: { sheetId: string }) {
+             return (people.data ?? []).filter((p) => showRetired || !p.retired).map((p) => {
+             const own = (claims.data ?? []).filter((c) => c.personId === p.id);
+             // While held, the person's OPEN claims count in neither their claimed nor due-total.
+-            const live = liveClaims(own, [p]);
++            const live = liveClaims(own, [p], today);
+             // The due-total is the sum of the counted claims' rounded figures (see personDueCents).
+             const late = overdue(live, today, (c) => claimDueCents(c, rates, p.grades, floor, lateTerms));
+             return (
+@@ -257,7 +257,7 @@ function People({ sheetId }: { sheetId: string }) {
+               <td data-testid="person-due-total">{showDue(dueById.get(p.id))}</td>
+               {periods.map((pd) => (
+                 <td key={pd.id} data-testid={`person-period-${pd.name}-due-total`}>
+-                  {fromCents(personPeriodDueCents(pd, p, own, rates, floor, lateTerms))}
++                  {fromCents(personPeriodDueCents(pd, p, own, rates, floor, lateTerms, today))}
+                 </td>
+               ))}
+               <td data-testid="person-excess">{fromCents(excessById.get(p.id) ?? 0n)}</td>
+@@ -561,7 +561,8 @@ function PersonWatch({ sheetId, person: p, lastAction, onAction }: { sheetId: st
+ }
+ 
+ // Retires a person from a date (blank: the sheet's today). Claims dated after it are then refused;
+-// a retired person leaves the list unless "show retired" is on, but their claims keep counting.
++// a retired person leaves the list unless "show retired" is on; from the day the sheet's today
++// reaches their retirement date, their OPEN and PENDING claims not bound by a statement leave the totals.
+ function PersonRetire({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
+   const [user] = useCurrentUser();
+   const queryClient = useQueryClient();
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index 9b834121..8bb0f2e8 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -107,13 +107,16 @@ export function watchPerson(sheetId: string, id: number, on: boolean, user: stri
+ /** The claims that count in live totals for their people: a deferred claim is left out, and a
+  *  person's OPEN and PENDING claims dated within one of their holds, unless a statement binds them. */
+ export function liveClaims<C extends { personId: number; status: string; date: string; stated: boolean; deferred?: boolean }>(
+-  claims: C[], people: Person[]): C[] {
+-  const holdsOf = new Map(people.map((p) => [p.id, p.holds]));
++  claims: C[], people: Person[], today: string): C[] {
++  const byId = new Map(people.map((p) => [p.id, p]));
+   return claims.filter((c) => {
+     if (c.deferred) return false;
+     if (c.status !== 'OPEN' && c.status !== 'PENDING') return true;
+     if (c.stated && c.status !== 'PENDING') return true;
+-    const holds = holdsOf.get(c.personId) ?? [];
++    const person = byId.get(c.personId);
++    // From the day the sheet's today reaches the person's retirement date, as a hold would.
++    if (person?.retiredFrom != null && today !== '' && person.retiredFrom <= today) return false;
++    const holds = person?.holds ?? [];
+     return !holds.some((h) => h.from <= c.date && (h.to === null || c.date <= h.to));
+   });
+ }
+@@ -154,6 +157,6 @@ export function isActive<C extends { personId: number; status: string; date: str
+   person: Person, claims: C[], today: string): boolean {
+   if (today === '') return false;
+   const since = daysBefore(today, 29);
+-  return liveClaims(claims.filter((c) => c.personId === person.id), [person]).some(
++  return liveClaims(claims.filter((c) => c.personId === person.id), [person], today).some(
+     (c) => (c.status === 'OPEN' || c.status === 'PENDING') && since <= c.date && c.date <= today);
+ }
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 06f593bd..9418af31 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -8,6 +8,7 @@ import { fromCents, useRates } from '../rates/rates';
+ import { useFloorCents, useLateTerms } from '../settings/settings';
+ import { useClaims } from '../claims/claims';
+ import { addPeriod, generatePeriods, closePeriod, softClosePeriod, reopenPeriod, periodDueCents, periodsKey, usePeriods, type Period, type PeriodInput, type GenerateInput } from './periods';
++import { useSheetToday } from '../sheet/sheet';
+ 
+ const EMPTY: PeriodInput = { name: '', from: '', to: '' };
+ 
+@@ -23,6 +24,7 @@ function Periods({ sheetId }: { sheetId: string }) {
+   const people = usePeople(sheetId).data ?? [];
+   const rates = useRates(sheetId).data;
+   const floor = useFloorCents(sheetId);
++  const today = useSheetToday();
+   const lateTerms = useLateTerms(sheetId);
+   const [form, setForm] = useState<PeriodInput>(EMPTY);
+ 
+@@ -132,7 +134,7 @@ function Periods({ sheetId }: { sheetId: string }) {
+               key={p.id}
+               sheetId={sheetId}
+               period={p}
+-              dueTotal={periodDueCents(p, claims, people, rates, floor, lateTerms)}
++              dueTotal={periodDueCents(p, claims, people, rates, floor, lateTerms, today)}
+             />
+           ))}
+         </tbody>
+diff --git a/src/main/frontend/features/periods/periods.ts b/src/main/frontend/features/periods/periods.ts
+index d05ee870..38ddd633 100644
+--- a/src/main/frontend/features/periods/periods.ts
++++ b/src/main/frontend/features/periods/periods.ts
+@@ -91,12 +91,12 @@ export function statusAsOf(c: Claim, day: string): string | undefined {
+  *  counted (OPEN, PENDING or SETTLED) at the end of its last day, as their status logs record it,
+  *  a claim with no figure skipped. */
+ export function personPeriodDueCents(p: Period, person: Person, claims: Claim[], rates: Rate[] | undefined,
+-  floor: DatedCents, lateTerms: LateTerms): bigint {
++  floor: DatedCents, lateTerms: LateTerms, today: string): bigint {
+   if (p.closed || p.soft) {
+     const fixed = p.personTotals?.[String(person.id)];
+     return fixed == null ? 0n : hundredths(fixed);
+   }
+-  return liveClaims(claims.filter((c) => c.personId === person.id), [person])
++  return liveClaims(claims.filter((c) => c.personId === person.id), [person], today)
+     .filter((c) => {
+       const atEnd = statusAsOf(c, p.to);
+       return atEnd !== undefined && counts({ ...c, status: atEnd as Claim['status'] }) && p.from <= c.date && c.date <= p.to;
+@@ -110,7 +110,7 @@ export function personPeriodDueCents(p: Period, person: Person, claims: Claim[],
+ /** A period's due-total in cents: the sum of the people's figures for it (see personPeriodDueCents);
+  *  once closed, the total fixed when it was closed, which is that sum. */
+ export function periodDueCents(p: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined,
+-  floor: DatedCents, lateTerms: LateTerms): bigint {
++  floor: DatedCents, lateTerms: LateTerms, today: string): bigint {
+   if ((p.closed || p.soft) && p.closedTotal != null) return hundredths(p.closedTotal);
+-  return people.reduce((sum, q) => sum + personPeriodDueCents(p, q, claims, rates, floor, lateTerms), 0n);
++  return people.reduce((sum, q) => sum + personPeriodDueCents(p, q, claims, rates, floor, lateTerms, today), 0n);
+ }
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index d43bb9e9..6f612380 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -28,7 +28,7 @@ function Summary({ sheetId }: { sheetId: string }) {
+     const grade = today !== '' ? gradeOn(p.grades, today) : p.grade;
+     const entry = byGrade.get(grade);
+     if (entry === undefined) continue;
+-    const live = liveClaims(allClaims.filter((c) => c.personId === p.id), [p]);
++    const live = liveClaims(allClaims.filter((c) => c.personId === p.id), [p], today);
+     entry.count += 1;
+     if (isActive(p, allClaims, today)) entry.active += 1;
+     entry.cents += cappedCents(personDueCents(live, rates, p.grades, today, floor, lateTerms), cap) ?? 0n;
+@@ -61,7 +61,7 @@ function Summary({ sheetId }: { sheetId: string }) {
+             <tr key={p.id}>
+               <td>{p.name}</td>
+               <td data-testid={`summary-period-${p.name}-due-total`}>
+-                {fromCents(periodDueCents(p, allClaims, people, rates, floor, lateTerms))}
++                {fromCents(periodDueCents(p, allClaims, people, rates, floor, lateTerms, today))}
+               </td>
+             </tr>
+           ))}
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index d1a2cacb..427ada5e 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -135,15 +135,29 @@ public class Person {
+         return holds.stream().anyMatch(h -> h.covers(date));
+     }
+ 
+-    /** Whether the claim counts toward the person's live totals: a counting status, except an OPEN
+-     *  (or PENDING) claim dated within one of their holds and not bound by a statement. */
+-    public boolean countsLive(Claim claim) {
++    /** Whether the claim counts toward the person's live totals on the sheet's today: a counting
++     *  status, except an OPEN (or PENDING) claim not bound by a statement that is dated within one of
++     *  their holds, or whose person's retirement date the sheet's today has reached. */
++    public boolean countsLive(Claim claim, LocalDate today) {
+         ClaimStatus status = claim.getStatus();
+         if (!status.counts()) {
+             return false;
+         }
++        return !isHeld(claim, today);
++    }
++
++    /** Whether a hold or the person's retirement takes the claim out of the live totals on the
++     *  sheet's today: an OPEN or PENDING claim not bound by a statement, dated within one of their
++     *  holds or with the sheet's today on or after their retirement date. */
++    public boolean isHeld(Claim claim, LocalDate today) {
++        ClaimStatus status = claim.getStatus();
+         boolean bound = claim.isStated() && status != ClaimStatus.PENDING;
+-        return !(status.isOpen() && !bound && isHeldOn(claim.getDate()));
++        return status.isOpen() && !bound && (isHeldOn(claim.getDate()) || hasRetiredBy(today));
++    }
++
++    /** Whether the sheet's today has reached the person's retirement date. */
++    public boolean hasRetiredBy(LocalDate today) {
++        return retiredFrom != null && today != null && !today.isBefore(retiredFrom);
+     }
+ 
+     public boolean isRetired() { return retiredFrom != null; }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index b978409e..0385983d 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -182,10 +182,12 @@ public class PersonService {
+         return saved;
+     }
+ 
+-    /** Retires the person from a date (blank takes the sheet's today). Their claims keep counting. */
++    /** Retires the person from a date (blank takes the sheet's today). From the day the sheet's
++     *  today reaches it, their OPEN and PENDING claims not bound by a statement leave the live totals. */
+     @Transactional
+     public Person retire(String sheetId, String user, long id, LocalDate date) {
+         LocalDate today = sheets.lock(sheetId, user).getToday();
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
+         Person person = people.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+         LocalDate from = date != null ? date : today;
+@@ -193,6 +195,7 @@ public class PersonService {
+         Person saved = save(person);
+         audit.recordChange("PERSON_RETIRED sheet=" + sheetId + " by=" + user
+                 + " name=" + saved.getName() + " from=" + from);
++        rollup.recordMoves(sheetId, user, before);
+         return saved;
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 10a636ac..ce49b1d1 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -101,7 +101,7 @@ public class RollupService {
+             BigDecimal overdue = ZERO;
+             boolean anyFigure = false;
+             for (Claim claim : sheetClaims) {
+-                if (!claim.getPersonId().equals(person.getId()) || !person.countsLive(claim)
++                if (!claim.getPersonId().equals(person.getId()) || !person.countsLive(claim, today.orElse(null))
+                         || claim.isDeferredOn(today.orElse(null))) {
+                     continue;
+                 }
+@@ -154,7 +154,7 @@ public class RollupService {
+             Person person = byId.get(claim.getPersonId());
+             ClaimStatus atEnd = asOfEnd.get(claim.getId());
+             if (person == null || atEnd == null || !atEnd.counts() || claim.getDate().isBefore(from)
+-                    || claim.getDate().isAfter(to) || isHeld(person, claim)
++                    || claim.getDate().isAfter(to) || person.isHeld(claim, sheet == null ? null : sheet.getToday())
+                     || (sheet != null && claim.isDeferredOn(sheet.getToday()))) {
+                 continue;
+             }
+@@ -168,14 +168,6 @@ public class RollupService {
+         return dues;
+     }
+ 
+-    /** Whether a hold takes the claim out of the live totals now: an OPEN or PENDING claim dated
+-     *  within one of the person's holds, not bound by a statement. */
+-    private static boolean isHeld(Person person, Claim claim) {
+-        ClaimStatus status = claim.getStatus();
+-        boolean bound = claim.isStated() && status != ClaimStatus.PENDING;
+-        return status.isOpen() && !bound && person.isHeldOn(claim.getDate());
+-    }
+-
+     /** A claim's due as the screen shows it now (within the caller's transaction); null: n/a. */
+     @Transactional
+     public BigDecimal claimDue(String sheetId, Claim claim) {
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index 5217f785..3b937055 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -63,9 +63,9 @@ public class StatementService {
+         boolean anyFigure = false;
+         int count = 0;
+         for (Claim claim : own) {
+-            // A held person's OPEN and PENDING claims count in no total, so the statement neither counts nor binds them.
++            // A held (or retired, from the retirement date) person's OPEN and PENDING claims count in no total, so the statement neither counts nor binds them.
+             // A deferred claim counts in no total either, and is left unbound.
+-            if (!person.countsLive(claim) || claim.isDeferredOn(today)) {
++            if (!person.countsLive(claim, today) || claim.isDeferredOn(today)) {
+                 claim.setStated(false);
+                 claim.setStatedDue(null);
+                 continue;
