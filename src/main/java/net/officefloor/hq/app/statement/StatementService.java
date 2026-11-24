@@ -137,7 +137,7 @@ public class StatementService {
         }
         Person person = people.findForUpdate(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
-        Statement last = statements.findFirstBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId)
+        Statement last = statements.findLast(sheetId, personId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "the person has no statement"));
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         // Each statement rebinds or unbinds every claim of its person, so the claims bound now are the ones

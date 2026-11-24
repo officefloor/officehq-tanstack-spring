@@ -73,7 +73,22 @@ public class StatementBinding {
 
     public Long getId() { return id; }
 
+    /** Moves the binding, with the person, to another sheet. */
+    public void moveToSheet(String sheetId) { this.sheetId = sheetId; }
+
     public LocalDate getRecordedOn() { return recordedOn; }
 
     public List<Bound> getBound() { return bound; }
+
+    /** The person's claims bound now (each to its figure), as a binding made on the date. */
+    public static StatementBinding ofNow(String sheetId, Long personId, LocalDate recordedOn,
+            List<net.officefloor.hq.app.claim.Claim> own) {
+        List<Bound> bound = new ArrayList<>();
+        for (net.officefloor.hq.app.claim.Claim claim : own) {
+            if (claim.isStated()) {
+                bound.add(new Bound(claim.getId(), claim.getStatedDue()));
+            }
+        }
+        return new StatementBinding(sheetId, personId, recordedOn, bound);
+    }
 }

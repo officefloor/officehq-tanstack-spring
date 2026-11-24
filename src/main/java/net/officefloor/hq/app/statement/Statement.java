@@ -37,6 +37,10 @@ public class Statement {
     @Column(name = "taken_by", nullable = false)
     private String takenBy;
 
+    /** Carried to the person by a merge or a transfer: theirs to count, but not their own last one. */
+    @Column(name = "carried", nullable = false)
+    private boolean carried;
+
     protected Statement() {}
 
     public Statement(String sheetId, Long personId, LocalDate takenOn, BigDecimal dueTotal, int claimCount,
@@ -62,4 +66,27 @@ public class Statement {
     public int getClaimCount() { return claimCount; }
 
     public String getTakenBy() { return takenBy; }
+
+    public boolean isCarried() { return carried; }
+
+    /** Carries the statement to the person (on the sheet) that the person it was taken for joins. */
+    public void carryTo(String sheetId, Long personId, boolean carried) {
+        this.sheetId = sheetId;
+        this.personId = personId;
+        this.carried = this.carried || carried;
+    }
+
+    /** The last of a person's statements (in the order taken): their own last one, else the last carried. */
+    public static java.util.Optional<Statement> last(java.util.List<Statement> inOrder) {
+        Statement own = null;
+        Statement carried = null;
+        for (Statement s : inOrder) {
+            if (s.isCarried()) {
+                carried = s;
+            } else {
+                own = s;
+            }
+        }
+        return java.util.Optional.ofNullable(own != null ? own : carried);
+    }
 }

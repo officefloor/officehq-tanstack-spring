@@ -18,6 +18,8 @@ import net.officefloor.hq.app.pool.PoolMemberRepository;
 import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
+import net.officefloor.hq.app.statement.Statement;
+import net.officefloor.hq.app.statement.StatementBinding;
 import net.officefloor.hq.app.statement.StatementBindingRepository;
 import net.officefloor.hq.app.statement.StatementRepository;
 import org.springframework.http.HttpStatus;
@@ -28,11 +30,13 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * Merging a person into another on the same sheet (a steward only). The merged person's claims move to
  * the other (numbers and dates kept, listed after the other's claims in the order they were added, each
- * losing any figure a statement bound it to); their name and aliases become aliases of the other; their
+ * keeping any figure a statement bound it to); their statements are carried to the other (who counts
+ * them with their own, their last statement staying their own, or, having none, becoming the merged
+ * person's last); their name and aliases become aliases of the other; their
  * patrons are added to the other's (never the other themselves, no repeats); anyone naming them as patron
  * names the other instead (no repeats); their pool memberships move to the other (shares added where the
  * other is already a member); a closed period's fixed due-total for them is added to the other's. Their
- * statements, holds, watchers and contact are dropped, and they leave the sheet.
+ * holds, watchers and contact are dropped, and they leave the sheet.
  */
 @Service
 public class PersonMergeService {
@@ -98,17 +102,20 @@ public class PersonMergeService {
         long order = claims.maxListOrder(sheetId);
         for (Claim claim : moved) {
             claim.setPersonId(toId);
-            claim.setStated(false);
-            claim.setStatedDue(null);
             claim.setListOrder(++order);
         }
         claims.saveAllAndFlush(moved);
 
-        // Statements and the bindings they made are dropped.
+        // Statements are carried to the other; the claims they bind stay bound, now as the other's.
+        List<Statement> carried = statements.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, fromId);
+        carried.forEach(s -> s.carryTo(sheetId, toId, true));
+        statements.saveAllAndFlush(carried);
         bindings.deleteAll(bindings.findBySheetIdAndPersonId(sheetId, fromId));
         bindings.flush();
-        statements.deleteAll(statements.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, fromId));
-        statements.flush();
+        if (!carried.isEmpty() || moved.stream().anyMatch(Claim::isStated)) {
+            bindings.saveAndFlush(StatementBinding.ofNow(sheetId, toId, sheets.today(sheetId, user),
+                    claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, toId)));
+        }
 
         // Watchers are dropped.
         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(fromId));

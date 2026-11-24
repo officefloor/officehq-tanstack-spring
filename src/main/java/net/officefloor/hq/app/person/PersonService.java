@@ -67,9 +67,11 @@ public class PersonService {
     public Map<Long, Statements> statements(String sheetId, String user) {
         sheets.load(sheetId, user);
         Map<Long, Statements> byPerson = new HashMap<>();
+        Map<Long, List<Statement>> taken = new HashMap<>();
         for (Statement s : statements.findBySheetIdOrderByIdAsc(sheetId)) {
-            byPerson.merge(s.getPersonId(), new Statements(1, s), (was, now) -> new Statements(was.count() + 1, s));
+            taken.computeIfAbsent(s.getPersonId(), k -> new ArrayList<>()).add(s);
         }
+        taken.forEach((id, list) -> byPerson.put(id, new Statements(list.size(), Statement.last(list).orElse(null))));
         return byPerson;
     }
 

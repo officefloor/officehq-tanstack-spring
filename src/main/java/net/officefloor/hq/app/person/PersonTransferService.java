@@ -24,6 +24,8 @@ import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
+import net.officefloor.hq.app.statement.Statement;
+import net.officefloor.hq.app.statement.StatementBinding;
 import net.officefloor.hq.app.statement.StatementBindingRepository;
 import net.officefloor.hq.app.statement.StatementRepository;
 import org.springframework.http.HttpStatus;
@@ -36,8 +38,9 @@ import org.springframework.web.server.ResponseStatusException;
  * were given (and its from-date), their terms, contact and aliases, and their claims with their status,
  * dates, notes, tags, frozen figures and logs. Each claim that had a number takes the next number of the
  * other sheet, in the order the claims were opened (by the sheet's today when each was opened, then as
- * added); figures a statement bound are lost, statements are not carried, and neither are references,
- * comments or settle batches. Arriving where a person's name or alias (as names are compared) is
+ * added); each keeps any figure a statement bound it to, and their statements are carried with them
+ * (merging, the other counts them with their own, the other's last statement staying theirs, or, having
+ * none, becoming the transferred person's last); references, comments and settle batches are not carried. Arriving where a person's name or alias (as names are compared) is
  * already one of theirs, they merge into that person exactly as a merge does: their claims are listed
  * after the other's (in the order they were added), their name and aliases join the other's aliases,
  * and their grades, terms and contact are dropped. They leave this sheet entirely: patron links, pool memberships, watches,
@@ -160,7 +163,7 @@ public class PersonTransferService {
         RollupService.Snapshot beforeHere = rollup.snapshot(sheetId);
         RollupService.Snapshot beforeThere = rollup.snapshot(to);
 
-        // Links on this sheet are dropped: patrons either way, pool memberships, watches, statements.
+        // Links on this sheet are dropped: patrons either way, pool memberships, watches.
         patrons.deleteAll(patrons.findBySheetIdOrderByIdAsc(sheetId).stream()
                 .filter(p -> p.getPersonId().equals(personId) || p.getPatronId().equals(personId)).toList());
         patrons.flush();
@@ -169,10 +172,6 @@ public class PersonTransferService {
         poolMembers.flush();
         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(personId));
         watches.flush();
-        bindings.deleteAll(bindings.findBySheetIdAndPersonId(sheetId, personId));
-        bindings.flush();
-        statements.deleteAll(statements.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId));
-        statements.flush();
         for (Period period : periods.findBySheetIdOrderByFromDateAsc(sheetId)) {
             Map<Long, BigDecimal> totals = period.getPersonTotals();
             totals.remove(personId);
@@ -217,6 +216,26 @@ public class PersonTransferService {
         claims.saveAllAndFlush(moving);
         if (!claimIds.isEmpty()) {
             logs.moveToSheet(claimIds, to);
+        }
+
+        // Statements are carried (merging, as the other's carried statements); the claims they bind stay
+        // bound. Merging, the other's binding now takes in the claims that arrived bound.
+        List<Statement> carried = statements.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId);
+        boolean merging = match != null;
+        Long receiverId = merging ? match.getId() : personId;
+        carried.forEach(st -> st.carryTo(to, receiverId, merging));
+        statements.saveAllAndFlush(carried);
+        List<StatementBinding> made = bindings.findBySheetIdAndPersonId(sheetId, personId);
+        if (match == null) {
+            made.forEach(b -> b.moveToSheet(to));
+            bindings.saveAllAndFlush(made);
+        } else {
+            bindings.deleteAll(made);
+            bindings.flush();
+            if (!carried.isEmpty() || moving.stream().anyMatch(Claim::isStated)) {
+                bindings.saveAndFlush(StatementBinding.ofNow(to, receiverId, target.getToday(),
+                        claims.findBySheetIdAndPersonIdOrderByIdDesc(to, receiverId)));
+            }
         }
 
         if (match == null) {
