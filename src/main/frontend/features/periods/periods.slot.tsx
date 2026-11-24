@@ -8,7 +8,7 @@ import { usePeople } from '../people/people';
 import { fromCents, useRates } from '../rates/rates';
 import { useFloorCents, useLateTerms } from '../settings/settings';
 import { useClaims } from '../claims/claims';
-import { importOpenings, addPeriod, generatePeriods, generateFiscalYear, closePeriod, softClosePeriod, reopenPeriod, periodDueCents, periodsKey, usePeriods, type Period, type PeriodInput, type GenerateInput, type OpeningsResult } from './periods';
+import { importOpenings, addPeriod, generatePeriods, generateFiscalYear, closePeriod, softClosePeriod, reopenPeriod, lockPeriod, periodDueCents, periodsKey, usePeriods, type Period, type PeriodInput, type GenerateInput, type OpeningsResult } from './periods';
 import { useSheetToday } from '../sheet/sheet';
 
 const EMPTY: PeriodInput = { name: '', from: '', to: '', cap: '' };
@@ -159,6 +159,7 @@ function Periods({ sheetId }: { sheetId: string }) {
             <th>Closed</th>
             <th>Fiscal year</th>
             <th>Cap</th>
+            <th>Locked</th>
             <th></th>
           </tr>
         </thead>
@@ -202,7 +203,19 @@ function PeriodRow({ sheetId, period: p, dueTotal }: { sheetId: string; period: 
       await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
     },
   });
-  const pending = close.isPending || softClose.isPending || reopen.isPending;
+  const lock = useMutation({
+    mutationFn: (on: boolean) => lockPeriod(sheetId, p.id, on, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+    },
+  });
+  const pending = close.isPending || softClose.isPending || reopen.isPending || lock.isPending;
+  const resetAll = () => {
+    close.reset();
+    softClose.reset();
+    reopen.reset();
+    lock.reset();
+  };
 
   return (
     <tr data-testid={`period-row-${p.name}`}>
@@ -213,15 +226,14 @@ function PeriodRow({ sheetId, period: p, dueTotal }: { sheetId: string; period: 
       <td data-testid="period-closed">{p.closed ? 'yes' : p.soft ? 'soft' : 'no'}</td>
       <td data-testid="period-fy">{p.fy}</td>
       <td data-testid="period-cap"><Fig v={p.cap ?? ''} /></td>
+      <td data-testid="period-locked">{p.locked ? 'yes' : 'no'}</td>
       <td>
         <button
           type="button"
           data-testid="period-close"
           disabled={pending}
           onClick={() => {
-            close.reset();
-            softClose.reset();
-            reopen.reset();
+            resetAll();
             close.mutate();
           }}
         >
@@ -232,9 +244,7 @@ function PeriodRow({ sheetId, period: p, dueTotal }: { sheetId: string; period: 
           data-testid="period-soft-close"
           disabled={pending}
           onClick={() => {
-            close.reset();
-            softClose.reset();
-            reopen.reset();
+            resetAll();
             softClose.mutate();
           }}
         >
@@ -245,13 +255,33 @@ function PeriodRow({ sheetId, period: p, dueTotal }: { sheetId: string; period: 
           data-testid="period-reopen"
           disabled={pending}
           onClick={() => {
-            close.reset();
-            softClose.reset();
-            reopen.reset();
+            resetAll();
             reopen.mutate();
           }}
         >
           Reopen
+        </button>{' '}
+        <button
+          type="button"
+          data-testid="period-lock"
+          disabled={pending}
+          onClick={() => {
+            resetAll();
+            lock.mutate(true);
+          }}
+        >
+          Lock
+        </button>{' '}
+        <button
+          type="button"
+          data-testid="period-unlock"
+          disabled={pending}
+          onClick={() => {
+            resetAll();
+            lock.mutate(false);
+          }}
+        >
+          Unlock
         </button>
         {close.isError && (
           <span data-testid="period-error" role="alert">
@@ -265,7 +295,12 @@ function PeriodRow({ sheetId, period: p, dueTotal }: { sheetId: string; period: 
         )}
         {reopen.isError && (
           <span data-testid="period-error" role="alert">
-            Only a closed or soft-closed period can be reopened, by a role allowed to reopen (by default a steward).
+            Only a closed or soft-closed period that is not locked can be reopened, by a role allowed to reopen (by default a steward).
+          </span>
+        )}
+        {lock.isError && (
+          <span data-testid="period-error" role="alert">
+            Only a steward may lock or unlock a period; a locked period cannot be locked again, nor an unlocked one unlocked.
           </span>
         )}
       </td>

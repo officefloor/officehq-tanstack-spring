@@ -27,6 +27,8 @@ export type Period = {
   fy: string;
   /** The most OPEN or PENDING claims in it a person may have before opening another is refused; null: no cap. */
   cap: number | null;
+  /** Locked by a steward: it cannot be reopened until unlocked. */
+  locked: boolean;
 };
 /** What the period form submits; a blank from-date takes the sheet's today (decided by the server),
  *  a blank cap is none. */
@@ -81,6 +83,12 @@ export function softClosePeriod(sheetId: string, id: number, user: string): Prom
  *  and a period not closed. */
 export function reopenPeriod(sheetId: string, id: number, user: string): Promise<Period> {
   return postJson<Period>(`${base(sheetId)}/${id}/reopen`, {}, asUser(user));
+}
+
+/** Locks or unlocks the period; the server refuses anyone but a steward, locking a locked period
+ *  and unlocking one not locked. */
+export function lockPeriod(sheetId: string, id: number, lock: boolean, user: string): Promise<Period> {
+  return postJson<Period>(`${base(sheetId)}/${id}/${lock ? 'lock' : 'unlock'}`, {}, asUser(user));
 }
 
 /** The sheet's periods in date order. */

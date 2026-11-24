@@ -221,9 +221,33 @@ public class PeriodService {
         if (!period.isFixed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the period is not closed");
         }
+        if (period.isLocked()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the period is locked");
+        }
         period.reopen();
         Period saved = periods.saveAndFlush(period);
         audit.recordChange("PERIOD_REOPENED sheet=" + sheetId + " by=" + user + " period=" + saved.getName());
+        return saved;
+    }
+
+    /** Locks (or unlocks) the period: a locked period cannot be reopened. Only a steward may;
+     *  refused (409) for anyone else, or when the period is already locked (or not locked). */
+    @Transactional
+    public Period setLocked(String sheetId, String user, long id, boolean locked) {
+        sheets.lock(sheetId, user);
+        Period period = periods.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such period"));
+        if (!roles.isSteward(sheetId, user)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward may lock or unlock a period");
+        }
+        if (period.isLocked() == locked) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    locked ? "the period is already locked" : "the period is not locked");
+        }
+        period.setLocked(locked);
+        Period saved = periods.saveAndFlush(period);
+        audit.recordChange((locked ? "PERIOD_LOCKED" : "PERIOD_UNLOCKED") + " sheet=" + sheetId + " by=" + user
+                + " period=" + saved.getName());
         return saved;
     }
 

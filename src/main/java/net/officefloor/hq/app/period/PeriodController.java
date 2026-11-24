@@ -28,7 +28,7 @@ public class PeriodController {
      *  name of the fiscal year its from-date falls in (FYyyyy). */
     public record PeriodView(long id, String name, LocalDate from, LocalDate to, boolean closed, boolean soft, String closedTotal,
             Map<Long, String> personTotals, String fy, Integer cap, Map<Long, String> personCarried,
-            Map<Long, String> personOpening) {
+            Map<Long, String> personOpening, boolean locked) {
         static PeriodView of(Period p, int fiscalStartMonth) {
             Map<Long, String> byPerson = new TreeMap<>();
             p.getPersonTotals().forEach((person, total) -> byPerson.put(person, total.setScale(2).toPlainString()));
@@ -38,7 +38,7 @@ public class PeriodController {
             p.getPersonOpening().forEach((person, a) -> opening.put(person, a.setScale(2).toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(), p.isSoftClosed(),
                     p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), byPerson,
-                    String.format("FY%04d", net.officefloor.hq.app.sheet.Sheet.fiscalYearOf(p.getFromDate(), fiscalStartMonth)), p.getCap(), carried, opening);
+                    String.format("FY%04d", net.officefloor.hq.app.sheet.Sheet.fiscalYearOf(p.getFromDate(), fiscalStartMonth)), p.getCap(), carried, opening, p.isLocked());
         }
     }
 
@@ -155,5 +155,24 @@ public class PeriodController {
             @PathVariable long id,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
         return PeriodView.of(service.reopen(sheetId, user.trim(), id), fy(sheetId, user));
+    }
+
+    /** Locks the period so it cannot be reopened; only a steward may, and refused (409) when it is
+     *  already locked. */
+    @PostMapping("/{id}/lock")
+    public PeriodView lock(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        return PeriodView.of(service.setLocked(sheetId, user.trim(), id, true), fy(sheetId, user));
+    }
+
+    /** Unlocks the period; only a steward may, and refused (409) when it is not locked. */
+    @PostMapping("/{id}/unlock")
+    public PeriodView unlock(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        return PeriodView.of(service.setLocked(sheetId, user.trim(), id, false), fy(sheetId, user));
     }
 }
