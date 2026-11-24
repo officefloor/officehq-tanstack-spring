@@ -28,12 +28,14 @@ import org.springframework.web.bind.annotation.RestController;
 public class ClaimController {
 
     /** A claim as the screen shows it: the amount with two decimals, the date as YYYY-MM-DD, its
-     *  status and its number (null while a draft or once void). */
+     *  status, its number (null while a draft or once void) and the due fixed when it was settled
+     *  (null when its due is live). */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
-            Long number) {
+            Long number, String settledDue) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
-                    c.getDate(), c.getNote(), c.getStatus(), c.getNumber());
+                    c.getDate(), c.getNote(), c.getStatus(), c.getNumber(),
+                    c.getSettledDue() == null ? null : c.getSettledDue().setScale(2).toPlainString());
         }
     }
 

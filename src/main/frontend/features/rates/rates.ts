@@ -31,7 +31,7 @@ export function rateByGrade(rates: Rate[] | undefined): Map<string, string> {
 }
 
 /** A two-decimal value ("12.34") as a whole number of hundredths, exactly. */
-function hundredths(value: string): bigint {
+export function hundredths(value: string): bigint {
   const [whole, frac = ''] = value.trim().split('.');
   return BigInt(whole || '0') * 100n + BigInt((frac + '00').slice(0, 2));
 }

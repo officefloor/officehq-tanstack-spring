@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useCurrentUser } from '../session/session';
-import { addClaim, changeClaimStatus, claimsKey, updateClaim } from './claims';
+import { addClaim, changeClaimStatus, claimDueCents, claimsKey, updateClaim } from './claims';
 import type { Claim, ClaimAction, ClaimInput } from './claims';
-import { dueCents, showDue } from '../rates/rates';
+import { showDue } from '../rates/rates';
 
 const EMPTY: ClaimInput = { amount: '', date: '', note: '' };
 
@@ -115,7 +115,7 @@ function ClaimRow({ sheetId, claim: c, rate, editing, onEdit, onCancel }: {
       <span data-testid="claim-amount">{c.amount}</span>{' '}
       <span data-testid="claim-date">{c.date}</span>{' '}
       <span data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</span>{' '}
-      <span data-testid="claim-due">{showDue(dueCents(c.amount, rate))}</span>{' '}
+      <span data-testid="claim-due">{showDue(claimDueCents(c, rate))}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}
       <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
       <button

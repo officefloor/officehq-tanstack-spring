@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { asUser, getJson, postJson, putJson } from '../../api/http';
+import { dueCents, hundredths } from '../rates/rates';
 import { useCurrentUser } from '../session/session';
 import { sheetKey } from '../sheet/sheet';
 
@@ -8,8 +9,12 @@ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
 /** A status change a claim's buttons ask for; the server refuses one its status does not allow. */
 export type ClaimAction = 'open' | 'settle' | 'void';
 
-/** A claim as the store holds it: the amount with two decimals, the date as YYYY-MM-DD. */
-export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: number | null };
+/** A claim as the store holds it: the amount with two decimals, the date as YYYY-MM-DD, and the due
+ *  fixed when it was settled (null while its due is live: not settled, or settled with no rate). */
+export type Claim = {
+  id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: number | null;
+  settledDue: string | null;
+};
 /** What the claim form submits; a blank date takes the sheet's today (decided by the server). */
 export type ClaimInput = { amount: string; date: string; note: string };
 
@@ -60,3 +65,9 @@ function cents(amount: string): number {
 export function claimed(claims: Claim[]): string {
   return (claims.filter(counts).reduce((sum, c) => sum + cents(c.amount), 0) / 100).toFixed(2);
 }
+
+/** A claim's due in cents: the figure fixed when it was settled, else live at the rate (n/a without one). */
+export function claimDueCents(c: Claim, rate: string | undefined): bigint | undefined {
+  return c.settledDue != null ? hundredths(c.settledDue) : dueCents(c.amount, rate);
+}
+
