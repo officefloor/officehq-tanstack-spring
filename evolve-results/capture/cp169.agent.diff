@@ -1,0 +1,319 @@
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index fd1c50f9..71cc44e5 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -40,7 +40,7 @@ type SortKey = (typeof SORT_KEYS)[number];
+ const asSortKey = (raw: unknown): SortKey =>
+   (SORT_KEYS as readonly unknown[]).includes(raw) ? (raw as SortKey) : 'added';
+ 
+-const EMPTY: PersonInput = { name: '', grade: 'A', gradeFrom: '', terms: '', contact: '', tags: '' };
++const EMPTY: PersonInput = { name: '', grade: 'A', gradeFrom: '', terms: '', termsFrom: '', contact: '', tags: '' };
+ 
+ // The people on the sheet: one form adds a person, or, with a person's editor open, saves their
+ // changes. The list shows everyone by their position in it (a new person goes to the end).
+@@ -112,7 +112,7 @@ function People({ sheetId }: { sheetId: string }) {
+       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+       const now = queryClient.getQueryData<Person[]>(peopleKey(sheetId))?.find((x) => x.id === editingId);
+       if (now && p.version !== undefined) {
+-        setForm({ name: now.name, grade: gradeOn(now.grades, today), gradeFrom: '', terms: showTerms(now), contact: showContact(now), tags: showTags(now), version: now.version });
++        setForm({ name: now.name, grade: gradeOn(now.grades, today), gradeFrom: '', terms: showTerms(now), termsFrom: '', contact: showContact(now), tags: showTags(now), version: now.version });
+       }
+     },
+   });
+@@ -126,7 +126,7 @@ function People({ sheetId }: { sheetId: string }) {
+   const openEditor = (p: Person) => {
+     save.reset();
+     // The grade as the row shows it, and no from-date: saving it unchanged records no grade.
+-    setForm({ name: p.name, grade: gradeOn(p.grades, today), gradeFrom: '', terms: showTerms(p), contact: showContact(p), tags: showTags(p), version: p.version });
++    setForm({ name: p.name, grade: gradeOn(p.grades, today), gradeFrom: '', terms: showTerms(p), termsFrom: '', contact: showContact(p), tags: showTags(p), version: p.version });
+     setEditingId(p.id);
+   };
+ 
+@@ -247,6 +247,15 @@ function People({ sheetId }: { sheetId: string }) {
+             onChange={(e) => change({ terms: e.target.value })}
+           />
+         </label>{' '}
++        <label>
++          Terms from{' '}
++          <input
++            type="date"
++            data-testid="person-form-terms-from"
++            value={form.termsFrom}
++            onChange={(e) => change({ termsFrom: e.target.value })}
++          />
++        </label>{' '}
+         <label>
+           Contact{' '}
+           <input data-testid="person-form-contact" value={form.contact} onChange={(e) => change({ contact: e.target.value })} />
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index ef80cf29..be30b1c8 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -38,8 +38,8 @@ export type Person = {
+   patronIds: number[];
+   /** Whether the signed-in user watches them. */
+   watched: boolean;
+-  /** Their own terms in days (null: none): a claim created for them is due by its date plus these,
+-   *  ahead of their grade's terms and the sheet's. */
++  /** Their own terms in days in force on the sheet's today (null: none): a claim created for them is
++   *  due by its date plus those in force on its date, ahead of their grade's terms and the sheet's. */
+   terms: number | null;
+   /** Their contact, trimmed and lower-cased (null: none); no two people on a sheet share one. */
+   contact: string | null;
+@@ -59,8 +59,10 @@ export type Hold = { from: string; to: string | null };
+ /** `version` is the version of the person the editor loaded; a save from an older one is refused.
+  *  `gradeFrom` (YYYY-MM-DD) is the date the grade applies from; blank takes the sheet's today, and an
+  *  edit leaving the grade as in force on the sheet's today with it blank records no grade. `terms` is
+- *  the person's own terms in days; blank for none (the server refuses anything but a whole number). */
+-export type PersonInput = { name: string; grade: string; gradeFrom: string; terms: string; contact: string; tags: string; version?: number };
++ *  the person's own terms in days; blank for none (the server refuses anything but a whole number).
++ *  `termsFrom` (YYYY-MM-DD) is the date an edit records the terms from, keeping those already
++ *  recorded; blank records them from the beginning of time (ignored when adding). */
++export type PersonInput = { name: string; grade: string; gradeFrom: string; terms: string; termsFrom: string; contact: string; tags: string; version?: number };
+ 
+ /** The person's grade in force on a date (YYYY-MM-DD): the one with the latest from-date on or before
+  *  it, the first grade applying from the beginning of time. */
+@@ -77,6 +79,7 @@ const request = (p: PersonInput) => ({
+   ...p,
+   gradeFrom: p.gradeFrom.trim() === '' ? null : p.gradeFrom.trim(),
+   terms: p.terms.trim() === '' ? null : p.terms.trim(),
++  termsFrom: p.termsFrom.trim() === '' ? null : p.termsFrom.trim(),
+   contact: p.contact.trim() === '' ? null : p.contact.trim(),
+ });
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index a69234d9..86ca1ef3 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -1239,7 +1239,7 @@ public class ClaimService {
+      *  its date, skipping Saturdays, Sundays and the sheet's holidays now): the first of the person's
+      *  own terms, the terms of their grade and the sheet's terms, each as in force on the date. */
+     private static int termsFor(Sheet sheet, Person person, LocalDate date) {
+-        Integer own = person.getTerms();
++        Integer own = person.termsOn(date);
+         return own != null ? own : sheet.termsFor(person.gradeOn(date), date);
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/person/ImportPeopleService.java b/src/main/java/net/officefloor/hq/app/person/ImportPeopleService.java
+index 94d6273d..ca925461 100644
+--- a/src/main/java/net/officefloor/hq/app/person/ImportPeopleService.java
++++ b/src/main/java/net/officefloor/hq/app/person/ImportPeopleService.java
+@@ -119,7 +119,7 @@ public class ImportPeopleService {
+         } catch (NumberFormatException e) {
+             throw refused(HttpStatus.BAD_REQUEST, "line " + number + " has bad terms");
+         }
+-        PersonController.PersonRequest p = new PersonController.PersonRequest(name, grade, null, terms,
++        PersonController.PersonRequest p = new PersonController.PersonRequest(name, grade, null, terms, null,
+                 contact.isEmpty() ? null : contact, null, null);
+         if (!validator.validate(p).isEmpty()) {
+             throw refused(HttpStatus.BAD_REQUEST, "line " + number + " is not a valid person");
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index feb5e858..046c7f8b 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -46,6 +46,12 @@ public class Person {
+     @Column(name = "terms")
+     private Integer terms;
+ 
++    /** The person's own terms recorded from a from-date, each in force until the next later one;
++     *  before the earliest, {@link #terms} applies. */
++    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
++    @JoinColumn(name = "person_id", nullable = false)
++    private Set<PersonTerms> datedTerms = new HashSet<>();
++
+     /** The person's contact, trimmed and lower-cased; null when they have none. Unique on the sheet. */
+     @Column(name = "contact")
+     private String contact;
+@@ -183,6 +189,40 @@ public class Person {
+ 
+     public void setTerms(Integer terms) { this.terms = terms; }
+ 
++    /** The person's dated terms, by from-date. */
++    public List<PersonTerms> getDatedTerms() {
++        return datedTerms.stream().sorted(Comparator.comparing(PersonTerms::getFromDate)).toList();
++    }
++
++    /** The person's own terms in force on the date: those with the latest from-date on or before it,
++     *  else the ones from the beginning of time (null: none in force). */
++    public Integer termsOn(LocalDate date) {
++        PersonTerms best = null;
++        for (PersonTerms t : datedTerms) {
++            if (date != null && !t.getFromDate().isAfter(date)
++                    && (best == null || t.getFromDate().isAfter(best.getFromDate()))) {
++                best = t;
++            }
++        }
++        return best != null ? best.getTerms() : terms;
++    }
++
++    /** Records the terms (null: none) from the date, replacing those recorded for that same
++     *  from-date; whether anything changed. */
++    public boolean setTermsFrom(Integer value, LocalDate from) {
++        for (PersonTerms t : datedTerms) {
++            if (t.getFromDate().equals(from)) {
++                if (Objects.equals(t.getTerms(), value)) {
++                    return false;
++                }
++                t.setTerms(value);
++                return true;
++            }
++        }
++        datedTerms.add(new PersonTerms(from, value));
++        return true;
++    }
++
+     public String getContact() { return contact; }
+ 
+     public void setContact(String contact) { this.contact = contact; }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index acf76c10..e45bd9d2 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -44,7 +44,7 @@ public class PersonController {
+                     p.getGrades().stream().map(GradeView::of).toList(), p.getVersion(), s.count(),
+                     last == null || last.getDueTotal() == null ? null : last.getDueTotal().setScale(2).toPlainString(),
+                     last == null ? null : last.getTakenOn(), p.isRetired(), p.getRetiredFrom(),
+-                    p.getRetirements().stream().map(RetirementView::of).toList(), p.isHeld(), p.getHolds().stream().map(HoldView::of).toList(), patronIds, watched, p.getTerms(), p.getContact(),
++                    p.getRetirements().stream().map(RetirementView::of).toList(), p.isHeld(), p.getHolds().stream().map(HoldView::of).toList(), patronIds, watched, p.termsOn(today), p.getContact(),
+                     aliases, clashing, p.getTransferredFrom(),
+                     p.getTags().isEmpty() ? List.of() : List.of(p.getTags().split(",")),
+                     p.getSnapshots().stream().map(SnapshotView::of).toList(),
+@@ -107,6 +107,7 @@ public class PersonController {
+             @NotNull @Pattern(regexp = "[ABC]") String grade,
+             LocalDate gradeFrom,
+             @Min(0) @Max(36500) Integer terms,
++            LocalDate termsFrom,
+             @Size(max = 200) String contact,
+             @Size(max = 900) @Pattern(regexp = "[^\\r\\n]*") String tags,
+             Long version) {}
+@@ -242,7 +243,7 @@ public class PersonController {
+             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+             @RequestBody @Valid PersonRequest body) {
+         Person saved = service.update(sheetId, user.trim(), id, body.name(), body.grade(), body.gradeFrom(),
+-                body.terms(), body.contact(), body.tags(), body.version());
++                body.terms(), body.termsFrom(), body.contact(), body.tags(), body.version());
+         return view(sheetId, user.trim(), saved);
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 85e5ff12..dca6dc95 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -291,6 +291,16 @@ public class PersonService {
+     @Transactional
+     public Person update(String sheetId, String user, long id, String name, String grade, LocalDate gradeFrom,
+             Integer terms, String contact, String tags, Long version) {
++        return update(sheetId, user, id, name, grade, gradeFrom, terms, null, contact, tags, version);
++    }
++
++    /** As {@link #update}, with the terms recorded from a from-date: given, the terms (null: none)
++     *  are recorded from it, keeping those already recorded (replacing any for that same from-date);
++     *  blank, they are the person's terms from the beginning of time, except that terms left as in
++     *  force on the sheet's today record nothing. */
++    @Transactional
++    public Person update(String sheetId, String user, long id, String name, String grade, LocalDate gradeFrom,
++            Integer terms, LocalDate termsFrom, String contact, String tags, Long version) {
+         LocalDate today = sheets.load(sheetId, user).getToday();
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         Person person = people.findByIdAndSheetId(id, sheetId)
+@@ -327,14 +337,21 @@ public class PersonService {
+             recordTagsUsed(sheetId, person.getTags());
+         }
+         person.setName(trimmed);
+-        Integer termsBefore = person.getTerms();
+-        person.setTerms(terms);
++        boolean termsChanged;
++        if (termsFrom != null) {
++            termsChanged = person.setTermsFrom(terms, termsFrom);
++        } else if (Objects.equals(terms, person.termsOn(today))) {
++            termsChanged = false;
++        } else {
++            termsChanged = !Objects.equals(person.getTerms(), terms);
++            person.setTerms(terms);
++        }
+         if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
+             person.setGradeFrom(grade, gradeFrom != null ? gradeFrom : today, today);
+         }
+         Person saved = save(person);
+         audit.recordChange(entry("PERSON_EDITED", sheetId, user, saved, today)
+-                + (Objects.equals(termsBefore, terms) ? "" : " terms=" + (terms == null ? "" : terms))
++                + (termsChanged ? " terms=" + (saved.termsOn(today) == null ? "" : saved.termsOn(today)) : "")
+                 + (Objects.equals(contactBefore, key) ? "" : " contact=" + (key == null ? "" : key)));
+         rollup.recordMoves(sheetId, user, before);
+         return saved;
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonTerms.java b/src/main/java/net/officefloor/hq/app/person/PersonTerms.java
+new file mode 100644
+index 00000000..4bc922b5
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/person/PersonTerms.java
+@@ -0,0 +1,39 @@
++package net.officefloor.hq.app.person;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++import java.time.LocalDate;
++
++/** A person's own terms in days (null: none) in force from its from-date until the person's next
++ *  later from-date. */
++@Entity
++@Table(name = "person_terms")
++public class PersonTerms {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "from_date", nullable = false)
++    private LocalDate fromDate;
++
++    @Column(name = "terms")
++    private Integer terms;
++
++    protected PersonTerms() {}
++
++    PersonTerms(LocalDate fromDate, Integer terms) {
++        this.fromDate = fromDate;
++        this.terms = terms;
++    }
++
++    public LocalDate getFromDate() { return fromDate; }
++
++    public Integer getTerms() { return terms; }
++
++    void setTerms(Integer terms) { this.terms = terms; }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
+index 7cafe75e..378242dc 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
+@@ -121,7 +121,7 @@ public class SheetCloneService {
+             row.put("VERSION", 0L);
+             people.put(old, insert("person", row, true));
+         }
+-        for (String table : List.of("person_grade", "person_hold", "person_retirement")) {
++        for (String table : List.of("person_grade", "person_terms", "person_hold", "person_retirement")) {
+             for (Map.Entry<Long, Long> p : people.entrySet()) {
+                 copyAll(table, "person_id = ? ORDER BY id", p.getKey(), true, row -> row.put("PERSON_ID", p.getValue()));
+             }
+diff --git a/src/main/resources/db/migration/V89__person_terms_dated.sql b/src/main/resources/db/migration/V89__person_terms_dated.sql
+new file mode 100644
+index 00000000..1784ad31
+--- /dev/null
++++ b/src/main/resources/db/migration/V89__person_terms_dated.sql
+@@ -0,0 +1,12 @@
++-- A person's own terms can be dated: the terms on person stay the ones in force from the beginning
++-- of time (null: none); each dated record gives the terms (null: none, which leaves the grade's or the
++-- sheet's in force) from its from-date until the person's next later from-date. A person has at most
++-- one record per from-date; recording terms for a from-date already recorded replaces them.
++CREATE TABLE person_terms (
++    id        BIGINT AUTO_INCREMENT PRIMARY KEY,
++    person_id BIGINT NOT NULL REFERENCES person (id) ON DELETE CASCADE,
++    from_date DATE   NOT NULL,
++    terms     INT,
++    CONSTRAINT person_terms_value CHECK (terms IS NULL OR terms >= 0),
++    CONSTRAINT person_terms_from UNIQUE (person_id, from_date)
++);
