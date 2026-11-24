@@ -1,0 +1,94 @@
+diff --git a/src/main/frontend/features/roles/roles.slot.tsx b/src/main/frontend/features/roles/roles.slot.tsx
+index 7d0822e..11e054f 100644
+--- a/src/main/frontend/features/roles/roles.slot.tsx
++++ b/src/main/frontend/features/roles/roles.slot.tsx
+@@ -1100,7 +1100,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
+                 {action}{' '}
+                 <input
+                   data-testid={`setting-perm-${action}`}
+-                  placeholder={action === 'reassign' || action === 'reopen' ? 'steward' : 'clerk,steward'}
++                  placeholder={action === 'reassign' || action === 'reopen' ? 'steward' : action === 'today' ? 'clerk,steward,restricted' : 'clerk,steward'}
+                   value={edits.perms[action] ?? permShown(action)}
+                   onFocus={() => (edits.perms[action] ?? null) === null && changePerm(action, permShown(action))}
+                   onChange={(e) => changePerm(action, e.target.value)}
+diff --git a/src/main/frontend/features/roles/roles.ts b/src/main/frontend/features/roles/roles.ts
+index 33e14f9..164e7a6 100644
+--- a/src/main/frontend/features/roles/roles.ts
++++ b/src/main/frontend/features/roles/roles.ts
+@@ -81,7 +81,7 @@ export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: st
+    *  by from-date ascending; a null value is blank. */
+   dated?: Record<string, DatedValue[]>;
+   /** The permission matrix: each action's roles as a comma separated list, blank for the standing
+-   *  rule (open, settle, void and close by clerk and steward; reassign and reopen by steward). */
++   *  rule (open, settle, void and close by clerk and steward; reassign and reopen by steward; today by anyone but a viewer). */
+   permissions?: Record<string, string> };
+ 
+ /** A dated setting's value from its from-date (yyyy-mm-dd). */
+@@ -123,7 +123,7 @@ export function fiscalYearOf(day: string, startMonth: number): string {
+ export const ROLES = ['clerk', 'steward', 'viewer', 'restricted'] as const;
+ 
+ /** The actions the permission matrix governs; each is the setting perm-<action>. */
+-export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
++export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen', 'today'] as const;
+ 
+ /** A roles list as entered: blank, or roles separated by commas. */
+ export function isRolesList(v: string): boolean {
+diff --git a/src/main/java/net/officefloor/hq/app/role/Permission.java b/src/main/java/net/officefloor/hq/app/role/Permission.java
+index 98ff73a..88655ba 100644
+--- a/src/main/java/net/officefloor/hq/app/role/Permission.java
++++ b/src/main/java/net/officefloor/hq/app/role/Permission.java
+@@ -13,7 +13,9 @@ public enum Permission {
+     VOID(EnumSet.of(Role.CLERK, Role.STEWARD, Role.RESTRICTED)),
+     REASSIGN(EnumSet.of(Role.STEWARD)),
+     CLOSE(EnumSet.of(Role.CLERK, Role.STEWARD, Role.RESTRICTED)),
+-    REOPEN(EnumSet.of(Role.STEWARD));
++    REOPEN(EnumSet.of(Role.STEWARD)),
++    /** Change the sheet's today. */
++    TODAY(EnumSet.of(Role.CLERK, Role.STEWARD, Role.RESTRICTED));
+ 
+     private final Set<Role> standing;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index b066d12..9209c54 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -7,10 +7,13 @@ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.person.PersonSnapshot;
+ import net.officefloor.hq.app.person.PersonSnapshotRepository;
+ import net.officefloor.hq.app.role.Delegations;
++import net.officefloor.hq.app.role.Permission;
+ import net.officefloor.hq.app.role.Role;
++import net.officefloor.hq.app.role.RoleService;
+ import net.officefloor.hq.app.role.SheetRole;
+ import net.officefloor.hq.app.role.SheetRoleRepository;
+ import net.officefloor.hq.app.rollup.RollupService;
++import org.springframework.beans.factory.ObjectProvider;
+ import org.springframework.context.ApplicationEventPublisher;
+ import org.springframework.dao.DataIntegrityViolationException;
+ import org.springframework.http.HttpStatus;
+@@ -35,10 +38,14 @@ public class SheetService {
+     private final Audit audit;
+     private final PersonSnapshotRepository snapshots;
+     private final net.officefloor.hq.app.person.PersonRepository people;
++    /** The role service (it depends on this one, so it is looked up when needed). */
++    private final ObjectProvider<RoleService> roleService;
+ 
+     public SheetService(SheetRepository sheets, RollupService rollup, SheetRoleRepository roles,
+             ApplicationEventPublisher events, Delegations delegations, Audit audit,
+-            PersonSnapshotRepository snapshots, net.officefloor.hq.app.person.PersonRepository people) {
++            PersonSnapshotRepository snapshots, net.officefloor.hq.app.person.PersonRepository people,
++            ObjectProvider<RoleService> roleService) {
++        this.roleService = roleService;
+         this.people = people;
+         this.snapshots = snapshots;
+         this.audit = audit;
+@@ -343,6 +350,9 @@ public class SheetService {
+     @Transactional
+     public Sheet setToday(String id, String user, LocalDate today) {
+         requireWriter(id, user);
++        // The permission matrix decides which roles may change the sheet's today.
++        roleService.getObject().requireAllowed(id, user, Permission.TODAY,
++                "Your role may not change the sheet's today");
+         Sheet sheet = lock(id, user);
+         RollupService.Snapshot before = rollup.snapshot(id);
+         // Each person's due-total as it stood on the day being left, in list order.
