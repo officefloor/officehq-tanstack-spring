@@ -1,6 +1,6 @@
 import { asUser, getJsonNow } from '../../api/http';
 import type { Sheet } from '../sheet/sheet';
-import { liveClaims } from '../people/people';
+import { liveClaims, nameWithGrade } from '../people/people';
 import type { Person } from '../people/people';
 import { cappedCents, personDueCents } from '../claims/claims';
 import type { Claim } from '../claims/claims';
@@ -32,7 +32,7 @@ async function linesOf(sheet: Sheet, text: string, user: string): Promise<string
   return people.filter((p) => matches(p, text)).map((p) => {
     const live = liveClaims(claims.filter((c) => c.personId === p.id), [p], sheet.today);
     const due = cappedCents(personDueCents(live, rates, p.grades, sheet.today, floor, late), cap);
-    return `${sheet.id} ${p.name} ${showDue(due)}`;
+    return `${sheet.id} ${nameWithGrade(p, sheet.today)} ${showDue(due)}`;
   });
 }
 

@@ -9,7 +9,7 @@ import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
 import { downloadCsv } from '../../api/csv';
-import { GRADES, compareNames, addAlias, mergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, flagPerson, flagShown, movePerson, addHold, updatePerson, usePeople, importPeople, claimedClaims } from './people';
+import { GRADES, compareNames, addAlias, mergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, nameWithGrade, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, flagPerson, flagShown, movePerson, addHold, updatePerson, usePeople, importPeople, claimedClaims } from './people';
 import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
 import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkRedateClaims, bulkSettleClaims, bulkVoidClaims, cappedCents, claimDueCents, claimed, claimsKey, tagsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
@@ -370,7 +370,7 @@ function People({ sheetId }: { sheetId: string }) {
         </thead>
         <tbody>
           {(() => {
-            const nameById = new Map((people.data ?? []).map((q) => [q.id, q.name]));
+            const byId = new Map((people.data ?? []).map((q) => [q.id, q]));
             return sortedPeople((people.data ?? []).filter((p) => showRetired || !p.retired)).map((p) => {
             const own = (claims.data ?? []).filter((c) => c.personId === p.id);
             // While held, the person's OPEN claims leave their due-total, but still count in claimed.
@@ -390,7 +390,7 @@ function People({ sheetId }: { sheetId: string }) {
                   onChange={(e) => selectPerson(p.id, e.target.checked)}
                 />
               </td>
-              <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
+              <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{nameWithGrade(p, today)}</td>
               <td data-testid="person-origin">{p.origin ?? ''}</td>
               <td data-testid="person-grade">{shownGrade(p)}</td>
               <td>
@@ -450,9 +450,10 @@ function People({ sheetId }: { sheetId: string }) {
                 {shows('patrons') && (
 <span data-testid="person-patrons">
                   {patronShares(p)
-                    .map((s) => ({ name: nameById.get(s.patronId) ?? '', share: s.share }))
+                    .map((s) => ({ patron: byId.get(s.patronId), share: s.share }))
+                    .map((s) => ({ name: s.patron?.name ?? '', shown: s.patron ? nameWithGrade(s.patron, today) : '', share: s.share }))
                     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
-                    .map((s) => `${s.name} ${fromCents(s.share)}`)
+                    .map((s) => `${s.shown} ${fromCents(s.share)}`)
                     .join(', ')}
                 </span>
                 )}{' '}

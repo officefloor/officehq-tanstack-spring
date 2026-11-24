@@ -167,10 +167,6 @@ public class PersonTransferService {
             throw conflict("contact already in use on the other sheet");
         }
 
-        if (crews.leadsCrew(sheetId, personId)) {
-            throw conflict("a crew's lead cannot be transferred");
-        }
-
         RollupService.Snapshot beforeHere = rollup.snapshot(sheetId);
         RollupService.Snapshot beforeThere = rollup.snapshot(to);
 
@@ -182,6 +178,7 @@ public class PersonTransferService {
                 .filter(m -> personId.equals(m.getPersonId())).toList());
         poolMembers.flush();
         crews.dropMemberships(sheetId, personId);
+        crews.dropLead(sheetId, personId);
         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(personId));
         watches.flush();
         for (Period period : periods.findBySheetIdOrderByFromDateAsc(sheetId)) {

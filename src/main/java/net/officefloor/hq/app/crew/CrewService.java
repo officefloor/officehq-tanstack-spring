@@ -19,7 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class CrewService {
 
-    /** A crew as listed: its lead and its members (in the order added). */
+    /** A crew as listed: its lead (null when it has none) and its members (in the order added). */
     public record CrewLine(Crew crew, Person lead, List<Person> members) {}
 
     private final CrewRepository crews;
@@ -47,8 +47,7 @@ public class CrewService {
         Map<Long, List<CrewMember>> byCrew = members.findBySheetIdOrderByIdAsc(sheetId).stream()
                 .collect(Collectors.groupingBy(CrewMember::getCrewId));
         return crews.findBySheetIdOrderByIdAsc(sheetId).stream()
-                .filter(c -> byId.containsKey(c.getLeadPersonId()))
-                .map(c -> new CrewLine(c, byId.get(c.getLeadPersonId()),
+                .map(c -> new CrewLine(c, c.getLeadPersonId() == null ? null : byId.get(c.getLeadPersonId()),
                         byCrew.getOrDefault(c.getId(), List.of()).stream()
                                 .map(m -> byId.get(m.getPersonId())).filter(p -> p != null).toList()))
                 .toList();
@@ -147,6 +146,16 @@ public class CrewService {
     /** Whether the person leads a crew of the sheet. */
     public boolean leadsCrew(String sheetId, Long personId) {
         return crews.existsBySheetIdAndLeadPersonId(sheetId, personId);
+    }
+
+    /** A person leaving the sheet: the crews they lead are left without a lead. */
+    public void dropLead(String sheetId, Long personId) {
+        for (Crew c : crews.findBySheetIdOrderByIdAsc(sheetId)) {
+            if (personId.equals(c.getLeadPersonId())) {
+                c.setLeadPersonId(null);
+            }
+        }
+        crews.flush();
     }
 
     /** A person leaving the sheet: their crew memberships are dropped. */

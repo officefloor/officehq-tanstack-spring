@@ -7,7 +7,8 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-/** One of a sheet's crews: a trimmed name, at most once per sheet, and its lead (a person). */
+/** One of a sheet's crews: a trimmed name, at most once per sheet, and its lead (a person;
+ *  none once the lead left the sheet). */
 @Entity
 @Table(name = "crew")
 public class Crew {
@@ -22,7 +23,7 @@ public class Crew {
     @Column(name = "name", nullable = false)
     private String name;
 
-    @Column(name = "lead_person_id", nullable = false)
+    @Column(name = "lead_person_id")
     private Long leadPersonId;
 
     protected Crew() {}

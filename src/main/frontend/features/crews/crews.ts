@@ -5,9 +5,9 @@ import { sheetKey } from '../sheet/sheet';
 
 export type CrewPerson = { id: number; name: string };
 
-/** One of the sheet's crews: a unique trimmed name, its lead, and its members in the order added
- *  (the lead is never one of them). */
-export type Crew = { id: number; name: string; lead: CrewPerson; members: CrewPerson[] };
+/** One of the sheet's crews: a unique trimmed name, its lead (null once the lead left the sheet), and
+ *  its members in the order added (the lead is never one of them). */
+export type Crew = { id: number; name: string; lead: CrewPerson | null; members: CrewPerson[] };
 
 /** Under the sheet's key, so loading the sheet re-reads its crews. */
 export const crewsKey = (sheetId: string) => [...sheetKey(sheetId), 'crews'] as const;
@@ -37,6 +37,6 @@ export function useCrews(sheetId: string) {
 /** A crew's due-total in hundredths: its lead's and members' due-totals added up, n/a skipped. */
 export function crewDueCents(crew: Crew, dueById: Map<number, bigint | undefined>): bigint {
   let cents = 0n;
-  for (const p of [crew.lead, ...crew.members]) cents += dueById.get(p.id) ?? 0n;
+  for (const p of [...(crew.lead ? [crew.lead] : []), ...crew.members]) cents += dueById.get(p.id) ?? 0n;
   return cents;
 }

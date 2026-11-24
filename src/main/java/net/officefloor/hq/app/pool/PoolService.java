@@ -197,20 +197,23 @@ public class PoolService {
         return new ArrayList<>(out.values());
     }
 
-    /** Each crew (whose lead is on the sheet) is also a pool, after the stored pools in the order the
-     *  crews were added: named as the crew, with the lead and then the members (in the order added) as
-     *  its members at equal shares, 100.00 split as patrons' shares are (each rounded half to even to
-     *  two decimals, the remainder on the lead). */
+    /** Each crew (whose lead is on the sheet, or which has no lead) is also a pool, after the stored
+     *  pools in the order the crews were added: named as the crew, with the lead (if any) and then the
+     *  members (in the order added) as its members at equal shares, 100.00 split as patrons' shares
+     *  are (each rounded half to even to two decimals, the remainder on the first). */
     private void addCrewPools(String sheetId, Map<Long, Person> byId, List<Pool> all,
                               Map<Long, List<PoolMember>> byPool) {
         Map<Long, List<CrewMember>> byCrew = crewMembers.findBySheetIdOrderByIdAsc(sheetId).stream()
                 .collect(Collectors.groupingBy(CrewMember::getCrewId));
         for (Crew c : crews.findBySheetIdOrderByIdAsc(sheetId)) {
-            if (!byId.containsKey(c.getLeadPersonId())) {
+            Long lead = c.getLeadPersonId();
+            if (lead != null && !byId.containsKey(lead)) {
                 continue;
             }
             List<Long> ids = new ArrayList<>();
-            ids.add(c.getLeadPersonId());
+            if (lead != null) {
+                ids.add(lead);
+            }
             byCrew.getOrDefault(c.getId(), List.of()).stream().map(CrewMember::getPersonId)
                     .filter(id -> byId.containsKey(id) && !ids.contains(id)).forEach(ids::add);
             Pool pool = Pool.ofCrew(sheetId, c.getId(), c.getName());
@@ -227,6 +230,9 @@ public class PoolService {
     /** 100.00 split n ways: each share rounded half to even to two decimals, the remainder (100.00
      *  less the shares added up) on the first. */
     static List<BigDecimal> equalShares(int n) {
+        if (n == 0) {
+            return List.of();
+        }
         BigDecimal each = HUNDRED.divide(BigDecimal.valueOf(n), 2, RoundingMode.HALF_EVEN);
         BigDecimal remainder = HUNDRED.subtract(each.multiply(BigDecimal.valueOf(n))).setScale(2);
         List<BigDecimal> out = new ArrayList<>();

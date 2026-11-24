@@ -4,7 +4,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { usePeople, type Person } from '../people/people';
+import { nameWithGrade, usePeople, type Person } from '../people/people';
+import { useSheetToday } from '../sheet/sheet';
 import { usePeopleDue } from '../people/due';
 import { fromCents } from '../rates/rates';
 import { poolsKey } from '../pools/pools';
@@ -17,6 +18,8 @@ function CrewRow({ sheetId, crew, people, due }: { sheetId: string; crew: Crew; 
   const queryClient = useQueryClient();
   const submitOnce = useSubmitOnce();
   const [member, setMember] = useState('');
+  const today = useSheetToday();
+  const leadPerson = crew.lead ? people.find((p) => p.id === crew.lead?.id) : undefined;
 
   const add = useMutation({
     mutationFn: (personId: string) => addCrewMember(sheetId, crew.id, personId === '' ? null : Number(personId), user),
@@ -30,7 +33,7 @@ function CrewRow({ sheetId, crew, people, due }: { sheetId: string; crew: Crew; 
   return (
     <li data-testid={`crew-row-${crew.name}`}>
       <strong data-testid="crew-name">{crew.name}</strong>{' '}
-      lead <span data-testid="crew-lead">{crew.lead.name}</span>{' '}
+      lead <span data-testid="crew-lead">{leadPerson ? nameWithGrade(leadPerson, today) : (crew.lead?.name ?? '')}</span>{' '}
       due-total <span data-testid="crew-due-total"><Fig v={fromCents(due)} /></span>
       <ul>
         {crew.members.map((m) => (

@@ -23,7 +23,7 @@ function Header({ sheetId }: { sheetId: string }) {
   const crews = useCrews(sheetId).data ?? [];
   const { dueById } = usePeopleDue(sheetId);
   const me = findMe(people, user);
-  const led = me ? crews.filter((c) => c.lead.id === me.id) : [];
+  const led = me ? crews.filter((c) => c.lead?.id === me.id) : [];
   const myCrewCents = led.length > 0 ? led.reduce((sum, c) => sum + crewDueCents(c, dueById), 0n) : undefined;
   return (
     <header data-testid="header">

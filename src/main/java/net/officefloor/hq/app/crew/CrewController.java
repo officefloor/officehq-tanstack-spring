@@ -23,11 +23,11 @@ public class CrewController {
 
     public record PersonRef(long id, String name) {}
 
-    /** A crew with its lead and its members (in the order added). */
+    /** A crew with its lead (null when it has none) and its members (in the order added). */
     public record CrewView(long id, String name, PersonRef lead, List<PersonRef> members) {
         static CrewView of(CrewService.CrewLine c) {
             return new CrewView(c.crew().getId(), c.crew().getName(),
-                    new PersonRef(c.lead().getId(), c.lead().getName()),
+                    c.lead() == null ? null : new PersonRef(c.lead().getId(), c.lead().getName()),
                     c.members().stream().map(p -> new PersonRef(p.getId(), p.getName())).toList());
         }
     }

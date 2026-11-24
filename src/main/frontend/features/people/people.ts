@@ -78,6 +78,11 @@ export function gradeOn(grades: GradeFrom[], date: string): string {
   return best?.grade ?? '';
 }
 
+/** A person's name as the screen shows it: `<name> (<grade in force on the day>)`. */
+export function nameWithGrade(p: Pick<Person, 'name' | 'grade' | 'grades'>, today: string): string {
+  return `${p.name} (${today !== '' ? gradeOn(p.grades, today) : p.grade})`;
+}
+
 const request = (p: PersonInput) => ({
   ...p,
   gradeFrom: p.gradeFrom.trim() === '' ? null : p.gradeFrom.trim(),
