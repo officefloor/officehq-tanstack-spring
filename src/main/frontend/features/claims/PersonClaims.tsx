@@ -246,6 +246,10 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
   const steward = role === 'steward';
   const perms = useSettings(sheetId).data?.perms;
   const reviewSla = useSettings(sheetId).data?.reviewSla;
+  // The proof kinds the sheet asks of a claim above the proof threshold that this one lacks.
+  const proofKinds = useSettings(sheetId).data?.proofKinds ?? '';
+  const missingKinds = proofKinds.split(',').map((k) => k.trim()).filter((k) => k !== '')
+    .filter((k) => (k === 'photo' ? c.proofPhotos ?? 0 : c.proofReceipts ?? 0) === 0);
   const lateTerms = useLateTerms(sheetId);
   const due = claimDueCents(c, rates, grades, useFloorCents(sheetId), lateTerms);
   const today = useSheetToday();
@@ -309,10 +313,12 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
   });
-  // Raising the proofs count by one.
+  // Raising the proofs count by one, of the kind chosen ('' : none chosen, a receipt).
+  const [proofKind, setProofKind] = useState('');
   const proof = useMutation({
-    mutationFn: () => addClaimProof(sheetId, c.id, user),
+    mutationFn: (kind: string) => addClaimProof(sheetId, c.id, kind, user),
     onSuccess: async () => {
+      setProofKind('');
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
   });
@@ -412,6 +418,8 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       <span data-testid="claim-ref">{c.ref ?? ''}</span>{' '}
       <span data-testid="claim-tags">{(c.tags ?? []).join(', ')}</span>{' '}
       <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
+      (receipts <span data-testid="claim-proofs-receipt">{c.proofReceipts ?? (c.proofs ?? 0) - (c.proofPhotos ?? 0)}</span>,{' '}
+      photos <span data-testid="claim-proofs-photo">{c.proofPhotos ?? 0}</span>){' '}
       <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
       <span data-testid="claim-reminded">{c.reminded ?? ''}</span>{' '}
       <span data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</span>{' '}
@@ -637,13 +645,26 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       >
         Move
       </button>{' '}
+      <select
+        data-testid="claim-proof-kind"
+        aria-label="Proof kind"
+        value={proofKind}
+        onChange={(e) => {
+          setProofKind(e.target.value);
+          proof.reset();
+        }}
+      >
+        <option value="">(receipt)</option>
+        <option value="receipt">receipt</option>
+        <option value="photo">photo</option>
+      </select>{' '}
       <button
         type="button"
         data-testid="claim-proof"
         disabled={proof.isPending}
         onClick={() => {
           resetAll();
-          proof.mutate();
+          proof.mutate(proofKind);
         }}
       >
         Add proof
@@ -841,6 +862,8 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
               ? 'The user who last edited a claim cannot settle it.'
               : status.variables === 'settle' && c.status === 'OPEN' && (c.proofs ?? 0) === 0
               ? 'A claim whose due is above the proof threshold needs a proof before it is settled.'
+              : status.variables === 'settle' && c.status === 'OPEN' && missingKinds.length > 0
+              ? `A claim whose due is above the proof threshold needs a ${missingKinds.join(' and a ')} proof before it is settled.`
               : status.variables === 'open' && c.status === 'DRAFT' && (c.note ?? '').trim() === ''
               ? 'A claim whose due is above the note threshold needs a note before it is opened.'
               : status.variables === 'void' && voidReasons.length > 0
@@ -860,6 +883,8 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
               ? 'The user who last edited a claim cannot approve it.'
               : status.variables === 'approve' && c.status === 'PENDING' && (c.proofs ?? 0) === 0
               ? 'A claim whose due is above the proof threshold needs a proof before it is approved.'
+              : status.variables === 'approve' && c.status === 'PENDING' && missingKinds.length > 0
+              ? `A claim whose due is above the proof threshold needs a ${missingKinds.join(' and a ')} proof before it is approved.`
               : status.variables === 'reject' && c.status === 'PENDING'
               ? 'A rejection needs a reason.'
               : `A ${c.status} claim cannot be changed that way.`}

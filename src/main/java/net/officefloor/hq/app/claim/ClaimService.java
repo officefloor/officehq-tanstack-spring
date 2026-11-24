@@ -636,7 +636,11 @@ public class ClaimService {
     /** Raises a claim's proofs count by one. Refuses (409) a SETTLED or VOID claim and a claim dated
      *  in a closed period. */
     @Transactional
-    public Claim addProof(String sheetId, String user, long id) {
+    public Claim addProof(String sheetId, String user, long id, String kind) {
+        String chosen = kind == null || kind.isBlank() ? null : kind.strip();
+        if (chosen != null && !chosen.equals("receipt") && !chosen.equals("photo")) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a proof is a receipt or a photo");
+        }
         sheets.lock(sheetId, user);
         Claim claim = claims.findForUpdate(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
@@ -649,9 +653,12 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         claim.setProofs(claim.getProofs() + 1);
+        if ("photo".equals(chosen)) {
+            claim.setProofPhotos(claim.getProofPhotos() + 1);
+        }
         Claim saved = claims.saveAndFlush(claim);
         audit.recordChange(entry("CLAIM_PROOF_ADDED", sheetId, user, person, saved) + numbered(saved)
-                + " proofs=" + saved.getProofs());
+                + " proofs=" + saved.getProofs() + (chosen != null ? " kind=" + chosen : ""));
         return saved;
     }
 
@@ -794,9 +801,18 @@ public class ClaimService {
      *  one is set, else the sheet's (a due of n/a, or no threshold, needs none). */
     private static void requireProof(Sheet sheet, Person person, Claim claim, BigDecimal due) {
         BigDecimal threshold = sheet.proofThresholdFor(person.gradeOn(claim.getDate()), claim.getDate());
-        if (claim.getProofs() == 0 && threshold != null && due != null && due.compareTo(threshold) > 0) {
+        if (threshold == null || due == null || due.compareTo(threshold) <= 0) {
+            return;
+        }
+        if (claim.getProofs() == 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a claim whose due is above the proof threshold needs a proof first");
+        }
+        for (String kind : sheet.getProofKinds()) {
+            if (claim.proofsOfKind(kind) == 0) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "a claim whose due is above the proof threshold needs a " + kind + " proof first");
+            }
         }
     }
 

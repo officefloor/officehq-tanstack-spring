@@ -67,6 +67,10 @@ export type Claim = {
   /** How many proofs the claim has (raised by one at a time). A claim whose due is above the
    *  sheet's proof threshold in force on its date cannot be settled or approved while it has none. */
   proofs: number;
+  /** How many of its proofs are receipts (the kind when none is chosen). */
+  proofReceipts?: number;
+  /** How many of its proofs are photos. */
+  proofPhotos?: number;
   /** The number of the claim this one was split off; null unless made by a split. */
   splitFrom: string | null;
   /** The user whose open editor holds this draft locked against other users' edits; null when none. */
@@ -137,9 +141,9 @@ export function changeClaimStatus(sheetId: string, id: number, action: ClaimActi
 }
 
 /** Defers an OPEN claim until a date after the sheet's today ('' is sent as none, which is refused). */
-/** Raises the claim's proofs count by one. */
-export function addClaimProof(sheetId: string, id: number, user: string): Promise<Claim> {
-  return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/proof`, {}, asUser(user));
+/** Raises the claim's proofs count by one, of the kind ('' when none is chosen: a receipt). */
+export function addClaimProof(sheetId: string, id: number, kind: string, user: string): Promise<Claim> {
+  return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/proof`, { kind: kind === '' ? null : kind }, asUser(user));
 }
 
 /** Adds a comment to a claim (a blank one is refused by the server). */

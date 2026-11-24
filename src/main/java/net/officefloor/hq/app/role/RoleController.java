@@ -46,7 +46,7 @@ public class RoleController {
             java.util.Map<String, List<DatedValue>> gradeGraceFrom,
             java.util.Map<String, String> gradeProofThreshold, String pot, String parent,
             int fiscalStartMonth, String alertThreshold, String rounding, List<DatedValue> roundingFrom,
-            String reviewThreshold, Integer escalateAfter, Integer reviewSla) {
+            String reviewThreshold, Integer escalateAfter, Integer reviewSla, String proofKinds) {
         static SettingsView of(Sheet s) {
             LocalDate today = s.getToday();
             java.util.Map<String, Integer> gradeTerms = new java.util.TreeMap<>();
@@ -71,7 +71,7 @@ public class RoleController {
                     s.getAlertThreshold() == null ? null : s.getAlertThreshold().setScale(2).toPlainString(),
                     s.roundingOn(today), history(s, Sheet.ROUNDING),
                     s.reviewThresholdOn(today) == null ? null : s.reviewThresholdOn(today).setScale(2).toPlainString(),
-                    s.getEscalateAfter(), s.getReviewSla());
+                    s.getEscalateAfter(), s.getReviewSla(), s.getProofKindsValue());
         }
 
         /** Each grade's grace days in force on the date (a grade with none then is left out). */
@@ -187,6 +187,10 @@ public class RoleController {
     /** An entry of the permission matrix: a comma separated list of roles; blank for the standing rule. */
     public record PermissionRequest(@NotNull @Size(max = 30)
             @Pattern(regexp = "\\s*|\\s*(clerk|steward)\\s*(,\\s*(clerk|steward)\\s*)*") String value) {}
+
+    /** The proof kinds: a comma separated list of receipt and photo; blank for none. */
+    public record ProofKindsRequest(@NotNull @Size(max = 30)
+            @Pattern(regexp = "\\s*|\\s*(receipt|photo)\\s*(,\\s*(receipt|photo)\\s*)*") String value) {}
 
     public record RoleView(String user, String role) {
         static RoleView of(SheetRole r) {
@@ -397,6 +401,14 @@ public class RoleController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid ParentRequest body) {
         return SettingsView.of(service.setParent(sheetId, user.trim(), body.value()));
+    }
+
+    @PutMapping("/settings/proof-kinds")
+    public SettingsView setProofKinds(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid ProofKindsRequest body) {
+        return SettingsView.of(service.setProofKinds(sheetId, user.trim(), body.value()));
     }
 
     @PutMapping("/settings/perm/{action}")

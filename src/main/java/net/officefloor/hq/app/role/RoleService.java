@@ -350,6 +350,20 @@ public class RoleService {
         return sheet;
     }
 
+    /** Sets the sheet's proof kinds (blank: none), a comma separated list of receipt and photo. Not
+     *  dated: it replaces the value it had. */
+    @Transactional
+    public Sheet setProofKinds(String sheetId, String user, String kinds) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        String value = kinds == null ? "" : String.join(",",
+                java.util.Arrays.stream(kinds.split(",")).map(String::strip).filter(k -> !k.isEmpty()).toList());
+        sheet.forget(Sheet.PROOF_KINDS);
+        sheet.record(Sheet.PROOF_KINDS, Sheet.UNDATED, value);
+        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=" + Sheet.PROOF_KINDS
+                + " value=" + value);
+        return sheet;
+    }
+
     /** Sets an action's entry in the permission matrix (blank: the standing rule). Not dated: it
      *  applies from the beginning of time, replacing the entry it had. */
     @Transactional

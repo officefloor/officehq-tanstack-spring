@@ -55,6 +55,10 @@ public class Sheet {
     public static final String CLERK_LIMIT = "clerk-limit";
     public static final String CAP = "cap";
     public static final String PROOF_THRESHOLD = "proof-threshold";
+    public static final String PROOF_KINDS = "proof-kinds";
+
+    /** The kinds a proof may be. */
+    public static final java.util.List<String> PROOF_KIND_VALUES = java.util.List.of("receipt", "photo");
     public static final String NOTE_THRESHOLD = "note-threshold";
     public static final String REVIEW_THRESHOLD = "review-threshold";
     public static final String GRACE_DAYS = "grace-days";
@@ -94,6 +98,22 @@ public class Sheet {
         // Undated: the entry recorded last is the one in force, whatever from-date it is kept under.
         java.util.List<SheetSetting> recorded = history(permKey(action));
         return recorded.isEmpty() ? "" : recorded.get(recorded.size() - 1).getValue();
+    }
+
+    /** The proof kinds as written: a comma separated list of kinds; "" when none. Undated: the value
+     *  recorded last is in force. */
+    public String getProofKindsValue() {
+        java.util.List<SheetSetting> recorded = history(PROOF_KINDS);
+        String v = recorded.isEmpty() ? null : recorded.get(recorded.size() - 1).getValue();
+        return v == null ? "" : v;
+    }
+
+    /** The proof kinds: a claim above the proof threshold needs a proof of each before it is settled
+     *  or approved; empty when none are set. */
+    public java.util.List<String> getProofKinds() {
+        String v = getProofKindsValue();
+        return v.isBlank() ? java.util.List.of()
+                : java.util.Arrays.stream(v.split(",")).map(String::trim).filter(k -> !k.isEmpty()).distinct().toList();
     }
 
     /** Whether the role may take the action: it is in the action's entry, or (blank) in the standing rule. */

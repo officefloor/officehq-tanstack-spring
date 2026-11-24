@@ -41,6 +41,9 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
   /** The review SLA: a REVIEW claim whose review day plus these many days is before the sheet's
    *  today is late; null when blank (none). Not dated. */
   reviewSla?: number | null;
+  /** The proof kinds: a comma separated list of receipt and photo; "" when none. While set, a claim
+   *  above the proof threshold needs a proof of each before it is settled or approved. Not dated. */
+  proofKinds?: string;
   /** The entry date (YYYY-MM-DD): while set, the default date of a new claim in place of the
    *  sheet's today; null when blank (off). Not dated. */
   entryDate: string | null;
@@ -242,6 +245,11 @@ export function setFiscalStartMonth(sheetId: string, value: string, user: string
 export function setParent(sheetId: string, value: string, user: string): Promise<Settings> {
   return putJson<Settings>(`${base(sheetId)}/settings/parent`,
     { value: value.trim() === '' ? null : value.trim() }, asUser(user));
+}
+
+/** Sets the proof kinds (not dated): a comma separated list of receipt and photo; blank: none. */
+export function setProofKinds(sheetId: string, value: string, user: string): Promise<Settings> {
+  return putJson<Settings>(`${base(sheetId)}/settings/proof-kinds`, { value: value.trim() }, asUser(user));
 }
 
 /** Sets an action's entry in the permission matrix (not dated); blank keeps the standing rule. */

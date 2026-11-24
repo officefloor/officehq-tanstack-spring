@@ -100,6 +100,10 @@ public class Claim {
     @Column(name = "proofs", nullable = false)
     private int proofs;
 
+    /** How many of its proofs are photos; the rest are receipts (the kind when none is chosen). */
+    @Column(name = "proof_photos", nullable = false)
+    private int proofPhotos;
+
     /** The number of the claim this one was split off; none unless made by a split. */
     @Column(name = "split_from")
     private String splitFrom;
@@ -314,6 +318,22 @@ public class Claim {
     public int getProofs() { return proofs; }
 
     public void setProofs(int proofs) { this.proofs = proofs; }
+
+    public int getProofPhotos() { return proofPhotos; }
+
+    public void setProofPhotos(int proofPhotos) { this.proofPhotos = proofPhotos; }
+
+    /** How many of its proofs are receipts. */
+    public int getProofReceipts() { return proofs - proofPhotos; }
+
+    /** How many of its proofs are of the kind (receipt or photo). */
+    public int proofsOfKind(String kind) {
+        return switch (kind) {
+            case "photo" -> proofPhotos;
+            case "receipt" -> getProofReceipts();
+            default -> 0;
+        };
+    }
 
     public String getOpenedBy() { return openedBy; }
 
