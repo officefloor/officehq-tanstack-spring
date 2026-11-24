@@ -53,6 +53,7 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         periods.requireOpenOn(sheetId, date != null ? date : today);
+        requireNotRetiredOn(person, date != null ? date : today);
         Claim saved = claims.saveAndFlush(new Claim(sheetId, personId, scaled(amount),
                 date != null ? date : today, note(note)));
         audit.recordChange(entry("CLAIM_ADDED", sheetId, user, person, saved));
@@ -76,6 +77,9 @@ public class ClaimService {
         // Neither the date it has nor the one it would take may be in a closed period.
         periods.requireOpenOn(sheetId, claim.getDate());
         periods.requireOpenOn(sheetId, date != null ? date : today);
+        requireNotRetiredOn(people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person")),
+                date != null ? date : today);
         claim.setAmount(scaled(amount));
         claim.setDate(date != null ? date : today);
         claim.setNote(note(note));
@@ -135,6 +139,14 @@ public class ClaimService {
         audit.recordChange(entry(event, sheetId, user, person, saved) + (number != null ? " number=" + number : "") + due);
         rollup.recordMoves(sheetId, user, before);
         return saved;
+    }
+
+    /** Refuses (409) a claim dated after the person's retirement date. */
+    private static void requireNotRetiredOn(Person person, LocalDate date) {
+        if (person.isRetiredOn(date)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "the person is retired from " + person.getRetiredFrom());
+        }
     }
 
     /** An audit record for a claim: the amount as the screen shows it, the date as yyyy-mm-dd. */

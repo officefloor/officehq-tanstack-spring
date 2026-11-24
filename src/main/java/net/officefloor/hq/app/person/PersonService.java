@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.person;
 
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -86,6 +87,20 @@ public class PersonService {
         Person saved = save(person);
         audit.recordChange(entry("PERSON_EDITED", sheetId, user, saved));
         rollup.recordMoves(sheetId, user, before);
+        return saved;
+    }
+
+    /** Retires the person from a date (blank takes the sheet's today). Their claims keep counting. */
+    @Transactional
+    public Person retire(String sheetId, String user, long id, LocalDate date) {
+        LocalDate today = sheets.lock(sheetId, user).getToday();
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        LocalDate from = date != null ? date : today;
+        person.setRetiredFrom(from);
+        Person saved = save(person);
+        audit.recordChange("PERSON_RETIRED sheet=" + sheetId + " by=" + user
+                + " name=" + saved.getName() + " from=" + from);
         return saved;
     }
 

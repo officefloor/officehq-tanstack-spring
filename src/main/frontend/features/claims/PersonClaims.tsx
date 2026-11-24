@@ -77,7 +77,7 @@ export function PersonClaims({ sheetId, personId, claims, rates, grade }: {
         </button>
         {save.isError && (
           <span data-testid="claim-form-error" role="alert">
-            A claim needs an amount of 0.00 or more with up to two decimals, and a date outside any closed period.
+            A claim needs an amount of 0.00 or more with up to two decimals, a date outside any closed period, and not after the person's retirement date.
           </span>
         )}
       </form>

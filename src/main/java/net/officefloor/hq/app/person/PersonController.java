@@ -29,12 +29,12 @@ public class PersonController {
     /** A person as the screen shows them, with how many statements were taken for them and the last
      *  one's due-total (null when none, or n/a) and date (null when none). */
     public record PersonView(long id, String name, String grade, long version, int statementCount,
-            String statedTotal, LocalDate statementDate) {
+            String statedTotal, LocalDate statementDate, boolean retired, LocalDate retiredFrom) {
         static PersonView of(Person p, Statements s) {
             Statement last = s.last();
             return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(), s.count(),
                     last == null || last.getDueTotal() == null ? null : last.getDueTotal().setScale(2).toPlainString(),
-                    last == null ? null : last.getTakenOn());
+                    last == null ? null : last.getTakenOn(), p.isRetired(), p.getRetiredFrom());
         }
 
         static PersonView of(Person p) {
@@ -47,6 +47,9 @@ public class PersonController {
             @NotBlank @Size(max = 200) String name,
             @NotNull @Pattern(regexp = "[ABC]") String grade,
             Long version) {}
+
+    /** The date to retire from; blank takes the sheet's today. */
+    public record RetireRequest(LocalDate date) {}
 
     private final PersonService service;
 
@@ -80,6 +83,16 @@ public class PersonController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid PersonRequest body) {
         Person saved = service.update(sheetId, user.trim(), id, body.name(), body.grade(), body.version());
+        return PersonView.of(saved, service.statements(sheetId, user.trim()).getOrDefault(id, Statements.NONE));
+    }
+
+    @PostMapping("/{id}/retire")
+    public PersonView retire(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody(required = false) RetireRequest body) {
+        Person saved = service.retire(sheetId, user.trim(), id, body == null ? null : body.date());
         return PersonView.of(saved, service.statements(sheetId, user.trim()).getOrDefault(id, Statements.NONE));
     }
 }

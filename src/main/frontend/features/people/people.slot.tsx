@@ -3,10 +3,10 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError } from '../../api/http';
 import { useSubmitOnce } from '../../api/once';
 import { HomeMain } from '../../slots/defs/homeMain';
-import { asNumber, useSearchParam } from '../../url/useSearchParam';
+import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { useSheetToday } from '../sheet/sheet';
-import { GRADES, addPerson, peopleKey, takeStatement, updatePerson, usePeople } from './people';
+import { GRADES, addPerson, peopleKey, retirePerson, takeStatement, updatePerson, usePeople } from './people';
 import type { Person, PersonInput } from './people';
 import { claimed, claimsKey, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
 import type { QuickAddInput } from '../claims/claims';
@@ -26,6 +26,8 @@ function People({ sheetId }: { sheetId: string }) {
   const today = useSheetToday();
   const [editingId, setEditingId] = useSearchParam('editPerson', asNumber);
   const [form, setForm] = useState<PersonInput>(EMPTY);
+  // Off when the screen is first opened; loading a sheet leaves it as it is.
+  const [showRetired, setShowRetired] = useSearchParam('showRetired', asFlag);
 
   const save = useMutation({
     mutationFn: (p: PersonInput) =>
@@ -112,6 +114,15 @@ function People({ sheetId }: { sheetId: string }) {
         )}
       </form>
       <QuickAdd sheetId={sheetId} />
+      <label>
+        <input
+          type="checkbox"
+          data-testid="show-retired"
+          checked={showRetired}
+          onChange={(e) => setShowRetired(e.target.checked ? true : undefined)}
+        />{' '}
+        Show retired
+      </label>
       <table data-testid="people-list">
         <thead>
           <tr>
@@ -119,13 +130,16 @@ function People({ sheetId }: { sheetId: string }) {
             <th>Grade</th>
             <th>Claimed</th>
             <th>Due total</th>
+            <th>Retired</th>
+            <th>Retired from</th>
             <th />
+            <th>Retire</th>
             <th>Statements</th>
             <th>Claims</th>
           </tr>
         </thead>
         <tbody>
-          {(people.data ?? []).map((p) => {
+          {(people.data ?? []).filter((p) => showRetired || !p.retired).map((p) => {
             const own = (claims.data ?? []).filter((c) => c.personId === p.id);
             // The due-total is the sum of the counted claims' rounded figures (see personDueCents).
             return (
@@ -134,10 +148,15 @@ function People({ sheetId }: { sheetId: string }) {
               <td data-testid="person-grade">{p.grade}</td>
               <td data-testid="person-claimed">{claimed(own)}</td>
               <td data-testid="person-due-total">{showDue(personDueCents(own, rates, p.grade, today))}</td>
+              <td data-testid="person-retired">{p.retired ? 'yes' : 'no'}</td>
+              <td data-testid="person-retired-from">{p.retiredFrom ?? ''}</td>
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>
                   Edit
                 </button>
+              </td>
+              <td>
+                <PersonRetire sheetId={sheetId} person={p} />
               </td>
               <td>
                 <PersonStatement sheetId={sheetId} person={p} />
@@ -203,11 +222,55 @@ function QuickAdd({ sheetId }: { sheetId: string }) {
       {add.isError && (
         <span data-testid="quick-error" role="alert">
           {add.error instanceof HttpError && add.error.status === 409
-            ? 'The claim could not be added (its date is in a closed period, or the name was taken meanwhile).'
+            ? 'The claim could not be added (its date is in a closed period or after the person’s retirement, or the name was taken meanwhile).'
             : 'Quick add needs a name and an amount of 0.00 or more with up to two decimals.'}
         </span>
       )}
     </form>
+  );
+}
+
+// Retires a person from a date (blank: the sheet's today). Claims dated after it are then refused;
+// a retired person leaves the list unless "show retired" is on, but their claims keep counting.
+function PersonRetire({ sheetId, person: p }: { sheetId: string; person: Person }) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const [date, setDate] = useState('');
+  const retire = useMutation({
+    mutationFn: (d: string) => retirePerson(sheetId, p.id, d, user),
+    onSuccess: async () => {
+      setDate('');
+      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+    },
+  });
+  return (
+    <>
+      <input
+        data-testid="person-retire-date"
+        placeholder="yyyy-mm-dd"
+        value={date}
+        onChange={(e) => {
+          setDate(e.target.value);
+          retire.reset();
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="person-retire"
+        disabled={retire.isPending}
+        onClick={() => {
+          retire.reset();
+          retire.mutate(date.trim());
+        }}
+      >
+        Retire
+      </button>
+      {retire.isError && (
+        <span data-testid="person-error" role="alert">
+          The person could not be retired.
+        </span>
+      )}
+    </>
   );
 }
 

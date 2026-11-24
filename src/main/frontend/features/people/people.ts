@@ -10,6 +10,8 @@ export type Person = {
   id: number; name: string; grade: string; version: number;
   /** How many statements were taken for them, and the last one's due-total (null: none or n/a) and date. */
   statementCount: number; statedTotal: string | null; statementDate: string | null;
+  /** Retired once a retirement date is set, whatever the date; claims dated after it are refused. */
+  retired: boolean; retiredFrom: string | null;
 };
 /** `version` is the version of the person the editor loaded; a save from an older one is refused. */
 export type PersonInput = { name: string; grade: string; version?: number };
@@ -30,6 +32,11 @@ export function updatePerson(sheetId: string, id: number, p: PersonInput, user: 
 /** Takes a statement for the person: records their due-total and binds their counting claims. */
 export function takeStatement(sheetId: string, id: number, user: string): Promise<unknown> {
   return postJson<unknown>(`${base(sheetId)}/${id}/statement`, {}, asUser(user));
+}
+
+/** Retires the person from a date (blank takes the sheet's today). */
+export function retirePerson(sheetId: string, id: number, date: string, user: string): Promise<Person> {
+  return postJson<Person>(`${base(sheetId)}/${id}/retire`, { date: date === '' ? null : date }, asUser(user));
 }
 
 /** The sheet's people, in the order they were added. */
