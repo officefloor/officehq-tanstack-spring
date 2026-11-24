@@ -1,0 +1,212 @@
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index fe0a604f..45b70a6e 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -7,7 +7,7 @@ import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
+ import { useCurrentUser } from '../session/session';
+ import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
+ import { downloadCsv } from '../../api/csv';
+-import { GRADES, compareNames, addAlias, mergePerson, transferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, takeStatement, cancelStatement, watchPerson, movePerson, addHold, updatePerson, usePeople, importPeople } from './people';
++import { GRADES, compareNames, addAlias, mergePerson, transferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, movePerson, addHold, updatePerson, usePeople, importPeople } from './people';
+ import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
+ import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
+ import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, tagsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
+@@ -364,6 +364,9 @@ function People({ sheetId }: { sheetId: string }) {
+               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
+               <td data-testid="person-origin">{p.origin ?? ''}</td>
+               <td data-testid="person-grade">{shownGrade(p)}</td>
++              <td>
++                <PersonInlineGrade sheetId={sheetId} person={p} shown={shownGrade(p)} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
++              </td>
+               <td data-testid="person-terms">{showTerms(p)}</td>
+               <td data-testid="person-contact">{showContact(p)}</td>
+               <td data-testid="person-tags">{showTags(p)}</td>
+@@ -1056,6 +1059,57 @@ function PersonRetire({ sheetId, person: p, lastAction, onAction }: { sheetId: s
+   );
+ }
+ 
++// The grade select on the person's row: saving records the chosen grade from the sheet's today, as
++// the person form would. A refusal (a viewer, an archived sheet, a stale row) shows the row's error.
++function PersonInlineGrade({ sheetId, person: p, shown, lastAction, onAction }:
++  { sheetId: string; person: Person; shown: string } & RowAction) {
++  const [user] = useCurrentUser();
++  const queryClient = useQueryClient();
++  const [grade, setGrade] = useState<string | undefined>(undefined);
++  const chosen = grade ?? shown;
++  const save = useMutation({
++    mutationFn: (g: string) => gradePerson(sheetId, p.id, g, p.version, user),
++    onSuccess: async () => {
++      setGrade(undefined);
++      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
++    },
++  });
++  return (
++    <>
++      <select
++        data-testid="person-inline-grade"
++        aria-label={`Grade for ${p.name}`}
++        value={chosen}
++        onChange={(e) => {
++          setGrade(e.target.value);
++          save.reset();
++        }}
++      >
++        {GRADES.map((g) => (
++          <option key={g} value={g}>{g}</option>
++        ))}
++      </select>{' '}
++      <button
++        type="button"
++        data-testid="person-inline-grade-save"
++        disabled={save.isPending}
++        onClick={() => {
++          onAction('inline-grade');
++          save.reset();
++          save.mutate(chosen);
++        }}
++      >
++        Save grade
++      </button>
++      {save.isError && lastAction === 'inline-grade' && (
++        <span data-testid="person-error" role="alert">
++          The grade could not be saved.
++        </span>
++      )}
++    </>
++  );
++}
++
+ // Unretires a retired person on the sheet's today: they are no longer retired, and their retirement
+ // is kept on the row as a past one. Anyone not retired is refused, which shows the row's error.
+ function PersonUnretire({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index 09af32cb..25fca355 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -88,6 +88,12 @@ export function updatePerson(sheetId: string, id: number, p: PersonInput, user:
+   return putJson<Person>(`${base(sheetId)}/${id}`, request(p), asUser(user));
+ }
+ 
++/** Records the grade chosen on the person's row from the sheet's today, as the person form would;
++ *  refused when the person changed since the row loaded them (`version`). */
++export function gradePerson(sheetId: string, id: number, grade: string, version: number, user: string): Promise<Person> {
++  return postJson<Person>(`${base(sheetId)}/${id}/grade`, { grade, version }, asUser(user));
++}
++
+ /** Takes a statement for the person: records their due-total and binds their counting claims; as of
+  *  a date (on or before the sheet's today) when one is given (blank: now). */
+ export function takeStatement(sheetId: string, id: number, user: string, asOf = ''): Promise<unknown> {
+diff --git a/src/main/java/net/officefloor/hq/app/asof/SheetHistory.java b/src/main/java/net/officefloor/hq/app/asof/SheetHistory.java
+index a01909f3..aa38060a 100644
+--- a/src/main/java/net/officefloor/hq/app/asof/SheetHistory.java
++++ b/src/main/java/net/officefloor/hq/app/asof/SheetHistory.java
+@@ -40,7 +40,7 @@ public class SheetHistory {
+ 
+     /** One table of a sheet's data: how to select a sheet's rows (one parameter, the sheet id) and
+      *  which columns are stored (generated columns are not). */
+-    private record Table(String name, String where, List<String> columns) {}
++    private record Table(String name, String where, List<String> columns, List<String> keys) {}
+ 
+     private final DataSource dataSource;
+     private final JdbcTemplate jdbc;
+@@ -145,8 +145,12 @@ public class SheetHistory {
+             if (kept == null || kept.isEmpty()) {
+                 continue;
+             }
+-            String sql = "INSERT INTO " + q(t.name()) + " (" + String.join(", ", quoted(t.columns())) + ") VALUES ("
+-                    + String.join(", ", java.util.Collections.nCopies(t.columns().size(), "?")) + ")";
++            // A row kept by its primary key may since have moved to another sheet (a transfer keeps
++            // its id): it is taken back in this (rolled-back) rebuild rather than inserted again.
++            String sql = (t.keys().isEmpty() ? "INSERT INTO " : "MERGE INTO ") + q(t.name())
++                    + " (" + String.join(", ", quoted(t.columns())) + ")"
++                    + (t.keys().isEmpty() ? "" : " KEY (" + String.join(", ", quoted(t.keys())) + ")")
++                    + " VALUES (" + String.join(", ", java.util.Collections.nCopies(t.columns().size(), "?")) + ")";
+             jdbc.batchUpdate(sql, kept);
+         }
+     }
+@@ -178,6 +182,7 @@ public class SheetHistory {
+         }
+         Map<String, List<String>> columns = new LinkedHashMap<>();
+         Map<String, List<ForeignKey>> keys = new LinkedHashMap<>();
++        Map<String, List<String>> primaryKeys = new LinkedHashMap<>();
+         for (String name : names) {
+             List<String> cols = new ArrayList<>();
+             try (ResultSet rs = meta.getColumns(null, "PUBLIC", name, "%")) {
+@@ -188,6 +193,15 @@ public class SheetHistory {
+                 }
+             }
+             columns.put(name, cols);
++            List<String> pk = new ArrayList<>();
++            try (ResultSet rs = meta.getPrimaryKeys(null, "PUBLIC", name)) {
++                while (rs.next()) {
++                    pk.add(rs.getString("COLUMN_NAME"));
++                }
++            }
++            if (cols.containsAll(pk)) {
++                primaryKeys.put(name, pk);
++            }
+             List<ForeignKey> fks = new ArrayList<>();
+             try (ResultSet rs = meta.getImportedKeys(null, "PUBLIC", name)) {
+                 while (rs.next()) {
+@@ -244,11 +258,11 @@ public class SheetHistory {
+         for (String name : where.keySet()) {
+             ordered.add(name);
+         }
+-        Table sheet = new Table(SHEET, where.get(SHEET), columns.get(SHEET));
++        Table sheet = new Table(SHEET, where.get(SHEET), columns.get(SHEET), List.of());
+         List<Table> owned = new ArrayList<>();
+         for (String name : ordered) {
+             if (!name.equals(SHEET)) {
+-                owned.add(new Table(name, where.get(name), columns.get(name)));
++                owned.add(new Table(name, where.get(name), columns.get(name), primaryKeys.getOrDefault(name, List.of())));
+             }
+         }
+         return new Schema(sheet, owned);
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 58dd9370..e95ba977 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -224,6 +224,21 @@ public class PersonController {
+         return view(sheetId, user.trim(), saved);
+     }
+ 
++    /** The grade chosen on the person's row, recorded from the sheet's today, and the version of the
++     *  person the row shows (null: any). */
++    public record GradeRequest(@NotNull @Pattern(regexp = "[ABC]") String grade, Long version) {}
++
++    /** Records the grade from the sheet's today as the person form would. */
++    @PostMapping("/{id}/grade")
++    public PersonView grade(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
++            @PathVariable long id,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
++            @RequestBody @Valid GradeRequest body) {
++        Person saved = service.grade(sheetId, user.trim(), id, body.grade(), body.version());
++        return view(sheetId, user.trim(), saved);
++    }
++
+     @PostMapping("/{id}/retire")
+     public PersonView retire(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index ae9fc74f..77b24165 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -340,6 +340,17 @@ public class PersonService {
+         return saved;
+     }
+ 
++    /** Records the grade from the sheet's today, keeping the person's name, terms, contact and tags,
++     *  exactly as the person form would (refused as a stale edit when the version given is not the
++     *  person's current one). */
++    @Transactional
++    public Person grade(String sheetId, String user, long id, String grade, Long version) {
++        Person person = people.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        return update(sheetId, user, id, person.getName(), grade, null, person.getTerms(), person.getContact(),
++                null, version);
++    }
++
+     /** Retires the person from a date (blank takes the sheet's today). From the day the sheet's
+      *  today reaches it, their OPEN and PENDING claims not bound by a statement leave the live totals. */
+     @Transactional
