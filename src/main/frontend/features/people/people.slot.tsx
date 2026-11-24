@@ -1,7 +1,7 @@
 import { Fig } from '../locale/locale';
 import { ColumnChooser, useShowsColumn } from '../columns/columns';
-import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { useIsFetching, useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError } from '../../api/http';
 import { useSubmitOnce } from '../../api/once';
 import { HomeMain } from '../../slots/defs/homeMain';
@@ -163,7 +163,7 @@ function People({ sheetId }: { sheetId: string }) {
   };
 
   // Downloads everyone, retired included, in list order, with the figures as the list shows them.
-  const exportPeople = () => {
+  const writePeople = () => {
     const lines = [['name', 'grade', 'retired-from', 'due-total']];
     for (const p of people.data ?? []) {
       lines.push([p.name, shownGrade(p), p.retiredFrom ?? '', showDue(dueById.get(p.id))]);
@@ -173,7 +173,7 @@ function People({ sheetId }: { sheetId: string }) {
 
   // Downloads every claim, retired people's included, people in list order and each person's claims
   // oldest first (the list holds them newest first), with the figures as their rows show them.
-  const exportClaims = () => {
+  const writeClaims = () => {
     const lines = [['person', 'number', 'date', 'amount', 'due', 'status', 'period']];
     for (const p of people.data ?? []) {
       const own = (claims.data ?? []).filter((c) => c.personId === p.id).reverse();
@@ -191,6 +191,20 @@ function People({ sheetId }: { sheetId: string }) {
     }
     downloadCsv(lines, 'claims.csv');
   };
+
+  // An export is written once every read on screen has its answer, so one taken just after the
+  // as-of date is set (or cleared) has the figures as of that date, not the ones being replaced.
+  const fetching = useIsFetching();
+  const [pendingExport, setPendingExport] = useState<{ kind: 'people' | 'claims' } | undefined>();
+  useEffect(() => {
+    if (pendingExport === undefined || fetching > 0) return;
+    setPendingExport(undefined);
+    if (pendingExport.kind === 'people') writePeople();
+    else writeClaims();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingExport, fetching]);
+  const exportPeople = () => setPendingExport({ kind: 'people' });
+  const exportClaims = () => setPendingExport({ kind: 'claims' });
 
   return (
     <section data-testid="people">
