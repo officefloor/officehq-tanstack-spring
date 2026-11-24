@@ -2,6 +2,7 @@ package net.officefloor.hq.app.person;
 
 import java.util.List;
 import net.officefloor.hq.app.sheet.SheetService;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,15 +28,36 @@ public class PersonService {
     @Transactional
     public Person add(String sheetId, String user, String name, String grade) {
         sheets.load(sheetId, user);
-        return people.saveAndFlush(new Person(sheetId, name, grade));
+        String trimmed = name.strip();
+        if (people.existsBySheetIdAndNameIgnoreCase(sheetId, trimmed)) {
+            throw nameInUse();
+        }
+        return save(new Person(sheetId, trimmed, grade));
     }
 
     @Transactional
     public Person update(String sheetId, String user, long id, String name, String grade) {
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
-        person.setName(name);
+        String trimmed = name.strip();
+        if (people.existsBySheetIdAndNameIgnoreCaseAndIdNot(sheetId, trimmed, id)) {
+            throw nameInUse();
+        }
+        person.setName(trimmed);
         person.setGrade(grade);
-        return people.saveAndFlush(person);
+        return save(person);
+    }
+
+    /** Saves the person; a name taken meanwhile by another request trips the store's unique key. */
+    private Person save(Person person) {
+        try {
+            return people.saveAndFlush(person);
+        } catch (DataIntegrityViolationException e) {
+            throw nameInUse();
+        }
+    }
+
+    private static ResponseStatusException nameInUse() {
+        return new ResponseStatusException(HttpStatus.CONFLICT, "name already in use on this sheet");
     }
 }

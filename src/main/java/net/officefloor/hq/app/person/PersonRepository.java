@@ -10,4 +10,10 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
     List<Person> findBySheetIdOrderByIdAsc(String sheetId);
 
     Optional<Person> findByIdAndSheetId(Long id, String sheetId);
+
+    /** Whether a person on the sheet already has this (trimmed) name, ignoring case. */
+    boolean existsBySheetIdAndNameIgnoreCase(String sheetId, String name);
+
+    /** As above, but not counting the person with this id (the one being edited). */
+    boolean existsBySheetIdAndNameIgnoreCaseAndIdNot(String sheetId, String name, Long id);
 }
