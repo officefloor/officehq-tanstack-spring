@@ -1,6 +1,7 @@
 package net.officefloor.hq.app.person;
 
 import java.util.List;
+import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -13,10 +14,12 @@ public class PersonService {
 
     private final PersonRepository people;
     private final SheetService sheets;
+    private final Audit audit;
 
-    public PersonService(PersonRepository people, SheetService sheets) {
+    public PersonService(PersonRepository people, SheetService sheets, Audit audit) {
         this.people = people;
         this.sheets = sheets;
+        this.audit = audit;
     }
 
     @Transactional
@@ -32,7 +35,9 @@ public class PersonService {
         if (people.existsBySheetIdAndNameIgnoreCase(sheetId, trimmed)) {
             throw nameInUse();
         }
-        return save(new Person(sheetId, trimmed, grade));
+        Person saved = save(new Person(sheetId, trimmed, grade));
+        audit.recordChange(entry("PERSON_ADDED", sheetId, user, saved));
+        return saved;
     }
 
     @Transactional
@@ -45,7 +50,14 @@ public class PersonService {
         }
         person.setName(trimmed);
         person.setGrade(grade);
-        return save(person);
+        Person saved = save(person);
+        audit.recordChange(entry("PERSON_EDITED", sheetId, user, saved));
+        return saved;
+    }
+
+    private static String entry(String event, String sheetId, String user, Person person) {
+        return event + " sheet=" + sheetId + " by=" + user
+                + " name=" + person.getName() + " grade=" + person.getGrade();
     }
 
     /** Saves the person; a name taken meanwhile by another request trips the store's unique key. */
