@@ -167,6 +167,14 @@ public class RoleService {
         return record(sheetId, user, Sheet.gradeTermsKey(grade), Integer.toString(terms), from);
     }
 
+    /** Sets a grade's grace days (null: none) from a date: a claim whose person's grade in force on
+     *  the claim's date has grace days in force on that date is overdue, and its late charge counted,
+     *  from its due-by plus them. Moves live figures, so it is followed by how it moved the rollup. */
+    @Transactional
+    public Sheet setGradeGrace(String sheetId, String user, String grade, Integer days, LocalDate from) {
+        return record(sheetId, user, Sheet.gradeGraceKey(grade), days == null ? null : Integer.toString(days), from);
+    }
+
     /** Sets the sheet's late percent from a date: an overdue claim's due gains, for every full 30 days
      *  overdue, the percent in force on that boundary date of its figure. */
     @Transactional

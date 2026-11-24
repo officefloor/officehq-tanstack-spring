@@ -111,8 +111,10 @@ public class RollupService {
                 if (figure != null) {
                     anyFigure = true;
                     due = due.add(figure);
-                    if (claim.getStatus().isOpen() && claim.getDueBy() != null && today.isPresent()
-                            && today.get() != null && claim.getDueBy().isBefore(today.get())) {
+                    LocalDate lateFrom = sheet.map(sh -> sh.lateFrom(person.gradeOn(claim.getDate()), claim.getDate(),
+                            claim.getDueBy())).orElse(claim.getDueBy());
+                    if (claim.getStatus().isOpen() && lateFrom != null && today.isPresent()
+                            && today.get() != null && lateFrom.isBefore(today.get())) {
                         overdue = overdue.add(figure);
                     }
                 }
@@ -224,7 +226,7 @@ public class RollupService {
         if (sheet == null || claim.getSettledDue() != null) {
             return figure;
         }
-        return sheet.liveDue(figure, claim.getDate(), claim.getDueBy(),
+        return sheet.liveDue(figure, claim.getDate(), sheet.lateFrom(grade, claim.getDate(), claim.getDueBy()),
                 claim.getStatus().isOpen() && !claim.isDeferredOn(sheet.getToday()), claim.isCorrection(), rounding);
     }
 

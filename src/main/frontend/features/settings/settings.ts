@@ -34,7 +34,11 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
   graceDays: number | null;
   /** The entry date (YYYY-MM-DD): while set, the default date of a new claim in place of the
    *  sheet's today; null when blank (off). Not dated. */
-  entryDate: string | null };
+  entryDate: string | null;
+  /** Each grade's grace days in force on the sheet's today; a grade with none then is left out. */
+  gradeGrace: Record<string, number>;
+  /** Each grade's grace days recorded, by from-date (earliest first; a null value: none from then). */
+  gradeGraceFrom: Record<string, DatedValue[]> };
 
 /** The actions the permission matrix covers. */
 export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
@@ -127,6 +131,12 @@ export function setGradeTerms(sheetId: string, grade: string, value: string, fro
   return putJson<Settings>(`${base(sheetId)}/settings/terms/${encodeURIComponent(grade)}`, dated(Number(value.trim()), from), asUser(user));
 }
 
+/** Sets a grade's grace days from a date; blank: none. */
+export function setGradeGrace(sheetId: string, grade: string, value: string, from: string, user: string): Promise<Settings> {
+  return putJson<Settings>(`${base(sheetId)}/settings/grace/${encodeURIComponent(grade)}`,
+    dated(value.trim() === '' ? null : Number(value.trim()), from), asUser(user));
+}
+
 export function setLatePct(sheetId: string, value: string, from: string, user: string): Promise<Settings> {
   return putJson<Settings>(`${base(sheetId)}/settings/late-pct`, dated(value.trim(), from), asUser(user));
 }
@@ -196,7 +206,7 @@ export function useCapCents(sheetId: string): bigint | undefined {
 
 /** What an OPEN claim's late charge depends on: the sheet's today and the late percent in force on
  *  a date in hundredths (the starting values until the settings are read); and the rounding policy date
- *  in force (blank: the sheet's today). */
+ *  in force (blank: the sheet's today); and each grade's grace days in force on a date. */
 export function useLateTerms(sheetId: string): LateTerms {
   const settings = useSettings(sheetId).data;
   const today = useSheetToday();
@@ -204,6 +214,10 @@ export function useLateTerms(sheetId: string): LateTerms {
     today,
     pct: (date) => hundredths(valueOn(settings?.latePctFrom, date, DEFAULT_LATE_PCT)),
     policyDate: settings?.policyDate ?? today,
+    grace: (grade, date) => {
+      const v = valueOn(settings?.gradeGraceFrom?.[grade], date, '');
+      return v === '' ? 0 : Number(v);
+    },
   };
 }
 

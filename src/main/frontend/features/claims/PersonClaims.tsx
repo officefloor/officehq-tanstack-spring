@@ -172,7 +172,8 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
   const role = useActingRole(sheetId, user);
   const steward = role === 'steward';
   const perms = useSettings(sheetId).data?.perms;
-  const due = claimDueCents(c, rates, grades, useFloorCents(sheetId), useLateTerms(sheetId));
+  const lateTerms = useLateTerms(sheetId);
+  const due = claimDueCents(c, rates, grades, useFloorCents(sheetId), lateTerms);
   const today = useSheetToday();
   // Why a steward rejects a PENDING claim.
   const [reason, setReason] = useState('');
@@ -271,7 +272,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       <span data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</span>{' '}
       <span data-testid="claim-due">{showDue(due)}</span>{' '}
       <span data-testid="claim-due-by">{c.dueBy}</span>{' '}
-      <span data-testid="claim-overdue">{isOverdue(c, today) ? 'yes' : 'no'}</span>{' '}
+      <span data-testid="claim-overdue">{isOverdue(c, grades, lateTerms) ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-period">{periodOf(periods, c.dueBy)?.name ?? ''}</span>{' '}
       <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</span>{' '}

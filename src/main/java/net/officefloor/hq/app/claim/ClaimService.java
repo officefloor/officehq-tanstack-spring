@@ -673,7 +673,9 @@ public class ClaimService {
                         .map(Rate::getPct)
                         .map(pct -> Sheet.rateFigure(claim.getAmount(), pct, rounding))
                         .orElse(null);
-        return sheet.liveDue(figure, claim.getDate(), claim.getDueBy(), open, claim.isCorrection(), rounding);
+        return sheet.liveDue(figure, claim.getDate(),
+                sheet.lateFrom(person.gradeOn(claim.getDate()), claim.getDate(), claim.getDueBy()), open,
+                claim.isCorrection(), rounding);
     }
 
     private static String numbered(Claim claim) {

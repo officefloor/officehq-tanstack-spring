@@ -188,8 +188,9 @@ export type DatedCents = (date: string) => bigint;
 
 /** What an OPEN claim's late charge depends on: the sheet's today
  *  (YYYY-MM-DD; '' while unknown) and the late percent in hundredths in force on a date; and the rounding policy date
- *  in force (the setting, or the sheet's today when it is blank; '' while unknown). */
-export type LateTerms = { today: string; pct: DatedCents; policyDate: string };
+ *  in force (the setting, or the sheet's today when it is blank; '' while unknown); and a grade's
+ *  grace days in force on a date (0: none). */
+export type LateTerms = { today: string; pct: DatedCents; policyDate: string; grace: (grade: string, date: string) => number };
 
 /** Whether a claim's live figures round half up: its rounding date is before the policy date;
  *  on or after it they round half to even. */
@@ -207,14 +208,22 @@ const dayNumber = (date: string) => {
 
 const dateOf = (day: number) => new Date(day * 86_400_000).toISOString().slice(0, 10);
 
-/** The late charge in cents on an OPEN claim with this figure: for every full 30 days past its due-by
+/** The date a claim is late from: its due-by plus the grace days in force on the claim's date for
+ *  its person's grade in force on that date (none: its due-by). The due-by shown is unchanged. */
+export function lateFrom(c: Claim, grades: GradeFrom[], late: LateTerms): string {
+  const grace = late.grace(gradeOn(grades, c.date), c.date);
+  return grace > 0 ? dateOf(dayNumber(c.dueBy) + grace) : c.dueBy;
+}
+
+/** The late charge in cents on an OPEN claim with this figure: for every full 30 days past its late-from
+ *  date (see lateFrom: the due-by plus any grace)
  *  up to the sheet's today, the late percent in force on that boundary date (the due-by plus 30, 60,
- *  90 ... days) of the figure, each rounded like its due (see roundsHalfUp), added up; a boundary
+ *  90 ... days, counted from the late-from date) of the figure, each rounded like its due (see roundsHalfUp), added up; a boundary
  *  whose percent is 0.00 adds nothing. */
-export function lateCents(c: Claim, figure: bigint, late: LateTerms): bigint {
+export function lateCents(c: Claim, figure: bigint, grades: GradeFrom[], late: LateTerms): bigint {
   // A correction (a negative figure) takes no late charge.
   if (!isOpen(c) || c.deferred || late.today === '' || figure < 0n) return 0n;
-  const due = dayNumber(c.dueBy);
+  const due = dayNumber(lateFrom(c, grades, late));
   const days = dayNumber(late.today) - due;
   const periods = days <= 0 ? 0 : Math.floor(days / LATE_PERIOD_DAYS);
   const halfUp = roundsHalfUp(c, late);
@@ -245,21 +254,23 @@ export function claimDueCents(c: Claim, rates: Rate[] | undefined, grades: Grade
   const figure = figureCents(c, rates, grades, late);
   if (figure === undefined) return undefined;
   if (c.amount.trim().startsWith('-')) return figure;
-  const due = figure + lateCents(c, figure, late);
+  const due = figure + lateCents(c, figure, grades, late);
   const min = floor(c.date);
   return due < min ? min : due;
 }
 
 
-/** Whether a claim is overdue: OPEN or PENDING, not deferred, and its due-by is before the sheet's today. */
-export function isOverdue(c: Claim, today: string): boolean {
-  return isOpen(c) && !c.deferred && today !== '' && c.dueBy < today;
+/** Whether a claim is overdue: OPEN or PENDING, not deferred, and its late-from date (its due-by
+ *  plus any grace; see lateFrom) is before the sheet's today. */
+export function isOverdue(c: Claim, grades: GradeFrom[], late: LateTerms): boolean {
+  return isOpen(c) && !c.deferred && late.today !== '' && lateFrom(c, grades, late) < late.today;
 }
 
 /** How many of the claims are overdue, and the sum of their dues in cents (a claim with no figure
  *  is skipped). Pass only the claims that count (see liveClaims). */
-export function overdue(claims: Claim[], today: string, dueOf: (c: Claim) => bigint | undefined): { count: number; cents: bigint } {
-  const late = claims.filter((c) => counts(c) && isOverdue(c, today));
+export function overdue(claims: Claim[], terms: LateTerms, gradesOf: (c: Claim) => GradeFrom[],
+  dueOf: (c: Claim) => bigint | undefined): { count: number; cents: bigint } {
+  const late = claims.filter((c) => counts(c) && isOverdue(c, gradesOf(c), terms));
   return { count: late.length, cents: late.reduce((sum, c) => sum + (dueOf(c) ?? 0n), 0n) };
 }
 

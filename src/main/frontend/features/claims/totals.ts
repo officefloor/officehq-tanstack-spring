@@ -45,10 +45,10 @@ export function useSheetTotals(sheetId: string) {
     .filter((d): d is bigint => d !== undefined);
   const dueCents = trimmedSum(dues);
   const grades = new Map(people.map((p) => [p.id, p.grades]));
-  const late = overdue(claims.filter((c) => grades.has(c.personId)), today,
+  const late = overdue(claims.filter((c) => grades.has(c.personId)), lateTerms, (c) => grades.get(c.personId) ?? [],
     (c) => claimDueCents(c, rates, grades.get(c.personId) ?? [], floor, lateTerms));
   // Every person's overdue-total is a figure (0 with nothing overdue).
-  const overdueCents = trimmedSum(people.map((p) => overdue(claims.filter((c) => c.personId === p.id), today,
+  const overdueCents = trimmedSum(people.map((p) => overdue(claims.filter((c) => c.personId === p.id), lateTerms, () => p.grades,
     (c) => claimDueCents(c, rates, p.grades, floor, lateTerms)).cents));
   // Everyone's settled- and open-totals simply added up (not trimmed).
   let settledCents = 0n;

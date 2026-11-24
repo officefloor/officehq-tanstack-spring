@@ -42,7 +42,8 @@ public class RoleController {
             LocalDate periodNumberingFrom, java.util.Map<String, Integer> gradeTerms, String cap,
             List<DatedValue> floorFrom, List<DatedValue> latePctFrom, String proofThreshold,
             java.util.Map<String, String> perms, Integer graceDays, String noteThreshold,
-            LocalDate entryDate) {
+            LocalDate entryDate, java.util.Map<String, Integer> gradeGrace,
+            java.util.Map<String, List<DatedValue>> gradeGraceFrom) {
         static SettingsView of(Sheet s) {
             LocalDate today = s.getToday();
             java.util.Map<String, Integer> gradeTerms = new java.util.TreeMap<>();
@@ -61,7 +62,31 @@ public class RoleController {
                     s.proofThresholdOn(today) == null ? null : s.proofThresholdOn(today).setScale(2).toPlainString(),
                     perms(s), s.getGraceDays(),
                     s.noteThresholdOn(today) == null ? null : s.noteThresholdOn(today).setScale(2).toPlainString(),
-                    s.getEntryDate());
+                    s.getEntryDate(), gradeGrace(s, today), gradeGraceFrom(s));
+        }
+
+        /** Each grade's grace days in force on the date (a grade with none then is left out). */
+        private static java.util.Map<String, Integer> gradeGrace(Sheet s, LocalDate date) {
+            java.util.Map<String, Integer> grace = new java.util.TreeMap<>();
+            for (String g : List.of("A", "B", "C")) {
+                Integer own = s.gradeGraceOn(g, date);
+                if (own != null) {
+                    grace.put(g, own);
+                }
+            }
+            return grace;
+        }
+
+        /** Each grade's grace days recorded, by from-date (a null value: none from then). */
+        private static java.util.Map<String, List<DatedValue>> gradeGraceFrom(Sheet s) {
+            java.util.Map<String, List<DatedValue>> from = new java.util.TreeMap<>();
+            for (String g : List.of("A", "B", "C")) {
+                List<DatedValue> h = history(s, Sheet.gradeGraceKey(g));
+                if (!h.isEmpty()) {
+                    from.put(g, h);
+                }
+            }
+            return from;
         }
 
         /** Each action's entry in the permission matrix as written ("": the standing rule). */
@@ -102,6 +127,9 @@ public class RoleController {
 
     /** Grace days: a whole number of days, 0 or more; null for blank (off). */
     public record GraceDaysRequest(@Min(0) @Max(36500) Integer value) {}
+
+    /** A grade's grace days: a whole number of days, 0 or more; null for blank (none). From a date (null: the sheet's today). */
+    public record GradeGraceRequest(@Min(0) @Max(36500) Integer value, LocalDate from) {}
 
     /** A rounding policy date; null for blank (the sheet's today). */
     public record PolicyDateRequest(LocalDate value) {}
@@ -203,6 +231,15 @@ public class RoleController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid TermsRequest body) {
         return SettingsView.of(service.setGradeTerms(sheetId, user.trim(), grade, body.value(), body.from()));
+    }
+
+    @PutMapping("/settings/grace/{grade}")
+    public SettingsView setGradeGrace(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid GradeGraceRequest body) {
+        return SettingsView.of(service.setGradeGrace(sheetId, user.trim(), grade, body.value(), body.from()));
     }
 
     @PutMapping("/settings/late-pct")

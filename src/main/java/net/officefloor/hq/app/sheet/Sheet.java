@@ -99,6 +99,29 @@ public class Sheet {
         return TERMS + "-" + grade;
     }
 
+    /** The key of a grade's grace days (dated; a blank value: none). */
+    public static String gradeGraceKey(String grade) {
+        return "grace-" + grade;
+    }
+
+    /** A grade's grace days in force on the date; null when it has none then (none recorded, or blank). */
+    public Integer gradeGraceOn(String grade, LocalDate date) {
+        return grade == null ? null
+                : inForce(gradeGraceKey(grade), date).map(SheetSetting::getValue).map(Integer::valueOf).orElse(null);
+    }
+
+    /** The date a claim of {@code claimDate} due by {@code dueBy}, for a person whose grade in force on
+     *  the claim's date is {@code grade}, is late from: its due-by plus the grade's grace days in force
+     *  on the claim's date (none: its due-by). It is overdue once this is before today, and its late
+     *  charge's 30-day boundaries are counted from it. */
+    public LocalDate lateFrom(String grade, LocalDate claimDate, LocalDate dueBy) {
+        if (dueBy == null) {
+            return null;
+        }
+        Integer grace = claimDate == null ? null : gradeGraceOn(grade, claimDate);
+        return grace == null ? dueBy : dueBy.plusDays(grace);
+    }
+
     public static final BigDecimal DEFAULT_FLOOR = new BigDecimal("1.00");
 
     public static final int DEFAULT_TERMS = 14;

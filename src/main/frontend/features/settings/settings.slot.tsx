@@ -4,7 +4,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
 import { GRADES } from '../people/people';
-import { PERM_ACTIONS, PERM_PATTERN, rolesKey, setCap, setPermission, setProofThreshold, setNoteThreshold, setClerkLimit, setFloor, setGraceDays, setGradeTerms, setLatePct, setPeriodNumberingFrom, setEntryDate, setPolicyDate, setRole, setTerms, settingsKey, useRoles, useSettings, delegate, delegationsKey, useDelegations, type DelegateInput } from './settings';
+import { PERM_ACTIONS, PERM_PATTERN, rolesKey, setCap, setPermission, setProofThreshold, setNoteThreshold, setClerkLimit, setFloor, setGraceDays, setGradeGrace, setGradeTerms, setLatePct, setPeriodNumberingFrom, setEntryDate, setPolicyDate, setRole, setTerms, settingsKey, useRoles, useSettings, delegate, delegationsKey, useDelegations, type DelegateInput } from './settings';
 
 // The sheet's settings (the clerk limit: the highest due a clerk may settle; blank for no limit;
 // and the floor: every live due is at least it) and the roles it gives user names (clerk, the default, or steward).
@@ -17,6 +17,8 @@ function Settings({ sheetId }: { sheetId: string }) {
   const [terms, setTermsValue] = useState('');
   // The terms typed in per grade ('' or missing: not typed).
   const [gradeTerms, setGradeTermsValue] = useState<Record<string, string>>({});
+  // The grace days typed in per grade; missing while untouched (as the cap): blank sets none.
+  const [gradeGrace, setGradeGraceValue] = useState<Record<string, string>>({});
   const [latePct, setLatePctValue] = useState('');
   // The policy date typed in; null while untouched, when the field shows the date in force (so
   // clearing it is a change: blank sets the policy date back to the sheet's today).
@@ -46,13 +48,15 @@ function Settings({ sheetId }: { sheetId: string }) {
   // One save for the form: a floor, terms, late percent or policy date typed in is saved (with the
   // clerk limit when one is typed too); with none of them typed, the clerk limit is saved (blank: no limit).
   const save = useMutation({
-    mutationFn: async (f: { limit: string; floor: string; terms: string; gradeTerms: Record<string, string>; latePct: string; policy: string | null; numbering: string | null; entry: string | null; grace: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; perms: Record<string, string>; from: Record<string, string> }) => {
+    mutationFn: async (f: { limit: string; floor: string; terms: string; gradeTerms: Record<string, string>; gradeGrace: Record<string, string>; latePct: string; policy: string | null; numbering: string | null; entry: string | null; grace: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; perms: Record<string, string>; from: Record<string, string> }) => {
       const fromOf = (key: string) => f.from[key] ?? '';
       if (Object.values(f.from).some((d) => d.trim() !== '' && !validDate(d.trim()))) throw new Error('a from-date is blank or YYYY-MM-DD');
       const hasFloor = f.floor.trim() !== '';
       const hasTerms = f.terms.trim() !== '';
       const typedGradeTerms = GRADES.filter((g) => (f.gradeTerms[g] ?? '').trim() !== '');
       const hasGradeTerms = typedGradeTerms.length > 0;
+      const typedGradeGrace = GRADES.filter((g) => f.gradeGrace[g] !== undefined);
+      const hasGradeGrace = typedGradeGrace.length > 0;
       const hasLatePct = f.latePct.trim() !== '';
       const hasPolicy = f.policy !== null;
       const hasNumbering = f.numbering !== null;
@@ -63,11 +67,12 @@ function Settings({ sheetId }: { sheetId: string }) {
       const hasNoteThreshold = f.noteThreshold !== null;
       const typedPerms = PERM_ACTIONS.filter((a) => f.perms[a] !== undefined);
       const hasPerms = typedPerms.length > 0;
-      if (!hasFloor && !hasTerms && !hasGradeTerms && !hasLatePct && !hasPolicy && !hasNumbering && !hasEntry && !hasGrace && !hasCap && !hasProofThreshold && !hasNoteThreshold && !hasPerms) return setClerkLimit(sheetId, f.limit, fromOf('clerk-limit'), user);
+      if (!hasFloor && !hasTerms && !hasGradeTerms && !hasGradeGrace && !hasLatePct && !hasPolicy && !hasNumbering && !hasEntry && !hasGrace && !hasCap && !hasProofThreshold && !hasNoteThreshold && !hasPerms) return setClerkLimit(sheetId, f.limit, fromOf('clerk-limit'), user);
       // Refuse a malformed value before saving anything, so a refused save writes nothing.
       if (hasFloor && !/^\d+(\.\d{1,2})?$/.test(f.floor.trim())) throw new Error('a floor is 0.00 or more with up to two decimals');
       if (hasTerms && !/^\d{1,5}$/.test(f.terms.trim())) throw new Error('terms are a whole number of days, 0 or more');
       if (typedGradeTerms.some((g) => !/^\d{1,5}$/.test(f.gradeTerms[g].trim()))) throw new Error('terms are a whole number of days, 0 or more');
+      if (typedGradeGrace.some((g) => f.gradeGrace[g].trim() !== '' && !/^\d{1,5}$/.test(f.gradeGrace[g].trim()))) throw new Error('grace days are blank or a whole number of days, 0 or more');
       if (hasLatePct && !/^\d{1,5}(\.\d{1,2})?$/.test(f.latePct.trim())) throw new Error('a late percent is 0.00 or more with up to two decimals');
       if (hasPolicy && f.policy!.trim() !== '' && !validDate(f.policy!.trim())) throw new Error('a policy date is blank or YYYY-MM-DD');
       if (hasNumbering && f.numbering!.trim() !== '' && !validDate(f.numbering!.trim())) throw new Error('a period-numbering-from date is blank or YYYY-MM-DD');
@@ -81,6 +86,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       let saved = hasFloor ? await setFloor(sheetId, f.floor, fromOf('floor'), user) : undefined;
       if (hasTerms) saved = await setTerms(sheetId, f.terms, fromOf('terms'), user);
       for (const g of typedGradeTerms) saved = await setGradeTerms(sheetId, g, f.gradeTerms[g], fromOf(`terms-${g}`), user);
+      for (const g of typedGradeGrace) saved = await setGradeGrace(sheetId, g, f.gradeGrace[g], fromOf(`grace-${g}`), user);
       if (hasLatePct) saved = await setLatePct(sheetId, f.latePct, fromOf('late-pct'), user);
       if (hasPolicy) saved = await setPolicyDate(sheetId, f.policy!, user);
       if (hasNumbering) saved = await setPeriodNumberingFrom(sheetId, f.numbering!, user);
@@ -98,6 +104,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       setFloorValue((v) => (v === f.floor ? '' : v));
       setTermsValue((v) => (v === f.terms ? '' : v));
       setGradeTermsValue((v) => Object.fromEntries(Object.entries(v).filter(([g, t]) => t !== (f.gradeTerms[g] ?? ''))));
+      setGradeGraceValue((v) => Object.fromEntries(Object.entries(v).filter(([g, d]) => d !== f.gradeGrace[g])));
       setLatePctValue((v) => (v === f.latePct ? '' : v));
       setPolicy((v) => (v === f.policy ? null : v));
       setNumbering((v) => (v === f.numbering ? null : v));
@@ -120,7 +127,7 @@ function Settings({ sheetId }: { sheetId: string }) {
         data-testid="settings-form"
         onSubmit={(e) => {
           e.preventDefault();
-          const f = { limit, floor, terms, gradeTerms, latePct, policy, numbering, entry, grace, cap, proofThreshold, noteThreshold, perms, from };
+          const f = { limit, floor, terms, gradeTerms, gradeGrace, latePct, policy, numbering, entry, grace, cap, proofThreshold, noteThreshold, perms, from };
           const values = JSON.stringify(f);
           const prior = inFlight.current;
           if (prior && prior.values === values) return;
@@ -255,6 +262,45 @@ function Settings({ sheetId }: { sheetId: string }) {
             </label>{' '}
           </span>
         ))}
+        {GRADES.map((g) => {
+          const inForce = settings.data?.gradeGrace?.[g] == null ? '' : String(settings.data.gradeGrace[g]);
+          return (
+            <span key={`grace-${g}`}>
+              <label>
+                Grace days for grade {g} (blank: none){' '}
+                <input
+                  data-testid={`setting-grace-${g}`}
+                  inputMode="numeric"
+                  value={gradeGrace[g] ?? inForce}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setGradeGraceValue((v) => ({ ...v, [g]: value }));
+                    save.reset();
+                  }}
+                  // Entering the field takes it into the next save even when left as it shows: blank
+                  // sets no grace from the from-date.
+                  onFocus={() => setGradeGraceValue((v) => (v[g] === undefined ? { ...v, [g]: inForce } : v))}
+                />
+              </label>{' '}
+              <span>
+                In force: <span data-testid={`setting-grace-${g}-current`}>{inForce}</span>
+              </span>{' '}
+              <label>
+                from{' '}
+                <input
+                  data-testid={`setting-grace-${g}-from`}
+                  placeholder="YYYY-MM-DD (blank: today)"
+                  value={from[`grace-${g}`] ?? ''}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setFromValue((v) => ({ ...v, [`grace-${g}`]: value }));
+                    save.reset();
+                  }}
+                />
+              </label>{' '}
+            </span>
+          );
+        })}
         <label>
           Late percent{' '}
           <input

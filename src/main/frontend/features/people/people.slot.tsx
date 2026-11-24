@@ -264,7 +264,7 @@ function People({ sheetId }: { sheetId: string }) {
             // While held, the person's OPEN claims count in neither their claimed nor due-total.
             const live = liveClaims(own, [p], today);
             // The due-total is the sum of the counted claims' rounded figures (see personDueCents).
-            const late = overdue(live, today, (c) => claimDueCents(c, rates, p.grades, floor, lateTerms));
+            const late = overdue(live, lateTerms, () => p.grades, (c) => claimDueCents(c, rates, p.grades, floor, lateTerms));
             const aged = agedDueCents(live, today, (c) => claimDueCents(c, rates, p.grades, floor, lateTerms));
             const split = settledOpenCents(live, (c) => claimDueCents(c, rates, p.grades, floor, lateTerms));
             return (
