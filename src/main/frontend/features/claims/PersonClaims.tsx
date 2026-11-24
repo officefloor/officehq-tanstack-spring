@@ -114,6 +114,8 @@ function ClaimRow({ sheetId, claim: c, rates, grade, editing, onEdit, onCancel }
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
   const periods = usePeriods(sheetId).data;
+  // Only a draft can be edited; pressing Edit on any other claim shows the row's error instead.
+  const [editRefused, setEditRefused] = useState(false);
   const status = useMutation({
     mutationFn: (action: ClaimAction) => changeClaimStatus(sheetId, c.id, action, user),
     onSuccess: async () => {
@@ -137,6 +139,11 @@ function ClaimRow({ sheetId, claim: c, rates, grade, editing, onEdit, onCancel }
         data-testid="claim-edit"
         onClick={() => {
           status.reset();
+          if (c.status !== 'DRAFT') {
+            setEditRefused(true);
+            return;
+          }
+          setEditRefused(false);
           onEdit();
         }}
       >
@@ -155,15 +162,18 @@ function ClaimRow({ sheetId, claim: c, rates, grade, editing, onEdit, onCancel }
           disabled={status.isPending}
           onClick={() => {
             status.reset();
+            setEditRefused(false);
             status.mutate(action);
           }}
         >
           {label}
         </button>
       ))}
-      {status.isError && (
+      {(status.isError || editRefused) && (
         <span data-testid="claim-error" role="alert">
-          {periodOf(periods, c.date)?.closed
+          {editRefused
+            ? `Only a DRAFT claim can be edited; void this ${c.status} claim and add a new one.`
+            : periodOf(periods, c.date)?.closed
             ? 'A claim dated in a closed period cannot be changed.'
             : status.variables === 'settle' && c.status === 'OPEN' && c.openedBy === user
               ? 'The user who opened a claim cannot settle it.'

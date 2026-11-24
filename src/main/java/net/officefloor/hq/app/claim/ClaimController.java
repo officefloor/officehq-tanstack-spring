@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ClaimController {
 
     /** A claim as the screen shows it: the amount with two decimals, the date as YYYY-MM-DD, its
-     *  status, its number (null while a draft or once void) and the due fixed when it was settled
+     *  status, its number (null while a draft; kept once void) and the due fixed when it was settled
      *  (null when its due is live), and who opened it (null while a draft), whether it is bound by its person's last statement and the
      *  figure it is bound to (null when unbound, or n/a then). */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,

@@ -39,7 +39,7 @@ public class Claim {
     @Column(name = "status", nullable = false)
     private ClaimStatus status = ClaimStatus.DRAFT;
 
-    /** The number the claim took when opened; none while a draft or once void. */
+    /** The number the claim took when opened; none while a draft; a voided claim keeps it. */
     @Column(name = "claim_number")
     private Long number;
 

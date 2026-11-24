@@ -60,13 +60,19 @@ public class ClaimService {
         return saved;
     }
 
-    /** Changes a claim's amount, date and note; a blank date takes the sheet's today. */
+    /** Changes a draft claim's amount, date and note, refusing (409) any other claim; a blank date
+     *  takes the sheet's today. */
     @Transactional
     public Claim update(String sheetId, String user, long id, BigDecimal amount, LocalDate date, String note) {
         LocalDate today = sheets.lock(sheetId, user).getToday();
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        // Only a draft may be edited: to change an open claim, void it and add a new one.
+        if (claim.getStatus() != ClaimStatus.DRAFT) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim cannot be edited");
+        }
         // Neither the date it has nor the one it would take may be in a closed period.
         periods.requireOpenOn(sheetId, claim.getDate());
         periods.requireOpenOn(sheetId, date != null ? date : today);
@@ -98,12 +104,13 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED && user.equals(claim.getOpenedBy())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who opened a claim cannot settle it");
         }
-        // The number the claim has (or takes on opening) goes on its audit line; voiding clears it.
+        // The number the claim has (or takes on opening) goes on its audit line; a voided claim keeps
+        // it (numbers are never reused).
         Long number = next == ClaimStatus.OPEN ? Long.valueOf(sheets.takeClaimNumber(sheetId, user)) : claim.getNumber();
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         claim.setStatus(next);
-        claim.setNumber(next == ClaimStatus.VOID ? null : number);
+        claim.setNumber(number);
         if (next == ClaimStatus.OPEN) {
             claim.setOpenedBy(user);
         }
