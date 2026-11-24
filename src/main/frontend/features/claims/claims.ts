@@ -33,6 +33,9 @@ export type Claim = {
   /** The date that decides how its live figures round: its own date, or for a correction the date
    *  of the claim it corrects. */
   roundingDate: string;
+  /** Its status log, oldest first: one line per status it has had, as
+   *  "<STATUS> by <user> on <date> due=<due>" (the due as computed at that moment). */
+  log: string[];
 };
 /** What the claim form submits; a blank date takes the sheet's today (decided by the server). */
 export type ClaimInput = { amount: string; date: string; note: string; corrects: string };

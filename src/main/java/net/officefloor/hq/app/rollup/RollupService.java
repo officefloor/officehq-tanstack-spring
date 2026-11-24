@@ -126,6 +126,20 @@ public class RollupService {
         return due.setScale(2);
     }
 
+    /** A claim's due as the screen shows it now (within the caller's transaction); null: n/a. */
+    @Transactional
+    public BigDecimal claimDue(String sheetId, Claim claim) {
+        Sheet sheet = sheets.findById(sheetId).orElse(null);
+        BigDecimal floor = sheet == null ? Sheet.DEFAULT_FLOOR : sheet.getFloor();
+        Person person = people.findById(claim.getPersonId()).orElse(null);
+        if (person == null) {
+            return null;
+        }
+        List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
+        return due(sheet, rates.findBySheetIdOrdered(sheetId), person.gradeOn(claim.getDate()), claim, floor,
+                rounding(sheet, claim, sheetClaims));
+    }
+
     /** Records, after the change's own audit lines, how the change moved the sheet's figures. */
     @Transactional
     public void recordMoves(String sheetId, String user, Snapshot before) {

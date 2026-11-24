@@ -30,9 +30,11 @@ public class ClaimService {
     private final RollupService rollup;
     private final PeriodService periods;
     private final RoleService roles;
+    private final ClaimLogRepository logs;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
-            Audit audit, RollupService rollup, PeriodService periods, RoleService roles) {
+            Audit audit, RollupService rollup, PeriodService periods, RoleService roles, ClaimLogRepository logs) {
+        this.logs = logs;
         this.roles = roles;
         this.periods = periods;
         this.claims = claims;
@@ -75,6 +77,7 @@ public class ClaimService {
         // The caller holds the sheet row locked, so list orders do not clash.
         claim.setListOrder(claims.maxListOrder(sheetId) + 1);
         Claim saved = claims.saveAndFlush(claim);
+        log(sheet, user, saved);
         audit.recordChange(entry("CLAIM_ADDED", sheetId, user, person, saved));
         rollup.recordMoves(sheetId, user, before);
         return saved;
@@ -155,6 +158,7 @@ public class ClaimService {
             claim.setSettledDue(settledDue);
         }
         Claim saved = claims.saveAndFlush(claim);
+        log(sheet, user, saved);
         String event = switch (next) {
             case OPEN -> "CLAIM_OPENED";
             case PENDING -> "CLAIM_PENDING";
@@ -185,6 +189,7 @@ public class ClaimService {
         claim.setStatus(ClaimStatus.SETTLED);
         claim.setSettledDue(settledDue);
         Claim saved = claims.saveAndFlush(claim);
+        log(sheet, user, saved);
         audit.recordChange(entry("CLAIM_APPROVED", sheetId, user, person, saved) + numbered(saved)
                 + " due=" + showDue(saved.getSettledDue()));
         rollup.recordMoves(sheetId, user, before);
@@ -196,7 +201,7 @@ public class ClaimService {
      *  user who is not a steward, and a blank reason. */
     @Transactional
     public Claim reject(String sheetId, String user, long id, String reason) {
-        sheets.lock(sheetId, user);
+        Sheet sheet = sheets.lock(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         String why = reason == null ? "" : reason.strip();
         if (why.isEmpty()) {
@@ -207,6 +212,7 @@ public class ClaimService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         claim.setStatus(ClaimStatus.OPEN);
         Claim saved = claims.saveAndFlush(claim);
+        log(sheet, user, saved);
         audit.recordChange(entry("CLAIM_REJECTED", sheetId, user, person, saved) + numbered(saved)
                 + " reason=" + why);
         rollup.recordMoves(sheetId, user, before);
@@ -253,6 +259,33 @@ public class ClaimService {
                 + " from=" + from.getName() + " to=" + to.getName());
         rollup.recordMoves(sheetId, user, before);
         return saved;
+    }
+
+    /** Appends the status the claim now has to its log: by the user, on the sheet's today, with its
+     *  due as the screen shows it at this moment. */
+    private void log(Sheet sheet, String user, Claim claim) {
+        logs.save(new ClaimLog(sheet.getId(), claim.getId(), claim.getStatus(), user, sheet.getToday(),
+                rollup.claimDue(sheet.getId(), claim)));
+    }
+
+    /** Each claim's status log lines, oldest first, by claim id. */
+    @Transactional
+    public java.util.Map<Long, List<String>> logLines(String sheetId) {
+        java.util.Map<Long, List<String>> lines = new java.util.HashMap<>();
+        for (ClaimLog l : logs.findBySheetIdOrderByIdAsc(sheetId)) {
+            lines.computeIfAbsent(l.getClaimId(), k -> new java.util.ArrayList<>()).add(line(l));
+        }
+        return lines;
+    }
+
+    /** A claim's status log lines, oldest first. */
+    @Transactional
+    public List<String> logLines(String sheetId, long claimId) {
+        return logs.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId).stream().map(ClaimService::line).toList();
+    }
+
+    private static String line(ClaimLog l) {
+        return l.getStatus() + " by " + l.getChangedBy() + " on " + l.getChangedOn() + " due=" + showDue(l.getDue());
     }
 
     /** The PENDING claim a steward approves or rejects, its date outside any closed period. */

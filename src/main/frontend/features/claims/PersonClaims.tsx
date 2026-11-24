@@ -183,6 +183,11 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
       <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
       <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
+      <ol data-testid="claim-log">
+        {(c.log ?? []).map((line, i) => (
+          <li key={i} data-testid="claim-log-line">{line}</li>
+        ))}
+      </ol>{' '}
       <button
         type="button"
         data-testid="claim-edit"
