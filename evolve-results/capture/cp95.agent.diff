@@ -1,0 +1,203 @@
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 8dcfd29b..a1ff9564 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -5,7 +5,7 @@ import { useSubmitOnce } from '../../api/once';
+ import { useCurrentUser } from '../session/session';
+ import { GRADES } from '../people/people';
+ import { useSheetToday } from '../sheet/sheet';
+-import { rateOn, ratesKey, setRate, useRates } from './rates';
++import { previewRate, rateOn, ratesKey, setRate, useRates } from './rates';
+ 
+ type RateInput = { grade: string; pct: string; from: string; to: string };
+ const EMPTY: RateInput = { grade: 'A', pct: '', from: '', to: '' };
+@@ -30,6 +30,17 @@ function Rates({ sheetId }: { sheetId: string }) {
+ 
+   const submitOnce = useSubmitOnce();
+ 
++  // The preview: a grade and a candidate percent; nothing is saved. Its result is cleared when the
++  // form changes or the preview is pressed again.
++  const [previewForm, setPreviewForm] = useState({ grade: 'A', pct: '' });
++  const preview = useMutation({
++    mutationFn: (p: { grade: string; pct: string }) => previewRate(sheetId, p.grade, p.pct, user),
++  });
++  const changePreview = (patch: Partial<{ grade: string; pct: string }>) => {
++    setPreviewForm((f) => ({ ...f, ...patch }));
++    preview.reset();
++  };
++
+   const change = (patch: Partial<RateInput>) => {
+     setForm((f) => ({ ...f, ...patch }));
+     save.reset();
+@@ -86,6 +97,54 @@ function Rates({ sheetId }: { sheetId: string }) {
+           </span>
+         )}
+       </form>
++      <form
++        data-testid="rate-preview-form"
++        onSubmit={(e) => {
++          e.preventDefault();
++          if (preview.isPending) return;
++          preview.reset();
++          preview.mutate(previewForm);
++        }}
++      >
++        <label>
++          Preview grade{' '}
++          <select
++            data-testid="rate-preview-grade"
++            value={previewForm.grade}
++            onChange={(e) => changePreview({ grade: e.target.value })}
++          >
++            {GRADES.map((g) => (
++              <option key={g} value={g}>
++                {g}
++              </option>
++            ))}
++          </select>
++        </label>{' '}
++        <label>
++          Candidate rate %{' '}
++          <input
++            data-testid="rate-preview-pct"
++            inputMode="decimal"
++            value={previewForm.pct}
++            onChange={(e) => changePreview({ pct: e.target.value })}
++          />
++        </label>{' '}
++        <button type="submit" data-testid="rate-preview" disabled={preview.isPending}>
++          Preview
++        </button>
++        {preview.isSuccess && (
++          <span>
++            {' '}
++            Claims changed: <span data-testid="rate-preview-count">{preview.data.count}</span>, difference:{' '}
++            <span data-testid="rate-preview-diff">{preview.data.diff}</span>
++          </span>
++        )}
++        {preview.isError && (
++          <span data-testid="rate-preview-error" role="alert">
++            A preview needs a percent of 0.00 or more, below 1000, with up to two decimals.
++          </span>
++        )}
++      </form>
+       <table data-testid="rate-current">
+         <thead>
+           <tr>
+diff --git a/src/main/frontend/features/rates/rates.ts b/src/main/frontend/features/rates/rates.ts
+index 3f45f2b2..2d607f1f 100644
+--- a/src/main/frontend/features/rates/rates.ts
++++ b/src/main/frontend/features/rates/rates.ts
+@@ -25,6 +25,18 @@ export function setRate(sheetId: string, grade: string, pct: string, from: strin
+   );
+ }
+ 
++/** A rate preview: how many OPEN and PENDING claims of people on the grade would show a different
++ *  due at the candidate percent on every date, and the sum of the differences (two decimals). */
++export type RatePreview = { count: number; diff: string };
++
++/** Previews a candidate percent for a grade; the server saves and audits nothing. */
++export function previewRate(sheetId: string, grade: string, pct: string, user: string): Promise<RatePreview> {
++  return getJson<RatePreview>(
++    `${base(sheetId)}/${encodeURIComponent(grade)}/preview?pct=${encodeURIComponent(pct.trim())}`,
++    asUser(user),
++  );
++}
++
+ /** The sheet's rates: by grade, the one with no from-date first, then by from-date. */
+ export function useRates(sheetId: string) {
+   const [user] = useCurrentUser();
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index e71e9a60..2c34ff75 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -794,6 +794,41 @@ public class ClaimService {
+                 claim.isCorrection(), rounding);
+     }
+ 
++    /** How many OPEN and PENDING claims would show a different due if the grade's rate were
++     *  {@code pct} on every date, and the sum of their differences (new due minus current due). */
++    public record RatePreview(int count, BigDecimal diff) {}
++
++    /** Previews a candidate rate for a grade: each OPEN or PENDING claim of a person on that grade
++     *  (the grade in force on the claim's date) is due again at {@code pct}; a claim bound by a
++     *  statement keeps its figure and a settled claim is not counted. Saves and audits nothing. */
++    @Transactional
++    public RatePreview previewRate(String sheetId, String user, String grade, BigDecimal pct) {
++        Sheet sheet = sheets.load(sheetId, user);
++        java.util.Map<Long, Person> byId = new java.util.HashMap<>();
++        int count = 0;
++        BigDecimal diff = BigDecimal.ZERO.setScale(2);
++        for (Claim claim : claims.findBySheetIdOrderByListOrderDesc(sheetId)) {
++            if (!claim.getStatus().isOpen() || claim.isStated()) {
++                continue;
++            }
++            Person person = byId.computeIfAbsent(claim.getPersonId(), id -> people.findById(id).orElse(null));
++            if (person == null || !grade.equals(person.gradeOn(claim.getDate()))) {
++                continue;
++            }
++            BigDecimal current = dueNow(sheet, person, claim, true);
++            RoundingMode rounding = sheet.roundingFor(roundingDate(sheetId, claim));
++            BigDecimal candidate = sheet.liveDue(Sheet.rateFigure(claim.getAmount(), pct, rounding), claim.getDate(),
++                    sheet.lateFrom(grade, claim.getDate(), claim.getDueBy()), true, claim.isCorrection(), rounding);
++            if (current == null ? candidate == null : candidate != null && current.compareTo(candidate) == 0) {
++                continue;
++            }
++            count++;
++            diff = diff.add((candidate == null ? BigDecimal.ZERO : candidate)
++                    .subtract(current == null ? BigDecimal.ZERO : current));
++        }
++        return new RatePreview(count, diff.setScale(2, RoundingMode.HALF_UP));
++    }
++
+     private static String numbered(Claim claim) {
+         return claim.getNumber() != null ? " number=" + claim.getNumber() : "";
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateController.java b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+index 2acea43b..12761018 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateController.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+@@ -11,6 +11,7 @@ import jakarta.validation.constraints.Size;
+ import java.math.BigDecimal;
+ import java.time.LocalDate;
+ import java.util.List;
++import net.officefloor.hq.app.claim.ClaimService;
+ import org.springframework.validation.annotation.Validated;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.PutMapping;
+ import org.springframework.web.bind.annotation.RequestBody;
+ import org.springframework.web.bind.annotation.RequestHeader;
+ import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
+ import org.springframework.web.bind.annotation.RestController;
+ 
+ /** The sheet's rates: per grade, a percent for each from-date (or none: from the beginning of time). */
+@@ -47,9 +49,26 @@ public class RateController {
+     }
+ 
+     private final RateService service;
++    private final ClaimService claims;
+ 
+-    public RateController(RateService service) {
++    public RateController(RateService service, ClaimService claims) {
+         this.service = service;
++        this.claims = claims;
++    }
++
++    /** A preview's answer: how many claims would show a different due, and the sum of the differences. */
++    public record RatePreviewView(int count, String diff) {}
++
++    /** Previews a candidate percent for the grade on every date; saves nothing. The percent is
++     *  checked as when setting a rate. */
++    @GetMapping("/{grade}/preview")
++    public RatePreviewView preview(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
++            @PathVariable @Pattern(regexp = "[ABC]") String grade,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
++            @RequestParam @NotNull @DecimalMin("0.00") @Digits(integer = 3, fraction = 2) BigDecimal pct) {
++        ClaimService.RatePreview p = claims.previewRate(sheetId, user.trim(), grade, pct.setScale(2));
++        return new RatePreviewView(p.count(), p.diff().toPlainString());
+     }
+ 
+     @GetMapping
