@@ -150,6 +150,19 @@ public class RoleService {
         return sheet;
     }
 
+    /** Sets the sheet's grace days (null: off). Not dated: it replaces the value it had. Closes
+     *  nothing by itself: periods close when the sheet's today next changes. */
+    @Transactional
+    public Sheet setGraceDays(String sheetId, String user, Integer days) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        String value = days == null ? null : Integer.toString(days);
+        sheet.forget(Sheet.GRACE_DAYS);
+        sheet.record(Sheet.GRACE_DAYS, Sheet.UNDATED, value);
+        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=" + Sheet.GRACE_DAYS
+                + " value=" + (value == null ? "" : value));
+        return sheet;
+    }
+
     /** Sets an action's entry in the permission matrix (blank: the standing rule). Not dated: it
      *  applies from the beginning of time, replacing the entry it had. */
     @Transactional

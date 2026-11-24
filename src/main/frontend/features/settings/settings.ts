@@ -25,7 +25,10 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
   proofThreshold: string | null;
   /** The permission matrix: each action's entry as written, a comma separated list of roles; ""
    *  (blank) keeps the standing rule (see STANDING_ROLES). */
-  perms: Record<string, string> };
+  perms: Record<string, string>;
+  /** The grace days: a period is closed once the sheet's today passes its to-date plus these many
+   *  days; null when blank (off). Not dated. */
+  graceDays: number | null };
 
 /** The actions the permission matrix covers. */
 export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
@@ -125,6 +128,12 @@ export function setPolicyDate(sheetId: string, value: string, user: string): Pro
 export function setPeriodNumberingFrom(sheetId: string, value: string, user: string): Promise<Settings> {
   return putJson<Settings>(`${base(sheetId)}/settings/period-numbering-from`,
     { value: value.trim() === '' ? null : value.trim() }, asUser(user));
+}
+
+/** Sets the grace days (not dated); blank turns them off. */
+export function setGraceDays(sheetId: string, value: string, user: string): Promise<Settings> {
+  return putJson<Settings>(`${base(sheetId)}/settings/grace-days`,
+    { value: value.trim() === '' ? null : Number(value.trim()) }, asUser(user));
 }
 
 /** Sets an action's entry in the permission matrix (not dated); blank keeps the standing rule. */

@@ -40,7 +40,7 @@ public class RoleController {
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, LocalDate policyDate,
             LocalDate periodNumberingFrom, java.util.Map<String, Integer> gradeTerms, String cap,
             List<DatedValue> floorFrom, List<DatedValue> latePctFrom, String proofThreshold,
-            java.util.Map<String, String> perms) {
+            java.util.Map<String, String> perms, Integer graceDays) {
         static SettingsView of(Sheet s) {
             LocalDate today = s.getToday();
             java.util.Map<String, Integer> gradeTerms = new java.util.TreeMap<>();
@@ -57,7 +57,7 @@ public class RoleController {
                     s.getCap() == null ? null : s.getCap().setScale(2).toPlainString(),
                     history(s, Sheet.FLOOR), history(s, Sheet.LATE_PCT),
                     s.proofThresholdOn(today) == null ? null : s.proofThresholdOn(today).setScale(2).toPlainString(),
-                    perms(s));
+                    perms(s), s.getGraceDays());
         }
 
         /** Each action's entry in the permission matrix as written ("": the standing rule). */
@@ -92,6 +92,9 @@ public class RoleController {
 
     /** A late percent: 0.00 or more with up to two decimals. From a date (null: the sheet's today). */
     public record LatePctRequest(@NotNull @DecimalMin("0.00") @Digits(integer = 5, fraction = 2) BigDecimal value, LocalDate from) {}
+
+    /** Grace days: a whole number of days, 0 or more; null for blank (off). */
+    public record GraceDaysRequest(@Min(0) @Max(36500) Integer value) {}
 
     /** A rounding policy date; null for blank (the sheet's today). */
     public record PolicyDateRequest(LocalDate value) {}
@@ -197,6 +200,14 @@ public class RoleController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid PeriodNumberingFromRequest body) {
         return SettingsView.of(service.setPeriodNumberingFrom(sheetId, user.trim(), body.value()));
+    }
+
+    @PutMapping("/settings/grace-days")
+    public SettingsView setGraceDays(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid GraceDaysRequest body) {
+        return SettingsView.of(service.setGraceDays(sheetId, user.trim(), body.value()));
     }
 
     @PutMapping("/settings/perm/{action}")

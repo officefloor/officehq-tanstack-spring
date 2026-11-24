@@ -46,6 +46,7 @@ public class Sheet {
     public static final String CLERK_LIMIT = "clerk-limit";
     public static final String CAP = "cap";
     public static final String PROOF_THRESHOLD = "proof-threshold";
+    public static final String GRACE_DAYS = "grace-days";
 
     /** The actions the permission matrix covers. */
     public static final java.util.List<String> PERM_ACTIONS = java.util.List.of("open", "settle", "void", "reassign", "close", "reopen");
@@ -76,6 +77,14 @@ public class Sheet {
         String entry = permission(action);
         String roles = entry == null || entry.isBlank() ? standingRoles(action) : entry;
         return java.util.Arrays.stream(roles.split(",")).map(String::trim).anyMatch(r -> r.equals(role));
+    }
+
+    /** The grace days: once the sheet's today moves past an open period's to-date plus these
+     *  many days, the period is closed; null: off. Undated: the value recorded last is in force. */
+    public Integer getGraceDays() {
+        java.util.List<SheetSetting> recorded = history(GRACE_DAYS);
+        String v = recorded.isEmpty() ? null : recorded.get(recorded.size() - 1).getValue();
+        return v == null ? null : Integer.valueOf(v);
     }
 
     /** The key of a grade's own terms. */

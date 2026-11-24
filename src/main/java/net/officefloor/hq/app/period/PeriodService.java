@@ -8,6 +8,7 @@ import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
+import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -79,11 +80,35 @@ public class PeriodService {
         if (period.isClosed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the period is already closed");
         }
+        return closeNow(sheetId, user, period, false);
+    }
+
+    /** When the sheet's today changes, closes every open period whose to-date plus the sheet's grace
+     *  days (blank: off) is before the new today, in order of their to-dates, as a close by hand would. */
+    @EventListener
+    @Transactional
+    public void onTodayChanged(SheetService.TodayChanged changed) {
+        String sheetId = changed.sheetId();
+        Sheet sheet = sheets.lock(sheetId, changed.user());
+        Integer grace = sheet.getGraceDays();
+        if (grace == null) {
+            return;
+        }
+        List<Period> due = periods.findBySheetIdOrderByFromDateAsc(sheetId).stream()
+                .filter(p -> !p.isClosed() && p.getToDate().plusDays(grace).isBefore(changed.today()))
+                .sorted(java.util.Comparator.comparing(Period::getToDate))
+                .toList();
+        for (Period period : due) {
+            closeNow(sheetId, changed.user(), period, true);
+        }
+    }
+
+    private Period closeNow(String sheetId, String user, Period period, boolean auto) {
         period.close(rollup.dueBetweenByPerson(sheetId, period.getFromDate(), period.getToDate()));
         BigDecimal total = period.getClosedTotal();
         Period saved = periods.saveAndFlush(period);
         audit.recordChange("PERIOD_CLOSED sheet=" + sheetId + " by=" + user + " period=" + saved.getName()
-                + " total=" + total.toPlainString());
+                + " total=" + total.toPlainString() + (auto ? " auto=yes" : ""));
         return saved;
     }
 

@@ -3,6 +3,7 @@ package net.officefloor.hq.app.sheet;
 import java.time.Instant;
 import java.time.LocalDate;
 import net.officefloor.hq.app.rollup.RollupService;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,10 +13,16 @@ public class SheetService {
 
     private final SheetRepository sheets;
     private final RollupService rollup;
+    private final ApplicationEventPublisher events;
 
-    public SheetService(SheetRepository sheets, RollupService rollup) {
+    /** Published, inside the change's transaction, once the sheet's new today is saved and before
+     *  the rollup lines of the change are written. */
+    public record TodayChanged(String sheetId, String user, LocalDate today) {}
+
+    public SheetService(SheetRepository sheets, RollupService rollup, ApplicationEventPublisher events) {
         this.sheets = sheets;
         this.rollup = rollup;
+        this.events = events;
     }
 
     /** The sheet with this id as the store holds it now; a never-loaded id starts an empty sheet. */
@@ -60,6 +67,8 @@ public class SheetService {
         RollupService.Snapshot before = rollup.snapshot(id);
         sheet.setToday(today);
         Sheet saved = sheets.saveAndFlush(sheet);
+        // What follows the new today (such as periods past their grace days closing) happens now.
+        events.publishEvent(new TodayChanged(id, user, today));
         // No line of its own: only the figures the new today moves.
         rollup.recordMoves(id, user, before);
         return saved;

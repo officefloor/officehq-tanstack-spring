@@ -4,7 +4,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
 import { GRADES } from '../people/people';
-import { PERM_ACTIONS, PERM_PATTERN, rolesKey, setCap, setPermission, setProofThreshold, setClerkLimit, setFloor, setGradeTerms, setLatePct, setPeriodNumberingFrom, setPolicyDate, setRole, setTerms, settingsKey, useRoles, useSettings } from './settings';
+import { PERM_ACTIONS, PERM_PATTERN, rolesKey, setCap, setPermission, setProofThreshold, setClerkLimit, setFloor, setGraceDays, setGradeTerms, setLatePct, setPeriodNumberingFrom, setPolicyDate, setRole, setTerms, settingsKey, useRoles, useSettings } from './settings';
 
 // The sheet's settings (the clerk limit: the highest due a clerk may settle; blank for no limit;
 // and the floor: every live due is at least it) and the roles it gives user names (clerk, the default, or steward).
@@ -23,6 +23,8 @@ function Settings({ sheetId }: { sheetId: string }) {
   const [policy, setPolicy] = useState<string | null>(null);
   // The period-numbering-from date typed in; null while untouched (as the policy date).
   const [numbering, setNumbering] = useState<string | null>(null);
+  // The grace days typed in; null while untouched (as the policy date): blank turns them off.
+  const [grace, setGrace] = useState<string | null>(null);
   // The cap typed in; null while untouched, when the field shows the cap in force (so clearing it
   // is a change: blank removes the cap).
   const [cap, setCapValue] = useState<string | null>(null);
@@ -40,7 +42,7 @@ function Settings({ sheetId }: { sheetId: string }) {
   // One save for the form: a floor, terms, late percent or policy date typed in is saved (with the
   // clerk limit when one is typed too); with none of them typed, the clerk limit is saved (blank: no limit).
   const save = useMutation({
-    mutationFn: async (f: { limit: string; floor: string; terms: string; gradeTerms: Record<string, string>; latePct: string; policy: string | null; numbering: string | null; cap: string | null; proofThreshold: string | null; perms: Record<string, string>; from: Record<string, string> }) => {
+    mutationFn: async (f: { limit: string; floor: string; terms: string; gradeTerms: Record<string, string>; latePct: string; policy: string | null; numbering: string | null; grace: string | null; cap: string | null; proofThreshold: string | null; perms: Record<string, string>; from: Record<string, string> }) => {
       const fromOf = (key: string) => f.from[key] ?? '';
       if (Object.values(f.from).some((d) => d.trim() !== '' && !validDate(d.trim()))) throw new Error('a from-date is blank or YYYY-MM-DD');
       const hasFloor = f.floor.trim() !== '';
@@ -50,11 +52,12 @@ function Settings({ sheetId }: { sheetId: string }) {
       const hasLatePct = f.latePct.trim() !== '';
       const hasPolicy = f.policy !== null;
       const hasNumbering = f.numbering !== null;
+      const hasGrace = f.grace !== null;
       const hasCap = f.cap !== null;
       const hasProofThreshold = f.proofThreshold !== null;
       const typedPerms = PERM_ACTIONS.filter((a) => f.perms[a] !== undefined);
       const hasPerms = typedPerms.length > 0;
-      if (!hasFloor && !hasTerms && !hasGradeTerms && !hasLatePct && !hasPolicy && !hasNumbering && !hasCap && !hasProofThreshold && !hasPerms) return setClerkLimit(sheetId, f.limit, fromOf('clerk-limit'), user);
+      if (!hasFloor && !hasTerms && !hasGradeTerms && !hasLatePct && !hasPolicy && !hasNumbering && !hasGrace && !hasCap && !hasProofThreshold && !hasPerms) return setClerkLimit(sheetId, f.limit, fromOf('clerk-limit'), user);
       // Refuse a malformed value before saving anything, so a refused save writes nothing.
       if (hasFloor && !/^\d+(\.\d{1,2})?$/.test(f.floor.trim())) throw new Error('a floor is 0.00 or more with up to two decimals');
       if (hasTerms && !/^\d{1,5}$/.test(f.terms.trim())) throw new Error('terms are a whole number of days, 0 or more');
@@ -62,6 +65,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       if (hasLatePct && !/^\d{1,5}(\.\d{1,2})?$/.test(f.latePct.trim())) throw new Error('a late percent is 0.00 or more with up to two decimals');
       if (hasPolicy && f.policy!.trim() !== '' && !validDate(f.policy!.trim())) throw new Error('a policy date is blank or YYYY-MM-DD');
       if (hasNumbering && f.numbering!.trim() !== '' && !validDate(f.numbering!.trim())) throw new Error('a period-numbering-from date is blank or YYYY-MM-DD');
+      if (hasGrace && f.grace!.trim() !== '' && !/^\d{1,5}$/.test(f.grace!.trim())) throw new Error('grace days are blank or a whole number of days, 0 or more');
       if (hasCap && f.cap!.trim() !== '' && !/^\d{1,12}(\.\d{1,2})?$/.test(f.cap!.trim())) throw new Error('a cap is blank or 0.00 or more with up to two decimals');
       if (hasProofThreshold && f.proofThreshold!.trim() !== '' && !/^\d{1,12}(\.\d{1,2})?$/.test(f.proofThreshold!.trim())) throw new Error('a proof threshold is blank or 0.00 or more with up to two decimals');
       if (typedPerms.some((a) => !PERM_PATTERN.test(f.perms[a]) || f.perms[a].trim().length > 30)) throw new Error('a permission is blank or a comma separated list of clerk and steward');
@@ -72,6 +76,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       if (hasLatePct) saved = await setLatePct(sheetId, f.latePct, fromOf('late-pct'), user);
       if (hasPolicy) saved = await setPolicyDate(sheetId, f.policy!, user);
       if (hasNumbering) saved = await setPeriodNumberingFrom(sheetId, f.numbering!, user);
+      if (hasGrace) saved = await setGraceDays(sheetId, f.grace!, user);
       if (hasCap) saved = await setCap(sheetId, f.cap!, fromOf('cap'), user);
       if (hasProofThreshold) saved = await setProofThreshold(sheetId, f.proofThreshold!, fromOf('proof-threshold'), user);
       for (const a of typedPerms) saved = await setPermission(sheetId, a, f.perms[a], user);
@@ -86,6 +91,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       setLatePctValue((v) => (v === f.latePct ? '' : v));
       setPolicy((v) => (v === f.policy ? null : v));
       setNumbering((v) => (v === f.numbering ? null : v));
+      setGrace((v) => (v === f.grace ? null : v));
       setCapValue((v) => (v === f.cap ? null : v));
       setProofThresholdValue((v) => (v === f.proofThreshold ? null : v));
       setFromValue((v) => Object.fromEntries(Object.entries(v).filter(([k, d]) => d !== (f.from[k] ?? ''))));
@@ -102,7 +108,7 @@ function Settings({ sheetId }: { sheetId: string }) {
         data-testid="settings-form"
         onSubmit={(e) => {
           e.preventDefault();
-          const f = { limit, floor, terms, gradeTerms, latePct, policy, numbering, cap, proofThreshold, perms, from };
+          const f = { limit, floor, terms, gradeTerms, latePct, policy, numbering, grace, cap, proofThreshold, perms, from };
           const values = JSON.stringify(f);
           const prior = inFlight.current;
           if (prior && prior.values === values) return;
@@ -304,6 +310,25 @@ function Settings({ sheetId }: { sheetId: string }) {
           In force: <span data-testid="setting-period-numbering-from-current">{settings.data?.periodNumberingFrom ?? ''}</span>
         </span>{' '}
         <label>
+          Grace days{' '}
+          <input
+            data-testid="setting-grace-days"
+            inputMode="numeric"
+            placeholder="days (blank: off)"
+            value={grace ?? (settings.data?.graceDays == null ? '' : String(settings.data.graceDays))}
+            onChange={(e) => {
+              setGrace(e.target.value);
+              save.reset();
+            }}
+            // Entering the field takes it into the next save even when left as it shows: blank turns
+            // grace days off.
+            onFocus={() => setGrace((was) => (was === null ? (settings.data?.graceDays == null ? '' : String(settings.data.graceDays)) : was))}
+          />
+        </label>{' '}
+        <span>
+          In force: <span data-testid="setting-grace-days-current">{settings.data?.graceDays == null ? '' : String(settings.data.graceDays)}</span>
+        </span>{' '}
+        <label>
           Cap{' '}
           <input
             data-testid="setting-cap"
@@ -398,7 +423,7 @@ function Settings({ sheetId }: { sheetId: string }) {
           <span data-testid="settings-error" role="alert">
             A clerk limit is blank (no limit) or an amount of 0.00 or more with up to two decimals; a
             floor is an amount of 0.00 or more with up to two decimals; terms (the sheet's or a grade's) are a whole number of days, 0 or more; a late percent is 0.00 or more with up to two
-            decimals; a from-date is blank (the sheet's today) or a date YYYY-MM-DD; a policy date is blank (the sheet's today) or a date YYYY-MM-DD; period numbering from is blank (off) or a date YYYY-MM-DD; a cap is blank (no cap) or an amount of 0.00 or more with up to two decimals; a proof threshold is blank (none) or an amount of 0.00 or more with up to two decimals; a permission is blank (the standing rule) or a comma separated list of clerk and steward.
+            decimals; a from-date is blank (the sheet's today) or a date YYYY-MM-DD; a policy date is blank (the sheet's today) or a date YYYY-MM-DD; period numbering from is blank (off) or a date YYYY-MM-DD; grace days are blank (off) or a whole number of days, 0 or more; a cap is blank (no cap) or an amount of 0.00 or more with up to two decimals; a proof threshold is blank (none) or an amount of 0.00 or more with up to two decimals; a permission is blank (the standing rule) or a comma separated list of clerk and steward.
           </span>
         )}
       </form>
