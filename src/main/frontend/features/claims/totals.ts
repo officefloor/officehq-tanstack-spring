@@ -1,7 +1,10 @@
 import { liveClaims, usePeople } from '../people/people';
+import type { Person } from '../people/people';
 import { useRates } from '../rates/rates';
+import type { Rate } from '../rates/rates';
 import { useSheetToday } from '../sheet/sheet';
-import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
+import { capCents, floorCents, lateTerms as lateTermsOf, useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
+import type { Settings } from '../settings/settings';
 import { cappedCents, claimDueCents, counts, overdue, personDueCents, settledOpenCents, useClaims, useSheetTags } from './claims';
 import type { Claim } from './claims';
 
@@ -27,6 +30,29 @@ export function trimmedSum(figures: bigint[]): bigint {
   return sum - max - min;
 }
 
+// A sheet's due-total and overdue-total from the claims that count: everyone's capped due-total
+// added up (n/a skipped), and everyone's overdue-total added up, each trimmed (see trimmedSum).
+function dueAndOverdue(people: Person[], claims: Claim[], rates: Rate[] | undefined, today: string,
+  floor: ReturnType<typeof floorCents>, lateTerms: ReturnType<typeof lateTermsOf>, cap: bigint | undefined) {
+  const dues = people
+    .map((p) => cappedCents(personDueCents(claims.filter((c) => c.personId === p.id), rates, p.grades, today, floor, lateTerms), cap))
+    .filter((d): d is bigint => d !== undefined);
+  const dueCents = trimmedSum(dues);
+  // Every person's overdue-total is a figure (0 with nothing overdue).
+  const overdueCents = trimmedSum(people.map((p) => overdue(claims.filter((c) => c.personId === p.id), lateTerms, () => p.grades,
+    (c) => claimDueCents(c, rates, p.grades, floor, lateTerms)).cents));
+  return { dueCents, overdueCents };
+}
+
+/** One sheet's people count, due-total and overdue-total exactly as that sheet's own header shows
+ *  them, from the sheet's data as read from the store and the sheet's own today. */
+export function sheetFigures(data: { today: string; people: Person[]; claims: Claim[]; rates: Rate[]; settings: Settings }) {
+  const claims = liveClaims(data.claims, data.people, data.today);
+  const { dueCents, overdueCents } = dueAndOverdue(data.people, claims, data.rates, data.today,
+    floorCents(data.settings), lateTermsOf(data.settings, data.today), capCents(data.settings));
+  return { peopleCount: data.people.length, dueCents, overdueCents };
+}
+
 // The sheet's totals: everyone's due-total added up (a person whose due-total is n/a is skipped),
 // trimmed of the highest and lowest person's figure when three or more have one (see trimmedSum),
 // and the overdue claims that count across everyone. One computation, shared by every panel that
@@ -41,16 +67,10 @@ export function useSheetTotals(sheetId: string) {
   const floor = useFloorCents(sheetId);
   const lateTerms = useLateTerms(sheetId);
   const cap = useCapCents(sheetId);
-  const dues = people
-    .map((p) => cappedCents(personDueCents(claims.filter((c) => c.personId === p.id), rates, p.grades, today, floor, lateTerms), cap))
-    .filter((d): d is bigint => d !== undefined);
-  const dueCents = trimmedSum(dues);
+  const { dueCents, overdueCents } = dueAndOverdue(people, claims, rates, today, floor, lateTerms, cap);
   const grades = new Map(people.map((p) => [p.id, p.grades]));
   const late = overdue(claims.filter((c) => grades.has(c.personId)), lateTerms, (c) => grades.get(c.personId) ?? [],
     (c) => claimDueCents(c, rates, grades.get(c.personId) ?? [], floor, lateTerms));
-  // Every person's overdue-total is a figure (0 with nothing overdue).
-  const overdueCents = trimmedSum(people.map((p) => overdue(claims.filter((c) => c.personId === p.id), lateTerms, () => p.grades,
-    (c) => claimDueCents(c, rates, p.grades, floor, lateTerms)).cents));
   // Everyone's settled- and open-totals simply added up (not trimmed).
   let settledCents = 0n;
   let openCents = 0n;

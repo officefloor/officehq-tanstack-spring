@@ -19,6 +19,10 @@ public interface SheetRepository extends JpaRepository<Sheet, String> {
     @Query("select s.lastClaimNumber from Sheet s where s.id = ?1")
     long lastClaimNumber(String id);
 
+    /** The ids of the sheets naming this one as their parent, in id order. */
+    @Query("select s.id from Sheet s where s.parent = ?1 order by s.id")
+    java.util.List<String> childIds(String id);
+
     /** The sheet, its row locked until the transaction ends. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from Sheet s where s.id = ?1")

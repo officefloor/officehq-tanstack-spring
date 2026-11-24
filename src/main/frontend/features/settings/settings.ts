@@ -220,13 +220,23 @@ export function useRoles(sheetId: string) {
 
 /** The sheet's floor in cents in force on a date (the starting floor until the settings are read). */
 export function useFloorCents(sheetId: string): DatedCents {
-  const floors = useSettings(sheetId).data?.floorFrom;
+  return floorCents(useSettings(sheetId).data);
+}
+
+/** The floor in cents in force on a date, from a sheet's settings (the starting floor while unread). */
+export function floorCents(settings: Settings | undefined): DatedCents {
+  const floors = settings?.floorFrom;
   return (date) => hundredths(valueOn(floors, date, DEFAULT_FLOOR));
 }
 
 /** The sheet's cap in cents; undefined when there is none. */
 export function useCapCents(sheetId: string): bigint | undefined {
-  const cap = useSettings(sheetId).data?.cap;
+  return capCents(useSettings(sheetId).data);
+}
+
+/** The cap in cents from a sheet's settings; undefined when there is none. */
+export function capCents(settings: Settings | undefined): bigint | undefined {
+  const cap = settings?.cap;
   return cap == null ? undefined : hundredths(cap);
 }
 
@@ -234,8 +244,11 @@ export function useCapCents(sheetId: string): bigint | undefined {
  *  a date in hundredths (the starting values until the settings are read); and the rounding policy date
  *  in force (blank: the sheet's today); and each grade's grace days in force on a date. */
 export function useLateTerms(sheetId: string): LateTerms {
-  const settings = useSettings(sheetId).data;
-  const today = useSheetToday();
+  return lateTerms(useSettings(sheetId).data, useSheetToday());
+}
+
+/** The late terms from a sheet's settings and that sheet's today (see useLateTerms). */
+export function lateTerms(settings: Settings | undefined, today: string): LateTerms {
   return {
     today,
     pct: (date) => hundredths(valueOn(settings?.latePctFrom, date, DEFAULT_LATE_PCT)),

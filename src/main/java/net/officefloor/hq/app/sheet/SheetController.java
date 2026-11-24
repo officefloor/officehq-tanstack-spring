@@ -55,6 +55,14 @@ public class SheetController {
         return SheetView.of(service.setToday(id, user.trim(), body.today()));
     }
 
+    /** The sheet's descendants (its children, their children, and so on), each once. */
+    @org.springframework.web.bind.annotation.GetMapping("/{id}/descendants")
+    public java.util.List<SheetView> descendants(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        return service.descendants(id).stream().map(SheetView::of).toList();
+    }
+
     /** Archives the sheet: only a steward may, and only once. */
     @PostMapping("/{id}/archive")
     public SheetView archive(

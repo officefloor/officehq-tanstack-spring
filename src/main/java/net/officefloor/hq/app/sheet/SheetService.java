@@ -90,6 +90,24 @@ public class SheetService {
         return sheets.existsById(id);
     }
 
+    /** The sheet's descendants: its children (the sheets naming it as their parent), their
+     *  children, and so on, each once, as the store holds them now; the sheet itself is left out. */
+    @Transactional(readOnly = true)
+    public java.util.List<Sheet> descendants(String id) {
+        java.util.List<Sheet> found = new java.util.ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>(java.util.List.of(id));
+        java.util.ArrayDeque<String> queue = new java.util.ArrayDeque<>(java.util.List.of(id));
+        while (!queue.isEmpty()) {
+            for (String child : sheets.childIds(queue.poll())) {
+                if (seen.add(child)) {
+                    sheets.findById(child).ifPresent(found::add);
+                    queue.add(child);
+                }
+            }
+        }
+        return found;
+    }
+
     private Sheet create(String id, String user) {
         try {
             // The only place the real clock is read: a new sheet's today starts as the real date.
