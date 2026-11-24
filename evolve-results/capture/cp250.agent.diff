@@ -1,0 +1,179 @@
+diff --git a/src/main/frontend/features/policy/policy.slot.tsx b/src/main/frontend/features/policy/policy.slot.tsx
+index 3facf8e..c861861 100644
+--- a/src/main/frontend/features/policy/policy.slot.tsx
++++ b/src/main/frontend/features/policy/policy.slot.tsx
+@@ -1,6 +1,7 @@
+ import { useState } from 'react';
+ import { useQuery } from '@tanstack/react-query';
+-import { getJson } from '../../api/http';
++import { getJson, getText } from '../../api/http';
++import { saveCsv } from '../export/export.slot';
+ import { ClaimRow } from '../../slots/defs/claimRow';
+ import { SheetMain } from '../../slots/defs/sheetMain';
+ import type { Claim } from '../claims/claims';
+@@ -16,6 +17,7 @@ function PolicyVersion({ sheetId }: { sheetId: string; user: string }) {
+         Policy version: <strong data-testid="policy-version">{settings.data?.policyVersion ?? 0}</strong>
+       </p>
+       <PolicyVersions sheetId={sheetId} />
++      <ExportPolicy sheetId={sheetId} />
+     </section>
+   );
+ }
+@@ -52,6 +54,20 @@ function PolicyVersions({ sheetId }: { sheetId: string }) {
+   );
+ }
+ 
++/** Downloads the sheet's policy versions as CSV, as the server builds them from the store: one
++ *  line per version with its claims' count and the due of those that count, added up. */
++function ExportPolicy({ sheetId }: { sheetId: string }) {
++  const download = async () => {
++    const csv = await getText(`/api/sheets/${encodeURIComponent(sheetId)}/policy-versions/export`);
++    saveCsv(csv, `policy-${sheetId}.csv`);
++  };
++  return (
++    <button type="button" data-testid="export-policy" onClick={() => void download()}>
++      Export policy versions (CSV)
++    </button>
++  );
++}
++
+ /** The policy version in force on a claim's date. */
+ function ClaimPolicy({ sheetId, claim }: { sheetId: string; user: string; person: Person; claim: Claim }) {
+   const settings = useSettings(sheetId);
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index b473cfd..2418dbf 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -107,6 +107,35 @@ public class RollupService {
+                 poolViews.getObject().cutTotals(sheetId, null));
+     }
+ 
++    /** The due of each of the sheet's claims that counts now (see {@link Person#counts}) and has a
++     *  figure, by claim id: its figure plus any late charge, raised to the floor, as its person's
++     *  due-total takes it (the whole claim, before any holders' parts). */
++    @Transactional(readOnly = true)
++    public Map<Long, BigDecimal> claimDues(String sheetId) {
++        Optional<Sheet> sheet = sheets.findById(sheetId);
++        LocalDate today = sheet.map(Sheet::getToday).orElse(null);
++        List<List<Rate>> sheetRates = chain.of(sheetId);
++        List<Claim> all = claims.findBySheetIdOrderByListSeqDescIdDesc(sheetId);
++        Map<Long, Person> peopleById = new java.util.HashMap<>();
++        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
++            peopleById.put(p.getId(), p);
++        }
++        Map<Long, BigDecimal> dues = new java.util.HashMap<>();
++        for (Claim c : all) {
++            Person p = peopleById.get(c.getPersonId());
++            if (p == null || c.isDeferredOn(today) || !p.counts(c, today)) {
++                continue;
++            }
++            String grade = p.gradeOn(c.getDate());
++            BigDecimal figure = figure(c, net.officefloor.hq.app.rate.RateChain.forClaim(sheetRates, grade, c),
++                    rounding(sheet, c, all));
++            if (figure != null) {
++                dues.put(c.getId(), dueOf(sheet, c, grade, figure));
++            }
++        }
++        return dues;
++    }
++
+     /** The sheet's figures as they stood at the end of {@code day}: its people, claims, settings and
+      *  rates as they stood then (see {@link HistoryService}), the day standing in for its today. The
+      *  sheets above it are as they are linked now, each one's rates as of the day. A sheet with
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/PolicyVersionController.java b/src/main/java/net/officefloor/hq/app/sheet/PolicyVersionController.java
+index faaeb06..64fa9d3 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/PolicyVersionController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/PolicyVersionController.java
+@@ -28,4 +28,10 @@ public class PolicyVersionController {
+         LocalDate day = asOf.date().orElse(null);
+         return day != null ? service.versionsAsOf(id, day) : service.versions(id);
+     }
++
++    /** The sheet's policy versions as a CSV file (see {@link PolicyVersionService#csv}). */
++    @GetMapping(value = "/export", produces = "text/csv")
++    public String export(@PathVariable String sheetId) {
++        return service.csv(sheetId.trim());
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/PolicyVersionService.java b/src/main/java/net/officefloor/hq/app/sheet/PolicyVersionService.java
+index b8c1bd0..69defd2 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/PolicyVersionService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/PolicyVersionService.java
+@@ -1,5 +1,7 @@
+ package net.officefloor.hq.app.sheet;
+ 
++import java.math.BigDecimal;
++import java.math.RoundingMode;
+ import java.time.LocalDate;
+ import java.util.Comparator;
+ import java.util.List;
+@@ -8,6 +10,7 @@ import java.util.stream.Collectors;
+ import net.officefloor.hq.app.claim.Claim;
+ import net.officefloor.hq.app.claim.ClaimRepository;
+ import net.officefloor.hq.app.history.HistoryService;
++import net.officefloor.hq.app.rollup.RollupService;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ 
+@@ -24,9 +27,11 @@ public class PolicyVersionService {
+     private final SheetRepository sheetRepository;
+     private final ClaimRepository claimRepository;
+     private final HistoryService history;
++    private final RollupService rollup;
+ 
+     public PolicyVersionService(SheetRepository sheetRepository, ClaimRepository claimRepository,
+-            HistoryService history) {
++            HistoryService history, RollupService rollup) {
++        this.rollup = rollup;
+         this.sheetRepository = sheetRepository;
+         this.claimRepository = claimRepository;
+         this.history = history;
+@@ -50,6 +55,48 @@ public class PolicyVersionService {
+         return count(sheet, history.listAsOf(sheetId, Claim.class, day));
+     }
+ 
++    /** The sheet's policy versions as a CSV file, oldest first: version, from (blank: counts
++     *  always), key, value (blank when not recorded), the count of claims it is the policy version
++     *  of, and the due of those of them that count now added up (two decimals). */
++    @Transactional(readOnly = true)
++    public String csv(String sheetId) {
++        StringBuilder out = new StringBuilder("version,from,key,value,claims,due-total\n");
++        Sheet sheet = sheetRepository.findById(sheetId).orElse(null);
++        if (sheet == null) {
++            return out.toString();
++        }
++        List<Claim> claims = claimRepository.findBySheetIdOrderByListSeqDescIdDesc(sheetId);
++        Map<Long, BigDecimal> dues = rollup.claimDues(sheetId);
++        Map<Integer, Long> counts = new java.util.HashMap<>();
++        Map<Integer, BigDecimal> totals = new java.util.HashMap<>();
++        for (Claim c : claims) {
++            int version = sheet.policyVersionOn(c.getDate());
++            counts.merge(version, 1L, Long::sum);
++            BigDecimal due = dues.get(c.getId());
++            if (due != null) {
++                totals.merge(version, due, BigDecimal::add);
++            }
++        }
++        sheet.getPolicyVersions().stream()
++                .sorted(Comparator.comparingInt(PolicyVersion::getNumber))
++                .forEach(v -> out.append(v.getNumber()).append(',')
++                        .append(v.getFrom() == null ? "" : v.getFrom().toString()).append(',')
++                        .append(csvField(v.getKey())).append(',')
++                        .append(csvField(v.getValue())).append(',')
++                        .append(counts.getOrDefault(v.getNumber(), 0L)).append(',')
++                        .append(totals.getOrDefault(v.getNumber(), BigDecimal.ZERO)
++                                .setScale(2, RoundingMode.HALF_EVEN).toPlainString())
++                        .append('\n'));
++        return out.toString();
++    }
++
++    /** A CSV field: wrapped in double quotes (inner quotes doubled) when it holds a comma, a quote
++     *  or a line break. */
++    private static String csvField(String value) {
++        String v = value == null ? "" : value;
++        return v.matches("(?s).*[\",\r\n].*") ? '"' + v.replace("\"", "\"\"") + '"' : v;
++    }
++
+     private static List<VersionCount> count(Sheet sheet, List<Claim> claims) {
+         Map<Integer, Long> byVersion = claims.stream()
+                 .collect(Collectors.groupingBy(c -> sheet.policyVersionOn(c.getDate()), Collectors.counting()));
