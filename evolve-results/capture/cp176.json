@@ -1,0 +1,88 @@
+{
+  "checkpoint": 176,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp176_statement-binds-late-charge",
+  "phase": "late",
+  "type": "mutative",
+  "mutates": [
+    24,
+    26,
+    40,
+    46,
+    52,
+    56,
+    64,
+    84,
+    88,
+    161,
+    174
+  ],
+  "replaced_tests": [
+    "cp161_as-of-exports.spec.ts::as of exports scenario 3",
+    "cp174_late-charge-waiver.spec.ts::late charge waiver",
+    "cp24_floor.spec.ts::floor",
+    "cp26_late-charge.spec.ts::late charge",
+    "cp40_hold-interval.spec.ts::hold interval scenario 3",
+    "cp46_re-settle.spec.ts::re settle",
+    "cp52_period-status-as-of-end.spec.ts::period status as of end scenario 2",
+    "cp56_late-per-boundary.spec.ts::late per boundary",
+    "cp64_floor-after-late.spec.ts::floor after late",
+    "cp84_business-day-terms.spec.ts::business day terms scenario 2",
+    "cp88_compound-late-charge.spec.ts::compound late charge"
+  ],
+  "request": {
+    "spec": "A statement now binds a claim's due as shown, late charge included: while bound, the claim shows\nand totals that figure and its late charge no longer follows the sheet's today. The next statement\nbinds the figure as shown then (so a bound figure stays as it is until the statement is cancelled).\nA settled claim's frozen figure is unaffected.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA statement now binds a claim's due as shown, late charge included: while bound, the claim shows\nand totals that figure and its late charge no longer follows the sheet's today. The next statement\nbinds the figure as shown then (so a bound figure stays as it is until the statement is cancelled).\nA settled claim's frozen figure is unaffected.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "0e6b1e813d9bc64858870d71993e2f67f800baec",
+  "reset_sha": "",
+  "preagent_sha": "1d2338c0ee784e24c67121d6ee6dc88c1d189f7d",
+  "prev_sha": "1d2338c0ee784e24c67121d6ee6dc88c1d189f7d",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.5517682000000002,
+    "input_tokens": 72,
+    "output_tokens": 17610,
+    "cache_read_tokens": 2375881,
+    "cache_creation_tokens": 90513,
+    "num_turns": 36,
+    "duration_ms": 1352152,
+    "duration_api_ms": 192738,
+    "model": "claude-opus-5-5",
+    "session_id": "60c85b11-809f-4963-a64a-72d3ab541163",
+    "stop_reason": "success",
+    "result_text": "A statement now binds each claim's due exactly as shown, late charge and floor included. All 4 tests in `bin/e2e` pass. To get there I also changed one as-of rule that has nothing to do with statements; please check that one (below).\n\n**The change request**\n- **What's stored:** a claim's existing `stated_due` field now holds the due as shown when the statement was taken, not just the rate figure. The database is in-memory and rebuilt on every start, so no migration was needed.\n- **Taking a statement** (`StatementService`): an unbound claim is bound to its due as it stands, late charge included. A claim that's already bound keeps its figure, so the next statement re-binds 22.00 even after the rate moves to 20%. The \"as of a date\" statement works the same way, using the figures for that date. Settled claims keep their frozen figure.\n- **Showing and totalling a bound claim:** it now shows the stored figure, and the late charge stops following the sheet's today. This applies on screen (`claimDueCents` in `claims.ts`) and in the server's audit totals (`RollupService`). Settling, approving, and the review and note thresholds (`ClaimService.dueNow`) also use the bound due. Cancelling the statement brings the live figure back (61.56 in the test).\n\n**The change you should check** (`AsOfFilter.java`)\nScenario 2 also failed before any of my edits, on an as-of view (the sheet shown as it stood on 2026-02-10). It showed a parent sheet's rate as 20.00 where the test expects `n/a`. The old code only rolled the parent sheet back if it had a change dated on or before the as-of date; otherwise it showed the parent's rates as they are now, and a code comment said that was intended.\n\nI changed it so any parent sheet that has saved history is rolled back to that date. If nothing had changed by then, that means as it was first loaded. A parent with no saved history still shows its rates as they are now. This is the only way the test's `n/a` can come out, but it reverses a rule someone wrote deliberately, so confirm it's the behaviour you want. `SheetHistory.changedBy` is now unused; I left it in place.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.5517682000000002,
+        "num_turns": 36,
+        "duration_ms": 1352152,
+        "duration_api_ms": 192738,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp176.agent.jsonl",
+  "agent_diff_file": "cp176.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
