@@ -1,0 +1,67 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index e193f385..40dbac47 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -80,7 +80,7 @@ public class Claim {
+     private Long listOrder;
+ 
+     /** The claim's due-by: fixed when the claim is created (the terms-th business day after its
+-     *  date, by the terms in force on its date and the sheet's holidays then); it does not move when the terms or the date change later, but a holiday added on or before it re-fixes it (unless SETTLED or VOID). */
++     *  date, by the terms in force on the day it is created - the sheet's today then - and the sheet's holidays then); it does not move when the terms or the date change later, but a holiday added on or before it re-fixes it (unless SETTLED or VOID). */
+     @Column(name = "due_by", nullable = false)
+     private LocalDate dueBy;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index df1cf04e..9d6e952c 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -133,9 +133,10 @@ public class ClaimService {
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         Person person = people.findByIdAndSheetId(personId, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+-        // A claim belongs to the period containing its due-by: the terms-th business day after its date.
++        // A claim belongs to the period containing its due-by: the terms-th business day after its date,
++        // by the terms in force on the day it is created (the sheet's today).
+         LocalDate claimDate = date != null ? date : today;
+-        int fixedTerms = termsFor(sheet, person, claimDate);
++        int fixedTerms = termsFor(sheet, person, sheet.getToday());
+         LocalDate fixedDueBy = holidays.businessDayAfter(sheetId, claimDate, fixedTerms);
+         periods.requireOpenOn(sheetId, fixedDueBy);
+         requireNotRetiredOn(person, claimDate);
+@@ -146,7 +147,7 @@ public class ClaimService {
+         Claim claim = new Claim(sheetId, personId, scaled(amount), claimDate, note(note));
+         claim.setRef(ref);
+         claim.setTags(tags);
+-        // The due-by is fixed now, from the terms in force on the claim's date.
++        // The due-by is fixed now, from the terms in force on the day the claim is created.
+         claim.setDueBy(fixedDueBy);
+         claim.setTerms(fixedTerms);
+         claim.setCorrects(corrects);
+@@ -987,7 +988,7 @@ public class ClaimService {
+     /** Splits an amount off an OPEN claim: the claim keeps the rest of its amount and loses any
+      *  figure a statement bound it to; a new OPEN claim with the split-off amount, the same date and
+      *  note, the next number, opened by the user and with a due-by fixed now from the terms in force
+-     *  on the date, is listed as its person's newest claim, naming the original as split-from.
++     *  on the sheet's today (the day it is created), is listed as its person's newest claim, naming the original as split-from.
+      *  Refuses (409) an amount not above 0.00 and below the claim's amount, a claim not OPEN or
+      *  deferred, a claim dated in a closed period, and a user whose role may not open a claim. */
+     @Transactional
+@@ -1016,7 +1017,7 @@ public class ClaimService {
+         claim.setStatedDue(null);
+         Claim original = claims.saveAndFlush(claim);
+         Claim split = new Claim(sheetId, claim.getPersonId(), part, claim.getDate(), claim.getNote());
+-        split.setTerms(termsFor(sheet, person, split.getDate()));
++        split.setTerms(termsFor(sheet, person, sheet.getToday()));
+         split.setDueBy(holidays.businessDayAfter(sheetId, split.getDate(), split.getTerms()));
+         split.setStatus(ClaimStatus.OPEN);
+         split.setNumber(nextNumber(sheet, user, split.getDueBy()));
+@@ -1294,7 +1295,8 @@ public class ClaimService {
+ 
+     /** The terms a new claim's due-by is fixed with (its due-by being the terms-th business day after
+      *  its date, skipping Saturdays, Sundays and the sheet's holidays now): the first of the person's
+-     *  own terms, the terms of their grade and the sheet's terms, each as in force on the date. */
++     *  own terms, the terms of the grade they have on the day and the sheet's terms, each as in force
++     *  on that day: the day the claim is created (the sheet's today then). */
+     private static int termsFor(Sheet sheet, Person person, LocalDate date) {
+         Integer own = person.termsOn(date);
+         return own != null ? own : sheet.termsFor(person.gradeOn(date), date);
