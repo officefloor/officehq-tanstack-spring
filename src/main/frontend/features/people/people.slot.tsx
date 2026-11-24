@@ -739,9 +739,10 @@ function PasteClaims({ sheetId }: { sheetId: string }) {
 }
 
 // The import box: lines of name,grade,terms,contact (terms and contact may be absent or blank) each
-// add a person, in order, as the person form would. The server checks every line with the form's
+// add a person, in order, as the person form would — or, when the name matches a person on the sheet
+// (by name or alias), update that person as the form would. The server checks every line with the form's
 // rules first (a name or contact repeated within the import is refused too): one bad line refuses
-// the whole import, showing the box's error. Shows how many were added; cleared while it runs.
+// the whole import, showing the box's error. Shows how many were added and updated; cleared while it runs.
 function ImportPeople({ sheetId }: { sheetId: string }) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
@@ -785,11 +786,13 @@ function ImportPeople({ sheetId }: { sheetId: string }) {
         <>
           {' Added '}
           <span data-testid="import-added">{result.added}</span>
+          {', updated '}
+          <span data-testid="import-updated">{result.updated}</span>
         </>
       )}
       {run.isError && (
         <span data-testid="import-error" role="alert">
-          Nothing was imported: every line needs a name not already in use (nor repeated in the import), a grade
+          Nothing was imported: every line needs a name not repeated in the import, a grade
           of A, B or C, terms (if any) of a whole number of days, and a contact (if any) not already in use.
         </span>
       )}

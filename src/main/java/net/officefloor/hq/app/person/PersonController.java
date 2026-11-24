@@ -140,8 +140,8 @@ public class PersonController {
         return new BulkGradeResult(bulkGrade.grade(sheetId, user.trim(), body.ids(), body.grade(), body.from()));
     }
 
-    /** Adds a person per imported line, in order, as the person form would, or none when any line
-     *  is refused. */
+    /** Adds a person per imported line, in order, as the person form would (or updates the person on
+     *  the sheet the line names), or changes none when any line is refused. */
     @PostMapping("/import")
     public ImportPeopleService.Result importPeople(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,

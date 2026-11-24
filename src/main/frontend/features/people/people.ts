@@ -229,7 +229,7 @@ export function bulkGradePeople(sheetId: string, ids: number[], grade: string, f
 }
 
 /** How many people an import added. */
-export type ImportResult = { added: number };
+export type ImportResult = { added: number; updated: number };
 
 /** Adds a person per pasted line (name,grade,terms,contact), in order, or none when any line is refused. */
 export function importPeople(sheetId: string, text: string, user: string): Promise<ImportResult> {

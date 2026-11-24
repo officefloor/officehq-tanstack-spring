@@ -13,15 +13,17 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /** The people import box: lines of {@code name,grade,terms,contact} (terms and contact may be absent
- *  or blank), each a person added as the person form would add them. Every line is checked with the
+ *  or blank), each a person added as the person form would add them, or, when the name matches a person on the
+ *  sheet (by name or alias, as names are compared), that person updated as the person form would:
+ *  their grade recorded from the sheet's today, their terms and contact set when the line gives them. Every line is checked with the
  *  person form's rules first, and a name or contact repeated within the paste is refused; the whole
  *  import is one change, so one refused line refuses it all and (audit being written on commit)
  *  records nothing. */
 @Service
 public class ImportPeopleService {
 
-    /** How many people the import added. */
-    public record Result(int added) {}
+    /** How many people the import added, and how many it updated. */
+    public record Result(int added, int updated) {}
 
     private final SheetService sheets;
     private final PersonService people;
@@ -41,8 +43,9 @@ public class ImportPeopleService {
     @Transactional
     public Result importPeople(String sheetId, String user, String text) {
         sheets.lock(sheetId, user);
-        List<PersonController.PersonRequest> lines = new ArrayList<>();
+        List<Line> lines = new ArrayList<>();
         Set<String> names = new HashSet<>();
+        Set<Long> matched = new HashSet<>();
         Set<String> contacts = new HashSet<>();
         int number = 0;
         for (String raw : text.split("\\r?\\n|\\r")) {
@@ -55,9 +58,12 @@ public class ImportPeopleService {
             if (!names.add(name.toUpperCase(Locale.ROOT))) {
                 throw refused(HttpStatus.CONFLICT, "line " + number + ": name repeated in the import");
             }
-            if (personRepository.existsBySheetIdAndNameIgnoreCase(sheetId, name)
-                    || aliases.existsBySheetIdAndAliasIgnoreCase(sheetId, name)
-                    || people.usedInTree(sheetId, name)) {
+            Person existing = people.findByNameOrAlias(sheetId, name).orElse(null);
+            if (existing != null) {
+                if (!matched.add(existing.getId())) {
+                    throw refused(HttpStatus.CONFLICT, "line " + number + ": person repeated in the import");
+                }
+            } else if (people.usedInTree(sheetId, name)) {
                 throw refused(HttpStatus.CONFLICT, "line " + number + ": name already in use on this sheet");
             }
             String contact = PersonService.contactKey(p.contact());
@@ -65,20 +71,38 @@ public class ImportPeopleService {
                 if (!contacts.add(contact)) {
                     throw refused(HttpStatus.CONFLICT, "line " + number + ": contact repeated in the import");
                 }
-                if (personRepository.existsBySheetIdAndContact(sheetId, contact)) {
+                boolean taken = existing == null
+                        ? personRepository.existsBySheetIdAndContact(sheetId, contact)
+                        : personRepository.existsBySheetIdAndContactAndIdNot(sheetId, contact, existing.getId());
+                if (taken) {
                     throw refused(HttpStatus.CONFLICT, "line " + number + ": contact already in use on this sheet");
                 }
             }
-            lines.add(p);
+            lines.add(new Line(p, existing));
         }
         if (lines.isEmpty()) {
             throw refused(HttpStatus.BAD_REQUEST, "nothing to import");
         }
-        for (PersonController.PersonRequest p : lines) {
-            people.add(sheetId, user, p.name(), p.grade(), p.terms(), p.contact());
+        int added = 0;
+        int updated = 0;
+        for (Line line : lines) {
+            PersonController.PersonRequest p = line.request();
+            if (line.existing() == null) {
+                people.add(sheetId, user, p.name(), p.grade(), p.terms(), p.contact());
+                added++;
+            } else {
+                Person e = line.existing();
+                people.update(sheetId, user, e.getId(), e.getName(), p.grade(), null,
+                        p.terms() != null ? p.terms() : e.getTerms(),
+                        p.contact() != null ? p.contact() : e.getContact(), null);
+                updated++;
+            }
         }
-        return new Result(lines.size());
+        return new Result(added, updated);
     }
+
+    /** A parsed line, and the person on the sheet it names (null: a new person). */
+    private record Line(PersonController.PersonRequest request, Person existing) {}
 
     private PersonController.PersonRequest parse(int number, String raw) {
         String[] f = raw.split(",", -1);
