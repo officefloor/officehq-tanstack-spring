@@ -1,0 +1,336 @@
+diff --git a/src/main/frontend/features/pendingsla/pendingSla.slot.tsx b/src/main/frontend/features/pendingsla/pendingSla.slot.tsx
+new file mode 100644
+index 0000000..fd7b644
+--- /dev/null
++++ b/src/main/frontend/features/pendingsla/pendingSla.slot.tsx
+@@ -0,0 +1,18 @@
++import { ClaimRow } from '../../slots/defs/claimRow';
++import type { Claim } from '../claims/claims';
++import type { Person } from '../people/people';
++import { useSheetToday } from '../sheet/sheetToday';
++import { isPendingLate, usePendingSla } from './pendingSla';
++
++/** Whether the claim is pending late under the sheet's pending SLA. */
++function ClaimPendingLate({ sheetId, user, claim }: { sheetId: string; user: string; person: Person; claim: Claim }) {
++  const sla = usePendingSla(sheetId);
++  const today = useSheetToday(sheetId, user);
++  return (
++    <span>
++      pending late <span data-testid="claim-pending-late">{isPendingLate(claim, sla, today) ? 'yes' : 'no'}</span>
++    </span>
++  );
++}
++
++export const contribution = ClaimRow.fill({ order: 32, Component: ClaimPendingLate });
+diff --git a/src/main/frontend/features/pendingsla/pendingSla.ts b/src/main/frontend/features/pendingsla/pendingSla.ts
+new file mode 100644
+index 0000000..7259f20
+--- /dev/null
++++ b/src/main/frontend/features/pendingsla/pendingSla.ts
+@@ -0,0 +1,26 @@
++import type { Claim } from '../claims/claims';
++import { useSettings } from '../roles/roles';
++import { addDays } from '../terms/terms';
++
++/** A claim's pending day: the sheet's today when it last went to PENDING (from its status log), or
++ *  null when it never did. */
++export function pendingDay(claim: Claim): string | null {
++  let day: string | null = null;
++  for (const l of claim.log) {
++    if (l.status === 'PENDING') day = l.on;
++  }
++  return day;
++}
++
++/** Whether a claim is pending late: PENDING with its pending day plus the pending SLA (days)
++ *  before the sheet's today. With no SLA (null) no claim is late. */
++export function isPendingLate(claim: Claim, sla: number | null | undefined, today: string): boolean {
++  if (sla === null || sla === undefined || today === '' || claim.status !== 'PENDING') return false;
++  const day = pendingDay(claim);
++  return day !== null && addDays(day, sla) < today;
++}
++
++/** The sheet's pending SLA in days, or null when none. */
++export function usePendingSla(sheetId: string): number | null {
++  return useSettings(sheetId).data?.pendingSla ?? null;
++}
+diff --git a/src/main/frontend/features/roles/roles.slot.tsx b/src/main/frontend/features/roles/roles.slot.tsx
+index 0357b4c..7d0822e 100644
+--- a/src/main/frontend/features/roles/roles.slot.tsx
++++ b/src/main/frontend/features/roles/roles.slot.tsx
+@@ -13,7 +13,7 @@ import type { RoleView, Settings } from './roles';
+ /** A setting's field: null until the field is taken up (focused or typed in), showing the value in
+  *  force until then; a save sends only the settings that were taken up. */
+ type Edits = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null;
+-  periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; maxOpen: string | null; scoreMid: string | null; scoreHigh: string | null; scoreLog: string | null; fiscalStartMonth: string | null; pot: string | null; alertThreshold: string | null; proofKinds: string | null; defaultGrade: string | null; parent: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; rounding: string | null;
++  periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; pendingSla: string | null; maxOpen: string | null; scoreMid: string | null; scoreHigh: string | null; scoreLog: string | null; fiscalStartMonth: string | null; pot: string | null; alertThreshold: string | null; proofKinds: string | null; defaultGrade: string | null; parent: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; rounding: string | null;
+   /** Each grade's own terms as entered (blank: the grade uses the sheet's terms). */
+   gradeTerms: Record<string, string | null>;
+   /** Each grade's grace days as entered (blank: none). */
+@@ -28,9 +28,9 @@ type Edits = { clerkLimit: string | null; floor: string | null; terms: string |
+    *  cap, proof-threshold, note-threshold, review-threshold, rounding); blank: from the sheet's today. */
+   from: Record<string, string> };
+ const UNEDITED: Edits = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null,
+-  periodNumberingFrom: null, entryDate: null, graceDays: null, escalateAfter: null, reviewSla: null, maxOpen: null, scoreMid: null, scoreHigh: null, scoreLog: null, fiscalStartMonth: null, pot: null, alertThreshold: null, proofKinds: null, defaultGrade: null, parent: null, cap: null, proofThreshold: null, noteThreshold: null, reviewThreshold: null, rounding: null, gradeTerms: {}, gradeGrace: {}, gradeProof: {}, gradeClerk: {}, perms: {}, from: {} };
++  periodNumberingFrom: null, entryDate: null, graceDays: null, escalateAfter: null, reviewSla: null, pendingSla: null, maxOpen: null, scoreMid: null, scoreHigh: null, scoreLog: null, fiscalStartMonth: null, pot: null, alertThreshold: null, proofKinds: null, defaultGrade: null, parent: null, cap: null, proofThreshold: null, noteThreshold: null, reviewThreshold: null, rounding: null, gradeTerms: {}, gradeGrace: {}, gradeProof: {}, gradeClerk: {}, perms: {}, from: {} };
+ type Send = { clerkLimit?: string | null; floor?: string; terms?: number; latePct?: string; policyDate?: string | null;
+-  periodNumberingFrom?: string | null; entryDate?: string | null; graceDays?: number | null; escalateAfter?: number | null; reviewSla?: number | null; maxOpen?: number | null; scoreMid?: number | null; scoreHigh?: number | null; scoreLog?: string; fiscalStartMonth?: number; pot?: string | null; alertThreshold?: string | null; proofKinds?: string | null; defaultGrade?: string | null; parent?: string | null; cap?: string | null; proofThreshold?: string | null; noteThreshold?: string | null; reviewThreshold?: string | null; rounding?: string | null; gradeTerms?: Record<string, number | null>; gradeGrace?: Record<string, number | null>;
++  periodNumberingFrom?: string | null; entryDate?: string | null; graceDays?: number | null; escalateAfter?: number | null; reviewSla?: number | null; pendingSla?: number | null; maxOpen?: number | null; scoreMid?: number | null; scoreHigh?: number | null; scoreLog?: string; fiscalStartMonth?: number; pot?: string | null; alertThreshold?: string | null; proofKinds?: string | null; defaultGrade?: string | null; parent?: string | null; cap?: string | null; proofThreshold?: string | null; noteThreshold?: string | null; reviewThreshold?: string | null; rounding?: string | null; gradeTerms?: Record<string, number | null>; gradeGrace?: Record<string, number | null>;
+   gradeProof?: Record<string, string | null>;
+   gradeClerk?: Record<string, string | null>;
+   /** Each action's roles to save (blank: the standing rule). */
+@@ -160,6 +160,11 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
+         const sent = send.reviewSla === null ? '' : String(send.reviewSla);
+         setEdits((prev) => (prev.reviewSla !== null && prev.reviewSla.trim() === sent ? { ...prev, reviewSla: null } : prev));
+       }
++      if (send.pendingSla !== undefined) {
++        saved = await postJson<Settings>(`${base}/pending-sla`, { user, value: send.pendingSla });
++        const sent = send.pendingSla === null ? '' : String(send.pendingSla);
++        setEdits((prev) => (prev.pendingSla !== null && prev.pendingSla.trim() === sent ? { ...prev, pendingSla: null } : prev));
++      }
+       if (send.maxOpen !== undefined) {
+         saved = await postJson<Settings>(`${base}/max-open`, { user, value: send.maxOpen });
+         const sent = send.maxOpen === null ? '' : String(send.maxOpen);
+@@ -327,6 +332,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
+ 
+   const maxOpenShown = settings?.maxOpen === null || settings?.maxOpen === undefined ? '' : String(settings.maxOpen);
+   const reviewSlaShown = settings?.reviewSla === null || settings?.reviewSla === undefined ? '' : String(settings.reviewSla);
++  const pendingSlaShown = settings?.pendingSla === null || settings?.pendingSla === undefined ? '' : String(settings.pendingSla);
+ 
+   const scoreMidShown = settings?.scoreMid === null || settings?.scoreMid === undefined ? '' : String(settings.scoreMid);
+ 
+@@ -482,6 +488,14 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
+       }
+       send.reviewSla = value === '' ? null : Number(value);
+     }
++    if (edits.pendingSla !== null) {
++      const value = edits.pendingSla.trim();
++      if (value !== '' && !DAYS.test(value)) {
++        setError('Enter the pending SLA as a whole number of days, 0 or more, or leave it blank for none.');
++        return;
++      }
++      send.pendingSla = value === '' ? null : Number(value);
++    }
+     if (edits.maxOpen !== null) {
+       const value = edits.maxOpen.trim();
+       if (value !== '' && !/^\d{1,6}$/.test(value)) {
+@@ -635,6 +649,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
+       send.graceDays === undefined &&
+       send.escalateAfter === undefined &&
+       send.reviewSla === undefined &&
++      send.pendingSla === undefined &&
+       send.maxOpen === undefined &&
+       send.scoreMid === undefined &&
+       send.scoreHigh === undefined &&
+@@ -851,6 +866,19 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
+         <span>
+           now: <span data-testid="setting-review-sla-current">{reviewSlaShown}</span>
+         </span>{' '}
++        <label>
++          Pending SLA (days a claim may wait in PENDING; blank: none){' '}
++          <input
++            data-testid="setting-pending-sla"
++            inputMode="numeric"
++            value={edits.pendingSla ?? pendingSlaShown}
++            onFocus={() => edits.pendingSla === null && change({ pendingSla: pendingSlaShown })}
++            onChange={(e) => change({ pendingSla: e.target.value })}
++          />
++        </label>{' '}
++        <span>
++          now: <span data-testid="setting-pending-sla-current">{pendingSlaShown}</span>
++        </span>{' '}
+         <label>
+           Max open claims per person (OPEN or PENDING; blank: none){' '}
+           <input
+diff --git a/src/main/frontend/features/roles/roles.ts b/src/main/frontend/features/roles/roles.ts
+index d76373e..33e14f9 100644
+--- a/src/main/frontend/features/roles/roles.ts
++++ b/src/main/frontend/features/roles/roles.ts
+@@ -24,6 +24,9 @@ export type Settings = { clerkLimit: string | null; roles: RoleView[]; floor: st
+   /** The review SLA in days, or null when blank (none): a claim in REVIEW whose review day plus
+    *  these days is before the sheet's today is late for review. Not dated. */
+   reviewSla?: number | null;
++  /** The pending SLA in days, or null when blank (none): a PENDING claim whose pending day plus
++   *  these days is before the sheet's today is pending late. Not dated. */
++  pendingSla?: number | null;
+   /** The most OPEN or PENDING claims a person may hold at once, or null when blank (none). Not dated. */
+   maxOpen?: number | null;
+   /** The mid score threshold (a whole number), or null when blank. Not dated. */
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index ec3ee26..af2e0ab 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -11,6 +11,7 @@ import { useSheetToday } from '../sheet/sheetToday';
+ import { useLate } from '../terms/terms';
+ import { useVoidReasons } from '../voidreasons/voidReasons';
+ import { isReviewLate, useReviewSla } from '../reviewsla/reviewSla';
++import { isPendingLate, usePendingSla } from '../pendingsla/pendingSla';
+ 
+ /** Every claim status the summary counts, in order. */
+ export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'] as const;
+@@ -39,6 +40,7 @@ function Summary({ sheetId, user }: { sheetId: string; user: string }) {
+   const cap = useCap(sheetId);
+   const voidReasons = useVoidReasons(sheetId).data ?? [];
+   const reviewSla = useReviewSla(sheetId);
++  const pendingSla = usePendingSla(sheetId);
+ 
+   const active = people.filter((p) => !p.retired);
+   // Each period's due-total in hundredths, and its change from the period starting just before it.
+@@ -120,6 +122,12 @@ function Summary({ sheetId, user }: { sheetId: string; user: string }) {
+               {claims.filter((c) => isReviewLate(c, reviewSla, today)).length}
+             </td>
+           </tr>
++          <tr data-testid="summary-pending-late">
++            <td>PENDING late</td>
++            <td data-testid="summary-pending-late-count">
++              {claims.filter((c) => isPendingLate(c, pendingSla, today)).length}
++            </td>
++          </tr>
+         </tbody>
+       </table>
+       <table data-testid="summary-void-reasons">
+diff --git a/src/main/java/net/officefloor/hq/app/role/RoleController.java b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+index bf3e72e..eea6f94 100644
+--- a/src/main/java/net/officefloor/hq/app/role/RoleController.java
++++ b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+@@ -165,6 +165,12 @@ public class RoleController {
+             @Min(0) @Max(36500) Integer value) {
+     }
+ 
++    /** The pending SLA as entered: a whole number of days, 0 or more, or null (blank) for none. */
++    public record PendingSlaRequest(
++            @NotBlank @Size(max = 200) String user,
++            @Min(0) @Max(36500) Integer value) {
++    }
++
+     /** The maximum of open claims per person as entered: a whole number, or null (blank) for none. */
+     public record MaxOpenRequest(
+             @NotBlank @Size(max = 200) String user,
+@@ -267,7 +273,8 @@ public class RoleController {
+      *  {@code scoreMid} the mid score threshold, or null when blank;
+      *  {@code scoreHigh} the high score threshold, or null when blank;
+      *  {@code scoreLog} "on" while the score log switch is on, else null (blank);
+-     *  {@code maxOpen} the most OPEN or PENDING claims a person may hold, or null when blank (none). */
++     *  {@code maxOpen} the most OPEN or PENDING claims a person may hold, or null when blank (none);
++     *  {@code pendingSla} the pending SLA in days, or null when blank (none). */
+     public record SettingsView(String clerkLimit, List<RoleView> roles, String floor, int terms, String latePct,
+             LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
+             Map<String, List<DatedValue>> dated, String proofThreshold, Map<String, String> permissions,
+@@ -275,7 +282,7 @@ public class RoleController {
+             Map<String, String> gradeProofThreshold, String pot, String parent, int fiscalStartMonth,
+             String alertThreshold, String rounding, String reviewThreshold, Integer escalateAfter,
+             Integer reviewSla, String proofKinds, String defaultGrade, Map<String, String> gradeClerkLimit,
+-            Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen) {
++            Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen, Integer pendingSla) {
+     }
+ 
+     /** A dated setting's value from its from-date: two decimals for money and percents, whole days
+@@ -338,7 +345,8 @@ public class RoleController {
+                 service.scoreMid(id),
+                 service.scoreHigh(id),
+                 service.scoreLog(id) ? "on" : null,
+-                service.maxOpen(id));
++                service.maxOpen(id),
++                service.pendingSla(id));
+     }
+ 
+     /** The sheet's settings as they stood at the end of {@code day}, each in force on that day. */
+@@ -406,7 +414,8 @@ public class RoleController {
+                 s.getScoreMid(),
+                 s.getScoreHigh(),
+                 s.isScoreLog() ? "on" : null,
+-                s.getMaxOpen());
++                s.getMaxOpen(),
++                s.getPendingSla());
+     }
+ 
+     private Map<String, String> permissions(String sheetId) {
+@@ -636,6 +645,12 @@ public class RoleController {
+         return settings(sheetId);
+     }
+ 
++    @PostMapping("/settings/pending-sla")
++    public SettingsView setPendingSla(@PathVariable String sheetId, @Valid @RequestBody PendingSlaRequest request) {
++        service.setPendingSla(sheetId.trim(), request.user().trim(), request.value());
++        return settings(sheetId);
++    }
++
+     @PostMapping("/settings/max-open")
+     public SettingsView setMaxOpen(@PathVariable String sheetId, @Valid @RequestBody MaxOpenRequest request) {
+         service.setMaxOpen(sheetId.trim(), request.user().trim(), request.value());
+diff --git a/src/main/java/net/officefloor/hq/app/role/RoleService.java b/src/main/java/net/officefloor/hq/app/role/RoleService.java
+index 207ab1d..007babd 100644
+--- a/src/main/java/net/officefloor/hq/app/role/RoleService.java
++++ b/src/main/java/net/officefloor/hq/app/role/RoleService.java
+@@ -389,6 +389,23 @@ public class RoleService {
+         return saved;
+     }
+ 
++    /** The sheet's pending SLA in days, or null when blank (none). */
++    @Transactional(readOnly = true)
++    public Integer pendingSla(String sheetId) {
++        return sheetRepository.findById(sheetId).map(Sheet::getPendingSla).orElse(null);
++    }
++
++    /** Set the sheet's pending SLA; null (blank) is none. */
++    @Transactional
++    public Sheet setPendingSla(String sheetId, String user, Integer days) {
++        Sheet sheet = sheets.lock(sheetId, user);
++        sheet.setPendingSla(days);
++        Sheet saved = sheetRepository.saveAndFlush(sheet);
++        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=pending-sla value="
++                + (days == null ? "" : days.toString()));
++        return saved;
++    }
++
+     /** The most OPEN or PENDING claims a person may hold at once, or null when blank (none). */
+     @Transactional(readOnly = true)
+     public Integer maxOpen(String sheetId) {
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 6bcb667..ecec238 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -155,6 +155,11 @@ public class Sheet {
+     @Column(name = "review_sla")
+     private Integer reviewSla;
+ 
++    /** Pending SLA in days: a PENDING claim whose pending day plus these days is before the sheet's
++     *  today is pending late; null (blank) means none. Not dated. */
++    @Column(name = "pending_sla")
++    private Integer pendingSla;
++
+     /** The most OPEN or PENDING claims a person may hold at once; null (blank) is none. Not dated. */
+     @Column(name = "max_open")
+     private Integer maxOpen;
+@@ -238,6 +243,7 @@ public class Sheet {
+         copy.graceDays = graceDays;
+         copy.escalateAfter = escalateAfter;
+         copy.reviewSla = reviewSla;
++        copy.pendingSla = pendingSla;
+         copy.maxOpen = maxOpen;
+         copy.scoreMid = scoreMid;
+         copy.scoreHigh = scoreHigh;
+@@ -539,6 +545,14 @@ public class Sheet {
+         this.reviewSla = reviewSla;
+     }
+ 
++    public Integer getPendingSla() {
++        return pendingSla;
++    }
++
++    public void setPendingSla(Integer pendingSla) {
++        this.pendingSla = pendingSla;
++    }
++
+     public Integer getMaxOpen() {
+         return maxOpen;
+     }
+diff --git a/src/main/resources/db/migration/V120__pending_sla.sql b/src/main/resources/db/migration/V120__pending_sla.sql
+new file mode 100644
+index 0000000..265eb8b
+--- /dev/null
++++ b/src/main/resources/db/migration/V120__pending_sla.sql
+@@ -0,0 +1,3 @@
++-- Pending SLA in days (null: none), not dated: a PENDING claim whose pending day (the sheet's today
++-- when it last went to PENDING, kept in its status log) plus these days is before the sheet's today is late.
++ALTER TABLE sheet ADD COLUMN pending_sla INTEGER;
