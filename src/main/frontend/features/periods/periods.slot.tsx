@@ -8,7 +8,7 @@ import { usePeople } from '../people/people';
 import { fromCents, useRates } from '../rates/rates';
 import { useFloorCents, useLateTerms } from '../settings/settings';
 import { useClaims } from '../claims/claims';
-import { importOpenings, addPeriod, generatePeriods, generateFiscalYear, closePeriod, softClosePeriod, reopenPeriod, lockPeriod, periodDueCents, periodsKey, usePeriods, type Period, type PeriodInput, type GenerateInput, type OpeningsResult } from './periods';
+import { importOpenings, addPeriod, generatePeriods, generateFiscalYear, generateQuarters, closePeriod, softClosePeriod, reopenPeriod, lockPeriod, periodDueCents, periodsKey, usePeriods, type Period, type PeriodInput, type GenerateInput, type OpeningsResult } from './periods';
 import { useSheetToday } from '../sheet/sheet';
 
 const EMPTY: PeriodInput = { name: '', from: '', to: '', cap: '' };
@@ -39,10 +39,12 @@ function Periods({ sheetId }: { sheetId: string }) {
   const submitOnce = useSubmitOnce();
   const [gen, setGen] = useState<GenerateInput>({ from: '', to: '' });
   const [fyYear, setFyYear] = useState('');
-  // Both generate buttons share the count shown and the error: either press clears the other's.
+  const [qYear, setQYear] = useState('');
+  // The generate buttons share the count shown and the error: either press clears the other's.
   const generate = useMutation({
-    mutationFn: (g: GenerateInput | { year: string }) =>
-      'year' in g ? generateFiscalYear(sheetId, g.year, user) : generatePeriods(sheetId, g, user),
+    mutationFn: (g: GenerateInput | { year: string } | { quarters: string }) =>
+      'quarters' in g ? generateQuarters(sheetId, g.quarters, user)
+        : 'year' in g ? generateFiscalYear(sheetId, g.year, user) : generatePeriods(sheetId, g, user),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
     },
@@ -142,10 +144,34 @@ function Periods({ sheetId }: { sheetId: string }) {
         >
           Generate fiscal year
         </button>{' '}
+        <label>
+          Quarters of year{' '}
+          <input
+            data-testid="period-generate-quarters-year"
+            inputMode="numeric"
+            placeholder="yyyy"
+            value={qYear}
+            onChange={(e) => {
+              setQYear(e.target.value);
+              generate.reset();
+            }}
+          />
+        </label>{' '}
+        <button
+          type="button"
+          data-testid="period-generate-quarters"
+          disabled={generate.isPending}
+          onClick={() => {
+            generate.reset();
+            generate.mutate({ quarters: qYear });
+          }}
+        >
+          Generate quarters
+        </button>{' '}
         Made: <span data-testid="period-generated">{generate.isSuccess ? String(generate.data.count) : ''}</span>
         {generate.isError && (
           <span data-testid="period-generate-error" role="alert">
-            The to-date must be on or after the from-date, and a fiscal year is a year like 2026.
+            The to-date must be on or after the from-date, and a fiscal year or a quarters year is a year like 2026.
           </span>
         )}
       </form>

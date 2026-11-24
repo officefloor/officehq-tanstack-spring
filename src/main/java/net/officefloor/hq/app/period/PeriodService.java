@@ -125,6 +125,29 @@ public class PeriodService {
         return generate(sheetId, user, first, first.plusYears(1).minusDays(1));
     }
 
+    /** Generates the four calendar quarters of the year, named yyyy-Q1 to yyyy-Q4, each from the
+     *  first day of its first month to the last day of its third, as the period form would add it.
+     *  A quarter whose name is already a period, or whose days overlap a period, is left out; the
+     *  others are still made. Returns those made. */
+    @Transactional
+    public List<Period> generateQuarters(String sheetId, String user, int year) {
+        sheets.lock(sheetId, user);
+        List<Period> made = new java.util.ArrayList<>();
+        for (int q = 1; q <= 4; q++) {
+            String name = String.format("%04d-Q%d", year, q);
+            LocalDate first = LocalDate.of(year, 3 * q - 2, 1);
+            LocalDate end = first.plusMonths(3).minusDays(1);
+            if (periods.existsBySheetIdAndNameIgnoreCase(sheetId, name) || periods.overlaps(sheetId, first, end)) {
+                continue;
+            }
+            Period saved = periods.saveAndFlush(new Period(sheetId, name, first, end));
+            audit.recordChange("PERIOD_ADDED sheet=" + sheetId + " by=" + user + " period=" + saved.getName()
+                    + " from=" + saved.getFromDate() + " to=" + saved.getToDate());
+            made.add(saved);
+        }
+        return made;
+    }
+
     /** Closes the period, fixing every person's due-total for it as it stands now (the due of their
      *  counted claims due by a day in it) and the period's due-total: their sum. Refused when the period is already closed. */
     @Transactional

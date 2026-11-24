@@ -68,6 +68,15 @@ export function generateFiscalYear(sheetId: string, year: string, user: string):
   return postJson<Generated>(`${base(sheetId)}/generate-fy`, { year: Number(y) }, asUser(user));
 }
 
+/** Generates the four calendar quarters of the year as periods named <yyyy>-Q1 to <yyyy>-Q4,
+ *  skipping a quarter whose name is taken or whose days overlap a period; the year is a whole
+ *  number, else refused before anything is sent. */
+export function generateQuarters(sheetId: string, year: string, user: string): Promise<Generated> {
+  const y = year.trim();
+  if (!/^\d{1,4}$/.test(y) || Number(y) < 1) return Promise.reject(new Error('a year is a whole number like 2026'));
+  return postJson<Generated>(`${base(sheetId)}/generate-quarters`, { year: Number(y) }, asUser(user));
+}
+
 /** Closes the period, fixing its due-total; the server refuses a period already closed. */
 export function closePeriod(sheetId: string, id: number, user: string): Promise<Period> {
   return postJson<Period>(`${base(sheetId)}/${id}/close`, {}, asUser(user));

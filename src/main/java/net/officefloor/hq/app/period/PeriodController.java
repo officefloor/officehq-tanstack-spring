@@ -128,6 +128,22 @@ public class PeriodController {
         return new GenerateView(made.size(), made);
     }
 
+    /** The generate-quarters form: the calendar year whose four quarters are made. */
+    public record GenerateQuartersRequest(@NotNull @jakarta.validation.constraints.Min(1)
+            @jakarta.validation.constraints.Max(9999) Integer year) {}
+
+    /** Generates the four calendar quarters of the year, named yyyy-Q1 to yyyy-Q4. */
+    @PostMapping("/generate-quarters")
+    public GenerateView generateQuarters(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid GenerateQuartersRequest body) {
+        List<Period> generated = service.generateQuarters(sheetId, user.trim(), body.year());
+        int start = fy(sheetId, user);
+        List<PeriodView> made = generated.stream().map(p -> PeriodView.of(p, start)).toList();
+        return new GenerateView(made.size(), made);
+    }
+
     /** Closes the period, fixing its due-total; refused (409) when it is already closed. */
     @PostMapping("/{id}/close")
     public PeriodView close(
