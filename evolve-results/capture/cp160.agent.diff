@@ -1,0 +1,287 @@
+diff --git a/src/main/frontend/features/consolidated/consolidated.ts b/src/main/frontend/features/consolidated/consolidated.ts
+index 8274e4cf..da304e22 100644
+--- a/src/main/frontend/features/consolidated/consolidated.ts
++++ b/src/main/frontend/features/consolidated/consolidated.ts
+@@ -1,5 +1,5 @@
+ import { useQuery } from '@tanstack/react-query';
+-import { asUser, getJsonNow } from '../../api/http';
++import { asUser, currentAsOf, getJson, getJsonNow } from '../../api/http';
+ import { useCurrentUser } from '../session/session';
+ import { sheetKey } from '../sheet/sheet';
+ import type { Sheet } from '../sheet/sheet';
+@@ -16,20 +16,24 @@ export const descendantsKey = (sheetId: string) => [...sheetKey(sheetId), 'desce
+ 
+ export type Figures = { peopleCount: number; dueCents: bigint; overdueCents: bigint };
+ 
+-/** The figures of one sheet as that sheet itself shows them now (at its own today). */
+-async function figuresOf(sheetId: string, today: string, user: string): Promise<Figures> {
++/** The figures of one sheet as that sheet itself shows them now (at its own today); while an
++ *  as-of date is set, as it stood at the end of that date, with that date as its today. */
++async function figuresOf(sheetId: string, today: string, user: string, asOf: string): Promise<Figures> {
++  // While an as-of date is set, every read carries it (the server answers as of then).
++  const get = asOf === '' ? getJsonNow : getJson;
+   const [people, claims, rates, settings] = await Promise.all([
+-    getJsonNow<Person[]>(`${base(sheetId)}/people`, asUser(user)),
+-    getJsonNow<Claim[]>(`${base(sheetId)}/claims`, asUser(user)),
+-    getJsonNow<Rate[]>(`${base(sheetId)}/rates`, asUser(user)),
+-    getJsonNow<Settings>(`${base(sheetId)}/settings`, asUser(user)),
++    get<Person[]>(`${base(sheetId)}/people`, asUser(user)),
++    get<Claim[]>(`${base(sheetId)}/claims`, asUser(user)),
++    get<Rate[]>(`${base(sheetId)}/rates`, asUser(user)),
++    get<Settings>(`${base(sheetId)}/settings`, asUser(user)),
+   ]);
+-  return sheetFigures({ today, people, claims, rates, settings });
++  return sheetFigures({ today: asOf === '' ? today : asOf, people, claims, rates, settings });
+ }
+ 
+ /** The sheet itself and each of its descendants (its children — the sheets naming it as their
+  *  parent — their children, and so on), each with its figures as that sheet itself shows them now
+- *  (at its own today, as the store holds it, whatever as-of date the screen shows). */
++ *  (at its own today, as the store holds it); while the screen shows an as-of date, each sheet of
++ *  the tree as it stood at the end of that date, with that date as its today. */
+ export function useConsolidatedFigures(sheetId: string) {
+   const [user] = useCurrentUser();
+   return useQuery({
+@@ -39,7 +43,13 @@ export function useConsolidatedFigures(sheetId: string) {
+         getJsonNow<Sheet>(base(sheetId), asUser(user)),
+         getJsonNow<Sheet[]>(`${base(sheetId)}/descendants`, asUser(user)),
+       ]);
+-      return Promise.all([own, ...sheets].map((s) => figuresOf(s.id, s.today, user)));
++      const asOf = currentAsOf();
++      if (asOf === '') return Promise.all([own, ...sheets].map((s) => figuresOf(s.id, s.today, user, '')));
++      // As of a date, one sheet at a time: each read rebuilds the sheet (and those it takes rates
++      // from) as of then, so reading sheets of one tree at once would rebuild the same rows together.
++      const out: Figures[] = [];
++      for (const s of [own, ...sheets]) out.push(await figuresOf(s.id, s.today, user, asOf));
++      return out;
+     },
+     enabled: sheetId !== '' && user !== '',
+   });
+diff --git a/src/main/frontend/features/periods/periods.ts b/src/main/frontend/features/periods/periods.ts
+index c3e9f750..fa489905 100644
+--- a/src/main/frontend/features/periods/periods.ts
++++ b/src/main/frontend/features/periods/periods.ts
+@@ -17,6 +17,9 @@ export type Period = {
+   /** Each person's due-total for the period fixed when it was closed, by person id; empty while open.
+    *  A person missing from it (added after the close) has 0.00. */
+   personTotals: Record<string, string>;
++  /** Each person's carried figure for the period fixed when it was closed (or soft-closed), by
++   *  person id; empty while open. A person missing from it (added after the close) has 0.00. */
++  personCarried?: Record<string, string>;
+   /** The fiscal year its from-date falls in, named FY and the calendar year its first day falls in. */
+   fy: string;
+   /** The most OPEN or PENDING claims in it a person may have before opening another is refused; null: no cap. */
+@@ -148,12 +151,17 @@ export function classicPeriodDueCents(p: Period, claims: Claim[], people: Person
+   return sum;
+ }
+ 
+-/** A person's carried figure for the period in cents: the due now of their live claims that count
++/** A person's carried figure for the period in cents: once closed (or soft-closed), the figure fixed
++ *  for them when it was closed (0 for a person added since); else the due now of their live claims that count
+  *  and belong to (are due by a day in) a period ending before this one starts, that were still OPEN
+  *  or PENDING at the end of this period's last day, as their status logs record it; a claim with no
+  *  figure skipped. */
+ export function personPeriodCarriedCents(p: Period, periods: Period[], person: Person, claims: Claim[],
+   rates: Rate[] | undefined, floor: DatedCents, lateTerms: LateTerms, today: string): bigint {
++  if (p.closed || p.soft) {
++    const fixed = p.personCarried?.[String(person.id)];
++    return fixed == null ? 0n : hundredths(fixed);
++  }
+   return liveClaims(claims.filter((c) => c.personId === person.id), [person], today)
+     .filter((c) => {
+       const home = periodOf(periods, c.dueBy);
+diff --git a/src/main/java/net/officefloor/hq/app/period/Period.java b/src/main/java/net/officefloor/hq/app/period/Period.java
+index 6e256391..b00329a9 100644
+--- a/src/main/java/net/officefloor/hq/app/period/Period.java
++++ b/src/main/java/net/officefloor/hq/app/period/Period.java
+@@ -59,6 +59,14 @@ public class Period {
+     @Column(name = "total", nullable = false, precision = 14, scale = 2)
+     private Map<Long, BigDecimal> personTotals = new TreeMap<>();
+ 
++    /** Each person's carried figure for the period, fixed when it was closed or soft-closed (by
++     *  person id); empty while open. A person missing from it (added after the close) has 0.00. */
++    @ElementCollection(fetch = FetchType.EAGER)
++    @CollectionTable(name = "period_person_carried", joinColumns = @JoinColumn(name = "period_id"))
++    @MapKeyColumn(name = "person_id")
++    @Column(name = "carried", nullable = false, precision = 14, scale = 2)
++    private Map<Long, BigDecimal> personCarried = new TreeMap<>();
++
+     /** The most OPEN or PENDING claims due by a day in it a person may have; null: no cap. */
+     @Column(name = "claim_cap")
+     private Integer cap;
+@@ -97,6 +105,14 @@ public class Period {
+ 
+     public Map<Long, BigDecimal> getPersonTotals() { return personTotals; }
+ 
++    public Map<Long, BigDecimal> getPersonCarried() { return personCarried; }
++
++    /** Fixes each person's carried figure for the period (on a close or soft-close). */
++    public void fixCarried(Map<Long, BigDecimal> byPerson) {
++        this.personCarried.clear();
++        this.personCarried.putAll(byPerson);
++    }
++
+     /** Closes the period, fixing each person's due-total for it and its own: their sum. */
+     public void close(Map<Long, BigDecimal> byPerson) {
+         this.closed = true;
+@@ -123,6 +139,7 @@ public class Period {
+         this.softClosed = false;
+         this.closedTotal = null;
+         this.personTotals.clear();
++        this.personCarried.clear();
+     }
+ 
+     /** Whether the date (inclusive) falls inside the period. */
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodController.java b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+index ab2e29fa..62130c7b 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodController.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+@@ -27,13 +27,15 @@ public class PeriodController {
+     /** A period as the screen shows it: its name and its dates as YYYY-MM-DD, and {@code fy}: the
+      *  name of the fiscal year its from-date falls in (FYyyyy). */
+     public record PeriodView(long id, String name, LocalDate from, LocalDate to, boolean closed, boolean soft, String closedTotal,
+-            Map<Long, String> personTotals, String fy, Integer cap) {
++            Map<Long, String> personTotals, String fy, Integer cap, Map<Long, String> personCarried) {
+         static PeriodView of(Period p, int fiscalStartMonth) {
+             Map<Long, String> byPerson = new TreeMap<>();
+             p.getPersonTotals().forEach((person, total) -> byPerson.put(person, total.setScale(2).toPlainString()));
++            Map<Long, String> carried = new TreeMap<>();
++            p.getPersonCarried().forEach((person, c) -> carried.put(person, c.setScale(2).toPlainString()));
+             return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(), p.isSoftClosed(),
+                     p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), byPerson,
+-                    String.format("FY%04d", net.officefloor.hq.app.sheet.Sheet.fiscalYearOf(p.getFromDate(), fiscalStartMonth)), p.getCap());
++                    String.format("FY%04d", net.officefloor.hq.app.sheet.Sheet.fiscalYearOf(p.getFromDate(), fiscalStartMonth)), p.getCap(), carried);
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodService.java b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+index 2d390cb3..6f57a424 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+@@ -153,6 +153,7 @@ public class PeriodService {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "the period is already closed");
+         }
+         period.softClose(rollup.dueBetweenByPerson(sheetId, period.getFromDate(), period.getToDate()));
++        period.fixCarried(carriedByPerson(sheetId, period));
+         BigDecimal total = period.getClosedTotal();
+         Period saved = periods.saveAndFlush(period);
+         audit.recordChange("PERIOD_SOFT_CLOSED sheet=" + sheetId + " by=" + user + " period=" + saved.getName()
+@@ -183,6 +184,7 @@ public class PeriodService {
+ 
+     private Period closeNow(String sheetId, String user, Period period, boolean auto) {
+         period.close(rollup.dueBetweenByPerson(sheetId, period.getFromDate(), period.getToDate()));
++        period.fixCarried(carriedByPerson(sheetId, period));
+         BigDecimal total = period.getClosedTotal();
+         Period saved = periods.saveAndFlush(period);
+         audit.recordChange("PERIOD_CLOSED sheet=" + sheetId + " by=" + user + " period=" + saved.getName()
+@@ -190,6 +192,15 @@ public class PeriodService {
+         return saved;
+     }
+ 
++    /** Every person's carried figure for the period as it stands now (see
++     *  {@link RollupService#carriedByPerson}): claims belonging to a period that ends before it starts. */
++    private java.util.Map<Long, BigDecimal> carriedByPerson(String sheetId, Period period) {
++        List<Period> earlier = periods.findBySheetIdOrderByFromDateAsc(sheetId).stream()
++                .filter(p -> p.getToDate().isBefore(period.getFromDate())).toList();
++        return rollup.carriedByPerson(sheetId, period.getToDate(),
++                dueBy -> earlier.stream().anyMatch(p -> p.contains(dueBy)));
++    }
++
+     /** Reopens a closed period, making its due-total live again. Only a role the sheet's
+      *  permission matrix allows may (by default a steward); refused (409) for anyone else, or when the period is not closed. */
+     @Transactional
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java b/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java
+index 09792059..c53f14e7 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java
+@@ -183,6 +183,10 @@ public class PersonMergeService {
+             if (total != null) {
+                 totals.merge(toId, total, BigDecimal::add);
+             }
++            BigDecimal carriedFigure = period.getPersonCarried().remove(fromId);
++            if (carriedFigure != null) {
++                period.getPersonCarried().merge(toId, carriedFigure, BigDecimal::add);
++            }
+         }
+         periods.flush();
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+index 3fc1bc49..fd90b488 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+@@ -180,6 +180,7 @@ public class PersonTransferService {
+         for (Period period : periods.findBySheetIdOrderByFromDateAsc(sheetId)) {
+             Map<Long, BigDecimal> totals = period.getPersonTotals();
+             totals.remove(personId);
++            period.getPersonCarried().remove(personId);
+         }
+         periods.flush();
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index e78d277c..a3dc1d19 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -173,6 +173,48 @@ public class RollupService {
+         return dues;
+     }
+ 
++    /** Every person's carried figure for a period ending {@code to}: the due now of their claims that
++     *  count, belong to an earlier period ({@code earlier} holds for their due-by), and were still
++     *  OPEN or PENDING at the end of {@code to} (by the status the claim's log records as of then),
++     *  each at its figure (a claim with no figure skipped), leaving out a deferred or held claim as
++     *  the live rules do; by person id, everyone on the sheet. */
++    @Transactional
++    public Map<Long, BigDecimal> carriedByPerson(String sheetId, LocalDate to,
++            java.util.function.Predicate<LocalDate> earlier) {
++        List<Rate> sheetRates = rates.ratesFor(sheetId);
++        Sheet sheet = sheets.findById(sheetId).orElse(null);
++        Map<Long, Person> byId = new LinkedHashMap<>();
++        Map<Long, BigDecimal> carried = new LinkedHashMap<>();
++        for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
++            byId.put(person.getId(), person);
++            carried.put(person.getId(), ZERO);
++        }
++        Map<Long, ClaimStatus> asOfEnd = new java.util.HashMap<>();
++        for (ClaimLog l : logs.findBySheetIdOrderByIdAsc(sheetId)) {
++            if (!l.getChangedOn().isAfter(to)) {
++                asOfEnd.put(l.getClaimId(), l.getStatus());
++            }
++        }
++        LocalDate today = sheet == null ? null : sheet.getToday();
++        List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
++        for (Claim claim : sheetClaims) {
++            Person person = byId.get(claim.getPersonId());
++            ClaimStatus atEnd = asOfEnd.get(claim.getId());
++            if (person == null || (atEnd != ClaimStatus.OPEN && atEnd != ClaimStatus.PENDING)
++                    || !earlier.test(claim.getDueBy()) || person.isHeld(claim, today)
++                    || (sheet != null && claim.isDeferredOn(today))) {
++                continue;
++            }
++            BigDecimal figure = due(sheet, sheetRates, person.gradeOn(claim.getDate()), claim,
++                    rounding(sheet, claim, sheetClaims));
++            if (figure != null) {
++                carried.merge(person.getId(), figure, BigDecimal::add);
++            }
++        }
++        carried.replaceAll((id, c) -> c.setScale(2));
++        return carried;
++    }
++
+     /** A claim's due as the screen shows it now (within the caller's transaction); null: n/a. */
+     @Transactional
+     public BigDecimal claimDue(String sheetId, Claim claim) {
+diff --git a/src/main/resources/db/migration/V86__period_person_carried.sql b/src/main/resources/db/migration/V86__period_person_carried.sql
+new file mode 100644
+index 00000000..4dbcc162
+--- /dev/null
++++ b/src/main/resources/db/migration/V86__period_person_carried.sql
+@@ -0,0 +1,9 @@
++-- Closing or soft-closing a period fixes, besides every person's due-total for it, every person's
++-- carried figure for it at that moment. A person with no row (added after the close) shows 0.00.
++-- Reopening the period removes its rows: the figures are live again.
++CREATE TABLE period_person_carried (
++    period_id BIGINT         NOT NULL REFERENCES period (id),
++    person_id BIGINT         NOT NULL REFERENCES person (id),
++    carried   DECIMAL(14, 2) NOT NULL,
++    PRIMARY KEY (period_id, person_id)
++);
