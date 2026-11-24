@@ -45,7 +45,7 @@ export function PersonClaims({ sheetId, personId, claims, rates, grades, selecte
 
   const openEditor = (c: Claim) => {
     save.reset();
-    setForm({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects?.toString() ?? '' });
+    setForm({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects ?? '' });
     setEditingId(c.id);
   };
 

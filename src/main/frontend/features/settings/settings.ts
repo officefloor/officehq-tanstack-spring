@@ -9,7 +9,10 @@ import { hundredths } from '../rates/rates';
  *  The floor with two decimals: every live due is at least it. */
 export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string;
   /** The rounding policy date (YYYY-MM-DD); null when blank: the sheet's today. */
-  policyDate: string | null };
+  policyDate: string | null;
+  /** Period numbering from (YYYY-MM-DD): claims opened on or after it are numbered within their
+   *  period; null when blank (off). */
+  periodNumberingFrom: string | null };
 
 /** The terms a sheet starts with: a claim's due-by is its date plus this many days. */
 export const DEFAULT_TERMS = 14;
@@ -51,6 +54,12 @@ export function setLatePct(sheetId: string, value: string, user: string): Promis
 /** Sets the rounding policy date; blank clears it (the sheet's today). */
 export function setPolicyDate(sheetId: string, value: string, user: string): Promise<Settings> {
   return putJson<Settings>(`${base(sheetId)}/settings/policy-date`,
+    { value: value.trim() === '' ? null : value.trim() }, asUser(user));
+}
+
+/** Sets the period-numbering-from date; blank turns period numbering off. */
+export function setPeriodNumberingFrom(sheetId: string, value: string, user: string): Promise<Settings> {
+  return putJson<Settings>(`${base(sheetId)}/settings/period-numbering-from`,
     { value: value.trim() === '' ? null : value.trim() }, asUser(user));
 }
 

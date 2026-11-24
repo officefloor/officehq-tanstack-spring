@@ -14,12 +14,12 @@ export type ClaimAction = 'open' | 'settle' | 'void';
  *  fixed when it was settled (null while its due is live: not settled, or settled with no rate), and
  *  who opened it (null while a draft; that user may not settle it). */
 export type Claim = {
-  id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: number | null;
+  id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: string | null;
   settledDue: string | null; openedBy: string | null;
   /** Whether the person's last statement bound the claim, and the figure it bound it to (null: n/a). */
   stated: boolean; statedDue: string | null;
   /** The number of the SETTLED claim this correction (a negative amount) corrects; null otherwise. */
-  corrects: number | null;
+  corrects: string | null;
   /** The date that decides how its live figures round: its own date, or for a correction the date
    *  of the claim it corrects. */
   roundingDate: string;

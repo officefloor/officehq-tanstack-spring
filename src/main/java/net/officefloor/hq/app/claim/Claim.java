@@ -41,7 +41,7 @@ public class Claim {
 
     /** The number the claim took when opened; none while a draft; a voided claim keeps it. */
     @Column(name = "claim_number")
-    private Long number;
+    private String number;
 
     /** The due fixed when the claim was settled; none if not settled or its grade had no rate then. */
     @Column(name = "settled_due", precision = 14, scale = 2)
@@ -62,7 +62,7 @@ public class Claim {
     /** The number of the SETTLED claim of the same person this correction corrects; none unless the
      *  amount is negative. */
     @Column(name = "corrects_number")
-    private Long corrects;
+    private String corrects;
 
     protected Claim() {}
 
@@ -96,9 +96,9 @@ public class Claim {
 
     public void setStatus(ClaimStatus status) { this.status = status; }
 
-    public Long getNumber() { return number; }
+    public String getNumber() { return number; }
 
-    public void setNumber(Long number) { this.number = number; }
+    public void setNumber(String number) { this.number = number; }
 
     public BigDecimal getSettledDue() { return settledDue; }
 
@@ -112,9 +112,9 @@ public class Claim {
 
     public void setStatedDue(BigDecimal statedDue) { this.statedDue = statedDue; }
 
-    public Long getCorrects() { return corrects; }
+    public String getCorrects() { return corrects; }
 
-    public void setCorrects(Long corrects) { this.corrects = corrects; }
+    public void setCorrects(String corrects) { this.corrects = corrects; }
 
     /** Whether the claim is a correction: a negative amount, with no floor and no late charge. */
     public boolean isCorrection() { return amount.signum() < 0; }

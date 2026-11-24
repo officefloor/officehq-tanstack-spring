@@ -30,11 +30,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class RoleController {
 
     /** The sheet's settings as the screen shows them: the clerk limit with two decimals (null: no limit). */
-    public record SettingsView(String clerkLimit, String floor, int terms, String latePct, LocalDate policyDate) {
+    public record SettingsView(String clerkLimit, String floor, int terms, String latePct, LocalDate policyDate,
+            LocalDate periodNumberingFrom) {
         static SettingsView of(Sheet s) {
             return new SettingsView(s.getClerkLimit() == null ? null : s.getClerkLimit().setScale(2).toPlainString(),
                     s.getFloor().setScale(2).toPlainString(), s.getTerms(), s.getLatePct().setScale(2).toPlainString(),
-                    s.getPolicyDate());
+                    s.getPolicyDate(), s.getPeriodNumberingFrom());
         }
     }
 
@@ -52,6 +53,9 @@ public class RoleController {
 
     /** A rounding policy date; null for blank (the sheet's today). */
     public record PolicyDateRequest(LocalDate value) {}
+
+    /** A period-numbering-from date; null for blank (off). */
+    public record PeriodNumberingFromRequest(LocalDate value) {}
 
     public record RoleView(String user, String role) {
         static RoleView of(SheetRole r) {
@@ -114,6 +118,14 @@ public class RoleController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid PolicyDateRequest body) {
         return SettingsView.of(service.setPolicyDate(sheetId, user.trim(), body.value()));
+    }
+
+    @PutMapping("/settings/period-numbering-from")
+    public SettingsView setPeriodNumberingFrom(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid PeriodNumberingFromRequest body) {
+        return SettingsView.of(service.setPeriodNumberingFrom(sheetId, user.trim(), body.value()));
     }
 
     @GetMapping("/roles")

@@ -114,6 +114,12 @@ public class PeriodService {
         }
     }
 
+    /** The sheet's period whose dates contain the date, if any (periods never overlap). */
+    @Transactional
+    public java.util.Optional<Period> periodOn(String sheetId, LocalDate date) {
+        return periods.periodOn(sheetId, date);
+    }
+
     private static ResponseStatusException refused(String why) {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, why);
     }

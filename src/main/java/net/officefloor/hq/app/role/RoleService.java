@@ -122,6 +122,16 @@ public class RoleService {
         return sheet;
     }
 
+    /** Sets the sheet's period-numbering-from date (null: off). Numbers already given out stay. */
+    @Transactional
+    public Sheet setPeriodNumberingFrom(String sheetId, String user, java.time.LocalDate date) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        sheet.setPeriodNumberingFrom(date);
+        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=period-numbering-from value="
+                + (date == null ? "" : date.toString()));
+        return sheet;
+    }
+
     /** Refuses (409) a clerk settling a claim whose due is above the sheet's clerk limit. A due of
      *  n/a (null) is within any limit; a steward settles anything. */
     @Transactional

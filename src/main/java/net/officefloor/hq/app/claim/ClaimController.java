@@ -35,7 +35,7 @@ public class ClaimController {
      *  a correction), and the date that decides how its live figures round (a correction: the date
      *  of the claim it corrects). */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
-            Long number, String settledDue, String openedBy, boolean stated, String statedDue, Long corrects,
+            String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             LocalDate roundingDate) {
         static ClaimView of(Claim c, LocalDate roundingDate) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
@@ -54,7 +54,7 @@ public class ClaimController {
             @NotNull @Digits(integer = 12, fraction = 2) BigDecimal amount,
             LocalDate date,
             @Size(max = 1000) String note,
-            @Min(1) Long corrects) {}
+            @Size(max = 220) @jakarta.validation.constraints.Pattern(regexp = "\\s*[A-Za-z0-9_.-]*\\s*") String corrects) {}
 
     /** The quick-add bar: a name (required, as for a person) and an amount (as for a claim). */
     public record QuickAddRequest(

@@ -58,7 +58,8 @@ public class ClaimService {
     /** Adds a claim; a negative amount is a correction of the named SETTLED claim of the person. */
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note,
-            Long corrects) {
+            String corrects) {
+        corrects = correctsKey(corrects);
         LocalDate today = sheets.lock(sheetId, user).getToday();
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
@@ -78,7 +79,8 @@ public class ClaimService {
      *  takes the sheet's today. */
     @Transactional
     public Claim update(String sheetId, String user, long id, BigDecimal amount, LocalDate date, String note,
-            Long corrects) {
+            String corrects) {
+        corrects = correctsKey(corrects);
         LocalDate today = sheets.lock(sheetId, user).getToday();
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
@@ -126,7 +128,7 @@ public class ClaimService {
         }
         // The number the claim has (or takes on opening) goes on its audit line; a voided claim keeps
         // it (numbers are never reused).
-        Long number = next == ClaimStatus.OPEN ? Long.valueOf(sheets.takeClaimNumber(sheetId, user)) : claim.getNumber();
+        String number = next == ClaimStatus.OPEN ? nextNumber(sheet, user, claim.getDate()) : claim.getNumber();
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         // Settling fixes the due at the rate, for the grade in force on the claim's date, in force on the claim's date; with no such
@@ -173,9 +175,35 @@ public class ClaimService {
                 : Claim.roundingDate(claim, claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, claim.getPersonId()));
     }
 
+    /** The number a claim dated {@code date} takes on opening. While the sheet's period numbering is
+     *  on (a from-date on or before the sheet's today) it is numbered within its period,
+     *  {@code <period>-<n>} from 1 in each period, or {@code X-<n>} when in no period; otherwise it
+     *  takes the sheet-wide number. The caller holds the sheet row locked, so numbers do not clash. */
+    private String nextNumber(Sheet sheet, String user, LocalDate date) {
+        LocalDate from = sheet.getPeriodNumberingFrom();
+        if (from == null || sheet.getToday().isBefore(from)) {
+            return Long.toString(sheets.takeClaimNumber(sheet.getId(), user));
+        }
+        String prefix = periods.periodOn(sheet.getId(), date).map(p -> p.getName()).orElse("X") + "-";
+        long last = 0;
+        for (Claim c : claims.findBySheetIdOrderByIdDesc(sheet.getId())) {
+            String n = c.getNumber();
+            if (n != null && n.startsWith(prefix) && n.length() > prefix.length()
+                    && n.substring(prefix.length()).chars().allMatch(Character::isDigit)) {
+                last = Math.max(last, Long.parseLong(n.substring(prefix.length())));
+            }
+        }
+        return prefix + (last + 1);
+    }
+
+    /** A typed claim number to correct, trimmed; blank is none. */
+    private static String correctsKey(String corrects) {
+        return corrects == null || corrects.isBlank() ? null : corrects.strip();
+    }
+
     /** Refuses (409) a negative amount unless it names, by number, a SETTLED claim of the same person
      *  it corrects; and refuses a non-negative amount that names one (only a correction corrects). */
-    private void requireCorrects(String sheetId, long personId, BigDecimal amount, Long corrects) {
+    private void requireCorrects(String sheetId, long personId, BigDecimal amount, String corrects) {
         if (amount.signum() >= 0) {
             if (corrects != null) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "only a negative amount corrects a claim");
