@@ -1,0 +1,64 @@
+{
+  "checkpoint": 9,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp09_numbering",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "When a claim is opened it receives the next number on the sheet: 1 for the first claim ever\nopened on the sheet, then 2, and so on, with no gaps and never reused, even when two users open\nclaims at the same moment. A draft has no number, and voiding a claim clears its number (the\nnumber is not given to anyone else). Show the number on the claim. Every audit line about a\nclaim that has a number gains number=<number> at its end (so CLAIM_OPENED and CLAIM_SETTLED\ncarry it; a CLAIM_VOIDED line carries the number the claim had).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nWhen a claim is opened it receives the next number on the sheet: 1 for the first claim ever\nopened on the sheet, then 2, and so on, with no gaps and never reused, even when two users open\nclaims at the same moment. A draft has no number, and voiding a claim clears its number (the\nnumber is not given to anyone else). Show the number on the claim. Every audit line about a\nclaim that has a number gains number=<number> at its end (so CLAIM_OPENED and CLAIM_SETTLED\ncarry it; a CLAIM_VOIDED line carries the number the claim had).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "716533acd70bff93739892fc2973a3b28d46cb02",
+  "reset_sha": "",
+  "preagent_sha": "6646963c201beb0ff9fdf11c4883bbe4e0ee6948",
+  "prev_sha": "6646963c201beb0ff9fdf11c4883bbe4e0ee6948",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5644238,
+    "input_tokens": 22,
+    "output_tokens": 6370,
+    "cache_read_tokens": 394679,
+    "cache_creation_tokens": 44750,
+    "num_turns": 12,
+    "duration_ms": 264432,
+    "duration_api_ms": 57680,
+    "model": "claude-opus-5-5",
+    "session_id": "6a988654-82ba-4412-b488-5a54023a061f",
+    "stop_reason": "success",
+    "result_text": "Claims now get a sheet-wide number when they're opened, and all 4 acceptance tests pass under `bin/e2e`.\n\n**How it works:**\n- **Storage** (`V8__claim_number.sql`): the sheet keeps the last number it gave out (starting at 0), and each claim has a number column that is empty for drafts. A unique constraint on (sheet, number) stops any number being given out twice.\n- **Server**: opening a claim takes the next number in a single database update, which locks the sheet row until the transaction ends. If two users open claims at the same moment, the second waits for the first, so the numbers are always different and have no gaps. Voiding clears the claim's number, and the counter never goes back, so that number isn't given to anyone else.\n- **Audit**: `CLAIM_OPENED` and `CLAIM_SETTLED` lines end with `number=<n>`. A `CLAIM_VOIDED` line ends with the number the claim had before voiding cleared it; voiding a draft writes no `number=` field. Other claim lines are unchanged.\n- **Screen**: each claim row shows the number in `claim-number`, which is empty for drafts and voided claims.\n\n**Two bugs I hit and fixed:**\n- **Stale counter**: my first version read the sheet with a locking query. Hibernate would have handed back the sheet it had already loaded earlier in the same request, possibly with an out-of-date counter, so two simultaneous opens could have clashed. I replaced it with the single-update approach above.\n- **Voiding a draft crashed the server**: Java turned the draft's empty number into a null-pointer error. That failed one test, and fixing it made all four pass.\n\nThe main changes are in `ClaimService.java`, `SheetService.java`, `SheetRepository.java` and `PersonClaims.tsx`.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5644238,
+        "num_turns": 12,
+        "duration_ms": 264432,
+        "duration_api_ms": 57680,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp09.agent.jsonl",
+  "agent_diff_file": "cp09.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

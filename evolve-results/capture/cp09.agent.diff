@@ -1,0 +1,175 @@
+diff --git a/src/main/frontend/features/claims/PersonClaims.tsx b/src/main/frontend/features/claims/PersonClaims.tsx
+index 6c062b1e..8b1d65ea 100644
+--- a/src/main/frontend/features/claims/PersonClaims.tsx
++++ b/src/main/frontend/features/claims/PersonClaims.tsx
+@@ -117,6 +117,7 @@ function ClaimRow({ sheetId, claim: c, rate, editing, onEdit, onCancel }: {
+       <span data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</span>{' '}
+       <span data-testid="claim-due">{showDue(dueCents(c.amount, rate))}</span>{' '}
+       <span data-testid="claim-status">{c.status}</span>{' '}
++      <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
+       <button
+         type="button"
+         data-testid="claim-edit"
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index e0f7c3eb..1520313a 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -9,7 +9,7 @@ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
+ export type ClaimAction = 'open' | 'settle' | 'void';
+ 
+ /** A claim as the store holds it: the amount with two decimals, the date as YYYY-MM-DD. */
+-export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus };
++export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: number | null };
+ /** What the claim form submits; a blank date takes the sheet's today (decided by the server). */
+ export type ClaimInput = { amount: string; date: string; note: string };
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index ae6c90ba..0ed4ced9 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -39,6 +39,10 @@ public class Claim {
+     @Column(name = "status", nullable = false)
+     private ClaimStatus status = ClaimStatus.DRAFT;
+ 
++    /** The number the claim took when opened; none while a draft or once void. */
++    @Column(name = "claim_number")
++    private Long number;
++
+     protected Claim() {}
+ 
+     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
+@@ -70,4 +74,8 @@ public class Claim {
+     public ClaimStatus getStatus() { return status; }
+ 
+     public void setStatus(ClaimStatus status) { this.status = status; }
++
++    public Long getNumber() { return number; }
++
++    public void setNumber(Long number) { this.number = number; }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 0347eec3..55ea99df 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -27,11 +27,13 @@ import org.springframework.web.bind.annotation.RestController;
+ @RequestMapping("/api/sheets/{sheetId}")
+ public class ClaimController {
+ 
+-    /** A claim as the screen shows it: the amount with two decimals, the date as YYYY-MM-DD, its status. */
+-    public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status) {
++    /** A claim as the screen shows it: the amount with two decimals, the date as YYYY-MM-DD, its
++     *  status and its number (null while a draft or once void). */
++    public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
++            Long number) {
+         static ClaimView of(Claim c) {
+             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
+-                    c.getDate(), c.getNote(), c.getStatus());
++                    c.getDate(), c.getNote(), c.getStatus(), c.getNumber());
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index abd42fa6..65522436 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -72,7 +72,10 @@ public class ClaimService {
+             throw new ResponseStatusException(HttpStatus.CONFLICT,
+                     "a " + claim.getStatus() + " claim cannot become " + next);
+         }
++        // The number the claim has (or takes on opening) goes on its audit line; voiding clears it.
++        Long number = next == ClaimStatus.OPEN ? Long.valueOf(sheets.takeClaimNumber(sheetId, user)) : claim.getNumber();
+         claim.setStatus(next);
++        claim.setNumber(next == ClaimStatus.VOID ? null : number);
+         Claim saved = claims.saveAndFlush(claim);
+         Person person = people.findByIdAndSheetId(saved.getPersonId(), sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+@@ -82,7 +85,7 @@ public class ClaimService {
+             case VOID -> "CLAIM_VOIDED";
+             case DRAFT -> throw new IllegalStateException();
+         };
+-        audit.recordChange(entry(event, sheetId, user, person, saved));
++        audit.recordChange(entry(event, sheetId, user, person, saved) + (number != null ? " number=" + number : ""));
+         return saved;
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 86b7b7b7..3f787ab0 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -25,6 +25,10 @@ public class Sheet {
+     @Column(name = "today", nullable = false)
+     private LocalDate today;
+ 
++    /** The last claim number given out on this sheet (0 before the first claim is opened). */
++    @Column(name = "last_claim_number", nullable = false, insertable = false, updatable = false)
++    private long lastClaimNumber;
++
+     protected Sheet() {}
+ 
+     public Sheet(String id, String createdBy, Instant createdAt, LocalDate today) {
+@@ -43,4 +47,6 @@ public class Sheet {
+     public LocalDate getToday() { return today; }
+ 
+     public void setToday(LocalDate today) { this.today = today; }
++
++    public long getLastClaimNumber() { return lastClaimNumber; }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java b/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
+index c246214c..aa2d52f8 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
+@@ -1,5 +1,18 @@
+ package net.officefloor.hq.app.sheet;
+ 
+ import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.Modifying;
++import org.springframework.data.jpa.repository.Query;
+ 
+-public interface SheetRepository extends JpaRepository<Sheet, String> {}
++public interface SheetRepository extends JpaRepository<Sheet, String> {
++
++    /** Moves the sheet's last claim number on by one; the row stays locked until the transaction
++     *  ends, so two users opening claims at once cannot take the same number. */
++    @Modifying(flushAutomatically = true, clearAutomatically = false)
++    @Query("update Sheet s set s.lastClaimNumber = s.lastClaimNumber + 1 where s.id = ?1")
++    int advanceClaimNumber(String id);
++
++    /** The last claim number the sheet gave out, as the store holds it now. */
++    @Query("select s.lastClaimNumber from Sheet s where s.id = ?1")
++    long lastClaimNumber(String id);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 179f0608..1ced921e 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -30,6 +30,18 @@ public class SheetService {
+         return load(id, user).getToday();
+     }
+ 
++    /**
++     * Gives out the sheet's next claim number: 1 for the first, then 2, and so on, with no gaps.
++     * The sheet row stays locked until the caller's transaction ends, so two users opening claims
++     * at once take different numbers.
++     */
++    @Transactional
++    public long takeClaimNumber(String id, String user) {
++        load(id, user);
++        sheets.advanceClaimNumber(id);
++        return sheets.lastClaimNumber(id);
++    }
++
+     /** Change the sheet's today. */
+     @Transactional
+     public Sheet setToday(String id, String user, LocalDate today) {
+diff --git a/src/main/resources/db/migration/V8__claim_number.sql b/src/main/resources/db/migration/V8__claim_number.sql
+new file mode 100644
+index 00000000..bf3ba07c
+--- /dev/null
++++ b/src/main/resources/db/migration/V8__claim_number.sql
+@@ -0,0 +1,6 @@
++-- Claim numbers: when a claim is opened it takes the sheet's next number (1, 2, ...), with no gaps
++-- and never reused. The sheet keeps the last number it gave out; a draft has no number and voiding
++-- a claim clears its number (which is not given out again).
++ALTER TABLE sheet ADD COLUMN last_claim_number BIGINT DEFAULT 0 NOT NULL;
++ALTER TABLE claim ADD COLUMN claim_number BIGINT;
++ALTER TABLE claim ADD CONSTRAINT claim_number_unique UNIQUE (sheet_id, claim_number);
