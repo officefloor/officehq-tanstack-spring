@@ -4,7 +4,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
 import { GRADES } from '../people/people';
-import { rolesKey, setClerkLimit, setFloor, setGradeTerms, setLatePct, setPeriodNumberingFrom, setPolicyDate, setRole, setTerms, settingsKey, useRoles, useSettings } from './settings';
+import { rolesKey, setCap, setClerkLimit, setFloor, setGradeTerms, setLatePct, setPeriodNumberingFrom, setPolicyDate, setRole, setTerms, settingsKey, useRoles, useSettings } from './settings';
 
 // The sheet's settings (the clerk limit: the highest due a clerk may settle; blank for no limit;
 // and the floor: every live due is at least it) and the roles it gives user names (clerk, the default, or steward).
@@ -23,6 +23,9 @@ function Settings({ sheetId }: { sheetId: string }) {
   const [policy, setPolicy] = useState<string | null>(null);
   // The period-numbering-from date typed in; null while untouched (as the policy date).
   const [numbering, setNumbering] = useState<string | null>(null);
+  // The cap typed in; null while untouched, when the field shows the cap in force (so clearing it
+  // is a change: blank removes the cap).
+  const [cap, setCapValue] = useState<string | null>(null);
   // The save in flight and the values it sends: the same values submitted again meanwhile (a double
   // click) are dropped; other values are saved once it has settled.
   const inFlight = useRef<{ values: string; done: Promise<unknown> } | null>(null);
@@ -30,7 +33,7 @@ function Settings({ sheetId }: { sheetId: string }) {
   // One save for the form: a floor, terms, late percent or policy date typed in is saved (with the
   // clerk limit when one is typed too); with none of them typed, the clerk limit is saved (blank: no limit).
   const save = useMutation({
-    mutationFn: async (f: { limit: string; floor: string; terms: string; gradeTerms: Record<string, string>; latePct: string; policy: string | null; numbering: string | null }) => {
+    mutationFn: async (f: { limit: string; floor: string; terms: string; gradeTerms: Record<string, string>; latePct: string; policy: string | null; numbering: string | null; cap: string | null }) => {
       const hasFloor = f.floor.trim() !== '';
       const hasTerms = f.terms.trim() !== '';
       const typedGradeTerms = GRADES.filter((g) => (f.gradeTerms[g] ?? '').trim() !== '');
@@ -38,7 +41,8 @@ function Settings({ sheetId }: { sheetId: string }) {
       const hasLatePct = f.latePct.trim() !== '';
       const hasPolicy = f.policy !== null;
       const hasNumbering = f.numbering !== null;
-      if (!hasFloor && !hasTerms && !hasGradeTerms && !hasLatePct && !hasPolicy && !hasNumbering) return setClerkLimit(sheetId, f.limit, user);
+      const hasCap = f.cap !== null;
+      if (!hasFloor && !hasTerms && !hasGradeTerms && !hasLatePct && !hasPolicy && !hasNumbering && !hasCap) return setClerkLimit(sheetId, f.limit, user);
       // Refuse a malformed value before saving anything, so a refused save writes nothing.
       if (hasFloor && !/^\d+(\.\d{1,2})?$/.test(f.floor.trim())) throw new Error('a floor is 0.00 or more with up to two decimals');
       if (hasTerms && !/^\d{1,5}$/.test(f.terms.trim())) throw new Error('terms are a whole number of days, 0 or more');
@@ -46,6 +50,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       if (hasLatePct && !/^\d{1,5}(\.\d{1,2})?$/.test(f.latePct.trim())) throw new Error('a late percent is 0.00 or more with up to two decimals');
       if (hasPolicy && f.policy!.trim() !== '' && !validDate(f.policy!.trim())) throw new Error('a policy date is blank or YYYY-MM-DD');
       if (hasNumbering && f.numbering!.trim() !== '' && !validDate(f.numbering!.trim())) throw new Error('a period-numbering-from date is blank or YYYY-MM-DD');
+      if (hasCap && f.cap!.trim() !== '' && !/^\d{1,12}(\.\d{1,2})?$/.test(f.cap!.trim())) throw new Error('a cap is blank or 0.00 or more with up to two decimals');
       if (f.limit.trim() !== '') await setClerkLimit(sheetId, f.limit, user);
       let saved = hasFloor ? await setFloor(sheetId, f.floor, user) : undefined;
       if (hasTerms) saved = await setTerms(sheetId, f.terms, user);
@@ -53,6 +58,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       if (hasLatePct) saved = await setLatePct(sheetId, f.latePct, user);
       if (hasPolicy) saved = await setPolicyDate(sheetId, f.policy!, user);
       if (hasNumbering) saved = await setPeriodNumberingFrom(sheetId, f.numbering!, user);
+      if (hasCap) saved = await setCap(sheetId, f.cap!, user);
       return saved;
     },
     onSuccess: async (_saved, f) => {
@@ -64,6 +70,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       setLatePctValue((v) => (v === f.latePct ? '' : v));
       setPolicy((v) => (v === f.policy ? null : v));
       setNumbering((v) => (v === f.numbering ? null : v));
+      setCapValue((v) => (v === f.cap ? null : v));
       // Every due may have moved (a late percent or terms move late charges); re-read the settings.
       await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
     },
@@ -76,7 +83,7 @@ function Settings({ sheetId }: { sheetId: string }) {
         data-testid="settings-form"
         onSubmit={(e) => {
           e.preventDefault();
-          const f = { limit, floor, terms, gradeTerms, latePct, policy, numbering };
+          const f = { limit, floor, terms, gradeTerms, latePct, policy, numbering, cap };
           const values = JSON.stringify(f);
           const prior = inFlight.current;
           if (prior && prior.values === values) return;
@@ -212,6 +219,25 @@ function Settings({ sheetId }: { sheetId: string }) {
         <span>
           In force: <span data-testid="setting-period-numbering-from-current">{settings.data?.periodNumberingFrom ?? ''}</span>
         </span>{' '}
+        <label>
+          Cap{' '}
+          <input
+            data-testid="setting-cap"
+            inputMode="decimal"
+            placeholder="blank: no cap"
+            value={cap ?? settings.data?.cap ?? ''}
+            onChange={(e) => {
+              setCapValue(e.target.value);
+              save.reset();
+            }}
+            // Entering the field takes it into the next save even when left as it shows (clearing a
+            // field that already shows blank is no change React would report): blank removes the cap.
+            onFocus={() => setCapValue((was) => (was === null ? settings.data?.cap ?? '' : was))}
+          />
+        </label>{' '}
+        <span>
+          In force: <span data-testid="setting-cap-current">{settings.data?.cap ?? ''}</span>
+        </span>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
@@ -219,7 +245,7 @@ function Settings({ sheetId }: { sheetId: string }) {
           <span data-testid="settings-error" role="alert">
             A clerk limit is blank (no limit) or an amount of 0.00 or more with up to two decimals; a
             floor is an amount of 0.00 or more with up to two decimals; terms (the sheet's or a grade's) are a whole number of days, 0 or more; a late percent is 0.00 or more with up to two
-            decimals; a policy date is blank (the sheet's today) or a date YYYY-MM-DD; period numbering from is blank (off) or a date YYYY-MM-DD.
+            decimals; a policy date is blank (the sheet's today) or a date YYYY-MM-DD; period numbering from is blank (off) or a date YYYY-MM-DD; a cap is blank (no cap) or an amount of 0.00 or more with up to two decimals.
           </span>
         )}
       </form>

@@ -81,7 +81,7 @@ public class StatementService {
         }
         // As on screen: n/a when the grade in force today has no rate today, unless a counted claim has a figure.
         BigDecimal dueTotal = anyFigure || rates.findInForce(sheetId, person.gradeOn(today), today).isPresent()
-                ? total : null;
+                ? sheet.capped(total) : null;
         claims.saveAllAndFlush(own);
         Statement saved = statements.saveAndFlush(new Statement(sheetId, personId, today, dueTotal, count, user));
         audit.recordChange("STATEMENT sheet=" + sheetId + " by=" + user + " name=" + person.getName()

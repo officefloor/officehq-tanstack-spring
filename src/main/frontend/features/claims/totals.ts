@@ -1,8 +1,8 @@
 import { liveClaims, usePeople } from '../people/people';
 import { useRates } from '../rates/rates';
 import { useSheetToday } from '../sheet/sheet';
-import { useFloorCents, useLateTerms } from '../settings/settings';
-import { claimDueCents, overdue, personDueCents, useClaims } from './claims';
+import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
+import { cappedCents, claimDueCents, overdue, personDueCents, useClaims } from './claims';
 import type { Claim } from './claims';
 
 /** Every claim status, in the order shown. */
@@ -28,8 +28,9 @@ export function useSheetTotals(sheetId: string) {
   const floor = useFloorCents(sheetId);
   const today = useSheetToday();
   const lateTerms = useLateTerms(sheetId);
+  const cap = useCapCents(sheetId);
   const dueCents = people.reduce((sum, p) => {
-    const due = personDueCents(claims.filter((c) => c.personId === p.id), rates, p.grades, today, floor, lateTerms);
+    const due = cappedCents(personDueCents(claims.filter((c) => c.personId === p.id), rates, p.grades, today, floor, lateTerms), cap);
     return due === undefined ? sum : sum + due;
   }, 0n);
   const grades = new Map(people.map((p) => [p.id, p.grades]));

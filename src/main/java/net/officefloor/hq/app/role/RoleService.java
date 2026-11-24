@@ -82,6 +82,20 @@ public class RoleService {
         return sheet;
     }
 
+    /** Sets the sheet's cap (null: no cap): a person's due-total is at most it. Moves capped
+     *  due-totals, so it is followed by how it moved the rollup. */
+    @Transactional
+    public Sheet setCap(String sheetId, String user, BigDecimal cap) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        BigDecimal scaled = cap == null ? null : cap.setScale(2, RoundingMode.UNNECESSARY);
+        sheet.setCap(scaled);
+        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=cap value="
+                + (scaled == null ? "" : scaled.toPlainString()));
+        rollup.recordMoves(sheetId, user, before);
+        return sheet;
+    }
+
     /** Sets the sheet's terms in days: a claim then created for a person whose grade has no terms
      *  of its own is due by its date plus them. A claim's due-by is fixed when it is created, so
      *  this moves no due and no rollup lines follow. */

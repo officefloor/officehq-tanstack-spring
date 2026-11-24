@@ -92,8 +92,10 @@ public class RollupService {
             }
             // n/a when no counted claim has a figure and the grade in force today has no rate today.
             boolean rateToday = today.map(d -> rateOn(sheetRates, person.gradeOn(d), d) != null).orElse(false);
+            // The due-total is at most the sheet's cap (n/a is not capped).
+            BigDecimal dueTotal = anyFigure || rateToday ? due.setScale(2) : null;
             figures.put(person.getId(), new Figures(person.getName(), claimed.setScale(2),
-                    anyFigure || rateToday ? due.setScale(2) : null));
+                    sheet.map(sh -> sh.capped(dueTotal)).orElse(dueTotal)));
         }
         return new Snapshot(figures);
     }

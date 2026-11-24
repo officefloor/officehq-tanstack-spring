@@ -2,8 +2,8 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { GRADES, gradeOn, liveClaims, usePeople } from '../people/people';
 import { fromCents, useRates } from '../rates/rates';
 import { useSheetToday } from '../sheet/sheet';
-import { useFloorCents, useLateTerms } from '../settings/settings';
-import { personDueCents, useClaims } from '../claims/claims';
+import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
+import { cappedCents, personDueCents, useClaims } from '../claims/claims';
 import { STATUSES, statusCounts } from '../claims/totals';
 import { periodDueCents, usePeriods } from '../periods/periods';
 
@@ -19,6 +19,7 @@ function Summary({ sheetId }: { sheetId: string }) {
   const floor = useFloorCents(sheetId);
   const today = useSheetToday();
   const lateTerms = useLateTerms(sheetId);
+  const cap = useCapCents(sheetId);
 
   const byStatus = statusCounts(allClaims);
   const byGrade = new Map<string, { count: number; cents: bigint }>(GRADES.map((g) => [g, { count: 0, cents: 0n }]));
@@ -29,7 +30,7 @@ function Summary({ sheetId }: { sheetId: string }) {
     if (entry === undefined) continue;
     const live = liveClaims(allClaims.filter((c) => c.personId === p.id), [p]);
     entry.count += 1;
-    entry.cents += personDueCents(live, rates, p.grades, today, floor, lateTerms) ?? 0n;
+    entry.cents += cappedCents(personDueCents(live, rates, p.grades, today, floor, lateTerms), cap) ?? 0n;
   }
 
   return (

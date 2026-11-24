@@ -176,6 +176,11 @@ export function overdue(claims: Claim[], today: string, dueOf: (c: Claim) => big
   return { count: late.length, cents: late.reduce((sum, c) => sum + (dueOf(c) ?? 0n), 0n) };
 }
 
+/** A due-total as it counts: at most the cap (none: no cap); n/a (undefined) is not capped. */
+export function cappedCents(due: bigint | undefined, cap: bigint | undefined): bigint | undefined {
+  return due === undefined || cap === undefined || due <= cap ? due : cap;
+}
+
 /** A person's due-total in cents: the sum of their counted claims' already-rounded figures (a claim
  *  with no figure is skipped), 0 with nothing that counts. n/a when the grade in force on the sheet's
  *  today has no rate in force then, unless a counted claim has a figure. */

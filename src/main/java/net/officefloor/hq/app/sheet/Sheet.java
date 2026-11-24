@@ -45,6 +45,10 @@ public class Sheet {
 
     public static final BigDecimal DEFAULT_FLOOR = new BigDecimal("1.00");
 
+    /** The cap: a person's due-total is at most this (two decimals); null when there is no cap. */
+    @Column(name = "due_cap", precision = 14, scale = 2)
+    private BigDecimal cap;
+
     /** The terms: a claim's due-by is its date plus this many days; starts at 14. */
     @Column(name = "terms_days", nullable = false)
     private int terms = DEFAULT_TERMS;
@@ -104,6 +108,15 @@ public class Sheet {
     public BigDecimal getFloor() { return floor; }
 
     public void setFloor(BigDecimal floor) { this.floor = floor; }
+
+    public BigDecimal getCap() { return cap; }
+
+    public void setCap(BigDecimal cap) { this.cap = cap; }
+
+    /** A person's due-total as it counts: at most the cap (null stays null: n/a is not capped). */
+    public BigDecimal capped(BigDecimal dueTotal) {
+        return dueTotal == null || cap == null || dueTotal.compareTo(cap) <= 0 ? dueTotal : cap.setScale(2);
+    }
 
     public int getTerms() { return terms; }
 

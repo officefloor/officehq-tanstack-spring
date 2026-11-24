@@ -31,11 +31,12 @@ public class RoleController {
 
     /** The sheet's settings as the screen shows them: the clerk limit with two decimals (null: no limit). */
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, LocalDate policyDate,
-            LocalDate periodNumberingFrom, java.util.Map<String, Integer> gradeTerms) {
+            LocalDate periodNumberingFrom, java.util.Map<String, Integer> gradeTerms, String cap) {
         static SettingsView of(Sheet s) {
             return new SettingsView(s.getClerkLimit() == null ? null : s.getClerkLimit().setScale(2).toPlainString(),
                     s.getFloor().setScale(2).toPlainString(), s.getTerms(), s.getLatePct().setScale(2).toPlainString(),
-                    s.getPolicyDate(), s.getPeriodNumberingFrom(), new java.util.TreeMap<>(s.getGradeTerms()));
+                    s.getPolicyDate(), s.getPeriodNumberingFrom(), new java.util.TreeMap<>(s.getGradeTerms()),
+                    s.getCap() == null ? null : s.getCap().setScale(2).toPlainString());
         }
     }
 
@@ -44,6 +45,9 @@ public class RoleController {
 
     /** A floor: 0.00 or more with up to two decimals. */
     public record FloorRequest(@NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value) {}
+
+    /** A cap: 0.00 or more with up to two decimals; null for no cap. */
+    public record CapRequest(@DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value) {}
 
     /** Terms: a whole number of days, 0 or more. */
     public record TermsRequest(@NotNull @Min(0) @Max(36500) Integer value) {}
@@ -94,6 +98,14 @@ public class RoleController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid FloorRequest body) {
         return SettingsView.of(service.setFloor(sheetId, user.trim(), body.value()));
+    }
+
+    @PutMapping("/settings/cap")
+    public SettingsView setCap(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid CapRequest body) {
+        return SettingsView.of(service.setCap(sheetId, user.trim(), body.value()));
     }
 
     @PutMapping("/settings/terms")
