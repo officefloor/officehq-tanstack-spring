@@ -15,6 +15,11 @@ public interface SheetRepository extends JpaRepository<Sheet, String> {
     @Query("update Sheet s set s.lastClaimNumber = s.lastClaimNumber + 1 where s.id = ?1")
     int advanceClaimNumber(String id);
 
+    /** Sets the sheet's last claim number (the tree's sequence moved on to it). */
+    @Modifying(flushAutomatically = true, clearAutomatically = false)
+    @Query("update Sheet s set s.lastClaimNumber = ?2 where s.id = ?1")
+    int setLastClaimNumber(String id, long number);
+
     /** The last claim number the sheet gave out, as the store holds it now. */
     @Query("select s.lastClaimNumber from Sheet s where s.id = ?1")
     long lastClaimNumber(String id);

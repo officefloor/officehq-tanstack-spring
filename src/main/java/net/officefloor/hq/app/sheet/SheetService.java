@@ -41,15 +41,22 @@ public class SheetService {
     }
 
     /**
-     * Gives out the sheet's next claim number: 1 for the first, then 2, and so on, with no gaps.
-     * The sheet row stays locked until the caller's transaction ends, so two users opening claims
-     * at once take different numbers.
+     * Gives out the sheet's next claim number. The sheets of a tree share one sequence: the number
+     * is the next after the last number given on any sheet of the sheet's tree (1 for the first).
+     * The rows of the tree's sheets stay locked until the caller's transaction ends, so two users
+     * opening claims at once, on the same sheet or on sheets of one tree, take different numbers.
      */
     @Transactional
     public long takeClaimNumber(String id, String user) {
         load(id, user);
         sheets.advanceClaimNumber(id);
-        return sheets.lastClaimNumber(id);
+        long last = sheets.lastClaimNumber(id) - 1;
+        for (String other : new java.util.TreeSet<>(tree(id))) {
+            sheets.lockById(other);
+            last = Math.max(last, sheets.lastClaimNumber(other));
+        }
+        sheets.setLastClaimNumber(id, last + 1);
+        return last + 1;
     }
 
     /** The sheet, its row held locked until the caller's transaction ends, so changes that check
