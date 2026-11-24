@@ -6,7 +6,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { useSheetToday } from '../sheet/sheet';
-import { GRADES, addPatron, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
+import { GRADES, addPatron, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
 import type { Person, PersonInput } from './people';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
 import { bulkOpenClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, pasteClaims, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
@@ -228,6 +228,7 @@ function People({ sheetId }: { sheetId: string }) {
             <th>Overdue total</th>
             <th>Retired</th>
             <th>Retired from</th>
+            <th>Active</th>
             <th>Hold</th>
             <th>Patrons</th>
             <th>Backing</th>
@@ -264,6 +265,7 @@ function People({ sheetId }: { sheetId: string }) {
               <td data-testid="person-overdue-total">{fromCents(late.cents)}</td>
               <td data-testid="person-retired">{p.retired ? 'yes' : 'no'}</td>
               <td data-testid="person-retired-from">{p.retiredFrom ?? ''}</td>
+              <td data-testid="person-active">{isActive(p, own, today) ? 'yes' : 'no'}</td>
               <td>
                 <PersonHold sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
               </td>

@@ -1,5 +1,5 @@
 import { HomeMain } from '../../slots/defs/homeMain';
-import { GRADES, gradeOn, liveClaims, usePeople } from '../people/people';
+import { GRADES, gradeOn, isActive, liveClaims, usePeople } from '../people/people';
 import { fromCents, useRates } from '../rates/rates';
 import { useSheetToday } from '../sheet/sheet';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
@@ -22,7 +22,7 @@ function Summary({ sheetId }: { sheetId: string }) {
   const cap = useCapCents(sheetId);
 
   const byStatus = statusCounts(allClaims);
-  const byGrade = new Map<string, { count: number; cents: bigint }>(GRADES.map((g) => [g, { count: 0, cents: 0n }]));
+  const byGrade = new Map<string, { count: number; cents: bigint; active: number }>(GRADES.map((g) => [g, { count: 0, cents: 0n, active: 0 }]));
   for (const p of people) {
     if (p.retired) continue;
     const grade = today !== '' ? gradeOn(p.grades, today) : p.grade;
@@ -30,6 +30,7 @@ function Summary({ sheetId }: { sheetId: string }) {
     if (entry === undefined) continue;
     const live = liveClaims(allClaims.filter((c) => c.personId === p.id), [p]);
     entry.count += 1;
+    if (isActive(p, allClaims, today)) entry.active += 1;
     entry.cents += cappedCents(personDueCents(live, rates, p.grades, today, floor, lateTerms), cap) ?? 0n;
   }
 
@@ -38,7 +39,7 @@ function Summary({ sheetId }: { sheetId: string }) {
       <h2>Summary</h2>
       <table data-testid="summary-grades">
         <thead>
-          <tr><th>Grade</th><th>People</th><th>Due total</th></tr>
+          <tr><th>Grade</th><th>People</th><th>Due total</th><th>Active</th></tr>
         </thead>
         <tbody>
           {GRADES.map((g) => (
@@ -46,6 +47,7 @@ function Summary({ sheetId }: { sheetId: string }) {
               <td>{g}</td>
               <td data-testid={`summary-grade-${g}-count`}>{byGrade.get(g)!.count}</td>
               <td data-testid={`summary-grade-${g}-due-total`}>{fromCents(byGrade.get(g)!.cents)}</td>
+              <td data-testid={`summary-grade-${g}-active`}>{byGrade.get(g)!.active}</td>
             </tr>
           ))}
         </tbody>

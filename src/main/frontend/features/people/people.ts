@@ -121,3 +121,20 @@ export function usePeople(sheetId: string) {
     enabled: sheetId !== '' && user !== '',
   });
 }
+
+/** The date (YYYY-MM-DD) `days` days before another. */
+function daysBefore(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Whether a person is active on the sheet's today: they have an OPEN or PENDING claim that counts
+ *  (see liveClaims) dated within the 30 days up to and including today. */
+export function isActive<C extends { personId: number; status: string; date: string; stated: boolean; deferred?: boolean }>(
+  person: Person, claims: C[], today: string): boolean {
+  if (today === '') return false;
+  const since = daysBefore(today, 29);
+  return liveClaims(claims.filter((c) => c.personId === person.id), [person]).some(
+    (c) => (c.status === 'OPEN' || c.status === 'PENDING') && since <= c.date && c.date <= today);
+}
