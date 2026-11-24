@@ -259,7 +259,7 @@ public class RoleService {
         Sheet sheet = sheets.lock(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         sheet.record(key, from != null ? from : sheet.getToday(), value);
-        sheet.versionPolicy(key, from != null ? from : sheet.getToday());
+        sheet.versionPolicy(key, from != null ? from : sheet.getToday(), shown);
         Sheet saved = sheetRepository.saveAndFlush(sheet);
         audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=" + key + " value=" + shown
                 + (from != null ? " from=" + from : ""));

@@ -34,14 +34,19 @@ public class PolicyVersion {
     @Column(name = "from_date")
     private LocalDate from;
 
+    /** The value the change set, as shown (blank: none); null when not recorded. */
+    @Column(name = "setting_value")
+    private String value;
+
     protected PolicyVersion() {
     }
 
-    public PolicyVersion(String sheetId, int number, String key, LocalDate from) {
+    public PolicyVersion(String sheetId, int number, String key, LocalDate from, String value) {
         this.sheetId = sheetId;
         this.number = number;
         this.key = key;
         this.from = from;
+        this.value = value;
     }
 
     public Long getId() {
@@ -62,6 +67,10 @@ public class PolicyVersion {
 
     public LocalDate getFrom() {
         return from;
+    }
+
+    public String getValue() {
+        return value;
     }
 
     /** Whether the version is in force on a day: its from-date is on or before it, or it has none. */

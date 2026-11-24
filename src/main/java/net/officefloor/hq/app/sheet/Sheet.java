@@ -249,7 +249,7 @@ public class Sheet {
             copy.settings.add(new SheetSetting(newId, s.getKey(), s.getFrom(), s.getValue()));
         }
         for (PolicyVersion v : policyVersions) {
-            copy.policyVersions.add(new PolicyVersion(newId, v.getNumber(), v.getKey(), v.getFrom()));
+            copy.policyVersions.add(new PolicyVersion(newId, v.getNumber(), v.getKey(), v.getFrom(), v.getValue()));
         }
         copy.policyDate = policyDate;
         copy.periodNumberingFrom = periodNumberingFrom;
@@ -343,9 +343,9 @@ public class Sheet {
 
     /** Make a new policy version for a change to a policy setting from a date; a change to any
      *  other setting makes none. */
-    public void versionPolicy(String key, LocalDate from) {
+    public void versionPolicy(String key, LocalDate from, String value) {
         if (POLICY_KEYS.contains(key)) {
-            policyVersions.add(new PolicyVersion(id, policyVersion() + 1, key, from));
+            policyVersions.add(new PolicyVersion(id, policyVersion() + 1, key, from, value));
         }
     }
 
