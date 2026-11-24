@@ -1,0 +1,114 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index b04a892e..904568a9 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -72,3 +72,12 @@ export function claimDueCents(c: Claim, rates: Rate[] | undefined, grade: string
+   return c.settledDue != null ? hundredths(c.settledDue) : dueCents(c.amount, rateOn(rates, grade, c.date));
+ }
+ 
++
++/** A person's due-total in cents: the sum of their counted claims' already-rounded figures (a claim
++ *  with no figure is skipped), 0 with nothing that counts. n/a when the grade has no rate in force
++ *  on the sheet's today, unless a counted settled claim keeps a frozen figure. */
++export function personDueCents(own: Claim[], rates: Rate[] | undefined, grade: string, today: string): bigint | undefined {
++  const counted = own.filter(counts);
++  if (rateOn(rates, grade, today) === undefined && !counted.some((c) => c.settledDue != null)) return undefined;
++  return counted.reduce((sum, c) => sum + (claimDueCents(c, rates, grade) ?? 0n), 0n);
++}
+diff --git a/src/main/frontend/features/claims/rollup.slot.tsx b/src/main/frontend/features/claims/rollup.slot.tsx
+index 69f55fb2..e403b2fd 100644
+--- a/src/main/frontend/features/claims/rollup.slot.tsx
++++ b/src/main/frontend/features/claims/rollup.slot.tsx
+@@ -1,18 +1,18 @@
+ import { HomeMain } from '../../slots/defs/homeMain';
+ import { usePeople } from '../people/people';
+-import { dueCents, fromCents, rateOn, useRates } from '../rates/rates';
++import { fromCents, useRates } from '../rates/rates';
+ import { useSheetToday } from '../sheet/sheet';
+-import { claimed, useClaims } from './claims';
++import { claimed, personDueCents, useClaims } from './claims';
+ 
+ // The sheet's totals: everyone's claims added up, and everyone's due-total added up (a person whose
+-// grade has no rate in force on the sheet's today is n/a and is skipped).
++// due-total is n/a is skipped).
+ function ClaimsRollup({ sheetId }: { sheetId: string }) {
+   const claims = useClaims(sheetId).data ?? [];
+   const people = usePeople(sheetId).data ?? [];
+   const rates = useRates(sheetId).data;
+   const today = useSheetToday();
+   const dueTotal = people.reduce((sum, p) => {
+-    const due = dueCents(claimed(claims.filter((c) => c.personId === p.id)), rateOn(rates, p.grade, today));
++    const due = personDueCents(claims.filter((c) => c.personId === p.id), rates, p.grade, today);
+     return due === undefined ? sum : sum + due;
+   }, 0n);
+   return (
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index b5a6b8c1..9dc5dbf4 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -7,9 +7,9 @@ import { useCurrentUser } from '../session/session';
+ import { useSheetToday } from '../sheet/sheet';
+ import { GRADES, addPerson, peopleKey, updatePerson, usePeople } from './people';
+ import type { Person, PersonInput } from './people';
+-import { claimed, useClaims } from '../claims/claims';
++import { claimed, personDueCents, useClaims } from '../claims/claims';
+ import { PersonClaims } from '../claims/PersonClaims';
+-import { dueCents, rateOn, showDue, useRates } from '../rates/rates';
++import { showDue, useRates } from '../rates/rates';
+ 
+ const EMPTY: PersonInput = { name: '', grade: 'A' };
+ 
+@@ -109,14 +109,13 @@ function People({ sheetId }: { sheetId: string }) {
+         <tbody>
+           {(people.data ?? []).map((p) => {
+             const own = (claims.data ?? []).filter((c) => c.personId === p.id);
+-            // The due-total is the claimed sum at the grade's rate in force on the sheet's today.
+-            const rate = rateOn(rates, p.grade, today);
++            // The due-total is the sum of the counted claims' rounded figures (see personDueCents).
+             return (
+             <tr key={p.id} data-testid={`person-row-${p.id}`}>
+               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
+               <td data-testid="person-grade">{p.grade}</td>
+               <td data-testid="person-claimed">{claimed(own)}</td>
+-              <td data-testid="person-due-total">{showDue(dueCents(claimed(own), rate))}</td>
++              <td data-testid="person-due-total">{showDue(personDueCents(own, rates, p.grade, today))}</td>
+               <td>
+                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>
+                   Edit
+diff --git a/src/main/frontend/features/rates/rates.ts b/src/main/frontend/features/rates/rates.ts
+index bd147a17..6bae2dc4 100644
+--- a/src/main/frontend/features/rates/rates.ts
++++ b/src/main/frontend/features/rates/rates.ts
+@@ -55,7 +55,7 @@ export function fromCents(cents: bigint): string {
+ }
+ 
+ /**
+- * The due on an amount at a rate: amount × rate ÷ 100, rounded half up (a half away from zero) to
++ * The due on an amount at a rate: amount × rate ÷ 100, rounded half to even (banker's rounding) to
+  * two decimals, in cents; undefined (n/a) when there is no rate. Exact: amount and rate are both
+  * in hundredths, so the product is in 1/10000 of a cent-percent and divides by 10000.
+  */
+@@ -63,7 +63,9 @@ export function dueCents(amount: string, rate: string | undefined): bigint | und
+   if (rate === undefined) return undefined;
+   const product = hundredths(amount) * hundredths(rate);
+   const abs = product < 0n ? -product : product;
+-  const rounded = (abs + 5000n) / 10000n;
++  let rounded = abs / 10000n;
++  const rest = abs % 10000n;
++  if (rest > 5000n || (rest === 5000n && rounded % 2n === 1n)) rounded += 1n;
+   return product < 0n ? -rounded : rounded;
+ }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index b4fa60f5..cb86d223 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -88,7 +88,7 @@ public class ClaimService {
+             // rate it stays live (n/a).
+             claim.setSettledDue(rates.findInForce(sheetId, person.getGrade(), claim.getDate())
+                     .map(Rate::getPct)
+-                    .map(pct -> claim.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_UP))
++                    .map(pct -> claim.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
+                     .orElse(null));
+         }
+         Claim saved = claims.saveAndFlush(claim);
