@@ -119,6 +119,7 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
   { action: 'settle', label: 'Settle' },
   { action: 'void', label: 'Void' },
   { action: 'approve', label: 'Approve' },
+  { action: 'resettle', label: 'Re-settle' },
 ];
 
 // One claim: its values, its status, and the buttons that move it on. Every button is offered; the
@@ -283,6 +284,8 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
             ? 'A claim dated in a closed period cannot be changed.'
             : status.variables === 'settle' && c.status === 'OPEN' && c.openedBy === user
               ? 'The user who opened a claim cannot settle it.'
+              : status.variables === 'resettle' && c.status === 'SETTLED' && !steward
+              ? 'Only a steward can re-settle a SETTLED claim.'
               : (status.variables === 'approve' || status.variables === 'reject') && c.status === 'PENDING' && !steward
               ? `Only a steward can ${status.variables} a PENDING claim.`
               : status.variables === 'approve' && c.status === 'PENDING' && c.openedBy === user

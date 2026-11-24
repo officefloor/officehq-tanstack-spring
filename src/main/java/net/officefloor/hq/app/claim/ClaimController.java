@@ -167,6 +167,16 @@ public class ClaimController {
         return view(sheetId, service.approve(sheetId, user.trim(), id));
     }
 
+    /** A steward re-settles a SETTLED claim: its due frozen again at its figure today as an open,
+     *  unbound claim. */
+    @PostMapping("/claims/{id}/resettle")
+    public ClaimView resettle(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        return view(sheetId, service.resettle(sheetId, user.trim(), id));
+    }
+
     /** Why a steward rejects a PENDING claim: required, one line. */
     public record RejectRequest(@NotBlank @Size(max = 500) @Pattern(regexp = "[^\\r\\n]*") String reason) {}
 

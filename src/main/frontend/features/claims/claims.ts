@@ -10,7 +10,7 @@ import { sheetKey } from '../sheet/sheet';
  *  (SETTLED) or rejects it (back to OPEN). */
 export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';
 /** A status change a claim's buttons ask for; the server refuses one its status does not allow. */
-export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject';
+export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
 
 /** Whether a claim is open in every total: OPEN or PENDING (it goes overdue and bears the late charge). */
 export function isOpen(c: { status: string }): boolean {

@@ -196,6 +196,37 @@ public class ClaimService {
         return saved;
     }
 
+    /** A steward re-settles a SETTLED claim: its due is frozen again at the figure it would have
+     *  today as an OPEN claim bound by no statement (the rates, grades, floor and late charge in force
+     *  now). Refuses (409) a claim not SETTLED, a user who is not a steward, and a claim dated in a
+     *  closed period. */
+    @Transactional
+    public Claim resettle(String sheetId, String user, long id) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findForUpdate(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        periods.requireOpenOn(sheetId, claim.getDate());
+        if (claim.getStatus() != ClaimStatus.SETTLED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim cannot be re-settled");
+        }
+        if (!roles.isSteward(sheetId, user)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward can re-settle a claim");
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        BigDecimal old = claim.getSettledDue();
+        BigDecimal settledDue = dueNow(sheet, person, claim, false, true);
+        claim.setSettledDue(settledDue);
+        Claim saved = claims.saveAndFlush(claim);
+        log(sheet, user, saved);
+        audit.recordChange(entry("CLAIM_RESETTLED", sheetId, user, person, saved) + numbered(saved)
+                + " old=" + showDue(old) + " new=" + showDue(saved.getSettledDue()));
+        rollup.recordMoves(sheetId, user, before);
+        return saved;
+    }
+
     /** A steward rejects a PENDING claim with a reason: it goes back to OPEN, bound again by its
      *  person's last statement if that statement included it. Refuses (409) a claim not PENDING, a
      *  user who is not a steward, and a blank reason. */
@@ -308,13 +339,18 @@ public class ClaimService {
      *  when n/a) with the late charge it has on the sheet's today. Rounded by the policy for the
      *  claim's rounding date (a correction: the date of the claim it corrects). */
     private BigDecimal dueNow(Sheet sheet, Person person, Claim claim, boolean bound) {
+        return dueNow(sheet, person, claim, bound, claim.getStatus().isOpen());
+    }
+
+    /** As {@link #dueNow(Sheet, Person, Claim, boolean)}, the late charge applied when {@code open}. */
+    private BigDecimal dueNow(Sheet sheet, Person person, Claim claim, boolean bound, boolean open) {
         RoundingMode rounding = sheet.roundingFor(roundingDate(sheet.getId(), claim));
         BigDecimal figure = bound && claim.isStated() ? claim.getStatedDue()
                 : rates.findInForce(sheet.getId(), person.gradeOn(claim.getDate()), claim.getDate())
                         .map(Rate::getPct)
                         .map(pct -> Sheet.liveDue(claim.getAmount(), pct, sheet.getFloor(), rounding))
                         .orElse(null);
-        return sheet.withLateCharge(figure, claim.getDueBy(), claim.getStatus().isOpen(), rounding);
+        return sheet.withLateCharge(figure, claim.getDueBy(), open, rounding);
     }
 
     private static String numbered(Claim claim) {
