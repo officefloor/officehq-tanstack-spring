@@ -1,0 +1,146 @@
+diff --git a/src/main/frontend/features/claims/rollup.slot.tsx b/src/main/frontend/features/claims/rollup.slot.tsx
+index 42609bd0..aea9bd17 100644
+--- a/src/main/frontend/features/claims/rollup.slot.tsx
++++ b/src/main/frontend/features/claims/rollup.slot.tsx
+@@ -16,7 +16,7 @@ function ClaimsRollup({ sheetId }: { sheetId: string }) {
+   return (
+     <section data-testid="rollup">
+       <p>
+-        Claimed total: <strong data-testid="rollup-claimed-total"><Fig v={claimed(totals.claims)} /></strong>
++        Claimed total: <strong data-testid="rollup-claimed-total"><Fig v={claimed(totals.claimedClaims)} /></strong>
+       </p>
+       <p>
+         Cut total: <strong data-testid="rollup-cut-total"><Fig v={fromCents(cutCents)} /></strong>
+diff --git a/src/main/frontend/features/claims/totals.ts b/src/main/frontend/features/claims/totals.ts
+index 26ec5f75..fee17e37 100644
+--- a/src/main/frontend/features/claims/totals.ts
++++ b/src/main/frontend/features/claims/totals.ts
+@@ -1,4 +1,4 @@
+-import { liveClaims, usePeople } from '../people/people';
++import { claimedClaims, liveClaims, usePeople } from '../people/people';
+ import type { Person } from '../people/people';
+ import { useRates } from '../rates/rates';
+ import type { Rate } from '../rates/rates';
+@@ -99,7 +99,9 @@ export function useSheetTotals(sheetId: string) {
+       .filter((c) => counts(c) && c.date?.slice(0, 7) === month && grades.has(c.personId))
+       .reduce((sum, c) => sum + (claimDueCents(c, rates, grades.get(c.personId) ?? [], floor, lateTerms) ?? 0n), 0n),
+   }));
+-  return { claims, tagDues, monthDues, dueCents, settledCents, openCents, overdueCount: late.count, overdueCents };
++  // The claims that count in the claimed-total: a hold does not take a claim out of it.
++  const claimedOnes = claimedClaims(allClaims, people, today);
++  return { claims, claimedClaims: claimedOnes, tagDues, monthDues, dueCents, settledCents, openCents, overdueCount: late.count, overdueCents };
+ }
+ 
+ /** Whether the two names are the same as names are compared: trimmed, ignoring case. */
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 5d422f5f..7df87cb3 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -9,7 +9,7 @@ import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
+ import { useCurrentUser } from '../session/session';
+ import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
+ import { downloadCsv } from '../../api/csv';
+-import { GRADES, compareNames, addAlias, mergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, flagPerson, flagShown, movePerson, addHold, updatePerson, usePeople, importPeople } from './people';
++import { GRADES, compareNames, addAlias, mergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, flagPerson, flagShown, movePerson, addHold, updatePerson, usePeople, importPeople, claimedClaims } from './people';
+ import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
+ import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
+ import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkRedateClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, tagsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
+@@ -371,7 +371,7 @@ function People({ sheetId }: { sheetId: string }) {
+             const nameById = new Map((people.data ?? []).map((q) => [q.id, q.name]));
+             return sortedPeople((people.data ?? []).filter((p) => showRetired || !p.retired)).map((p) => {
+             const own = (claims.data ?? []).filter((c) => c.personId === p.id);
+-            // While held, the person's OPEN claims count in neither their claimed nor due-total.
++            // While held, the person's OPEN claims leave their due-total, but still count in claimed.
+             const live = liveClaims(own, [p], today);
+             // The due-total is the sum of the counted claims' rounded figures (see personDueCents).
+             const late = overdue(live, lateTerms, () => p.grades, (c) => claimDueCents(c, rates, p.grades, floor, lateTerms));
+@@ -402,7 +402,7 @@ function People({ sheetId }: { sheetId: string }) {
+                 <PersonAliasAdd sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
+               </td>
+               <td data-testid="person-clashing">{p.clashing ? 'yes' : 'no'}</td>
+-              {shows('claimed') && <td data-testid="person-claimed"><Fig v={claimed(live)} /></td>}
++              {shows('claimed') && <td data-testid="person-claimed"><Fig v={claimed(claimedClaims(own, [p], today))} /></td>}
+               {shows('due-total') && <td data-testid="person-due-total"><Fig v={showDue(dueById.get(p.id))} /></td>}
+               {periods.map((pd) => (
+                 <td key={pd.id} data-testid={`person-period-${pd.name}-due-total`}>
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index e73fac38..93a93bf9 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -208,16 +208,29 @@ export function watchPerson(sheetId: string, id: number, on: boolean, user: stri
+  *  statement binds them. */
+ export function liveClaims<C extends { personId: number; status: string; date: string; stated: boolean; deferred?: boolean; held?: boolean }>(
+   claims: C[], people: Person[], today: string): C[] {
++  return countedClaims(claims, people, today, true);
++}
++
++/** The claims that count in their people's claimed (and the claimed-total): as liveClaims, except a
++ *  hold (a person's or a claim's) does not take a claim out — only the due figures leave while held. */
++export function claimedClaims<C extends { personId: number; status: string; date: string; stated: boolean; deferred?: boolean; held?: boolean }>(
++  claims: C[], people: Person[], today: string): C[] {
++  return countedClaims(claims, people, today, false);
++}
++
++function countedClaims<C extends { personId: number; status: string; date: string; stated: boolean; deferred?: boolean; held?: boolean }>(
++  claims: C[], people: Person[], today: string, holdsCount: boolean): C[] {
+   const byId = new Map(people.map((p) => [p.id, p]));
+   return claims.filter((c) => {
+     if (c.deferred) return false;
+     if (c.status !== 'OPEN' && c.status !== 'PENDING') return true;
+     if (c.stated) return true;
+     // A held claim, as a held person's claims.
+-    if (c.held) return false;
++    if (holdsCount && c.held) return false;
+     const person = byId.get(c.personId);
+     // From the day the sheet's today reaches the person's retirement date, as a hold would.
+     if (person?.retiredFrom != null && today !== '' && person.retiredFrom <= today) return false;
++    if (!holdsCount) return true;
+     const holds = person?.holds ?? [];
+     return !holds.some((h) => h.from <= c.date && (h.to === null || c.date <= h.to));
+   });
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index ddbfe8ee..e225b268 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -325,6 +325,17 @@ public class Person {
+         return status.isOpen() && !bound && (claim.isHeld() || isHeldOn(claim.getDate()) || hasRetiredBy(today));
+     }
+ 
++    /** Whether the claim counts toward the person's claimed on the sheet's today: as
++     *  {@link #countsLive}, except a hold (the person's or the claim's) does not take it out — only
++     *  the due figures leave while held. */
++    public boolean countsClaimed(Claim claim, LocalDate today) {
++        ClaimStatus status = claim.getStatus();
++        if (!status.counts()) {
++            return false;
++        }
++        return !(status.isOpen() && !claim.isStated() && hasRetiredBy(today));
++    }
++
+     /** Whether the sheet's today has reached the person's retirement date. */
+     public boolean hasRetiredBy(LocalDate today) {
+         return retiredFrom != null && today != null && !today.isBefore(retiredFrom);
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index ea7e2b6e..803685e3 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -101,7 +101,7 @@ public class RollupService {
+             BigDecimal overdue = ZERO;
+             boolean anyFigure = false;
+             for (Claim claim : sheetClaims) {
+-                if (!claim.getPersonId().equals(person.getId()) || !person.countsLive(claim, today.orElse(null))
++                if (!claim.getPersonId().equals(person.getId()) || !person.countsClaimed(claim, today.orElse(null))
+                         || claim.isDeferredOn(today.orElse(null))) {
+                     continue;
+                 }
+@@ -109,6 +109,10 @@ public class RollupService {
+                 if (claim.getCorrects() == null) {
+                     claimed = claimed.add(claim.getAmount());
+                 }
++                // A held claim still counts in claimed; only its due figures leave the totals.
++                if (!person.countsLive(claim, today.orElse(null))) {
++                    continue;
++                }
+                 BigDecimal figure = due(sheet.orElse(null), sheetRates, person.gradeOn(claim.getDate()), claim,
+                         rounding(sheet.orElse(null), claim, sheetClaims));
+                 if (figure != null) {
