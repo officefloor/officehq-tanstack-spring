@@ -1,0 +1,64 @@
+{
+  "checkpoint": 167,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp167_crew-lead-total",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The header shows the signed-in user's crew total when a person with the user's name leads a\ncrew: the due-totals of the crews they lead, added up; nothing otherwise.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe header shows the signed-in user's crew total when a person with the user's name leads a\ncrew: the due-totals of the crews they lead, added up; nothing otherwise.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "aaeb947082276718f2ffc156679ce01e61561ac3",
+  "reset_sha": "",
+  "preagent_sha": "92c7c6ba22f8ab70ccbbd8afdcee6ed6926e7ffa",
+  "prev_sha": "92c7c6ba22f8ab70ccbbd8afdcee6ed6926e7ffa",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.3079814,
+    "input_tokens": 18,
+    "output_tokens": 2726,
+    "cache_read_tokens": 224547,
+    "cache_creation_tokens": 26060,
+    "num_turns": 9,
+    "duration_ms": 176444,
+    "duration_api_ms": 28931,
+    "model": "claude-opus-5-5",
+    "session_id": "941d62ab-9bff-460e-9f18-672637dd309b",
+    "stop_reason": "success",
+    "result_text": "The header now shows \"My crews:\" with the signed-in user's crew total (`my-crew-due-total`), and all 4 acceptance tests pass under `bin/e2e`.\n\n**How it works**\n- The app finds \"your\" person the same way it does for \"My due\": a person whose name matches the user's, trimmed and ignoring case, or else one whose alias matches. I moved that lookup into a shared `findMe` helper in `src/main/frontend/features/claims/totals.ts`, and `useMyFigures` now uses it too.\n- The header adds up the due-totals of every crew that person leads. Each crew is counted exactly as its own row shows it, using the existing `crewDueCents`.\n- If no person has the user's name, or that person leads no crew, the field is blank.\n\n**What changed**\n- `src/main/frontend/features/header/header.slot.tsx` (the new field)\n- `src/main/frontend/features/claims/totals.ts` (the shared lookup)\n\nI didn't change the server, the stored data or the audit file. The figure is worked out in the browser from crew and due data the app already loads.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.3079814,
+        "num_turns": 9,
+        "duration_ms": 176444,
+        "duration_api_ms": 28931,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp167.agent.jsonl",
+  "agent_diff_file": "cp167.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
