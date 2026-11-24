@@ -15,6 +15,7 @@ import net.officefloor.hq.app.claim.ClaimService;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -51,10 +52,27 @@ public class RateController {
 
     private final RateService service;
     private final ClaimService claims;
+    private final ImportRatesService imports;
 
-    public RateController(RateService service, ClaimService claims) {
+    public RateController(RateService service, ClaimService claims, ImportRatesService imports) {
         this.service = service;
         this.claims = claims;
+        this.imports = imports;
+    }
+
+    /** The rate import box: lines of grade,rate,from,to, one rate per line. */
+    public record ImportRequest(@NotNull @Size(max = 200000) String text) {}
+
+    /** How many rates an import set. */
+    public record ImportResult(int set) {}
+
+    /** Sets a rate per imported line, in order, as the rate form would, or none when any line is refused. */
+    @PostMapping("/import")
+    public ImportResult importRates(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid ImportRequest body) {
+        return new ImportResult(imports.importRates(sheetId, user.trim(), body.text()));
     }
 
     /** A preview's answer: how many claims would show a different due, and the sum of the differences. */

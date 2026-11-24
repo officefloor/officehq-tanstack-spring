@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { asUser, getJson, putJson } from '../../api/http';
+import { asUser, getJson, postJson, putJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
 import { sheetKey } from '../sheet/sheet';
 
@@ -26,6 +26,12 @@ export function setRate(sheetId: string, grade: string, pct: string, from: strin
     },
     asUser(user),
   );
+}
+
+/** Sets a rate per line of grade,rate,from,to (from and to may be absent or blank), in order, or
+ *  none when any line is refused; answers how many were set. */
+export function importRates(sheetId: string, text: string, user: string): Promise<{ set: number }> {
+  return postJson<{ set: number }>(`${base(sheetId)}/import`, { text }, asUser(user));
 }
 
 /** A rate preview: how many OPEN and PENDING claims of people on the grade would show a different

@@ -4,8 +4,8 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
 import { GRADES } from '../people/people';
-import { useSheetToday } from '../sheet/sheet';
-import { ownRates, previewRate, rateOn, ratesKey, setRate, useRates } from './rates';
+import { sheetKey, useSheetToday } from '../sheet/sheet';
+import { importRates, ownRates, previewRate, rateOn, ratesKey, setRate, useRates } from './rates';
 
 type RateInput = { grade: string; pct: string; from: string; to: string };
 const EMPTY: RateInput = { grade: 'A', pct: '', from: '', to: '' };
@@ -145,6 +145,7 @@ function Rates({ sheetId }: { sheetId: string }) {
           </span>
         )}
       </form>
+      <RateImport sheetId={sheetId} />
       <table data-testid="rate-current">
         <thead>
           <tr>
@@ -182,6 +183,61 @@ function Rates({ sheetId }: { sheetId: string }) {
         </tbody>
       </table>
     </section>
+  );
+}
+
+// The rate import box: lines of grade,rate,from,to. Every line is checked first; one refused line
+// sets nothing. The count of rates set is cleared when the box changes or is submitted again.
+function RateImport({ sheetId }: { sheetId: string }) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const [text, setText] = useState('');
+  const run = useMutation({
+    mutationFn: (t: string) => importRates(sheetId, t, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
+    },
+  });
+  const submitOnce = useSubmitOnce();
+  return (
+    <form
+      data-testid="import-rates-box"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submitOnce(() => {
+          run.reset();
+          return run.mutateAsync(text);
+        });
+      }}
+    >
+      <label>
+        Import rates (grade,rate,from,to per line){' '}
+        <textarea
+          data-testid="import-rates"
+          rows={3}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            run.reset();
+          }}
+        />
+      </label>{' '}
+      <button type="submit" data-testid="import-rates-submit" disabled={run.isPending}>
+        Import rates
+      </button>
+      {run.isSuccess && (
+        <span>
+          {' '}
+          Rates set: <span data-testid="import-rates-set">{run.data.set}</span>
+        </span>
+      )}
+      {run.isError && (
+        <span data-testid="import-rates-error" role="alert">
+          Nothing was set: every line needs a grade of A, B or C, a percent of 0.00 or more, below 1000,
+          with up to two decimals, a valid from-date if any, and a to-date (if any) not before the from-date.
+        </span>
+      )}
+    </form>
   );
 }
 
