@@ -189,7 +189,7 @@ public class StatementService {
             ClaimStatus status = line == null ? null : line.getStatus();
             boolean bound = status != null && boundThen.containsKey(claim.getId());
             boolean held = status != null && status.isOpen() && !bound
-                    && (person.isHeldOn(claim.getDate(), asOf) || person.hasRetiredBy(asOf, true));
+                    && (claim.isHeld() || person.isHeldOn(claim.getDate(), asOf) || person.hasRetiredBy(asOf, true));
             boolean deferred = status == ClaimStatus.OPEN && claim.getDeferredUntil() != null
                     && claim.getDeferredOn() != null && !claim.getDeferredOn().isAfter(asOf)
                     && asOf.isBefore(claim.getDeferredUntil());

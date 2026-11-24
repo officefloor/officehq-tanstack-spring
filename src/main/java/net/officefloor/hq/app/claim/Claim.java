@@ -138,6 +138,11 @@ public class Claim {
     @Column(name = "waived", nullable = false)
     private boolean waived;
 
+    /** Whether the claim is held: while OPEN or PENDING and not bound by a statement, it counts in
+     *  no live total, as a held person's claims do. */
+    @Column(name = "held", nullable = false)
+    private boolean held;
+
     /** The claim's external reference, trimmed; none when not given. Unique on the sheet, ignoring case. */
     @Column(name = "external_ref")
     private String ref;
@@ -307,6 +312,10 @@ public class Claim {
     public boolean isWaived() { return waived; }
 
     public void setWaived(boolean waived) { this.waived = waived; }
+
+    public boolean isHeld() { return held; }
+
+    public void setHeld(boolean held) { this.held = held; }
 
     /** Whether the claim bears the late charge when overdue: OPEN or PENDING, and not waived. */
     public boolean bearsLateCharge() { return status.isOpen() && !waived; }

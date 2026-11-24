@@ -204,14 +204,17 @@ export function watchPerson(sheetId: string, id: number, on: boolean, user: stri
 }
 
 /** The claims that count in live totals for their people: a deferred claim is left out, and a
- *  person's OPEN and PENDING claims dated within one of their holds, unless a statement binds them. */
-export function liveClaims<C extends { personId: number; status: string; date: string; stated: boolean; deferred?: boolean }>(
+ *  person's OPEN and PENDING claims dated within one of their holds (or held themselves), unless a
+ *  statement binds them. */
+export function liveClaims<C extends { personId: number; status: string; date: string; stated: boolean; deferred?: boolean; held?: boolean }>(
   claims: C[], people: Person[], today: string): C[] {
   const byId = new Map(people.map((p) => [p.id, p]));
   return claims.filter((c) => {
     if (c.deferred) return false;
     if (c.status !== 'OPEN' && c.status !== 'PENDING') return true;
     if (c.stated) return true;
+    // A held claim, as a held person's claims.
+    if (c.held) return false;
     const person = byId.get(c.personId);
     // From the day the sheet's today reaches the person's retirement date, as a hold would.
     if (person?.retiredFrom != null && today !== '' && person.retiredFrom <= today) return false;

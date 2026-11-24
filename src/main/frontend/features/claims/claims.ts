@@ -83,6 +83,9 @@ export type Claim = {
   reviewOn?: string | null;
   /** Whether a steward waived its late charge: it then bears none, overdue or not. */
   waived?: boolean;
+  /** Whether the claim is held: while OPEN or PENDING and not bound by a statement it counts in no
+   *  live total, as a held person's claims do. */
+  held?: boolean;
   /** The reason it was voided with, from the sheet's list; null when voided without one. */
   voidReason: string | null;
   /** Its comments, oldest first, as "<user> on <date>: <text>". */
@@ -167,6 +170,11 @@ export function addClaimLine(sheetId: string, id: number, l: ClaimLineInput, use
 /** The claim's timeline: the audit lines about it, newest first, as the audit file holds them. */
 export function fetchClaimTimeline(sheetId: string, id: number, user: string): Promise<string[]> {
   return getJson<string[]>(`${sheetBase(sheetId)}/claims/${id}/timeline`, asUser(user));
+}
+
+/** Holds an OPEN or PENDING claim, or releases a held one. */
+export function holdClaim(sheetId: string, id: number, user: string): Promise<Claim> {
+  return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/hold`, {}, asUser(user));
 }
 
 /** A steward waives an OPEN or PENDING claim's late charge. */

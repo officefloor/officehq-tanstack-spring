@@ -613,6 +613,29 @@ public class ClaimService {
         return saved;
     }
 
+    /** Holds an OPEN or PENDING claim, or releases a held one: while held and not bound by a
+     *  statement it counts in no live total, as a held person's claims do. Refuses (409) a claim in
+     *  any other status. */
+    @Transactional
+    public Claim toggleHold(String sheetId, String user, long id) {
+        sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findForUpdate(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (!claim.getStatus().isOpen()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim cannot be held or released");
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        claim.setHeld(!claim.isHeld());
+        Claim saved = claims.saveAndFlush(claim);
+        audit.recordChange(entry(saved.isHeld() ? "CLAIM_HELD" : "CLAIM_RELEASED", sheetId, user, person, saved)
+                + numbered(saved));
+        rollup.recordMoves(sheetId, user, before);
+        return saved;
+    }
+
     /** A steward waives an OPEN or PENDING claim's late charge: it bears none from then on, whatever
      *  its overdue state. Refuses (409) a user who is not a steward, a claim in any other status, and
      *  a claim already waived. */
