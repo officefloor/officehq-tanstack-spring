@@ -7,9 +7,9 @@ import { useCurrentUser } from '../session/session';
 import { useSheetToday } from '../sheet/sheet';
 import { GRADES, addPerson, peopleKey, updatePerson, usePeople } from './people';
 import type { Person, PersonInput } from './people';
-import { claimed, useClaims } from '../claims/claims';
+import { claimed, personDueCents, useClaims } from '../claims/claims';
 import { PersonClaims } from '../claims/PersonClaims';
-import { dueCents, rateOn, showDue, useRates } from '../rates/rates';
+import { showDue, useRates } from '../rates/rates';
 
 const EMPTY: PersonInput = { name: '', grade: 'A' };
 
@@ -109,14 +109,13 @@ function People({ sheetId }: { sheetId: string }) {
         <tbody>
           {(people.data ?? []).map((p) => {
             const own = (claims.data ?? []).filter((c) => c.personId === p.id);
-            // The due-total is the claimed sum at the grade's rate in force on the sheet's today.
-            const rate = rateOn(rates, p.grade, today);
+            // The due-total is the sum of the counted claims' rounded figures (see personDueCents).
             return (
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
               <td data-testid="person-grade">{p.grade}</td>
               <td data-testid="person-claimed">{claimed(own)}</td>
-              <td data-testid="person-due-total">{showDue(dueCents(claimed(own), rate))}</td>
+              <td data-testid="person-due-total">{showDue(personDueCents(own, rates, p.grade, today))}</td>
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>
                   Edit

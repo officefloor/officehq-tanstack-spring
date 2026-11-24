@@ -55,7 +55,7 @@ export function fromCents(cents: bigint): string {
 }
 
 /**
- * The due on an amount at a rate: amount × rate ÷ 100, rounded half up (a half away from zero) to
+ * The due on an amount at a rate: amount × rate ÷ 100, rounded half to even (banker's rounding) to
  * two decimals, in cents; undefined (n/a) when there is no rate. Exact: amount and rate are both
  * in hundredths, so the product is in 1/10000 of a cent-percent and divides by 10000.
  */
@@ -63,7 +63,9 @@ export function dueCents(amount: string, rate: string | undefined): bigint | und
   if (rate === undefined) return undefined;
   const product = hundredths(amount) * hundredths(rate);
   const abs = product < 0n ? -product : product;
-  const rounded = (abs + 5000n) / 10000n;
+  let rounded = abs / 10000n;
+  const rest = abs % 10000n;
+  if (rest > 5000n || (rest === 5000n && rounded % 2n === 1n)) rounded += 1n;
   return product < 0n ? -rounded : rounded;
 }
 

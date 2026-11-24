@@ -72,3 +72,12 @@ export function claimDueCents(c: Claim, rates: Rate[] | undefined, grade: string
   return c.settledDue != null ? hundredths(c.settledDue) : dueCents(c.amount, rateOn(rates, grade, c.date));
 }
 
+
+/** A person's due-total in cents: the sum of their counted claims' already-rounded figures (a claim
+ *  with no figure is skipped), 0 with nothing that counts. n/a when the grade has no rate in force
+ *  on the sheet's today, unless a counted settled claim keeps a frozen figure. */
+export function personDueCents(own: Claim[], rates: Rate[] | undefined, grade: string, today: string): bigint | undefined {
+  const counted = own.filter(counts);
+  if (rateOn(rates, grade, today) === undefined && !counted.some((c) => c.settledDue != null)) return undefined;
+  return counted.reduce((sum, c) => sum + (claimDueCents(c, rates, grade) ?? 0n), 0n);
+}
