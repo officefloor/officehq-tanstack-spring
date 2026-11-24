@@ -27,6 +27,10 @@ export function saveToday(id: string, today: string, user: string): Promise<Shee
   return postJson<Sheet>(`/api/sheets/${encodeURIComponent(id)}/today`, { today }, asUser(user));
 }
 
+export function cloneSheet(id: string, to: string, user: string): Promise<{ to: string }> {
+  return postJson<{ to: string }>(`/api/sheets/${encodeURIComponent(id)}/clone`, { to }, asUser(user));
+}
+
 export function archiveSheet(id: string, user: string): Promise<Sheet> {
   return postJson<Sheet>(`/api/sheets/${encodeURIComponent(id)}/archive`, {}, asUser(user));
 }

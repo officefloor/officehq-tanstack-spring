@@ -216,6 +216,22 @@ public class RollupService {
         lines.forEach(audit::recordChange);
     }
 
+    /** Records the sheet's figures as they stand now, whether or not they moved: one ROLLUP line per
+     *  person (in list order), then the TOTALS line (a sheet that was just made, such as a clone). */
+    @Transactional
+    public void recordAll(String sheetId, String user) {
+        Snapshot now = snapshot(sheetId);
+        List<String> lines = new ArrayList<>();
+        for (Figures f : now.people().values()) {
+            lines.add("ROLLUP sheet=" + sheetId + " by=" + user + " person=" + f.name()
+                    + " claimed=" + show(f.claimed()) + " due-total=" + show(f.dueTotal())
+                    + " overdue-total=" + show(f.overdueTotal()));
+        }
+        lines.add("TOTALS sheet=" + sheetId + " by=" + user + " claimed-total=" + show(now.claimedTotal())
+                + " due-total=" + show(now.dueTotal()) + " overdue-total=" + show(now.overdueTotal()));
+        lines.forEach(audit::recordChange);
+    }
+
     /** A claim's due as the screen shows it: frozen when settled, else the greater of the floor in force on
      *  its date and its figure plus, on an OPEN claim, the late charge the sheet's today puts on top of it
      *  (the charge is never bound by a statement). A correction: its figure alone. */

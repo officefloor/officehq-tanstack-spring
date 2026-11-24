@@ -6,7 +6,7 @@ import { useCurrentUser } from '../session/session';
 import { usePeople } from '../people/people';
 import { useClaims } from '../claims/claims';
 import { usePeriods } from '../periods/periods';
-import { archiveSheet, loadSheet, saveToday, sheetKey, useSheet, useSheetId } from './sheet';
+import { archiveSheet, cloneSheet, loadSheet, saveToday, sheetKey, useSheet, useSheetId } from './sheet';
 
 // Choose a sheet by typing its id and loading it. Loading an id (again) re-reads everything kept
 // for that sheet from the store; an id never loaded before starts an empty sheet.
@@ -48,6 +48,13 @@ function SheetChooser() {
     },
   });
 
+  // Cloning: a steward copies the sheet to an id never used; the last clone made is shown.
+  const [cloneTo, setCloneTo] = useState('');
+  const clone = useMutation({
+    mutationFn: (to: string) => cloneSheet(sheet.data!.id, to.trim(), user),
+  });
+  const cloneOnce = useSubmitOnce();
+
   const loadOnce = useSubmitOnce();
   const archiveOnce = useSubmitOnce();
   const todayOnce = useSubmitOnce();
@@ -72,6 +79,7 @@ function SheetChooser() {
               load.reset();
               today.reset();
               archive.reset();
+              clone.reset();
             }}
           />
         </label>{' '}
@@ -82,13 +90,16 @@ function SheetChooser() {
           onClick={() => {
             today.reset();
             archive.reset();
+            clone.reset();
           }}
         >
           Load
         </button>
-        {(load.isError || today.isError || archive.isError) && (
+        {(load.isError || today.isError || archive.isError || clone.isError) && (
           <span data-testid="sheet-error" role="alert">
-            {archive.isError
+            {clone.isError
+              ? 'The sheet cannot be cloned to that id.'
+              : archive.isError
               ? 'The sheet cannot be archived.'
               : today.isError
                 ? 'That date cannot be set as today.'
@@ -112,6 +123,7 @@ function SheetChooser() {
                   load.reset();
                   today.reset();
                   archive.reset();
+                  clone.reset();
                   return archive.mutateAsync();
                 })
               }
@@ -126,6 +138,7 @@ function SheetChooser() {
                 load.reset();
                 today.reset();
                 archive.reset();
+                clone.reset();
                 return today.mutateAsync(todayInput);
               });
             }}
@@ -140,12 +153,41 @@ function SheetChooser() {
                   setTodayInput(e.target.value);
                   today.reset();
                   archive.reset();
+                  clone.reset();
                 }}
               />
             </label>{' '}
             <button type="submit" data-testid="sheet-today-save" disabled={today.isPending}>
               Set today
             </button>
+          </form>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              cloneOnce(() => {
+                load.reset();
+                today.reset();
+                archive.reset();
+                clone.reset();
+                return clone.mutateAsync(cloneTo);
+              });
+            }}
+          >
+            <label>
+              Clone to{' '}
+              <input
+                data-testid="sheet-clone-to"
+                value={cloneTo}
+                onChange={(e) => {
+                  setCloneTo(e.target.value);
+                  clone.reset();
+                }}
+              />
+            </label>{' '}
+            <button type="submit" data-testid="sheet-clone" disabled={clone.isPending}>
+              Clone
+            </button>{' '}
+            last clone made: <strong data-testid="sheet-cloned-to">{clone.data?.to ?? ''}</strong>
           </form>
         </>
       )}

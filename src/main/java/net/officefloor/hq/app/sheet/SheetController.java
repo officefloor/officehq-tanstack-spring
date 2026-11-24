@@ -31,12 +31,34 @@ public class SheetController {
 
     public record TodayRequest(@NotNull LocalDate today) {}
 
+    public record CloneRequest(@Size(max = 200) String to) {}
+
+    /** {@code to}: the id of the clone made. */
+    public record CloneView(String to) {}
+
     private final SheetService service;
     private final SheetArchiveService archive;
+    private final SheetCloneService clones;
+    private final net.officefloor.hq.app.asof.SheetHistory history;
 
-    public SheetController(SheetService service, SheetArchiveService archive) {
+    public SheetController(SheetService service, SheetArchiveService archive, SheetCloneService clones,
+            net.officefloor.hq.app.asof.SheetHistory history) {
         this.service = service;
         this.archive = archive;
+        this.clones = clones;
+        this.history = history;
+    }
+
+    /** Clones the sheet to another id, never used before: only a steward may. */
+    @PostMapping("/{id}/clone")
+    public CloneView cloneSheet(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid CloneRequest body) {
+        String to = clones.cloneSheet(id, user.trim(), body.to());
+        // The clone as first made stands for every date before its first change in the as-of view.
+        history.keep(to, true);
+        return new CloneView(to);
     }
 
     @net.officefloor.hq.app.role.ViewerPasses
