@@ -649,7 +649,8 @@ public class ClaimService {
 
     /** A user whose role may reassign (by the permission matrix; by default a steward) moves a
      *  DRAFT, OPEN or PENDING claim to another person on the sheet. It keeps its
-     *  number and date, loses any figure a statement bound it to (it is live again until its new
+     *  date but takes the next number in its sequence (its old one is never used again; a draft has
+     *  none and gets none), loses any figure a statement bound it to (it is live again until its new
      *  person's next statement), and is listed as its new person's newest claim. Refuses (409) a
      *  user whose role may not reassign, a claim in any other status, a correction (it corrects a claim of
      *  its own person), a claim dated in a closed period, a move to the person it is already with,
@@ -685,6 +686,12 @@ public class ClaimService {
         }
         requireNotRetiredOn(to, claim.getDate());
         claim.setPersonId(to.getId());
+        if (claim.getNumber() != null && !from.getId().equals(to.getId())) {
+            // It takes the next number in its sequence; the old one is retired, never used again.
+            String fresh = nextNumber(sheet, user, claim.getDueBy());
+            claim.retireNumber(claim.getNumber());
+            claim.setNumber(fresh);
+        }
         claim.setStated(false);
         claim.setStatedDue(null);
         claim.setListOrder(claims.maxListOrder(sheetId) + 1);
