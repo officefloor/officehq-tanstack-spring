@@ -30,6 +30,18 @@ public class SheetService {
         return load(id, user).getToday();
     }
 
+    /**
+     * Gives out the sheet's next claim number: 1 for the first, then 2, and so on, with no gaps.
+     * The sheet row stays locked until the caller's transaction ends, so two users opening claims
+     * at once take different numbers.
+     */
+    @Transactional
+    public long takeClaimNumber(String id, String user) {
+        load(id, user);
+        sheets.advanceClaimNumber(id);
+        return sheets.lastClaimNumber(id);
+    }
+
     /** Change the sheet's today. */
     @Transactional
     public Sheet setToday(String id, String user, LocalDate today) {

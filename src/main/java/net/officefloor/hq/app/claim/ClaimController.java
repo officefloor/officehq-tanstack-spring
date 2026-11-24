@@ -27,11 +27,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/sheets/{sheetId}")
 public class ClaimController {
 
-    /** A claim as the screen shows it: the amount with two decimals, the date as YYYY-MM-DD, its status. */
-    public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status) {
+    /** A claim as the screen shows it: the amount with two decimals, the date as YYYY-MM-DD, its
+     *  status and its number (null while a draft or once void). */
+    public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
+            Long number) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
-                    c.getDate(), c.getNote(), c.getStatus());
+                    c.getDate(), c.getNote(), c.getStatus(), c.getNumber());
         }
     }
 

@@ -25,6 +25,10 @@ public class Sheet {
     @Column(name = "today", nullable = false)
     private LocalDate today;
 
+    /** The last claim number given out on this sheet (0 before the first claim is opened). */
+    @Column(name = "last_claim_number", nullable = false, insertable = false, updatable = false)
+    private long lastClaimNumber;
+
     protected Sheet() {}
 
     public Sheet(String id, String createdBy, Instant createdAt, LocalDate today) {
@@ -43,4 +47,6 @@ public class Sheet {
     public LocalDate getToday() { return today; }
 
     public void setToday(LocalDate today) { this.today = today; }
+
+    public long getLastClaimNumber() { return lastClaimNumber; }
 }

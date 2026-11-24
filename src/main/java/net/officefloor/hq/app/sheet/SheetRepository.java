@@ -1,5 +1,18 @@
 package net.officefloor.hq.app.sheet;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
 
-public interface SheetRepository extends JpaRepository<Sheet, String> {}
+public interface SheetRepository extends JpaRepository<Sheet, String> {
+
+    /** Moves the sheet's last claim number on by one; the row stays locked until the transaction
+     *  ends, so two users opening claims at once cannot take the same number. */
+    @Modifying(flushAutomatically = true, clearAutomatically = false)
+    @Query("update Sheet s set s.lastClaimNumber = s.lastClaimNumber + 1 where s.id = ?1")
+    int advanceClaimNumber(String id);
+
+    /** The last claim number the sheet gave out, as the store holds it now. */
+    @Query("select s.lastClaimNumber from Sheet s where s.id = ?1")
+    long lastClaimNumber(String id);
+}

@@ -39,6 +39,10 @@ public class Claim {
     @Column(name = "status", nullable = false)
     private ClaimStatus status = ClaimStatus.DRAFT;
 
+    /** The number the claim took when opened; none while a draft or once void. */
+    @Column(name = "claim_number")
+    private Long number;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -70,4 +74,8 @@ public class Claim {
     public ClaimStatus getStatus() { return status; }
 
     public void setStatus(ClaimStatus status) { this.status = status; }
+
+    public Long getNumber() { return number; }
+
+    public void setNumber(Long number) { this.number = number; }
 }

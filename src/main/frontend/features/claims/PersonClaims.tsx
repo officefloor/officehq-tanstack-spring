@@ -117,6 +117,7 @@ function ClaimRow({ sheetId, claim: c, rate, editing, onEdit, onCancel }: {
       <span data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</span>{' '}
       <span data-testid="claim-due">{showDue(dueCents(c.amount, rate))}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}
+      <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
       <button
         type="button"
         data-testid="claim-edit"

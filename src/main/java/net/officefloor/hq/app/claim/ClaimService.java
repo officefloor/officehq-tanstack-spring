@@ -72,7 +72,10 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a " + claim.getStatus() + " claim cannot become " + next);
         }
+        // The number the claim has (or takes on opening) goes on its audit line; voiding clears it.
+        Long number = next == ClaimStatus.OPEN ? Long.valueOf(sheets.takeClaimNumber(sheetId, user)) : claim.getNumber();
         claim.setStatus(next);
+        claim.setNumber(next == ClaimStatus.VOID ? null : number);
         Claim saved = claims.saveAndFlush(claim);
         Person person = people.findByIdAndSheetId(saved.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
@@ -82,7 +85,7 @@ public class ClaimService {
             case VOID -> "CLAIM_VOIDED";
             case DRAFT -> throw new IllegalStateException();
         };
-        audit.recordChange(entry(event, sheetId, user, person, saved));
+        audit.recordChange(entry(event, sheetId, user, person, saved) + (number != null ? " number=" + number : ""));
         return saved;
     }
 
