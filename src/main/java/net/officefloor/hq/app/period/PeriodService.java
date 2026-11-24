@@ -193,12 +193,21 @@ public class PeriodService {
     }
 
     /** Every person's carried figure for the period as it stands now (see
-     *  {@link RollupService#carriedByPerson}): claims belonging to a period that ends before it starts. */
+     *  {@link RollupService#carriedByPerson}): claims belonging to a period that ends before it starts,
+     *  plus the person's opening balance for it. */
     private java.util.Map<Long, BigDecimal> carriedByPerson(String sheetId, Period period) {
         List<Period> earlier = periods.findBySheetIdOrderByFromDateAsc(sheetId).stream()
                 .filter(p -> p.getToDate().isBefore(period.getFromDate())).toList();
-        return rollup.carriedByPerson(sheetId, period.getToDate(),
+        java.util.Map<Long, BigDecimal> carried = rollup.carriedByPerson(sheetId, period.getToDate(),
                 dueBy -> earlier.stream().anyMatch(p -> p.contains(dueBy)));
+        // Each person's opening balance for the period adds to their carried figure.
+        period.getPersonOpening().forEach((person, amount) -> {
+            if (carried.containsKey(person)) {
+                carried.merge(person, amount, BigDecimal::add);
+            }
+        });
+        carried.replaceAll((person, c) -> c.setScale(2));
+        return carried;
     }
 
     /** Reopens a closed period, making its due-total live again. Only a role the sheet's

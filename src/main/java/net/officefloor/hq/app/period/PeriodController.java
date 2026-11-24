@@ -27,15 +27,18 @@ public class PeriodController {
     /** A period as the screen shows it: its name and its dates as YYYY-MM-DD, and {@code fy}: the
      *  name of the fiscal year its from-date falls in (FYyyyy). */
     public record PeriodView(long id, String name, LocalDate from, LocalDate to, boolean closed, boolean soft, String closedTotal,
-            Map<Long, String> personTotals, String fy, Integer cap, Map<Long, String> personCarried) {
+            Map<Long, String> personTotals, String fy, Integer cap, Map<Long, String> personCarried,
+            Map<Long, String> personOpening) {
         static PeriodView of(Period p, int fiscalStartMonth) {
             Map<Long, String> byPerson = new TreeMap<>();
             p.getPersonTotals().forEach((person, total) -> byPerson.put(person, total.setScale(2).toPlainString()));
             Map<Long, String> carried = new TreeMap<>();
             p.getPersonCarried().forEach((person, c) -> carried.put(person, c.setScale(2).toPlainString()));
+            Map<Long, String> opening = new TreeMap<>();
+            p.getPersonOpening().forEach((person, a) -> opening.put(person, a.setScale(2).toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(), p.isSoftClosed(),
                     p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), byPerson,
-                    String.format("FY%04d", net.officefloor.hq.app.sheet.Sheet.fiscalYearOf(p.getFromDate(), fiscalStartMonth)), p.getCap(), carried);
+                    String.format("FY%04d", net.officefloor.hq.app.sheet.Sheet.fiscalYearOf(p.getFromDate(), fiscalStartMonth)), p.getCap(), carried, opening);
         }
     }
 
@@ -49,9 +52,24 @@ public class PeriodController {
             @jakarta.validation.constraints.Positive Integer cap) {}
 
     private final PeriodService service;
+    private final OpeningService openings;
 
-    public PeriodController(PeriodService service) {
+    public PeriodController(PeriodService service, OpeningService openings) {
         this.service = service;
+        this.openings = openings;
+    }
+
+    /** The openings paste box: lines of name,period,amount. */
+    public record OpeningsRequest(@NotNull @Size(max = 200000) String text) {}
+
+    /** Adds each pasted line's amount to the person's opening balance for the period, or none when
+     *  any line is refused (400 or 404). */
+    @PostMapping("/openings")
+    public OpeningService.Result openings(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid OpeningsRequest body) {
+        return openings.paste(sheetId, user.trim(), body.text());
     }
 
     private int fy(String sheetId, String user) {

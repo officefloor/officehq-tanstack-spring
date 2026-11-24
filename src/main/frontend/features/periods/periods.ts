@@ -20,6 +20,9 @@ export type Period = {
   /** Each person's carried figure for the period fixed when it was closed (or soft-closed), by
    *  person id; empty while open. A person missing from it (added after the close) has 0.00. */
   personCarried?: Record<string, string>;
+  /** Each person's opening balance for the period (the sum of the amounts pasted for them), by
+   *  person id; added to their carried figure while the period is open. */
+  personOpening?: Record<string, string>;
   /** The fiscal year its from-date falls in, named FY and the calendar year its first day falls in. */
   fy: string;
   /** The most OPEN or PENDING claims in it a person may have before opening another is refused; null: no cap. */
@@ -152,7 +155,7 @@ export function classicPeriodDueCents(p: Period, claims: Claim[], people: Person
 }
 
 /** A person's carried figure for the period in cents: once closed (or soft-closed), the figure fixed
- *  for them when it was closed (0 for a person added since); else the due now of their live claims that count
+ *  for them when it was closed (0 for a person added since); else their opening balance for it plus the due now of their live claims that count
  *  and belong to (are due by a day in) a period ending before this one starts, that were still OPEN
  *  or PENDING at the end of this period's last day, as their status logs record it; a claim with no
  *  figure skipped. */
@@ -162,6 +165,7 @@ export function personPeriodCarriedCents(p: Period, periods: Period[], person: P
     const fixed = p.personCarried?.[String(person.id)];
     return fixed == null ? 0n : hundredths(fixed);
   }
+  const opening = p.personOpening?.[String(person.id)];
   return liveClaims(claims.filter((c) => c.personId === person.id), [person], today)
     .filter((c) => {
       const home = periodOf(periods, c.dueBy);
@@ -172,5 +176,14 @@ export function personPeriodCarriedCents(p: Period, periods: Period[], person: P
     .reduce((sum, c) => {
       const due = claimDueCents(c, rates, person.grades, floor, lateTerms);
       return due === undefined ? sum : sum + due;
-    }, 0n);
+    }, opening == null ? 0n : hundredths(opening));
+}
+
+/** How many pasted opening lines went through. */
+export type OpeningsResult = { added: number };
+
+/** Adds each pasted line's amount (name,period,amount) to the person's opening balance for the
+ *  period, or none when any line is refused. */
+export function importOpenings(sheetId: string, text: string, user: string): Promise<OpeningsResult> {
+  return postJson<OpeningsResult>(`${base(sheetId)}/openings`, { text }, asUser(user));
 }

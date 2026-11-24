@@ -8,7 +8,7 @@ import { usePeople } from '../people/people';
 import { fromCents, useRates } from '../rates/rates';
 import { useFloorCents, useLateTerms } from '../settings/settings';
 import { useClaims } from '../claims/claims';
-import { addPeriod, generatePeriods, generateFiscalYear, closePeriod, softClosePeriod, reopenPeriod, periodDueCents, periodsKey, usePeriods, type Period, type PeriodInput, type GenerateInput } from './periods';
+import { importOpenings, addPeriod, generatePeriods, generateFiscalYear, closePeriod, softClosePeriod, reopenPeriod, periodDueCents, periodsKey, usePeriods, type Period, type PeriodInput, type GenerateInput, type OpeningsResult } from './periods';
 import { useSheetToday } from '../sheet/sheet';
 
 const EMPTY: PeriodInput = { name: '', from: '', to: '', cap: '' };
@@ -173,6 +173,7 @@ function Periods({ sheetId }: { sheetId: string }) {
           ))}
         </tbody>
       </table>
+      <ImportOpenings sheetId={sheetId} />
     </section>
   );
 }
@@ -269,6 +270,64 @@ function PeriodRow({ sheetId, period: p, dueTotal }: { sheetId: string; period: 
         )}
       </td>
     </tr>
+  );
+}
+
+// The openings box: lines of name,period,amount — a person on the sheet (by name or alias), a period
+// on the sheet and an amount of two decimals, 0.00 or more. The server checks every line first: one
+// bad line refuses the whole paste, showing the box's error. Each line adds its amount to the
+// person's carried figure for the period. Shows how many lines went through; cleared while it runs.
+function ImportOpenings({ sheetId }: { sheetId: string }) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const [text, setText] = useState('');
+  const run = useMutation({
+    mutationFn: (t: string) => importOpenings(sheetId, t, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+    },
+  });
+  const submitOnce = useSubmitOnce();
+  const result: OpeningsResult | undefined = run.isSuccess ? run.data : undefined;
+  return (
+    <form
+      data-testid="opening-import-box"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submitOnce(() => {
+          run.reset();
+          return run.mutateAsync(text);
+        });
+      }}
+    >
+      <label>
+        Opening balances (name,period,amount per line){' '}
+        <textarea
+          data-testid="opening-import"
+          rows={3}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            run.reset();
+          }}
+        />
+      </label>{' '}
+      <button type="submit" data-testid="opening-import-submit" disabled={run.isPending}>
+        Paste openings
+      </button>
+      {result && (
+        <>
+          {' Lines through: '}
+          <span data-testid="opening-import-done">{result.added}</span>
+        </>
+      )}
+      {run.isError && (
+        <span data-testid="opening-error" role="alert">
+          Nothing was pasted: every line needs a person on the sheet (by name or alias), a period on
+          the sheet and an amount of two decimals, 0.00 or more.
+        </span>
+      )}
+    </form>
   );
 }
 

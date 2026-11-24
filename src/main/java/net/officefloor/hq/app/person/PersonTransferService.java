@@ -188,6 +188,7 @@ public class PersonTransferService {
             Map<Long, BigDecimal> totals = period.getPersonTotals();
             totals.remove(personId);
             period.getPersonCarried().remove(personId);
+            period.getPersonOpening().remove(personId);
         }
         periods.flush();
 

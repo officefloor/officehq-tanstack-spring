@@ -193,6 +193,10 @@ public class PersonMergeService {
             if (carriedFigure != null) {
                 period.getPersonCarried().merge(toId, carriedFigure, BigDecimal::add);
             }
+            BigDecimal opening = period.getPersonOpening().remove(fromId);
+            if (opening != null) {
+                period.getPersonOpening().merge(toId, opening, BigDecimal::add);
+            }
         }
         periods.flush();
 
