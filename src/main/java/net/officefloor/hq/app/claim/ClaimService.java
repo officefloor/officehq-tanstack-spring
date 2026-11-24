@@ -317,7 +317,44 @@ public class ClaimService {
      *  original) and are not judged again on this one. */
     private Claim changeStatus(String sheetId, String user, long id, ClaimStatus next, String voidReason,
             boolean judgedElsewhere) {
+        return changeStatus(sheetId, user, id, next, voidReason, judgedElsewhere, null, null);
+    }
+
+    /** A claim's due as it stood on a date: {@code due} is null when n/a then. */
+    public record DueThen(BigDecimal due) {}
+
+    /** The claim's due as settling would freeze it, on the sheet as it now stands in the store (called
+     *  on the sheet rebuilt as of a date); null when the sheet has no such claim (or only a deleted one). */
+    @Transactional
+    public DueThen dueThen(String sheetId, long id) {
+        Sheet sheet = sheets.load(sheetId, "-");
+        Claim claim = claims.findByIdAndSheetId(id, sheetId).orElse(null);
+        if (claim == null || claim.getStatus() == ClaimStatus.DELETED) {
+            return null;
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId).orElse(null);
+        if (person == null) {
+            return null;
+        }
+        return new DueThen(dueNow(sheet, person, claim, true));
+    }
+
+    /** Settles a claim as of a date on or before the sheet's today, freezing {@code then}: its due as
+     *  it stood at the end of that date (worked out by the caller on the sheet as of the date). */
+    @Transactional
+    public Claim settleAsOf(String sheetId, String user, long id, LocalDate on, DueThen then) {
+        return changeStatus(sheetId, user, id, ClaimStatus.SETTLED, null, false, on, then);
+    }
+
+    private Claim changeStatus(String sheetId, String user, long id, ClaimStatus next, String voidReason,
+            boolean judgedElsewhere, LocalDate settleOn, DueThen dueThen) {
         Sheet sheet = sheets.lock(sheetId, user);
+        if (settleOn != null && settleOn.isAfter(sheet.getToday())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a claim cannot be settled as of a date after the sheet's today");
+        }
+        if (settleOn != null && dueThen == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim did not exist on " + settleOn);
+        }
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findForUpdate(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
@@ -383,7 +420,9 @@ public class ClaimService {
         // Settling fixes the due at the rate, for the grade in force on the claim's date, in force on the claim's date; with no such
         // rate it stays live (n/a). A claim bound by a statement fixes the figure it was bound to.
         // The late charge the claim has on the sheet's today is frozen in with it.
-        BigDecimal settledDue = next != ClaimStatus.SETTLED ? null : dueNow(sheet, person, claim, true);
+        // Settled as of a date, the figure frozen is its due as it stood at the end of that date.
+        BigDecimal settledDue = next != ClaimStatus.SETTLED ? null
+                : dueThen != null ? dueThen.due() : dueNow(sheet, person, claim, true);
         // A claim above the proof threshold needs a proof before it is settled (before the clerk limit).
         if (next == ClaimStatus.SETTLED && !judgedElsewhere) {
             requireProof(sheet, person, claim, settledDue);
@@ -421,7 +460,8 @@ public class ClaimService {
         String due = next == ClaimStatus.SETTLED ? " due=" + showDue(saved.getSettledDue())
                 : reversing ? " reversed=" + showDue(saved.getSettledDue()) : "";
         audit.recordChange(entry(event, sheetId, user, person, saved) + (number != null ? " number=" + number : "") + due
-                + (reason != null ? " reason=" + reason : ""));
+                + (reason != null ? " reason=" + reason : "")
+                + (next == ClaimStatus.SETTLED && settleOn != null ? " on=" + settleOn : ""));
         if (next == ClaimStatus.SETTLED) {
             notifyWatchers(sheetId, user, person, saved);
         }

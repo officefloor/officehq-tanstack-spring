@@ -8,16 +8,12 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
@@ -41,18 +37,12 @@ public class AsOfFilter extends OncePerRequestFilter {
 
     private final SheetHistory history;
     private final SheetService sheets;
-    private final TransactionTemplate rolledBack;
-    /** As-of reads of one sheet run one at a time: each rebuilds the same rows. */
-    private final ConcurrentHashMap<String, ReentrantLock> locks = new ConcurrentHashMap<>();
+    private final AsOfView view;
 
-    private final net.officefloor.hq.app.rate.RateChain rateChain;
-
-    public AsOfFilter(SheetHistory history, SheetService sheets, PlatformTransactionManager transactions,
-            net.officefloor.hq.app.rate.RateChain rateChain) {
-        this.rateChain = rateChain;
+    public AsOfFilter(SheetHistory history, SheetService sheets, AsOfView view) {
         this.history = history;
         this.sheets = sheets;
-        this.rolledBack = new TransactionTemplate(transactions);
+        this.view = view;
     }
 
     @Override
@@ -103,29 +93,14 @@ public class AsOfFilter extends OncePerRequestFilter {
             sheets.load(sheetId, user.trim());
             history.keep(sheetId, true);
         }
-        ReentrantLock lock = locks.computeIfAbsent(sheetId, k -> new ReentrantLock());
-        lock.lock();
-        try {
-            rolledBack.executeWithoutResult(status -> {
-                status.setRollbackOnly();
-                history.rebuild(sheetId, asOf);
-                // The rates the sheet takes from its parents are theirs as of the same date, by the parent's
-                // own today: as first loaded when no change was made by then. A parent with no history kept
-                // gives them as they stand.
-                for (String ancestor : rateChain.rateSheets(sheetId)) {
-                    if (history.isKept(ancestor)) {
-                        history.rebuild(ancestor, asOf);
-                    }
-                }
-                try {
-                    chain.doFilter(request, response);
-                } catch (IOException | ServletException e) {
-                    throw new IllegalStateException(e);
-                }
-            });
-        } finally {
-            lock.unlock();
-        }
+        view.as(sheetId, asOf, () -> {
+            try {
+                chain.doFilter(request, response);
+            } catch (IOException | ServletException e) {
+                throw new IllegalStateException(e);
+            }
+            return null;
+        });
     }
 
     private static void refuse(HttpServletResponse response, HttpStatus status, String why) throws IOException {

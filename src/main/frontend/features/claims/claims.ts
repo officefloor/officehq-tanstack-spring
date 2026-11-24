@@ -140,7 +140,8 @@ export function unlockClaimForEdit(sheetId: string, id: number, user: string): P
 
 export function changeClaimStatus(sheetId: string, id: number, action: ClaimAction, user: string, reason = ''): Promise<Claim> {
   return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/${action}`,
-    action === 'reject' ? { reason } : action === 'void' ? { reason: reason === '' ? null : reason } : {}, asUser(user));
+    action === 'reject' ? { reason } : action === 'void' ? { reason: reason === '' ? null : reason }
+      : action === 'settle' ? { on: reason === '' ? null : reason } : {}, asUser(user));
 }
 
 /** Defers an OPEN claim until a date after the sheet's today ('' is sent as none, which is refused). */

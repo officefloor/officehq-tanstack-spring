@@ -258,6 +258,8 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
   // The reason a claim is voided with, chosen from the sheet's list ('' until one is chosen).
   const voidReasons = useVoidReasons(sheetId).data ?? [];
   const [voidReason, setVoidReason] = useState('');
+  // The date a claim is settled as of ('' settles it as of the sheet's today).
+  const [settleOn, setSettleOn] = useState('');
   // Pressing Edit asks the server to lock the claim for this user's editor; it refuses a claim that
   // is not a draft, one due by a day in a closed period, one another user is editing, and a viewer, and the
   // row shows the error until the next action on it.
@@ -273,9 +275,11 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
   const [editKnownRefused, setEditKnownRefused] = useState(false);
   const editRefused = lock.isError || editKnownRefused;
   const status = useMutation({
-    mutationFn: (action: ClaimAction) => changeClaimStatus(sheetId, c.id, action, user, action === 'void' ? voidReason : reason),
+    mutationFn: (action: ClaimAction) => changeClaimStatus(sheetId, c.id, action, user,
+      action === 'void' ? voidReason : action === 'settle' ? settleOn : reason),
     onSuccess: async (_saved, action) => {
       if (action === 'reject') setReason('');
+      if (action === 'settle') setSettleOn('');
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
   });
@@ -598,6 +602,16 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
           {label}
         </button>
       ))}{' '}
+      <input
+        type="date"
+        data-testid="claim-settle-date"
+        aria-label="Settle as of"
+        value={settleOn}
+        onChange={(e) => {
+          setSettleOn(e.target.value);
+          status.reset();
+        }}
+      />{' '}
       {voidReasons.length > 0 && (
         <>
           <select
@@ -918,6 +932,8 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
             : (status.variables === 'open' || status.variables === 'settle' || status.variables === 'void')
                 && !allows(perms, status.variables, role)
               ? `A ${role} may not ${status.variables} a claim.`
+            : status.variables === 'settle' && settleOn !== '' && today !== '' && settleOn > today
+              ? `A claim cannot be settled as of a date after the sheet's today (${today}).`
             : status.variables === 'settle' && c.status === 'REVIEW'
               ? 'A claim in REVIEW cannot be settled until a steward reviews it.'
               : status.variables === 'settle' && c.deferred
@@ -953,6 +969,8 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
               ? `A claim whose due is above the proof threshold needs a ${missingKinds.join(' and a ')} proof before it is approved.`
               : status.variables === 'reject' && c.status === 'PENDING'
               ? 'A rejection needs a reason.'
+              : status.variables === 'settle' && settleOn !== '' && (c.status === 'OPEN' || c.status === 'PENDING')
+              ? `This claim cannot be settled as of ${settleOn}: it did not exist then.`
               : `A ${c.status} claim cannot be changed that way.`}
         </span>
       )}

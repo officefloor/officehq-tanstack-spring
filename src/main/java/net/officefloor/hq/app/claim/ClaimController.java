@@ -97,10 +97,15 @@ public class ClaimController {
     private final BulkVoidService bulkVoid;
     private final PasteClaimsService paste;
     private final ClaimTemplateService templates;
+    private final net.officefloor.hq.app.sheet.SheetService sheets;
+    private final net.officefloor.hq.app.asof.AsOfView asOf;
 
     public ClaimController(ClaimService service, QuickAddService quickAdd, BulkOpenService bulkOpen,
             BulkSettleService bulkSettle, BulkReassignService bulkReassign, BulkRedateService bulkRedate,
-            BulkVoidService bulkVoid, PasteClaimsService paste, ClaimTemplateService templates) {
+            BulkVoidService bulkVoid, PasteClaimsService paste, ClaimTemplateService templates,
+            net.officefloor.hq.app.sheet.SheetService sheets, net.officefloor.hq.app.asof.AsOfView asOf) {
+        this.sheets = sheets;
+        this.asOf = asOf;
         this.bulkVoid = bulkVoid;
         this.bulkRedate = bulkRedate;
         this.templates = templates;
@@ -293,11 +298,28 @@ public class ClaimController {
         return view(sheetId, user.trim(), service.review(sheetId, user.trim(), id));
     }
 
+    /** The date a claim is settled as of (none: the sheet's today, as it stands). */
+    public record SettleRequest(LocalDate on) {}
+
+    /** Settles a claim; as of a date on or before the sheet's today, the figure frozen is its due as
+     *  it stood at the end of that date (as the as-of view works it out). A date after the sheet's
+     *  today, or a claim the sheet did not have then, is refused (409). */
     @PostMapping("/claims/{id}/settle")
     public ClaimView settle(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @PathVariable long id,
-            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody(required = false) SettleRequest body) {
+        LocalDate on = body == null ? null : body.on();
+        if (on != null) {
+            if (on.isAfter(sheets.today(sheetId, user.trim()))) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.CONFLICT,
+                        "a claim cannot be settled as of a date after the sheet's today");
+            }
+            ClaimService.DueThen then = asOf.as(sheetId, on, () -> service.dueThen(sheetId, id));
+            return view(sheetId, user.trim(), service.settleAsOf(sheetId, user.trim(), id, on, then));
+        }
         return view(sheetId, user.trim(), service.changeStatus(sheetId, user.trim(), id, ClaimStatus.SETTLED));
     }
 
