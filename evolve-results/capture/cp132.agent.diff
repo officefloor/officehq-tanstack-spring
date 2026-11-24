@@ -1,0 +1,60 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index b6a5709a..21afc99c 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -949,7 +949,7 @@ public class ClaimService {
+     /** The number a claim due by {@code date} takes on opening. While the sheet's period numbering is
+      *  on (a from-date on or before the sheet's today) it is numbered within its period,
+      *  {@code <period>-<n>} from 1 in each period, or {@code X-<n>} when in no period; otherwise it
+-     *  takes the sheet-wide number. The caller holds the sheet row locked, so numbers do not clash. */
++     *  takes the next number in the sequence shared by the sheets of its tree. The caller holds the sheet row locked, so numbers do not clash. */
+     public String nextNumberOn(Sheet sheet, String user, LocalDate date) {
+         return nextNumber(sheet, user, date);
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java b/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
+index 48a9d077..3cdaa243 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
+@@ -15,6 +15,11 @@ public interface SheetRepository extends JpaRepository<Sheet, String> {
+     @Query("update Sheet s set s.lastClaimNumber = s.lastClaimNumber + 1 where s.id = ?1")
+     int advanceClaimNumber(String id);
+ 
++    /** Sets the sheet's last claim number (the tree's sequence moved on to it). */
++    @Modifying(flushAutomatically = true, clearAutomatically = false)
++    @Query("update Sheet s set s.lastClaimNumber = ?2 where s.id = ?1")
++    int setLastClaimNumber(String id, long number);
++
+     /** The last claim number the sheet gave out, as the store holds it now. */
+     @Query("select s.lastClaimNumber from Sheet s where s.id = ?1")
+     long lastClaimNumber(String id);
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 5bd804d4..8038bc99 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -41,15 +41,22 @@ public class SheetService {
+     }
+ 
+     /**
+-     * Gives out the sheet's next claim number: 1 for the first, then 2, and so on, with no gaps.
+-     * The sheet row stays locked until the caller's transaction ends, so two users opening claims
+-     * at once take different numbers.
++     * Gives out the sheet's next claim number. The sheets of a tree share one sequence: the number
++     * is the next after the last number given on any sheet of the sheet's tree (1 for the first).
++     * The rows of the tree's sheets stay locked until the caller's transaction ends, so two users
++     * opening claims at once, on the same sheet or on sheets of one tree, take different numbers.
+      */
+     @Transactional
+     public long takeClaimNumber(String id, String user) {
+         load(id, user);
+         sheets.advanceClaimNumber(id);
+-        return sheets.lastClaimNumber(id);
++        long last = sheets.lastClaimNumber(id) - 1;
++        for (String other : new java.util.TreeSet<>(tree(id))) {
++            sheets.lockById(other);
++            last = Math.max(last, sheets.lastClaimNumber(other));
++        }
++        sheets.setLastClaimNumber(id, last + 1);
++        return last + 1;
+     }
+ 
+     /** The sheet, its row held locked until the caller's transaction ends, so changes that check
