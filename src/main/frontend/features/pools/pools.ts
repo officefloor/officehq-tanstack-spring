@@ -5,7 +5,8 @@ import { sheetKey } from '../sheet/sheet';
 import { hundredths } from '../rates/rates';
 
 /** A person, or another pool (memberPoolId), in a pool with a share percent (two decimals). A
- *  retired member's share counts 0.00 toward the pool's total. */
+ *  retired member's share counts toward the pool's total but is left out of the cuts (spread over the
+ *  other members in proportion to their shares). */
 export type PoolMember = { id: number; personId: number | null; memberPoolId: number | null; name: string;
   share: string; retired: boolean;
   /** Its cut of the pool's pot (the sheet's pot for a pool that is a member of none, else its cut in

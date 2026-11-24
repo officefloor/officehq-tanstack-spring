@@ -38,11 +38,14 @@ public class PoolService {
             this(member, person, pool, active, null);
         }
 
-        /** A retired member's share, and that of a member whose dates do not include the sheet's
-         *  today, counts as 0.00 toward the pool's total. */
+        /** A member whose dates do not include the sheet's today counts 0.00 toward the pool's
+         *  total; a retired member's share counts as given (it is only left out of the cuts). */
         public BigDecimal counted() {
-            return !active || (person != null && person.isRetired()) ? BigDecimal.ZERO.setScale(2) : member.getShare();
+            return !active ? BigDecimal.ZERO.setScale(2) : member.getShare();
         }
+
+        /** Whether the member is a retired person. */
+        public boolean retired() { return person != null && person.isRetired(); }
 
         public String name() { return person != null ? person.getName() : pool.getName(); }
     }
@@ -126,19 +129,23 @@ public class PoolService {
     }
 
     /** The members with their cuts of the pot. A person with a hold in force on the sheet's today
-     *  gets no cut (0.00), and neither does a retired member (counted share 0.00); every other member
+     *  gets no cut (0.00), and neither does a retired member: their shares are spread over the other
+     *  members in proportion to those members' shares. Every other member
      *  (a pool always) has a cut: the pot times their counted share divided by the counted shares of
      *  the members with a cut added up, rounded half to even to two decimals. The remainder, the pot
      *  less the cuts added up, goes to the member with a cut with the largest counted share (the
      *  earliest added on a tie), so the cuts total exactly the pot. When no member is left with a
-     *  cut, each cuts 0.00. A member whose dates do not include the sheet's today has no cut (null). */
+     *  cut, each cuts 0.00, except when every member (whose dates include the sheet's today) is
+     *  retired: then the pool shows no cuts (null). A member whose dates do not include the sheet's
+     *  today has no cut (null). */
     private static List<MemberLine> cut(List<MemberLine> lines, BigDecimal pot, LocalDate today) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
         List<BigDecimal> weights = new ArrayList<>();
         for (MemberLine l : lines) {
-            boolean held = !l.active() || (l.person() != null && l.person().isHeldOn(today, today));
+            boolean held = !l.active() || l.retired() || (l.person() != null && l.person().isHeldOn(today, today));
             weights.add(held ? zero : l.counted());
         }
+        boolean allRetired = lines.stream().filter(MemberLine::active).allMatch(MemberLine::retired);
         BigDecimal base = weights.stream().reduce(zero, BigDecimal::add);
         List<BigDecimal> cuts = new ArrayList<>();
         int largest = -1;
@@ -157,7 +164,7 @@ public class PoolService {
         for (int i = 0; i < lines.size(); i++) {
             MemberLine l = lines.get(i);
             // A member whose dates do not include the sheet's today is left out: no cut at all.
-            out.add(new MemberLine(l.member(), l.person(), l.pool(), l.active(), l.active() ? cuts.get(i) : null));
+            out.add(new MemberLine(l.member(), l.person(), l.pool(), l.active(), l.active() && !allRetired ? cuts.get(i) : null));
         }
         return out;
     }

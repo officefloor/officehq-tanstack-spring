@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class PoolController {
 
     /** A member: the person (personId) or the pool (memberPoolId) it is, its name, its share,
-     *  whether a person is retired (their share then counts 0.00), and its cut of the pool's pot
+     *  whether a person is retired (their share counts toward the total but is left out of the cuts, spread over the others), and its cut of the pool's pot
      *  (null: none, the pool is unbalanced or has no pot, or the member's dates do not include the
      *  sheet's today), its from-date and to-date (null: none), and whether those include today. */
     public record MemberView(long id, Long personId, Long memberPoolId, String name, String share, boolean retired,
