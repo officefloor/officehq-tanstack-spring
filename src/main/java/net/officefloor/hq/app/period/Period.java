@@ -59,6 +59,10 @@ public class Period {
     @Column(name = "total", nullable = false, precision = 14, scale = 2)
     private Map<Long, BigDecimal> personTotals = new TreeMap<>();
 
+    /** The most OPEN or PENDING claims due by a day in it a person may have; null: no cap. */
+    @Column(name = "claim_cap")
+    private Integer cap;
+
     protected Period() {}
 
     public Period(String sheetId, String name, LocalDate fromDate, LocalDate toDate) {
@@ -77,6 +81,10 @@ public class Period {
     public LocalDate getFromDate() { return fromDate; }
 
     public LocalDate getToDate() { return toDate; }
+
+    public Integer getCap() { return cap; }
+
+    public void setCap(Integer cap) { this.cap = cap; }
 
     public boolean isClosed() { return closed; }
 

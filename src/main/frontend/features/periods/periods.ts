@@ -19,9 +19,12 @@ export type Period = {
   personTotals: Record<string, string>;
   /** The fiscal year its from-date falls in, named FY and the calendar year its first day falls in. */
   fy: string;
+  /** The most OPEN or PENDING claims in it a person may have before opening another is refused; null: no cap. */
+  cap: number | null;
 };
-/** What the period form submits; a blank from-date takes the sheet's today (decided by the server). */
-export type PeriodInput = { name: string; from: string; to: string };
+/** What the period form submits; a blank from-date takes the sheet's today (decided by the server),
+ *  a blank cap is none. */
+export type PeriodInput = { name: string; from: string; to: string; cap: string };
 
 /** Under the sheet's key, so loading the sheet re-reads its periods. */
 export const periodsKey = (sheetId: string) => [...sheetKey(sheetId), 'periods'] as const;
@@ -30,7 +33,11 @@ const base = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/pe
 
 export function addPeriod(sheetId: string, p: PeriodInput, user: string): Promise<Period> {
   const blank = (v: string) => (v.trim() === '' ? null : v.trim());
-  return postJson<Period>(base(sheetId), { name: p.name, from: blank(p.from), to: blank(p.to) }, asUser(user));
+  const cap = p.cap.trim();
+  // A cap is a whole number of at least 1 (the server refuses 0); anything else is refused before sending.
+  if (cap !== '' && !/^\d{1,9}$/.test(cap)) return Promise.reject(new Error('a cap is a whole number'));
+  return postJson<Period>(base(sheetId),
+    { name: p.name, from: blank(p.from), to: blank(p.to), cap: cap === '' ? null : Number(cap) }, asUser(user));
 }
 
 /** What the generate form submits; a blank from-date takes the sheet's today (decided by the server). */

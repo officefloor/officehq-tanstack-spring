@@ -10,7 +10,7 @@ import { useClaims } from '../claims/claims';
 import { addPeriod, generatePeriods, generateFiscalYear, closePeriod, softClosePeriod, reopenPeriod, periodDueCents, periodsKey, usePeriods, type Period, type PeriodInput, type GenerateInput } from './periods';
 import { useSheetToday } from '../sheet/sheet';
 
-const EMPTY: PeriodInput = { name: '', from: '', to: '' };
+const EMPTY: PeriodInput = { name: '', from: '', to: '', cap: '' };
 
 // The sheet's periods: one form adds a period (a name unique on the sheet, a from and to date,
 // both inclusive, overlapping no other). The table shows each period with its due-total: the due
@@ -83,12 +83,16 @@ function Periods({ sheetId }: { sheetId: string }) {
           To{' '}
           <input data-testid="period-form-to" type="date" value={form.to} onChange={(e) => change({ to: e.target.value })} />
         </label>{' '}
+        <label>
+          Cap{' '}
+          <input data-testid="period-form-cap" inputMode="numeric" value={form.cap} onChange={(e) => change({ cap: e.target.value })} />
+        </label>{' '}
         <button type="submit" data-testid="period-form-submit" disabled={save.isPending}>
           Add period
         </button>
         {save.isError && (
           <span data-testid="period-form-error" role="alert">
-            A period needs a name not already on the sheet, a to-date on or after its from-date, and no overlap with another period.
+            A period needs a name not already on the sheet, a to-date on or after its from-date, no overlap with another period, and a cap that is blank or a whole number of at least 1.
           </span>
         )}
       </form>
@@ -153,6 +157,7 @@ function Periods({ sheetId }: { sheetId: string }) {
             <th>Due total</th>
             <th>Closed</th>
             <th>Fiscal year</th>
+            <th>Cap</th>
             <th></th>
           </tr>
         </thead>
@@ -205,6 +210,7 @@ function PeriodRow({ sheetId, period: p, dueTotal }: { sheetId: string; period: 
       <td data-testid="period-due-total">{fromCents(dueTotal)}</td>
       <td data-testid="period-closed">{p.closed ? 'yes' : p.soft ? 'soft' : 'no'}</td>
       <td data-testid="period-fy">{p.fy}</td>
+      <td data-testid="period-cap">{p.cap ?? ''}</td>
       <td>
         <button
           type="button"

@@ -27,22 +27,24 @@ public class PeriodController {
     /** A period as the screen shows it: its name and its dates as YYYY-MM-DD, and {@code fy}: the
      *  name of the fiscal year its from-date falls in (FYyyyy). */
     public record PeriodView(long id, String name, LocalDate from, LocalDate to, boolean closed, boolean soft, String closedTotal,
-            Map<Long, String> personTotals, String fy) {
+            Map<Long, String> personTotals, String fy, Integer cap) {
         static PeriodView of(Period p, int fiscalStartMonth) {
             Map<Long, String> byPerson = new TreeMap<>();
             p.getPersonTotals().forEach((person, total) -> byPerson.put(person, total.setScale(2).toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(), p.isSoftClosed(),
                     p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), byPerson,
-                    String.format("FY%04d", net.officefloor.hq.app.sheet.Sheet.fiscalYearOf(p.getFromDate(), fiscalStartMonth)));
+                    String.format("FY%04d", net.officefloor.hq.app.sheet.Sheet.fiscalYearOf(p.getFromDate(), fiscalStartMonth)), p.getCap());
         }
     }
 
     /** A name is required (no spaces inside: it is a single word in the audit and the row's id);
-     *  the from-date may be missing (the sheet's today), the to-date is required. */
+     *  the from-date may be missing (the sheet's today), the to-date is required; the cap (on each
+     *  person's OPEN or PENDING claims in it) may be missing (none), else a whole number above 0. */
     public record PeriodRequest(
             @NotBlank @Size(max = 200) @Pattern(regexp = "\\s*[A-Za-z0-9_.-]+\\s*") String name,
             LocalDate from,
-            @NotNull LocalDate to) {}
+            @NotNull LocalDate to,
+            @jakarta.validation.constraints.Positive Integer cap) {}
 
     private final PeriodService service;
 
@@ -68,7 +70,7 @@ public class PeriodController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid PeriodRequest body) {
-        return PeriodView.of(service.add(sheetId, user.trim(), body.name(), body.from(), body.to()), fy(sheetId, user));
+        return PeriodView.of(service.add(sheetId, user.trim(), body.name(), body.from(), body.to(), body.cap()), fy(sheetId, user));
     }
 
     /** The generate form: the from-date may be missing (the sheet's today), the to-date is required. */

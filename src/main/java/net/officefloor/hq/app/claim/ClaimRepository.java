@@ -46,4 +46,10 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update Claim c set c.lockedBy = null where c.sheetId = ?1 and c.personId = ?2 and c.lockedBy = ?3 and c.id <> ?4")
     int releaseOtherLocks(String sheetId, Long personId, String user, Long keepId);
+
+    /** How many of the person's claims in the statuses are due by a day from..to (both inclusive). */
+    @Query("select count(c) from Claim c where c.sheetId = ?1 and c.personId = ?2 and c.status in ?3"
+            + " and c.dueBy >= ?4 and c.dueBy <= ?5")
+    long countDueBetween(String sheetId, Long personId, java.util.Collection<ClaimStatus> statuses,
+            java.time.LocalDate from, java.time.LocalDate to);
 }

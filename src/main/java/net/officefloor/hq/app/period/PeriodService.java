@@ -43,6 +43,13 @@ public class PeriodService {
      *  Refused when the name is taken on the sheet, the dates are reversed, or it overlaps another. */
     @Transactional
     public Period add(String sheetId, String user, String name, LocalDate from, LocalDate to) {
+        return add(sheetId, user, name, from, to, null);
+    }
+
+    /** As {@link #add(String, String, String, LocalDate, LocalDate)}, with a cap on each person's
+     *  OPEN or PENDING claims in the period (null: none); refused when the cap is not above 0. */
+    @Transactional
+    public Period add(String sheetId, String user, String name, LocalDate from, LocalDate to, Integer cap) {
         // Holds the sheet row until the transaction ends, so two users adding periods at once
         // cannot both pass the overlap check.
         sheets.lock(sheetId, user);
@@ -50,6 +57,9 @@ public class PeriodService {
         LocalDate start = from != null ? from : sheets.today(sheetId, user);
         if (start.isAfter(to)) {
             throw refused("a period's from-date must be on or before its to-date");
+        }
+        if (cap != null && cap < 1) {
+            throw refused("a period's cap is a whole number of at least 1");
         }
         if (periods.existsBySheetIdAndNameIgnoreCase(sheetId, trimmed)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "a period of that name is already on the sheet");
@@ -59,12 +69,15 @@ public class PeriodService {
         }
         Period saved;
         try {
-            saved = periods.saveAndFlush(new Period(sheetId, trimmed, start, to));
+            Period period = new Period(sheetId, trimmed, start, to);
+            period.setCap(cap);
+            saved = periods.saveAndFlush(period);
         } catch (DataIntegrityViolationException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "period added meanwhile; try again");
         }
         audit.recordChange("PERIOD_ADDED sheet=" + sheetId + " by=" + user + " period=" + saved.getName()
-                + " from=" + saved.getFromDate() + " to=" + saved.getToDate());
+                + " from=" + saved.getFromDate() + " to=" + saved.getToDate()
+                + (saved.getCap() == null ? "" : " cap=" + saved.getCap()));
         return saved;
     }
 
@@ -201,6 +214,28 @@ public class PeriodService {
         if (periods.closedOn(sheetId, date)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim's due-by is in a closed period");
         }
+    }
+
+    /** Refuses (409) opening a claim of the person due by {@code dueBy} when its period caps each
+     *  person's claims and the person already has that many OPEN or PENDING claims in it. The caller
+     *  holds the sheet row locked, so no other claim opens between this check and its write. */
+    @Transactional
+    public void requireUnderCap(String sheetId, long personId, LocalDate dueBy, CapCounter counter) {
+        java.util.Optional<Period> period = periods.periodOn(sheetId, dueBy);
+        if (period.isEmpty() || period.get().getCap() == null) {
+            return;
+        }
+        Period p = period.get();
+        if (counter.openIn(personId, p.getFromDate(), p.getToDate()) >= p.getCap()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "the person already has " + p.getCap() + " open claims in period " + p.getName());
+        }
+    }
+
+    /** Counts a person's OPEN or PENDING claims due by a day from..to (both inclusive). */
+    @FunctionalInterface
+    public interface CapCounter {
+        long openIn(long personId, LocalDate from, LocalDate to);
     }
 
     /** Whether the date falls inside one of the sheet's soft-closed periods. */

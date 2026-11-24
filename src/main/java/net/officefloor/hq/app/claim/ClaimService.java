@@ -335,6 +335,11 @@ public class ClaimService {
         if (next == ClaimStatus.OPEN) {
             requireNote(sheet, claim);
         }
+        // A period with a cap refuses opening a person's claim in it once they have that many OPEN or PENDING there.
+        if (next == ClaimStatus.OPEN) {
+            periods.requireUnderCap(sheetId, claim.getPersonId(), claim.getDueBy(), (personId, from, to) ->
+                    claims.countDueBetween(sheetId, personId, java.util.List.of(ClaimStatus.OPEN, ClaimStatus.PENDING), from, to));
+        }
         // The number the claim has (or takes on opening) goes on its audit line; a voided claim keeps
         // it (numbers are never reused).
         String number = next == ClaimStatus.OPEN ? nextNumber(sheet, user, claim.getDueBy()) : claim.getNumber();
