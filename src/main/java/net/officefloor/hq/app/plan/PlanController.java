@@ -75,6 +75,7 @@ public class PlanController {
 
     /** Makes the DRAFT claims the sheet's plans call for: how many were made. */
     @PostMapping("/plans/generate")
+    @net.officefloor.hq.app.role.ViewerPasses
     public PlanService.Result generate(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {

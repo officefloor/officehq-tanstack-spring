@@ -49,7 +49,7 @@ public class RateController {
     /** A percent is required: 0.00 or more, below 1000, with up to two decimals. The from-date is
      *  optional (none: the rate applies from the beginning of time), as is the to-date (none: no end;
      *  never before the from-date). */
-    public record RateRequest(@NotNull @DecimalMin("0.00") @Digits(integer = 3, fraction = 2) BigDecimal pct,
+    public record RateRequest(@NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal pct,
             LocalDate from, LocalDate to) {
         @AssertTrue(message = "to-date before from-date")
         public boolean isToOnOrAfterFrom() {
@@ -92,7 +92,7 @@ public class RateController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @PathVariable @Pattern(regexp = "[ABC]") String grade,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
-            @RequestParam @NotNull @DecimalMin("0.00") @Digits(integer = 3, fraction = 2) BigDecimal pct) {
+            @RequestParam @NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal pct) {
         ClaimService.RatePreview p = claims.previewRate(sheetId, user.trim(), grade, pct.setScale(2));
         return new RatePreviewView(p.count(), p.diff().toPlainString());
     }

@@ -25,7 +25,7 @@ public class RateLog {
     @Column(name = "grade", nullable = false)
     private String grade;
 
-    @Column(name = "pct", nullable = false, precision = 5, scale = 2)
+    @Column(name = "pct", nullable = false, precision = 14, scale = 2)
     private BigDecimal pct;
 
     @Column(name = "from_date")

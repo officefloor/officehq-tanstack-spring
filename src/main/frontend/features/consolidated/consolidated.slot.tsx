@@ -1,3 +1,4 @@
+import { Fig } from '../locale/locale';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { fromCents } from '../rates/rates';
 import { useConsolidatedFigures } from './consolidated';
@@ -17,8 +18,8 @@ function Consolidated({ sheetId }: { sheetId: string }) {
     <section data-testid="consolidated">
       Consolidated (this sheet and its descendants): people{' '}
       <strong data-testid="consolidated-people-count">{count === undefined ? '' : count.toString()}</strong>
-      {' · '}Due: <strong data-testid="consolidated-due-total">{due === undefined ? '' : fromCents(due)}</strong>
-      {' · '}Overdue: <strong data-testid="consolidated-overdue-total">{late === undefined ? '' : fromCents(late)}</strong>
+      {' · '}Due: <strong data-testid="consolidated-due-total"><Fig v={due === undefined ? '' : fromCents(due)} /></strong>
+      {' · '}Overdue: <strong data-testid="consolidated-overdue-total"><Fig v={late === undefined ? '' : fromCents(late)} /></strong>
     </section>
   );
 }

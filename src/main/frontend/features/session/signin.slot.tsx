@@ -4,6 +4,7 @@ import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/once';
 import { HomeTop } from '../../slots/defs/homeTop';
 import { useCurrentUser } from './session';
+import { LocalePicker } from '../locale/LocalePicker';
 
 // Sign in by typing a name; there is no password. The signed-in name then shows on the screen.
 function SignIn() {
@@ -24,7 +25,8 @@ function SignIn() {
         Signed in as <strong data-testid="current-user">{user}</strong>{' '}
         <button type="button" data-testid="signout" onClick={() => setUser(undefined)}>
           Sign out
-        </button>
+        </button>{' '}
+        <LocalePicker user={user} />
       </section>
     );
   }

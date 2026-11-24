@@ -1,3 +1,4 @@
+import { Fig } from '../locale/locale';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError } from '../../api/http';
@@ -377,22 +378,22 @@ function People({ sheetId }: { sheetId: string }) {
                 <PersonAliasAdd sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
               </td>
               <td data-testid="person-clashing">{p.clashing ? 'yes' : 'no'}</td>
-              <td data-testid="person-claimed">{claimed(live)}</td>
-              <td data-testid="person-due-total">{showDue(dueById.get(p.id))}</td>
+              <td data-testid="person-claimed"><Fig v={claimed(live)} /></td>
+              <td data-testid="person-due-total"><Fig v={showDue(dueById.get(p.id))} /></td>
               {periods.map((pd) => (
                 <td key={pd.id} data-testid={`person-period-${pd.name}-due-total`}>
-                  {fromCents(personPeriodDueCents(pd, p, own, rates, floor, lateTerms, today))}
+                  <Fig v={fromCents(personPeriodDueCents(pd, p, own, rates, floor, lateTerms, today))} />
                 </td>
               ))}
-              <td data-testid="person-cut-total">{fromCents(personCutCents(pools, p.id))}</td>
-              <td data-testid="person-settled-total">{fromCents(split.settled)}</td>
-              <td data-testid="person-open-total">{fromCents(split.open)}</td>
-              <td data-testid="person-excess">{fromCents(excessById.get(p.id) ?? 0n)}</td>
-              <td data-testid="person-aged-0-30">{fromCents(aged[0])}</td>
-              <td data-testid="person-aged-31-60">{fromCents(aged[1])}</td>
-              <td data-testid="person-aged-61">{fromCents(aged[2])}</td>
+              <td data-testid="person-cut-total"><Fig v={fromCents(personCutCents(pools, p.id))} /></td>
+              <td data-testid="person-settled-total"><Fig v={fromCents(split.settled)} /></td>
+              <td data-testid="person-open-total"><Fig v={fromCents(split.open)} /></td>
+              <td data-testid="person-excess"><Fig v={fromCents(excessById.get(p.id) ?? 0n)} /></td>
+              <td data-testid="person-aged-0-30"><Fig v={fromCents(aged[0])} /></td>
+              <td data-testid="person-aged-31-60"><Fig v={fromCents(aged[1])} /></td>
+              <td data-testid="person-aged-61"><Fig v={fromCents(aged[2])} /></td>
               <td data-testid="person-overdue-count">{late.count}</td>
-              <td data-testid="person-overdue-total">{fromCents(late.cents)}</td>
+              <td data-testid="person-overdue-total"><Fig v={fromCents(late.cents)} /></td>
               <td data-testid="person-retired">{p.retired ? 'yes' : 'no'}</td>
               <td data-testid="person-retired-from">{p.retiredFrom ?? ''}</td>
               <td>
@@ -420,7 +421,7 @@ function People({ sheetId }: { sheetId: string }) {
                 <PersonPatronAdd sheetId={sheetId} person={p} people={people.data ?? []} />
               </td>
               <td data-testid="person-backing">
-                {fromCents(backingCents(p, claims.data ?? [], today))}
+                <Fig v={fromCents(backingCents(p, claims.data ?? [], today))} />
               </td>
               <td>
                 <PersonMove sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
@@ -1517,7 +1518,7 @@ function PersonStatement({ sheetId, person: p, lastAction, onAction }: { sheetId
       Taken <span data-testid="person-statement-count">{p.statementCount}</span>
       {', last '}
       <span data-testid="person-stated-total">
-        {p.statementCount === 0 ? '' : (p.statedTotal ?? 'n/a')}
+        <Fig v={p.statementCount === 0 ? '' : (p.statedTotal ?? 'n/a')} />
       </span>
       {' on '}
       <span data-testid="person-statement-date">{p.statementDate ?? ''}</span>{' '}

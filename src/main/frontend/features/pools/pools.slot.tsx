@@ -1,3 +1,4 @@
+import { Fig } from '../locale/locale';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HomeMain } from '../../slots/defs/homeMain';
@@ -37,14 +38,14 @@ function PoolRow({ sheetId, pool, people, pools }: { sheetId: string; pool: Pool
   return (
     <li data-testid={`pool-row-${pool.name}`}>
       <strong data-testid="pool-name">{pool.name}</strong>{' '}
-      total <span data-testid="pool-total-share">{pool.totalShare}</span>{' '}
+      total <span data-testid="pool-total-share"><Fig v={pool.totalShare} /></span>{' '}
       balanced <span data-testid="pool-balanced">{pool.balanced ? 'yes' : 'no'}</span>
       <ul>
         {pool.members.map((m) => (
           <li key={m.id} data-testid={m.memberPoolId != null ? `pool-member-${pool.name}-pool-${m.name}` : `pool-member-${pool.name}-${m.personId}`}>
             <span data-testid="pool-member-name">{m.memberPoolId != null ? `pool:${m.name}` : m.name}</span>{' '}
-            <span data-testid="pool-share">{m.share}</span>{' '}
-            cut <span data-testid="pool-cut">{m.cut ?? ''}</span>
+            <span data-testid="pool-share"><Fig v={m.share} /></span>{' '}
+            cut <span data-testid="pool-cut"><Fig v={m.cut ?? ''} /></span>
             {m.retired && ' (retired)'}
             {(m.from != null || m.to != null) && ` (${m.from ?? '…'} to ${m.to ?? '…'})`}
             {!m.active && ' (not in force today)'}

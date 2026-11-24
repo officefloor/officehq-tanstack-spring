@@ -1,3 +1,4 @@
+import { Fig } from '../locale/locale';
 import { useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HomeMain } from '../../slots/defs/homeMain';
@@ -207,7 +208,7 @@ function Settings({ sheetId }: { sheetId: string }) {
           />
         </label>{' '}
         <span>
-          In force: <span data-testid="setting-clerk-limit-current">{settings.data?.clerkLimit ?? ''}</span>
+          In force: <span data-testid="setting-clerk-limit-current"><Fig v={settings.data?.clerkLimit ?? ''} /></span>
         </span>{' '}
         <label>
           from{' '}
@@ -235,7 +236,7 @@ function Settings({ sheetId }: { sheetId: string }) {
           />
         </label>{' '}
         <span>
-          In force: <span data-testid="setting-floor-current">{settings.data?.floor ?? ''}</span>
+          In force: <span data-testid="setting-floor-current"><Fig v={settings.data?.floor ?? ''} /></span>
         </span>{' '}
         <label>
           from{' '}
@@ -335,7 +336,7 @@ function Settings({ sheetId }: { sheetId: string }) {
                 />
               </label>{' '}
               <span>
-                In force: <span data-testid={`setting-grace-${g}-current`}>{inForce}</span>
+                In force: <span data-testid={`setting-grace-${g}-current`}><Fig v={inForce} /></span>
               </span>{' '}
               <label>
                 from{' '}
@@ -366,7 +367,7 @@ function Settings({ sheetId }: { sheetId: string }) {
           />
         </label>{' '}
         <span>
-          In force: <span data-testid="setting-late-pct-current">{settings.data?.latePct ?? ''}</span>
+          In force: <span data-testid="setting-late-pct-current"><Fig v={settings.data?.latePct ?? ''} /></span>
         </span>{' '}
         <label>
           from{' '}
@@ -472,7 +473,7 @@ function Settings({ sheetId }: { sheetId: string }) {
           />
         </label>{' '}
         <span>
-          In force: <span data-testid="setting-pot-current">{settings.data?.pot ?? ''}</span>
+          In force: <span data-testid="setting-pot-current"><Fig v={settings.data?.pot ?? ''} /></span>
         </span>{' '}
         <label>
           Alert threshold{' '}
@@ -490,7 +491,7 @@ function Settings({ sheetId }: { sheetId: string }) {
           />
         </label>{' '}
         <span>
-          In force: <span data-testid="setting-alert-threshold-current">{settings.data?.alertThreshold ?? ''}</span>
+          In force: <span data-testid="setting-alert-threshold-current"><Fig v={settings.data?.alertThreshold ?? ''} /></span>
         </span>{' '}
         <label>
           Parent sheet{' '}
@@ -573,7 +574,7 @@ function Settings({ sheetId }: { sheetId: string }) {
           />
         </label>{' '}
         <span>
-          In force: <span data-testid="setting-cap-current">{settings.data?.cap ?? ''}</span>
+          In force: <span data-testid="setting-cap-current"><Fig v={settings.data?.cap ?? ''} /></span>
         </span>{' '}
         <label>
           from{' '}
@@ -604,7 +605,7 @@ function Settings({ sheetId }: { sheetId: string }) {
           />
         </label>{' '}
         <span>
-          In force: <span data-testid="setting-proof-threshold-current">{settings.data?.proofThreshold ?? ''}</span>
+          In force: <span data-testid="setting-proof-threshold-current"><Fig v={settings.data?.proofThreshold ?? ''} /></span>
         </span>{' '}
         <label>
           from{' '}
@@ -640,7 +641,7 @@ function Settings({ sheetId }: { sheetId: string }) {
                 />
               </label>{' '}
               <span>
-                In force: <span data-testid={`setting-proof-threshold-${g}-current`}>{inForce}</span>
+                In force: <span data-testid={`setting-proof-threshold-${g}-current`}><Fig v={inForce} /></span>
               </span>{' '}
               <label>
                 from{' '}
@@ -674,7 +675,7 @@ function Settings({ sheetId }: { sheetId: string }) {
           />
         </label>{' '}
         <span>
-          In force: <span data-testid="setting-note-threshold-current">{settings.data?.noteThreshold ?? ''}</span>
+          In force: <span data-testid="setting-note-threshold-current"><Fig v={settings.data?.noteThreshold ?? ''} /></span>
         </span>{' '}
         <label>
           from{' '}
@@ -705,7 +706,7 @@ function Settings({ sheetId }: { sheetId: string }) {
           />
         </label>{' '}
         <span>
-          In force: <span data-testid="setting-review-threshold-current">{settings.data?.reviewThreshold ?? ''}</span>
+          In force: <span data-testid="setting-review-threshold-current"><Fig v={settings.data?.reviewThreshold ?? ''} /></span>
         </span>{' '}
         <label>
           from{' '}

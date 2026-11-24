@@ -1,3 +1,4 @@
+import { Fig } from '../locale/locale';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { usePeople } from '../people/people';
 import { fromCents, showDue } from '../rates/rates';
@@ -27,16 +28,16 @@ function Header({ sheetId }: { sheetId: string }) {
         </span>
       ))}
       <span>
-        {' · '}Due: <strong data-testid="header-due-total">{fromCents(totals.dueCents)}</strong>
+        {' · '}Due: <strong data-testid="header-due-total"><Fig v={fromCents(totals.dueCents)} /></strong>
       </span>
       <span>
-        {' · '}Overdue: <strong data-testid="header-overdue-total">{fromCents(totals.overdueCents)}</strong>
+        {' · '}Overdue: <strong data-testid="header-overdue-total"><Fig v={fromCents(totals.overdueCents)} /></strong>
       </span>
       <span>
-        {' · '}My due: <strong data-testid="my-due-total">{mine ? showDue(mine.dueCents) : ''}</strong>
+        {' · '}My due: <strong data-testid="my-due-total"><Fig v={mine ? showDue(mine.dueCents) : ''} /></strong>
       </span>
       <span>
-        {' · '}My overdue: <strong data-testid="my-overdue-total">{mine ? fromCents(mine.overdueCents) : ''}</strong>
+        {' · '}My overdue: <strong data-testid="my-overdue-total"><Fig v={mine ? fromCents(mine.overdueCents) : ''} /></strong>
       </span>
     </header>
   );

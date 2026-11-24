@@ -28,9 +28,12 @@ public class PlanService {
     private final ClaimService claimService;
     private final Audit audit;
     private final TransactionTemplate each;
+    private final net.officefloor.hq.app.role.RoleService roles;
 
     public PlanService(PlanRepository plans, PlanClaimRepository planClaims, PersonRepository people,
-            SheetService sheets, ClaimService claimService, Audit audit, PlatformTransactionManager transactions) {
+            SheetService sheets, ClaimService claimService, Audit audit, PlatformTransactionManager transactions,
+            net.officefloor.hq.app.role.RoleService roles) {
+        this.roles = roles;
         this.plans = plans;
         this.planClaims = planClaims;
         this.people = people;
@@ -109,6 +112,10 @@ public class PlanService {
      * nothing) and tried again next time.
      */
     public Result generate(String sheetId, String user) {
+        if (roles.isViewer(sheetId, user) || roles.isArchived(sheetId)) {
+            // A viewer, or anyone on an archived sheet, makes nothing: the generate reports 0.
+            return new Result(0);
+        }
         LocalDate today = sheets.today(sheetId, user);
         int made = 0;
         for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {

@@ -1,3 +1,4 @@
+import { Fig } from '../locale/locale';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { fromCents } from '../rates/rates';
 import { claimed } from './claims';
@@ -15,33 +16,33 @@ function ClaimsRollup({ sheetId }: { sheetId: string }) {
   return (
     <section data-testid="rollup">
       <p>
-        Claimed total: <strong data-testid="rollup-claimed-total">{claimed(totals.claims)}</strong>
+        Claimed total: <strong data-testid="rollup-claimed-total"><Fig v={claimed(totals.claims)} /></strong>
       </p>
       <p>
-        Cut total: <strong data-testid="rollup-cut-total">{fromCents(cutCents)}</strong>
+        Cut total: <strong data-testid="rollup-cut-total"><Fig v={fromCents(cutCents)} /></strong>
       </p>
       <p>
-        Due total: <strong data-testid="rollup-due-total">{fromCents(totals.dueCents)}</strong>
+        Due total: <strong data-testid="rollup-due-total"><Fig v={fromCents(totals.dueCents)} /></strong>
       </p>
       <p>
         Overdue: <strong data-testid="rollup-overdue-count">{totals.overdueCount}</strong>, totalling{' '}
-        <strong data-testid="rollup-overdue-total">{fromCents(totals.overdueCents)}</strong>
+        <strong data-testid="rollup-overdue-total"><Fig v={fromCents(totals.overdueCents)} /></strong>
       </p>
       <p>
-        Settled total: <strong data-testid="rollup-settled-total">{fromCents(totals.settledCents)}</strong>
-        {' · '}Open total: <strong data-testid="rollup-open-total">{fromCents(totals.openCents)}</strong>
+        Settled total: <strong data-testid="rollup-settled-total"><Fig v={fromCents(totals.settledCents)} /></strong>
+        {' · '}Open total: <strong data-testid="rollup-open-total"><Fig v={fromCents(totals.openCents)} /></strong>
       </p>
       <ul data-testid="tag-totals">
         {totals.tagDues.map((t) => (
           <li key={t.tag}>
-            Tag {t.tag}: <strong data-testid={`tag-${t.tag}-due-total`}>{fromCents(t.cents)}</strong>
+            Tag {t.tag}: <strong data-testid={`tag-${t.tag}-due-total`}><Fig v={fromCents(t.cents)} /></strong>
           </li>
         ))}
       </ul>
       <ul data-testid="month-totals">
         {totals.monthDues.map((m) => (
           <li key={m.month}>
-            Month {m.month}: <strong data-testid={`month-${m.month}-due-total`}>{fromCents(m.cents)}</strong>
+            Month {m.month}: <strong data-testid={`month-${m.month}-due-total`}><Fig v={fromCents(m.cents)} /></strong>
           </li>
         ))}
       </ul>

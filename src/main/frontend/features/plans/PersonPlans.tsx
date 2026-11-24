@@ -1,3 +1,4 @@
+import { Fig } from '../locale/locale';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../api/once';
@@ -33,7 +34,7 @@ export function PersonPlans({ sheetId, personId }: { sheetId: string; personId: 
       <ul>
         {plans.map((p) => (
           <li key={p.id} data-testid={`plan-row-${p.id}`}>
-            <span data-testid="plan-amount-shown">{p.amount}</span>{' from '}
+            <span data-testid="plan-amount-shown"><Fig v={p.amount} /></span>{' from '}
             <span data-testid="plan-start">{p.start}</span>
             {p.day != null ? (
               <>{' monthly on day '}<span data-testid="plan-day">{p.day}</span>{' to '}</>

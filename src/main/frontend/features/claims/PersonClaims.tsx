@@ -1,3 +1,4 @@
+import { Fig } from '../locale/locale';
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../api/once';
@@ -379,10 +380,10 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
         checked={selected}
         onChange={(e) => onSelect(e.target.checked)}
       />{' '}
-      <span data-testid="claim-amount">{c.amount}</span>{' '}
+      <span data-testid="claim-amount"><Fig v={c.amount} /></span>{' '}
       <span data-testid="claim-date">{c.date}</span>{' '}
       <span data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</span>{' '}
-      <span data-testid="claim-due">{showDue(due)}</span>{' '}
+      <span data-testid="claim-due"><Fig v={showDue(due)} /></span>{' '}
       <span data-testid="claim-due-by">{c.dueBy}</span>{' '}
       <span data-testid="claim-overdue">{isOverdue(c, grades, lateTerms) ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-period">{periodOf(periods, c.dueBy)?.name ?? ''}</span>{' '}

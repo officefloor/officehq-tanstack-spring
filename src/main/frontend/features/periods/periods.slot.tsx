@@ -1,3 +1,4 @@
+import { Fig } from '../locale/locale';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HomeMain } from '../../slots/defs/homeMain';
@@ -207,10 +208,10 @@ function PeriodRow({ sheetId, period: p, dueTotal }: { sheetId: string; period: 
       <td data-testid="period-name">{p.name}</td>
       <td data-testid="period-from">{p.from}</td>
       <td data-testid="period-to">{p.to}</td>
-      <td data-testid="period-due-total">{fromCents(dueTotal)}</td>
+      <td data-testid="period-due-total"><Fig v={fromCents(dueTotal)} /></td>
       <td data-testid="period-closed">{p.closed ? 'yes' : p.soft ? 'soft' : 'no'}</td>
       <td data-testid="period-fy">{p.fy}</td>
-      <td data-testid="period-cap">{p.cap ?? ''}</td>
+      <td data-testid="period-cap"><Fig v={p.cap ?? ''} /></td>
       <td>
         <button
           type="button"

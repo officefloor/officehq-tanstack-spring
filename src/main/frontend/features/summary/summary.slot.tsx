@@ -1,3 +1,4 @@
+import { Fig } from '../locale/locale';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { GRADES, gradeOn, isActive, liveClaims, usePeople } from '../people/people';
 import { fromCents, useRates } from '../rates/rates';
@@ -67,7 +68,7 @@ function Summary({ sheetId }: { sheetId: string }) {
             <tr key={g}>
               <td>{g}</td>
               <td data-testid={`summary-grade-${g}-count`}>{byGrade.get(g)!.count}</td>
-              <td data-testid={`summary-grade-${g}-due-total`}>{fromCents(byGrade.get(g)!.cents)}</td>
+              <td data-testid={`summary-grade-${g}-due-total`}><Fig v={fromCents(byGrade.get(g)!.cents)} /></td>
               <td data-testid={`summary-grade-${g}-active`}>{byGrade.get(g)!.active}</td>
             </tr>
           ))}
@@ -82,7 +83,7 @@ function Summary({ sheetId }: { sheetId: string }) {
             <tr key={p.id}>
               <td>{p.name}</td>
               <td data-testid={`summary-period-${p.name}-due-total`}>
-                {fromCents(periodCents.get(p.id)!)}
+                <Fig v={fromCents(periodCents.get(p.id)!)} />
               </td>
               <td data-testid={`summary-period-${p.name}-change`}>{periodChange.get(p.id)}</td>
             </tr>
@@ -128,12 +129,12 @@ function Summary({ sheetId }: { sheetId: string }) {
           {periods.map((p) => (
             <tr key={p.id}>
               <td>{p.name}</td>
-              <td data-testid={`classic-period-${p.name}-due-total`}>{fromCents(classicPeriodCents.get(p.id)!)}</td>
+              <td data-testid={`classic-period-${p.name}-due-total`}><Fig v={fromCents(classicPeriodCents.get(p.id)!)} /></td>
             </tr>
           ))}
         </tbody>
       </table>
-      <p>Sheet due total: <span data-testid="classic-due-total">{fromCents(classicDueCents)}</span></p>
+      <p>Sheet due total: <span data-testid="classic-due-total"><Fig v={fromCents(classicDueCents)} /></span></p>
     </section>
     </>
   );

@@ -1,3 +1,4 @@
+import { Fig } from '../locale/locale';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HomeMain } from '../../slots/defs/homeMain';
@@ -136,7 +137,7 @@ function Rates({ sheetId }: { sheetId: string }) {
           <span>
             {' '}
             Claims changed: <span data-testid="rate-preview-count">{preview.data.count}</span>, difference:{' '}
-            <span data-testid="rate-preview-diff">{preview.data.diff}</span>
+            <span data-testid="rate-preview-diff"><Fig v={preview.data.diff} /></span>
           </span>
         )}
         {preview.isError && (
@@ -157,7 +158,7 @@ function Rates({ sheetId }: { sheetId: string }) {
           {GRADES.map((g) => (
             <tr key={g}>
               <td>{g}</td>
-              <td data-testid={`rate-current-${g}`}>{rateOn(rates.data, g, today) ?? 'n/a'}</td>
+              <td data-testid={`rate-current-${g}`}><Fig v={rateOn(rates.data, g, today) ?? 'n/a'} /></td>
             </tr>
           ))}
         </tbody>
@@ -178,7 +179,7 @@ function Rates({ sheetId }: { sheetId: string }) {
               <td>{r.grade}</td>
               <td data-testid="rate-from">{r.from ?? ''}</td>
               <td data-testid="rate-to">{r.to ?? ''}</td>
-              <td data-testid="rate-pct">{r.pct}</td>
+              <td data-testid="rate-pct"><Fig v={r.pct} /></td>
               <td data-testid="rate-version">{r.version ?? 1}</td>
             </tr>
           ))}

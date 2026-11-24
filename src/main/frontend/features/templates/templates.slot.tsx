@@ -1,3 +1,4 @@
+import { Fig } from '../locale/locale';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HomeMain } from '../../slots/defs/homeMain';
@@ -64,7 +65,7 @@ function Templates({ sheetId }: { sheetId: string }) {
         {templates.map((t) => (
           <li key={t.id} data-testid={`template-row-${t.name}`}>
             <span data-testid="template-name">{t.name}</span>{' '}
-            <span data-testid="template-amount">{t.amount}</span>{' '}
+            <span data-testid="template-amount"><Fig v={t.amount} /></span>{' '}
             <span data-testid="template-note">{t.note}</span>
           </li>
         ))}
