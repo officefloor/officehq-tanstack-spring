@@ -35,7 +35,7 @@ public class PersonController {
     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version, int statementCount,
             String statedTotal, LocalDate statementDate, boolean retired, LocalDate retiredFrom,
             List<RetirementView> retirements, boolean held, List<HoldView> holds, List<Long> patronIds, boolean watched, Integer terms, String contact,
-            List<String> aliases, boolean clashing, String origin) {
+            List<String> aliases, boolean clashing, String origin, List<String> tags) {
         static PersonView of(Person p, LocalDate today, Statements s, List<Long> patronIds, boolean watched,
                 List<String> aliases, boolean clashing) {
             Statement last = s.last();
@@ -44,7 +44,8 @@ public class PersonController {
                     last == null || last.getDueTotal() == null ? null : last.getDueTotal().setScale(2).toPlainString(),
                     last == null ? null : last.getTakenOn(), p.isRetired(), p.getRetiredFrom(),
                     p.getRetirements().stream().map(RetirementView::of).toList(), p.isHeld(), p.getHolds().stream().map(HoldView::of).toList(), patronIds, watched, p.getTerms(), p.getContact(),
-                    aliases, clashing, p.getTransferredFrom());
+                    aliases, clashing, p.getTransferredFrom(),
+                    p.getTags().isEmpty() ? List.of() : List.of(p.getTags().split(",")));
         }
 
         static PersonView of(Person p, LocalDate today) {
@@ -85,6 +86,7 @@ public class PersonController {
             LocalDate gradeFrom,
             @Min(0) @Max(36500) Integer terms,
             @Size(max = 200) String contact,
+            @Size(max = 900) @Pattern(regexp = "[^\\r\\n]*") String tags,
             Long version) {}
 
     /** The people selected for a bulk grade, by id, the grade to give them and its from-date
@@ -207,7 +209,7 @@ public class PersonController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid PersonRequest body) {
-        Person saved = service.add(sheetId, user.trim(), body.name(), body.grade(), body.terms(), body.contact());
+        Person saved = service.add(sheetId, user.trim(), body.name(), body.grade(), body.terms(), body.contact(), body.tags());
         return PersonView.of(saved, sheets.today(sheetId, user.trim()));
     }
 
@@ -218,7 +220,7 @@ public class PersonController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid PersonRequest body) {
         Person saved = service.update(sheetId, user.trim(), id, body.name(), body.grade(), body.gradeFrom(),
-                body.terms(), body.contact(), body.version());
+                body.terms(), body.contact(), body.tags(), body.version());
         return view(sheetId, user.trim(), saved);
     }
 

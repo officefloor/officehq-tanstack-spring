@@ -9,7 +9,7 @@ import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
 import { GRADES, addAlias, mergePerson, transferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, takeStatement, cancelStatement, watchPerson, movePerson, addHold, updatePerson, usePeople, importPeople } from './people';
 import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
-import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
+import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, tagsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
 import type { BulkOpenResult, BulkReassignResult, BulkSettleResult, PasteResult, QuickAddInput } from '../claims/claims';
 import { PersonClaims } from '../claims/PersonClaims';
 import { PersonPlans } from '../plans/PersonPlans';
@@ -27,7 +27,10 @@ const showTerms = (p: Person) => (p.terms === null || p.terms === undefined ? ''
 /** The person's contact as the row and the editor show it: blank when they have none. */
 const showContact = (p: Person) => p.contact ?? '';
 
-const EMPTY: PersonInput = { name: '', grade: 'A', gradeFrom: '', terms: '', contact: '' };
+/** The person's tags as the row and the editor show them: sorted, comma and space separated. */
+const showTags = (p: Person) => (p.tags ?? []).join(', ');
+
+const EMPTY: PersonInput = { name: '', grade: 'A', gradeFrom: '', terms: '', contact: '', tags: '' };
 
 // The people on the sheet: one form adds a person, or, with a person's editor open, saves their
 // changes. The list shows everyone by their position in it (a new person goes to the end).
@@ -76,7 +79,10 @@ function People({ sheetId }: { sheetId: string }) {
     onSuccess: async () => {
       setForm(EMPTY);
       setEditingId(undefined);
-      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: tagsKey(sheetId) }),
+      ]);
     },
     // Someone else saved the person since the editor loaded them (412): nothing was stored. The
     // editor stays open and shows the person as the store holds them now.
@@ -92,7 +98,7 @@ function People({ sheetId }: { sheetId: string }) {
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
       const now = queryClient.getQueryData<Person[]>(peopleKey(sheetId))?.find((x) => x.id === editingId);
       if (now && p.version !== undefined) {
-        setForm({ name: now.name, grade: gradeOn(now.grades, today), gradeFrom: '', terms: showTerms(now), contact: showContact(now), version: now.version });
+        setForm({ name: now.name, grade: gradeOn(now.grades, today), gradeFrom: '', terms: showTerms(now), contact: showContact(now), tags: showTags(now), version: now.version });
       }
     },
   });
@@ -106,7 +112,7 @@ function People({ sheetId }: { sheetId: string }) {
   const openEditor = (p: Person) => {
     save.reset();
     // The grade as the row shows it, and no from-date: saving it unchanged records no grade.
-    setForm({ name: p.name, grade: gradeOn(p.grades, today), gradeFrom: '', terms: showTerms(p), contact: showContact(p), version: p.version });
+    setForm({ name: p.name, grade: gradeOn(p.grades, today), gradeFrom: '', terms: showTerms(p), contact: showContact(p), tags: showTags(p), version: p.version });
     setEditingId(p.id);
   };
 
@@ -211,6 +217,10 @@ function People({ sheetId }: { sheetId: string }) {
           Contact{' '}
           <input data-testid="person-form-contact" value={form.contact} onChange={(e) => change({ contact: e.target.value })} />
         </label>{' '}
+        <label>
+          Tags{' '}
+          <input data-testid="person-form-tags" placeholder="Tags (comma separated)" value={form.tags} onChange={(e) => change({ tags: e.target.value })} />
+        </label>{' '}
         <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
           {editingId !== undefined ? 'Save' : 'Add person'}
         </button>
@@ -261,6 +271,7 @@ function People({ sheetId }: { sheetId: string }) {
             <th>Grade</th>
             <th>Terms</th>
             <th>Contact</th>
+            <th>Tags</th>
             <th>Aliases</th>
             <th>Clashing</th>
             <th>Claimed</th>
@@ -319,6 +330,7 @@ function People({ sheetId }: { sheetId: string }) {
               <td data-testid="person-grade">{shownGrade(p)}</td>
               <td data-testid="person-terms">{showTerms(p)}</td>
               <td data-testid="person-contact">{showContact(p)}</td>
+              <td data-testid="person-tags">{showTags(p)}</td>
               <td>
                 <span data-testid="person-aliases">{showAliases(p)}</span>{' '}
                 <PersonAliasAdd sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />

@@ -120,7 +120,7 @@ public class ImportPeopleService {
             throw refused(HttpStatus.BAD_REQUEST, "line " + number + " has bad terms");
         }
         PersonController.PersonRequest p = new PersonController.PersonRequest(name, grade, null, terms,
-                contact.isEmpty() ? null : contact, null);
+                contact.isEmpty() ? null : contact, null, null);
         if (!validator.validate(p).isEmpty()) {
             throw refused(HttpStatus.BAD_REQUEST, "line " + number + " is not a valid person");
         }

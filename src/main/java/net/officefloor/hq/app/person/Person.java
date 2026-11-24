@@ -50,6 +50,11 @@ public class Person {
     @Column(name = "contact")
     private String contact;
 
+    /** The person's tags: lower-cased, without repeats, sorted and comma separated; '' when none.
+     *  A claim counts in a tag's total when it or its person carries the tag. */
+    @Column(name = "tags", nullable = false)
+    private String tags = "";
+
     /** The person's place in the sheet's list (people are listed by it, then by id); a new person
      *  goes to the end. Changed only by a move, which leaves the version as it is. */
     @Column(name = "position", nullable = false)
@@ -176,6 +181,10 @@ public class Person {
     public String getContact() { return contact; }
 
     public void setContact(String contact) { this.contact = contact; }
+
+    public String getTags() { return tags; }
+
+    public void setTags(String tags) { this.tags = tags == null ? "" : tags; }
 
     public LocalDate getRetiredFrom() { return retiredFrom; }
 

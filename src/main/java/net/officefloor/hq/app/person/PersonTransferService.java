@@ -222,6 +222,7 @@ public class PersonTransferService {
         if (match == null) {
             // The person moves, with their grades, terms, contact and aliases.
             person.moveToSheet(to);
+            claimService.recordTagsOn(to, person.getTags());
             person.setPosition(people.maxPosition(to) + 1);
             people.saveAndFlush(person);
             for (PersonAlias a : own) {

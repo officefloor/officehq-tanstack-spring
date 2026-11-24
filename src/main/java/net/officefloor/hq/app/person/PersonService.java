@@ -12,6 +12,9 @@ import java.util.Set;
 import net.officefloor.hq.app.statement.Statement;
 import net.officefloor.hq.app.statement.StatementRepository;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.ClaimService;
+import net.officefloor.hq.app.claim.SheetTag;
+import net.officefloor.hq.app.claim.SheetTagRepository;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -32,10 +35,12 @@ public class PersonService {
     private final PatronRepository patrons;
     private final PersonWatchRepository watches;
     private final PersonAliasRepository aliases;
+    private final SheetTagRepository sheetTags;
 
     public PersonService(PersonRepository people, StatementRepository statements, SheetService sheets, Audit audit,
             RollupService rollup, PatronRepository patrons, PersonWatchRepository watches,
-            PersonAliasRepository aliases) {
+            PersonAliasRepository aliases, SheetTagRepository sheetTags) {
+        this.sheetTags = sheetTags;
         this.people = people;
         this.aliases = aliases;
         this.watches = watches;
@@ -238,6 +243,13 @@ public class PersonService {
     /** Adds a person; a contact (blank: none) already on the sheet is refused (409), writing nothing. */
     @Transactional
     public Person add(String sheetId, String user, String name, String grade, Integer terms, String contact) {
+        return add(sheetId, user, name, grade, terms, contact, null);
+    }
+
+    /** Adds a person with tags (comma separated; each trimmed and lower-cased, repeats dropped). */
+    @Transactional
+    public Person add(String sheetId, String user, String name, String grade, Integer terms, String contact,
+            String tags) {
         LocalDate today = sheets.load(sheetId, user).getToday();
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         String trimmed = name.strip();
@@ -253,6 +265,8 @@ public class PersonService {
         Person person = new Person(sheetId, trimmed, grade, today);
         person.setTerms(terms);
         person.setContact(key);
+        person.setTags(ClaimService.tagsKey(tags));
+        recordTagsUsed(sheetId, person.getTags());
         person.setPosition(people.maxPosition(sheetId) + 1);
         Person saved = save(person);
         audit.recordChange(entry("PERSON_ADDED", sheetId, user, saved, today)
@@ -268,6 +282,13 @@ public class PersonService {
     @Transactional
     public Person update(String sheetId, String user, long id, String name, String grade, LocalDate gradeFrom,
             Integer terms, String contact, Long version) {
+        return update(sheetId, user, id, name, grade, gradeFrom, terms, contact, null, version);
+    }
+
+    /** As {@link #update}, also saving the person's tags (null leaves them as they are). */
+    @Transactional
+    public Person update(String sheetId, String user, long id, String name, String grade, LocalDate gradeFrom,
+            Integer terms, String contact, String tags, Long version) {
         LocalDate today = sheets.load(sheetId, user).getToday();
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
@@ -299,6 +320,10 @@ public class PersonService {
         }
         String contactBefore = person.getContact();
         person.setContact(key);
+        if (tags != null) {
+            person.setTags(ClaimService.tagsKey(tags));
+            recordTagsUsed(sheetId, person.getTags());
+        }
         person.setName(trimmed);
         Integer termsBefore = person.getTerms();
         person.setTerms(terms);
@@ -446,5 +471,17 @@ public class PersonService {
 
     private static ResponseStatusException nameInUse() {
         return new ResponseStatusException(HttpStatus.CONFLICT, "name already in use on this sheet");
+    }
+
+    /** Keeps each of the tags as used on the sheet, so the sheet shows a total for it. */
+    private void recordTagsUsed(String sheetId, String tags) {
+        if (tags == null || tags.isEmpty()) {
+            return;
+        }
+        for (String tag : tags.split(",")) {
+            if (!sheetTags.existsBySheetIdAndTag(sheetId, tag)) {
+                sheetTags.save(new SheetTag(sheetId, tag));
+            }
+        }
     }
 }

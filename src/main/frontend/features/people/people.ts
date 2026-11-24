@@ -38,6 +38,9 @@ export type Person = {
   terms: number | null;
   /** Their contact, trimmed and lower-cased (null: none); no two people on a sheet share one. */
   contact: string | null;
+  /** Their tags: lower-cased, without repeats, sorted; empty when none. A claim counts in a tag's
+   *  total when it or its person carries the tag. */
+  tags?: string[];
   /** The other names they go by, as added; unique on the sheet among names and aliases. */
   aliases: string[];
   /** Whether their name or an alias is already a name or alias on another sheet of the tree. */
@@ -52,7 +55,7 @@ export type Hold = { from: string; to: string | null };
  *  `gradeFrom` (YYYY-MM-DD) is the date the grade applies from; blank takes the sheet's today, and an
  *  edit leaving the grade as in force on the sheet's today with it blank records no grade. `terms` is
  *  the person's own terms in days; blank for none (the server refuses anything but a whole number). */
-export type PersonInput = { name: string; grade: string; gradeFrom: string; terms: string; contact: string; version?: number };
+export type PersonInput = { name: string; grade: string; gradeFrom: string; terms: string; contact: string; tags: string; version?: number };
 
 /** The person's grade in force on a date (YYYY-MM-DD): the one with the latest from-date on or before
  *  it, the first grade applying from the beginning of time. */

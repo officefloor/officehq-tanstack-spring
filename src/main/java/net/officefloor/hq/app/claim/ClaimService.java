@@ -984,7 +984,7 @@ public class ClaimService {
 
     /** Typed tags, comma separated: each trimmed and lower-cased, blanks and repeats dropped, sorted
      *  and joined with commas; '' when none. */
-    static String tagsKey(String tags) {
+    public static String tagsKey(String tags) {
         if (tags == null) {
             return "";
         }

@@ -80,12 +80,14 @@ export function useSheetTotals(sheetId: string) {
     settledCents += split.settled;
     openCents += split.open;
   }
-  // Per tag ever used on the sheet: the dues of the claims that count which carry it (a claim with
-  // several tags counts in each); a claim with no figure is skipped.
+  // Per tag ever used on the sheet: the dues of the claims that count which carry it, or whose
+  // person carries it (once each; a claim with several tags counts in each); a claim with no figure
+  // is skipped.
+  const personTags = new Map(people.map((p) => [p.id, p.tags ?? []]));
   const tagDues = (useSheetTags(sheetId).data ?? []).map((tag) => ({
     tag,
     cents: claims
-      .filter((c) => counts(c) && (c.tags ?? []).includes(tag) && grades.has(c.personId))
+      .filter((c) => counts(c) && ((c.tags ?? []).includes(tag) || (personTags.get(c.personId) ?? []).includes(tag)) && grades.has(c.personId))
       .reduce((sum, c) => sum + (claimDueCents(c, rates, grades.get(c.personId) ?? [], floor, lateTerms) ?? 0n), 0n),
   }));
   // Per calendar month (yyyy-mm) any claim on the sheet is dated in, oldest first: the dues of the
