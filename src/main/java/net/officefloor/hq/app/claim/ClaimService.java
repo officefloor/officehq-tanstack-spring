@@ -969,6 +969,41 @@ public class ClaimService {
     }
 
     /**
+     * A steward sets the due-by of a DRAFT, OPEN or PENDING claim directly. It stays as set (a
+     * holiday added later does not move it); overdue, the late charge, grace and the claim's period
+     * follow it. A due-by in, or moved out of, a closed period is refused.
+     */
+    @Transactional
+    public Claim setDueBy(String sheetId, String user, long id, LocalDate dueBy) {
+        sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (roles.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can set a claim's due-by");
+        }
+        if (claim.getStatus() != ClaimStatus.DRAFT && claim.getStatus() != ClaimStatus.OPEN
+                && claim.getStatus() != ClaimStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Only a DRAFT, OPEN or PENDING claim can have its due-by set");
+        }
+        if (dueBy == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A new due-by is needed");
+        }
+        LocalDate old = claim.getDueBy();
+        periods.requireOpen(sheetId, old);
+        periods.requireOpen(sheetId, dueBy);
+        Person person = person(sheetId, claim.getPersonId());
+        claim.setDueBy(dueBy);
+        claim.setDueBySet(true);
+        Claim saved = claims.saveAndFlush(claim);
+        audit.recordOnCommit(auditLine("CLAIM_DUE_BY_SET", sheetId, user, person, saved, saved.getNumber())
+                + " old=" + old + " new=" + dueBy);
+        rollup.recordChanges(sheetId, user, before);
+        return saved;
+    }
+
+    /**
      * Raise a claim's proofs count by one. A SETTLED or VOID claim, or one in a closed period, is
      * refused.
      */

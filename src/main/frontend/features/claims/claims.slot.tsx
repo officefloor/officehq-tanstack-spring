@@ -31,7 +31,7 @@ const ACTIONS: { action: string; label: string; status: ClaimStatus }[] = [
 type Move = { kind: 'status'; status: ClaimStatus; voidReason?: string; settleOn?: string } | { kind: 'approve' } | { kind: 'reject'; reason: string }
   | { kind: 'review' } | { kind: 'assignReview'; assignee: string }
   | { kind: 'reassign'; personId: number } | { kind: 'resettle' } | { kind: 'defer'; until: string } | { kind: 'waive' } | { kind: 'hold' }
-  | { kind: 'proof'; proofKind: string } | { kind: 'remind' } | { kind: 'split'; amount: string } | { kind: 'settlePart'; amount: string } | { kind: 'redate'; date: string }
+  | { kind: 'proof'; proofKind: string } | { kind: 'remind' } | { kind: 'split'; amount: string } | { kind: 'settlePart'; amount: string } | { kind: 'redate'; date: string } | { kind: 'dueBy'; dueBy: string }
   | { kind: 'comment'; text: string } | { kind: 'delete' } | { kind: 'restore' }
   | { kind: 'line'; label: string; qty: string; unit: string }
   | { kind: 'share'; personId: number; share: string };
@@ -53,6 +53,9 @@ function refusal(move: Move, claim: Claim, user: string, forbidden = false): str
   }
   if (move.kind === 'restore') {
     return 'This claim cannot be restored: only a DELETED claim can be restored, on the day it was deleted and not in a closed period.';
+  }
+  if (move.kind === 'dueBy') {
+    return 'This claim\'s due-by cannot be set: only a steward can set the due-by of a DRAFT, OPEN or PENDING claim, not in or into a closed period.';
   }
   if (move.kind === 'redate') {
     return 'This claim cannot be re-dated: only a steward can re-date an OPEN or PENDING claim not in a closed period, and not after the person\'s retirement.';
@@ -171,6 +174,7 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
   const [splitAmount, setSplitAmount] = useState('');
   const [partAmount, setPartAmount] = useState('');
   const [redateTo, setRedateTo] = useState('');
+  const [dueByTo, setDueByTo] = useState('');
   const [inlineAmount, setInlineAmount] = useState('');
   const [voidReason, setVoidReason] = useState('');
   const [settleOn, setSettleOn] = useState('');
@@ -219,6 +223,8 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
           ? postJson<Claim>(`${base}/hold`, { user })
           : m.kind === 'defer'
           ? postJson<Claim>(`${base}/defer`, { user, until: m.until })
+          : m.kind === 'dueBy'
+          ? postJson<Claim>(`${base}/due-by`, { user, dueBy: m.dueBy })
           : m.kind === 'redate'
           ? postJson<Claim>(`${base}/redate`, { user, date: m.date })
           : m.kind === 'settlePart'
@@ -237,6 +243,7 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
       if (m.kind === 'split') setSplitAmount('');
       if (m.kind === 'settlePart') setPartAmount('');
       if (m.kind === 'redate') setRedateTo('');
+      if (m.kind === 'dueBy') setDueByTo('');
       if (m.kind === 'comment') setCommentText('');
       if (m.kind === 'proof') setProofKind('');
       if (m.kind === 'share') {
@@ -669,6 +676,30 @@ function ClaimStatusControls({ sheetId, user, claim, editor }: { sheetId: string
         }}
       >
         Re-date
+      </button>{' '}
+      <input
+        type="date"
+        aria-label="Set due-by to"
+        data-testid="claim-due-by-new"
+        value={dueByTo}
+        onChange={(e) => {
+          setDueByTo(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-set-due-by"
+        disabled={move.isPending}
+        onClick={() => {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(dueByTo)) {
+            setError('Enter the new due-by for this claim.');
+            return;
+          }
+          run({ kind: 'dueBy', dueBy: dueByTo });
+        }}
+      >
+        Set due-by
       </button>{' '}
       split from <span data-testid="claim-split-from">{claim.splitFrom ?? ''}</span>{' '}
       <input

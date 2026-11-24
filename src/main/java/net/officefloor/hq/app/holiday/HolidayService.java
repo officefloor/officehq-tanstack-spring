@@ -44,7 +44,7 @@ public class HolidayService {
      * Add a holiday to the sheet; a date already on its list is refused. Audited as HOLIDAY_ADDED. Every claim on
      * the sheet that is not SETTLED or VOID and whose due-by is on or after the new holiday has its due-by worked
      * out again from its date, with the terms it was fixed with, over the holidays now on the sheet; the ROLLUP and
-     * TOTALS lines follow when any figure moved.
+     * TOTALS lines follow when any figure moved. A due-by a steward set directly stays as set.
      */
     @Transactional
     public Holiday add(String sheetId, String user, LocalDate date) {
@@ -57,7 +57,7 @@ public class HolidayService {
         Set<LocalDate> days = holidayDates(sheetId);
         for (Claim claim : claims.findBySheetIdOrderByListSeqDescIdDesc(sheetId)) {
             if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID
-                    || claim.getStatus() == ClaimStatus.DELETED
+                    || claim.getStatus() == ClaimStatus.DELETED || claim.isDueBySet()
                     || claim.getDueBy() == null || claim.getDueBy().isBefore(date)) {
                 continue;
             }

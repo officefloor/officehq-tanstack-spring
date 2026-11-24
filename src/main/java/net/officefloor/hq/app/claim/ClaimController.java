@@ -172,6 +172,9 @@ public class ClaimController {
     public record WaiveRequest(@NotBlank @Size(max = 200) String user) {
     }
 
+    public record DueByRequest(@NotBlank @Size(max = 200) String user, @NotNull LocalDate dueBy) {
+    }
+
     public record RedateRequest(@NotBlank @Size(max = 200) String user, @NotNull LocalDate date) {
     }
 
@@ -363,6 +366,13 @@ public class ClaimController {
     public ClaimView hold(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody HoldRequest request) {
         return view(sheetId.trim(), service.toggleHold(sheetId.trim(), request.user().trim(), id));
+    }
+
+    /** A steward sets a DRAFT, OPEN or PENDING claim's due-by directly; refused (403/409) otherwise. */
+    @PostMapping("/claims/{id}/due-by")
+    public ClaimView setDueBy(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody DueByRequest request) {
+        return view(sheetId.trim(), service.setDueBy(sheetId.trim(), request.user().trim(), id, request.dueBy()));
     }
 
     /** A steward re-dates an OPEN or PENDING claim; refused (403/409) otherwise. */

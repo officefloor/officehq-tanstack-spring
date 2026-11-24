@@ -92,6 +92,10 @@ public class Claim {
     @Column(name = "list_seq", nullable = false)
     private Long listSeq;
 
+    /** Whether a steward set the due-by directly: it then stays as set, a holiday added later does not move it. */
+    @Column(name = "due_by_set", nullable = false)
+    private boolean dueBySet;
+
     /** The terms (in business days) the claim's due-by was fixed with; it is worked out again with
      *  these when a holiday is added. */
     @Column(name = "terms")
@@ -347,6 +351,14 @@ public class Claim {
 
     public void setDueBy(LocalDate dueBy) {
         this.dueBy = dueBy;
+    }
+
+    public boolean isDueBySet() {
+        return dueBySet;
+    }
+
+    public void setDueBySet(boolean dueBySet) {
+        this.dueBySet = dueBySet;
     }
 
     public Integer getTerms() {

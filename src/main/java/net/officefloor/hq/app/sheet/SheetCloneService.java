@@ -295,6 +295,7 @@ public class SheetCloneService {
             copy.setOpenedBy(c.getOpenedBy());
             copy.setEditedBy(c.getEditedBy());
             copy.setDueBy(c.getDueBy());
+            copy.setDueBySet(c.isDueBySet());
             copy.setTerms(c.getTerms());
             copy.setDeferredUntil(c.getDeferredUntil());
             copy.setProofs(c.getProofs());

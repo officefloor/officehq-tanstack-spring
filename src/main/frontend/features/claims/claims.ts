@@ -33,7 +33,8 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** The claim's tags: trimmed, lower-cased, without repeats, sorted. */
   tags: string[];
   /** The claim's due-by (yyyy-mm-dd), fixed when it was created from the terms of its person's
-   *  grade on its date; it does not change when the terms or the claim's date change later. */
+   *  grade on its date; it does not change when the terms or the claim's date change later. A steward may set it directly
+   *  (DRAFT, OPEN or PENDING); a due-by set so stays as set when a holiday is added later. */
   dueBy: string;
   /** The claim's status log, oldest first: one line per status it has had. */
   log: ClaimLogLine[];
