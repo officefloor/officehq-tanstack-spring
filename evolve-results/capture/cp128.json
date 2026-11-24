@@ -1,0 +1,68 @@
+{
+  "checkpoint": 128,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp128_transfer-merges",
+  "phase": "mid",
+  "type": "mutative",
+  "mutates": [
+    111
+  ],
+  "replaced_tests": [
+    "cp111_transfer-person.spec.ts::transfer person"
+  ],
+  "request": {
+    "spec": "A transfer to a sheet that already has a person with the same name or alias (as names are\ncompared) now merges the arriving person into them instead of being refused, exactly as a merge\ndoes (claims after theirs, aliases joined, bound figures lost); the other sheet writes\nPERSON_TRANSFERRED name=<name> from=<sheet id> then PERSON_MERGED from=<name> into=<name>.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA transfer to a sheet that already has a person with the same name or alias (as names are\ncompared) now merges the arriving person into them instead of being refused, exactly as a merge\ndoes (claims after theirs, aliases joined, bound figures lost); the other sheet writes\nPERSON_TRANSFERRED name=<name> from=<sheet id> then PERSON_MERGED from=<name> into=<name>.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "e48ce557e4906cada0559c91267275794273908b",
+  "reset_sha": "",
+  "preagent_sha": "77350c38859ec022aa0080721b077ac634d9526b",
+  "prev_sha": "77350c38859ec022aa0080721b077ac634d9526b",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8724826000000001,
+    "input_tokens": 44,
+    "output_tokens": 13721,
+    "cache_read_tokens": 942393,
+    "cache_creation_tokens": 51176,
+    "num_turns": 23,
+    "duration_ms": 333152,
+    "duration_api_ms": 138426,
+    "model": "claude-opus-5-5",
+    "session_id": "96e18b80-f141-4022-8bb4-77714f728879",
+    "stop_reason": "success",
+    "result_text": "A transfer to a sheet that already has someone with the same name or alias (ignoring case) now merges the arriving person into them instead of being refused. `bin/e2e` passes all 4 tests: the new \"transfer merges\" test and the three other scenarios.\n\n**What a merging transfer does** (in `person/PersonTransferService.java`):\n- **Who they merge into:** it looks for a person on the other sheet whose name or alias matches any name or alias of the arriving person.\n- **Claims:** they go to that person, listed after their own claims in the order they were added. Numbered claims get the other sheet's next numbers, and figures a statement had bound are lost, as before.\n- **Aliases:** the arriving person's name and aliases become aliases of that person. The only one skipped is an alias spelled exactly like a name or alias already on that sheet.\n- **What's dropped:** the arriving person's grades, terms and contact. Their row is removed from the original sheet instead of being moved.\n- **Audit:** the original sheet writes `PERSON_TRANSFERRED \u2026 to=<sheet>`. The other sheet writes `PERSON_TRANSFERRED \u2026 name=<name> from=<sheet id>`, then `PERSON_MERGED \u2026 from=<name> into=<name>`, then its rollup lines.\n- **Still refused:**\n  - the arriving names match more than one person on the other sheet;\n  - the match is retired (a normal merge refuses that too);\n  - the name is in use elsewhere in the other sheet's family of linked sheets.\n- **Contact:** a clash on contact is only refused when no merge happens.\n\n**One schema change you should know about.** The test expects Ada's aliases to be `Ad, Addie, addie`, so one person must be able to hold two aliases that differ only by case. The old database rule made aliases unique per sheet regardless of case, which blocks that. The new migration `V72__person_alias_merged_case.sql` now only requires aliases to be unique as written. The rule that other people's names and aliases can't clash, ignoring case, is still enforced by the server code.\n\nI left the existing merge (`PersonMergeService`) unchanged. The transfer does the same steps for the arriving person itself, because creating their row on the other sheet first would break the per-sheet unique rules on name and contact.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8724826000000001,
+        "num_turns": 23,
+        "duration_ms": 333152,
+        "duration_api_ms": 138426,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp128.agent.jsonl",
+  "agent_diff_file": "cp128.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
