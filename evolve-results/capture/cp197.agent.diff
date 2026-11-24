@@ -1,0 +1,129 @@
+diff --git a/src/main/frontend/features/activity/activity.slot.tsx b/src/main/frontend/features/activity/activity.slot.tsx
+new file mode 100644
+index 00000000..b00c1738
+--- /dev/null
++++ b/src/main/frontend/features/activity/activity.slot.tsx
+@@ -0,0 +1,42 @@
++import { useMutation } from '@tanstack/react-query';
++import { HomeMain } from '../../slots/defs/homeMain';
++import { useCurrentUser } from '../session/session';
++import { fetchActivity } from './activity';
++
++// The sheet's activity: per user and event in its audit file, a count. It writes nothing.
++function Activity({ sheetId }: { sheetId: string }) {
++  const [user] = useCurrentUser();
++  const show = useMutation({ mutationFn: () => fetchActivity(sheetId, user) });
++  const lines = show.data ?? [];
++
++  return (
++    <section data-testid="activity">
++      <h2>Activity</h2>
++      <button
++        type="button"
++        data-testid="activity-show"
++        disabled={show.isPending}
++        onClick={() => {
++          show.reset();
++          show.mutate();
++        }}
++      >
++        Show activity
++      </button>
++      {show.isError && (
++        <span data-testid="activity-error" role="alert">
++          The activity could not be read.
++        </span>
++      )}
++      <ol data-testid="activity-lines">
++        {lines.map((l) => (
++          <li key={l} data-testid="activity-line">
++            {l}
++          </li>
++        ))}
++      </ol>
++    </section>
++  );
++}
++
++export const contribution = HomeMain.fill({ order: 31, Component: Activity });
+diff --git a/src/main/frontend/features/activity/activity.ts b/src/main/frontend/features/activity/activity.ts
+new file mode 100644
+index 00000000..1e219bd2
+--- /dev/null
++++ b/src/main/frontend/features/activity/activity.ts
+@@ -0,0 +1,6 @@
++import { asUser, getJson } from '../../api/http';
++
++/** The sheet's activity lines: `<user> <EVENT> <count>`, sorted by user then event. */
++export function fetchActivity(sheetId: string, user: string): Promise<string[]> {
++  return getJson<string[]>(`/api/sheets/${encodeURIComponent(sheetId)}/activity`, asUser(user));
++}
+diff --git a/src/main/java/net/officefloor/hq/app/ActivityController.java b/src/main/java/net/officefloor/hq/app/ActivityController.java
+new file mode 100644
+index 00000000..488a5333
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/ActivityController.java
+@@ -0,0 +1,33 @@
++package net.officefloor.hq.app;
++
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.Pattern;
++import jakarta.validation.constraints.Size;
++import java.util.List;
++import org.springframework.validation.annotation.Validated;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RequestHeader;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++/** The sheet's activity: per user and event in its audit lines, {@code <user> <EVENT> <count>},
++ *  sorted by user then event. It reads the audit file; it keeps no record of its own. */
++@RestController
++@Validated
++@RequestMapping("/api/sheets/{sheetId}/activity")
++public class ActivityController {
++
++    private final Audit audit;
++
++    public ActivityController(Audit audit) {
++        this.audit = audit;
++    }
++
++    @GetMapping
++    public List<String> activity(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
++        return audit.activityFor(sheetId);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/Audit.java b/src/main/java/net/officefloor/hq/app/Audit.java
+index fcbb20c0..cdb729a9 100644
+--- a/src/main/java/net/officefloor/hq/app/Audit.java
++++ b/src/main/java/net/officefloor/hq/app/Audit.java
+@@ -210,6 +210,25 @@ public class Audit {
+         return false;
+     }
+ 
++    /**
++     * The sheet's activity: for every user and every event in the sheet's audit lines, one line
++     * {@code <user> <EVENT> <count>}, sorted by user then event. A line naming no user is not counted.
++     */
++    public synchronized java.util.List<String> activityFor(String sheetId) {
++        java.util.TreeMap<String, java.util.TreeMap<String, Integer>> counts = new java.util.TreeMap<>();
++        for (String line : linesFor(sheetId, "")) {
++            String[] fields = line.split(" ");
++            String by = field(fields, "by=");
++            if (fields.length == 0 || fields[0].isEmpty() || by == null || by.isEmpty()) {
++                continue;
++            }
++            counts.computeIfAbsent(by, u -> new java.util.TreeMap<>()).merge(fields[0], 1, Integer::sum);
++        }
++        java.util.List<String> out = new java.util.ArrayList<>();
++        counts.forEach((user, events) -> events.forEach((event, n) -> out.add(user + " " + event + " " + n)));
++        return out;
++    }
++
+     /** Remove the audit file. */
+     public synchronized void clear() {
+         try {
