@@ -1,0 +1,64 @@
+{
+  "checkpoint": 178,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp178_steward-dashboard",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The screen shows a steward's dashboard: the count of PENDING claims, of REVIEW claims and of overdue\nclaims that count, over the sheet. A user who is not a steward sees the three cells empty. Under an\nas-of date the cells show the counts as they stood then, for the role the user had then.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe screen shows a steward's dashboard: the count of PENDING claims, of REVIEW claims and of overdue\nclaims that count, over the sheet. A user who is not a steward sees the three cells empty. Under an\nas-of date the cells show the counts as they stood then, for the role the user had then.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "2dbd61d2648b6097dcb63baccc17be0ce5f59bf6",
+  "reset_sha": "",
+  "preagent_sha": "1ffd85b2809ae1d6194a7ee3ef4bc0f63e89d4e4",
+  "prev_sha": "1ffd85b2809ae1d6194a7ee3ef4bc0f63e89d4e4",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.2962628,
+    "input_tokens": 66,
+    "output_tokens": 14592,
+    "cache_read_tokens": 1927674,
+    "cache_creation_tokens": 77328,
+    "num_turns": 34,
+    "duration_ms": 1926017,
+    "duration_api_ms": 153918,
+    "model": "claude-opus-5-5",
+    "session_id": "2918d488-aec2-4244-8106-5b771191bc91",
+    "stop_reason": "success",
+    "result_text": "I added the steward's dashboard. Three of the four tests in `bin/e2e` now pass. Scenario 3 still fails, before it reaches any dashboard check, on a parent-sheet rate that I believe depends on the real date rather than on this change.\n\n**What I added:** `src/main/frontend/features/dashboard/dashboard.slot.tsx`, a frontend-only panel on the main screen with three cells:\n- **`dash-pending-count`:** how many claims on the sheet are PENDING.\n- **`dash-review-count`:** how many are in REVIEW.\n- **`dash-overdue-count`:** how many overdue claims count. This is the same number the sheet's totals already show, so held people's claims are left out.\n\nThe cells show only when the signed-in user is acting as a steward, by their role or by a delegation covering the sheet's today. Everyone else sees them empty. Under an as-of date the server already rebuilds the sheet as it stood then, so the counts and the user's role are both those of that date. No server or stored-data change was needed, and nothing is written to the audit file.\n\n**Why scenario 3 fails:** `rate-current-A` should show 12.50 under an as-of date of 2026-03-20 but shows `n/a`.\n- The test never sets the parent sheet's today, so it starts at the real date, 2026-11-25. Its rate changes are recorded as of that date.\n- Viewed as of 2026-03-20, the parent therefore goes back to its empty first-load state, and the rate it passes down disappears.\n- The expected values look like they were generated when the real date was on or before 2026-03-20. I didn't change the as-of logic or the clock.\n\n**How I checked the dashboard there anyway:** I ran a temporary copy of the spec (now deleted) with one extra step setting the parent's today to 2026-03-10, and with one statement-line check removed. That check started failing because of the extra step, and I didn't dig further. With those two edits scenario 3 passes in full, including both of its dashboard checks and its audit records.\n\nDecision for you: I left scenario 3 failing rather than change how a new sheet's today or as-of parent rates work. Changing that would alter existing behaviour beyond this request, so it needs your call.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.2962628,
+        "num_turns": 34,
+        "duration_ms": 1926017,
+        "duration_api_ms": 153918,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp178.agent.jsonl",
+  "agent_diff_file": "cp178.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
