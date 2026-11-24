@@ -243,17 +243,18 @@ public class ClaimService {
     }
 
     /** Makes the claims a bulk settle settled (to SETTLED or PENDING) the sheet's next settle batch,
-     *  and gives each its number; nothing when there are none. */
+     *  and gives each its number; nothing when there are none. Returns the batch number (0 for none). */
     @Transactional
-    public void markSettleBatch(String sheetId, String user, java.util.Collection<Long> ids) {
+    public long markSettleBatch(String sheetId, String user, java.util.Collection<Long> ids) {
         if (ids.isEmpty()) {
-            return;
+            return 0;
         }
         Sheet sheet = sheets.lock(sheetId, user);
         long batch = sheet.nextSettleBatch();
         for (Long id : ids) {
             claims.findForUpdate(id, sheetId).ifPresent(c -> c.setSettleBatch(batch));
         }
+        return batch;
     }
 
     /** Moves a claim to the given status, refusing (409) a change its current status does not allow,
