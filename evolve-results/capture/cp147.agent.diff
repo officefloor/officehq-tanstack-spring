@@ -1,0 +1,200 @@
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 8bcbd5d2..2d3bcd83 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -328,6 +328,7 @@ function People({ sheetId }: { sheetId: string }) {
+             <th>Retired</th>
+             <th>Retired from</th>
+             <th>Past retirements</th>
++            <th>Snapshots</th>
+             <th>Active</th>
+             <th>Hold</th>
+             <th>Patrons</th>
+@@ -399,6 +400,11 @@ function People({ sheetId }: { sheetId: string }) {
+                   <div key={i} data-testid="person-retirement-line">{`${r.from} to ${r.to}`}</div>
+                 ))}
+               </td>
++              <td>
++                {(p.snapshots ?? []).map((s, i) => (
++                  <div key={i} data-testid="person-snapshot-line">{`${s.day ?? ''} ${s.dueTotal ?? 'n/a'}`.trim()}</div>
++                ))}
++              </td>
+               <td data-testid="person-active">{isActive(p, own, today) ? 'yes' : 'no'}</td>
+               <td>
+                 <PersonHold sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index 25fca355..252eba60 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -24,6 +24,9 @@ export type Person = {
+   /** Their past retirements, each from its from-date to the day they were unretired, by from-date;
+    *  a claim dated after the from and before the to of one is refused. */
+   retirements: Retirement[];
++  /** Their snapshot lines, oldest first: one per SNAPSHOT written for them when the sheet's today
++   *  changed, with the day being left and their due-total then (null: n/a). */
++  snapshots?: SnapshotLine[];
+   /** Whether they have any hold, whatever its dates. */
+   held: boolean;
+   /** Their holds, by from-date: while one covers a claim's date, their OPEN claims not bound by a
+@@ -105,6 +108,9 @@ export function cancelStatement(sheetId: string, id: number, user: string): Prom
+   return postJson<unknown>(`${base(sheetId)}/${id}/statement/cancel`, {}, asUser(user));
+ }
+ 
++/** A snapshot line: the day being left (YYYY-MM-DD; null: no today yet) and the due-total then (null: n/a). */
++export type SnapshotLine = { day: string | null; dueTotal: string | null };
++
+ /** A past retirement: from its from-date to the day the person was unretired (YYYY-MM-DD). */
+ export type Retirement = { from: string; to: string };
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index 54704808..feb5e858 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -80,6 +80,11 @@ public class Person {
+     @JoinColumn(name = "person_id", nullable = false)
+     private Set<PersonRetirement> retirements = new HashSet<>();
+ 
++    /** The person's snapshot lines, one per SNAPSHOT written for them, as kept. */
++    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
++    @JoinColumn(name = "person_id", nullable = false)
++    private Set<PersonSnapshot> snapshots = new HashSet<>();
++
+     /** The sheet's today when the person was added; null: before this was kept. */
+     @Column(name = "added_on")
+     private LocalDate addedOn;
+@@ -276,4 +281,15 @@ public class Person {
+         this.retiredFrom = null;
+         this.retiredRecordedOn = today;
+     }
++
++    /** The person's snapshot lines, oldest first. */
++    public List<PersonSnapshot> getSnapshots() {
++        return snapshots.stream().sorted(Comparator.comparing(PersonSnapshot::getId,
++                Comparator.nullsLast(Comparator.naturalOrder()))).toList();
++    }
++
++    /** Keeps a snapshot line: the day being left and the due-total then (null: n/a). */
++    public void addSnapshot(LocalDate dayLeft, java.math.BigDecimal dueTotal) {
++        snapshots.add(new PersonSnapshot(dayLeft, dueTotal));
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index e95ba977..b625c682 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -35,7 +35,7 @@ public class PersonController {
+     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version, int statementCount,
+             String statedTotal, LocalDate statementDate, boolean retired, LocalDate retiredFrom,
+             List<RetirementView> retirements, boolean held, List<HoldView> holds, List<Long> patronIds, boolean watched, Integer terms, String contact,
+-            List<String> aliases, boolean clashing, String origin, List<String> tags) {
++            List<String> aliases, boolean clashing, String origin, List<String> tags, List<SnapshotView> snapshots) {
+         static PersonView of(Person p, LocalDate today, Statements s, List<Long> patronIds, boolean watched,
+                 List<String> aliases, boolean clashing) {
+             Statement last = s.last();
+@@ -45,7 +45,8 @@ public class PersonController {
+                     last == null ? null : last.getTakenOn(), p.isRetired(), p.getRetiredFrom(),
+                     p.getRetirements().stream().map(RetirementView::of).toList(), p.isHeld(), p.getHolds().stream().map(HoldView::of).toList(), patronIds, watched, p.getTerms(), p.getContact(),
+                     aliases, clashing, p.getTransferredFrom(),
+-                    p.getTags().isEmpty() ? List.of() : List.of(p.getTags().split(",")));
++                    p.getTags().isEmpty() ? List.of() : List.of(p.getTags().split(",")),
++                    p.getSnapshots().stream().map(SnapshotView::of).toList());
+         }
+ 
+         static PersonView of(Person p, LocalDate today) {
+@@ -74,6 +75,14 @@ public class PersonController {
+         }
+     }
+ 
++    /** A snapshot line of the person: the day being left and their due-total then (null: n/a). */
++    public record SnapshotView(LocalDate day, String dueTotal) {
++        static SnapshotView of(PersonSnapshot s) {
++            return new SnapshotView(s.getDayLeft(),
++                    s.getDueTotal() == null ? null : s.getDueTotal().setScale(2).toPlainString());
++        }
++    }
++
+     /** The dates of a new hold: from (blank: the sheet's today) and to (blank: no end). */
+     public record HoldRequest(LocalDate from, LocalDate to) {}
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonSnapshot.java b/src/main/java/net/officefloor/hq/app/person/PersonSnapshot.java
+new file mode 100644
+index 00000000..5ccb2645
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/person/PersonSnapshot.java
+@@ -0,0 +1,42 @@
++package net.officefloor.hq.app.person;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++import java.math.BigDecimal;
++import java.time.LocalDate;
++
++/** A snapshot line of a person: the day being left when the sheet's today changed, and their
++ *  due-total as it stood then (null: n/a), as the SNAPSHOT audit line wrote it. */
++@Entity
++@Table(name = "person_snapshot")
++public class PersonSnapshot {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "day_left")
++    private LocalDate dayLeft;
++
++    @Column(name = "due_total", precision = 19, scale = 2)
++    private BigDecimal dueTotal;
++
++    protected PersonSnapshot() {}
++
++    PersonSnapshot(LocalDate dayLeft, BigDecimal dueTotal) {
++        this.dayLeft = dayLeft;
++        this.dueTotal = dueTotal;
++    }
++
++    public Long getId() { return id; }
++
++    /** The day being left; null when the sheet had no today yet. */
++    public LocalDate getDayLeft() { return dayLeft; }
++
++    /** The due-total then; null: n/a. */
++    public BigDecimal getDueTotal() { return dueTotal; }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index a3341354..63571d4b 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -185,7 +185,14 @@ public class RollupService {
+ 
+     /** Records one SNAPSHOT line per person, in list order, with their due-total as the snapshot
+      *  holds it (taken before a change of the sheet's today). */
++    @Transactional
+     public void recordSnapshot(String sheetId, String user, Snapshot before) {
++        // The day being left, kept on each person with their due-total as a snapshot line.
++        LocalDate dayLeft = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
++        for (Map.Entry<Long, Figures> e : before.people().entrySet()) {
++            people.findById(e.getKey()).ifPresent(p -> p.addSnapshot(dayLeft, e.getValue().dueTotal()));
++        }
++        people.flush();
+         for (Figures f : before.people().values()) {
+             audit.recordChange("SNAPSHOT sheet=" + sheetId + " by=" + user + " name=" + f.name()
+                     + " due-total=" + show(f.dueTotal()));
+diff --git a/src/main/resources/db/migration/V79__person_snapshot.sql b/src/main/resources/db/migration/V79__person_snapshot.sql
+new file mode 100644
+index 00000000..ac9bf2fe
+--- /dev/null
++++ b/src/main/resources/db/migration/V79__person_snapshot.sql
+@@ -0,0 +1,9 @@
++-- A person's snapshot lines: one per SNAPSHOT written for them when the sheet's today changed,
++-- with the day being left and their due-total as it stood then (null: n/a).
++CREATE TABLE person_snapshot (
++    id        BIGINT AUTO_INCREMENT PRIMARY KEY,
++    person_id BIGINT        NOT NULL REFERENCES person (id),
++    day_left  DATE,
++    due_total DECIMAL(19, 2)
++);
++CREATE INDEX person_snapshot_person ON person_snapshot (person_id);
