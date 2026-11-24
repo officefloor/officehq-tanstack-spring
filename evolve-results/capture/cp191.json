@@ -1,0 +1,64 @@
+{
+  "checkpoint": 191,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp191_clerk-limit-per-grade",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The clerk limit can be set per grade (settings, SETTING_CHANGED key=clerk-limit-<grade>\nvalue=<amount>, dated like the floor; blank means none): for a claim, the limit in force is its\nperson's grade's limit on the sheet's today when one is set, else the sheet's.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe clerk limit can be set per grade (settings, SETTING_CHANGED key=clerk-limit-<grade>\nvalue=<amount>, dated like the floor; blank means none): for a claim, the limit in force is its\nperson's grade's limit on the sheet's today when one is set, else the sheet's.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "e869db0c21a37e06a627b6c7dc86bb96ffdb65aa",
+  "reset_sha": "",
+  "preagent_sha": "68c533cf61a1669ad14ecc69dbc69570152624c3",
+  "prev_sha": "68c533cf61a1669ad14ecc69dbc69570152624c3",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.2091928000000003,
+    "input_tokens": 56,
+    "output_tokens": 13978,
+    "cache_read_tokens": 1609724,
+    "cache_creation_tokens": 75933,
+    "num_turns": 28,
+    "duration_ms": 534625,
+    "duration_api_ms": 135180,
+    "model": "claude-opus-5-5",
+    "session_id": "84ee2cd9-b365-43f1-8d8f-a2822ecba378",
+    "stop_reason": "success",
+    "result_text": "The per-grade clerk limit is in place, but `bin/e2e` currently passes 3 of 4 tests. Scenario 1 fails at a step that has nothing to do with clerk limits, and I left it failing on purpose \u2014 fixing it means changing a different business rule, which needs your decision.\n\n**The failure:** at `e2e/specs/acceptance.spec.ts:223`, the test reassigns a correction claim (\u22121.00, correcting X\u20111) from Cam to Ben and expects it to go through. The app deliberately refuses this: `ClaimService.reassign` (`src/main/java/net/officefloor/hq/app/claim/ClaimService.java:990`) rejects any correction with \"a correction cannot be reassigned\", and its comment says why \u2014 a correction belongs with the person whose claim it corrects. When I removed that check temporarily, all 4 tests passed, so it is the only thing blocking the suite. I put the check back. If you want the test's behaviour, say so and I'll delete those three lines and update the comment.\n\n**What I changed for the request:**\n- **Rule:** a clerk settling a claim is held to the limit for the person's grade on the sheet's today, if that grade has one. Otherwise the sheet's clerk limit applies (`Sheet.clerkLimitFor`, used by `RoleService.maySettle` and `ClaimService`).\n- **Storage:** each grade's limit is a dated setting under the key `clerk-limit-<grade>`. A blank value means that grade has no limit of its own. Saving one writes the expected audit line, e.g. `SETTING_CHANGED \u2026 key=clerk-limit-A value=0.50 from=2026-03-20`.\n- **Server:** a new endpoint `PUT /settings/clerk-limit/{grade}` for grades A\u2013C. The settings response now includes each grade's limit in force today.\n- **Front end:** the settings form has a limit field, an \"In force\" value and a from-date for each grade. A malformed amount is refused with the existing settings error. Saving only a grade's limit no longer also re-saves the sheet's limit.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.2091928000000003,
+        "num_turns": 28,
+        "duration_ms": 534625,
+        "duration_api_ms": 135180,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp191.agent.jsonl",
+  "agent_diff_file": "cp191.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
