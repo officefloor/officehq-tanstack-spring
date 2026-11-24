@@ -1,0 +1,235 @@
+diff --git a/src/main/java/db/migration/V52__business_day_terms.java b/src/main/java/db/migration/V52__business_day_terms.java
+new file mode 100644
+index 00000000..cbdc3c81
+--- /dev/null
++++ b/src/main/java/db/migration/V52__business_day_terms.java
+@@ -0,0 +1,133 @@
++package db.migration;
++
++import java.sql.Connection;
++import java.sql.PreparedStatement;
++import java.sql.ResultSet;
++import java.sql.Statement;
++import java.time.LocalDate;
++import java.time.temporal.ChronoUnit;
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Map;
++import java.util.Set;
++import net.officefloor.hq.app.holiday.HolidayService;
++import org.flywaydb.core.api.migration.BaseJavaMigration;
++import org.flywaydb.core.api.migration.Context;
++
++/**
++ * Terms count business days: a claim's due-by is the terms-th business day after its date, skipping
++ * Saturdays, Sundays and the sheet's holidays. Every claim already on a sheet is given its due-by
++ * this way, from the terms it was fixed with and the holidays on the sheet now.
++ *
++ * <p>The terms a claim was fixed with are not kept: they are the first of its person's own terms, the
++ * terms of their grade and the sheet's terms in force on its date, when those (moved past the
++ * sheet's holidays, as due-bys were) give the due-by it has; otherwise the days from its date to its
++ * due-by.
++ */
++public class V52__business_day_terms extends BaseJavaMigration {
++
++    private record Setting(String key, LocalDate from, String value) {}
++
++    private record Grade(String grade, LocalDate from) {}
++
++    @Override
++    public void migrate(Context context) throws Exception {
++        Connection c = context.getConnection();
++
++        Map<String, Set<LocalDate>> holidays = new HashMap<>();
++        try (Statement st = c.createStatement();
++                ResultSet rs = st.executeQuery("SELECT sheet_id, holiday_date FROM holiday")) {
++            while (rs.next()) {
++                holidays.computeIfAbsent(rs.getString(1), k -> new HashSet<>()).add(rs.getObject(2, LocalDate.class));
++            }
++        }
++
++        Map<String, List<Setting>> settings = new HashMap<>();
++        try (Statement st = c.createStatement(); ResultSet rs = st.executeQuery(
++                "SELECT sheet_id, setting_key, from_date, setting_value FROM sheet_setting"
++                        + " WHERE setting_key = 'terms' OR setting_key LIKE 'terms-%'")) {
++            while (rs.next()) {
++                settings.computeIfAbsent(rs.getString(1), k -> new ArrayList<>())
++                        .add(new Setting(rs.getString(2), rs.getObject(3, LocalDate.class), rs.getString(4)));
++            }
++        }
++
++        Map<Long, Integer> ownTerms = new HashMap<>();
++        try (Statement st = c.createStatement();
++                ResultSet rs = st.executeQuery("SELECT id, terms FROM person WHERE terms IS NOT NULL")) {
++            while (rs.next()) {
++                ownTerms.put(rs.getLong(1), rs.getInt(2));
++            }
++        }
++
++        Map<Long, List<Grade>> grades = new HashMap<>();
++        try (Statement st = c.createStatement(); ResultSet rs = st.executeQuery(
++                "SELECT person_id, grade, from_date FROM person_grade ORDER BY person_id, from_key")) {
++            while (rs.next()) {
++                grades.computeIfAbsent(rs.getLong(1), k -> new ArrayList<>())
++                        .add(new Grade(rs.getString(2), rs.getObject(3, LocalDate.class)));
++            }
++        }
++
++        try (Statement st = c.createStatement();
++                ResultSet rs = st.executeQuery("SELECT id, sheet_id, person_id, claim_date, due_by FROM claim");
++                PreparedStatement update = c.prepareStatement("UPDATE claim SET due_by = ? WHERE id = ?")) {
++            while (rs.next()) {
++                long id = rs.getLong(1);
++                String sheetId = rs.getString(2);
++                long personId = rs.getLong(3);
++                LocalDate date = rs.getObject(4, LocalDate.class);
++                LocalDate dueBy = rs.getObject(5, LocalDate.class);
++                Set<LocalDate> days = holidays.getOrDefault(sheetId, Set.of());
++
++                Integer own = ownTerms.get(personId);
++                int inForce = own != null ? own
++                        : termsFor(settings.getOrDefault(sheetId, List.of()),
++                                gradeOn(grades.getOrDefault(personId, List.of()), date), date);
++                LocalDate calendar = date.plusDays(inForce);
++                while (days.contains(calendar)) {
++                    calendar = calendar.plusDays(1);
++                }
++                int terms = calendar.equals(dueBy) ? inForce : (int) Math.max(0, ChronoUnit.DAYS.between(date, dueBy));
++
++                LocalDate business = HolidayService.businessDayAfter(date, terms, days);
++                if (!business.equals(dueBy)) {
++                    update.setObject(1, business);
++                    update.setLong(2, id);
++                    update.executeUpdate();
++                }
++            }
++        }
++    }
++
++    private static String gradeOn(List<Grade> grades, LocalDate date) {
++        String best = null;
++        for (Grade g : grades) {
++            if (g.from() == null || !g.from().isAfter(date)) {
++                best = g.grade();
++            }
++        }
++        return best;
++    }
++
++    private static Integer inForce(List<Setting> settings, String key, LocalDate date) {
++        Setting best = null;
++        for (Setting s : settings) {
++            if (s.key().equals(key) && !s.from().isAfter(date) && (best == null || s.from().isAfter(best.from()))) {
++                best = s;
++            }
++        }
++        return best == null || best.value() == null ? null : Integer.valueOf(best.value());
++    }
++
++    private static int termsFor(List<Setting> settings, String grade, LocalDate date) {
++        Integer own = grade == null ? null : inForce(settings, "terms-" + grade, date);
++        if (own != null) {
++            return own;
++        }
++        Integer sheet = inForce(settings, "terms", date);
++        return sheet != null ? sheet : 14;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 45801d8b..f5efa70b 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -69,8 +69,8 @@ public class Claim {
+     @Column(name = "list_order", nullable = false)
+     private Long listOrder;
+ 
+-    /** The claim's due-by: fixed when the claim is created (its date plus the terms of its person's
+-     *  grade in force on its date); it does not move when the terms or the date change later. */
++    /** The claim's due-by: fixed when the claim is created (the terms-th business day after its
++     *  date, by the terms in force on its date and the sheet's holidays then); it does not move when the terms or the date change later. */
+     @Column(name = "due_by", nullable = false)
+     private LocalDate dueBy;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 5e5f4cdf..fc2171a4 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -76,7 +76,7 @@ public class ClaimService {
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         Person person = people.findByIdAndSheetId(personId, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+-        // A claim belongs to the period containing its due-by: its date plus the terms it gets now.
++        // A claim belongs to the period containing its due-by: the terms-th business day after its date.
+         LocalDate claimDate = date != null ? date : today;
+         LocalDate fixedDueBy = dueBy(sheet, person, claimDate);
+         periods.requireOpenOn(sheetId, fixedDueBy);
+@@ -761,13 +761,14 @@ public class ClaimService {
+         return amount.setScale(2, RoundingMode.UNNECESSARY);
+     }
+ 
+-    /** A new claim's due-by: its date plus the first of the person's own terms, the terms of their
+-     *  grade and the sheet's terms, each as in force on the date; when that falls on a holiday on the
+-     *  sheet now, the next day that is not one. A holiday added later leaves it as it is. */
++    /** A new claim's due-by: the terms-th business day after its date (skipping Saturdays, Sundays
++     *  and the sheet's holidays now), the terms being the first of the person's own terms, the terms
++     *  of their grade and the sheet's terms, each as in force on the date. A holiday added later
++     *  leaves it as it is. */
+     private LocalDate dueBy(Sheet sheet, Person person, LocalDate date) {
+         Integer own = person.getTerms();
+-        LocalDate due = date.plusDays(own != null ? own : sheet.termsFor(person.gradeOn(date), date));
+-        return holidays.pastHolidays(sheet.getId(), due);
++        int terms = own != null ? own : sheet.termsFor(person.gradeOn(date), date);
++        return holidays.businessDayAfter(sheet.getId(), date, terms);
+     }
+ 
+     private static String note(String note) {
+diff --git a/src/main/java/net/officefloor/hq/app/holiday/HolidayService.java b/src/main/java/net/officefloor/hq/app/holiday/HolidayService.java
+index 5e24e09d..03c3670b 100644
+--- a/src/main/java/net/officefloor/hq/app/holiday/HolidayService.java
++++ b/src/main/java/net/officefloor/hq/app/holiday/HolidayService.java
+@@ -12,7 +12,7 @@ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ import org.springframework.web.server.ResponseStatusException;
+ 
+-/** The sheet's holidays, and moving a due-by past them. */
++/** The sheet's holidays, and counting business days past them. */
+ @Service
+ public class HolidayService {
+ 
+@@ -50,14 +50,31 @@ public class HolidayService {
+         return saved;
+     }
+ 
+-    /** The date, or when it falls on one of the sheet's holidays, the next day that is not one. */
+-    public LocalDate pastHolidays(String sheetId, LocalDate date) {
++    /** The {@code terms}-th business day after the date, by the sheet's holidays now (see
++     *  {@link #businessDayAfter(LocalDate, int, Set)}). */
++    public LocalDate businessDayAfter(String sheetId, LocalDate date, int terms) {
+         Set<LocalDate> days = holidays.findBySheetIdOrderByDateAsc(sheetId).stream()
+                 .map(Holiday::getDate).collect(Collectors.toSet());
++        return businessDayAfter(date, terms, days);
++    }
++
++    /** The {@code terms}-th business day after the date: counting forward from the day after it,
++     *  skipping every Saturday, Sunday and holiday. Terms of 0 give the date itself. */
++    public static LocalDate businessDayAfter(LocalDate date, int terms, Set<LocalDate> holidays) {
+         LocalDate d = date;
+-        while (days.contains(d)) {
++        int counted = 0;
++        while (counted < terms) {
+             d = d.plusDays(1);
++            if (isBusinessDay(d, holidays)) {
++                counted++;
++            }
+         }
+         return d;
+     }
++
++    /** Whether the date is neither a Saturday, a Sunday nor one of the holidays. */
++    public static boolean isBusinessDay(LocalDate d, Set<LocalDate> holidays) {
++        java.time.DayOfWeek w = d.getDayOfWeek();
++        return w != java.time.DayOfWeek.SATURDAY && w != java.time.DayOfWeek.SUNDAY && !holidays.contains(d);
++    }
+ }
