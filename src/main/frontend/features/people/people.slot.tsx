@@ -14,6 +14,7 @@ import type { BulkOpenResult, BulkReassignResult, BulkSettleResult, PasteResult,
 import { PersonClaims } from '../claims/PersonClaims';
 import { fromCents, showDue, useRates } from '../rates/rates';
 import { personPeriodDueCents, usePeriods } from '../periods/periods';
+import { personCutCents, usePools } from '../pools/pools';
 
 /** The row’s last action taken (hold, watch, retire or statement): only its error shows, so taking the
  *  next action on a row removes the error an earlier one left. */
@@ -40,6 +41,7 @@ function People({ sheetId }: { sheetId: string }) {
   const today = useSheetToday();
   const lateTerms = useLateTerms(sheetId);
   const periods = usePeriods(sheetId).data ?? [];
+  const pools = usePools(sheetId).data ?? [];
   const [editingId, setEditingId] = useSearchParam('editPerson', asNumber);
   const [form, setForm] = useState<PersonInput>(EMPTY);
   // Each row's last action taken (see RowAction).
@@ -247,6 +249,7 @@ function People({ sheetId }: { sheetId: string }) {
             {periods.map((pd) => (
               <th key={pd.id}>Due {pd.name}</th>
             ))}
+            <th>Cut total</th>
             <th>Settled total</th>
             <th>Open total</th>
             <th>Excess</th>
@@ -306,6 +309,7 @@ function People({ sheetId }: { sheetId: string }) {
                   {fromCents(personPeriodDueCents(pd, p, own, rates, floor, lateTerms, today))}
                 </td>
               ))}
+              <td data-testid="person-cut-total">{fromCents(personCutCents(pools, p.id))}</td>
               <td data-testid="person-settled-total">{fromCents(split.settled)}</td>
               <td data-testid="person-open-total">{fromCents(split.open)}</td>
               <td data-testid="person-excess">{fromCents(excessById.get(p.id) ?? 0n)}</td>

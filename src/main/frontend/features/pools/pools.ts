@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { asUser, getJson, postJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
 import { sheetKey } from '../sheet/sheet';
+import { hundredths } from '../rates/rates';
 
 /** A person, or another pool (memberPoolId), in a pool with a share percent (two decimals). A
  *  retired member's share counts 0.00 toward the pool's total. */
@@ -40,4 +41,16 @@ export function usePools(sheetId: string) {
     queryFn: () => getJson<Pool[]>(base(sheetId), asUser(user)),
     enabled: sheetId !== '' && user !== '',
   });
+}
+
+/** A person's cut total in hundredths: their cuts across every pool they are a member of, added up
+ *  (a pool that shows no cut, being unbalanced or without a pot, adds nothing). */
+export function personCutCents(pools: Pool[], personId: number): bigint {
+  let cents = 0n;
+  for (const pool of pools) {
+    for (const m of pool.members) {
+      if (m.personId === personId && m.cut != null) cents += hundredths(m.cut);
+    }
+  }
+  return cents;
 }

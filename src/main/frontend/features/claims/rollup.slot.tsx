@@ -2,15 +2,23 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { fromCents } from '../rates/rates';
 import { claimed } from './claims';
 import { useSheetTotals } from './totals';
+import { usePeople } from '../people/people';
+import { personCutCents, usePools } from '../pools/pools';
 
 // The sheet's totals: everyone's claims added up, and everyone's due-total added up (a person whose
-// due-total is n/a is skipped).
+// due-total is n/a is skipped), and everyone's cut total added up.
 function ClaimsRollup({ sheetId }: { sheetId: string }) {
   const totals = useSheetTotals(sheetId);
+  // Everyone's cut totals added up.
+  const pools = usePools(sheetId).data ?? [];
+  const cutCents = (usePeople(sheetId).data ?? []).reduce((sum, p) => sum + personCutCents(pools, p.id), 0n);
   return (
     <section data-testid="rollup">
       <p>
         Claimed total: <strong data-testid="rollup-claimed-total">{claimed(totals.claims)}</strong>
+      </p>
+      <p>
+        Cut total: <strong data-testid="rollup-cut-total">{fromCents(cutCents)}</strong>
       </p>
       <p>
         Due total: <strong data-testid="rollup-due-total">{fromCents(totals.dueCents)}</strong>
