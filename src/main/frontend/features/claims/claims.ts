@@ -248,6 +248,16 @@ export function bulkRedateClaims(sheetId: string, ids: number[], date: string, u
     { ids, date: date.trim() === '' ? null : date.trim() }, asUser(user));
 }
 
+/** How many of the selected claims a bulk void voided and how many it refused (left as they were). */
+export type BulkVoidResult = { voided: number; refused: number };
+
+/** Voids each selected claim that can be voided, in list order, exactly as its Void button would,
+ *  with the reason from the sheet's list ('' is sent as none). */
+export function bulkVoidClaims(sheetId: string, ids: number[], reason: string, user: string): Promise<BulkVoidResult> {
+  return postJson<BulkVoidResult>(`${sheetBase(sheetId)}/claims/void`,
+    { ids, reason: reason === '' ? null : reason }, asUser(user));
+}
+
 /** How many of the selected claims a bulk settle settled (PENDING counts) and how many it refused. */
 export type BulkSettleResult = { settled: number; refused: number };
 

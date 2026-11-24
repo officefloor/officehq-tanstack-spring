@@ -94,12 +94,14 @@ public class ClaimController {
     private final BulkSettleService bulkSettle;
     private final BulkReassignService bulkReassign;
     private final BulkRedateService bulkRedate;
+    private final BulkVoidService bulkVoid;
     private final PasteClaimsService paste;
     private final ClaimTemplateService templates;
 
     public ClaimController(ClaimService service, QuickAddService quickAdd, BulkOpenService bulkOpen,
             BulkSettleService bulkSettle, BulkReassignService bulkReassign, BulkRedateService bulkRedate,
-            PasteClaimsService paste, ClaimTemplateService templates) {
+            BulkVoidService bulkVoid, PasteClaimsService paste, ClaimTemplateService templates) {
+        this.bulkVoid = bulkVoid;
         this.bulkRedate = bulkRedate;
         this.templates = templates;
         this.bulkReassign = bulkReassign;
@@ -134,6 +136,19 @@ public class ClaimController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid BulkRedateRequest body) {
         return bulkRedate.redate(sheetId, user.trim(), body.ids(), body.date());
+    }
+
+    /** The claims selected for a bulk void, by id, and the reason from the sheet's list (none: null or blank). */
+    public record BulkVoidRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids, @Size(max = 200) String reason) {}
+
+    /** Voids each selected claim that can be voided, in list order; the rest are left as they are. */
+    @ViewerPasses
+    @PostMapping("/claims/void")
+    public BulkVoidService.Result voidAll(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid BulkVoidRequest body) {
+        return bulkVoid.voidAll(sheetId, user.trim(), body.ids(), body.reason());
     }
 
     /** Settles each selected claim that can be settled, in list order; the rest are left as they are. */
