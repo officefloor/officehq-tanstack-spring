@@ -162,6 +162,13 @@ public class RoleService {
         return record(sheetId, user, Sheet.NOTE_THRESHOLD, amount(threshold), from);
     }
 
+    /** Sets the sheet's review threshold (null: none) from a date: a claim whose due is above the one
+     *  in force on its date goes to REVIEW when opened, until a steward reviews it. */
+    @Transactional
+    public Sheet setReviewThreshold(String sheetId, String user, BigDecimal threshold, LocalDate from) {
+        return record(sheetId, user, Sheet.REVIEW_THRESHOLD, amount(threshold), from);
+    }
+
     /** Sets the sheet's terms in days from a date: a claim then created for a person whose grade has
      *  no terms of its own on the claim's date is due by its date plus the terms in force on it. A
      *  claim's due-by is fixed when it is created, so this moves no due. */

@@ -221,6 +221,7 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
   { action: 'settle', label: 'Settle' },
   { action: 'void', label: 'Void' },
   { action: 'approve', label: 'Approve' },
+  { action: 'review', label: 'Review' },
   { action: 'resettle', label: 'Re-settle' },
   { action: 'delete', label: 'Delete' },
   { action: 'restore', label: 'Restore' },
@@ -764,6 +765,12 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
             ? 'A claim due by a day in a closed period cannot be changed.'
             : status.variables === 'delete'
               ? `Only a DRAFT claim can be deleted; this one is ${c.status}.`
+            : status.variables === 'review'
+              ? c.status !== 'REVIEW'
+                ? `Only a claim in REVIEW can be reviewed; this one is ${c.status}.`
+                : !steward
+                ? 'Only a steward can review a claim.'
+                : 'This claim could not be reviewed.'
             : status.variables === 'restore'
               ? c.status === 'DELETED'
                 ? 'A deleted claim can be restored only on the sheet\'s today it was deleted.'
@@ -771,7 +778,9 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
             : (status.variables === 'open' || status.variables === 'settle' || status.variables === 'void')
                 && !allows(perms, status.variables, role)
               ? `A ${role} may not ${status.variables} a claim.`
-            : status.variables === 'settle' && c.deferred
+            : status.variables === 'settle' && c.status === 'REVIEW'
+              ? 'A claim in REVIEW cannot be settled until a steward reviews it.'
+              : status.variables === 'settle' && c.deferred
               ? `A deferred claim cannot be settled until ${c.deferredUntil}.`
               : status.variables === 'settle' && c.status === 'OPEN' && c.openedBy === user
               ? 'The user who opened a claim cannot settle it.'

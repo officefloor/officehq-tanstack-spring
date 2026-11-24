@@ -258,6 +258,15 @@ public class ClaimController {
         return view(sheetId, user.trim(), service.changeStatus(sheetId, user.trim(), id, ClaimStatus.OPEN));
     }
 
+    /** A steward reviews a REVIEW claim: it becomes OPEN, taking its number. */
+    @PostMapping("/claims/{id}/review")
+    public ClaimView review(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        return view(sheetId, user.trim(), service.review(sheetId, user.trim(), id));
+    }
+
     @PostMapping("/claims/{id}/settle")
     public ClaimView settle(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,

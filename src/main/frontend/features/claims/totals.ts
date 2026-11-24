@@ -9,7 +9,7 @@ import { cappedCents, claimDueCents, counts, overdue, personDueCents, settledOpe
 import type { Claim } from './claims';
 
 /** Every claim status, in the order shown. */
-export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
+export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'] as const;
 
 /** How many of the given claims have each status. */
 export function statusCounts(claims: Claim[]): Record<(typeof STATUSES)[number], number> {

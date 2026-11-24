@@ -56,6 +56,7 @@ public class Sheet {
     public static final String CAP = "cap";
     public static final String PROOF_THRESHOLD = "proof-threshold";
     public static final String NOTE_THRESHOLD = "note-threshold";
+    public static final String REVIEW_THRESHOLD = "review-threshold";
     public static final String GRACE_DAYS = "grace-days";
     public static final String POT = "pot";
     public static final String ALERT_THRESHOLD = "alert-threshold";
@@ -339,6 +340,10 @@ public class Sheet {
     /** The note threshold in force on the date: a claim of that date whose due is above it cannot be
      *  opened with an empty note; null: none. */
     public BigDecimal noteThresholdOn(LocalDate date) { return amountOn(NOTE_THRESHOLD, date, null); }
+
+    /** The review threshold in force on the date: a claim of that date whose due is above it goes to
+     *  REVIEW when opened, until a steward reviews it; null: none. */
+    public BigDecimal reviewThresholdOn(LocalDate date) { return amountOn(REVIEW_THRESHOLD, date, null); }
 
     /** A person's due-total as it counts: at most the cap (null stays null: n/a is not capped). */
     public BigDecimal capped(BigDecimal dueTotal) {

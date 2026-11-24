@@ -45,7 +45,8 @@ public class RoleController {
             LocalDate entryDate, java.util.Map<String, Integer> gradeGrace,
             java.util.Map<String, List<DatedValue>> gradeGraceFrom,
             java.util.Map<String, String> gradeProofThreshold, String pot, String parent,
-            int fiscalStartMonth, String alertThreshold, String rounding, List<DatedValue> roundingFrom) {
+            int fiscalStartMonth, String alertThreshold, String rounding, List<DatedValue> roundingFrom,
+            String reviewThreshold) {
         static SettingsView of(Sheet s) {
             LocalDate today = s.getToday();
             java.util.Map<String, Integer> gradeTerms = new java.util.TreeMap<>();
@@ -68,7 +69,8 @@ public class RoleController {
                     s.getPot() == null ? null : s.getPot().setScale(2).toPlainString(), s.getParent(),
                     s.getFiscalStartMonth(),
                     s.getAlertThreshold() == null ? null : s.getAlertThreshold().setScale(2).toPlainString(),
-                    s.roundingOn(today), history(s, Sheet.ROUNDING));
+                    s.roundingOn(today), history(s, Sheet.ROUNDING),
+                    s.reviewThresholdOn(today) == null ? null : s.reviewThresholdOn(today).setScale(2).toPlainString());
         }
 
         /** Each grade's grace days in force on the date (a grade with none then is left out). */
@@ -136,6 +138,9 @@ public class RoleController {
 
     /** A note threshold: 0.00 or more with up to two decimals; null for none. From a date (null: the sheet's today). */
     public record NoteThresholdRequest(@DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value, LocalDate from) {}
+
+    /** A review threshold: 0.00 or more with up to two decimals; null for none. From a date (null: the sheet's today). */
+    public record ReviewThresholdRequest(@DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value, LocalDate from) {}
 
     /** Terms: a whole number of days, 0 or more. From a date (null: the sheet's today). */
     public record TermsRequest(@NotNull @Min(0) @Max(36500) Integer value, LocalDate from) {}
@@ -247,6 +252,14 @@ public class RoleController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid NoteThresholdRequest body) {
         return SettingsView.of(service.setNoteThreshold(sheetId, user.trim(), body.value(), body.from()));
+    }
+
+    @PutMapping("/settings/review-threshold")
+    public SettingsView setReviewThreshold(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid ReviewThresholdRequest body) {
+        return SettingsView.of(service.setReviewThreshold(sheetId, user.trim(), body.value(), body.from()));
     }
 
     @PutMapping("/settings/terms")

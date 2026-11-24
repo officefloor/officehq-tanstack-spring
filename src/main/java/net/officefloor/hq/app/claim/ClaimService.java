@@ -308,7 +308,7 @@ public class ClaimService {
             case OPEN -> "open";
             case SETTLED, PENDING -> "settle";
             case VOID -> "void";
-            case DRAFT, DELETED -> throw new IllegalStateException();
+            case DRAFT, DELETED, REVIEW -> throw new IllegalStateException();
         });
         // A SETTLED claim is voided only by a steward, within 7 days of its settlement (by the sheet's
         // today, against the status log's last SETTLED date); its frozen figure leaves every total.
@@ -340,6 +340,11 @@ public class ClaimService {
             periods.requireUnderCap(sheetId, claim.getPersonId(), claim.getDueBy(), (personId, from, to) ->
                     claims.countDueBetween(sheetId, personId, java.util.List.of(ClaimStatus.OPEN, ClaimStatus.PENDING), from, to));
         }
+        // A claim whose due on opening is above the review threshold in force on its date goes to
+        // REVIEW instead, without a number, until a steward reviews it.
+        if (next == ClaimStatus.OPEN && aboveReviewThreshold(sheet, claim)) {
+            next = ClaimStatus.REVIEW;
+        }
         // The number the claim has (or takes on opening) goes on its audit line; a voided claim keeps
         // it (numbers are never reused).
         String number = next == ClaimStatus.OPEN ? nextNumber(sheet, user, claim.getDueBy()) : claim.getNumber();
@@ -361,7 +366,7 @@ public class ClaimService {
         }
         claim.setStatus(next);
         claim.setNumber(number);
-        if (next == ClaimStatus.OPEN) {
+        if (next == ClaimStatus.OPEN || next == ClaimStatus.REVIEW) {
             claim.setOpenedBy(user);
         }
         if (next == ClaimStatus.SETTLED) {
@@ -377,6 +382,7 @@ public class ClaimService {
             case PENDING -> "CLAIM_PENDING";
             case SETTLED -> "CLAIM_SETTLED";
             case VOID -> "CLAIM_VOIDED";
+            case REVIEW -> "CLAIM_REVIEW";
             case DRAFT, DELETED -> throw new IllegalStateException();
         };
         String due = next == ClaimStatus.SETTLED ? " due=" + showDue(saved.getSettledDue())
@@ -386,6 +392,47 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED) {
             notifyWatchers(sheetId, user, person, saved);
         }
+        rollup.recordMoves(sheetId, user, before);
+        return saved;
+    }
+
+    /** Whether the claim's due as an open claim is above the sheet's review threshold in force on
+     *  its date (a due of n/a, or no threshold, is not). */
+    private boolean aboveReviewThreshold(Sheet sheet, Claim claim) {
+        BigDecimal threshold = sheet.reviewThresholdOn(claim.getDate());
+        if (threshold == null) {
+            return false;
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheet.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        BigDecimal due = dueNow(sheet, person, claim, true, true);
+        return due != null && due.compareTo(threshold) > 0;
+    }
+
+    /** A steward reviews a REVIEW claim: it becomes OPEN and takes the next number, keeping who
+     *  opened it. Refuses (409) a claim not in REVIEW, a user who is not a steward, and a claim due by
+     *  a day in a closed period. */
+    @Transactional
+    public Claim review(String sheetId, String user, long id) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findForUpdate(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        periods.requireOpenOn(sheetId, claim.getDueBy());
+        if (claim.getStatus() != ClaimStatus.REVIEW) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim cannot be reviewed");
+        }
+        if (!roles.isSteward(sheetId, user)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward can review a claim");
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        audit.recordChange(entry("CLAIM_REVIEWED", sheetId, user, person, claim));
+        claim.setStatus(ClaimStatus.OPEN);
+        claim.setNumber(nextNumber(sheet, user, claim.getDueBy()));
+        Claim saved = claims.saveAndFlush(claim);
+        log(sheet, user, saved);
+        audit.recordChange(entry("CLAIM_OPENED", sheetId, user, person, saved) + numbered(saved));
         rollup.recordMoves(sheetId, user, before);
         return saved;
     }
