@@ -1,0 +1,131 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/BulkSettleService.java b/src/main/java/net/officefloor/hq/app/claim/BulkSettleService.java
+index e4d3f5e9..24766bea 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/BulkSettleService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/BulkSettleService.java
+@@ -1,18 +1,25 @@
+ package net.officefloor.hq.app.claim;
+ 
++import java.math.BigDecimal;
++import java.util.ArrayList;
+ import java.util.Collection;
+ import java.util.Comparator;
+ import java.util.HashSet;
+ import java.util.List;
+ import java.util.Set;
++import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.role.RoleService;
+ import org.springframework.stereotype.Service;
++import org.springframework.transaction.PlatformTransactionManager;
++import org.springframework.transaction.support.TransactionTemplate;
+ import org.springframework.web.server.ResponseStatusException;
+ 
+-/** Settles several claims at once. Each selected claim is settled on its own, exactly as its Settle
+- *  button would (one that goes to PENDING counts as settled), in list order (people in the order
+- *  they were added, each person's claims newest first); one that cannot be settled is refused and
+- *  left as it is (its own change rolls back and records nothing), and the rest go on. */
++/** Settles several claims at once, all or nothing. Each selected claim is settled exactly as its
++ *  Settle button would (one that goes to PENDING counts as settled), in list order (people in the
++ *  order they were added, each person's claims newest first), all in one transaction. If any one of
++ *  them is refused, the whole batch rolls back: none is settled, every one counts as refused and
++ *  nothing is written. Otherwise the settled claims make the sheet's next batch, and after the
++ *  claims' own lines one BATCH_SETTLED line is written. */
+ @Service
+ public class BulkSettleService {
+ 
+@@ -21,37 +28,52 @@ public class BulkSettleService {
+ 
+     private final ClaimService claimService;
+     private final RoleService roles;
++    private final Audit audit;
++    private final TransactionTemplate tx;
+ 
+-    public BulkSettleService(ClaimService claimService, RoleService roles) {
++    public BulkSettleService(ClaimService claimService, RoleService roles, Audit audit,
++            PlatformTransactionManager transactions) {
+         this.claimService = claimService;
+         this.roles = roles;
++        this.audit = audit;
++        this.tx = new TransactionTemplate(transactions);
+     }
+ 
+-    /** Not one transaction: each claim is settled in its own (see ClaimService.changeStatus). */
++    /** One transaction for the whole batch: any refusal rolls every claim back. */
+     public Result settle(String sheetId, String user, Collection<Long> ids) {
+         Set<Long> wanted = new HashSet<>(ids);
+-        if (roles.isViewer(sheetId, user) || roles.isArchived(sheetId)) {
++        Result refusedAll = new Result(0, wanted.size());
++        if (wanted.isEmpty() || roles.isViewer(sheetId, user) || roles.isArchived(sheetId)) {
+             // A viewer, or anyone on an archived sheet, changes nothing: every selected claim is refused.
+-            return new Result(0, wanted.size());
++            return refusedAll;
+         }
+         List<Claim> selected = claimService.list(sheetId, user).stream()
+                 .filter(c -> wanted.contains(c.getId()))
+                 .sorted(Comparator.comparing(Claim::getPersonId).thenComparing(Claim::getListOrder, Comparator.nullsLast(Comparator.reverseOrder())).thenComparing(Claim::getId, Comparator.reverseOrder()))
+                 .toList();
+-        int settled = 0;
+-        List<Long> batch = new java.util.ArrayList<>();
+-        for (Claim c : selected) {
+-            try {
+-                claimService.changeStatus(sheetId, user, c.getId(), ClaimStatus.SETTLED);
+-                settled++;
+-                batch.add(c.getId());
+-            } catch (ResponseStatusException refused) {
+-                // Left as it is.
+-            }
++        if (selected.size() != wanted.size()) {
++            // A selected id that is not a claim of this sheet is refused, and so then is every one.
++            return refusedAll;
++        }
++        try {
++            return tx.execute(status -> {
++                List<Long> batch = new ArrayList<>();
++                BigDecimal total = BigDecimal.ZERO;
++                for (Claim c : selected) {
++                    Claim saved = claimService.changeStatus(sheetId, user, c.getId(), ClaimStatus.SETTLED);
++                    batch.add(saved.getId());
++                    if (saved.getStatus() == ClaimStatus.SETTLED && saved.getSettledDue() != null) {
++                        total = total.add(saved.getSettledDue());
++                    }
++                }
++                long number = claimService.markSettleBatch(sheetId, user, batch);
++                audit.recordChange("BATCH_SETTLED sheet=" + sheetId + " by=" + user + " batch=" + number
++                        + " count=" + batch.size() + " total=" + total.setScale(2).toPlainString());
++                return new Result(batch.size(), 0);
++            });
++        } catch (ResponseStatusException refused) {
++            // Rolled back: nothing settled, nothing written.
++            return refusedAll;
+         }
+-        // The claims it settled (PENDING counts) make the sheet's next batch, if there are any.
+-        claimService.markSettleBatch(sheetId, user, batch);
+-        // A selected id that is not a claim of this sheet is refused too.
+-        return new Result(settled, wanted.size() - settled);
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 144f5677..cf77ec28 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -243,17 +243,18 @@ public class ClaimService {
+     }
+ 
+     /** Makes the claims a bulk settle settled (to SETTLED or PENDING) the sheet's next settle batch,
+-     *  and gives each its number; nothing when there are none. */
++     *  and gives each its number; nothing when there are none. Returns the batch number (0 for none). */
+     @Transactional
+-    public void markSettleBatch(String sheetId, String user, java.util.Collection<Long> ids) {
++    public long markSettleBatch(String sheetId, String user, java.util.Collection<Long> ids) {
+         if (ids.isEmpty()) {
+-            return;
++            return 0;
+         }
+         Sheet sheet = sheets.lock(sheetId, user);
+         long batch = sheet.nextSettleBatch();
+         for (Long id : ids) {
+             claims.findForUpdate(id, sheetId).ifPresent(c -> c.setSettleBatch(batch));
+         }
++        return batch;
+     }
+ 
+     /** Moves a claim to the given status, refusing (409) a change its current status does not allow,
