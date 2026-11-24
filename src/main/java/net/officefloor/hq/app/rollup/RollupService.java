@@ -105,7 +105,10 @@ public class RollupService {
                         || claim.isDeferredOn(today.orElse(null))) {
                     continue;
                 }
-                claimed = claimed.add(claim.getAmount());
+                // A correction (a claim that corrects another) counts toward due-total, not claimed.
+                if (claim.getCorrects() == null) {
+                    claimed = claimed.add(claim.getAmount());
+                }
                 BigDecimal figure = due(sheet.orElse(null), sheetRates, person.gradeOn(claim.getDate()), claim,
                         rounding(sheet.orElse(null), claim, sheetClaims));
                 if (figure != null) {

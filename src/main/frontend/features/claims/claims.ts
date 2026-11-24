@@ -243,9 +243,10 @@ function cents(amount: string): number {
   return Math.round(Number(amount) * 100);
 }
 
-/** The sum of the counted (OPEN, PENDING and SETTLED) claims' amounts, with two decimals. */
+/** The sum of the counted (OPEN, PENDING and SETTLED) claims' amounts, leaving out corrections
+ *  (claims that correct another), with two decimals. */
 export function claimed(claims: Claim[]): string {
-  return (claims.filter(counts).reduce((sum, c) => sum + cents(c.amount), 0) / 100).toFixed(2);
+  return (claims.filter((c) => counts(c) && c.corrects == null).reduce((sum, c) => sum + cents(c.amount), 0) / 100).toFixed(2);
 }
 
 /** A dated setting in cents (or hundredths): the value in force on a date (YYYY-MM-DD). */
