@@ -270,3 +270,18 @@ export function personDueCents(own: Claim[], rates: Rate[] | undefined, grades: 
     && !counted.some((c) => figureCents(c, rates, grades, late) !== undefined)) return undefined;
   return counted.reduce((sum, c) => sum + (claimDueCents(c, rates, grades, floor, late) ?? 0n), 0n);
 }
+
+/** A person's due in cents of their OPEN and PENDING claims that count, split by the claim's age on
+ *  the sheet's today (days from the claim's date): 0 to 30, 31 to 60, and 61 or more. A claim dated
+ *  after today is 0 to 30; a claim with no figure is skipped. Pass only the claims that count (see
+ *  liveClaims). */
+export function agedDueCents(claims: Claim[], today: string, dueOf: (c: Claim) => bigint | undefined): [bigint, bigint, bigint] {
+  const aged: [bigint, bigint, bigint] = [0n, 0n, 0n];
+  for (const c of claims) {
+    if (!isOpen(c)) continue;
+    const age = today === '' ? 0 : dayNumber(today) - dayNumber(c.date);
+    const bucket = age <= 30 ? 0 : age <= 60 ? 1 : 2;
+    aged[bucket] += dueOf(c) ?? 0n;
+  }
+  return aged;
+}
