@@ -67,11 +67,23 @@ public class ClaimController {
     private final ClaimService service;
     private final QuickAddService quickAdd;
     private final BulkOpenService bulkOpen;
+    private final BulkSettleService bulkSettle;
 
-    public ClaimController(ClaimService service, QuickAddService quickAdd, BulkOpenService bulkOpen) {
+    public ClaimController(ClaimService service, QuickAddService quickAdd, BulkOpenService bulkOpen,
+            BulkSettleService bulkSettle) {
         this.service = service;
         this.quickAdd = quickAdd;
         this.bulkOpen = bulkOpen;
+        this.bulkSettle = bulkSettle;
+    }
+
+    /** Settles each selected claim that can be settled, in list order; the rest are left as they are. */
+    @PostMapping("/claims/settle")
+    public BulkSettleService.Result settleAll(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid BulkOpenRequest body) {
+        return bulkSettle.settle(sheetId, user.trim(), body.ids());
     }
 
     /** Opens each selected claim that can be opened, in list order; the rest are left as they are. */

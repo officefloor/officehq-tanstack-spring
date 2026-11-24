@@ -87,6 +87,14 @@ export function bulkOpenClaims(sheetId: string, ids: number[], user: string): Pr
   return postJson<BulkOpenResult>(`${sheetBase(sheetId)}/claims/open`, { ids }, asUser(user));
 }
 
+/** How many of the selected claims a bulk settle settled (PENDING counts) and how many it refused. */
+export type BulkSettleResult = { settled: number; refused: number };
+
+/** Settles each selected claim that can be settled, in list order, exactly as its Settle button would. */
+export function bulkSettleClaims(sheetId: string, ids: number[], user: string): Promise<BulkSettleResult> {
+  return postJson<BulkSettleResult>(`${sheetBase(sheetId)}/claims/settle`, { ids }, asUser(user));
+}
+
 /** Whether a claim counts toward claimed, due-total and every total: only OPEN, PENDING and SETTLED do. */
 export function counts(c: Claim): boolean {
   return isOpen(c) || c.status === 'SETTLED';

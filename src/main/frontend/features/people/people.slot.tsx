@@ -9,8 +9,8 @@ import { useSheetToday } from '../sheet/sheet';
 import { GRADES, addPatron, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, addHold, updatePerson, usePeople } from './people';
 import type { Person, PersonInput } from './people';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
-import { bulkOpenClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
-import type { BulkOpenResult, QuickAddInput } from '../claims/claims';
+import { bulkOpenClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
+import type { BulkOpenResult, BulkSettleResult, QuickAddInput } from '../claims/claims';
 import { PersonClaims } from '../claims/PersonClaims';
 import { fromCents, showDue, useRates } from '../rates/rates';
 
@@ -182,6 +182,7 @@ function People({ sheetId }: { sheetId: string }) {
         Export CSV
       </button>
       <BulkOpen sheetId={sheetId} selected={selectedClaims} onDone={() => setSelectedClaims(new Set())} />
+      <BulkSettle sheetId={sheetId} selected={selectedClaims} onDone={() => setSelectedClaims(new Set())} />
       <table data-testid="people-list">
         <thead>
           <tr>
@@ -304,6 +305,53 @@ function BulkOpen({ sheetId, selected, onDone }: { sheetId: string; selected: Re
       {open.isError && (
         <span data-testid="bulk-open-error" role="alert">
           The selected claims could not be opened.
+        </span>
+      )}
+    </div>
+  );
+}
+
+// Settles the selected claims together, each in list order exactly as its Settle button would (one
+// that goes to PENDING counts as settled); each that cannot be settled is left as it is. Shows how
+// many were settled and how many refused; the counts are cleared while it runs.
+function BulkSettle({ sheetId, selected, onDone }: { sheetId: string; selected: ReadonlySet<number>; onDone: () => void }) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const settle = useMutation({
+    mutationFn: (ids: number[]) => bulkSettleClaims(sheetId, ids, user),
+    onSuccess: async () => {
+      onDone();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+      ]);
+    },
+  });
+  const result: BulkSettleResult | undefined = settle.isSuccess ? settle.data : undefined;
+  return (
+    <div data-testid="bulk-settle-bar">
+      <button
+        type="button"
+        data-testid="bulk-settle"
+        disabled={settle.isPending}
+        onClick={() => {
+          settle.reset();
+          settle.mutate([...selected]);
+        }}
+      >
+        Settle selected claims
+      </button>
+      {result && (
+        <>
+          {' Settled '}
+          <span data-testid="bulk-settled">{result.settled}</span>
+          {', refused '}
+          <span data-testid="bulk-settle-refused">{result.refused}</span>
+        </>
+      )}
+      {settle.isError && (
+        <span data-testid="bulk-settle-error" role="alert">
+          The selected claims could not be settled.
         </span>
       )}
     </div>
