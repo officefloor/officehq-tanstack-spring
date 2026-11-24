@@ -1,0 +1,465 @@
+diff --git a/src/main/frontend/features/claims/PersonClaims.tsx b/src/main/frontend/features/claims/PersonClaims.tsx
+index d619c299..0a17ab28 100644
+--- a/src/main/frontend/features/claims/PersonClaims.tsx
++++ b/src/main/frontend/features/claims/PersonClaims.tsx
+@@ -5,6 +5,7 @@ import { useCurrentUser } from '../session/session';
+ import { addClaim, changeClaimStatus, claimDueCents, claimsKey, updateClaim } from './claims';
+ import type { Claim, ClaimAction, ClaimInput } from './claims';
+ import { showDue, type Rate } from '../rates/rates';
++import { periodOf, usePeriods } from '../periods/periods';
+ 
+ const EMPTY: ClaimInput = { amount: '', date: '', note: '' };
+ 
+@@ -112,6 +113,7 @@ function ClaimRow({ sheetId, claim: c, rates, grade, editing, onEdit, onCancel }
+ }) {
+   const [user] = useCurrentUser();
+   const queryClient = useQueryClient();
++  const periods = usePeriods(sheetId).data;
+   const status = useMutation({
+     mutationFn: (action: ClaimAction) => changeClaimStatus(sheetId, c.id, action, user),
+     onSuccess: async () => {
+@@ -125,6 +127,7 @@ function ClaimRow({ sheetId, claim: c, rates, grade, editing, onEdit, onCancel }
+       <span data-testid="claim-date">{c.date}</span>{' '}
+       <span data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</span>{' '}
+       <span data-testid="claim-due">{showDue(claimDueCents(c, rates, grade))}</span>{' '}
++      <span data-testid="claim-period">{periodOf(periods, c.date)?.name ?? ''}</span>{' '}
+       <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
+       <span data-testid="claim-status">{c.status}</span>{' '}
+       <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+new file mode 100644
+index 00000000..69367676
+--- /dev/null
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -0,0 +1,109 @@
++import { useState } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { HomeMain } from '../../slots/defs/homeMain';
++import { useSubmitOnce } from '../../api/once';
++import { useCurrentUser } from '../session/session';
++import { usePeople } from '../people/people';
++import { fromCents, useRates } from '../rates/rates';
++import { claimDueCents, counts, useClaims } from '../claims/claims';
++import { addPeriod, periodsKey, usePeriods, type PeriodInput } from './periods';
++
++const EMPTY: PeriodInput = { name: '', from: '', to: '' };
++
++// The sheet's periods: one form adds a period (a name unique on the sheet, a from and to date,
++// both inclusive, overlapping no other). The table shows each period with its due-total: the due
++// of the counted (OPEN and SETTLED) claims dated in it, a claim with no figure skipped.
++function Periods({ sheetId }: { sheetId: string }) {
++  const [user] = useCurrentUser();
++  const queryClient = useQueryClient();
++  const periods = usePeriods(sheetId).data ?? [];
++  const claims = useClaims(sheetId).data ?? [];
++  const people = usePeople(sheetId).data ?? [];
++  const rates = useRates(sheetId).data;
++  const [form, setForm] = useState<PeriodInput>(EMPTY);
++
++  const save = useMutation({
++    mutationFn: (p: PeriodInput) => addPeriod(sheetId, p, user),
++    onSuccess: async () => {
++      setForm(EMPTY);
++      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
++    },
++  });
++  const submitOnce = useSubmitOnce();
++
++  const change = (patch: Partial<PeriodInput>) => {
++    setForm((f) => ({ ...f, ...patch }));
++    save.reset();
++  };
++
++  const gradeOf = new Map(people.map((p) => [p.id, p.grade]));
++  const dueTotal = (from: string, to: string) =>
++    claims
++      .filter((c) => counts(c) && from <= c.date && c.date <= to)
++      .reduce((sum, c) => {
++        const grade = gradeOf.get(c.personId);
++        const due = grade === undefined ? undefined : claimDueCents(c, rates, grade);
++        return due === undefined ? sum : sum + due;
++      }, 0n);
++
++  return (
++    <section data-testid="periods">
++      <h2>Periods</h2>
++      <form
++        data-testid="period-form"
++        onSubmit={(e) => {
++          e.preventDefault();
++          // The server refuses a blank name, a name already on the sheet, a from-date after the
++          // to-date, or a period overlapping another; each shows the form's error.
++          submitOnce(() => {
++            save.reset();
++            return save.mutateAsync(form);
++          });
++        }}
++      >
++        <label>
++          Name{' '}
++          <input data-testid="period-form-name" value={form.name} onChange={(e) => change({ name: e.target.value })} />
++        </label>{' '}
++        <label>
++          From{' '}
++          <input data-testid="period-form-from" type="date" value={form.from} onChange={(e) => change({ from: e.target.value })} />
++        </label>{' '}
++        <label>
++          To{' '}
++          <input data-testid="period-form-to" type="date" value={form.to} onChange={(e) => change({ to: e.target.value })} />
++        </label>{' '}
++        <button type="submit" data-testid="period-form-submit" disabled={save.isPending}>
++          Add period
++        </button>
++        {save.isError && (
++          <span data-testid="period-form-error" role="alert">
++            A period needs a name not already on the sheet, a to-date on or after its from-date, and no overlap with another period.
++          </span>
++        )}
++      </form>
++      <table data-testid="period-list">
++        <thead>
++          <tr>
++            <th>Period</th>
++            <th>From</th>
++            <th>To</th>
++            <th>Due total</th>
++          </tr>
++        </thead>
++        <tbody>
++          {periods.map((p) => (
++            <tr key={p.id} data-testid={`period-row-${p.name}`}>
++              <td data-testid="period-name">{p.name}</td>
++              <td data-testid="period-from">{p.from}</td>
++              <td data-testid="period-to">{p.to}</td>
++              <td data-testid="period-due-total">{fromCents(dueTotal(p.from, p.to))}</td>
++            </tr>
++          ))}
++        </tbody>
++      </table>
++    </section>
++  );
++}
++
++export const contribution = HomeMain.fill({ order: 6, Component: Periods });
+diff --git a/src/main/frontend/features/periods/periods.ts b/src/main/frontend/features/periods/periods.ts
+new file mode 100644
+index 00000000..916e0ad1
+--- /dev/null
++++ b/src/main/frontend/features/periods/periods.ts
+@@ -0,0 +1,35 @@
++import { useQuery } from '@tanstack/react-query';
++import { asUser, getJson, postJson } from '../../api/http';
++import { useCurrentUser } from '../session/session';
++import { sheetKey } from '../sheet/sheet';
++
++/** A sheet's period as the store holds it: a name unique on the sheet, and a from and to date
++ *  (YYYY-MM-DD), both inclusive. Periods never overlap. */
++export type Period = { id: number; name: string; from: string; to: string };
++/** What the period form submits; a blank from-date takes the sheet's today (decided by the server). */
++export type PeriodInput = { name: string; from: string; to: string };
++
++/** Under the sheet's key, so loading the sheet re-reads its periods. */
++export const periodsKey = (sheetId: string) => [...sheetKey(sheetId), 'periods'] as const;
++
++const base = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/periods`;
++
++export function addPeriod(sheetId: string, p: PeriodInput, user: string): Promise<Period> {
++  const blank = (v: string) => (v.trim() === '' ? null : v.trim());
++  return postJson<Period>(base(sheetId), { name: p.name, from: blank(p.from), to: blank(p.to) }, asUser(user));
++}
++
++/** The sheet's periods in date order. */
++export function usePeriods(sheetId: string) {
++  const [user] = useCurrentUser();
++  return useQuery({
++    queryKey: periodsKey(sheetId),
++    queryFn: () => getJson<Period[]>(base(sheetId), asUser(user)),
++    enabled: sheetId !== '' && user !== '',
++  });
++}
++
++/** The period whose dates contain the date (YYYY-MM-DD), or undefined when none does. */
++export function periodOf(periods: Period[] | undefined, date: string): Period | undefined {
++  return (periods ?? []).find((p) => p.from <= date && date <= p.to);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/period/Period.java b/src/main/java/net/officefloor/hq/app/period/Period.java
+new file mode 100644
+index 00000000..0cb1366d
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/period/Period.java
+@@ -0,0 +1,51 @@
++package net.officefloor.hq.app.period;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++import java.time.LocalDate;
++
++/** A sheet's period: a name unique on the sheet and a from and to date, both inclusive. Periods of
++ *  a sheet never overlap, so a claim belongs to the one whose dates contain its date, or to none. */
++@Entity
++@Table(name = "period")
++public class Period {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "name", nullable = false)
++    private String name;
++
++    @Column(name = "from_date", nullable = false)
++    private LocalDate fromDate;
++
++    @Column(name = "to_date", nullable = false)
++    private LocalDate toDate;
++
++    protected Period() {}
++
++    public Period(String sheetId, String name, LocalDate fromDate, LocalDate toDate) {
++        this.sheetId = sheetId;
++        this.name = name;
++        this.fromDate = fromDate;
++        this.toDate = toDate;
++    }
++
++    public Long getId() { return id; }
++
++    public String getSheetId() { return sheetId; }
++
++    public String getName() { return name; }
++
++    public LocalDate getFromDate() { return fromDate; }
++
++    public LocalDate getToDate() { return toDate; }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodController.java b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+new file mode 100644
+index 00000000..36ca8c75
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+@@ -0,0 +1,59 @@
++package net.officefloor.hq.app.period;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Pattern;
++import jakarta.validation.constraints.Size;
++import java.time.LocalDate;
++import java.util.List;
++import org.springframework.validation.annotation.Validated;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestHeader;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++/** The sheet's periods: listing them and adding one. */
++@RestController
++@Validated
++@RequestMapping("/api/sheets/{sheetId}/periods")
++public class PeriodController {
++
++    /** A period as the screen shows it: its name and its dates as YYYY-MM-DD. */
++    public record PeriodView(long id, String name, LocalDate from, LocalDate to) {
++        static PeriodView of(Period p) {
++            return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate());
++        }
++    }
++
++    /** A name is required (no spaces inside: it is a single word in the audit and the row's id);
++     *  the from-date may be missing (the sheet's today), the to-date is required. */
++    public record PeriodRequest(
++            @NotBlank @Size(max = 200) @Pattern(regexp = "\\s*[A-Za-z0-9_.-]+\\s*") String name,
++            LocalDate from,
++            @NotNull LocalDate to) {}
++
++    private final PeriodService service;
++
++    public PeriodController(PeriodService service) {
++        this.service = service;
++    }
++
++    @GetMapping
++    public List<PeriodView> list(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
++        return service.list(sheetId, user.trim()).stream().map(PeriodView::of).toList();
++    }
++
++    @PostMapping
++    public PeriodView add(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
++            @RequestBody @Valid PeriodRequest body) {
++        return PeriodView.of(service.add(sheetId, user.trim(), body.name(), body.from(), body.to()));
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodRepository.java b/src/main/java/net/officefloor/hq/app/period/PeriodRepository.java
+new file mode 100644
+index 00000000..bb62e9af
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodRepository.java
+@@ -0,0 +1,19 @@
++package net.officefloor.hq.app.period;
++
++import java.time.LocalDate;
++import java.util.List;
++import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.Query;
++
++public interface PeriodRepository extends JpaRepository<Period, Long> {
++
++    /** The sheet's periods in date order. */
++    List<Period> findBySheetIdOrderByFromDateAsc(String sheetId);
++
++    boolean existsBySheetIdAndNameIgnoreCase(String sheetId, String name);
++
++    /** Whether any of the sheet's periods shares a day with from..to (both inclusive). */
++    @Query("select count(p) > 0 from Period p where p.sheetId = :sheetId"
++            + " and p.fromDate <= :to and p.toDate >= :from")
++    boolean overlaps(String sheetId, LocalDate from, LocalDate to);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodService.java b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+new file mode 100644
+index 00000000..8059fcb7
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+@@ -0,0 +1,64 @@
++package net.officefloor.hq.app.period;
++
++import java.time.LocalDate;
++import java.util.List;
++import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.dao.DataIntegrityViolationException;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.server.ResponseStatusException;
++
++@Service
++public class PeriodService {
++
++    private final PeriodRepository periods;
++    private final SheetService sheets;
++    private final Audit audit;
++
++    public PeriodService(PeriodRepository periods, SheetService sheets, Audit audit) {
++        this.periods = periods;
++        this.sheets = sheets;
++        this.audit = audit;
++    }
++
++    @Transactional
++    public List<Period> list(String sheetId, String user) {
++        sheets.load(sheetId, user);
++        return periods.findBySheetIdOrderByFromDateAsc(sheetId);
++    }
++
++    /** Adds a period from the from-date (null: the sheet's today) to the to-date, both inclusive.
++     *  Refused when the name is taken on the sheet, the dates are reversed, or it overlaps another. */
++    @Transactional
++    public Period add(String sheetId, String user, String name, LocalDate from, LocalDate to) {
++        // Holds the sheet row until the transaction ends, so two users adding periods at once
++        // cannot both pass the overlap check.
++        sheets.lock(sheetId, user);
++        String trimmed = name.strip();
++        LocalDate start = from != null ? from : sheets.today(sheetId, user);
++        if (start.isAfter(to)) {
++            throw refused("a period's from-date must be on or before its to-date");
++        }
++        if (periods.existsBySheetIdAndNameIgnoreCase(sheetId, trimmed)) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "a period of that name is already on the sheet");
++        }
++        if (periods.overlaps(sheetId, start, to)) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "the period overlaps another");
++        }
++        Period saved;
++        try {
++            saved = periods.saveAndFlush(new Period(sheetId, trimmed, start, to));
++        } catch (DataIntegrityViolationException e) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "period added meanwhile; try again");
++        }
++        audit.recordChange("PERIOD_ADDED sheet=" + sheetId + " by=" + user + " period=" + saved.getName()
++                + " from=" + saved.getFromDate() + " to=" + saved.getToDate());
++        return saved;
++    }
++
++    private static ResponseStatusException refused(String why) {
++        return new ResponseStatusException(HttpStatus.BAD_REQUEST, why);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java b/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
+index aa2d52f8..24c55086 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
+@@ -1,6 +1,9 @@
+ package net.officefloor.hq.app.sheet;
+ 
++import jakarta.persistence.LockModeType;
++import java.util.Optional;
+ import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.Lock;
+ import org.springframework.data.jpa.repository.Modifying;
+ import org.springframework.data.jpa.repository.Query;
+ 
+@@ -15,4 +18,9 @@ public interface SheetRepository extends JpaRepository<Sheet, String> {
+     /** The last claim number the sheet gave out, as the store holds it now. */
+     @Query("select s.lastClaimNumber from Sheet s where s.id = ?1")
+     long lastClaimNumber(String id);
++
++    /** The sheet, its row locked until the transaction ends. */
++    @Lock(LockModeType.PESSIMISTIC_WRITE)
++    @Query("select s from Sheet s where s.id = ?1")
++    Optional<Sheet> lockById(String id);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index b0a63be1..d52058d0 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -45,6 +45,14 @@ public class SheetService {
+         return sheets.lastClaimNumber(id);
+     }
+ 
++    /** The sheet, its row held locked until the caller's transaction ends, so changes that check
++     *  the sheet's data before writing (such as overlapping periods) run one at a time. */
++    @Transactional
++    public Sheet lock(String id, String user) {
++        load(id, user);
++        return sheets.lockById(id).orElseThrow();
++    }
++
+     /** Change the sheet's today. */
+     @Transactional
+     public Sheet setToday(String id, String user, LocalDate today) {
+diff --git a/src/main/resources/db/migration/V14__period.sql b/src/main/resources/db/migration/V14__period.sql
+new file mode 100644
+index 00000000..a1e68cbd
+--- /dev/null
++++ b/src/main/resources/db/migration/V14__period.sql
+@@ -0,0 +1,15 @@
++-- A sheet's period: a name, unique on the sheet (compared without regard to case, stored trimmed),
++-- and a from and to date, both inclusive, from on or before to. No two periods of a sheet overlap
++-- (kept by the service, which holds the sheet row locked while it checks and adds). A claim belongs
++-- to the period whose dates contain its date, or to none.
++CREATE TABLE period (
++    id        BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id  VARCHAR(100) NOT NULL REFERENCES sheet (id),
++    name      VARCHAR(200) NOT NULL,
++    name_key  VARCHAR(200) GENERATED ALWAYS AS (LOWER(name)),
++    from_date DATE         NOT NULL,
++    to_date   DATE         NOT NULL,
++    CONSTRAINT period_dates CHECK (from_date <= to_date),
++    CONSTRAINT period_name_unique UNIQUE (sheet_id, name_key)
++);
++CREATE INDEX period_sheet ON period (sheet_id, from_date);
