@@ -3,11 +3,11 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { liveClaims, usePeople } from '../people/people';
-import { fromCents, hundredths, useRates } from '../rates/rates';
+import { usePeople } from '../people/people';
+import { fromCents, useRates } from '../rates/rates';
 import { useFloorCents, useLateTerms } from '../settings/settings';
-import { claimDueCents, counts, useClaims } from '../claims/claims';
-import { addPeriod, closePeriod, reopenPeriod, periodsKey, usePeriods, type Period, type PeriodInput } from './periods';
+import { useClaims } from '../claims/claims';
+import { addPeriod, closePeriod, reopenPeriod, periodDueCents, periodsKey, usePeriods, type Period, type PeriodInput } from './periods';
 
 const EMPTY: PeriodInput = { name: '', from: '', to: '' };
 
@@ -39,16 +39,6 @@ function Periods({ sheetId }: { sheetId: string }) {
     setForm((f) => ({ ...f, ...patch }));
     save.reset();
   };
-
-  const gradesOf = new Map(people.map((p) => [p.id, p.grades]));
-  const dueTotal = (from: string, to: string) =>
-    liveClaims(claims, people)
-      .filter((c) => counts(c) && from <= c.date && c.date <= to)
-      .reduce((sum, c) => {
-        const grades = gradesOf.get(c.personId);
-        const due = grades === undefined ? undefined : claimDueCents(c, rates, grades, floor, lateTerms);
-        return due === undefined ? sum : sum + due;
-      }, 0n);
 
   return (
     <section data-testid="periods">
@@ -103,7 +93,7 @@ function Periods({ sheetId }: { sheetId: string }) {
               key={p.id}
               sheetId={sheetId}
               period={p}
-              dueTotal={p.closed && p.closedTotal != null ? hundredths(p.closedTotal) : dueTotal(p.from, p.to)}
+              dueTotal={periodDueCents(p, claims, people, rates, floor, lateTerms)}
             />
           ))}
         </tbody>

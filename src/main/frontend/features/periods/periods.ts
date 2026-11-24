@@ -2,6 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { asUser, getJson, postJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
 import { sheetKey } from '../sheet/sheet';
+import { liveClaims, type Person } from '../people/people';
+import { hundredths, type Rate } from '../rates/rates';
+import { claimDueCents, counts, type Claim, type LateTerms } from '../claims/claims';
 
 /** A sheet's period as the store holds it: a name unique on the sheet, and a from and to date
  *  (YYYY-MM-DD), both inclusive. Periods never overlap. A closed period keeps the due-total fixed
@@ -44,4 +47,19 @@ export function usePeriods(sheetId: string) {
 /** The period whose dates contain the date (YYYY-MM-DD), or undefined when none does. */
 export function periodOf(periods: Period[] | undefined, date: string): Period | undefined {
   return (periods ?? []).find((p) => p.from <= date && date <= p.to);
+}
+
+/** A period's due-total in cents: once closed, the total fixed when it was closed; else the due of
+ *  the counted (OPEN and SETTLED) live claims dated in it, a claim with no figure skipped. */
+export function periodDueCents(p: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined,
+  floor: bigint, lateTerms: LateTerms): bigint {
+  if (p.closed && p.closedTotal != null) return hundredths(p.closedTotal);
+  const gradesOf = new Map(people.map((q) => [q.id, q.grades]));
+  return liveClaims(claims, people)
+    .filter((c) => counts(c) && p.from <= c.date && c.date <= p.to)
+    .reduce((sum, c) => {
+      const grades = gradesOf.get(c.personId);
+      const due = grades === undefined ? undefined : claimDueCents(c, rates, grades, floor, lateTerms);
+      return due === undefined ? sum : sum + due;
+    }, 0n);
 }
