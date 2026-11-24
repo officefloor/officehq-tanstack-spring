@@ -1,0 +1,64 @@
+{
+  "checkpoint": 3,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp03_people",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Keep a list of people on the sheet. Each has a name (required; an empty name is refused with an\nerror on the form) and a grade, one of A, B or C. People are added through a form, and an\nexisting person can be edited through the same form (opening a person's editor fills the form\nwith their values). Show all the people in the order they were added, each with their name and\ngrade.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nKeep a list of people on the sheet. Each has a name (required; an empty name is refused with an\nerror on the form) and a grade, one of A, B or C. People are added through a form, and an\nexisting person can be edited through the same form (opening a person's editor fills the form\nwith their values). Show all the people in the order they were added, each with their name and\ngrade.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "81b2fed197a24dc660aac489c60f30c4d46d43ec",
+  "reset_sha": "",
+  "preagent_sha": "5674b3926d5fe73cecf581f0ef66ab0e746b52db",
+  "prev_sha": "5674b3926d5fe73cecf581f0ef66ab0e746b52db",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5635702,
+    "input_tokens": 20,
+    "output_tokens": 8515,
+    "cache_read_tokens": 314551,
+    "cache_creation_tokens": 41285,
+    "num_turns": 13,
+    "duration_ms": 142128,
+    "duration_api_ms": 69138,
+    "model": "claude-opus-5-5",
+    "session_id": "b6a06c55-e291-4418-9469-8e3447a238ff",
+    "stop_reason": "success",
+    "result_text": "The people list is in place and `bin/e2e` passes (1 test).\n\n**What it does**\n- Each sheet keeps its own list of people. Each person has a name and a grade of A, B or C.\n- One form both adds and edits. Pressing a person's Edit button fills the form with their name and grade and turns Add into Save, with a Cancel button. A save that works empties the form and puts it back in add mode.\n- A blank name is refused by the server. The form then shows `person-form-error` and nothing is saved. Changing a field or submitting again removes the error.\n- People are listed in the order they were added, with their name and grade. Names are stored exactly as typed, spaces included, so `\" ada \"` shows as `\" ada \"`.\n\n**What changed**\n- **Database:** a new migration, `V3__person.sql`, adds a `person` table. The database only accepts A, B or C as a grade.\n- **Server:** a new `person` package with the `Person` table mapping, its repository, a service and a controller. The controller lists people (`GET /api/sheets/{sheetId}/people`), adds one (`POST`) and edits one (`PUT /{id}`). It checks the input with Bean Validation: a name can't be blank and a grade must be A, B or C.\n- **Front end:** a new region below the sheet chooser, `slots/defs/homeMain.ts`, which `routes/index.tsx` shows once a sheet is loaded. The people form and list are in `features/people/`. The list is stored under the sheet's cache key, so re-loading the sheet fetches it again. Which person is being edited is kept in the URL as `editPerson`. I also added a `putJson` helper to `api/http.ts`.\n\nThe spec doesn't ask for any audit records, so adding or editing a person writes nothing to the audit file.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5635702,
+        "num_turns": 13,
+        "duration_ms": 142128,
+        "duration_api_ms": 69138,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp03.agent.jsonl",
+  "agent_diff_file": "cp03.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
