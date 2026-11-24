@@ -4,7 +4,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
 import { GRADES } from '../people/people';
-import { PERM_ACTIONS, PERM_PATTERN, rolesKey, setCap, setPermission, setProofThreshold, setClerkLimit, setFloor, setGraceDays, setGradeTerms, setLatePct, setPeriodNumberingFrom, setPolicyDate, setRole, setTerms, settingsKey, useRoles, useSettings } from './settings';
+import { PERM_ACTIONS, PERM_PATTERN, rolesKey, setCap, setPermission, setProofThreshold, setClerkLimit, setFloor, setGraceDays, setGradeTerms, setLatePct, setPeriodNumberingFrom, setPolicyDate, setRole, setTerms, settingsKey, useRoles, useSettings, delegate, delegationsKey, useDelegations, type DelegateInput } from './settings';
 
 // The sheet's settings (the clerk limit: the highest due a clerk may settle; blank for no limit;
 // and the floor: every live due is at least it) and the roles it gives user names (clerk, the default, or steward).
@@ -428,6 +428,7 @@ function Settings({ sheetId }: { sheetId: string }) {
         )}
       </form>
       <Roles sheetId={sheetId} />
+      <Delegate sheetId={sheetId} />
     </section>
   );
 }
@@ -517,6 +518,80 @@ function Roles({ sheetId }: { sheetId: string }) {
           ))}
         </tbody>
       </table>
+    </>
+  );
+}
+
+const NO_DELEGATION: DelegateInput = { user: '', from: '', to: '' };
+
+// A steward delegates the steward role to a user from a date (blank: the sheet's today) to a date,
+// both inclusive, by the sheet's today. Anyone but a steward, or a to-date before the from-date, is
+// refused. The list shows every delegation made on the sheet.
+function Delegate({ sheetId }: { sheetId: string }) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const delegations = useDelegations(sheetId);
+  const [form, setForm] = useState<DelegateInput>(NO_DELEGATION);
+  const submitOnce = useSubmitOnce();
+
+  const save = useMutation({
+    mutationFn: (f: DelegateInput) => {
+      if (f.user.trim() === '') return Promise.reject(new Error('a user name is required'));
+      if (f.to.trim() === '') return Promise.reject(new Error('a to-date is required'));
+      return delegate(sheetId, f, user);
+    },
+    onSuccess: async () => {
+      setForm(NO_DELEGATION);
+      await queryClient.invalidateQueries({ queryKey: delegationsKey(sheetId) });
+    },
+  });
+
+  const change = (patch: Partial<DelegateInput>) => {
+    setForm((f) => ({ ...f, ...patch }));
+    save.reset();
+  };
+
+  return (
+    <>
+      <h3>Delegations of the steward role</h3>
+      <form
+        data-testid="delegate-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submitOnce(() => {
+            save.reset();
+            return save.mutateAsync(form);
+          });
+        }}
+      >
+        <label>
+          User{' '}
+          <input data-testid="delegate-user" value={form.user} onChange={(e) => change({ user: e.target.value })} />
+        </label>{' '}
+        <label>
+          From{' '}
+          <input data-testid="delegate-from" placeholder="YYYY-MM-DD" value={form.from} onChange={(e) => change({ from: e.target.value })} />
+        </label>{' '}
+        <label>
+          To{' '}
+          <input data-testid="delegate-to" placeholder="YYYY-MM-DD" value={form.to} onChange={(e) => change({ to: e.target.value })} />
+        </label>{' '}
+        <button type="submit" data-testid="delegate-submit" disabled={save.isPending}>
+          Delegate
+        </button>
+        {save.isError && (
+          <span data-testid="delegate-error" role="alert">
+            Only a steward may delegate, to a user, with a to-date on or after the from-date.
+          </span>
+        )}
+      </form>
+      <ul data-testid="delegate-list">
+        {(delegations.data ?? []).map((d, i) => (
+          <li key={i} data-testid="delegate-line">
+            {d.steward} → {d.user}: {d.from} to {d.to}
+          </li>
+        ))}
+      </ul>
     </>
   );
 }

@@ -6,6 +6,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import net.officefloor.hq.app.role.Delegations;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -23,10 +25,40 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 public class Audit {
 
-    private final Path file;
+    /** Lines that only report figures a change moved: they never name a delegating steward. */
+    private static final java.util.Set<String> REPORTS = java.util.Set.of("ROLLUP", "TOTALS", "ALERT");
 
-    public Audit(@Value("${app.audit.file:.run/audit.log}") String path) {
+    private final Path file;
+    private final ObjectProvider<Delegations> delegations;
+
+    public Audit(@Value("${app.audit.file:.run/audit.log}") String path, ObjectProvider<Delegations> delegations) {
         this.file = Path.of(path);
+        this.delegations = delegations;
+    }
+
+    /** The record with {@code for=<steward>} appended when it is a change (not a report of figures)
+     *  made by a user acting as a steward through a delegation in force on the sheet's today. */
+    private String withDelegator(String entry) {
+        String[] fields = entry.split(" ");
+        if (fields.length == 0 || REPORTS.contains(fields[0])) {
+            return entry;
+        }
+        String sheet = field(fields, "sheet=");
+        String by = field(fields, "by=");
+        Delegations d = delegations.getIfAvailable();
+        if (sheet == null || by == null || d == null) {
+            return entry;
+        }
+        return d.delegatorOf(sheet, by).map(steward -> entry + " for=" + steward).orElse(entry);
+    }
+
+    private static String field(String[] fields, String prefix) {
+        for (int i = 1; i < fields.length; i++) {
+            if (fields[i].startsWith(prefix)) {
+                return fields[i].substring(prefix.length());
+            }
+        }
+        return null;
     }
 
     /** Append one audit record. Tests assert the exact line(s) in the file. */
@@ -49,7 +81,8 @@ public class Audit {
      * (by any rule, including one checked at commit) writes nothing. Outside a transaction it is
      * written at once.
      */
-    public void recordChange(String entry) {
+    public void recordChange(String change) {
+        String entry = withDelegator(change);
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override

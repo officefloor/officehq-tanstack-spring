@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { asUser, getJson, putJson } from '../../api/http';
+import { asUser, getJson, postJson, putJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
 import { sheetKey, useSheetToday } from '../sheet/sheet';
 import type { DatedCents, LateTerms } from '../claims/claims';
@@ -81,6 +81,7 @@ export const ROLES = ['clerk', 'steward'] as const;
 /** Under the sheet's key, so loading the sheet re-reads them. */
 export const settingsKey = (sheetId: string) => [...sheetKey(sheetId), 'settings'] as const;
 export const rolesKey = (sheetId: string) => [...sheetKey(sheetId), 'roles'] as const;
+export const delegationsKey = (sheetId: string) => [...sheetKey(sheetId), 'delegations'] as const;
 
 const base = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
 
@@ -191,4 +192,36 @@ export function useLateTerms(sheetId: string): LateTerms {
 /** The role a user name has: clerk unless set otherwise. */
 export function roleOf(roles: Role[] | undefined, name: string): string {
   return roles?.find((r) => r.user === name)?.role ?? 'clerk';
+}
+
+/** A steward's delegation of the steward role to a user, from a date to a date (YYYY-MM-DD, both
+ *  inclusive, by the sheet's today). */
+export type Delegation = { steward: string; user: string; from: string; to: string };
+
+/** The fields of the delegate form; a blank from-date is the sheet's today. */
+export type DelegateInput = { user: string; from: string; to: string };
+
+export function delegate(sheetId: string, f: DelegateInput, user: string): Promise<Delegation> {
+  const blank = (v: string) => (v.trim() === '' ? null : v.trim());
+  return postJson<Delegation>(`${base(sheetId)}/delegations`,
+    { user: f.user.trim(), from: blank(f.from), to: blank(f.to) }, asUser(user));
+}
+
+export function useDelegations(sheetId: string) {
+  const [user] = useCurrentUser();
+  return useQuery({
+    queryKey: delegationsKey(sheetId),
+    queryFn: () => getJson<Delegation[]>(`${base(sheetId)}/delegations`, asUser(user)),
+    enabled: sheetId !== '' && user !== '',
+  });
+}
+
+/** The role a user name acts in: steward while a delegation to them covers the sheet's today,
+ *  else the role set for them (clerk unless set otherwise). */
+export function useActingRole(sheetId: string, name: string): string {
+  const roles = useRoles(sheetId).data;
+  const delegations = useDelegations(sheetId).data;
+  const today = useSheetToday();
+  const delegated = (delegations ?? []).some((d) => d.user === name && d.from <= today && today <= d.to);
+  return delegated ? 'steward' : roleOf(roles, name);
 }

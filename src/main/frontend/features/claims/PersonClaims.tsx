@@ -8,7 +8,7 @@ import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
 import { usePeople, type GradeFrom } from '../people/people';
 import { periodOf, usePeriods } from '../periods/periods';
-import { allows, roleOf, useFloorCents, useLateTerms, useRoles, useSettings } from '../settings/settings';
+import { allows, useActingRole, useFloorCents, useLateTerms, useSettings } from '../settings/settings';
 
 const EMPTY: ClaimInput = { amount: '', date: '', note: '', corrects: '' };
 
@@ -132,8 +132,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
   const periods = usePeriods(sheetId).data;
-  const roles = useRoles(sheetId).data;
-  const role = roleOf(roles, user);
+  const role = useActingRole(sheetId, user);
   const steward = role === 'steward';
   const perms = useSettings(sheetId).data?.perms;
   const due = claimDueCents(c, rates, grades, useFloorCents(sheetId), useLateTerms(sheetId));

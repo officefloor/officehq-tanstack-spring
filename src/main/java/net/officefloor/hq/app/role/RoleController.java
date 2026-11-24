@@ -17,6 +17,7 @@ import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -113,6 +114,15 @@ public class RoleController {
     }
 
     public record RoleRequest(@NotNull @Pattern(regexp = "clerk|steward|viewer") String role) {}
+
+    public record DelegationView(String steward, String user, LocalDate from, LocalDate to) {
+        static DelegationView of(Delegation d) {
+            return new DelegationView(d.getSteward(), d.getUserName(), d.getFromDate(), d.getToDate());
+        }
+    }
+
+    /** A delegation of the steward role: the user, from a date (null: the sheet's today) to a date. */
+    public record DelegateRequest(@NotBlank @Size(max = 100) String user, LocalDate from, @NotNull LocalDate to) {}
 
     private final RoleService service;
     private final SheetService sheets;
@@ -233,5 +243,20 @@ public class RoleController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid RoleRequest body) {
         return RoleView.of(service.setRole(sheetId, user.trim(), name.trim(), body.role()));
+    }
+
+    @GetMapping("/delegations")
+    public List<DelegationView> delegations(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        return service.delegations(sheetId, user.trim()).stream().map(DelegationView::of).toList();
+    }
+
+    @PostMapping("/delegations")
+    public DelegationView delegate(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid DelegateRequest body) {
+        return DelegationView.of(service.delegate(sheetId, user.trim(), body.user().trim(), body.from(), body.to()));
     }
 }
