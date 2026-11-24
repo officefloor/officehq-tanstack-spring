@@ -28,9 +28,10 @@ import org.springframework.web.bind.annotation.RestController;
 public class PlanController {
 
     /** A plan as the screen shows it: the amount with two decimals, dates as YYYY-MM-DD, and how
-     *  many claims it has made so far. */
+     *  many claims it has made so far, and its next dates: the first five plan dates after the
+     *  sheet's today and on or before the end. */
     public record PlanView(long id, long personId, String amount, LocalDate start, Integer every, Integer day,
-            LocalDate end, long generated) {}
+            LocalDate end, long generated, List<LocalDate> nextDates) {}
 
     /** The amount (as for a claim, not negative), the start (blank: the sheet's today), either the
      *  interval in whole days (1 or more) or the day of the month (1 to 31), and the end (required). */
@@ -47,16 +48,18 @@ public class PlanController {
         this.service = service;
     }
 
-    private PlanView view(Plan p) {
+    private PlanView view(Plan p, LocalDate today) {
         return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2).toPlainString(), p.getStart(),
-                p.getEvery(), p.getDay(), p.getEnd(), service.generated(p.getId()));
+                p.getEvery(), p.getDay(), p.getEnd(), service.generated(p.getId()),
+                p.nextDates(today, PlanService.NEXT_DATES));
     }
 
     @GetMapping("/plans")
     public List<PlanView> list(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
-        return service.list(sheetId, user.trim()).stream().map(this::view).toList();
+        PlanService.Listed listed = service.list(sheetId, user.trim());
+        return listed.plans().stream().map(p -> view(p, listed.today())).toList();
     }
 
     @PostMapping("/people/{personId}/plans")
@@ -65,8 +68,9 @@ public class PlanController {
             @PathVariable long personId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid PlanRequest body) {
-        return view(service.add(sheetId, user.trim(), personId, body.amount(), body.start(), body.every(),
-                body.day(), body.end()));
+        Plan added = service.add(sheetId, user.trim(), personId, body.amount(), body.start(), body.every(),
+                body.day(), body.end());
+        return view(added, service.today(sheetId, user.trim()));
     }
 
     /** Makes the DRAFT claims the sheet's plans call for: how many were made. */

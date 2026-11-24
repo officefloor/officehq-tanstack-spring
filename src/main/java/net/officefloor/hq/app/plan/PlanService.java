@@ -40,12 +40,24 @@ public class PlanService {
         this.each = new TransactionTemplate(transactions);
     }
 
-    /** The sheet's plans in the order they were added. */
+    /** The sheet's plans in the order they were added, with the sheet's today. */
+    public record Listed(List<Plan> plans, LocalDate today) {}
+
+    /** The sheet's plans in the order they were added, with the sheet's today. */
     @Transactional
-    public List<Plan> list(String sheetId, String user) {
-        sheets.load(sheetId, user);
-        return plans.findBySheetIdOrderByIdAsc(sheetId);
+    public Listed list(String sheetId, String user) {
+        LocalDate today = sheets.load(sheetId, user).getToday();
+        return new Listed(plans.findBySheetIdOrderByIdAsc(sheetId), today);
     }
+
+    /** The sheet's today. */
+    @Transactional
+    public LocalDate today(String sheetId, String user) {
+        return sheets.today(sheetId, user);
+    }
+
+    /** How many upcoming plan dates a plan shows. */
+    public static final int NEXT_DATES = 5;
 
     /** How many claims the plan has made so far. */
     @Transactional(readOnly = true)

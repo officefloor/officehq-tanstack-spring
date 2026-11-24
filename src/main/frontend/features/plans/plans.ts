@@ -6,10 +6,11 @@ import { sheetKey } from '../sheet/sheet';
 /** A person's plan: a claim of the amount on the start date, then every `every` days, up to the end
  *  (dates YYYY-MM-DD); or, monthly, on day `day` of each month from the start's month (a day beyond
  *  the month's length on its last day, dates before the start left out). Exactly one of `every` and
- *  `day` is set. `generated` is how many claims it has made so far. */
+ *  `day` is set. `generated` is how many claims it has made so far; `nextDates` the first five plan dates after
+ *  the sheet's today and on or before the end. */
 export type Plan = {
   id: number; personId: number; amount: string; start: string; every: number | null; day: number | null;
-  end: string; generated: number;
+  end: string; generated: number; nextDates: string[];
 };
 
 export type PlanInput = { amount: string; start: string; every: string; day: string; end: string };
