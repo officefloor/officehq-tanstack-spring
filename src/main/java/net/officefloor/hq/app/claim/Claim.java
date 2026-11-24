@@ -525,11 +525,13 @@ public class Claim {
         this.deferredUntil = deferredUntil;
     }
 
-    /** Whether the claim is deferred on a day: OPEN with a deferred-until date after that day. Such
-     *  a claim counts in no total, is not overdue, cannot be settled and is left unbound by a
-     *  statement; from its deferred-until date on it is an OPEN claim like any other. */
+    /** Whether the claim is deferred on a day: a deferred-until date after that day, and not bound
+     *  by a statement (a claim settled while bound is deferred too once the binding ends). Such a claim counts in no total, is not overdue, cannot be settled
+     *  and is left unbound by a statement; from its deferred-until date on it is an OPEN claim like
+     *  any other. A claim a statement has bound stays in the totals while bound: its deferral takes
+     *  effect only once the binding ends (the statement is cancelled, or a later one leaves it unbound). */
     public boolean isDeferredOn(LocalDate today) {
-        return status == ClaimStatus.OPEN && deferredUntil != null && today != null && today.isBefore(deferredUntil);
+        return !stated && deferredUntil != null && today != null && today.isBefore(deferredUntil);
     }
 
     public int getProofs() {

@@ -38,7 +38,8 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   dueBy: string;
   /** The claim's status log, oldest first: one line per status it has had. */
   log: ClaimLogLine[];
-  /** Whether the claim is deferred on the sheet's today: OPEN with a deferred-until date after it.
+  /** Whether the claim is deferred on the sheet's today: a deferred-until date after it, and not
+   *  bound by a statement (a bound claim's deferral takes effect only once the binding ends).
    *  A deferred claim counts in no total, is not overdue and cannot be settled. */
   deferred: boolean;
   /** The date the claim was last deferred until (yyyy-mm-dd), kept once it has passed; null when never deferred. */

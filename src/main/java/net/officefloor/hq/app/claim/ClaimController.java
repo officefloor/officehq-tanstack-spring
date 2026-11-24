@@ -56,7 +56,7 @@ public class ClaimController {
             int proofReceipts, int proofPhotos, boolean held, List<ShareView> shares,
             String reviewAssignee) {
         /** {@code deferred} is whether the claim's deferral date is still after the sheet's
-         *  {@code today} (whatever its status since), and
+         *  {@code today} (whatever its status since) and the claim is not bound by a statement, and
          *  {@code deferredUntil} the date it was last deferred until (null when never deferred). */
         static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, LocalDate today) {
             return of(c, log, comments, List.of(), today);
@@ -64,7 +64,7 @@ public class ClaimController {
 
         static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, List<ClaimLine> lines,
                 LocalDate today) {
-            boolean deferred = c.getDeferredUntil() != null && today != null && today.isBefore(c.getDeferredUntil());
+            boolean deferred = !c.isStated() && c.getDeferredUntil() != null && today != null && today.isBefore(c.getDeferredUntil());
             return new ClaimView(c.getId(), c.getPersonId(),
                     c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),

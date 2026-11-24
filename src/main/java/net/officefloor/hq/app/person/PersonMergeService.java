@@ -48,12 +48,14 @@ public class PersonMergeService {
     private final SheetService sheets;
     private final RollupService rollup;
     private final Audit audit;
+    private final net.officefloor.hq.app.period.PeriodRepository periods;
 
     public PersonMergeService(PersonRepository people, ClaimRepository claims, StatementRepository statements,
             PatronRepository patrons, PoolMemberRepository poolMembers, WatchRepository watches, RoleService roles,
             SheetService sheets, RollupService rollup, Audit audit,
-            net.officefloor.hq.app.crew.CrewService crews) {
+            net.officefloor.hq.app.crew.CrewService crews, net.officefloor.hq.app.period.PeriodRepository periods) {
         this.crews = crews;
+        this.periods = periods;
         this.people = people;
         this.claims = claims;
         this.statements = statements;
@@ -128,6 +130,15 @@ public class PersonMergeService {
             poolMembers.flush();
         }
 
+        // The figures each period fixed for them (at closing), and their opening balances, are added to the other's.
+        for (net.officefloor.hq.app.period.Period period : periods.findBySheetIdOrderByFromDateAsc(sheetId)) {
+            fold(period.getPersonTotals(), from.getId(), into.getId());
+            fold(period.getPersonCarried(), from.getId(), into.getId());
+            fold(period.getPersonOpenings(), from.getId(), into.getId());
+            periods.save(period);
+        }
+        periods.flush();
+
         // Statements move to the other, counted with theirs; their last statement stays their own
         // (absorbed ones are never last) unless they have none. Watchers are dropped.
         List<Statement> fromStatements = statements.findBySheetIdAndPersonId(sheetId, from.getId()).stream()
@@ -150,6 +161,13 @@ public class PersonMergeService {
                 + " from=" + fromName + " into=" + saved.getName());
         rollup.recordChanges(sheetId, user, before);
         return saved;
+    }
+
+    private static void fold(java.util.Map<Long, java.math.BigDecimal> figures, Long fromId, Long intoId) {
+        java.math.BigDecimal moved = figures.remove(fromId);
+        if (moved != null) {
+            figures.merge(intoId, moved, java.math.BigDecimal::add);
+        }
     }
 
     private Person person(String sheetId, long id) {
