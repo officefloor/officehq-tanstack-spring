@@ -9,6 +9,8 @@ import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.person.PersonWatch;
+import net.officefloor.hq.app.person.PersonWatchRepository;
 import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateRepository;
 import net.officefloor.hq.app.role.RoleService;
@@ -31,9 +33,12 @@ public class ClaimService {
     private final PeriodService periods;
     private final RoleService roles;
     private final ClaimLogRepository logs;
+    private final PersonWatchRepository watches;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
-            Audit audit, RollupService rollup, PeriodService periods, RoleService roles, ClaimLogRepository logs) {
+            Audit audit, RollupService rollup, PeriodService periods, RoleService roles, ClaimLogRepository logs,
+            PersonWatchRepository watches) {
+        this.watches = watches;
         this.logs = logs;
         this.roles = roles;
         this.periods = periods;
@@ -185,8 +190,20 @@ public class ClaimService {
         };
         String due = next == ClaimStatus.SETTLED ? " due=" + showDue(saved.getSettledDue()) : "";
         audit.recordChange(entry(event, sheetId, user, person, saved) + (number != null ? " number=" + number : "") + due);
+        if (next == ClaimStatus.SETTLED) {
+            notifyWatchers(sheetId, user, person, saved);
+        }
         rollup.recordMoves(sheetId, user, before);
         return saved;
+    }
+
+    /** One NOTIFY line per user watching the person, in the order they started watching, for a
+     *  claim of theirs just settled, approved or re-settled. */
+    private void notifyWatchers(String sheetId, String user, Person person, Claim claim) {
+        for (PersonWatch w : watches.findByPersonIdOrderByIdAsc(person.getId())) {
+            audit.recordChange("NOTIFY sheet=" + sheetId + " by=" + user + " user=" + w.getUserName()
+                    + " person=" + person.getName() + " number=" + claim.getNumber());
+        }
     }
 
     /** Defers an OPEN claim until a date after the sheet's today. Refuses (409) a claim that is not
@@ -273,6 +290,7 @@ public class ClaimService {
         log(sheet, user, saved);
         audit.recordChange(entry("CLAIM_APPROVED", sheetId, user, person, saved) + numbered(saved)
                 + " due=" + showDue(saved.getSettledDue()));
+        notifyWatchers(sheetId, user, person, saved);
         rollup.recordMoves(sheetId, user, before);
         return saved;
     }
@@ -304,6 +322,7 @@ public class ClaimService {
         log(sheet, user, saved);
         audit.recordChange(entry("CLAIM_RESETTLED", sheetId, user, person, saved) + numbered(saved)
                 + " old=" + showDue(old) + " new=" + showDue(saved.getSettledDue()));
+        notifyWatchers(sheetId, user, person, saved);
         rollup.recordMoves(sheetId, user, before);
         return saved;
     }

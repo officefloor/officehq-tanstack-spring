@@ -6,7 +6,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { useSheetToday } from '../sheet/sheet';
-import { GRADES, addPatron, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, addHold, updatePerson, usePeople } from './people';
+import { GRADES, addPatron, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
 import type { Person, PersonInput } from './people';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
 import { bulkOpenClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, pasteClaims, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
@@ -15,7 +15,7 @@ import { PersonClaims } from '../claims/PersonClaims';
 import { fromCents, showDue, useRates } from '../rates/rates';
 import { personPeriodDueCents, usePeriods } from '../periods/periods';
 
-/** The row's last action taken (hold, retire or statement): only its error shows, so taking the
+/** The row’s last action taken (hold, watch, retire or statement): only its error shows, so taking the
  *  next action on a row removes the error an earlier one left. */
 type RowAction = { lastAction: string | undefined; onAction: (key: string) => void };
 
@@ -211,6 +211,7 @@ function People({ sheetId }: { sheetId: string }) {
             <th>Hold</th>
             <th>Patrons</th>
             <th>Backing</th>
+            <th>Watched</th>
             <th />
             <th>Retire</th>
             <th>Statements</th>
@@ -256,6 +257,9 @@ function People({ sheetId }: { sheetId: string }) {
               </td>
               <td data-testid="person-backing">
                 {fromCents(p.patronIds.reduce((sum, id) => sum + (dueById.get(id) ?? 0n), 0n))}
+              </td>
+              <td>
+                <PersonWatch sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
               </td>
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>
@@ -496,6 +500,41 @@ function PasteClaims({ sheetId }: { sheetId: string }) {
         </span>
       )}
     </form>
+  );
+}
+
+// Starts or stops the signed-in user watching a person: a watcher is notified when one of the
+// person's claims is settled, approved or re-settled.
+function PersonWatch({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const watch = useMutation({
+    mutationFn: (on: boolean) => watchPerson(sheetId, p.id, on, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+    },
+  });
+  return (
+    <>
+      <span data-testid="person-watched">{p.watched ? 'yes' : 'no'}</span>{' '}
+      <button
+        type="button"
+        data-testid="person-watch"
+        disabled={watch.isPending}
+        onClick={() => {
+          onAction('watch');
+          watch.reset();
+          watch.mutate(!p.watched);
+        }}
+      >
+        {p.watched ? 'Unwatch' : 'Watch'}
+      </button>
+      {watch.isError && lastAction === 'watch' && (
+        <span data-testid="person-error" role="alert">
+          The watch could not be changed.
+        </span>
+      )}
+    </>
   );
 }
 

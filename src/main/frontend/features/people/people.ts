@@ -27,6 +27,8 @@ export type Person = {
   holds: Hold[];
   /** The ids of the people they have named as patrons, in the order named. */
   patronIds: number[];
+  /** Whether the signed-in user watches them. */
+  watched: boolean;
 };
 /** A hold on a person, from its from-date to its to-date (YYYY-MM-DD, both inclusive; null: no end). */
 export type Hold = { from: string; to: string | null };
@@ -81,6 +83,11 @@ export function addHold(sheetId: string, id: number, from: string, to: string, u
 /** Names another person on the sheet as the person's patron (not themselves, not one already named). */
 export function addPatron(sheetId: string, id: number, patronId: number, user: string): Promise<Person> {
   return postJson<Person>(`${base(sheetId)}/${id}/patrons`, { patronId }, asUser(user));
+}
+
+/** Starts (on) or stops the signed-in user watching the person. */
+export function watchPerson(sheetId: string, id: number, on: boolean, user: string): Promise<Person> {
+  return postJson<Person>(`${base(sheetId)}/${id}/watch`, { on }, asUser(user));
 }
 
 /** The claims that count in live totals for their people: a deferred claim is left out, and a

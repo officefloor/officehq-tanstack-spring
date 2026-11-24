@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.officefloor.hq.app.person.PersonService.Statements;
 import net.officefloor.hq.app.sheet.SheetService;
 import net.officefloor.hq.app.statement.Statement;
@@ -31,18 +32,18 @@ public class PersonController {
      *  one's due-total (null when none, or n/a) and date (null when none). */
     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version, int statementCount,
             String statedTotal, LocalDate statementDate, boolean retired, LocalDate retiredFrom,
-            boolean held, List<HoldView> holds, List<Long> patronIds) {
-        static PersonView of(Person p, LocalDate today, Statements s, List<Long> patronIds) {
+            boolean held, List<HoldView> holds, List<Long> patronIds, boolean watched) {
+        static PersonView of(Person p, LocalDate today, Statements s, List<Long> patronIds, boolean watched) {
             Statement last = s.last();
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today),
                     p.getGrades().stream().map(GradeView::of).toList(), p.getVersion(), s.count(),
                     last == null || last.getDueTotal() == null ? null : last.getDueTotal().setScale(2).toPlainString(),
                     last == null ? null : last.getTakenOn(), p.isRetired(), p.getRetiredFrom(),
-                    p.isHeld(), p.getHolds().stream().map(HoldView::of).toList(), patronIds);
+                    p.isHeld(), p.getHolds().stream().map(HoldView::of).toList(), patronIds, watched);
         }
 
         static PersonView of(Person p, LocalDate today) {
-            return of(p, today, Statements.NONE, List.of());
+            return of(p, today, Statements.NONE, List.of(), false);
         }
     }
 
@@ -75,6 +76,9 @@ public class PersonController {
     /** The person to name as a patron. */
     public record PatronRequest(@NotNull Long patronId) {}
 
+    /** Whether the signed-in user is to watch the person (true) or stop watching (false). */
+    public record WatchRequest(@NotNull Boolean on) {}
+
     /** The date to retire from; blank takes the sheet's today. */
     public record RetireRequest(LocalDate date) {}
 
@@ -93,11 +97,12 @@ public class PersonController {
         String by = user.trim();
         Map<Long, Statements> statements = service.statements(sheetId, by);
         Map<Long, List<Long>> patrons = service.patrons(sheetId, by);
+        Set<Long> watched = service.watched(sheetId, by);
         List<Person> people = service.list(sheetId, by);
         LocalDate today = sheets.today(sheetId, by);
         return people.stream()
                 .map(p -> PersonView.of(p, today, statements.getOrDefault(p.getId(), Statements.NONE),
-                        patrons.getOrDefault(p.getId(), List.of())))
+                        patrons.getOrDefault(p.getId(), List.of()), watched.contains(p.getId())))
                 .toList();
     }
 
@@ -152,8 +157,19 @@ public class PersonController {
         return view(sheetId, user.trim(), saved);
     }
 
+    @PostMapping("/{id}/watch")
+    public PersonView watch(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid WatchRequest body) {
+        Person saved = service.watch(sheetId, user.trim(), id, body.on());
+        return view(sheetId, user.trim(), saved);
+    }
+
     private PersonView view(String sheetId, String by, Person p) {
         return PersonView.of(p, sheets.today(sheetId, by), service.statements(sheetId, by).getOrDefault(p.getId(), Statements.NONE),
-                service.patrons(sheetId, by).getOrDefault(p.getId(), List.of()));
+                service.patrons(sheetId, by).getOrDefault(p.getId(), List.of()),
+                service.watched(sheetId, by).contains(p.getId()));
     }
 }

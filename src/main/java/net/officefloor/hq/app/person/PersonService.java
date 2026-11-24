@@ -3,8 +3,11 @@ package net.officefloor.hq.app.person;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import net.officefloor.hq.app.statement.Statement;
 import net.officefloor.hq.app.statement.StatementRepository;
 import net.officefloor.hq.app.Audit;
@@ -26,10 +29,12 @@ public class PersonService {
     private final Audit audit;
     private final RollupService rollup;
     private final PatronRepository patrons;
+    private final PersonWatchRepository watches;
 
     public PersonService(PersonRepository people, StatementRepository statements, SheetService sheets, Audit audit,
-            RollupService rollup, PatronRepository patrons) {
+            RollupService rollup, PatronRepository patrons, PersonWatchRepository watches) {
         this.people = people;
+        this.watches = watches;
         this.patrons = patrons;
         this.statements = statements;
         this.sheets = sheets;
@@ -68,6 +73,40 @@ public class PersonService {
             byPerson.computeIfAbsent(p.getPersonId(), k -> new ArrayList<>()).add(p.getPatronId());
         }
         return byPerson;
+    }
+
+    /** The ids of the people on the sheet the user watches. */
+    @Transactional
+    public Set<Long> watched(String sheetId, String user) {
+        sheets.load(sheetId, user);
+        Set<Long> ids = new HashSet<>();
+        for (PersonWatch w : watches.findBySheetIdAndUserName(sheetId, user)) {
+            ids.add(w.getPersonId());
+        }
+        return ids;
+    }
+
+    /** Starts (on) or stops the user watching the person. Asking for the state already held changes
+     *  and records nothing. */
+    @Transactional
+    public Person watch(String sheetId, String user, long id, boolean on) {
+        sheets.lock(sheetId, user);
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        Optional<PersonWatch> current = watches.findByPersonIdAndUserName(person.getId(), user);
+        if (on && current.isEmpty()) {
+            try {
+                watches.saveAndFlush(new PersonWatch(sheetId, person.getId(), user));
+            } catch (DataIntegrityViolationException e) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "already watching");
+            }
+            audit.recordChange("PERSON_WATCHED sheet=" + sheetId + " by=" + user + " name=" + person.getName());
+        } else if (!on && current.isPresent()) {
+            watches.delete(current.get());
+            watches.flush();
+            audit.recordChange("PERSON_UNWATCHED sheet=" + sheetId + " by=" + user + " name=" + person.getName());
+        }
+        return person;
     }
 
     /** Names another person on the sheet as the person's patron: never themselves, never one
