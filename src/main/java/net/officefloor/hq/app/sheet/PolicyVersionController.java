@@ -28,4 +28,10 @@ public class PolicyVersionController {
         LocalDate day = asOf.date().orElse(null);
         return day != null ? service.versionsAsOf(id, day) : service.versions(id);
     }
+
+    /** The sheet's policy versions as a CSV file (see {@link PolicyVersionService#csv}). */
+    @GetMapping(value = "/export", produces = "text/csv")
+    public String export(@PathVariable String sheetId) {
+        return service.csv(sheetId.trim());
+    }
 }

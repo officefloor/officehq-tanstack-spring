@@ -107,6 +107,35 @@ public class RollupService {
                 poolViews.getObject().cutTotals(sheetId, null));
     }
 
+    /** The due of each of the sheet's claims that counts now (see {@link Person#counts}) and has a
+     *  figure, by claim id: its figure plus any late charge, raised to the floor, as its person's
+     *  due-total takes it (the whole claim, before any holders' parts). */
+    @Transactional(readOnly = true)
+    public Map<Long, BigDecimal> claimDues(String sheetId) {
+        Optional<Sheet> sheet = sheets.findById(sheetId);
+        LocalDate today = sheet.map(Sheet::getToday).orElse(null);
+        List<List<Rate>> sheetRates = chain.of(sheetId);
+        List<Claim> all = claims.findBySheetIdOrderByListSeqDescIdDesc(sheetId);
+        Map<Long, Person> peopleById = new java.util.HashMap<>();
+        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
+            peopleById.put(p.getId(), p);
+        }
+        Map<Long, BigDecimal> dues = new java.util.HashMap<>();
+        for (Claim c : all) {
+            Person p = peopleById.get(c.getPersonId());
+            if (p == null || c.isDeferredOn(today) || !p.counts(c, today)) {
+                continue;
+            }
+            String grade = p.gradeOn(c.getDate());
+            BigDecimal figure = figure(c, net.officefloor.hq.app.rate.RateChain.forClaim(sheetRates, grade, c),
+                    rounding(sheet, c, all));
+            if (figure != null) {
+                dues.put(c.getId(), dueOf(sheet, c, grade, figure));
+            }
+        }
+        return dues;
+    }
+
     /** The sheet's figures as they stood at the end of {@code day}: its people, claims, settings and
      *  rates as they stood then (see {@link HistoryService}), the day standing in for its today. The
      *  sheets above it are as they are linked now, each one's rates as of the day. A sheet with

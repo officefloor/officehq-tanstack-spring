@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { getJson } from '../../api/http';
+import { getJson, getText } from '../../api/http';
+import { saveCsv } from '../export/export.slot';
 import { ClaimRow } from '../../slots/defs/claimRow';
 import { SheetMain } from '../../slots/defs/sheetMain';
 import type { Claim } from '../claims/claims';
@@ -16,6 +17,7 @@ function PolicyVersion({ sheetId }: { sheetId: string; user: string }) {
         Policy version: <strong data-testid="policy-version">{settings.data?.policyVersion ?? 0}</strong>
       </p>
       <PolicyVersions sheetId={sheetId} />
+      <ExportPolicy sheetId={sheetId} />
     </section>
   );
 }
@@ -49,6 +51,20 @@ function PolicyVersions({ sheetId }: { sheetId: string }) {
         </ul>
       )}
     </div>
+  );
+}
+
+/** Downloads the sheet's policy versions as CSV, as the server builds them from the store: one
+ *  line per version with its claims' count and the due of those that count, added up. */
+function ExportPolicy({ sheetId }: { sheetId: string }) {
+  const download = async () => {
+    const csv = await getText(`/api/sheets/${encodeURIComponent(sheetId)}/policy-versions/export`);
+    saveCsv(csv, `policy-${sheetId}.csv`);
+  };
+  return (
+    <button type="button" data-testid="export-policy" onClick={() => void download()}>
+      Export policy versions (CSV)
+    </button>
   );
 }
 
