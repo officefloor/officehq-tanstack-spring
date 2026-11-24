@@ -147,3 +147,22 @@ export function classicPeriodDueCents(p: Period, claims: Claim[], people: Person
   }
   return sum;
 }
+
+/** A person's carried figure for the period in cents: the due now of their live claims that count
+ *  and belong to (are due by a day in) a period ending before this one starts, that were still OPEN
+ *  or PENDING at the end of this period's last day, as their status logs record it; a claim with no
+ *  figure skipped. */
+export function personPeriodCarriedCents(p: Period, periods: Period[], person: Person, claims: Claim[],
+  rates: Rate[] | undefined, floor: DatedCents, lateTerms: LateTerms, today: string): bigint {
+  return liveClaims(claims.filter((c) => c.personId === person.id), [person], today)
+    .filter((c) => {
+      const home = periodOf(periods, c.dueBy);
+      if (home === undefined || !(home.to < p.from)) return false;
+      const atEnd = statusAsOf(c, p.to);
+      return atEnd === 'OPEN' || atEnd === 'PENDING';
+    })
+    .reduce((sum, c) => {
+      const due = claimDueCents(c, rates, person.grades, floor, lateTerms);
+      return due === undefined ? sum : sum + due;
+    }, 0n);
+}

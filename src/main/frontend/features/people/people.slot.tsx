@@ -17,7 +17,7 @@ import type { BulkOpenResult, BulkReassignResult, BulkRedateResult, BulkSettleRe
 import { PersonClaims } from '../claims/PersonClaims';
 import { PersonPlans } from '../plans/PersonPlans';
 import { fromCents, showDue, useRates } from '../rates/rates';
-import { periodOf, personPeriodDueCents, usePeriods } from '../periods/periods';
+import { periodOf, personPeriodCarriedCents, personPeriodDueCents, usePeriods } from '../periods/periods';
 import { personCutCents, usePools } from '../pools/pools';
 
 /** The row’s last action taken (hold, watch, retire or statement): only its error shows, so taking the
@@ -320,6 +320,9 @@ function People({ sheetId }: { sheetId: string }) {
             {periods.map((pd) => (
               <th key={pd.id}>Due {pd.name}</th>
             ))}
+            {periods.map((pd) => (
+              <th key={`carried-${pd.id}`}>Carried {pd.name}</th>
+            ))}
             <th>Cut total</th>
             <th>Settled total</th>
             <th>Open total</th>
@@ -386,6 +389,11 @@ function People({ sheetId }: { sheetId: string }) {
               {periods.map((pd) => (
                 <td key={pd.id} data-testid={`person-period-${pd.name}-due-total`}>
                   <Fig v={fromCents(personPeriodDueCents(pd, p, own, rates, floor, lateTerms, today))} />
+                </td>
+              ))}
+              {periods.map((pd) => (
+                <td key={`carried-${pd.id}`} data-testid={`person-period-${pd.name}-carried`}>
+                  <Fig v={fromCents(personPeriodCarriedCents(pd, periods, p, own, rates, floor, lateTerms, today))} />
                 </td>
               ))}
               <td data-testid="person-cut-total"><Fig v={fromCents(personCutCents(pools, p.id))} /></td>
