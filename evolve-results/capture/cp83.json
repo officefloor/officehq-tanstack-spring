@@ -1,0 +1,64 @@
+{
+  "checkpoint": 83,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp83_holidays",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet has a list of holidays (a date entry and an add button; HOLIDAY_ADDED date=<date>; a\ndate already on the list is refused with an error beside the entry). A claim's due-by, when it is\nfixed at creation, is moved past any holiday: when the date plus the terms falls on a holiday, the\ndue-by is the next day that is not a holiday. The holidays on the sheet when the claim is created\ndecide; a holiday added later leaves existing due-by dates as they are.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet has a list of holidays (a date entry and an add button; HOLIDAY_ADDED date=<date>; a\ndate already on the list is refused with an error beside the entry). A claim's due-by, when it is\nfixed at creation, is moved past any holiday: when the date plus the terms falls on a holiday, the\ndue-by is the next day that is not a holiday. The holidays on the sheet when the claim is created\ndecide; a holiday added later leaves existing due-by dates as they are.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "7b6dc8d9da8939562d996e99ddeea19487c410a9",
+  "reset_sha": "",
+  "preagent_sha": "e4471c24f5f3de7bc66b0bfc79b465fa7d7a5846",
+  "prev_sha": "e4471c24f5f3de7bc66b0bfc79b465fa7d7a5846",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7854440000000001,
+    "input_tokens": 40,
+    "output_tokens": 9579,
+    "cache_read_tokens": 809640,
+    "cache_creation_tokens": 53972,
+    "num_turns": 21,
+    "duration_ms": 270554,
+    "duration_api_ms": 84103,
+    "model": "claude-opus-5-5",
+    "session_id": "c40ad3e0-45b1-4485-8f13-0c64047a492e",
+    "stop_reason": "success",
+    "result_text": "I added a holiday list to the sheet. When a claim is created, a due-by that lands on a holiday now moves to the next day that isn't one. `bin/e2e` passes all 4 tests in the spec.\n\n**How it works:**\n- **Stored data:** a new migration, `V51__holiday.sql`, adds a `holiday` table. A database constraint stops the same date being added twice to one sheet.\n- **Server:** a new `holiday` package with endpoints to list and add holidays. Adding a date that's already on the list is refused, and nothing is written. A successful add writes `HOLIDAY_ADDED sheet=<id> by=<user> date=<date>` to the audit file.\n- **Due-by:** the helper in `ClaimService` that sets a claim's due-by now steps past any holidays on the sheet at that moment. Nothing recalculates existing claims, so adding a holiday later leaves their due-by dates as they are.\n- **Front end:** a new Holidays panel has the date entry, the add button, the list of dates and an error message beside the entry. The error clears when you change the date or submit again.\n\n**One addition you didn't ask for:** splitting a claim also uses that helper, so the new claim made by a split gets its due-by moved past holidays too. Since that claim is created at the moment of the split, this seemed consistent with \"the holidays on the sheet when the claim is created decide.\" It's easy to limit to plain claim creation if you'd rather.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7854440000000001,
+        "num_turns": 21,
+        "duration_ms": 270554,
+        "duration_api_ms": 84103,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp83.agent.jsonl",
+  "agent_diff_file": "cp83.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
