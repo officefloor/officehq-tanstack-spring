@@ -46,6 +46,12 @@ public class Person {
     @Column(name = "terms")
     private Integer terms;
 
+    /** The person's own terms recorded from a from-date, each in force until the next later one;
+     *  before the earliest, {@link #terms} applies. */
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @JoinColumn(name = "person_id", nullable = false)
+    private Set<PersonTerms> datedTerms = new HashSet<>();
+
     /** The person's contact, trimmed and lower-cased; null when they have none. Unique on the sheet. */
     @Column(name = "contact")
     private String contact;
@@ -182,6 +188,40 @@ public class Person {
     public Integer getTerms() { return terms; }
 
     public void setTerms(Integer terms) { this.terms = terms; }
+
+    /** The person's dated terms, by from-date. */
+    public List<PersonTerms> getDatedTerms() {
+        return datedTerms.stream().sorted(Comparator.comparing(PersonTerms::getFromDate)).toList();
+    }
+
+    /** The person's own terms in force on the date: those with the latest from-date on or before it,
+     *  else the ones from the beginning of time (null: none in force). */
+    public Integer termsOn(LocalDate date) {
+        PersonTerms best = null;
+        for (PersonTerms t : datedTerms) {
+            if (date != null && !t.getFromDate().isAfter(date)
+                    && (best == null || t.getFromDate().isAfter(best.getFromDate()))) {
+                best = t;
+            }
+        }
+        return best != null ? best.getTerms() : terms;
+    }
+
+    /** Records the terms (null: none) from the date, replacing those recorded for that same
+     *  from-date; whether anything changed. */
+    public boolean setTermsFrom(Integer value, LocalDate from) {
+        for (PersonTerms t : datedTerms) {
+            if (t.getFromDate().equals(from)) {
+                if (Objects.equals(t.getTerms(), value)) {
+                    return false;
+                }
+                t.setTerms(value);
+                return true;
+            }
+        }
+        datedTerms.add(new PersonTerms(from, value));
+        return true;
+    }
 
     public String getContact() { return contact; }
 

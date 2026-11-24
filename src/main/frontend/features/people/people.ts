@@ -38,8 +38,8 @@ export type Person = {
   patronIds: number[];
   /** Whether the signed-in user watches them. */
   watched: boolean;
-  /** Their own terms in days (null: none): a claim created for them is due by its date plus these,
-   *  ahead of their grade's terms and the sheet's. */
+  /** Their own terms in days in force on the sheet's today (null: none): a claim created for them is
+   *  due by its date plus those in force on its date, ahead of their grade's terms and the sheet's. */
   terms: number | null;
   /** Their contact, trimmed and lower-cased (null: none); no two people on a sheet share one. */
   contact: string | null;
@@ -59,8 +59,10 @@ export type Hold = { from: string; to: string | null };
 /** `version` is the version of the person the editor loaded; a save from an older one is refused.
  *  `gradeFrom` (YYYY-MM-DD) is the date the grade applies from; blank takes the sheet's today, and an
  *  edit leaving the grade as in force on the sheet's today with it blank records no grade. `terms` is
- *  the person's own terms in days; blank for none (the server refuses anything but a whole number). */
-export type PersonInput = { name: string; grade: string; gradeFrom: string; terms: string; contact: string; tags: string; version?: number };
+ *  the person's own terms in days; blank for none (the server refuses anything but a whole number).
+ *  `termsFrom` (YYYY-MM-DD) is the date an edit records the terms from, keeping those already
+ *  recorded; blank records them from the beginning of time (ignored when adding). */
+export type PersonInput = { name: string; grade: string; gradeFrom: string; terms: string; termsFrom: string; contact: string; tags: string; version?: number };
 
 /** The person's grade in force on a date (YYYY-MM-DD): the one with the latest from-date on or before
  *  it, the first grade applying from the beginning of time. */
@@ -77,6 +79,7 @@ const request = (p: PersonInput) => ({
   ...p,
   gradeFrom: p.gradeFrom.trim() === '' ? null : p.gradeFrom.trim(),
   terms: p.terms.trim() === '' ? null : p.terms.trim(),
+  termsFrom: p.termsFrom.trim() === '' ? null : p.termsFrom.trim(),
   contact: p.contact.trim() === '' ? null : p.contact.trim(),
 });
 

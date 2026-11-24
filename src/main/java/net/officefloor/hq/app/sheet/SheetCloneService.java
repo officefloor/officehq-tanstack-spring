@@ -121,7 +121,7 @@ public class SheetCloneService {
             row.put("VERSION", 0L);
             people.put(old, insert("person", row, true));
         }
-        for (String table : List.of("person_grade", "person_hold", "person_retirement")) {
+        for (String table : List.of("person_grade", "person_terms", "person_hold", "person_retirement")) {
             for (Map.Entry<Long, Long> p : people.entrySet()) {
                 copyAll(table, "person_id = ? ORDER BY id", p.getKey(), true, row -> row.put("PERSON_ID", p.getValue()));
             }

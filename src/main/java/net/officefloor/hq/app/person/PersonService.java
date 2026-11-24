@@ -291,6 +291,16 @@ public class PersonService {
     @Transactional
     public Person update(String sheetId, String user, long id, String name, String grade, LocalDate gradeFrom,
             Integer terms, String contact, String tags, Long version) {
+        return update(sheetId, user, id, name, grade, gradeFrom, terms, null, contact, tags, version);
+    }
+
+    /** As {@link #update}, with the terms recorded from a from-date: given, the terms (null: none)
+     *  are recorded from it, keeping those already recorded (replacing any for that same from-date);
+     *  blank, they are the person's terms from the beginning of time, except that terms left as in
+     *  force on the sheet's today record nothing. */
+    @Transactional
+    public Person update(String sheetId, String user, long id, String name, String grade, LocalDate gradeFrom,
+            Integer terms, LocalDate termsFrom, String contact, String tags, Long version) {
         LocalDate today = sheets.load(sheetId, user).getToday();
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
@@ -327,14 +337,21 @@ public class PersonService {
             recordTagsUsed(sheetId, person.getTags());
         }
         person.setName(trimmed);
-        Integer termsBefore = person.getTerms();
-        person.setTerms(terms);
+        boolean termsChanged;
+        if (termsFrom != null) {
+            termsChanged = person.setTermsFrom(terms, termsFrom);
+        } else if (Objects.equals(terms, person.termsOn(today))) {
+            termsChanged = false;
+        } else {
+            termsChanged = !Objects.equals(person.getTerms(), terms);
+            person.setTerms(terms);
+        }
         if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
             person.setGradeFrom(grade, gradeFrom != null ? gradeFrom : today, today);
         }
         Person saved = save(person);
         audit.recordChange(entry("PERSON_EDITED", sheetId, user, saved, today)
-                + (Objects.equals(termsBefore, terms) ? "" : " terms=" + (terms == null ? "" : terms))
+                + (termsChanged ? " terms=" + (saved.termsOn(today) == null ? "" : saved.termsOn(today)) : "")
                 + (Objects.equals(contactBefore, key) ? "" : " contact=" + (key == null ? "" : key)));
         rollup.recordMoves(sheetId, user, before);
         return saved;

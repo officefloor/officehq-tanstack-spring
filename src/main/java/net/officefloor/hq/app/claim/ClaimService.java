@@ -1239,7 +1239,7 @@ public class ClaimService {
      *  its date, skipping Saturdays, Sundays and the sheet's holidays now): the first of the person's
      *  own terms, the terms of their grade and the sheet's terms, each as in force on the date. */
     private static int termsFor(Sheet sheet, Person person, LocalDate date) {
-        Integer own = person.getTerms();
+        Integer own = person.termsOn(date);
         return own != null ? own : sheet.termsFor(person.gradeOn(date), date);
     }
 

@@ -44,7 +44,7 @@ public class PersonController {
                     p.getGrades().stream().map(GradeView::of).toList(), p.getVersion(), s.count(),
                     last == null || last.getDueTotal() == null ? null : last.getDueTotal().setScale(2).toPlainString(),
                     last == null ? null : last.getTakenOn(), p.isRetired(), p.getRetiredFrom(),
-                    p.getRetirements().stream().map(RetirementView::of).toList(), p.isHeld(), p.getHolds().stream().map(HoldView::of).toList(), patronIds, watched, p.getTerms(), p.getContact(),
+                    p.getRetirements().stream().map(RetirementView::of).toList(), p.isHeld(), p.getHolds().stream().map(HoldView::of).toList(), patronIds, watched, p.termsOn(today), p.getContact(),
                     aliases, clashing, p.getTransferredFrom(),
                     p.getTags().isEmpty() ? List.of() : List.of(p.getTags().split(",")),
                     p.getSnapshots().stream().map(SnapshotView::of).toList(),
@@ -107,6 +107,7 @@ public class PersonController {
             @NotNull @Pattern(regexp = "[ABC]") String grade,
             LocalDate gradeFrom,
             @Min(0) @Max(36500) Integer terms,
+            LocalDate termsFrom,
             @Size(max = 200) String contact,
             @Size(max = 900) @Pattern(regexp = "[^\\r\\n]*") String tags,
             Long version) {}
@@ -242,7 +243,7 @@ public class PersonController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid PersonRequest body) {
         Person saved = service.update(sheetId, user.trim(), id, body.name(), body.grade(), body.gradeFrom(),
-                body.terms(), body.contact(), body.tags(), body.version());
+                body.terms(), body.termsFrom(), body.contact(), body.tags(), body.version());
         return view(sheetId, user.trim(), saved);
     }
 

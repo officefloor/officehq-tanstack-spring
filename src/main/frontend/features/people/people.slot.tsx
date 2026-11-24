@@ -40,7 +40,7 @@ type SortKey = (typeof SORT_KEYS)[number];
 const asSortKey = (raw: unknown): SortKey =>
   (SORT_KEYS as readonly unknown[]).includes(raw) ? (raw as SortKey) : 'added';
 
-const EMPTY: PersonInput = { name: '', grade: 'A', gradeFrom: '', terms: '', contact: '', tags: '' };
+const EMPTY: PersonInput = { name: '', grade: 'A', gradeFrom: '', terms: '', termsFrom: '', contact: '', tags: '' };
 
 // The people on the sheet: one form adds a person, or, with a person's editor open, saves their
 // changes. The list shows everyone by their position in it (a new person goes to the end).
@@ -112,7 +112,7 @@ function People({ sheetId }: { sheetId: string }) {
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
       const now = queryClient.getQueryData<Person[]>(peopleKey(sheetId))?.find((x) => x.id === editingId);
       if (now && p.version !== undefined) {
-        setForm({ name: now.name, grade: gradeOn(now.grades, today), gradeFrom: '', terms: showTerms(now), contact: showContact(now), tags: showTags(now), version: now.version });
+        setForm({ name: now.name, grade: gradeOn(now.grades, today), gradeFrom: '', terms: showTerms(now), termsFrom: '', contact: showContact(now), tags: showTags(now), version: now.version });
       }
     },
   });
@@ -126,7 +126,7 @@ function People({ sheetId }: { sheetId: string }) {
   const openEditor = (p: Person) => {
     save.reset();
     // The grade as the row shows it, and no from-date: saving it unchanged records no grade.
-    setForm({ name: p.name, grade: gradeOn(p.grades, today), gradeFrom: '', terms: showTerms(p), contact: showContact(p), tags: showTags(p), version: p.version });
+    setForm({ name: p.name, grade: gradeOn(p.grades, today), gradeFrom: '', terms: showTerms(p), termsFrom: '', contact: showContact(p), tags: showTags(p), version: p.version });
     setEditingId(p.id);
   };
 
@@ -245,6 +245,15 @@ function People({ sheetId }: { sheetId: string }) {
             inputMode="numeric"
             value={form.terms}
             onChange={(e) => change({ terms: e.target.value })}
+          />
+        </label>{' '}
+        <label>
+          Terms from{' '}
+          <input
+            type="date"
+            data-testid="person-form-terms-from"
+            value={form.termsFrom}
+            onChange={(e) => change({ termsFrom: e.target.value })}
           />
         </label>{' '}
         <label>
