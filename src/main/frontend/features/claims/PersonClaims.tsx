@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { addClaim, addClaimComment, addClaimProof, remindClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, redateClaim, splitClaim, claimDueCents, claimsKey, isOverdue, tagsKey, updateClaim } from './claims';
+import { addClaim, addClaimComment, addClaimLine, addClaimProof, remindClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, redateClaim, splitClaim, claimDueCents, claimsKey, isOverdue, tagsKey, updateClaim } from './claims';
 import { useSheetToday } from '../sheet/sheet';
 import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
@@ -187,7 +187,7 @@ export function PersonClaims({ sheetId, personId, claims, rates, grades, selecte
         </button>
         {(save.isError || fromTemplate.isError) && (
           <span data-testid="claim-form-error" role="alert">
-            A claim needs an amount with up to two decimals, a due-by (its date plus its terms) outside any closed period, and a date not after the person's retirement date. A negative amount is a correction: it must name the number of a SETTLED claim of this person it corrects. A reference may not be one already used on the sheet (in any case).
+            A claim needs an amount with up to two decimals, a due-by (its date plus its terms) outside any closed period, and a date not after the person's retirement date. A negative amount is a correction: it must name the number of a SETTLED claim of this person it corrects. A reference may not be one already used on the sheet (in any case). A claim with lines has their total as its amount.
           </span>
         )}
       </form>
@@ -329,6 +329,19 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
   });
+  // A line added to a DRAFT claim (its amount becomes the total of its lines).
+  const [lineLabel, setLineLabel] = useState('');
+  const [lineQty, setLineQty] = useState('');
+  const [lineUnit, setLineUnit] = useState('');
+  const line = useMutation({
+    mutationFn: () => addClaimLine(sheetId, c.id, { label: lineLabel, qty: lineQty, unit: lineUnit }, user),
+    onSuccess: async () => {
+      setLineLabel('');
+      setLineQty('');
+      setLineUnit('');
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+  });
   // The row's own amount entry: saves a draft's new amount with its date, note and correction as
   // they are, through the same edit the claim form makes (and so under the same rules).
   const [inlineAmount, setInlineAmount] = useState('');
@@ -346,6 +359,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
     status.reset();
     remind.reset();
     comment.reset();
+    line.reset();
     proof.reset();
     reassign.reset();
     defer.reset();
@@ -395,6 +409,54 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
           <li key={i} data-testid="claim-comments-line" style={{ whiteSpace: 'pre' }}>{line}</li>
         ))}
       </ol>{' '}
+      <ol data-testid="claim-lines">
+        {(c.lines ?? []).map((text, i) => (
+          <li key={i} data-testid="claim-lines-line" style={{ whiteSpace: 'pre' }}>{text}</li>
+        ))}
+      </ol>{' '}
+      <input
+        data-testid="claim-line-label"
+        aria-label="Line label"
+        placeholder="Label"
+        value={lineLabel}
+        onChange={(e) => {
+          setLineLabel(e.target.value);
+          line.reset();
+        }}
+      />{' '}
+      <input
+        data-testid="claim-line-qty"
+        aria-label="Line quantity"
+        placeholder="Qty"
+        inputMode="numeric"
+        value={lineQty}
+        onChange={(e) => {
+          setLineQty(e.target.value);
+          line.reset();
+        }}
+      />{' '}
+      <input
+        data-testid="claim-line-unit"
+        aria-label="Line unit amount"
+        placeholder="Unit"
+        inputMode="decimal"
+        value={lineUnit}
+        onChange={(e) => {
+          setLineUnit(e.target.value);
+          line.reset();
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-line-add"
+        disabled={line.isPending}
+        onClick={() => {
+          resetAll();
+          line.mutate();
+        }}
+      >
+        Add line
+      </button>{' '}
       <input
         data-testid="claim-comment-text"
         aria-label="Comment"
@@ -626,7 +688,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       >
         Split
       </button>
-      {(status.isError || reassign.isError || defer.isError || redate.isError || proof.isError || remind.isError || comment.isError || split.isError || editRefused || inline.isError) && (
+      {(status.isError || reassign.isError || defer.isError || redate.isError || proof.isError || remind.isError || comment.isError || line.isError || split.isError || editRefused || inline.isError) && (
         <span data-testid="claim-error" role="alert">
           {inline.isError
             ? role === 'viewer'
@@ -637,6 +699,8 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
               ? 'A claim due by a day in a closed period cannot be edited.'
               : c.lockedBy != null && c.lockedBy !== user
               ? `This claim is being edited by ${c.lockedBy}; try again once they save or cancel.`
+              : (c.lines ?? []).length > 0
+              ? `A claim with lines has their total (${c.amount}) as its amount.`
               : 'The amount must be a number of at least 0.00 with at most two decimals (a negative amount only as a correction).'
             : split.isError
             ? periodOf(periods, c.dueBy)?.closed
@@ -646,6 +710,16 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
               : c.status !== 'OPEN' || c.deferred
               ? `Only an OPEN claim that is not deferred can be split; this one is ${c.deferred ? 'deferred' : c.status}.`
               : `The amount split off must be more than 0.00 and less than the claim's amount (${c.amount}).`
+            : line.isError
+            ? role === 'viewer'
+              ? 'A viewer may change nothing.'
+              : c.status !== 'DRAFT'
+              ? `Only a DRAFT claim takes lines; this one is ${c.status}.`
+              : periodOf(periods, c.dueBy)?.closed
+              ? 'A claim due by a day in a closed period takes no line.'
+              : c.lockedBy != null && c.lockedBy !== user
+              ? `This claim is being edited by ${c.lockedBy}; try again once they save or cancel.`
+              : 'A line needs a label, a whole quantity of at least 1 and a unit amount of at least 0.00 with at most two decimals.'
             : comment.isError
             ? role === 'viewer'
               ? 'A viewer may change nothing.'

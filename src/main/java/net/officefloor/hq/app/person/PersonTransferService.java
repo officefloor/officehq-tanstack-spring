@@ -12,6 +12,8 @@ import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimCommentRepository;
+import net.officefloor.hq.app.claim.ClaimLine;
+import net.officefloor.hq.app.claim.ClaimLineRepository;
 import net.officefloor.hq.app.claim.ClaimLog;
 import net.officefloor.hq.app.claim.ClaimLogRepository;
 import net.officefloor.hq.app.claim.ClaimRepository;
@@ -58,6 +60,7 @@ public class PersonTransferService {
     private final ClaimService claimService;
     private final ClaimLogRepository logs;
     private final ClaimCommentRepository comments;
+    private final ClaimLineRepository claimLines;
     private final PersonAliasRepository aliases;
     private final PatronRepository patrons;
     private final PersonWatchRepository watches;
@@ -70,7 +73,9 @@ public class PersonTransferService {
             RollupService rollup, Audit audit, ClaimRepository claims, ClaimService claimService,
             ClaimLogRepository logs, ClaimCommentRepository comments, PersonAliasRepository aliases,
             PatronRepository patrons, PersonWatchRepository watches, StatementRepository statements,
-            StatementBindingRepository bindings, PoolMemberRepository poolMembers, PeriodRepository periods) {
+            StatementBindingRepository bindings, PoolMemberRepository poolMembers, PeriodRepository periods,
+            ClaimLineRepository claimLines) {
+        this.claimLines = claimLines;
         this.people = people;
         this.sheets = sheets;
         this.roles = roles;
@@ -216,6 +221,11 @@ public class PersonTransferService {
         claims.saveAllAndFlush(moving);
         if (!claimIds.isEmpty()) {
             logs.moveToSheet(claimIds, to);
+            // A claim's lines go with it.
+            List<ClaimLine> moved = claimLines.findBySheetIdOrderByIdAsc(sheetId).stream()
+                    .filter(l -> claimIds.contains(l.getClaimId())).toList();
+            moved.forEach(l -> l.setSheetId(to));
+            claimLines.saveAllAndFlush(moved);
         }
 
         // Statements are carried (merging, as the other's carried statements); the claims they bind stay

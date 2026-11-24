@@ -65,6 +65,8 @@ export type Claim = {
   voidReason: string | null;
   /** Its comments, oldest first, as "<user> on <date>: <text>". */
   comments: string[];
+  /** Its lines, oldest first, as "<label> <qty> x <unit>"; a claim with lines has their total as its amount. */
+  lines: string[];
 };
 /** What the claim form submits; a blank date takes the sheet's today (decided by the server). */
 export type ClaimInput = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
@@ -125,6 +127,18 @@ export function addClaimProof(sheetId: string, id: number, user: string): Promis
 /** Adds a comment to a claim (a blank one is refused by the server). */
 export function addClaimComment(sheetId: string, id: number, text: string, user: string): Promise<Claim> {
   return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/comments`, { text }, asUser(user));
+}
+
+/** What a claim's line form submits. */
+export type ClaimLineInput = { label: string; qty: string; unit: string };
+
+/** Adds a line to a DRAFT claim; its amount becomes the total of its lines. */
+export function addClaimLine(sheetId: string, id: number, l: ClaimLineInput, user: string): Promise<Claim> {
+  return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/lines`, {
+    label: l.label,
+    qty: l.qty.trim() === '' ? null : l.qty.trim(),
+    unit: l.unit.trim() === '' ? null : l.unit.trim(),
+  }, asUser(user));
 }
 
 /** Writes a reminder for an OPEN or PENDING claim, once per sheet's today. */
