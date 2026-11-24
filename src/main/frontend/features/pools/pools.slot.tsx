@@ -1,0 +1,150 @@
+import { useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { HomeMain } from '../../slots/defs/homeMain';
+import { useSubmitOnce } from '../../api/once';
+import { useCurrentUser } from '../session/session';
+import { usePeople, type Person } from '../people/people';
+import { addPool, addPoolMember, poolsKey, usePools, type Pool } from './pools';
+
+// One pool's row: its total share and whether it is balanced, its members with their shares, and
+// a person select with a share to add a member. A refused add shows the error on the pool.
+function PoolRow({ sheetId, pool, people }: { sheetId: string; pool: Pool; people: Person[] }) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const submitOnce = useSubmitOnce();
+  const [personId, setPersonId] = useState('');
+  const [share, setShare] = useState('');
+
+  const add = useMutation({
+    mutationFn: (v: { personId: number; share: string }) => addPoolMember(sheetId, pool.id, v.personId, v.share, user),
+    onSuccess: async () => {
+      setShare('');
+      await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
+    },
+  });
+
+  return (
+    <li data-testid={`pool-row-${pool.name}`}>
+      <strong data-testid="pool-name">{pool.name}</strong>{' '}
+      total <span data-testid="pool-total-share">{pool.totalShare}</span>{' '}
+      balanced <span data-testid="pool-balanced">{pool.balanced ? 'yes' : 'no'}</span>
+      <ul>
+        {pool.members.map((m) => (
+          <li key={m.id} data-testid={`pool-member-${pool.name}-${m.personId}`}>
+            <span data-testid="pool-member-name">{m.name}</span>{' '}
+            <span data-testid="pool-share">{m.share}</span>
+            {m.retired && ' (retired)'}
+          </li>
+        ))}
+      </ul>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          submitOnce(() => {
+            add.reset();
+            return add.mutateAsync({ personId: Number(personId), share });
+          });
+        }}
+      >
+        <select
+          data-testid="pool-member-select"
+          value={personId}
+          onChange={(e) => {
+            setPersonId(e.target.value);
+            add.reset();
+          }}
+        >
+          <option value="">(person)</option>
+          {people.map((p) => (
+            <option key={p.id} value={String(p.id)}>
+              {p.name}
+            </option>
+          ))}
+        </select>{' '}
+        <label>
+          Share{' '}
+          <input
+            data-testid="pool-member-share"
+            type="text"
+            inputMode="decimal"
+            value={share}
+            onChange={(e) => {
+              setShare(e.target.value);
+              add.reset();
+            }}
+          />
+        </label>{' '}
+        <button type="submit" data-testid="pool-member-add" disabled={add.isPending}>
+          Add member
+        </button>
+        {add.isError && (
+          <span data-testid="pool-error" role="alert">
+            Choose a person not already in the pool, with a share above 0.00 and at most 100.00 (two decimals).
+          </span>
+        )}
+      </form>
+    </li>
+  );
+}
+
+// The sheet's pools: a name entry to add one, and each pool's row.
+function Pools({ sheetId }: { sheetId: string }) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const pools = usePools(sheetId).data ?? [];
+  const people = usePeople(sheetId).data ?? [];
+  const [name, setName] = useState('');
+  const submitOnce = useSubmitOnce();
+
+  const save = useMutation({
+    mutationFn: (n: string) => addPool(sheetId, n, user),
+    onSuccess: async () => {
+      setName('');
+      await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
+    },
+  });
+
+  return (
+    <section data-testid="pools">
+      <h2>Pools</h2>
+      <form
+        data-testid="pool-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submitOnce(() => {
+            save.reset();
+            return save.mutateAsync(name);
+          });
+        }}
+      >
+        <label>
+          Name{' '}
+          <input
+            data-testid="pool-form-name"
+            type="text"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              save.reset();
+            }}
+          />
+        </label>{' '}
+        <button type="submit" data-testid="pool-form-submit" disabled={save.isPending}>
+          Add pool
+        </button>
+        {save.isError && (
+          <span data-testid="pool-form-error" role="alert">
+            A pool name must not be blank or already taken.
+          </span>
+        )}
+      </form>
+      <ul data-testid="pool-list">
+        {pools.map((p) => (
+          <PoolRow key={p.id} sheetId={sheetId} pool={p} people={people} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export const contribution = HomeMain.fill({ order: 9.7, Component: Pools });
