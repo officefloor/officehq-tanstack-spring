@@ -213,6 +213,19 @@ public class RollupService {
             lines.add("TOTALS sheet=" + sheetId + " by=" + user + " claimed-total=" + show(after.claimedTotal())
                     + " due-total=" + show(after.dueTotal()) + " overdue-total=" + show(after.overdueTotal()));
         }
+        // An ALERT, in list order, for each person whose due-total crossed above the alert threshold.
+        BigDecimal threshold = sheets.findById(sheetId).map(Sheet::getAlertThreshold).orElse(null);
+        if (threshold != null) {
+            for (Map.Entry<Long, Figures> e : after.people().entrySet()) {
+                Figures now = e.getValue();
+                Figures was = before.people().get(e.getKey());
+                boolean wasAbove = was != null && was.dueTotal() != null && was.dueTotal().compareTo(threshold) > 0;
+                if (!wasAbove && now.dueTotal() != null && now.dueTotal().compareTo(threshold) > 0) {
+                    lines.add("ALERT sheet=" + sheetId + " by=" + user + " name=" + now.name()
+                            + " due-total=" + show(now.dueTotal()));
+                }
+            }
+        }
         lines.forEach(audit::recordChange);
     }
 

@@ -45,7 +45,7 @@ public class RoleController {
             LocalDate entryDate, java.util.Map<String, Integer> gradeGrace,
             java.util.Map<String, List<DatedValue>> gradeGraceFrom,
             java.util.Map<String, String> gradeProofThreshold, String pot, String parent,
-            int fiscalStartMonth) {
+            int fiscalStartMonth, String alertThreshold) {
         static SettingsView of(Sheet s) {
             LocalDate today = s.getToday();
             java.util.Map<String, Integer> gradeTerms = new java.util.TreeMap<>();
@@ -66,7 +66,8 @@ public class RoleController {
                     s.noteThresholdOn(today) == null ? null : s.noteThresholdOn(today).setScale(2).toPlainString(),
                     s.getEntryDate(), gradeGrace(s, today), gradeGraceFrom(s), gradeProofThreshold(s, today),
                     s.getPot() == null ? null : s.getPot().setScale(2).toPlainString(), s.getParent(),
-                    s.getFiscalStartMonth());
+                    s.getFiscalStartMonth(),
+                    s.getAlertThreshold() == null ? null : s.getAlertThreshold().setScale(2).toPlainString());
         }
 
         /** Each grade's grace days in force on the date (a grade with none then is left out). */
@@ -143,6 +144,9 @@ public class RoleController {
 
     /** A pot: 0.00 or more with up to two decimals; null for blank (none). Not dated. */
     public record PotRequest(@DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value) {}
+
+    /** An alert threshold: 0.00 or more with up to two decimals; null for blank (off). Not dated. */
+    public record AlertThresholdRequest(@DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value) {}
 
     /** A fiscal year start month: 1 to 12. Not dated. */
     public record FiscalStartMonthRequest(@NotNull @Min(1) @Max(12) Integer value) {}
@@ -322,6 +326,14 @@ public class RoleController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid PotRequest body) {
         return SettingsView.of(service.setPot(sheetId, user.trim(), body.value()));
+    }
+
+    @PutMapping("/settings/alert-threshold")
+    public SettingsView setAlertThreshold(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid AlertThresholdRequest body) {
+        return SettingsView.of(service.setAlertThreshold(sheetId, user.trim(), body.value()));
     }
 
     @PutMapping("/settings/fiscal-start-month")

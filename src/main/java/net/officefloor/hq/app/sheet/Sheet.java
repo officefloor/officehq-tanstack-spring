@@ -58,6 +58,7 @@ public class Sheet {
     public static final String NOTE_THRESHOLD = "note-threshold";
     public static final String GRACE_DAYS = "grace-days";
     public static final String POT = "pot";
+    public static final String ALERT_THRESHOLD = "alert-threshold";
     public static final String PARENT = "parent";
     public static final String FISCAL_START_MONTH = "fiscal-start-month";
 
@@ -274,6 +275,13 @@ public class Sheet {
     /** The pot (not dated): what a balanced pool splits among its members by share; null: none. */
     public BigDecimal getPot() {
         java.util.List<SheetSetting> recorded = history(POT);
+        String v = recorded.isEmpty() ? null : recorded.get(recorded.size() - 1).getValue();
+        return v == null ? null : new BigDecimal(v);
+    }
+
+    /** The alert threshold (not dated): a person whose due-total crosses above it is alerted; null: off. */
+    public BigDecimal getAlertThreshold() {
+        java.util.List<SheetSetting> recorded = history(ALERT_THRESHOLD);
         String v = recorded.isEmpty() ? null : recorded.get(recorded.size() - 1).getValue();
         return v == null ? null : new BigDecimal(v);
     }

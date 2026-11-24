@@ -45,6 +45,9 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
   /** The pot with two decimals: what each balanced pool splits among its members by share; null
    *  when blank (none). Not dated. */
   pot: string | null;
+  /** The alert threshold with two decimals: a person whose due-total crosses above it is alerted;
+   *  null when blank (off). Not dated. */
+  alertThreshold: string | null;
   /** The parent sheet's id: a grade with no rate in force on a date here takes the parent's (then
    *  its parent's, up to three levels up); null when none. Not dated. */
   parent: string | null;
@@ -184,6 +187,12 @@ export function setGraceDays(sheetId: string, value: string, user: string): Prom
 /** Sets the pot (not dated); blank: none. */
 export function setPot(sheetId: string, value: string, user: string): Promise<Settings> {
   return putJson<Settings>(`${base(sheetId)}/settings/pot`,
+    { value: value.trim() === '' ? null : value.trim() }, asUser(user));
+}
+
+/** Sets the alert threshold (not dated); blank: off. */
+export function setAlertThreshold(sheetId: string, value: string, user: string): Promise<Settings> {
+  return putJson<Settings>(`${base(sheetId)}/settings/alert-threshold`,
     { value: value.trim() === '' ? null : value.trim() }, asUser(user));
 }
 

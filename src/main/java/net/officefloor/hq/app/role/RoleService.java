@@ -268,6 +268,18 @@ public class RoleService {
         return sheet;
     }
 
+    /** Sets the sheet's alert threshold (null: off). Not dated: it replaces the value it had. */
+    @Transactional
+    public Sheet setAlertThreshold(String sheetId, String user, BigDecimal threshold) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        String value = amount(threshold);
+        sheet.forget(Sheet.ALERT_THRESHOLD);
+        sheet.record(Sheet.ALERT_THRESHOLD, Sheet.UNDATED, value);
+        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=" + Sheet.ALERT_THRESHOLD
+                + " value=" + (value == null ? "" : value));
+        return sheet;
+    }
+
     /** Sets the sheet's parent (null or blank: none). Not dated: it replaces the value it had.
      *  Refused (409) when it names the sheet itself, a sheet never loaded, or a sheet that has this
      *  sheet as an ancestor. Rates the sheet takes from its parents can move live figures, so it is
