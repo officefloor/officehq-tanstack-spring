@@ -39,7 +39,7 @@ public class ClaimController {
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             LocalDate roundingDate, LocalDate dueBy, List<String> log, boolean deferred, LocalDate deferredUntil,
-            int proofs, String splitFrom, String lockedBy, boolean lateEntry, LocalDate reminded) {
+            int proofs, String splitFrom, String lockedBy, boolean lateEntry, LocalDate reminded, String ref) {
         /** {@code today}: the sheet's today, which decides whether the claim is still deferred (its
          *  deferred-until date stays shown once it has passed). */
         static ClaimView of(Claim c, LocalDate roundingDate, List<String> log, LocalDate today) {
@@ -52,18 +52,19 @@ public class ClaimController {
                     c.getCorrects(), roundingDate, c.getDueBy(), log, deferred, c.getDeferredUntil(),
                     c.getProofs(), c.getSplitFrom(),
                     c.getStatus() == ClaimStatus.DRAFT ? c.getLockedBy() : null, c.isLateEntry(),
-                    c.getRemindedOn());
+                    c.getRemindedOn(), c.getRef());
         }
     }
 
     /** An amount is required, with up to two decimals; a negative one is a correction and needs the
      *  number of the SETTLED claim of the same person it corrects. A missing date takes the sheet's
-     *  today; the note may be empty. */
+     *  today; the note may be empty; the external reference is trimmed, blank being none. */
     public record ClaimRequest(
             @NotNull @Digits(integer = 12, fraction = 2) BigDecimal amount,
             LocalDate date,
             @Size(max = 1000) String note,
-            @Size(max = 220) @jakarta.validation.constraints.Pattern(regexp = "\\s*[A-Za-z0-9_.-]*\\s*") String corrects) {}
+            @Size(max = 220) @jakarta.validation.constraints.Pattern(regexp = "\\s*[A-Za-z0-9_.-]*\\s*") String corrects,
+            @Size(max = 220) @Pattern(regexp = "[^\\r\\n]*") String ref) {}
 
     /** The quick-add bar: a name (required, as for a person) and an amount (as for a claim). */
     public record QuickAddRequest(
@@ -148,7 +149,7 @@ public class ClaimController {
             @PathVariable long personId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid ClaimRequest body) {
-        return view(sheetId, user.trim(), service.add(sheetId, user.trim(), personId, body.amount(), body.date(), body.note(), body.corrects()));
+        return view(sheetId, user.trim(), service.add(sheetId, user.trim(), personId, body.amount(), body.date(), body.note(), body.corrects(), body.ref()));
     }
 
     @PutMapping("/claims/{id}")
@@ -157,7 +158,7 @@ public class ClaimController {
             @PathVariable long id,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid ClaimRequest body) {
-        return view(sheetId, user.trim(), service.update(sheetId, user.trim(), id, body.amount(), body.date(), body.note(), body.corrects()));
+        return view(sheetId, user.trim(), service.update(sheetId, user.trim(), id, body.amount(), body.date(), body.note(), body.corrects(), body.ref()));
     }
 
     /** Opens the claim's editor for the user, locking the claim against other users' edits. */

@@ -107,6 +107,10 @@ public class Claim {
     @Column(name = "reminded_on")
     private LocalDate remindedOn;
 
+    /** The claim's external reference, trimmed; none when not given. Unique on the sheet, ignoring case. */
+    @Column(name = "external_ref")
+    private String ref;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -210,6 +214,10 @@ public class Claim {
             formerNumbers = formerNumbers.isEmpty() ? number : formerNumbers + " " + number;
         }
     }
+
+    public String getRef() { return ref; }
+
+    public void setRef(String ref) { this.ref = ref; }
 
     public LocalDate getRemindedOn() { return remindedOn; }
 

@@ -18,7 +18,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 /** The paste box: lines of {@code name,amount,date,note} (the note may hold commas and may be
  *  absent; a blank date takes the sheet's today), each a DRAFT claim for the named person on the
- *  sheet (matched trimmed, ignoring case, as names are compared). Every line is checked with the
+ *  sheet (matched trimmed, ignoring case, as names are compared). A note ending in
+ *  {@code " #<reference>"} gives the claim that external reference, which is not part of the note. Every line is checked with the
  *  claim form's rules; the whole paste is one change, so one refused line refuses it all and (audit
  *  being written on commit) records nothing. */
 @Service
@@ -62,7 +63,7 @@ public class PasteClaimsService {
         // added; one refusal rolls back the whole paste.
         for (Line l : lines) {
             claimService.add(sheetId, user, l.person().getId(), l.claim().amount(), l.claim().date(),
-                    l.claim().note(), null);
+                    l.claim().note(), null, l.claim().ref());
         }
         return new Result(lines.size());
     }
@@ -82,8 +83,14 @@ public class PasteClaimsService {
         } catch (NumberFormatException | DateTimeParseException e) {
             throw refused(HttpStatus.BAD_REQUEST, "line " + number + " has a bad amount or date");
         }
-        String note = f.length > 3 ? f[3] : "";
-        ClaimController.ClaimRequest claim = new ClaimController.ClaimRequest(amount, date, note, null);
+        String note = f.length > 3 ? f[3].strip() : "";
+        String ref = null;
+        int hash = note.lastIndexOf(" #");
+        if (hash >= 0 && !note.substring(hash + 2).isBlank()) {
+            ref = note.substring(hash + 2).strip();
+            note = note.substring(0, hash).strip();
+        }
+        ClaimController.ClaimRequest claim = new ClaimController.ClaimRequest(amount, date, note, null, ref);
         Set<ConstraintViolation<ClaimController.ClaimRequest>> bad = validator.validate(claim);
         if (!bad.isEmpty()) {
             throw refused(HttpStatus.BAD_REQUEST, "line " + number + " is not a valid claim");

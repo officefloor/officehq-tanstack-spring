@@ -605,7 +605,7 @@ function PasteClaims({ sheetId }: { sheetId: string }) {
       }}
     >
       <label>
-        Paste claims (name,amount,date,note per line){' '}
+        Paste claims (name,amount,date,note per line; end the note with " #ref" for a reference){' '}
         <textarea
           data-testid="paste-claims"
           rows={3}

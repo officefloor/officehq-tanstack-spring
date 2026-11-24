@@ -10,7 +10,7 @@ import { usePeople, type GradeFrom } from '../people/people';
 import { periodOf, usePeriods } from '../periods/periods';
 import { allows, useActingRole, useFloorCents, useLateTerms, useSettings } from '../settings/settings';
 
-const EMPTY: ClaimInput = { amount: '', date: '', note: '', corrects: '' };
+const EMPTY: ClaimInput = { amount: '', date: '', note: '', corrects: '', ref: '' };
 
 // A person's claims, shown in their row: one form adds a claim, or, with a claim's editor open,
 // saves its changes. The claims are listed newest first, each with its due at the rate in force on
@@ -44,9 +44,22 @@ export function PersonClaims({ sheetId, personId, claims, rates, grades, selecte
 
   // The editor opens at once with the claim's values as shown, so what is typed while the server
   // takes the lock is kept; a refused lock closes it again (nothing to release).
+  // The person's lock and unlock requests are sent one after another, so a cancel followed at once
+  // by Edit cannot reach the server in the other order and leave the reopened editor unlocked.
+  const lockQueue = useRef<Promise<unknown>>(Promise.resolve());
+  const serial = <T,>(run: () => Promise<T>): Promise<T> => {
+    const next = lockQueue.current.then(run, run);
+    lockQueue.current = next.catch(() => undefined);
+    return next;
+  };
+  // The claim whose lock is asked for and not yet seen in the store: the store's older word that it
+  // is unlocked (a cancel's re-read) does not close its editor.
+  const lockPending = useRef<number | undefined>(undefined);
+
   const openEditor = (c: Claim) => {
     save.reset();
-    setForm({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects ?? '' });
+    lockPending.current = c.id;
+    setForm({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects ?? '', ref: c.ref ?? '' });
     setEditingId(c.id);
   };
 
@@ -66,7 +79,7 @@ export function PersonClaims({ sheetId, personId, claims, rates, grades, selecte
     setEditingId(undefined);
     // Cancelling releases the lock the editor holds on the claim.
     if (id !== undefined) {
-      void unlockClaimForEdit(sheetId, id, user)
+      void serial(() => unlockClaimForEdit(sheetId, id, user))
         .catch(() => undefined)
         .then(() => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }));
     }
@@ -79,9 +92,10 @@ export function PersonClaims({ sheetId, personId, claims, rates, grades, selecte
   useEffect(() => {
     if (lockedId !== undefined && lockedId !== editingId && locked) {
       save.reset();
-      setForm({ amount: locked.amount, date: locked.date, note: locked.note, corrects: locked.corrects ?? '' });
+      setForm({ amount: locked.amount, date: locked.date, note: locked.note, corrects: locked.corrects ?? '', ref: locked.ref ?? '' });
       setEditingId(lockedId);
-    } else if (lockedId === undefined && editingId !== undefined && !save.isPending) {
+    } else if (lockedId === undefined && editingId !== undefined && !save.isPending
+        && lockPending.current !== editingId) {
       save.reset();
       setForm(EMPTY);
       setEditingId(undefined);
@@ -121,12 +135,13 @@ export function PersonClaims({ sheetId, personId, claims, rates, grades, selecte
           value={form.corrects}
           onChange={(e) => change({ corrects: e.target.value })}
         />{' '}
+        <input data-testid="claim-form-ref" placeholder="Reference" value={form.ref} onChange={(e) => change({ ref: e.target.value })} />{' '}
         <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
           {editingId !== undefined ? 'Save claim' : 'Add claim'}
         </button>
         {save.isError && (
           <span data-testid="claim-form-error" role="alert">
-            A claim needs an amount with up to two decimals, a due-by (its date plus its terms) outside any closed period, and a date not after the person's retirement date. A negative amount is a correction: it must name the number of a SETTLED claim of this person it corrects.
+            A claim needs an amount with up to two decimals, a due-by (its date plus its terms) outside any closed period, and a date not after the person's retirement date. A negative amount is a correction: it must name the number of a SETTLED claim of this person it corrects. A reference may not be one already used on the sheet (in any case).
           </span>
         )}
       </form>
@@ -143,6 +158,10 @@ export function PersonClaims({ sheetId, personId, claims, rates, grades, selecte
             onSelect={(on) => onSelect(c.id, on)}
             onEdit={(claim) => openEditor(claim)}
             onEditRefused={() => abortEditor(c.id)}
+            onLockSettled={() => {
+              if (lockPending.current === c.id) lockPending.current = undefined;
+            }}
+            serial={serial}
             onCancel={cancel}
           />
         ))}
@@ -162,9 +181,13 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
 // One claim: its values, its status, and the buttons that move it on. Every button is offered; the
 // server refuses a change the claim's status does not allow, and the row shows the error until the
 // next action on it.
-function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelect, onEdit, onEditRefused, onCancel }: {
+function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelect, onEdit, onEditRefused, onLockSettled, serial, onCancel }: {
   sheetId: string; claim: Claim; rates: Rate[] | undefined; grades: GradeFrom[]; editing: boolean;
   selected: boolean; onSelect: (on: boolean) => void; onEdit: (claim: Claim) => void; onEditRefused: () => void; onCancel: () => void;
+  /** Called once the lock request has been answered (and, when taken, the store re-read). */
+  onLockSettled: () => void;
+  /** Runs a lock or unlock request after the person's earlier ones. */
+  serial: <T,>(run: () => Promise<T>) => Promise<T>;
 }) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
@@ -181,8 +204,9 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
   // is not a draft, one due by a day in a closed period, one another user is editing, and a viewer, and the
   // row shows the error until the next action on it.
   const lock = useMutation({
-    mutationFn: () => lockClaimForEdit(sheetId, c.id, user),
+    mutationFn: () => serial(() => lockClaimForEdit(sheetId, c.id, user)),
     onError: () => onEditRefused(),
+    onSettled: () => onLockSettled(),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
@@ -250,7 +274,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
   const [inlineAmount, setInlineAmount] = useState('');
   const inline = useMutation({
     mutationFn: (amount: string) =>
-      updateClaim(sheetId, c.id, { amount, date: c.date, note: c.note ?? '', corrects: c.corrects ?? '' }, user),
+      updateClaim(sheetId, c.id, { amount, date: c.date, note: c.note ?? '', corrects: c.corrects ?? '', ref: c.ref ?? '' }, user),
     onSuccess: async () => {
       setInlineAmount('');
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
@@ -294,6 +318,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
       <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
       <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
+      <span data-testid="claim-ref">{c.ref ?? ''}</span>{' '}
       <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
       <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
       <span data-testid="claim-reminded">{c.reminded ?? ''}</span>{' '}

@@ -69,7 +69,16 @@ public class ClaimService {
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note,
             String corrects) {
+        return add(sheetId, user, personId, amount, date, note, corrects, null);
+    }
+
+    /** Adds a claim with an external reference (trimmed; blank is none), refusing (409) one already
+     *  used on the sheet, ignoring case. */
+    @Transactional
+    public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note,
+            String corrects, String ref) {
         corrects = correctsKey(corrects);
+        ref = refKey(ref);
         Sheet sheet = sheets.lock(sheetId, user);
         // A blank date takes the entry date while one is set, else the sheet's today.
         LocalDate today = sheet.defaultClaimDate();
@@ -82,7 +91,11 @@ public class ClaimService {
         periods.requireOpenOn(sheetId, fixedDueBy);
         requireNotRetiredOn(person, claimDate);
         requireCorrects(sheetId, personId, amount, corrects);
+        if (ref != null && claims.existsBySheetIdAndRefIgnoreCase(sheetId, ref)) {
+            throw refUsed(ref);
+        }
         Claim claim = new Claim(sheetId, personId, scaled(amount), claimDate, note(note));
+        claim.setRef(ref);
         // The due-by is fixed now, from the terms in force on the claim's date.
         claim.setDueBy(fixedDueBy);
         claim.setCorrects(corrects);
@@ -92,7 +105,8 @@ public class ClaimService {
         claim.setListOrder(claims.maxListOrder(sheetId) + 1);
         Claim saved = claims.saveAndFlush(claim);
         log(sheet, user, saved);
-        audit.recordChange(entry("CLAIM_ADDED", sheetId, user, person, saved));
+        audit.recordChange(entry("CLAIM_ADDED", sheetId, user, person, saved)
+                + (saved.getRef() == null ? "" : " ref=" + saved.getRef()));
         if (saved.isLateEntry()) {
             audit.recordChange(entry("LATE_ENTRY", sheetId, user, person, saved));
         }
@@ -104,8 +118,9 @@ public class ClaimService {
      *  takes the sheet's today. */
     @Transactional
     public Claim update(String sheetId, String user, long id, BigDecimal amount, LocalDate date, String note,
-            String corrects) {
+            String corrects, String ref) {
         corrects = correctsKey(corrects);
+        ref = refKey(ref);
         LocalDate today = sheets.lock(sheetId, user).defaultClaimDate();
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
@@ -123,7 +138,11 @@ public class ClaimService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person")),
                 date != null ? date : today);
         requireCorrects(sheetId, claim.getPersonId(), amount, corrects);
+        if (ref != null && claims.existsBySheetIdAndRefIgnoreCaseAndIdNot(sheetId, ref, claim.getId())) {
+            throw refUsed(ref);
+        }
         claim.setAmount(scaled(amount));
+        claim.setRef(ref);
         claim.setCorrects(corrects);
         claim.setDate(date != null ? date : today);
         claim.setNote(note(note));
@@ -718,6 +737,15 @@ public class ClaimService {
             }
         }
         return prefix + (last + 1);
+    }
+
+    /** A typed external reference, trimmed; blank is none. */
+    private static String refKey(String ref) {
+        return ref == null || ref.isBlank() ? null : ref.strip();
+    }
+
+    private static ResponseStatusException refUsed(String ref) {
+        return new ResponseStatusException(HttpStatus.CONFLICT, "the reference " + ref + " is already used on the sheet");
     }
 
     /** A typed claim number to correct, trimmed; blank is none. */

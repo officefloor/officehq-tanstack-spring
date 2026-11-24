@@ -27,6 +27,8 @@ export type Claim = {
   stated: boolean; statedDue: string | null;
   /** The number of the SETTLED claim this correction (a negative amount) corrects; null otherwise. */
   corrects: string | null;
+  /** The claim's external reference (trimmed); null when none. Unique on the sheet, ignoring case. */
+  ref: string | null;
   /** The claim's due-by (YYYY-MM-DD): fixed when it was created, from the terms of its person's
    *  grade in force on its date; it does not move when the terms or its date change later. */
   dueBy: string;
@@ -54,7 +56,7 @@ export type Claim = {
   reminded: string | null;
 };
 /** What the claim form submits; a blank date takes the sheet's today (decided by the server). */
-export type ClaimInput = { amount: string; date: string; note: string; corrects: string };
+export type ClaimInput = { amount: string; date: string; note: string; corrects: string; ref: string };
 
 /** Under the sheet's key, so loading the sheet re-reads its claims. */
 export const claimsKey = (sheetId: string) => [...sheetKey(sheetId), 'claims'] as const;
@@ -66,6 +68,7 @@ const body = (c: ClaimInput) => ({
   date: c.date.trim() === '' ? null : c.date.trim(),
   note: c.note,
   corrects: c.corrects.trim() === '' ? null : c.corrects.trim(),
+  ref: c.ref.trim() === '' ? null : c.ref.trim(),
 });
 
 export function addClaim(sheetId: string, personId: number, c: ClaimInput, user: string): Promise<Claim> {
