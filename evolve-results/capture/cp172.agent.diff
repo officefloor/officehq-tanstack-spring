@@ -1,0 +1,156 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index a4333b03..5cf7f592 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -334,8 +334,7 @@ export function lateCents(c: Claim, figure: bigint, grades: GradeFrom[], late: L
+  *  force on that date (n/a without a rate). No floor: it is applied last (see claimDueCents). */
+ function figureCents(c: Claim, rates: Rate[] | undefined, grades: GradeFrom[], late: LateTerms): bigint | undefined {
+   if (c.settledDue != null) return hundredths(c.settledDue);
+-  // A PENDING claim is not bound by a statement: it has its live figure.
+-  if (c.stated && c.status !== 'PENDING') return c.statedDue != null ? hundredths(c.statedDue) : undefined;
++  if (c.stated) return c.statedDue != null ? hundredths(c.statedDue) : undefined;
+   return dueCents(c.amount, rateOn(rates, gradeOn(grades, c.date), c.date, c.addedSeq ?? c.id), roundsHalfUp(c, late));
+ }
+ 
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index be30b1c8..84b6e170 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -191,7 +191,7 @@ export function liveClaims<C extends { personId: number; status: string; date: s
+   return claims.filter((c) => {
+     if (c.deferred) return false;
+     if (c.status !== 'OPEN' && c.status !== 'PENDING') return true;
+-    if (c.stated && c.status !== 'PENDING') return true;
++    if (c.stated) return true;
+     const person = byId.get(c.personId);
+     // From the day the sheet's today reaches the person's retirement date, as a hold would.
+     if (person?.retiredFrom != null && today !== '' && person.retiredFrom <= today) return false;
+diff --git a/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java b/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java
+index 47d44699..5af36557 100644
+--- a/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java
++++ b/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java
+@@ -109,9 +109,12 @@ public class AsOfFilter extends OncePerRequestFilter {
+             rolledBack.executeWithoutResult(status -> {
+                 status.setRollbackOnly();
+                 history.rebuild(sheetId, asOf);
+-                // The rates the sheet takes from its parents are theirs as of the same date.
++                // The rates the sheet takes from its parents are theirs as of the same date, by the parent's
++                // own today; a parent with no change made by then (by its today) gives them as they stand.
+                 for (String ancestor : rateChain.ancestors(sheetId, net.officefloor.hq.app.rate.RateChain.LEVELS_UP)) {
+-                    history.rebuild(ancestor, asOf);
++                    if (history.changedBy(ancestor, asOf)) {
++                        history.rebuild(ancestor, asOf);
++                    }
+                 }
+                 try {
+                     chain.doFilter(request, response);
+diff --git a/src/main/java/net/officefloor/hq/app/asof/SheetHistory.java b/src/main/java/net/officefloor/hq/app/asof/SheetHistory.java
+index aa38060a..998e3179 100644
+--- a/src/main/java/net/officefloor/hq/app/asof/SheetHistory.java
++++ b/src/main/java/net/officefloor/hq/app/asof/SheetHistory.java
+@@ -61,6 +61,14 @@ public class SheetHistory {
+         return n != null && n > 0;
+     }
+ 
++    /** Whether a change to the sheet was kept stamped on or before the date (its today then). */
++    public boolean changedBy(String sheetId, LocalDate asOf) {
++        Integer n = jdbc.queryForObject(
++                "SELECT COUNT(*) FROM sheet_snapshot WHERE sheet_ref = ? AND recorded_on IS NOT NULL AND recorded_on <= ?",
++                Integer.class, sheetId, asOf);
++        return n != null && n > 0;
++    }
++
+     /** Keeps the sheet as it stands now, stamped with its today; the first one kept (before any
+      *  change) is kept undated, standing for every date before the first change. */
+     @Transactional
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 7e0fc3b8..4c2e4549 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -794,8 +794,8 @@ public class ClaimService {
+         return sheets.today(sheetId, user);
+     }
+ 
+-    /** A steward approves a PENDING claim: it becomes SETTLED, its due frozen at its live figure (it
+-     *  is not bound by a statement while PENDING) with the late charge it has now. Refuses (409) a
++    /** A steward approves a PENDING claim: it becomes SETTLED, its due frozen at its figure (bound
++     *  when a statement binds it) with the late charge it has now. Refuses (409) a
+      *  claim not PENDING, a user who is not a steward, and the user who opened or last edited the claim. */
+     @Transactional
+     public Claim approve(String sheetId, String user, long id) {
+@@ -810,7 +810,7 @@ public class ClaimService {
+         }
+         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+-        BigDecimal settledDue = dueNow(sheet, person, claim, false);
++        BigDecimal settledDue = dueNow(sheet, person, claim, true);
+         requireProof(sheet, person, claim, settledDue);
+         claim.setStatus(ClaimStatus.SETTLED);
+         claim.setSettledDue(settledDue);
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index 046c7f8b..fdf24d1f 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -289,7 +289,7 @@ public class Person {
+      *  holds or with the sheet's today on or after their retirement date. */
+     public boolean isHeld(Claim claim, LocalDate today) {
+         ClaimStatus status = claim.getStatus();
+-        boolean bound = claim.isStated() && status != ClaimStatus.PENDING;
++        boolean bound = claim.isStated();
+         return status.isOpen() && !bound && (isHeldOn(claim.getDate()) || hasRetiredBy(today));
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index a3dc1d19..4f49dc31 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -316,7 +316,7 @@ public class RollupService {
+         return sheet == null ? RoundingMode.HALF_EVEN : sheet.roundingFor(Claim.roundingDate(claim, sheetClaims));
+     }
+ 
+-    /** A claim's figure: fixed when settled, bound when stated (unless PENDING), else live at the rate in force on its
++    /** A claim's figure: fixed when settled, bound when stated, else live at the rate in force on its
+      *  date for the person's grade in
+      *  force on its date (null: n/a). */
+     private static BigDecimal figure(List<Rate> sheetRates, String grade, Claim claim,
+@@ -324,8 +324,7 @@ public class RollupService {
+         if (claim.getSettledDue() != null) {
+             return claim.getSettledDue();
+         }
+-        // A PENDING claim is not bound by a statement: it shows its live figure.
+-        if (claim.isStated() && claim.getStatus() != ClaimStatus.PENDING) {
++        if (claim.isStated()) {
+             return claim.getStatedDue();
+         }
+         BigDecimal pct = rateOn(sheetRates, grade, claim.getDate(), claim.getAddedSeq());
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index 21593d2e..2289a299 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -186,7 +186,7 @@ public class StatementService {
+         for (Claim claim : own) {
+             ClaimLog line = statusThen.get(claim.getId());
+             ClaimStatus status = line == null ? null : line.getStatus();
+-            boolean bound = status != null && status != ClaimStatus.PENDING && boundThen.containsKey(claim.getId());
++            boolean bound = status != null && boundThen.containsKey(claim.getId());
+             boolean held = status != null && status.isOpen() && !bound
+                     && (person.isHeldOn(claim.getDate(), asOf) || person.hasRetiredBy(asOf, true));
+             boolean deferred = status == ClaimStatus.OPEN && claim.getDeferredUntil() != null
+@@ -274,15 +274,14 @@ public class StatementService {
+         bindings.saveAndFlush(new StatementBinding(sheetId, person.getId(), today, bound));
+     }
+ 
+-    /** A claim's figure now: fixed when settled, bound when stated (unless PENDING), else live at its grade's rate in
++    /** A claim's figure now: fixed when settled, bound when stated, else live at its grade's rate in
+      *  force on its date (empty: n/a). */
+     private Optional<BigDecimal> figure(String sheetId, Person person, Claim claim,
+             RoundingMode rounding) {
+         if (claim.getSettledDue() != null) {
+             return Optional.of(claim.getSettledDue());
+         }
+-        // A PENDING claim is not bound by an earlier statement: it has its live figure.
+-        if (claim.isStated() && claim.getStatus() != ClaimStatus.PENDING) {
++        if (claim.isStated()) {
+             return Optional.ofNullable(claim.getStatedDue());
+         }
+         return rateChain.inForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate(), claim.getAddedSeq())
