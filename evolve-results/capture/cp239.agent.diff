@@ -1,0 +1,34 @@
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index e9c42fd..6390286 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -28,6 +28,13 @@ export function periodDue(period: Period, claims: Claim[], people: Person[], rat
+   return people.reduce((acc, p) => acc + personPeriodDue(period, p, claims, rate, floor, late), 0n);
+ }
+ 
++/** How many claims belong to a period — those whose due-by falls in it — leaving out VOID and DELETED ones. */
++export function periodClaimsCount(period: Period, claims: Claim[]): number {
++  return claims.filter(
++    (c) => c.dueBy >= period.from && c.dueBy <= period.to && c.status !== 'VOID' && c.status !== 'DELETED',
++  ).length;
++}
++
+ /** A person's live due-total for a period: the figures (with late charges, as shown now) of their claims whose due-by falls in it that
+  *  counted at the end of the period's last day — by the status each then had ({@link countsAsOf}). */
+ export function personPeriodDue(period: Period, person: Person, claims: Claim[], rate: RateOn, floor: FloorOn, late: Late): bigint {
+@@ -577,6 +584,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
+             <th>Fiscal year</th>
+             <th>Cap</th>
+             <th>Locked</th>
++            <th>Claims</th>
+           </tr>
+         </thead>
+         <tbody>
+@@ -592,6 +600,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
+               <td data-testid="period-fy">{fiscalYearOf(p.from, fiscalStart)}</td>
+               <td data-testid="period-cap">{p.cap ?? ''}</td>
+               <td data-testid="period-locked">{p.locked ? 'yes' : 'no'}</td>
++              <td data-testid="period-claims-count">{periodClaimsCount(p, claims)}</td>
+             </tr>
+           ))}
+         </tbody>
