@@ -1,0 +1,33 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index df97c33e..e7f25dd4 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -243,9 +243,10 @@ function cents(amount: string): number {
+   return Math.round(Number(amount) * 100);
+ }
+ 
+-/** The sum of the counted (OPEN, PENDING and SETTLED) claims' amounts, with two decimals. */
++/** The sum of the counted (OPEN, PENDING and SETTLED) claims' amounts, leaving out corrections
++ *  (claims that correct another), with two decimals. */
+ export function claimed(claims: Claim[]): string {
+-  return (claims.filter(counts).reduce((sum, c) => sum + cents(c.amount), 0) / 100).toFixed(2);
++  return (claims.filter((c) => counts(c) && c.corrects == null).reduce((sum, c) => sum + cents(c.amount), 0) / 100).toFixed(2);
+ }
+ 
+ /** A dated setting in cents (or hundredths): the value in force on a date (YYYY-MM-DD). */
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 63571d4b..f9502ac3 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -105,7 +105,10 @@ public class RollupService {
+                         || claim.isDeferredOn(today.orElse(null))) {
+                     continue;
+                 }
+-                claimed = claimed.add(claim.getAmount());
++                // A correction (a claim that corrects another) counts toward due-total, not claimed.
++                if (claim.getCorrects() == null) {
++                    claimed = claimed.add(claim.getAmount());
++                }
+                 BigDecimal figure = due(sheet.orElse(null), sheetRates, person.gradeOn(claim.getDate()), claim,
+                         rounding(sheet.orElse(null), claim, sheetClaims));
+                 if (figure != null) {
