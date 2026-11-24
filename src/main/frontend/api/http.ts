@@ -15,10 +15,11 @@ export function currentAsOf(): string {
   return raw.replace(/^"(.*)"$/, '$1');
 }
 
-async function send<T>(path: string, init?: RequestInit): Promise<T> {
+async function send<T>(path: string, init?: RequestInit, now = false): Promise<T> {
   // While an as-of date is set, every request says so: the server answers a read as the sheet
-  // stood at the end of that date, and refuses every change.
-  const asOf = currentAsOf();
+  // stood at the end of that date, and refuses every change. A read made `now` (a panel that always
+  // shows the store as it is) leaves it off.
+  const asOf = now ? '' : currentAsOf();
   if (asOf !== '') {
     init = { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), 'X-As-Of': asOf } };
   }
@@ -31,6 +32,11 @@ async function send<T>(path: string, init?: RequestInit): Promise<T> {
 
 export function getJson<T>(path: string, headers?: Record<string, string>): Promise<T> {
   return send<T>(path, { headers });
+}
+
+/** A read of the store as it holds it now, whatever as-of date the screen shows. */
+export function getJsonNow<T>(path: string, headers?: Record<string, string>): Promise<T> {
+  return send<T>(path, { headers }, true);
 }
 
 export function postJson<T>(path: string, body: unknown, headers?: Record<string, string>): Promise<T> {

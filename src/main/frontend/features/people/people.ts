@@ -116,6 +116,12 @@ export function mergePerson(sheetId: string, id: number, intoId: number, user: s
   return postJson<Person>(`${base(sheetId)}/${id}/merge`, { intoId }, asUser(user));
 }
 
+/** Transfers the person to another sheet by id (a steward only): they leave this sheet with their
+ *  grades, terms, contact, aliases and claims. */
+export function transferPerson(sheetId: string, id: number, toSheetId: string, user: string): Promise<void> {
+  return postJson<void>(`${base(sheetId)}/${id}/transfer`, { toSheetId }, asUser(user));
+}
+
 /** Names compared as the sheet compares them: trimmed, ignoring case. */
 export function compareNames(a: string, b: string): number {
   const x = a.trim().toLowerCase();

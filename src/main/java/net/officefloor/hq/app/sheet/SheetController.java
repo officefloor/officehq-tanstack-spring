@@ -47,6 +47,14 @@ public class SheetController {
         return SheetView.of(service.load(id, user.trim()));
     }
 
+    /** The sheet as the store holds it (a read: an id never used starts an empty sheet, as loading does). */
+    @org.springframework.web.bind.annotation.GetMapping("/{id}")
+    public SheetView get(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        return SheetView.of(service.load(id, user.trim()));
+    }
+
     @PostMapping("/{id}/today")
     public SheetView setToday(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String id,

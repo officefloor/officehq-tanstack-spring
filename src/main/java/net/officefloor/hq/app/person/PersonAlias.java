@@ -38,6 +38,8 @@ public class PersonAlias {
 
     public String getSheetId() { return sheetId; }
 
+    public void setSheetId(String sheetId) { this.sheetId = sheetId; }
+
     public Long getPersonId() { return personId; }
 
     public void setPersonId(Long personId) { this.personId = personId; }

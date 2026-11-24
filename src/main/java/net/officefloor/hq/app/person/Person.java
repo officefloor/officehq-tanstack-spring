@@ -91,6 +91,12 @@ public class Person {
 
     public String getSheetId() { return sheetId; }
 
+    /** Moves the person to another sheet (a transfer): their holds stay behind. */
+    public void moveToSheet(String sheetId) {
+        this.sheetId = sheetId;
+        this.holds.clear();
+    }
+
     public String getName() { return name; }
 
     public void setName(String name) { this.name = name; }

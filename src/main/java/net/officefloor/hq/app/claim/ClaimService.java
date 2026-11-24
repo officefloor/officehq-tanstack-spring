@@ -875,6 +875,15 @@ public class ClaimService {
      *  on (a from-date on or before the sheet's today) it is numbered within its period,
      *  {@code <period>-<n>} from 1 in each period, or {@code X-<n>} when in no period; otherwise it
      *  takes the sheet-wide number. The caller holds the sheet row locked, so numbers do not clash. */
+    public String nextNumberOn(Sheet sheet, String user, LocalDate date) {
+        return nextNumber(sheet, user, date);
+    }
+
+    /** Keeps each of the tags as used on the sheet (a claim brought in from another sheet). */
+    public void recordTagsOn(String sheetId, String tags) {
+        recordTagsUsed(sheetId, tags);
+    }
+
     private String nextNumber(Sheet sheet, String user, LocalDate date) {
         LocalDate from = sheet.getPeriodNumberingFrom();
         if (from == null || sheet.getToday().isBefore(from)) {

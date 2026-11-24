@@ -1,0 +1,230 @@
+package net.officefloor.hq.app.person;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimCommentRepository;
+import net.officefloor.hq.app.claim.ClaimLog;
+import net.officefloor.hq.app.claim.ClaimLogRepository;
+import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.claim.ClaimService;
+import net.officefloor.hq.app.claim.ClaimStatus;
+import net.officefloor.hq.app.period.Period;
+import net.officefloor.hq.app.period.PeriodRepository;
+import net.officefloor.hq.app.pool.PoolMemberRepository;
+import net.officefloor.hq.app.role.RoleService;
+import net.officefloor.hq.app.rollup.RollupService;
+import net.officefloor.hq.app.sheet.Sheet;
+import net.officefloor.hq.app.sheet.SheetService;
+import net.officefloor.hq.app.statement.StatementBindingRepository;
+import net.officefloor.hq.app.statement.StatementRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * Transferring a person to another sheet by id (a steward only). They arrive with every grade they
+ * were given (and its from-date), their terms, contact and aliases, and their claims with their status,
+ * dates, notes, tags, frozen figures and logs. Each claim that had a number takes the next number of the
+ * other sheet, in the order the claims were opened (by the sheet's today when each was opened, then as
+ * added); figures a statement bound are lost, statements are not carried, and neither are references,
+ * comments or settle batches. They leave this sheet entirely: patron links, pool memberships, watches,
+ * holds and closed periods' fixed figures for them are dropped.
+ */
+@Service
+public class PersonTransferService {
+
+    private final PersonRepository people;
+    private final SheetService sheets;
+    private final RoleService roles;
+    private final RollupService rollup;
+    private final Audit audit;
+    private final ClaimRepository claims;
+    private final ClaimService claimService;
+    private final ClaimLogRepository logs;
+    private final ClaimCommentRepository comments;
+    private final PersonAliasRepository aliases;
+    private final PatronRepository patrons;
+    private final PersonWatchRepository watches;
+    private final StatementRepository statements;
+    private final StatementBindingRepository bindings;
+    private final PoolMemberRepository poolMembers;
+    private final PeriodRepository periods;
+
+    public PersonTransferService(PersonRepository people, SheetService sheets, RoleService roles,
+            RollupService rollup, Audit audit, ClaimRepository claims, ClaimService claimService,
+            ClaimLogRepository logs, ClaimCommentRepository comments, PersonAliasRepository aliases,
+            PatronRepository patrons, PersonWatchRepository watches, StatementRepository statements,
+            StatementBindingRepository bindings, PoolMemberRepository poolMembers, PeriodRepository periods) {
+        this.people = people;
+        this.sheets = sheets;
+        this.roles = roles;
+        this.rollup = rollup;
+        this.audit = audit;
+        this.claims = claims;
+        this.claimService = claimService;
+        this.logs = logs;
+        this.comments = comments;
+        this.aliases = aliases;
+        this.patrons = patrons;
+        this.watches = watches;
+        this.statements = statements;
+        this.bindings = bindings;
+        this.poolMembers = poolMembers;
+        this.periods = periods;
+    }
+
+    /** Transfers the person to the other sheet and returns them as they are there. Refuses (409) anyone
+     *  but a steward of this sheet, a retired person, this sheet's own id, an archived other sheet, and
+     *  a name, alias or contact of theirs already on the other sheet; a refusal writes nothing. */
+    @Transactional
+    public Person transfer(String sheetId, String user, long id, String toSheetId) {
+        String to = toSheetId == null ? "" : toSheetId.strip();
+        if (!roles.isSteward(sheetId, user)) {
+            throw conflict("only a steward may transfer a person");
+        }
+        if (to.isEmpty() || !to.matches("[A-Za-z0-9_.-]{1,100}")) {
+            throw conflict("no such sheet");
+        }
+        if (to.equals(sheetId)) {
+            throw conflict("a person cannot be transferred to their own sheet");
+        }
+        if (roles.isArchived(to)) {
+            throw conflict("the other sheet is archived");
+        }
+        // Both sheet rows are locked, in id order, so two transfers cannot deadlock.
+        Sheet target;
+        if (sheetId.compareTo(to) < 0) {
+            sheets.lock(sheetId, user);
+            target = sheets.lock(to, user);
+        } else {
+            target = sheets.lock(to, user);
+            sheets.lock(sheetId, user);
+        }
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        if (person.isRetired()) {
+            throw conflict("a retired person cannot be transferred");
+        }
+        Long personId = person.getId();
+        List<PersonAlias> own = aliases.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .filter(a -> a.getPersonId().equals(personId)).toList();
+        List<String> names = new ArrayList<>();
+        names.add(person.getName());
+        own.forEach(a -> names.add(a.getAlias()));
+        for (String name : names) {
+            if (people.existsBySheetIdAndNameIgnoreCase(to, name.strip())
+                    || aliases.existsBySheetIdAndAliasIgnoreCase(to, name.strip())) {
+                throw conflict("name already in use on the other sheet");
+            }
+        }
+        if (person.getContact() != null && people.existsBySheetIdAndContact(to, person.getContact())) {
+            throw conflict("contact already in use on the other sheet");
+        }
+
+        RollupService.Snapshot beforeHere = rollup.snapshot(sheetId);
+        RollupService.Snapshot beforeThere = rollup.snapshot(to);
+
+        // Links on this sheet are dropped: patrons either way, pool memberships, watches, statements.
+        patrons.deleteAll(patrons.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .filter(p -> p.getPersonId().equals(personId) || p.getPatronId().equals(personId)).toList());
+        patrons.flush();
+        poolMembers.deleteAll(poolMembers.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .filter(m -> m.getPersonId().equals(personId)).toList());
+        poolMembers.flush();
+        watches.deleteAll(watches.findByPersonIdOrderByIdAsc(personId));
+        watches.flush();
+        bindings.deleteAll(bindings.findBySheetIdAndPersonId(sheetId, personId));
+        bindings.flush();
+        statements.deleteAll(statements.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId));
+        statements.flush();
+        for (Period period : periods.findBySheetIdOrderByFromDateAsc(sheetId)) {
+            Map<Long, BigDecimal> totals = period.getPersonTotals();
+            totals.remove(personId);
+        }
+        periods.flush();
+
+        // The claims: the order they were opened decides their new numbers.
+        List<Claim> moving = new ArrayList<>(claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId));
+        Map<Long, LocalDate> openedOn = new HashMap<>();
+        for (Claim claim : moving) {
+            List<ClaimLog> lines = logs.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claim.getId());
+            LocalDate opened = lines.stream().filter(l -> l.getStatus() == ClaimStatus.OPEN)
+                    .map(ClaimLog::getChangedOn).findFirst()
+                    .orElse(lines.stream().filter(l -> l.getStatus() != ClaimStatus.DRAFT)
+                            .map(ClaimLog::getChangedOn).findFirst().orElse(claim.getDate()));
+            openedOn.put(claim.getId(), opened);
+        }
+        Map<Long, String> oldNumbers = new HashMap<>();
+        moving.forEach(c -> oldNumbers.put(c.getId(), c.getNumber()));
+        Set<Long> claimIds = moving.stream().map(Claim::getId).collect(Collectors.toSet());
+        if (!claimIds.isEmpty()) {
+            comments.deleteAll(comments.findBySheetIdOrderByIdAsc(sheetId).stream()
+                    .filter(c -> claimIds.contains(c.getClaimId())).toList());
+            comments.flush();
+        }
+
+        // Listed on the other sheet in the order they were listed here, after its own claims.
+        moving.sort(Comparator.comparing(Claim::getListOrder).thenComparing(Claim::getId));
+        long order = claims.maxListOrder(to);
+        for (Claim claim : moving) {
+            claim.moveToSheet(to);
+            claim.setListOrder(++order);
+        }
+        claims.saveAllAndFlush(moving);
+        if (!claimIds.isEmpty()) {
+            logs.moveToSheet(claimIds, to);
+        }
+
+        // The person moves, with their grades, terms, contact and aliases.
+        person.moveToSheet(to);
+        people.saveAndFlush(person);
+        for (PersonAlias a : own) {
+            a.setSheetId(to);
+        }
+        aliases.saveAllAndFlush(own);
+
+        // Numbered claims take the other sheet's next numbers, in the order they were opened.
+        List<Claim> numbered = new ArrayList<>(moving.stream().filter(c -> oldNumbers.get(c.getId()) != null).toList());
+        numbered.sort(Comparator.comparing((Claim c) -> openedOn.get(c.getId())).thenComparing(Claim::getId));
+        Map<String, String> renumbered = new HashMap<>();
+        for (Claim claim : numbered) {
+            String fresh = claimService.nextNumberOn(target, user, claim.getDueBy());
+            renumbered.put(oldNumbers.get(claim.getId()), fresh);
+            claim.setNumber(fresh);
+            claims.saveAndFlush(claim);
+        }
+        // A correction, or a split, names its claim by the new number.
+        for (Claim claim : moving) {
+            if (claim.getCorrects() != null) {
+                claim.setCorrects(renumbered.getOrDefault(claim.getCorrects(), claim.getCorrects()));
+            }
+            if (claim.getSplitFrom() != null) {
+                claim.setSplitFrom(renumbered.getOrDefault(claim.getSplitFrom(), claim.getSplitFrom()));
+            }
+            claimService.recordTagsOn(to, claim.getTags());
+        }
+        claims.saveAllAndFlush(moving);
+
+        audit.recordChange("PERSON_TRANSFERRED sheet=" + sheetId + " by=" + user
+                + " name=" + person.getName() + " to=" + to);
+        rollup.recordMoves(sheetId, user, beforeHere);
+        audit.recordChange("PERSON_TRANSFERRED sheet=" + to + " by=" + user
+                + " name=" + person.getName() + " from=" + sheetId);
+        rollup.recordMoves(to, user, beforeThere);
+        return person;
+    }
+
+    private static ResponseStatusException conflict(String reason) {
+        return new ResponseStatusException(HttpStatus.CONFLICT, reason);
+    }
+}

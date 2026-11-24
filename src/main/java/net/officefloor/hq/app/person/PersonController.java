@@ -96,6 +96,9 @@ public class PersonController {
     /** The person to merge this one into. */
     public record MergeRequest(@NotNull Long intoId) {}
 
+    /** The id of the sheet to transfer the person to. */
+    public record TransferRequest(@Size(max = 200) String toSheetId) {}
+
     /** Another name for the person to go by; blank is refused. */
     public record AliasRequest(@NotBlank @Size(max = 200) String alias) {}
 
@@ -109,9 +112,11 @@ public class PersonController {
     private final SheetService sheets;
     private final BulkGradeService bulkGrade;
     private final PersonMergeService merges;
+    private final PersonTransferService transfers;
 
     public PersonController(PersonService service, SheetService sheets, BulkGradeService bulkGrade,
-            PersonMergeService merges) {
+            PersonMergeService merges, PersonTransferService transfers) {
+        this.transfers = transfers;
         this.merges = merges;
         this.service = service;
         this.sheets = sheets;
@@ -218,6 +223,17 @@ public class PersonController {
             @RequestBody @Valid MergeRequest body) {
         Person saved = merges.merge(sheetId, user.trim(), id, body.intoId());
         return view(sheetId, user.trim(), saved);
+    }
+
+    /** A steward transfers the person to another sheet by id; returns them as they are there. */
+    @PostMapping("/{id}/transfer")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void transfer(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid TransferRequest body) {
+        transfers.transfer(sheetId, user.trim(), id, body.toSheetId());
     }
 
     @PostMapping("/{id}/watch")

@@ -1,21 +1,14 @@
 import { HomeMain } from '../../slots/defs/homeMain';
-import { usePeople } from '../people/people';
 import { fromCents } from '../rates/rates';
-import { useSheetTotals } from '../claims/totals';
-import { useDescendantFigures } from './consolidated';
+import { useConsolidatedFigures } from './consolidated';
+import type { Figures } from './consolidated';
 
 // The consolidated figures over the sheet and all its descendants: the number of people, and the
-// due- and overdue-totals, each sheet's as that sheet shows it (its header), added up. A sheet
-// with no children shows its own figures.
+// due- and overdue-totals, each sheet's as that sheet shows it (its header, at its own today, as
+// the store holds it now), added up. A sheet with no children shows its own figures.
 function Consolidated({ sheetId }: { sheetId: string }) {
-  const people = usePeople(sheetId).data ?? [];
-  const own = useSheetTotals(sheetId);
-  const descendants = useDescendantFigures(sheetId).data;
-  const all = descendants === undefined ? undefined : [
-    { peopleCount: people.length, dueCents: own.dueCents, overdueCents: own.overdueCents },
-    ...descendants,
-  ];
-  const sum = (f: (x: { peopleCount: number; dueCents: bigint; overdueCents: bigint }) => bigint) =>
+  const all = useConsolidatedFigures(sheetId).data;
+  const sum = (f: (x: Figures) => bigint) =>
     all === undefined ? undefined : all.reduce((a, x) => a + f(x), 0n);
   const count = sum((x) => BigInt(x.peopleCount));
   const due = sum((x) => x.dueCents);

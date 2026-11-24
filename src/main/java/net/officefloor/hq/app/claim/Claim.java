@@ -149,6 +149,19 @@ public class Claim {
 
     public Long getPersonId() { return personId; }
 
+    /** Moves the claim to another sheet (a person's transfer): its references to this sheet's
+     *  numbering, settle batches and external references are left behind. */
+    public void moveToSheet(String sheetId) {
+        this.sheetId = sheetId;
+        this.number = null;
+        this.formerNumbers = "";
+        this.lockedBy = null;
+        this.settleBatch = null;
+        this.ref = null;
+        this.stated = false;
+        this.statedDue = null;
+    }
+
     public void setPersonId(Long personId) { this.personId = personId; }
 
     public Long getListOrder() { return listOrder; }

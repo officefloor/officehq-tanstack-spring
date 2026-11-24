@@ -6,7 +6,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
-import { GRADES, addAlias, mergePerson, showAliases, addPatron, bulkGradePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, cancelStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
+import { GRADES, addAlias, mergePerson, transferPerson, showAliases, addPatron, bulkGradePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, cancelStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
 import type { BulkGradeResult, Person, PersonInput } from './people';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
 import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
@@ -346,6 +346,10 @@ function People({ sheetId }: { sheetId: string }) {
               </td>
               <td>
                 <PersonMerge sheetId={sheetId} person={p} people={people.data ?? []} lastAction={lastAction[p.id]}
+                  onAction={(k) => takeAction(p.id, k)} />
+              </td>
+              <td>
+                <PersonTransfer sheetId={sheetId} person={p} lastAction={lastAction[p.id]}
                   onAction={(k) => takeAction(p.id, k)} />
               </td>
               <td>
@@ -908,6 +912,54 @@ function PersonMerge({ sheetId, person: p, people, lastAction, onAction }:
           {merge.error instanceof HttpError && merge.error.status === 409
             ? 'The person cannot be merged (only a steward may, not into themselves, and neither may be retired).'
             : 'The person could not be merged.'}
+        </span>
+      )}
+    </>
+  );
+}
+
+// Transfers a person to another sheet by its id (a steward only): they leave this list with their
+// grades, terms, contact, aliases and claims. The server refuses anyone else, a retired person, this
+// sheet's own id, or a name, alias or contact already on the other sheet, which shows the row's error.
+function PersonTransfer({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const [toSheet, setToSheet] = useState('');
+  const transfer = useMutation({
+    mutationFn: (to: string) => transferPerson(sheetId, p.id, to, user),
+    onSuccess: async () => {
+      setToSheet('');
+      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
+    },
+  });
+  return (
+    <>
+      <input
+        data-testid="person-transfer-to"
+        placeholder="Sheet id"
+        value={toSheet}
+        onChange={(e) => {
+          setToSheet(e.target.value);
+          transfer.reset();
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="person-transfer"
+        disabled={transfer.isPending}
+        onClick={() => {
+          onAction('transfer');
+          transfer.reset();
+          transfer.mutate(toSheet.trim());
+        }}
+      >
+        Transfer
+      </button>
+      {transfer.isError && lastAction === 'transfer' && (
+        <span data-testid="person-error" role="alert">
+          {transfer.error instanceof HttpError && transfer.error.status === 409
+            ? 'The person cannot be transferred (only a steward may, not a retired person, not to this sheet, and not where their name, alias or contact is already used).'
+            : 'The person could not be transferred.'}
         </span>
       )}
     </>
