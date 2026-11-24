@@ -143,11 +143,14 @@ public class SheetService {
     /** The consolidated figures over the sheet and its descendants: the people on them (people
      *  whose names or aliases match, as names are compared, counted once), and the due- and
      *  overdue-totals of every person on them added up, the single highest and single lowest
-     *  figure over the whole tree left out when three or more have one (plain, two decimals); per grade,
+     *  figure over the whole tree left out when three or more have one (plain, two decimals); the
+     *  settled-, open- and cut totals of every person on them added up, each trimmed the same way once
+     *  over the tree; per grade,
      *  the due-totals of the people on it (retired people left out, n/a adding nothing) added up; per status, the
      *  count of claims in it. */
     public record Consolidated(int people, String dueTotal, String overdueTotal,
-            java.util.Map<String, String> gradeDueTotals, java.util.Map<String, Integer> statusCounts) {
+            java.util.Map<String, String> gradeDueTotals, java.util.Map<String, Integer> statusCounts,
+            String settledTotal, String openTotal, String cutTotal) {
     }
 
     /** The consolidated figures as they stand now. */
@@ -170,6 +173,9 @@ public class SheetService {
         // aliases match (as names are compared) count as one person.
         java.util.List<java.math.BigDecimal> dueFigures = new java.util.ArrayList<>();
         java.util.List<java.math.BigDecimal> overdueFigures = new java.util.ArrayList<>();
+        java.util.List<java.math.BigDecimal> settledFigures = new java.util.ArrayList<>();
+        java.util.List<java.math.BigDecimal> openFigures = new java.util.ArrayList<>();
+        java.util.List<java.math.BigDecimal> cutFigures = new java.util.ArrayList<>();
         java.util.List<java.util.Set<String>> persons = new java.util.ArrayList<>();
         for (String sheet : withDescendants(id)) {
             RollupService.Snapshot figures = day == null ? rollup.snapshot(sheet) : rollup.snapshotAsOf(sheet, day);
@@ -178,6 +184,9 @@ public class SheetService {
                     dueFigures.add(f.due());
                 }
                 overdueFigures.add(f.overdue());
+                settledFigures.add(f.settledTotal());
+                openFigures.add(f.openTotal());
+                cutFigures.add(f.cutTotal());
                 java.util.Set<String> keys = new java.util.HashSet<>();
                 keys.add(nameKey(f.name()));
                 f.aliases().forEach(a -> keys.add(nameKey(a)));
@@ -203,7 +212,10 @@ public class SheetService {
         java.math.BigDecimal overdue = RollupService.trimmedSum(overdueFigures).setScale(2);
         java.util.Map<String, String> gradeDueTotals = new java.util.TreeMap<>();
         gradeDue.forEach((g, d) -> gradeDueTotals.put(g, d.setScale(2).toPlainString()));
-        return new Consolidated(count, due.toPlainString(), overdue.toPlainString(), gradeDueTotals, statusCounts);
+        return new Consolidated(count, due.toPlainString(), overdue.toPlainString(), gradeDueTotals, statusCounts,
+                RollupService.trimmedSum(settledFigures).setScale(2).toPlainString(),
+                RollupService.trimmedSum(openFigures).setScale(2).toPlainString(),
+                RollupService.trimmedSum(cutFigures).setScale(2).toPlainString());
     }
 
     /** The steward's dashboard counts over the sheet's descendants (the sheet itself left out):

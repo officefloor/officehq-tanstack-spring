@@ -2,7 +2,7 @@ import { SheetMain } from '../../slots/defs/sheetMain';
 import { PeopleHead, PersonRow } from '../../slots/defs/personRow';
 import type { Person } from '../people/people';
 import { usePeople } from '../people/people';
-import { showHundredths } from '../rates/rates';
+import { showHundredths, trimmedSum } from '../rates/rates';
 import { personCutTotal, usePools } from './pools';
 
 export { personCutTotal };
@@ -17,11 +17,11 @@ function PersonCutTotal({ sheetId, person }: { sheetId: string; user: string; pe
   return <td data-testid="person-cut-total">{showHundredths(personCutTotal(person.id, pools))}</td>;
 }
 
-/** The sheet's cut total: everyone's cut total added up. */
+/** The sheet's cut total: everyone's cut total added up, trimmed (see trimmedSum). */
 function CutTotal({ sheetId }: { sheetId: string; user: string }) {
   const people = usePeople(sheetId).data ?? [];
   const pools = usePools(sheetId).data ?? [];
-  const total = people.reduce((acc, p) => acc + personCutTotal(p.id, pools), 0n);
+  const total = trimmedSum(people.map((p) => personCutTotal(p.id, pools)));
   return (
     <section data-testid="cut-rollup">
       <p>

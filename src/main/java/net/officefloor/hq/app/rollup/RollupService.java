@@ -42,9 +42,12 @@ public class RollupService {
 
     /** A person's figures; {@code due} is null when n/a; {@code overdue} is the due (with late
      *  charges) of their counting claims that are overdue; {@code aliases} the other names they
-     *  are found by. */
+     *  are found by; {@code settledTotal} and {@code openTotal} the figures of their counting
+     *  claims (their own part, and their parts of claims shared with them) that are SETTLED
+     *  (corrections included) and OPEN or PENDING; {@code cutTotal} their cut total (0.00 for none). */
     public record Figures(String name, BigDecimal claimed, BigDecimal due, BigDecimal overdue,
-            List<String> aliases, BigDecimal settled, int overdueCount) {
+            List<String> aliases, BigDecimal settled, int overdueCount, BigDecimal settledTotal,
+            BigDecimal openTotal, BigDecimal cutTotal) {
 
         /** The person's score: their settled figure (SETTLED claims that correct nothing) divided by 100, minus 5 for every overdue
          *  claim of theirs that counts, rounded half to even to a whole number. */
@@ -155,6 +158,8 @@ public class RollupService {
         // counts for its own person, and of a SETTLED one that corrects nothing (the score's figure).
         Map<Long, BigDecimal> heldDue = new java.util.HashMap<>();
         Map<Long, BigDecimal> heldSettled = new java.util.HashMap<>();
+        Map<Long, BigDecimal> heldSettledAll = new java.util.HashMap<>();
+        Map<Long, BigDecimal> heldOpen = new java.util.HashMap<>();
         Map<Claim, Map<Long, BigDecimal>> partsOf = new java.util.IdentityHashMap<>();
         Map<Long, Person> peopleById = new java.util.HashMap<>();
         for (Person p : sheetPeople) {
@@ -180,6 +185,11 @@ public class RollupService {
                         continue;
                     }
                     heldDue.merge(h.getKey(), part, BigDecimal::add);
+                    if (c.getStatus() == ClaimStatus.SETTLED) {
+                        heldSettledAll.merge(h.getKey(), part, BigDecimal::add);
+                    } else if (c.getStatus() == ClaimStatus.OPEN || c.getStatus() == ClaimStatus.PENDING) {
+                        heldOpen.merge(h.getKey(), part, BigDecimal::add);
+                    }
                     if (c.getStatus() == ClaimStatus.SETTLED && c.getCorrects() == null) {
                         heldSettled.merge(h.getKey(), part, BigDecimal::add);
                     }
@@ -192,6 +202,8 @@ public class RollupService {
             BigDecimal due = ZERO;
             BigDecimal overdue = ZERO;
             BigDecimal settled = ZERO;
+            BigDecimal settledAll = ZERO;
+            BigDecimal open = ZERO;
             int overdueCount = 0;
             boolean anyFigure = false;
             for (Claim c : byPerson.getOrDefault(p.getId(), List.of())) {
@@ -214,6 +226,11 @@ public class RollupService {
                     BigDecimal own = Claim.ownPart(withLate, partsOf.getOrDefault(c, Map.of()));
                     due = due.add(own);
                     anyFigure = true;
+                    if (c.getStatus() == ClaimStatus.SETTLED) {
+                        settledAll = settledAll.add(own);
+                    } else if (c.getStatus() == ClaimStatus.OPEN || c.getStatus() == ClaimStatus.PENDING) {
+                        open = open.add(own);
+                    }
                     // The score's settled figure leaves out corrections.
                     if (c.getStatus() == ClaimStatus.SETTLED && c.getCorrects() == null) {
                         settled = settled.add(own);
@@ -231,10 +248,14 @@ public class RollupService {
                 anyFigure = true;
             }
             settled = settled.add(heldSettled.getOrDefault(p.getId(), ZERO));
+            settledAll = settledAll.add(heldSettledAll.getOrDefault(p.getId(), ZERO));
+            open = open.add(heldOpen.getOrDefault(p.getId(), ZERO));
+            BigDecimal cut = cutTotals.getOrDefault(p.getId(), ZERO);
             // The due-total is held to the sheet's cap less the person's cut total; n/a is not capped.
             BigDecimal personDue = rate.isEmpty() && !anyFigure ? null : capped(sheet, due, cutTotals.get(p.getId()));
             figures.put(p.getId(), new Figures(p.getName(), claimed.setScale(2), personDue,
-                    overdue.setScale(2), p.getAliases(), settled, overdueCount));
+                    overdue.setScale(2), p.getAliases(), settled, overdueCount, settledAll.setScale(2),
+                    open.setScale(2), cut.setScale(2)));
             overdueFigures.add(overdue);
             claimedTotal = claimedTotal.add(claimed);
             if (personDue != null) {

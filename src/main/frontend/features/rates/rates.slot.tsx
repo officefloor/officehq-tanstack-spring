@@ -435,17 +435,13 @@ function PersonOpenTotal({ sheetId, user, person }: { sheetId: string; user: str
   return <td data-testid="person-open-total">{showHundredths(split(person).open)}</td>;
 }
 
-/** The sheet's settled-total and open-total: everyone's figure added up, not trimmed. */
+/** The sheet's settled-total and open-total: everyone's figure added up, trimmed (see trimmedSum). */
 function SplitTotals({ sheetId, user }: { sheetId: string; user: string }) {
   const people = usePeople(sheetId);
   const split = usePersonSplit(sheetId, user);
-  let settled = 0n;
-  let open = 0n;
-  for (const p of people.data ?? []) {
-    const s = split(p);
-    settled += s.settled;
-    open += s.open;
-  }
+  const splits = (people.data ?? []).map((p) => split(p));
+  const settled = trimmedSum(splits.map((s) => s.settled));
+  const open = trimmedSum(splits.map((s) => s.open));
   return (
     <section data-testid="split-rollup">
       <p>

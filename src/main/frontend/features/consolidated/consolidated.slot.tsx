@@ -8,13 +8,17 @@ import { STATUSES } from '../summary/summary.slot';
 /** The consolidated figures: the people (matching names or aliases counted once), and the due- and
  *  overdue-totals of every person on the tree added up, trimmed once over the whole tree
  *  (plain, two decimals); per grade, the due-totals of the people on it (retired left out) added
- *  up (a grade nobody holds is absent); per status, the count of claims in it. */
+ *  up (a grade nobody holds is absent); per status, the count of claims in it; and the settled-,
+ *  open- and cut totals of every person on the tree added up, each trimmed once over the tree. */
 type Consolidation = {
   people: number;
   dueTotal: string;
   overdueTotal: string;
   gradeDueTotals: Record<string, string>;
   statusCounts: Record<string, number>;
+  settledTotal: string;
+  openTotal: string;
+  cutTotal: string;
 };
 
 const isConsolidated = (key: readonly unknown[]) => key[0] === 'sheet' && key[2] === 'consolidated';
@@ -48,7 +52,12 @@ function Consolidated({ sheetId }: { sheetId: string; user: string }) {
         <strong data-testid="consolidated-people-count">{figures ? figures.people : ''}</strong>, due total:{' '}
         <strong data-testid="consolidated-due-total">{figures ? figures.dueTotal : ''}</strong>, overdue
         total:{' '}
-        <strong data-testid="consolidated-overdue-total">{figures ? figures.overdueTotal : ''}</strong>
+        <strong data-testid="consolidated-overdue-total">{figures ? figures.overdueTotal : ''}</strong>, settled
+        total:{' '}
+        <strong data-testid="consolidated-settled-total">{figures ? figures.settledTotal : ''}</strong>, open
+        total:{' '}
+        <strong data-testid="consolidated-open-total">{figures ? figures.openTotal : ''}</strong>, cut total:{' '}
+        <strong data-testid="consolidated-cut-total">{figures ? figures.cutTotal : ''}</strong>
       </p>
       <table data-testid="consolidated-grades">
         <thead>
