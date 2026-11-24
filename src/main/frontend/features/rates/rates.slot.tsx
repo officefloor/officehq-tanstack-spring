@@ -16,7 +16,7 @@ import { useLate, withLate } from '../terms/terms';
 import type { Late } from '../terms/terms';
 import { NA, PCT, capped, claimDue, countingFigure, hundredths, rateOnChain, ratesKey, showDue, showHundredths, trimmedSum, useCap, type Cap, useFloor, useRateChain, useRateOn, useRates } from './rates';
 import type { FloorOn } from './rates';
-import type { Rate, RateOn } from './rates';
+import type { Rate, RateOn, Rounding, RoundsBy } from './rates';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { useShowsColumn } from '../columns/columns';
 
@@ -309,9 +309,41 @@ export function sharePart(due: bigint, share: string): bigint {
   return neg ? -q : q;
 }
 
+/** Round a whole number divided by a power-of-ten divisor, the given way (symmetric about zero). */
+function roundDiv(n: bigint, d: bigint, rounding: Rounding): bigint {
+  const a = n < 0n ? -n : n;
+  let q = a / d;
+  const r = a % d;
+  if (r * 2n > d || (r * 2n === d && (rounding === 'up' || q % 2n === 1n))) q += 1n;
+  return n < 0n ? -q : q;
+}
+
+/** Each holder's part of a shared claim (hundredths), by person id, in the order shared. A settled
+ *  claim keeps its parts as frozen: each holder's part of its frozen figure (`figure`). Otherwise a
+ *  holder's part is the claim's amount times their share / 100, times the rate of the holder's own
+ *  grade in force on the claim's date, / 100, rounded like the claim; null when their grade has no
+ *  rate there (the part is 0.00, and no figure of theirs). */
+export function holderParts(c: Claim, figure: bigint, people: Person[], rate: RateOn,
+  roundsBy: RoundsBy): Map<number, bigint | null> {
+  const out = new Map<number, bigint | null>();
+  for (const h of c.shares ?? []) {
+    if (c.settledDue !== null) {
+      out.set(h.personId, sharePart(figure, h.share));
+      continue;
+    }
+    const holder = people.find((p) => p.id === h.personId);
+    const pct = holder ? rate(gradeOn(holder, c.date), c.date, c) : undefined;
+    // hundredths × hundredths × hundredths, / 100 twice for the percents: back to hundredths by / 10^8.
+    out.set(h.personId, pct === undefined ? null
+      : roundDiv(hundredths(c.amount) * hundredths(h.share) * hundredths(pct), 100000000n, roundsBy(c)));
+  }
+  return out;
+}
+
 /** The figures (with late charges) a person counts, each with its claim: of their own claims that
  *  count, the due less the parts of the people it is shared with; of the claims shared with them
- *  that count for their own person, their part. A claim with no figure adds nothing. */
+ *  that count for their own person, their part (see `holderParts`). A claim with no figure, or a
+ *  part with no rate, adds nothing. */
 export function personParts(person: Person, claims: Claim[], people: Person[], rate: RateOn, floor: FloorOn,
   late: Late): { claim: Claim; figure: bigint }[] {
   const out: { claim: Claim; figure: bigint }[] = [];
@@ -321,7 +353,11 @@ export function personParts(person: Person, claims: Claim[], people: Person[], r
       if (!countsFor(c, person)) continue;
       const figure = withLate(c, countingFigure(c, person, rate, late.roundsBy), late, floor);
       if (figure === null) continue;
-      out.push({ claim: c, figure: shares.reduce((own, h) => own - sharePart(figure, h.share), figure) });
+      let own = figure;
+      for (const part of holderParts(c, figure, people, rate, late.roundsBy).values()) {
+        if (part !== null) own -= part;
+      }
+      out.push({ claim: c, figure: own });
       continue;
     }
     const held = shares.find((h) => h.personId === person.id);
@@ -330,7 +366,9 @@ export function personParts(person: Person, claims: Claim[], people: Person[], r
     if (!owner || !countsFor(c, owner)) continue;
     const figure = withLate(c, countingFigure(c, owner, rate, late.roundsBy), late, floor);
     if (figure === null) continue;
-    out.push({ claim: c, figure: sharePart(figure, held.share) });
+    const part = holderParts(c, figure, people, rate, late.roundsBy).get(person.id);
+    if (part === null || part === undefined) continue;
+    out.push({ claim: c, figure: part });
   }
   return out;
 }

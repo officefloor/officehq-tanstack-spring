@@ -170,6 +170,12 @@ public class StatementService {
         return saved;
     }
 
+    /** The rate of each holder of a claim, by person id: their own grade's on the claim's date. */
+    private java.util.function.Function<Long, Optional<Rate>> holderRate(String sheetId, Claim c) {
+        return id -> people.findByIdAndSheetId(id, sheetId)
+                .flatMap(h -> rates.forClaim(sheetId, h.gradeOn(c.getDate()), c));
+    }
+
     private Statement takeNow(String sheetId, String user, long personId) {
         // Statements and status changes on a sheet take turns, so the claims are read as they stand.
         sheets.lock(sheetId, user);
@@ -200,7 +206,8 @@ public class StatementService {
             counted++;
             if (figure != null) {
                 // A shared claim's own person counts its due less its holders' parts.
-                total = total.add(c.ownPart(due));
+                total = total.add(Claim.ownPart(due, c.parts(due, holderRate(sheetId, c),
+                        RollupService.rounding(Optional.of(sheet), c, personClaims))));
                 anyFigure = true;
             }
         }
@@ -219,8 +226,12 @@ public class StatementService {
             String grade = owner.get().gradeOn(c.getDate());
             BigDecimal figure = figure(c, rates.forClaim(sheetId, grade, c), RollupService.rounding(Optional.of(sheet), c, all));
             if (figure != null) {
-                total = total.add(Claim.partOf(sheet.dueOf(c, grade, figure), held.get().share()));
-                anyFigure = true;
+                BigDecimal part = c.parts(sheet.dueOf(c, grade, figure), holderRate(sheetId, c),
+                        RollupService.rounding(Optional.of(sheet), c, all)).get(personId);
+                if (part != null) {
+                    total = total.add(part);
+                    anyFigure = true;
+                }
             }
         }
         BigDecimal dueTotal = rate.isEmpty() && !anyFigure ? null : sheet.capped(total, poolViews.cutTotals(sheetId, null).get(personId));

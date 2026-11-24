@@ -210,11 +210,35 @@ public class Claim {
         return due.multiply(share).divide(BigDecimal.valueOf(100)).setScale(2, java.math.RoundingMode.HALF_EVEN);
     }
 
-    /** The part of a due its own person keeps: the due less every holder's part. */
-    public BigDecimal ownPart(BigDecimal due) {
-        BigDecimal own = due;
+    /**
+     * Each holder's part of the claim (by person id, in the order shared). A settled claim keeps its
+     * parts as frozen: each holder's part of its frozen due ({@link #partOf}). Otherwise a holder's
+     * part is the claim's amount times their share / 100, times the rate of the holder's own grade
+     * in force on the claim's date ({@code holderRate}), / 100, rounded {@code rounding}; null when
+     * their grade has no rate (the part is then 0.00, and no figure of theirs).
+     */
+    public java.util.Map<Long, BigDecimal> parts(BigDecimal due,
+            java.util.function.Function<Long, java.util.Optional<net.officefloor.hq.app.rate.Rate>> holderRate,
+            java.math.RoundingMode rounding) {
+        java.util.Map<Long, BigDecimal> out = new java.util.LinkedHashMap<>();
         for (Share s : getShareList()) {
-            own = own.subtract(partOf(due, s.share()));
+            if (settledDue != null) {
+                out.put(s.personId(), partOf(due, s.share()));
+            } else {
+                BigDecimal held = amount.multiply(s.share()).movePointLeft(2);
+                out.put(s.personId(), holderRate.apply(s.personId()).map(r -> r.dueOn(held, rounding)).orElse(null));
+            }
+        }
+        return out;
+    }
+
+    /** The part of a due its own person keeps: the due less every holder's part (see {@link #parts}). */
+    public static BigDecimal ownPart(BigDecimal due, java.util.Map<Long, BigDecimal> parts) {
+        BigDecimal own = due;
+        for (BigDecimal part : parts.values()) {
+            if (part != null) {
+                own = own.subtract(part);
+            }
         }
         return own;
     }
