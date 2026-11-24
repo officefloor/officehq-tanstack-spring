@@ -1,0 +1,64 @@
+{
+  "checkpoint": 189,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp189_default-grade",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet has a default grade (settings, one of the grades, blank means A, not dated;\nSETTING_CHANGED key=default-grade value=<grade>; anything else is refused). The quick-add bar gives\na new person that grade, and an import line with a blank grade uses it. Changing it changes no\none.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet has a default grade (settings, one of the grades, blank means A, not dated;\nSETTING_CHANGED key=default-grade value=<grade>; anything else is refused). The quick-add bar gives\na new person that grade, and an import line with a blank grade uses it. Changing it changes no\none.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "70e540f6f9c8a2d85135ba29697678c039acb1ca",
+  "reset_sha": "",
+  "preagent_sha": "625a22be2b28e755ef0ebd75038b70bff0966dc5",
+  "prev_sha": "625a22be2b28e755ef0ebd75038b70bff0966dc5",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.760779,
+    "input_tokens": 34,
+    "output_tokens": 8401,
+    "cache_read_tokens": 725555,
+    "cache_creation_tokens": 55939,
+    "num_turns": 17,
+    "duration_ms": 228866,
+    "duration_api_ms": 78219,
+    "model": "claude-opus-5-5",
+    "session_id": "4445f8f7-f1ed-4550-9e28-0068c533b269",
+    "stop_reason": "success",
+    "result_text": "The sheet now has a default grade setting, and all 4 tests pass when I run `bin/e2e`.\n\n**What it does**\n- **Setting:** a new \"Default grade\" field in Settings accepts A, B, C or blank, and blank means A. It isn't dated: a new value replaces the old one. Saving writes `SETTING_CHANGED ... key=default-grade value=<grade>`; when it's blank the line ends in `value=`. Any other value, such as D, is refused by both the form and the server, shows `settings-error`, and writes nothing.\n- **Quick-add bar:** a new person gets the sheet's default grade instead of the fixed A they used to get.\n- **Import:** a line with a blank grade (e.g. `Ben,`) uses the default grade. A line that gives a grade keeps it.\n- **Changing the setting changes no one:** it only applies when someone is added, so existing people keep their grade.\n\n**Where the changes are**\n- **Server:**\n  - `Sheet.java` defines the key and how the value is read.\n  - `RoleService`/`RoleController` handle saving, validation and the audit line. The endpoint is `PUT /settings/default-grade`, and the value is shown in the settings data.\n  - `QuickAddService` and `ImportPeopleService` apply the default.\n- **Front end:** `settings.ts` and `settings.slot.tsx` hold the field (`setting-default-grade`) and the value in force (`setting-default-grade-current`).\n- **No database migration:** the value goes in the existing general settings table.\n\n**One choice for you:** a blank grade on an import line that matches someone already on the sheet also uses the default. So an import can change that existing person's grade to the default. The tests only cover new people. If you'd rather such a line keep the person's current grade, it's a one-line change in `ImportPeopleService`.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.760779,
+        "num_turns": 17,
+        "duration_ms": 228866,
+        "duration_api_ms": 78219,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp189.agent.jsonl",
+  "agent_diff_file": "cp189.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
