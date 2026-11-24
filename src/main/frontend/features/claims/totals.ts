@@ -5,7 +5,7 @@ import type { Rate } from '../rates/rates';
 import { useSheetToday } from '../sheet/sheet';
 import { capCents, floorCents, lateTerms as lateTermsOf, useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
 import type { Settings } from '../settings/settings';
-import { cappedCents, claimDueCents, counts, overdue, personDueCents, settledOpenCents, useClaims, useSheetTags } from './claims';
+import { agedDueCents, cappedCents, claimDueCents, counts, overdue, personDueCents, settledOpenCents, useClaims, useSheetTags } from './claims';
 import type { Claim } from './claims';
 
 /** Every claim status, in the order shown. */
@@ -74,11 +74,16 @@ export function useSheetTotals(sheetId: string) {
   // Everyone's settled- and open-totals simply added up (not trimmed).
   let settledCents = 0n;
   let openCents = 0n;
+  // Everyone's age buckets (0–30, 31–60, 61+ days) simply added up (not trimmed).
+  const agedCents: [bigint, bigint, bigint] = [0n, 0n, 0n];
   for (const p of people) {
-    const split = settledOpenCents(claims.filter((c) => c.personId === p.id),
-      (c) => claimDueCents(c, rates, p.grades, floor, lateTerms));
+    const own = claims.filter((c) => c.personId === p.id);
+    const dueOf = (c: Claim) => claimDueCents(c, rates, p.grades, floor, lateTerms);
+    const split = settledOpenCents(own, dueOf);
     settledCents += split.settled;
     openCents += split.open;
+    const aged = agedDueCents(own, today, dueOf);
+    for (let i = 0; i < 3; i++) agedCents[i] += aged[i];
   }
   // Per tag ever used on the sheet: the dues of the claims that count which carry it, or whose
   // person carries it (once each; a claim with several tags counts in each); a claim with no figure
@@ -101,7 +106,7 @@ export function useSheetTotals(sheetId: string) {
   }));
   // The claims that count in the claimed-total: a hold does not take a claim out of it.
   const claimedOnes = claimedClaims(allClaims, people, today);
-  return { claims, claimedClaims: claimedOnes, tagDues, monthDues, dueCents, settledCents, openCents, overdueCount: late.count, overdueCents };
+  return { claims, claimedClaims: claimedOnes, tagDues, monthDues, dueCents, settledCents, openCents, agedCents, overdueCount: late.count, overdueCents };
 }
 
 /** Whether the two names are the same as names are compared: trimmed, ignoring case. */

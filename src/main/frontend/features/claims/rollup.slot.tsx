@@ -32,6 +32,11 @@ function ClaimsRollup({ sheetId }: { sheetId: string }) {
         Settled total: <strong data-testid="rollup-settled-total"><Fig v={fromCents(totals.settledCents)} /></strong>
         {' · '}Open total: <strong data-testid="rollup-open-total"><Fig v={fromCents(totals.openCents)} /></strong>
       </p>
+      <p>
+        Aged 0–30: <strong data-testid="rollup-aged-0-30"><Fig v={fromCents(totals.agedCents[0])} /></strong>
+        {' · '}31–60: <strong data-testid="rollup-aged-31-60"><Fig v={fromCents(totals.agedCents[1])} /></strong>
+        {' · '}61+: <strong data-testid="rollup-aged-61"><Fig v={fromCents(totals.agedCents[2])} /></strong>
+      </p>
       <ul data-testid="tag-totals">
         {totals.tagDues.map((t) => (
           <li key={t.tag}>

@@ -48,9 +48,8 @@ public class PersonController {
                     aliases, clashing, p.getTransferredFrom(),
                     p.getTags().isEmpty() ? List.of() : List.of(p.getTags().split(",")),
                     p.getSnapshots().stream().map(SnapshotView::of).toList(),
-                    s.all().stream()
-                            .sorted(java.util.Comparator.comparing(Statement::getTakenOn).thenComparing(Statement::getId))
-                            .map(StatementLineView::of).toList(),
+                    // In the order taken.
+                    s.all().stream().map(StatementLineView::of).toList(),
                     p.getFlagReason(), p.getFlagUntil());
         }
 
