@@ -63,6 +63,24 @@ public class PeriodController {
         return PeriodView.of(service.add(sheetId, user.trim(), body.name(), body.from(), body.to()));
     }
 
+    /** The generate form: the from-date may be missing (the sheet's today), the to-date is required. */
+    public record GenerateRequest(LocalDate from, @NotNull LocalDate to) {}
+
+    /** How many monthly periods were made. */
+    public record GenerateView(int count, List<PeriodView> periods) {}
+
+    /** Generates one period per calendar month between the dates; refused (400) when the to-date
+     *  is before the from-date. */
+    @PostMapping("/generate")
+    public GenerateView generate(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid GenerateRequest body) {
+        List<PeriodView> made = service.generate(sheetId, user.trim(), body.from(), body.to()).stream()
+                .map(PeriodView::of).toList();
+        return new GenerateView(made.size(), made);
+    }
+
     /** Closes the period, fixing its due-total; refused (409) when it is already closed. */
     @PostMapping("/{id}/close")
     public PeriodView close(

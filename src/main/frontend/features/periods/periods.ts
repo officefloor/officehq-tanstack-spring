@@ -28,6 +28,18 @@ export function addPeriod(sheetId: string, p: PeriodInput, user: string): Promis
   return postJson<Period>(base(sheetId), { name: p.name, from: blank(p.from), to: blank(p.to) }, asUser(user));
 }
 
+/** What the generate form submits; a blank from-date takes the sheet's today (decided by the server). */
+export type GenerateInput = { from: string; to: string };
+export type Generated = { count: number; periods: Period[] };
+
+/** Generates one period per calendar month from the from-date's month to the to-date's month,
+ *  skipping a month whose name is taken or whose days overlap a period; the server refuses a
+ *  to-date before the from-date. */
+export function generatePeriods(sheetId: string, g: GenerateInput, user: string): Promise<Generated> {
+  const blank = (v: string) => (v.trim() === '' ? null : v.trim());
+  return postJson<Generated>(`${base(sheetId)}/generate`, { from: blank(g.from), to: blank(g.to) }, asUser(user));
+}
+
 /** Closes the period, fixing its due-total; the server refuses a period already closed. */
 export function closePeriod(sheetId: string, id: number, user: string): Promise<Period> {
   return postJson<Period>(`${base(sheetId)}/${id}/close`, {}, asUser(user));

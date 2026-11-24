@@ -68,6 +68,34 @@ public class PeriodService {
         return saved;
     }
 
+    /** Generates one period per calendar month from the from-date's month (null: the sheet's today)
+     *  to the to-date's month, each from the first to the last day of its month and named yyyy-mm.
+     *  A month whose name is already a period, or whose days overlap a period, is left out; the
+     *  others are still made. Refused when the to-date is before the from-date. Returns those made. */
+    @Transactional
+    public List<Period> generate(String sheetId, String user, LocalDate from, LocalDate to) {
+        sheets.lock(sheetId, user);
+        LocalDate start = from != null ? from : sheets.today(sheetId, user);
+        if (to.isBefore(start)) {
+            throw refused("the to-date must be on or after the from-date");
+        }
+        List<Period> made = new java.util.ArrayList<>();
+        java.time.YearMonth last = java.time.YearMonth.from(to);
+        for (java.time.YearMonth m = java.time.YearMonth.from(start); !m.isAfter(last); m = m.plusMonths(1)) {
+            String name = String.format("%04d-%02d", m.getYear(), m.getMonthValue());
+            LocalDate first = m.atDay(1);
+            LocalDate end = m.atEndOfMonth();
+            if (periods.existsBySheetIdAndNameIgnoreCase(sheetId, name) || periods.overlaps(sheetId, first, end)) {
+                continue;
+            }
+            Period saved = periods.saveAndFlush(new Period(sheetId, name, first, end));
+            audit.recordChange("PERIOD_ADDED sheet=" + sheetId + " by=" + user + " period=" + saved.getName()
+                    + " from=" + saved.getFromDate() + " to=" + saved.getToDate());
+            made.add(saved);
+        }
+        return made;
+    }
+
     /** Closes the period, fixing every person's due-total for it as it stands now (the due of their
      *  counted claims dated in it) and the period's due-total: their sum. Refused when the period is already closed. */
     @Transactional

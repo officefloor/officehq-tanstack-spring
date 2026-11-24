@@ -7,7 +7,7 @@ import { usePeople } from '../people/people';
 import { fromCents, useRates } from '../rates/rates';
 import { useFloorCents, useLateTerms } from '../settings/settings';
 import { useClaims } from '../claims/claims';
-import { addPeriod, closePeriod, reopenPeriod, periodDueCents, periodsKey, usePeriods, type Period, type PeriodInput } from './periods';
+import { addPeriod, generatePeriods, closePeriod, reopenPeriod, periodDueCents, periodsKey, usePeriods, type Period, type PeriodInput, type GenerateInput } from './periods';
 
 const EMPTY: PeriodInput = { name: '', from: '', to: '' };
 
@@ -34,6 +34,17 @@ function Periods({ sheetId }: { sheetId: string }) {
     },
   });
   const submitOnce = useSubmitOnce();
+  const [gen, setGen] = useState<GenerateInput>({ from: '', to: '' });
+  const generate = useMutation({
+    mutationFn: (g: GenerateInput) => generatePeriods(sheetId, g, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+    },
+  });
+  const changeGen = (patch: Partial<GenerateInput>) => {
+    setGen((g) => ({ ...g, ...patch }));
+    generate.reset();
+  };
 
   const change = (patch: Partial<PeriodInput>) => {
     setForm((f) => ({ ...f, ...patch }));
@@ -73,6 +84,34 @@ function Periods({ sheetId }: { sheetId: string }) {
         {save.isError && (
           <span data-testid="period-form-error" role="alert">
             A period needs a name not already on the sheet, a to-date on or after its from-date, and no overlap with another period.
+          </span>
+        )}
+      </form>
+      <form
+        data-testid="period-generate-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          // One period per calendar month, named yyyy-mm; a month already named or overlapping a
+          // period is left out. The server refuses a to-date before the from-date.
+          generate.reset();
+          generate.mutate(gen);
+        }}
+      >
+        <label>
+          Generate from{' '}
+          <input data-testid="period-generate-from" type="date" value={gen.from} onChange={(e) => changeGen({ from: e.target.value })} />
+        </label>{' '}
+        <label>
+          to{' '}
+          <input data-testid="period-generate-to" type="date" value={gen.to} onChange={(e) => changeGen({ to: e.target.value })} />
+        </label>{' '}
+        <button type="submit" data-testid="period-generate" disabled={generate.isPending}>
+          Generate monthly periods
+        </button>{' '}
+        Made: <span data-testid="period-generated">{generate.isSuccess ? String(generate.data.count) : ''}</span>
+        {generate.isError && (
+          <span data-testid="period-generate-error" role="alert">
+            The to-date must be on or after the from-date.
           </span>
         )}
       </form>
