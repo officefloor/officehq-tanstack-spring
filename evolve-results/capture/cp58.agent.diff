@@ -1,0 +1,412 @@
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index b2d42fbb..048612a5 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -6,7 +6,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
+ import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
+ import { useCurrentUser } from '../session/session';
+ import { useSheetToday } from '../sheet/sheet';
+-import { GRADES, addPatron, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, addHold, updatePerson, usePeople } from './people';
++import { GRADES, addPatron, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
+ import type { Person, PersonInput } from './people';
+ import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
+ import { bulkOpenClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, pasteClaims, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
+@@ -15,7 +15,7 @@ import { PersonClaims } from '../claims/PersonClaims';
+ import { fromCents, showDue, useRates } from '../rates/rates';
+ import { personPeriodDueCents, usePeriods } from '../periods/periods';
+ 
+-/** The row's last action taken (hold, retire or statement): only its error shows, so taking the
++/** The row’s last action taken (hold, watch, retire or statement): only its error shows, so taking the
+  *  next action on a row removes the error an earlier one left. */
+ type RowAction = { lastAction: string | undefined; onAction: (key: string) => void };
+ 
+@@ -211,6 +211,7 @@ function People({ sheetId }: { sheetId: string }) {
+             <th>Hold</th>
+             <th>Patrons</th>
+             <th>Backing</th>
++            <th>Watched</th>
+             <th />
+             <th>Retire</th>
+             <th>Statements</th>
+@@ -257,6 +258,9 @@ function People({ sheetId }: { sheetId: string }) {
+               <td data-testid="person-backing">
+                 {fromCents(p.patronIds.reduce((sum, id) => sum + (dueById.get(id) ?? 0n), 0n))}
+               </td>
++              <td>
++                <PersonWatch sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
++              </td>
+               <td>
+                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>
+                   Edit
+@@ -499,6 +503,41 @@ function PasteClaims({ sheetId }: { sheetId: string }) {
+   );
+ }
+ 
++// Starts or stops the signed-in user watching a person: a watcher is notified when one of the
++// person's claims is settled, approved or re-settled.
++function PersonWatch({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
++  const [user] = useCurrentUser();
++  const queryClient = useQueryClient();
++  const watch = useMutation({
++    mutationFn: (on: boolean) => watchPerson(sheetId, p.id, on, user),
++    onSuccess: async () => {
++      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
++    },
++  });
++  return (
++    <>
++      <span data-testid="person-watched">{p.watched ? 'yes' : 'no'}</span>{' '}
++      <button
++        type="button"
++        data-testid="person-watch"
++        disabled={watch.isPending}
++        onClick={() => {
++          onAction('watch');
++          watch.reset();
++          watch.mutate(!p.watched);
++        }}
++      >
++        {p.watched ? 'Unwatch' : 'Watch'}
++      </button>
++      {watch.isError && lastAction === 'watch' && (
++        <span data-testid="person-error" role="alert">
++          The watch could not be changed.
++        </span>
++      )}
++    </>
++  );
++}
++
+ // Retires a person from a date (blank: the sheet's today). Claims dated after it are then refused;
+ // a retired person leaves the list unless "show retired" is on, but their claims keep counting.
+ function PersonRetire({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index 8084b6bd..384bf9b9 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -27,6 +27,8 @@ export type Person = {
+   holds: Hold[];
+   /** The ids of the people they have named as patrons, in the order named. */
+   patronIds: number[];
++  /** Whether the signed-in user watches them. */
++  watched: boolean;
+ };
+ /** A hold on a person, from its from-date to its to-date (YYYY-MM-DD, both inclusive; null: no end). */
+ export type Hold = { from: string; to: string | null };
+@@ -83,6 +85,11 @@ export function addPatron(sheetId: string, id: number, patronId: number, user: s
+   return postJson<Person>(`${base(sheetId)}/${id}/patrons`, { patronId }, asUser(user));
+ }
+ 
++/** Starts (on) or stops the signed-in user watching the person. */
++export function watchPerson(sheetId: string, id: number, on: boolean, user: string): Promise<Person> {
++  return postJson<Person>(`${base(sheetId)}/${id}/watch`, { on }, asUser(user));
++}
++
+ /** The claims that count in live totals for their people: a deferred claim is left out, and a
+  *  person's OPEN and PENDING claims dated within one of their holds, unless a statement binds them. */
+ export function liveClaims<C extends { personId: number; status: string; date: string; stated: boolean; deferred?: boolean }>(
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index b9f9f6fd..7fc93be5 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -9,6 +9,8 @@ import net.officefloor.hq.app.period.PeriodService;
+ import net.officefloor.hq.app.rollup.RollupService;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
++import net.officefloor.hq.app.person.PersonWatch;
++import net.officefloor.hq.app.person.PersonWatchRepository;
+ import net.officefloor.hq.app.rate.Rate;
+ import net.officefloor.hq.app.rate.RateRepository;
+ import net.officefloor.hq.app.role.RoleService;
+@@ -31,9 +33,12 @@ public class ClaimService {
+     private final PeriodService periods;
+     private final RoleService roles;
+     private final ClaimLogRepository logs;
++    private final PersonWatchRepository watches;
+ 
+     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
+-            Audit audit, RollupService rollup, PeriodService periods, RoleService roles, ClaimLogRepository logs) {
++            Audit audit, RollupService rollup, PeriodService periods, RoleService roles, ClaimLogRepository logs,
++            PersonWatchRepository watches) {
++        this.watches = watches;
+         this.logs = logs;
+         this.roles = roles;
+         this.periods = periods;
+@@ -185,10 +190,22 @@ public class ClaimService {
+         };
+         String due = next == ClaimStatus.SETTLED ? " due=" + showDue(saved.getSettledDue()) : "";
+         audit.recordChange(entry(event, sheetId, user, person, saved) + (number != null ? " number=" + number : "") + due);
++        if (next == ClaimStatus.SETTLED) {
++            notifyWatchers(sheetId, user, person, saved);
++        }
+         rollup.recordMoves(sheetId, user, before);
+         return saved;
+     }
+ 
++    /** One NOTIFY line per user watching the person, in the order they started watching, for a
++     *  claim of theirs just settled, approved or re-settled. */
++    private void notifyWatchers(String sheetId, String user, Person person, Claim claim) {
++        for (PersonWatch w : watches.findByPersonIdOrderByIdAsc(person.getId())) {
++            audit.recordChange("NOTIFY sheet=" + sheetId + " by=" + user + " user=" + w.getUserName()
++                    + " person=" + person.getName() + " number=" + claim.getNumber());
++        }
++    }
++
+     /** Defers an OPEN claim until a date after the sheet's today. Refuses (409) a claim that is not
+      *  OPEN, a date not after the sheet's today, and a claim dated in a closed period. */
+     @Transactional
+@@ -273,6 +290,7 @@ public class ClaimService {
+         log(sheet, user, saved);
+         audit.recordChange(entry("CLAIM_APPROVED", sheetId, user, person, saved) + numbered(saved)
+                 + " due=" + showDue(saved.getSettledDue()));
++        notifyWatchers(sheetId, user, person, saved);
+         rollup.recordMoves(sheetId, user, before);
+         return saved;
+     }
+@@ -304,6 +322,7 @@ public class ClaimService {
+         log(sheet, user, saved);
+         audit.recordChange(entry("CLAIM_RESETTLED", sheetId, user, person, saved) + numbered(saved)
+                 + " old=" + showDue(old) + " new=" + showDue(saved.getSettledDue()));
++        notifyWatchers(sheetId, user, person, saved);
+         rollup.recordMoves(sheetId, user, before);
+         return saved;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 2360443d..63ef19c4 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
+ import java.time.LocalDate;
+ import java.util.List;
+ import java.util.Map;
++import java.util.Set;
+ import net.officefloor.hq.app.person.PersonService.Statements;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import net.officefloor.hq.app.statement.Statement;
+@@ -31,18 +32,18 @@ public class PersonController {
+      *  one's due-total (null when none, or n/a) and date (null when none). */
+     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version, int statementCount,
+             String statedTotal, LocalDate statementDate, boolean retired, LocalDate retiredFrom,
+-            boolean held, List<HoldView> holds, List<Long> patronIds) {
+-        static PersonView of(Person p, LocalDate today, Statements s, List<Long> patronIds) {
++            boolean held, List<HoldView> holds, List<Long> patronIds, boolean watched) {
++        static PersonView of(Person p, LocalDate today, Statements s, List<Long> patronIds, boolean watched) {
+             Statement last = s.last();
+             return new PersonView(p.getId(), p.getName(), p.gradeOn(today),
+                     p.getGrades().stream().map(GradeView::of).toList(), p.getVersion(), s.count(),
+                     last == null || last.getDueTotal() == null ? null : last.getDueTotal().setScale(2).toPlainString(),
+                     last == null ? null : last.getTakenOn(), p.isRetired(), p.getRetiredFrom(),
+-                    p.isHeld(), p.getHolds().stream().map(HoldView::of).toList(), patronIds);
++                    p.isHeld(), p.getHolds().stream().map(HoldView::of).toList(), patronIds, watched);
+         }
+ 
+         static PersonView of(Person p, LocalDate today) {
+-            return of(p, today, Statements.NONE, List.of());
++            return of(p, today, Statements.NONE, List.of(), false);
+         }
+     }
+ 
+@@ -75,6 +76,9 @@ public class PersonController {
+     /** The person to name as a patron. */
+     public record PatronRequest(@NotNull Long patronId) {}
+ 
++    /** Whether the signed-in user is to watch the person (true) or stop watching (false). */
++    public record WatchRequest(@NotNull Boolean on) {}
++
+     /** The date to retire from; blank takes the sheet's today. */
+     public record RetireRequest(LocalDate date) {}
+ 
+@@ -93,11 +97,12 @@ public class PersonController {
+         String by = user.trim();
+         Map<Long, Statements> statements = service.statements(sheetId, by);
+         Map<Long, List<Long>> patrons = service.patrons(sheetId, by);
++        Set<Long> watched = service.watched(sheetId, by);
+         List<Person> people = service.list(sheetId, by);
+         LocalDate today = sheets.today(sheetId, by);
+         return people.stream()
+                 .map(p -> PersonView.of(p, today, statements.getOrDefault(p.getId(), Statements.NONE),
+-                        patrons.getOrDefault(p.getId(), List.of())))
++                        patrons.getOrDefault(p.getId(), List.of()), watched.contains(p.getId())))
+                 .toList();
+     }
+ 
+@@ -152,8 +157,19 @@ public class PersonController {
+         return view(sheetId, user.trim(), saved);
+     }
+ 
++    @PostMapping("/{id}/watch")
++    public PersonView watch(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
++            @PathVariable long id,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
++            @RequestBody @Valid WatchRequest body) {
++        Person saved = service.watch(sheetId, user.trim(), id, body.on());
++        return view(sheetId, user.trim(), saved);
++    }
++
+     private PersonView view(String sheetId, String by, Person p) {
+         return PersonView.of(p, sheets.today(sheetId, by), service.statements(sheetId, by).getOrDefault(p.getId(), Statements.NONE),
+-                service.patrons(sheetId, by).getOrDefault(p.getId(), List.of()));
++                service.patrons(sheetId, by).getOrDefault(p.getId(), List.of()),
++                service.watched(sheetId, by).contains(p.getId()));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 3d6860e2..79e98a2c 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -3,8 +3,11 @@ package net.officefloor.hq.app.person;
+ import java.time.LocalDate;
+ import java.util.ArrayList;
+ import java.util.HashMap;
++import java.util.HashSet;
+ import java.util.List;
+ import java.util.Map;
++import java.util.Optional;
++import java.util.Set;
+ import net.officefloor.hq.app.statement.Statement;
+ import net.officefloor.hq.app.statement.StatementRepository;
+ import net.officefloor.hq.app.Audit;
+@@ -26,10 +29,12 @@ public class PersonService {
+     private final Audit audit;
+     private final RollupService rollup;
+     private final PatronRepository patrons;
++    private final PersonWatchRepository watches;
+ 
+     public PersonService(PersonRepository people, StatementRepository statements, SheetService sheets, Audit audit,
+-            RollupService rollup, PatronRepository patrons) {
++            RollupService rollup, PatronRepository patrons, PersonWatchRepository watches) {
+         this.people = people;
++        this.watches = watches;
+         this.patrons = patrons;
+         this.statements = statements;
+         this.sheets = sheets;
+@@ -70,6 +75,40 @@ public class PersonService {
+         return byPerson;
+     }
+ 
++    /** The ids of the people on the sheet the user watches. */
++    @Transactional
++    public Set<Long> watched(String sheetId, String user) {
++        sheets.load(sheetId, user);
++        Set<Long> ids = new HashSet<>();
++        for (PersonWatch w : watches.findBySheetIdAndUserName(sheetId, user)) {
++            ids.add(w.getPersonId());
++        }
++        return ids;
++    }
++
++    /** Starts (on) or stops the user watching the person. Asking for the state already held changes
++     *  and records nothing. */
++    @Transactional
++    public Person watch(String sheetId, String user, long id, boolean on) {
++        sheets.lock(sheetId, user);
++        Person person = people.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        Optional<PersonWatch> current = watches.findByPersonIdAndUserName(person.getId(), user);
++        if (on && current.isEmpty()) {
++            try {
++                watches.saveAndFlush(new PersonWatch(sheetId, person.getId(), user));
++            } catch (DataIntegrityViolationException e) {
++                throw new ResponseStatusException(HttpStatus.CONFLICT, "already watching");
++            }
++            audit.recordChange("PERSON_WATCHED sheet=" + sheetId + " by=" + user + " name=" + person.getName());
++        } else if (!on && current.isPresent()) {
++            watches.delete(current.get());
++            watches.flush();
++            audit.recordChange("PERSON_UNWATCHED sheet=" + sheetId + " by=" + user + " name=" + person.getName());
++        }
++        return person;
++    }
++
+     /** Names another person on the sheet as the person's patron: never themselves, never one
+      *  already named (both refused with 409, writing nothing). */
+     @Transactional
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonWatch.java b/src/main/java/net/officefloor/hq/app/person/PersonWatch.java
+new file mode 100644
+index 00000000..835b6dfa
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/person/PersonWatch.java
+@@ -0,0 +1,43 @@
++package net.officefloor.hq.app.person;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++
++/** A user watching a person on a sheet. */
++@Entity
++@Table(name = "person_watch")
++public class PersonWatch {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "person_id", nullable = false)
++    private Long personId;
++
++    @Column(name = "user_name", nullable = false)
++    private String userName;
++
++    protected PersonWatch() {}
++
++    public PersonWatch(String sheetId, Long personId, String userName) {
++        this.sheetId = sheetId;
++        this.personId = personId;
++        this.userName = userName;
++    }
++
++    public Long getId() { return id; }
++
++    public String getSheetId() { return sheetId; }
++
++    public Long getPersonId() { return personId; }
++
++    public String getUserName() { return userName; }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonWatchRepository.java b/src/main/java/net/officefloor/hq/app/person/PersonWatchRepository.java
+new file mode 100644
+index 00000000..8acfa2ea
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/person/PersonWatchRepository.java
+@@ -0,0 +1,16 @@
++package net.officefloor.hq.app.person;
++
++import java.util.List;
++import java.util.Optional;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface PersonWatchRepository extends JpaRepository<PersonWatch, Long> {
++
++    /** The users watching the person, in the order they started watching. */
++    List<PersonWatch> findByPersonIdOrderByIdAsc(Long personId);
++
++    /** What the user watches on the sheet. */
++    List<PersonWatch> findBySheetIdAndUserName(String sheetId, String userName);
++
++    Optional<PersonWatch> findByPersonIdAndUserName(Long personId, String userName);
++}
+diff --git a/src/main/resources/db/migration/V40__person_watch.sql b/src/main/resources/db/migration/V40__person_watch.sql
+new file mode 100644
+index 00000000..84af30a6
+--- /dev/null
++++ b/src/main/resources/db/migration/V40__person_watch.sql
+@@ -0,0 +1,11 @@
++-- The users watching a person, each at most once; the id orders them by when they started
++-- watching. A watching user is notified when one of the person's claims is settled, approved or
++-- re-settled. Stopping removes the row.
++CREATE TABLE person_watch (
++    id         BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id   VARCHAR(100) NOT NULL REFERENCES sheet (id),
++    person_id  BIGINT       NOT NULL REFERENCES person (id),
++    user_name  VARCHAR(100) NOT NULL,
++    CONSTRAINT person_watch_unique UNIQUE (person_id, user_name)
++);
++CREATE INDEX person_watch_sheet ON person_watch (sheet_id, person_id);
