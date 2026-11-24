@@ -1,0 +1,94 @@
+diff --git a/src/main/frontend/features/claims/rollup.slot.tsx b/src/main/frontend/features/claims/rollup.slot.tsx
+index d84fb6df..dd418857 100644
+--- a/src/main/frontend/features/claims/rollup.slot.tsx
++++ b/src/main/frontend/features/claims/rollup.slot.tsx
+@@ -2,16 +2,24 @@ import { HomeMain } from '../../slots/defs/homeMain';
+ import { fromCents } from '../rates/rates';
+ import { claimed } from './claims';
+ import { useSheetTotals } from './totals';
++import { usePeople } from '../people/people';
++import { personCutCents, usePools } from '../pools/pools';
+ 
+ // The sheet's totals: everyone's claims added up, and everyone's due-total added up (a person whose
+-// due-total is n/a is skipped).
++// due-total is n/a is skipped), and everyone's cut total added up.
+ function ClaimsRollup({ sheetId }: { sheetId: string }) {
+   const totals = useSheetTotals(sheetId);
++  // Everyone's cut totals added up.
++  const pools = usePools(sheetId).data ?? [];
++  const cutCents = (usePeople(sheetId).data ?? []).reduce((sum, p) => sum + personCutCents(pools, p.id), 0n);
+   return (
+     <section data-testid="rollup">
+       <p>
+         Claimed total: <strong data-testid="rollup-claimed-total">{claimed(totals.claims)}</strong>
+       </p>
++      <p>
++        Cut total: <strong data-testid="rollup-cut-total">{fromCents(cutCents)}</strong>
++      </p>
+       <p>
+         Due total: <strong data-testid="rollup-due-total">{fromCents(totals.dueCents)}</strong>
+       </p>
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 18fdb4cb..e64ca174 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -14,6 +14,7 @@ import type { BulkOpenResult, BulkReassignResult, BulkSettleResult, PasteResult,
+ import { PersonClaims } from '../claims/PersonClaims';
+ import { fromCents, showDue, useRates } from '../rates/rates';
+ import { personPeriodDueCents, usePeriods } from '../periods/periods';
++import { personCutCents, usePools } from '../pools/pools';
+ 
+ /** The row’s last action taken (hold, watch, retire or statement): only its error shows, so taking the
+  *  next action on a row removes the error an earlier one left. */
+@@ -40,6 +41,7 @@ function People({ sheetId }: { sheetId: string }) {
+   const today = useSheetToday();
+   const lateTerms = useLateTerms(sheetId);
+   const periods = usePeriods(sheetId).data ?? [];
++  const pools = usePools(sheetId).data ?? [];
+   const [editingId, setEditingId] = useSearchParam('editPerson', asNumber);
+   const [form, setForm] = useState<PersonInput>(EMPTY);
+   // Each row's last action taken (see RowAction).
+@@ -247,6 +249,7 @@ function People({ sheetId }: { sheetId: string }) {
+             {periods.map((pd) => (
+               <th key={pd.id}>Due {pd.name}</th>
+             ))}
++            <th>Cut total</th>
+             <th>Settled total</th>
+             <th>Open total</th>
+             <th>Excess</th>
+@@ -306,6 +309,7 @@ function People({ sheetId }: { sheetId: string }) {
+                   {fromCents(personPeriodDueCents(pd, p, own, rates, floor, lateTerms, today))}
+                 </td>
+               ))}
++              <td data-testid="person-cut-total">{fromCents(personCutCents(pools, p.id))}</td>
+               <td data-testid="person-settled-total">{fromCents(split.settled)}</td>
+               <td data-testid="person-open-total">{fromCents(split.open)}</td>
+               <td data-testid="person-excess">{fromCents(excessById.get(p.id) ?? 0n)}</td>
+diff --git a/src/main/frontend/features/pools/pools.ts b/src/main/frontend/features/pools/pools.ts
+index 099bc8f3..b639ab1d 100644
+--- a/src/main/frontend/features/pools/pools.ts
++++ b/src/main/frontend/features/pools/pools.ts
+@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
+ import { asUser, getJson, postJson } from '../../api/http';
+ import { useCurrentUser } from '../session/session';
+ import { sheetKey } from '../sheet/sheet';
++import { hundredths } from '../rates/rates';
+ 
+ /** A person, or another pool (memberPoolId), in a pool with a share percent (two decimals). A
+  *  retired member's share counts 0.00 toward the pool's total. */
+@@ -41,3 +42,15 @@ export function usePools(sheetId: string) {
+     enabled: sheetId !== '' && user !== '',
+   });
+ }
++
++/** A person's cut total in hundredths: their cuts across every pool they are a member of, added up
++ *  (a pool that shows no cut, being unbalanced or without a pot, adds nothing). */
++export function personCutCents(pools: Pool[], personId: number): bigint {
++  let cents = 0n;
++  for (const pool of pools) {
++    for (const m of pool.members) {
++      if (m.personId === personId && m.cut != null) cents += hundredths(m.cut);
++    }
++  }
++  return cents;
++}
