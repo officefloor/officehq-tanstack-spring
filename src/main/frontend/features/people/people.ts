@@ -1,0 +1,33 @@
+import { useQuery } from '@tanstack/react-query';
+import { asUser, getJson, postJson, putJson } from '../../api/http';
+import { useCurrentUser } from '../session/session';
+import { sheetKey } from '../sheet/sheet';
+
+export const GRADES = ['A', 'B', 'C'] as const;
+
+/** A person on a sheet, as the store holds them. */
+export type Person = { id: number; name: string; grade: string };
+export type PersonInput = { name: string; grade: string };
+
+/** Under the sheet's key, so loading the sheet re-reads its people. */
+export const peopleKey = (sheetId: string) => [...sheetKey(sheetId), 'people'] as const;
+
+const base = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/people`;
+
+export function addPerson(sheetId: string, p: PersonInput, user: string): Promise<Person> {
+  return postJson<Person>(base(sheetId), p, asUser(user));
+}
+
+export function updatePerson(sheetId: string, id: number, p: PersonInput, user: string): Promise<Person> {
+  return putJson<Person>(`${base(sheetId)}/${id}`, p, asUser(user));
+}
+
+/** The sheet's people, in the order they were added. */
+export function usePeople(sheetId: string) {
+  const [user] = useCurrentUser();
+  return useQuery({
+    queryKey: peopleKey(sheetId),
+    queryFn: () => getJson<Person[]>(base(sheetId), asUser(user)),
+    enabled: sheetId !== '' && user !== '',
+  });
+}
