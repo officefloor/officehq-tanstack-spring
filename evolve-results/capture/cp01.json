@@ -1,0 +1,64 @@
+{
+  "checkpoint": 1,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp01_signin-and-sheet",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Anyone using the app first signs in by typing a name; there is no password. The signed-in\nname shows on the screen. A sheet is chosen by typing its id and loading it; the active sheet id\nshows on the screen, and everything else in the app is kept per sheet. A sheet that has never been\nloaded before starts empty. Everything happens on the one screen at /.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nAnyone using the app first signs in by typing a name; there is no password. The signed-in\nname shows on the screen. A sheet is chosen by typing its id and loading it; the active sheet id\nshows on the screen, and everything else in the app is kept per sheet. A sheet that has never been\nloaded before starts empty. Everything happens on the one screen at /.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "7e0e575083a8972ed89a6816cd7fdcc3c99fade2",
+  "reset_sha": "",
+  "preagent_sha": "96a6e2660f176d93c6f06a3e86aa7d6f05c4d540",
+  "prev_sha": "96a6e2660f176d93c6f06a3e86aa7d6f05c4d540",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5053152,
+    "input_tokens": 20,
+    "output_tokens": 8745,
+    "cache_read_tokens": 302076,
+    "cache_creation_tokens": 33740,
+    "num_turns": 10,
+    "duration_ms": 147923,
+    "duration_api_ms": 75839,
+    "model": "claude-opus-5-5",
+    "session_id": "8c9c3774-a3e7-4595-9e8c-8bb9c2d7275f",
+    "stop_reason": "success",
+    "result_text": "I've added sign-in and sheet loading, and the acceptance test passes when run with `bin/e2e`. The front end also type-checks cleanly.\n\n**How it works:**\n- **Sign-in:** you type a name and press sign in. There's no password; the server only checks that the name isn't blank and is at most 100 characters. Your name then shows on the screen, with a sign-out button.\n- **Loading a sheet:** once signed in, you type a sheet id and load it, and the active id shows on the screen. An id that has never been used before starts an empty sheet, which is saved in a new `sheet` table the first time it loads. Loading an id again re-reads it from the store, and it also re-reads anything later features keep under that sheet.\n- **Where your choices are kept:** the signed-in name and the active sheet id are kept in the page address (as `?user=` and `?sheet=`), as `DESIGN.md` asks. So a browser refresh keeps you signed in and keeps the same sheet, and the name is visible in the address bar. Every request made for a sheet sends the name to the server in an `X-User` header.\n- **Errors:** a refused sign-in shows `signin-error`, and a refused sheet load shows `sheet-error`. Each error goes away as soon as you change that form or submit it again. A sheet id may only use letters, digits, `.`, `_` and `-`, and can be at most 100 characters.\n\n**What I changed:**\n- **Server:** a sign-in endpoint (`POST /api/session`), a sheet-load endpoint (`POST /api/sheets/{id}/load`) and the database migration `V1__sheet.sql`.\n- **Front end:** a new slot for the top of the home screen, filled by two new features: sign-in under `features/session/` and the sheet chooser under `features/sheet/`. The home screen shows them, and the existing `home-empty` element still appears until a sheet is loaded.\n\nNothing is written to the audit file, because neither the spec nor the request asks for an audit record here.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5053152,
+        "num_turns": 10,
+        "duration_ms": 147923,
+        "duration_api_ms": 75839,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp01.agent.jsonl",
+  "agent_diff_file": "cp01.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

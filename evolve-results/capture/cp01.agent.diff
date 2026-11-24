@@ -1,0 +1,424 @@
+diff --git a/src/main/frontend/api/http.ts b/src/main/frontend/api/http.ts
+index 2db5d7a..3dc3f23 100644
+--- a/src/main/frontend/api/http.ts
++++ b/src/main/frontend/api/http.ts
+@@ -8,14 +8,19 @@ async function send<T>(path: string, init?: RequestInit): Promise<T> {
+   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+ }
+ 
+-export function getJson<T>(path: string): Promise<T> {
+-  return send<T>(path);
++export function getJson<T>(path: string, headers?: Record<string, string>): Promise<T> {
++  return send<T>(path, { headers });
+ }
+ 
+-export function postJson<T>(path: string, body: unknown): Promise<T> {
++export function postJson<T>(path: string, body: unknown, headers?: Record<string, string>): Promise<T> {
+   return send<T>(path, {
+     method: 'POST',
+-    headers: { 'Content-Type': 'application/json' },
++    headers: { 'Content-Type': 'application/json', ...headers },
+     body: JSON.stringify(body),
+   });
+ }
++
++/** The header that carries the signed-in name on every request made for a user. */
++export function asUser(user: string): Record<string, string> {
++  return { 'X-User': user };
++}
+diff --git a/src/main/frontend/features/session/session.ts b/src/main/frontend/features/session/session.ts
+new file mode 100644
+index 0000000..0d406ea
+--- /dev/null
++++ b/src/main/frontend/features/session/session.ts
+@@ -0,0 +1,6 @@
++import { asString, useSearchParam } from '../../url/useSearchParam';
++
++/** The signed-in name ('' when nobody has signed in). It lives in the URL, as `user`. */
++export function useCurrentUser(): [string, (name: string | undefined) => void] {
++  return useSearchParam('user', asString);
++}
+diff --git a/src/main/frontend/features/session/signin.slot.tsx b/src/main/frontend/features/session/signin.slot.tsx
+new file mode 100644
+index 0000000..4e6f33d
+--- /dev/null
++++ b/src/main/frontend/features/session/signin.slot.tsx
+@@ -0,0 +1,61 @@
++import { useState } from 'react';
++import { useMutation } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { HomeTop } from '../../slots/defs/homeTop';
++import { useCurrentUser } from './session';
++
++// Sign in by typing a name; there is no password. The signed-in name then shows on the screen.
++function SignIn() {
++  const [user, setUser] = useCurrentUser();
++  const [name, setName] = useState('');
++  const signIn = useMutation({
++    mutationFn: (n: string) => postJson<{ name: string }>('/api/session', { name: n }),
++    onSuccess: (u) => {
++      setUser(u.name);
++      setName('');
++    },
++  });
++
++  if (user) {
++    return (
++      <section data-testid="session">
++        Signed in as <strong data-testid="current-user">{user}</strong>{' '}
++        <button type="button" data-testid="signout" onClick={() => setUser(undefined)}>
++          Sign out
++        </button>
++      </section>
++    );
++  }
++
++  return (
++    <form
++      data-testid="signin-form"
++      onSubmit={(e) => {
++        e.preventDefault();
++        signIn.mutate(name);
++      }}
++    >
++      <label>
++        Name{' '}
++        <input
++          data-testid="signin-name"
++          value={name}
++          onChange={(e) => {
++            setName(e.target.value);
++            signIn.reset();
++          }}
++        />
++      </label>{' '}
++      <button type="submit" data-testid="signin-submit" disabled={signIn.isPending}>
++        Sign in
++      </button>
++      {signIn.isError && (
++        <span data-testid="signin-error" role="alert">
++          Type a name to sign in.
++        </span>
++      )}
++    </form>
++  );
++}
++
++export const contribution = HomeTop.fill({ order: 0, Component: SignIn });
+diff --git a/src/main/frontend/features/sheet/chooser.slot.tsx b/src/main/frontend/features/sheet/chooser.slot.tsx
+new file mode 100644
+index 0000000..28af7e1
+--- /dev/null
++++ b/src/main/frontend/features/sheet/chooser.slot.tsx
+@@ -0,0 +1,63 @@
++import { useState } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { HomeTop } from '../../slots/defs/homeTop';
++import { useCurrentUser } from '../session/session';
++import { loadSheet, sheetKey, useSheet, useSheetId } from './sheet';
++
++// Choose a sheet by typing its id and loading it. Loading an id (again) re-reads everything kept
++// for that sheet from the store; an id never loaded before starts an empty sheet.
++function SheetChooser() {
++  const [user] = useCurrentUser();
++  const [, setSheetId] = useSheetId();
++  const sheet = useSheet();
++  const queryClient = useQueryClient();
++  const [input, setInput] = useState('');
++  const load = useMutation({
++    mutationFn: (id: string) => loadSheet(id.trim(), user),
++    onSuccess: async (loaded) => {
++      queryClient.setQueryData(sheetKey(loaded.id), loaded);
++      setSheetId(loaded.id);
++      await queryClient.invalidateQueries({ queryKey: sheetKey(loaded.id) });
++    },
++  });
++
++  if (!user) return <></>;
++
++  return (
++    <section data-testid="sheet-chooser">
++      <form
++        onSubmit={(e) => {
++          e.preventDefault();
++          load.mutate(input);
++        }}
++      >
++        <label>
++          Sheet{' '}
++          <input
++            data-testid="sheet-id-input"
++            value={input}
++            onChange={(e) => {
++              setInput(e.target.value);
++              load.reset();
++            }}
++          />
++        </label>{' '}
++        <button type="submit" data-testid="sheet-load" disabled={load.isPending}>
++          Load
++        </button>
++        {load.isError && (
++          <span data-testid="sheet-error" role="alert">
++            That sheet id cannot be loaded.
++          </span>
++        )}
++      </form>
++      {sheet.data && (
++        <p>
++          Sheet: <strong data-testid="sheet-current-id">{sheet.data.id}</strong>
++        </p>
++      )}
++    </section>
++  );
++}
++
++export const contribution = HomeTop.fill({ order: 10, Component: SheetChooser });
+diff --git a/src/main/frontend/features/sheet/sheet.ts b/src/main/frontend/features/sheet/sheet.ts
+new file mode 100644
+index 0000000..323578b
+--- /dev/null
++++ b/src/main/frontend/features/sheet/sheet.ts
+@@ -0,0 +1,29 @@
++import { useQuery } from '@tanstack/react-query';
++import { asUser, postJson } from '../../api/http';
++import { asString, useSearchParam } from '../../url/useSearchParam';
++import { useCurrentUser } from '../session/session';
++
++export type Sheet = { id: string };
++
++/** The active sheet id ('' when none is loaded). It lives in the URL, as `sheet`. */
++export function useSheetId(): [string, (id: string | undefined) => void] {
++  return useSearchParam('sheet', asString);
++}
++
++/** Every query for a sheet's data is keyed under this, so loading the sheet re-reads all of it. */
++export const sheetKey = (id: string) => ['sheet', id] as const;
++
++export function loadSheet(id: string, user: string): Promise<Sheet> {
++  return postJson<Sheet>(`/api/sheets/${encodeURIComponent(id)}/load`, {}, asUser(user));
++}
++
++/** The active sheet as the store holds it. */
++export function useSheet() {
++  const [user] = useCurrentUser();
++  const [id] = useSheetId();
++  return useQuery({
++    queryKey: sheetKey(id),
++    queryFn: () => loadSheet(id, user),
++    enabled: id !== '' && user !== '',
++  });
++}
+diff --git a/src/main/frontend/routes/index.tsx b/src/main/frontend/routes/index.tsx
+index 9fb0312..63fae71 100644
+--- a/src/main/frontend/routes/index.tsx
++++ b/src/main/frontend/routes/index.tsx
+@@ -1,11 +1,18 @@
+ import { createFileRoute } from '@tanstack/react-router';
++import { HomeTop } from '../slots/defs/homeTop';
++import { useSheet } from '../features/sheet/sheet';
+ 
+-// The base home page (empty). A page is a file under routes/ — `createFileRoute('<its url>')` —
+-// with its nav link under features/.
++// The home page: the one screen. Its top region (sign-in, sheet chooser) is filled by features.
+ export const Route = createFileRoute('/')({
+   component: Home,
+ });
+ 
+ function Home() {
+-  return <p data-testid="home-empty">Nothing here yet.</p>;
++  const sheet = useSheet();
++  return (
++    <>
++      <HomeTop.Slot />
++      {!sheet.data && <p data-testid="home-empty">Nothing here yet.</p>}
++    </>
++  );
+ }
+diff --git a/src/main/frontend/slots/defs/homeTop.ts b/src/main/frontend/slots/defs/homeTop.ts
+new file mode 100644
+index 0000000..8b5ae97
+--- /dev/null
++++ b/src/main/frontend/slots/defs/homeTop.ts
+@@ -0,0 +1,6 @@
++import { defineSlot } from '../Slot';
++
++/**
++ * The top of the home screen: the sign-in and the sheet chooser. Each is its own feature file.
++ */
++export const HomeTop = defineSlot('home.top');
+diff --git a/src/main/java/net/officefloor/hq/app/session/SessionController.java b/src/main/java/net/officefloor/hq/app/session/SessionController.java
+new file mode 100644
+index 0000000..55bd7d1
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/session/SessionController.java
+@@ -0,0 +1,27 @@
++package net.officefloor.hq.app.session;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.Size;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++/**
++ * Sign-in: a person signs in by typing a name; there is no password. The server checks the name
++ * and returns it as it will be shown. The client then sends it as the {@code X-User} header.
++ */
++@RestController
++@RequestMapping("/api/session")
++public class SessionController {
++
++    public record SignIn(@NotBlank @Size(max = 100) String name) {}
++
++    public record User(String name) {}
++
++    @PostMapping
++    public User signIn(@Valid @RequestBody SignIn body) {
++        return new User(body.name().trim());
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+new file mode 100644
+index 0000000..08b9f98
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -0,0 +1,36 @@
++package net.officefloor.hq.app.sheet;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++import java.time.Instant;
++
++/** A sheet: the unit everything else in the app is kept under, identified by a typed id. */
++@Entity
++@Table(name = "sheet")
++public class Sheet {
++
++    @Id
++    private String id;
++
++    @Column(name = "created_by", nullable = false)
++    private String createdBy;
++
++    @Column(name = "created_at", nullable = false)
++    private Instant createdAt;
++
++    protected Sheet() {}
++
++    public Sheet(String id, String createdBy, Instant createdAt) {
++        this.id = id;
++        this.createdBy = createdBy;
++        this.createdAt = createdAt;
++    }
++
++    public String getId() { return id; }
++
++    public String getCreatedBy() { return createdBy; }
++
++    public Instant getCreatedAt() { return createdAt; }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+new file mode 100644
+index 0000000..012324d
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -0,0 +1,33 @@
++package net.officefloor.hq.app.sheet;
++
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.Pattern;
++import jakarta.validation.constraints.Size;
++import org.springframework.validation.annotation.Validated;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestHeader;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++/** Loading a sheet by its id. The signed-in name comes in the {@code X-User} header. */
++@RestController
++@Validated
++@RequestMapping("/api/sheets")
++public class SheetController {
++
++    public record SheetView(String id) {}
++
++    private final SheetService service;
++
++    public SheetController(SheetService service) {
++        this.service = service;
++    }
++
++    @PostMapping("/{id}/load")
++    public SheetView load(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String id,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
++        return new SheetView(service.load(id, user.trim()).getId());
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java b/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
+new file mode 100644
+index 0000000..c246214
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
+@@ -0,0 +1,5 @@
++package net.officefloor.hq.app.sheet;
++
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface SheetRepository extends JpaRepository<Sheet, String> {}
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+new file mode 100644
+index 0000000..ad26b90
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -0,0 +1,31 @@
++package net.officefloor.hq.app.sheet;
++
++import java.time.Instant;
++import org.springframework.dao.DataIntegrityViolationException;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++@Service
++public class SheetService {
++
++    private final SheetRepository sheets;
++
++    public SheetService(SheetRepository sheets) {
++        this.sheets = sheets;
++    }
++
++    /** The sheet with this id as the store holds it now; a never-loaded id starts an empty sheet. */
++    @Transactional
++    public Sheet load(String id, String user) {
++        return sheets.findById(id).orElseGet(() -> create(id, user));
++    }
++
++    private Sheet create(String id, String user) {
++        try {
++            return sheets.saveAndFlush(new Sheet(id, user, Instant.now()));
++        } catch (DataIntegrityViolationException raced) {
++            // Another user loaded the same new id at the same moment.
++            return sheets.findById(id).orElseThrow(() -> raced);
++        }
++    }
++}
+diff --git a/src/main/resources/db/migration/V1__sheet.sql b/src/main/resources/db/migration/V1__sheet.sql
+new file mode 100644
+index 0000000..4cc1613
+--- /dev/null
++++ b/src/main/resources/db/migration/V1__sheet.sql
+@@ -0,0 +1,7 @@
++-- A sheet: everything else in the app is kept per sheet. A row is created the first time its id
++-- is loaded; a sheet that has never been loaded starts empty.
++CREATE TABLE sheet (
++    id         VARCHAR(100) PRIMARY KEY,
++    created_by VARCHAR(100) NOT NULL,
++    created_at TIMESTAMP    NOT NULL
++);
