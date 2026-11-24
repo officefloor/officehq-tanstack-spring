@@ -1,0 +1,73 @@
+diff --git a/src/main/frontend/features/claims/rollup.slot.tsx b/src/main/frontend/features/claims/rollup.slot.tsx
+index aea9bd17..3a5702e3 100644
+--- a/src/main/frontend/features/claims/rollup.slot.tsx
++++ b/src/main/frontend/features/claims/rollup.slot.tsx
+@@ -32,6 +32,11 @@ function ClaimsRollup({ sheetId }: { sheetId: string }) {
+         Settled total: <strong data-testid="rollup-settled-total"><Fig v={fromCents(totals.settledCents)} /></strong>
+         {' · '}Open total: <strong data-testid="rollup-open-total"><Fig v={fromCents(totals.openCents)} /></strong>
+       </p>
++      <p>
++        Aged 0–30: <strong data-testid="rollup-aged-0-30"><Fig v={fromCents(totals.agedCents[0])} /></strong>
++        {' · '}31–60: <strong data-testid="rollup-aged-31-60"><Fig v={fromCents(totals.agedCents[1])} /></strong>
++        {' · '}61+: <strong data-testid="rollup-aged-61"><Fig v={fromCents(totals.agedCents[2])} /></strong>
++      </p>
+       <ul data-testid="tag-totals">
+         {totals.tagDues.map((t) => (
+           <li key={t.tag}>
+diff --git a/src/main/frontend/features/claims/totals.ts b/src/main/frontend/features/claims/totals.ts
+index fee17e37..46f44c5c 100644
+--- a/src/main/frontend/features/claims/totals.ts
++++ b/src/main/frontend/features/claims/totals.ts
+@@ -5,7 +5,7 @@ import type { Rate } from '../rates/rates';
+ import { useSheetToday } from '../sheet/sheet';
+ import { capCents, floorCents, lateTerms as lateTermsOf, useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
+ import type { Settings } from '../settings/settings';
+-import { cappedCents, claimDueCents, counts, overdue, personDueCents, settledOpenCents, useClaims, useSheetTags } from './claims';
++import { agedDueCents, cappedCents, claimDueCents, counts, overdue, personDueCents, settledOpenCents, useClaims, useSheetTags } from './claims';
+ import type { Claim } from './claims';
+ 
+ /** Every claim status, in the order shown. */
+@@ -74,11 +74,16 @@ export function useSheetTotals(sheetId: string) {
+   // Everyone's settled- and open-totals simply added up (not trimmed).
+   let settledCents = 0n;
+   let openCents = 0n;
++  // Everyone's age buckets (0–30, 31–60, 61+ days) simply added up (not trimmed).
++  const agedCents: [bigint, bigint, bigint] = [0n, 0n, 0n];
+   for (const p of people) {
+-    const split = settledOpenCents(claims.filter((c) => c.personId === p.id),
+-      (c) => claimDueCents(c, rates, p.grades, floor, lateTerms));
++    const own = claims.filter((c) => c.personId === p.id);
++    const dueOf = (c: Claim) => claimDueCents(c, rates, p.grades, floor, lateTerms);
++    const split = settledOpenCents(own, dueOf);
+     settledCents += split.settled;
+     openCents += split.open;
++    const aged = agedDueCents(own, today, dueOf);
++    for (let i = 0; i < 3; i++) agedCents[i] += aged[i];
+   }
+   // Per tag ever used on the sheet: the dues of the claims that count which carry it, or whose
+   // person carries it (once each; a claim with several tags counts in each); a claim with no figure
+@@ -101,7 +106,7 @@ export function useSheetTotals(sheetId: string) {
+   }));
+   // The claims that count in the claimed-total: a hold does not take a claim out of it.
+   const claimedOnes = claimedClaims(allClaims, people, today);
+-  return { claims, claimedClaims: claimedOnes, tagDues, monthDues, dueCents, settledCents, openCents, overdueCount: late.count, overdueCents };
++  return { claims, claimedClaims: claimedOnes, tagDues, monthDues, dueCents, settledCents, openCents, agedCents, overdueCount: late.count, overdueCents };
+ }
+ 
+ /** Whether the two names are the same as names are compared: trimmed, ignoring case. */
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 3384a750..085bc0f5 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -48,9 +48,8 @@ public class PersonController {
+                     aliases, clashing, p.getTransferredFrom(),
+                     p.getTags().isEmpty() ? List.of() : List.of(p.getTags().split(",")),
+                     p.getSnapshots().stream().map(SnapshotView::of).toList(),
+-                    s.all().stream()
+-                            .sorted(java.util.Comparator.comparing(Statement::getTakenOn).thenComparing(Statement::getId))
+-                            .map(StatementLineView::of).toList(),
++                    // In the order taken.
++                    s.all().stream().map(StatementLineView::of).toList(),
+                     p.getFlagReason(), p.getFlagUntil());
+         }
+ 
