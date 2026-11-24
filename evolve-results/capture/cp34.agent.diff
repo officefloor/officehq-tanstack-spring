@@ -1,0 +1,258 @@
+diff --git a/src/main/frontend/features/claims/PersonClaims.tsx b/src/main/frontend/features/claims/PersonClaims.tsx
+index e7ec20f6..2bd9783a 100644
+--- a/src/main/frontend/features/claims/PersonClaims.tsx
++++ b/src/main/frontend/features/claims/PersonClaims.tsx
+@@ -16,8 +16,10 @@ const EMPTY: ClaimInput = { amount: '', date: '', note: '', corrects: '' };
+ // A person's claims, shown in their row: one form adds a claim, or, with a claim's editor open,
+ // saves its changes. The claims are listed newest first, each with its due at the rate in force on
+ // the claim's date for the person's grade in force on that date (n/a when that grade has none then).
+-export function PersonClaims({ sheetId, personId, claims, rates, grades }: {
++export function PersonClaims({ sheetId, personId, claims, rates, grades, selected, onSelect }: {
+   sheetId: string; personId: number; claims: Claim[]; rates: Rate[] | undefined; grades: GradeFrom[];
++  /** The claims selected for a bulk action, and how one is selected or unselected. */
++  selected: ReadonlySet<number>; onSelect: (id: number, on: boolean) => void;
+ }) {
+   const [user] = useCurrentUser();
+   const queryClient = useQueryClient();
+@@ -102,6 +104,8 @@ export function PersonClaims({ sheetId, personId, claims, rates, grades }: {
+             rates={rates}
+             grades={grades}
+             editing={editingId === c.id}
++            selected={selected.has(c.id)}
++            onSelect={(on) => onSelect(c.id, on)}
+             onEdit={() => openEditor(c)}
+             onCancel={cancel}
+           />
+@@ -120,8 +124,9 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
+ // One claim: its values, its status, and the buttons that move it on. Every button is offered; the
+ // server refuses a change the claim's status does not allow, and the row shows the error until the
+ // next action on it.
+-function ClaimRow({ sheetId, claim: c, rates, grades, editing, onEdit, onCancel }: {
+-  sheetId: string; claim: Claim; rates: Rate[] | undefined; grades: GradeFrom[]; editing: boolean; onEdit: () => void; onCancel: () => void;
++function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelect, onEdit, onCancel }: {
++  sheetId: string; claim: Claim; rates: Rate[] | undefined; grades: GradeFrom[]; editing: boolean;
++  selected: boolean; onSelect: (on: boolean) => void; onEdit: () => void; onCancel: () => void;
+ }) {
+   const [user] = useCurrentUser();
+   const queryClient = useQueryClient();
+@@ -144,6 +149,13 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, onEdit, onCancel
+ 
+   return (
+     <li data-testid={`claim-row-${c.id}`}>
++      <input
++        type="checkbox"
++        data-testid="claim-select"
++        aria-label="Select claim"
++        checked={selected}
++        onChange={(e) => onSelect(e.target.checked)}
++      />{' '}
+       <span data-testid="claim-amount">{c.amount}</span>{' '}
+       <span data-testid="claim-date">{c.date}</span>{' '}
+       <span data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</span>{' '}
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index f0078025..bb9f77e2 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -60,6 +60,14 @@ export function changeClaimStatus(sheetId: string, id: number, action: ClaimActi
+   return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/${action}`, {}, asUser(user));
+ }
+ 
++/** How many of the selected claims a bulk open opened and how many it refused (left as they were). */
++export type BulkOpenResult = { opened: number; refused: number };
++
++/** Opens each selected claim that can be opened, in list order (numbering them in that order). */
++export function bulkOpenClaims(sheetId: string, ids: number[], user: string): Promise<BulkOpenResult> {
++  return postJson<BulkOpenResult>(`${sheetBase(sheetId)}/claims/open`, { ids }, asUser(user));
++}
++
+ /** Whether a claim counts toward claimed, due-total and every total: only OPEN and SETTLED do. */
+ export function counts(c: Claim): boolean {
+   return c.status === 'OPEN' || c.status === 'SETTLED';
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index ce48ef30..1b559399 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -9,8 +9,8 @@ import { useSheetToday } from '../sheet/sheet';
+ import { GRADES, addPatron, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, toggleHold, updatePerson, usePeople } from './people';
+ import type { Person, PersonInput } from './people';
+ import { useFloorCents, useLateTerms, useTerms } from '../settings/settings';
+-import { claimDueCents, claimed, claimsKey, overdue, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
+-import type { QuickAddInput } from '../claims/claims';
++import { bulkOpenClaims, claimDueCents, claimed, claimsKey, overdue, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
++import type { BulkOpenResult, QuickAddInput } from '../claims/claims';
+ import { PersonClaims } from '../claims/PersonClaims';
+ import { fromCents, showDue, useRates } from '../rates/rates';
+ 
+@@ -32,6 +32,15 @@ function People({ sheetId }: { sheetId: string }) {
+   const [form, setForm] = useState<PersonInput>(EMPTY);
+   // Off when the screen is first opened; loading a sheet leaves it as it is.
+   const [showRetired, setShowRetired] = useSearchParam('showRetired', asFlag);
++  // The claims selected (by their checkboxes) for a bulk action.
++  const [selectedClaims, setSelectedClaims] = useState<ReadonlySet<number>>(new Set());
++  const selectClaim = (id: number, on: boolean) =>
++    setSelectedClaims((s) => {
++      const next = new Set(s);
++      if (on) next.add(id);
++      else next.delete(id);
++      return next;
++    });
+ 
+   const save = useMutation({
+     mutationFn: (p: PersonInput) =>
+@@ -167,6 +176,7 @@ function People({ sheetId }: { sheetId: string }) {
+       <button type="button" data-testid="export-people" onClick={exportPeople}>
+         Export CSV
+       </button>
++      <BulkOpen sheetId={sheetId} selected={selectedClaims} onDone={() => setSelectedClaims(new Set())} />
+       <table data-testid="people-list">
+         <thead>
+           <tr>
+@@ -233,7 +243,8 @@ function People({ sheetId }: { sheetId: string }) {
+                 <PersonStatement sheetId={sheetId} person={p} />
+               </td>
+               <td>
+-                <PersonClaims sheetId={sheetId} personId={p.id} claims={own} rates={rates} grades={p.grades} />
++                <PersonClaims sheetId={sheetId} personId={p.id} claims={own} rates={rates} grades={p.grades}
++                  selected={selectedClaims} onSelect={selectClaim} />
+               </td>
+             </tr>
+             );
+@@ -245,6 +256,53 @@ function People({ sheetId }: { sheetId: string }) {
+   );
+ }
+ 
++// Opens the selected claims together: each that can be opened is opened and numbered in list order
++// (people in list order, each person's claims newest first); each that cannot is left as it is.
++// Shows how many were opened and how many refused; the counts are cleared while it runs.
++function BulkOpen({ sheetId, selected, onDone }: { sheetId: string; selected: ReadonlySet<number>; onDone: () => void }) {
++  const [user] = useCurrentUser();
++  const queryClient = useQueryClient();
++  const open = useMutation({
++    mutationFn: (ids: number[]) => bulkOpenClaims(sheetId, ids, user),
++    onSuccess: async () => {
++      onDone();
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
++        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
++      ]);
++    },
++  });
++  const result: BulkOpenResult | undefined = open.isSuccess ? open.data : undefined;
++  return (
++    <div data-testid="bulk-open-bar">
++      <button
++        type="button"
++        data-testid="bulk-open"
++        disabled={open.isPending}
++        onClick={() => {
++          open.reset();
++          open.mutate([...selected]);
++        }}
++      >
++        Open selected claims
++      </button>
++      {result && (
++        <>
++          {' Opened '}
++          <span data-testid="bulk-opened">{result.opened}</span>
++          {', refused '}
++          <span data-testid="bulk-refused">{result.refused}</span>
++        </>
++      )}
++      {open.isError && (
++        <span data-testid="bulk-open-error" role="alert">
++          The selected claims could not be opened.
++        </span>
++      )}
++    </div>
++  );
++}
++
+ /** A CSV value: wrapped in double quotes, inner quotes doubled, when it holds a comma, quote or line break. */
+ function csvValue(v: string): string {
+   return /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+diff --git a/src/main/java/net/officefloor/hq/app/claim/BulkOpenService.java b/src/main/java/net/officefloor/hq/app/claim/BulkOpenService.java
+new file mode 100644
+index 00000000..24b49294
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/BulkOpenService.java
+@@ -0,0 +1,47 @@
++package net.officefloor.hq.app.claim;
++
++import java.util.Collection;
++import java.util.Comparator;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Set;
++import org.springframework.stereotype.Service;
++import org.springframework.web.server.ResponseStatusException;
++
++/** Opens several claims at once. Each selected claim is opened on its own, as its Open button would,
++ *  in list order (people in the order they were added, each person's claims newest first), so they
++ *  are numbered in that order; one that cannot be opened is refused and left as it is (its own
++ *  change rolls back and records nothing), and the rest go on. */
++@Service
++public class BulkOpenService {
++
++    /** How many of the selected claims were opened and how many refused. */
++    public record Result(int opened, int refused) {}
++
++    private final ClaimService claimService;
++
++    public BulkOpenService(ClaimService claimService) {
++        this.claimService = claimService;
++    }
++
++    /** Not one transaction: each claim is opened in its own (see ClaimService.changeStatus). */
++    public Result open(String sheetId, String user, Collection<Long> ids) {
++        Set<Long> wanted = new HashSet<>(ids);
++        // People are listed in the order they were added (by id).
++        List<Claim> selected = claimService.list(sheetId, user).stream()
++                .filter(c -> wanted.contains(c.getId()))
++                .sorted(Comparator.comparing(Claim::getPersonId).thenComparing(Claim::getId, Comparator.reverseOrder()))
++                .toList();
++        int opened = 0;
++        for (Claim c : selected) {
++            try {
++                claimService.changeStatus(sheetId, user, c.getId(), ClaimStatus.OPEN);
++                opened++;
++            } catch (ResponseStatusException refused) {
++                // Left as it is.
++            }
++        }
++        // A selected id that is not a claim of this sheet is refused too.
++        return new Result(opened, wanted.size() - opened);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index a5727178..d0444a25 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -61,12 +61,26 @@ public class ClaimController {
+             @NotBlank @Size(max = 200) String name,
+             @NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal amount) {}
+ 
++    /** The claims selected for a bulk open, by id. */
++    public record BulkOpenRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids) {}
++
+     private final ClaimService service;
+     private final QuickAddService quickAdd;
++    private final BulkOpenService bulkOpen;
+ 
+-    public ClaimController(ClaimService service, QuickAddService quickAdd) {
++    public ClaimController(ClaimService service, QuickAddService quickAdd, BulkOpenService bulkOpen) {
+         this.service = service;
+         this.quickAdd = quickAdd;
++        this.bulkOpen = bulkOpen;
++    }
++
++    /** Opens each selected claim that can be opened, in list order; the rest are left as they are. */
++    @PostMapping("/claims/open")
++    public BulkOpenService.Result openAll(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
++            @RequestBody @Valid BulkOpenRequest body) {
++        return bulkOpen.open(sheetId, user.trim(), body.ids());
+     }
+ 
+     /** Adds a DRAFT claim dated the sheet's today with an empty note for the named person, adding
