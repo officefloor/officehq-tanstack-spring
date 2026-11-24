@@ -34,14 +34,14 @@ public class PersonController {
      *  one's due-total (null when none, or n/a) and date (null when none). */
     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version, int statementCount,
             String statedTotal, LocalDate statementDate, boolean retired, LocalDate retiredFrom,
-            boolean held, List<HoldView> holds, List<Long> patronIds, boolean watched, Integer terms) {
+            boolean held, List<HoldView> holds, List<Long> patronIds, boolean watched, Integer terms, String contact) {
         static PersonView of(Person p, LocalDate today, Statements s, List<Long> patronIds, boolean watched) {
             Statement last = s.last();
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today),
                     p.getGrades().stream().map(GradeView::of).toList(), p.getVersion(), s.count(),
                     last == null || last.getDueTotal() == null ? null : last.getDueTotal().setScale(2).toPlainString(),
                     last == null ? null : last.getTakenOn(), p.isRetired(), p.getRetiredFrom(),
-                    p.isHeld(), p.getHolds().stream().map(HoldView::of).toList(), patronIds, watched, p.getTerms());
+                    p.isHeld(), p.getHolds().stream().map(HoldView::of).toList(), patronIds, watched, p.getTerms(), p.getContact());
         }
 
         static PersonView of(Person p, LocalDate today) {
@@ -74,6 +74,7 @@ public class PersonController {
             @NotNull @Pattern(regexp = "[ABC]") String grade,
             LocalDate gradeFrom,
             @Min(0) @Max(36500) Integer terms,
+            @Size(max = 200) String contact,
             Long version) {}
 
     /** The people selected for a bulk grade, by id, the grade to give them and its from-date
@@ -138,7 +139,7 @@ public class PersonController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid PersonRequest body) {
-        Person saved = service.add(sheetId, user.trim(), body.name(), body.grade(), body.terms());
+        Person saved = service.add(sheetId, user.trim(), body.name(), body.grade(), body.terms(), body.contact());
         return PersonView.of(saved, sheets.today(sheetId, user.trim()));
     }
 
@@ -149,7 +150,7 @@ public class PersonController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid PersonRequest body) {
         Person saved = service.update(sheetId, user.trim(), id, body.name(), body.grade(), body.gradeFrom(),
-                body.terms(), body.version());
+                body.terms(), body.contact(), body.version());
         return view(sheetId, user.trim(), saved);
     }
 

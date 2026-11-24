@@ -137,17 +137,29 @@ public class PersonService {
 
     @Transactional
     public Person add(String sheetId, String user, String name, String grade, Integer terms) {
+        return add(sheetId, user, name, grade, terms, null);
+    }
+
+    /** Adds a person; a contact (blank: none) already on the sheet is refused (409), writing nothing. */
+    @Transactional
+    public Person add(String sheetId, String user, String name, String grade, Integer terms, String contact) {
         LocalDate today = sheets.load(sheetId, user).getToday();
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         String trimmed = name.strip();
         if (people.existsBySheetIdAndNameIgnoreCase(sheetId, trimmed)) {
             throw nameInUse();
         }
+        String key = contactKey(contact);
+        if (key != null && people.existsBySheetIdAndContact(sheetId, key)) {
+            throw contactInUse();
+        }
         Person person = new Person(sheetId, trimmed, grade, today);
         person.setTerms(terms);
+        person.setContact(key);
         Person saved = save(person);
         audit.recordChange(entry("PERSON_ADDED", sheetId, user, saved, today)
-                + (terms != null ? " terms=" + terms : ""));
+                + (terms != null ? " terms=" + terms : "")
+                + (key != null ? " contact=" + key : ""));
         rollup.recordMoves(sheetId, user, before);
         return saved;
     }
@@ -157,7 +169,7 @@ public class PersonService {
      *  blank from-date records nothing. */
     @Transactional
     public Person update(String sheetId, String user, long id, String name, String grade, LocalDate gradeFrom,
-            Integer terms, Long version) {
+            Integer terms, String contact, Long version) {
         LocalDate today = sheets.load(sheetId, user).getToday();
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
@@ -169,6 +181,12 @@ public class PersonService {
         if (people.existsBySheetIdAndNameIgnoreCaseAndIdNot(sheetId, trimmed, id)) {
             throw nameInUse();
         }
+        String key = contactKey(contact);
+        if (key != null && people.existsBySheetIdAndContactAndIdNot(sheetId, key, id)) {
+            throw contactInUse();
+        }
+        String contactBefore = person.getContact();
+        person.setContact(key);
         person.setName(trimmed);
         Integer termsBefore = person.getTerms();
         person.setTerms(terms);
@@ -177,7 +195,8 @@ public class PersonService {
         }
         Person saved = save(person);
         audit.recordChange(entry("PERSON_EDITED", sheetId, user, saved, today)
-                + (Objects.equals(termsBefore, terms) ? "" : " terms=" + (terms == null ? "" : terms)));
+                + (Objects.equals(termsBefore, terms) ? "" : " terms=" + (terms == null ? "" : terms))
+                + (Objects.equals(contactBefore, key) ? "" : " contact=" + (key == null ? "" : key)));
         rollup.recordMoves(sheetId, user, before);
         return saved;
     }
@@ -240,6 +259,19 @@ public class PersonService {
     /** Someone else saved the person after the editor loaded them. */
     private static ResponseStatusException staleEdit() {
         return new ResponseStatusException(HttpStatus.PRECONDITION_FAILED, "the person was changed by someone else");
+    }
+
+    /** The contact as stored: trimmed and lower-cased; null when blank (none). */
+    static String contactKey(String contact) {
+        if (contact == null) {
+            return null;
+        }
+        String key = contact.strip().toLowerCase(java.util.Locale.ROOT);
+        return key.isEmpty() ? null : key;
+    }
+
+    private static ResponseStatusException contactInUse() {
+        return new ResponseStatusException(HttpStatus.CONFLICT, "contact already in use on this sheet");
     }
 
     private static ResponseStatusException nameInUse() {

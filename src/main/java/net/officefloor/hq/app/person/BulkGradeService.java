@@ -43,7 +43,7 @@ public class BulkGradeService {
         int changed = 0;
         for (Person p : selected) {
             try {
-                people.update(sheetId, user, p.getId(), p.getName(), grade, from, p.getTerms(), null);
+                people.update(sheetId, user, p.getId(), p.getName(), grade, from, p.getTerms(), p.getContact(), null);
                 changed++;
             } catch (ResponseStatusException refused) {
                 // Left as it is.

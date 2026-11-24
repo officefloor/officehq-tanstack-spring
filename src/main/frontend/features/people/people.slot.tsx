@@ -22,7 +22,10 @@ type RowAction = { lastAction: string | undefined; onAction: (key: string) => vo
 /** The person's own terms as the row shows them: blank when they have none. */
 const showTerms = (p: Person) => (p.terms === null || p.terms === undefined ? '' : String(p.terms));
 
-const EMPTY: PersonInput = { name: '', grade: 'A', gradeFrom: '', terms: '' };
+/** The person's contact as the row and the editor show it: blank when they have none. */
+const showContact = (p: Person) => p.contact ?? '';
+
+const EMPTY: PersonInput = { name: '', grade: 'A', gradeFrom: '', terms: '', contact: '' };
 
 // The people on the sheet: one form adds a person, or, with a person's editor open, saves their
 // changes. The list shows everyone in the order they were added.
@@ -86,7 +89,7 @@ function People({ sheetId }: { sheetId: string }) {
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
       const now = queryClient.getQueryData<Person[]>(peopleKey(sheetId))?.find((x) => x.id === editingId);
       if (now && p.version !== undefined) {
-        setForm({ name: now.name, grade: gradeOn(now.grades, today), gradeFrom: '', terms: showTerms(now), version: now.version });
+        setForm({ name: now.name, grade: gradeOn(now.grades, today), gradeFrom: '', terms: showTerms(now), contact: showContact(now), version: now.version });
       }
     },
   });
@@ -100,7 +103,7 @@ function People({ sheetId }: { sheetId: string }) {
   const openEditor = (p: Person) => {
     save.reset();
     // The grade as the row shows it, and no from-date: saving it unchanged records no grade.
-    setForm({ name: p.name, grade: gradeOn(p.grades, today), gradeFrom: '', terms: showTerms(p), version: p.version });
+    setForm({ name: p.name, grade: gradeOn(p.grades, today), gradeFrom: '', terms: showTerms(p), contact: showContact(p), version: p.version });
     setEditingId(p.id);
   };
 
@@ -188,6 +191,10 @@ function People({ sheetId }: { sheetId: string }) {
             onChange={(e) => change({ terms: e.target.value })}
           />
         </label>{' '}
+        <label>
+          Contact{' '}
+          <input data-testid="person-form-contact" value={form.contact} onChange={(e) => change({ contact: e.target.value })} />
+        </label>{' '}
         <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
           {editingId !== undefined ? 'Save' : 'Add person'}
         </button>
@@ -201,7 +208,7 @@ function People({ sheetId }: { sheetId: string }) {
             {save.error instanceof HttpError && save.error.status === 412
               ? 'Someone else saved this person meanwhile; the form now shows their current values.'
               : save.error instanceof HttpError && save.error.status === 409
-                ? 'That name is already in use on this sheet.'
+                ? 'That name or contact is already in use on this sheet.'
                 : 'A person needs a name, a grade of A, B or C, and terms (if any) of a whole number of days.'}
           </span>
         )}
@@ -231,6 +238,7 @@ function People({ sheetId }: { sheetId: string }) {
             <th>Name</th>
             <th>Grade</th>
             <th>Terms</th>
+            <th>Contact</th>
             <th>Claimed</th>
             <th>Due total</th>
             {periods.map((pd) => (
@@ -282,6 +290,7 @@ function People({ sheetId }: { sheetId: string }) {
               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
               <td data-testid="person-grade">{shownGrade(p)}</td>
               <td data-testid="person-terms">{showTerms(p)}</td>
+              <td data-testid="person-contact">{showContact(p)}</td>
               <td data-testid="person-claimed">{claimed(live)}</td>
               <td data-testid="person-due-total">{showDue(dueById.get(p.id))}</td>
               {periods.map((pd) => (
