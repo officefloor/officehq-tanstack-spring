@@ -3,7 +3,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { addHoliday, holidaysKey, useHolidays } from './holidays';
+import { sheetKey } from '../sheet/sheet';
+import { addHoliday, useHolidays } from './holidays';
 
 // The sheet's holidays: a date entry and an add button, and the list of dates. A date already on
 // the list is refused, with the error beside the entry.
@@ -18,7 +19,8 @@ function Holidays({ sheetId }: { sheetId: string }) {
     mutationFn: (d: string) => addHoliday(sheetId, d, user),
     onSuccess: async () => {
       setDate('');
-      await queryClient.invalidateQueries({ queryKey: holidaysKey(sheetId) });
+      // A holiday re-fixes due-bys and may move figures: re-read the whole sheet.
+      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
     },
   });
 

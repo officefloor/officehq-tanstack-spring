@@ -74,9 +74,14 @@ public class Claim {
     private Long listOrder;
 
     /** The claim's due-by: fixed when the claim is created (the terms-th business day after its
-     *  date, by the terms in force on its date and the sheet's holidays then); it does not move when the terms or the date change later. */
+     *  date, by the terms in force on its date and the sheet's holidays then); it does not move when the terms or the date change later, but a holiday added on or before it re-fixes it (unless SETTLED or VOID). */
     @Column(name = "due_by", nullable = false)
     private LocalDate dueBy;
+
+    /** The terms (business days) the due-by was fixed with; a holiday added later re-fixes the
+     *  due-by from the claim's date with these terms. */
+    @Column(name = "terms", nullable = false)
+    private int terms;
 
     /** The date an OPEN claim is deferred until; none if never deferred. */
     @Column(name = "deferred_until")
@@ -156,6 +161,10 @@ public class Claim {
     public LocalDate getDueBy() { return dueBy; }
 
     public void setDueBy(LocalDate dueBy) { this.dueBy = dueBy; }
+
+    public int getTerms() { return terms; }
+
+    public void setTerms(int terms) { this.terms = terms; }
 
     public String getNote() { return note; }
 

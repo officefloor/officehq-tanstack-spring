@@ -5,6 +5,10 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.claim.ClaimStatus;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -19,11 +23,16 @@ public class HolidayService {
     private final HolidayRepository holidays;
     private final SheetService sheets;
     private final Audit audit;
+    private final ClaimRepository claims;
+    private final RollupService rollup;
 
-    public HolidayService(HolidayRepository holidays, SheetService sheets, Audit audit) {
+    public HolidayService(HolidayRepository holidays, SheetService sheets, Audit audit, ClaimRepository claims,
+            RollupService rollup) {
         this.holidays = holidays;
         this.sheets = sheets;
         this.audit = audit;
+        this.claims = claims;
+        this.rollup = rollup;
     }
 
     @Transactional
@@ -32,7 +41,10 @@ public class HolidayService {
         return holidays.findBySheetIdOrderByDateAsc(sheetId);
     }
 
-    /** Adds a holiday; refused (409) when the date is already on the sheet's list. */
+    /** Adds a holiday; refused (409) when the date is already on the sheet's list. Every claim not
+     *  SETTLED or VOID whose due-by is on or after the holiday has its due-by worked out again from
+     *  its date, with the terms it was fixed with, over the holidays now on the sheet; followed by
+     *  how that moved the rollup. */
     @Transactional
     public Holiday add(String sheetId, String user, LocalDate date) {
         // Holds the sheet row, so two users adding the same date cannot both pass the check.
@@ -46,7 +58,23 @@ public class HolidayService {
         } catch (DataIntegrityViolationException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "holiday added meanwhile; try again");
         }
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Set<LocalDate> days = holidays.findBySheetIdOrderByDateAsc(sheetId).stream()
+                .map(Holiday::getDate).collect(Collectors.toSet());
+        for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
+            if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID
+                    || claim.getDueBy().isBefore(date)) {
+                continue;
+            }
+            LocalDate refixed = businessDayAfter(claim.getDate(), claim.getTerms(), days);
+            if (!refixed.equals(claim.getDueBy())) {
+                claim.setDueBy(refixed);
+                claims.save(claim);
+            }
+        }
+        claims.flush();
         audit.recordChange("HOLIDAY_ADDED sheet=" + sheetId + " by=" + user + " date=" + saved.getDate());
+        rollup.recordMoves(sheetId, user, before);
         return saved;
     }
 
