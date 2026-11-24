@@ -17,7 +17,18 @@ export function statusCounts(claims: Claim[]): Record<(typeof STATUSES)[number],
   return counts;
 }
 
+/** The people's figures added up, leaving out the single highest and the single lowest when there
+ *  are three or more. */
+export function trimmedSum(figures: bigint[]): bigint {
+  const sum = figures.reduce((a, b) => a + b, 0n);
+  if (figures.length < 3) return sum;
+  const max = figures.reduce((a, b) => (b > a ? b : a));
+  const min = figures.reduce((a, b) => (b < a ? b : a));
+  return sum - max - min;
+}
+
 // The sheet's totals: everyone's due-total added up (a person whose due-total is n/a is skipped),
+// trimmed of the highest and lowest person's figure when three or more have one (see trimmedSum),
 // and the overdue claims that count across everyone. One computation, shared by every panel that
 // shows them, so they always agree.
 export function useSheetTotals(sheetId: string) {
@@ -29,12 +40,15 @@ export function useSheetTotals(sheetId: string) {
   const today = useSheetToday();
   const lateTerms = useLateTerms(sheetId);
   const cap = useCapCents(sheetId);
-  const dueCents = people.reduce((sum, p) => {
-    const due = cappedCents(personDueCents(claims.filter((c) => c.personId === p.id), rates, p.grades, today, floor, lateTerms), cap);
-    return due === undefined ? sum : sum + due;
-  }, 0n);
+  const dues = people
+    .map((p) => cappedCents(personDueCents(claims.filter((c) => c.personId === p.id), rates, p.grades, today, floor, lateTerms), cap))
+    .filter((d): d is bigint => d !== undefined);
+  const dueCents = trimmedSum(dues);
   const grades = new Map(people.map((p) => [p.id, p.grades]));
   const late = overdue(claims.filter((c) => grades.has(c.personId)), today,
     (c) => claimDueCents(c, rates, grades.get(c.personId) ?? [], floor, lateTerms));
-  return { claims, dueCents, overdueCount: late.count, overdueCents: late.cents };
+  // Every person's overdue-total is a figure (0 with nothing overdue).
+  const overdueCents = trimmedSum(people.map((p) => overdue(claims.filter((c) => c.personId === p.id), today,
+    (c) => claimDueCents(c, rates, p.grades, floor, lateTerms)).cents));
+  return { claims, dueCents, overdueCount: late.count, overdueCents };
 }

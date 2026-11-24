@@ -45,17 +45,30 @@ public class RollupService {
             return people.values().stream().map(Figures::claimed).reduce(ZERO, BigDecimal::add);
         }
 
+        /** The due-totals added up (n/a skipped), trimmed (see {@link #trimmedSum}). */
         BigDecimal dueTotal() {
-            return people.values().stream().map(Figures::dueTotal).filter(Objects::nonNull)
-                    .reduce(ZERO, BigDecimal::add);
+            return trimmedSum(people.values().stream().map(Figures::dueTotal).filter(Objects::nonNull).toList());
         }
 
+        /** The overdue-totals added up, trimmed (see {@link #trimmedSum}). */
         BigDecimal overdueTotal() {
-            return people.values().stream().map(Figures::overdueTotal).reduce(ZERO, BigDecimal::add);
+            return trimmedSum(people.values().stream().map(Figures::overdueTotal).toList());
         }
     }
 
     private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(2);
+
+    /** The people's figures added up, leaving out the single highest and the single lowest when
+     *  there are three or more. */
+    static BigDecimal trimmedSum(List<BigDecimal> figures) {
+        BigDecimal sum = figures.stream().reduce(ZERO, BigDecimal::add);
+        if (figures.size() < 3) {
+            return sum;
+        }
+        BigDecimal max = figures.stream().max(BigDecimal::compareTo).orElseThrow();
+        BigDecimal min = figures.stream().min(BigDecimal::compareTo).orElseThrow();
+        return sum.subtract(max).subtract(min);
+    }
 
     private final SheetRepository sheets;
     private final PersonRepository people;

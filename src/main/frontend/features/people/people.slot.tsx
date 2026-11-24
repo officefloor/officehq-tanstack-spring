@@ -452,11 +452,10 @@ function PasteClaims({ sheetId }: { sheetId: string }) {
   const [text, setText] = useState('');
   const paste = useMutation({
     mutationFn: (t: string) => pasteClaims(sheetId, t, user),
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
-        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
-      ]);
+    // Not awaited: the count shows as soon as the paste is done, before the new rows load.
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+      void queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
   });
   const submitOnce = useSubmitOnce();
