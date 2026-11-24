@@ -1,0 +1,157 @@
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index d1003628..90a0bf46 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -739,9 +739,10 @@ function PasteClaims({ sheetId }: { sheetId: string }) {
+ }
+ 
+ // The import box: lines of name,grade,terms,contact (terms and contact may be absent or blank) each
+-// add a person, in order, as the person form would. The server checks every line with the form's
++// add a person, in order, as the person form would — or, when the name matches a person on the sheet
++// (by name or alias), update that person as the form would. The server checks every line with the form's
+ // rules first (a name or contact repeated within the import is refused too): one bad line refuses
+-// the whole import, showing the box's error. Shows how many were added; cleared while it runs.
++// the whole import, showing the box's error. Shows how many were added and updated; cleared while it runs.
+ function ImportPeople({ sheetId }: { sheetId: string }) {
+   const [user] = useCurrentUser();
+   const queryClient = useQueryClient();
+@@ -785,11 +786,13 @@ function ImportPeople({ sheetId }: { sheetId: string }) {
+         <>
+           {' Added '}
+           <span data-testid="import-added">{result.added}</span>
++          {', updated '}
++          <span data-testid="import-updated">{result.updated}</span>
+         </>
+       )}
+       {run.isError && (
+         <span data-testid="import-error" role="alert">
+-          Nothing was imported: every line needs a name not already in use (nor repeated in the import), a grade
++          Nothing was imported: every line needs a name not repeated in the import, a grade
+           of A, B or C, terms (if any) of a whole number of days, and a contact (if any) not already in use.
+         </span>
+       )}
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index bdb42781..4521fb4a 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -229,7 +229,7 @@ export function bulkGradePeople(sheetId: string, ids: number[], grade: string, f
+ }
+ 
+ /** How many people an import added. */
+-export type ImportResult = { added: number };
++export type ImportResult = { added: number; updated: number };
+ 
+ /** Adds a person per pasted line (name,grade,terms,contact), in order, or none when any line is refused. */
+ export function importPeople(sheetId: string, text: string, user: string): Promise<ImportResult> {
+diff --git a/src/main/java/net/officefloor/hq/app/person/ImportPeopleService.java b/src/main/java/net/officefloor/hq/app/person/ImportPeopleService.java
+index 1bbb2835..3acaefa1 100644
+--- a/src/main/java/net/officefloor/hq/app/person/ImportPeopleService.java
++++ b/src/main/java/net/officefloor/hq/app/person/ImportPeopleService.java
+@@ -13,15 +13,17 @@ import org.springframework.transaction.annotation.Transactional;
+ import org.springframework.web.server.ResponseStatusException;
+ 
+ /** The people import box: lines of {@code name,grade,terms,contact} (terms and contact may be absent
+- *  or blank), each a person added as the person form would add them. Every line is checked with the
++ *  or blank), each a person added as the person form would add them, or, when the name matches a person on the
++ *  sheet (by name or alias, as names are compared), that person updated as the person form would:
++ *  their grade recorded from the sheet's today, their terms and contact set when the line gives them. Every line is checked with the
+  *  person form's rules first, and a name or contact repeated within the paste is refused; the whole
+  *  import is one change, so one refused line refuses it all and (audit being written on commit)
+  *  records nothing. */
+ @Service
+ public class ImportPeopleService {
+ 
+-    /** How many people the import added. */
+-    public record Result(int added) {}
++    /** How many people the import added, and how many it updated. */
++    public record Result(int added, int updated) {}
+ 
+     private final SheetService sheets;
+     private final PersonService people;
+@@ -41,8 +43,9 @@ public class ImportPeopleService {
+     @Transactional
+     public Result importPeople(String sheetId, String user, String text) {
+         sheets.lock(sheetId, user);
+-        List<PersonController.PersonRequest> lines = new ArrayList<>();
++        List<Line> lines = new ArrayList<>();
+         Set<String> names = new HashSet<>();
++        Set<Long> matched = new HashSet<>();
+         Set<String> contacts = new HashSet<>();
+         int number = 0;
+         for (String raw : text.split("\\r?\\n|\\r")) {
+@@ -55,9 +58,12 @@ public class ImportPeopleService {
+             if (!names.add(name.toUpperCase(Locale.ROOT))) {
+                 throw refused(HttpStatus.CONFLICT, "line " + number + ": name repeated in the import");
+             }
+-            if (personRepository.existsBySheetIdAndNameIgnoreCase(sheetId, name)
+-                    || aliases.existsBySheetIdAndAliasIgnoreCase(sheetId, name)
+-                    || people.usedInTree(sheetId, name)) {
++            Person existing = people.findByNameOrAlias(sheetId, name).orElse(null);
++            if (existing != null) {
++                if (!matched.add(existing.getId())) {
++                    throw refused(HttpStatus.CONFLICT, "line " + number + ": person repeated in the import");
++                }
++            } else if (people.usedInTree(sheetId, name)) {
+                 throw refused(HttpStatus.CONFLICT, "line " + number + ": name already in use on this sheet");
+             }
+             String contact = PersonService.contactKey(p.contact());
+@@ -65,21 +71,39 @@ public class ImportPeopleService {
+                 if (!contacts.add(contact)) {
+                     throw refused(HttpStatus.CONFLICT, "line " + number + ": contact repeated in the import");
+                 }
+-                if (personRepository.existsBySheetIdAndContact(sheetId, contact)) {
++                boolean taken = existing == null
++                        ? personRepository.existsBySheetIdAndContact(sheetId, contact)
++                        : personRepository.existsBySheetIdAndContactAndIdNot(sheetId, contact, existing.getId());
++                if (taken) {
+                     throw refused(HttpStatus.CONFLICT, "line " + number + ": contact already in use on this sheet");
+                 }
+             }
+-            lines.add(p);
++            lines.add(new Line(p, existing));
+         }
+         if (lines.isEmpty()) {
+             throw refused(HttpStatus.BAD_REQUEST, "nothing to import");
+         }
+-        for (PersonController.PersonRequest p : lines) {
+-            people.add(sheetId, user, p.name(), p.grade(), p.terms(), p.contact());
++        int added = 0;
++        int updated = 0;
++        for (Line line : lines) {
++            PersonController.PersonRequest p = line.request();
++            if (line.existing() == null) {
++                people.add(sheetId, user, p.name(), p.grade(), p.terms(), p.contact());
++                added++;
++            } else {
++                Person e = line.existing();
++                people.update(sheetId, user, e.getId(), e.getName(), p.grade(), null,
++                        p.terms() != null ? p.terms() : e.getTerms(),
++                        p.contact() != null ? p.contact() : e.getContact(), null);
++                updated++;
++            }
+         }
+-        return new Result(lines.size());
++        return new Result(added, updated);
+     }
+ 
++    /** A parsed line, and the person on the sheet it names (null: a new person). */
++    private record Line(PersonController.PersonRequest request, Person existing) {}
++
+     private PersonController.PersonRequest parse(int number, String raw) {
+         String[] f = raw.split(",", -1);
+         if (f.length < 2 || f.length > 4) {
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index c25822e0..de4a7ecc 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -140,8 +140,8 @@ public class PersonController {
+         return new BulkGradeResult(bulkGrade.grade(sheetId, user.trim(), body.ids(), body.grade(), body.from()));
+     }
+ 
+-    /** Adds a person per imported line, in order, as the person form would, or none when any line
+-     *  is refused. */
++    /** Adds a person per imported line, in order, as the person form would (or updates the person on
++     *  the sheet the line names), or changes none when any line is refused. */
+     @PostMapping("/import")
+     public ImportPeopleService.Result importPeople(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
