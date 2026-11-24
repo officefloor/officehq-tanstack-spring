@@ -59,6 +59,14 @@ public class Period {
     @Column(name = "total", nullable = false, precision = 14, scale = 2)
     private Map<Long, BigDecimal> personTotals = new TreeMap<>();
 
+    /** Each person's carried figure for the period, fixed when it was closed or soft-closed (by
+     *  person id); empty while open. A person missing from it (added after the close) has 0.00. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "period_person_carried", joinColumns = @JoinColumn(name = "period_id"))
+    @MapKeyColumn(name = "person_id")
+    @Column(name = "carried", nullable = false, precision = 14, scale = 2)
+    private Map<Long, BigDecimal> personCarried = new TreeMap<>();
+
     /** The most OPEN or PENDING claims due by a day in it a person may have; null: no cap. */
     @Column(name = "claim_cap")
     private Integer cap;
@@ -97,6 +105,14 @@ public class Period {
 
     public Map<Long, BigDecimal> getPersonTotals() { return personTotals; }
 
+    public Map<Long, BigDecimal> getPersonCarried() { return personCarried; }
+
+    /** Fixes each person's carried figure for the period (on a close or soft-close). */
+    public void fixCarried(Map<Long, BigDecimal> byPerson) {
+        this.personCarried.clear();
+        this.personCarried.putAll(byPerson);
+    }
+
     /** Closes the period, fixing each person's due-total for it and its own: their sum. */
     public void close(Map<Long, BigDecimal> byPerson) {
         this.closed = true;
@@ -123,6 +139,7 @@ public class Period {
         this.softClosed = false;
         this.closedTotal = null;
         this.personTotals.clear();
+        this.personCarried.clear();
     }
 
     /** Whether the date (inclusive) falls inside the period. */

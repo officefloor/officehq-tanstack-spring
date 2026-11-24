@@ -180,6 +180,7 @@ public class PersonTransferService {
         for (Period period : periods.findBySheetIdOrderByFromDateAsc(sheetId)) {
             Map<Long, BigDecimal> totals = period.getPersonTotals();
             totals.remove(personId);
+            period.getPersonCarried().remove(personId);
         }
         periods.flush();
 

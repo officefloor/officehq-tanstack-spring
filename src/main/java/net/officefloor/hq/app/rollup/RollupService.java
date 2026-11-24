@@ -173,6 +173,48 @@ public class RollupService {
         return dues;
     }
 
+    /** Every person's carried figure for a period ending {@code to}: the due now of their claims that
+     *  count, belong to an earlier period ({@code earlier} holds for their due-by), and were still
+     *  OPEN or PENDING at the end of {@code to} (by the status the claim's log records as of then),
+     *  each at its figure (a claim with no figure skipped), leaving out a deferred or held claim as
+     *  the live rules do; by person id, everyone on the sheet. */
+    @Transactional
+    public Map<Long, BigDecimal> carriedByPerson(String sheetId, LocalDate to,
+            java.util.function.Predicate<LocalDate> earlier) {
+        List<Rate> sheetRates = rates.ratesFor(sheetId);
+        Sheet sheet = sheets.findById(sheetId).orElse(null);
+        Map<Long, Person> byId = new LinkedHashMap<>();
+        Map<Long, BigDecimal> carried = new LinkedHashMap<>();
+        for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
+            byId.put(person.getId(), person);
+            carried.put(person.getId(), ZERO);
+        }
+        Map<Long, ClaimStatus> asOfEnd = new java.util.HashMap<>();
+        for (ClaimLog l : logs.findBySheetIdOrderByIdAsc(sheetId)) {
+            if (!l.getChangedOn().isAfter(to)) {
+                asOfEnd.put(l.getClaimId(), l.getStatus());
+            }
+        }
+        LocalDate today = sheet == null ? null : sheet.getToday();
+        List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
+        for (Claim claim : sheetClaims) {
+            Person person = byId.get(claim.getPersonId());
+            ClaimStatus atEnd = asOfEnd.get(claim.getId());
+            if (person == null || (atEnd != ClaimStatus.OPEN && atEnd != ClaimStatus.PENDING)
+                    || !earlier.test(claim.getDueBy()) || person.isHeld(claim, today)
+                    || (sheet != null && claim.isDeferredOn(today))) {
+                continue;
+            }
+            BigDecimal figure = due(sheet, sheetRates, person.gradeOn(claim.getDate()), claim,
+                    rounding(sheet, claim, sheetClaims));
+            if (figure != null) {
+                carried.merge(person.getId(), figure, BigDecimal::add);
+            }
+        }
+        carried.replaceAll((id, c) -> c.setScale(2));
+        return carried;
+    }
+
     /** A claim's due as the screen shows it now (within the caller's transaction); null: n/a. */
     @Transactional
     public BigDecimal claimDue(String sheetId, Claim claim) {

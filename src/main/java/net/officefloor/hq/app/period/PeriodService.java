@@ -153,6 +153,7 @@ public class PeriodService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the period is already closed");
         }
         period.softClose(rollup.dueBetweenByPerson(sheetId, period.getFromDate(), period.getToDate()));
+        period.fixCarried(carriedByPerson(sheetId, period));
         BigDecimal total = period.getClosedTotal();
         Period saved = periods.saveAndFlush(period);
         audit.recordChange("PERIOD_SOFT_CLOSED sheet=" + sheetId + " by=" + user + " period=" + saved.getName()
@@ -183,11 +184,21 @@ public class PeriodService {
 
     private Period closeNow(String sheetId, String user, Period period, boolean auto) {
         period.close(rollup.dueBetweenByPerson(sheetId, period.getFromDate(), period.getToDate()));
+        period.fixCarried(carriedByPerson(sheetId, period));
         BigDecimal total = period.getClosedTotal();
         Period saved = periods.saveAndFlush(period);
         audit.recordChange("PERIOD_CLOSED sheet=" + sheetId + " by=" + user + " period=" + saved.getName()
                 + " total=" + total.toPlainString() + (auto ? " auto=yes" : ""));
         return saved;
+    }
+
+    /** Every person's carried figure for the period as it stands now (see
+     *  {@link RollupService#carriedByPerson}): claims belonging to a period that ends before it starts. */
+    private java.util.Map<Long, BigDecimal> carriedByPerson(String sheetId, Period period) {
+        List<Period> earlier = periods.findBySheetIdOrderByFromDateAsc(sheetId).stream()
+                .filter(p -> p.getToDate().isBefore(period.getFromDate())).toList();
+        return rollup.carriedByPerson(sheetId, period.getToDate(),
+                dueBy -> earlier.stream().anyMatch(p -> p.contains(dueBy)));
     }
 
     /** Reopens a closed period, making its due-total live again. Only a role the sheet's

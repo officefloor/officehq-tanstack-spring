@@ -27,13 +27,15 @@ public class PeriodController {
     /** A period as the screen shows it: its name and its dates as YYYY-MM-DD, and {@code fy}: the
      *  name of the fiscal year its from-date falls in (FYyyyy). */
     public record PeriodView(long id, String name, LocalDate from, LocalDate to, boolean closed, boolean soft, String closedTotal,
-            Map<Long, String> personTotals, String fy, Integer cap) {
+            Map<Long, String> personTotals, String fy, Integer cap, Map<Long, String> personCarried) {
         static PeriodView of(Period p, int fiscalStartMonth) {
             Map<Long, String> byPerson = new TreeMap<>();
             p.getPersonTotals().forEach((person, total) -> byPerson.put(person, total.setScale(2).toPlainString()));
+            Map<Long, String> carried = new TreeMap<>();
+            p.getPersonCarried().forEach((person, c) -> carried.put(person, c.setScale(2).toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(), p.isSoftClosed(),
                     p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), byPerson,
-                    String.format("FY%04d", net.officefloor.hq.app.sheet.Sheet.fiscalYearOf(p.getFromDate(), fiscalStartMonth)), p.getCap());
+                    String.format("FY%04d", net.officefloor.hq.app.sheet.Sheet.fiscalYearOf(p.getFromDate(), fiscalStartMonth)), p.getCap(), carried);
         }
     }
 

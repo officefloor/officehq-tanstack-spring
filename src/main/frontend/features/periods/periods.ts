@@ -17,6 +17,9 @@ export type Period = {
   /** Each person's due-total for the period fixed when it was closed, by person id; empty while open.
    *  A person missing from it (added after the close) has 0.00. */
   personTotals: Record<string, string>;
+  /** Each person's carried figure for the period fixed when it was closed (or soft-closed), by
+   *  person id; empty while open. A person missing from it (added after the close) has 0.00. */
+  personCarried?: Record<string, string>;
   /** The fiscal year its from-date falls in, named FY and the calendar year its first day falls in. */
   fy: string;
   /** The most OPEN or PENDING claims in it a person may have before opening another is refused; null: no cap. */
@@ -148,12 +151,17 @@ export function classicPeriodDueCents(p: Period, claims: Claim[], people: Person
   return sum;
 }
 
-/** A person's carried figure for the period in cents: the due now of their live claims that count
+/** A person's carried figure for the period in cents: once closed (or soft-closed), the figure fixed
+ *  for them when it was closed (0 for a person added since); else the due now of their live claims that count
  *  and belong to (are due by a day in) a period ending before this one starts, that were still OPEN
  *  or PENDING at the end of this period's last day, as their status logs record it; a claim with no
  *  figure skipped. */
 export function personPeriodCarriedCents(p: Period, periods: Period[], person: Person, claims: Claim[],
   rates: Rate[] | undefined, floor: DatedCents, lateTerms: LateTerms, today: string): bigint {
+  if (p.closed || p.soft) {
+    const fixed = p.personCarried?.[String(person.id)];
+    return fixed == null ? 0n : hundredths(fixed);
+  }
   return liveClaims(claims.filter((c) => c.personId === person.id), [person], today)
     .filter((c) => {
       const home = periodOf(periods, c.dueBy);

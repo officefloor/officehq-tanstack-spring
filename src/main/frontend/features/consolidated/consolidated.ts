@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { asUser, getJsonNow } from '../../api/http';
+import { asUser, currentAsOf, getJson, getJsonNow } from '../../api/http';
 import { useCurrentUser } from '../session/session';
 import { sheetKey } from '../sheet/sheet';
 import type { Sheet } from '../sheet/sheet';
@@ -16,20 +16,24 @@ export const descendantsKey = (sheetId: string) => [...sheetKey(sheetId), 'desce
 
 export type Figures = { peopleCount: number; dueCents: bigint; overdueCents: bigint };
 
-/** The figures of one sheet as that sheet itself shows them now (at its own today). */
-async function figuresOf(sheetId: string, today: string, user: string): Promise<Figures> {
+/** The figures of one sheet as that sheet itself shows them now (at its own today); while an
+ *  as-of date is set, as it stood at the end of that date, with that date as its today. */
+async function figuresOf(sheetId: string, today: string, user: string, asOf: string): Promise<Figures> {
+  // While an as-of date is set, every read carries it (the server answers as of then).
+  const get = asOf === '' ? getJsonNow : getJson;
   const [people, claims, rates, settings] = await Promise.all([
-    getJsonNow<Person[]>(`${base(sheetId)}/people`, asUser(user)),
-    getJsonNow<Claim[]>(`${base(sheetId)}/claims`, asUser(user)),
-    getJsonNow<Rate[]>(`${base(sheetId)}/rates`, asUser(user)),
-    getJsonNow<Settings>(`${base(sheetId)}/settings`, asUser(user)),
+    get<Person[]>(`${base(sheetId)}/people`, asUser(user)),
+    get<Claim[]>(`${base(sheetId)}/claims`, asUser(user)),
+    get<Rate[]>(`${base(sheetId)}/rates`, asUser(user)),
+    get<Settings>(`${base(sheetId)}/settings`, asUser(user)),
   ]);
-  return sheetFigures({ today, people, claims, rates, settings });
+  return sheetFigures({ today: asOf === '' ? today : asOf, people, claims, rates, settings });
 }
 
 /** The sheet itself and each of its descendants (its children — the sheets naming it as their
  *  parent — their children, and so on), each with its figures as that sheet itself shows them now
- *  (at its own today, as the store holds it, whatever as-of date the screen shows). */
+ *  (at its own today, as the store holds it); while the screen shows an as-of date, each sheet of
+ *  the tree as it stood at the end of that date, with that date as its today. */
 export function useConsolidatedFigures(sheetId: string) {
   const [user] = useCurrentUser();
   return useQuery({
@@ -39,7 +43,13 @@ export function useConsolidatedFigures(sheetId: string) {
         getJsonNow<Sheet>(base(sheetId), asUser(user)),
         getJsonNow<Sheet[]>(`${base(sheetId)}/descendants`, asUser(user)),
       ]);
-      return Promise.all([own, ...sheets].map((s) => figuresOf(s.id, s.today, user)));
+      const asOf = currentAsOf();
+      if (asOf === '') return Promise.all([own, ...sheets].map((s) => figuresOf(s.id, s.today, user, '')));
+      // As of a date, one sheet at a time: each read rebuilds the sheet (and those it takes rates
+      // from) as of then, so reading sheets of one tree at once would rebuild the same rows together.
+      const out: Figures[] = [];
+      for (const s of [own, ...sheets]) out.push(await figuresOf(s.id, s.today, user, asOf));
+      return out;
     },
     enabled: sheetId !== '' && user !== '',
   });
