@@ -1,0 +1,64 @@
+{
+  "checkpoint": 99,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp99_person-contact",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A person may have a contact: a text on the person form, stored with surrounding spaces removed and\nlower-cased, shown on the row. A contact already on the sheet (another person's) is refused with an\nerror on the form, and nothing is saved; a blank contact is none. PERSON_ADDED gains\ncontact=<contact> at the end when the form gave one; PERSON_EDITED gains contact=<contact> at the\nend when the contact the form gave differs from the one stored (the empty value when it was\ncleared).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA person may have a contact: a text on the person form, stored with surrounding spaces removed and\nlower-cased, shown on the row. A contact already on the sheet (another person's) is refused with an\nerror on the form, and nothing is saved; a blank contact is none. PERSON_ADDED gains\ncontact=<contact> at the end when the form gave one; PERSON_EDITED gains contact=<contact> at the\nend when the contact the form gave differs from the one stored (the empty value when it was\ncleared).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "658a776c93603bc622fac483bed4a44b0fab186f",
+  "reset_sha": "",
+  "preagent_sha": "c01607841a36e708823d7f57973af3eb638cfbf7",
+  "prev_sha": "c01607841a36e708823d7f57973af3eb638cfbf7",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6661750000000001,
+    "input_tokens": 28,
+    "output_tokens": 6642,
+    "cache_read_tokens": 570955,
+    "cache_creation_tokens": 52379,
+    "num_turns": 14,
+    "duration_ms": 200484,
+    "duration_api_ms": 61576,
+    "model": "claude-opus-5-5",
+    "session_id": "72fad900-eeed-4fea-8ee8-6471c9014418",
+    "stop_reason": "success",
+    "result_text": "I added the person contact field, and all 4 tests in the e2e spec pass with `bin/e2e`.\n\n**How it works:**\n- The person form has a Contact field, and each row shows the contact in a new column.\n- The contact is saved without the spaces around it and in lower case. A blank contact counts as none.\n- If another person on the sheet already has that contact, adding or editing is refused, the form shows its error, and nothing is saved or written to the audit file. The error text now reads \"That name or contact is already in use on this sheet.\"\n- `PERSON_ADDED` gets `contact=<contact>` at the end when the form gave one. `PERSON_EDITED` gets it at the end when the contact changed, with an empty value when it was cleared.\n\n**Changes:**\n- **Data:** a new migration, `V60__person_contact.sql`, adds a `contact` column. A unique key on the sheet and contact backs up the check in the service.\n- **Server:** the person entity, repository, service and controller handle the contact. Bulk grade keeps each person's existing contact, so it never logs a contact change. People created by quick add have no contact.\n- **Front end:** the contact was added to the person types, the request, the form and the editor (which fills in the stored contact when opened).\n\nIf two people saved the same contact at exactly the same moment, the unique key would refuse the second one, but the form would show the error for a duplicate name. It's still refused and nothing is saved. No test covers this case.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6661750000000001,
+        "num_turns": 14,
+        "duration_ms": 200484,
+        "duration_api_ms": 61576,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp99.agent.jsonl",
+  "agent_diff_file": "cp99.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
