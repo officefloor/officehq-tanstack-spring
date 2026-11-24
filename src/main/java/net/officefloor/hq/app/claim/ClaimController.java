@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.role.ViewerPasses;
+import net.officefloor.hq.app.template.ClaimTemplateService;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -90,9 +91,12 @@ public class ClaimController {
     private final BulkSettleService bulkSettle;
     private final BulkReassignService bulkReassign;
     private final PasteClaimsService paste;
+    private final ClaimTemplateService templates;
 
     public ClaimController(ClaimService service, QuickAddService quickAdd, BulkOpenService bulkOpen,
-            BulkSettleService bulkSettle, BulkReassignService bulkReassign, PasteClaimsService paste) {
+            BulkSettleService bulkSettle, BulkReassignService bulkReassign, PasteClaimsService paste,
+            ClaimTemplateService templates) {
+        this.templates = templates;
         this.bulkReassign = bulkReassign;
         this.paste = paste;
         this.service = service;
@@ -186,6 +190,20 @@ public class ClaimController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid ClaimRequest body) {
         return view(sheetId, user.trim(), service.add(sheetId, user.trim(), personId, body.amount(), body.date(), body.note(), body.corrects(), body.ref(), body.tags()));
+    }
+
+    /** The template a claim is made from, by name. */
+    public record FromTemplateRequest(@NotBlank @Size(max = 200) String name) {}
+
+    /** Adds a DRAFT claim for the person with the named template's amount and note as they are now,
+     *  dated as a claim with no date, by every rule of the claim form. */
+    @PostMapping("/people/{personId}/claims/from-template")
+    public ClaimView addFromTemplate(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long personId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid FromTemplateRequest body) {
+        return view(sheetId, user.trim(), templates.addClaim(sheetId, user.trim(), personId, body.name()));
     }
 
     @PutMapping("/claims/{id}")

@@ -9,6 +9,7 @@ import { showDue, type Rate } from '../rates/rates';
 import { usePeople, type GradeFrom } from '../people/people';
 import { periodOf, usePeriods } from '../periods/periods';
 import { useVoidReasons } from '../voidreasons/voidreasons';
+import { addClaimFromTemplate, useTemplates } from '../templates/templates';
 import { allows, useActingRole, useFloorCents, useLateTerms, useSettings } from '../settings/settings';
 
 const EMPTY: ClaimInput = { amount: '', date: '', note: '', corrects: '', ref: '', tags: '' };
@@ -41,9 +42,21 @@ export function PersonClaims({ sheetId, personId, claims, rates, grades, selecte
 
   const submitOnce = useSubmitOnce();
 
+  // A claim from a template: a DRAFT with the template's amount and note as they are now, dated as
+  // a claim with no date and refused by the claim form's rules (its error shows on the claim form).
+  const templates = useTemplates(sheetId).data ?? [];
+  const [templateName, setTemplateName] = useState('');
+  const chosenTemplate = templates.some((t) => t.name === templateName) ? templateName : (templates[0]?.name ?? '');
+  const fromTemplate = useMutation({
+    mutationFn: (name: string) => addClaimFromTemplate(sheetId, personId, name, user),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+  });
+  const submitTemplateOnce = useSubmitOnce();
+
   const change = (patch: Partial<ClaimInput>) => {
     setForm((f) => ({ ...f, ...patch }));
     save.reset();
+    fromTemplate.reset();
   };
 
   // The editor opens at once with the claim's values as shown, so what is typed while the server
@@ -119,6 +132,7 @@ export function PersonClaims({ sheetId, personId, claims, rates, grades, selecte
           // A submit made while one is unanswered is dropped.
           submitOnce(() => {
             save.reset();
+            fromTemplate.reset();
             return save.mutateAsync(form);
           });
         }}
@@ -144,7 +158,34 @@ export function PersonClaims({ sheetId, personId, claims, rates, grades, selecte
         <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
           {editingId !== undefined ? 'Save claim' : 'Add claim'}
         </button>
-        {save.isError && (
+        <select
+          data-testid="claim-template-select"
+          value={chosenTemplate}
+          onChange={(e) => {
+            setTemplateName(e.target.value);
+            fromTemplate.reset();
+          }}
+        >
+          {templates.map((t) => (
+            <option key={t.id} value={t.name}>{t.name}</option>
+          ))}
+        </select>{' '}
+        <button
+          type="button"
+          data-testid="claim-template-add"
+          disabled={fromTemplate.isPending || chosenTemplate === ''}
+          onClick={() => {
+            const name = chosenTemplate;
+            submitTemplateOnce(() => {
+              save.reset();
+              fromTemplate.reset();
+              return fromTemplate.mutateAsync(name);
+            });
+          }}
+        >
+          Add from template
+        </button>
+        {(save.isError || fromTemplate.isError) && (
           <span data-testid="claim-form-error" role="alert">
             A claim needs an amount with up to two decimals, a due-by (its date plus its terms) outside any closed period, and a date not after the person's retirement date. A negative amount is a correction: it must name the number of a SETTLED claim of this person it corrects. A reference may not be one already used on the sheet (in any case).
           </span>
