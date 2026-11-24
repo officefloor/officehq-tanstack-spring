@@ -52,6 +52,18 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
     onError: () => setError('That rate could not be set.'),
   });
 
+  const withdraw = useMutation({
+    mutationFn: (r: Rate) =>
+      postJson<void>(
+        `/api/sheets/${encodeURIComponent(sheetId)}/rates/${encodeURIComponent(r.grade)}/${r.from ?? 'start'}/withdraw`,
+        { user },
+      ),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ratesKey(sheetId) });
+    },
+    onError: () => setError('That rate could not be withdrawn.'),
+  });
+
   const change = (f: Partial<Fields>) => {
     setFields((prev) => ({ ...prev, ...f }));
     setError('');
@@ -176,6 +188,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
             <th>To</th>
             <th>Rate (%)</th>
             <th>Versions</th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
@@ -186,6 +199,19 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
               <td data-testid="rate-to">{r.to ?? ''}</td>
               <td data-testid="rate-pct">{r.rate}</td>
               <td data-testid="rate-version">{r.version ?? 1}</td>
+              <td>
+                <button
+                  type="button"
+                  data-testid="rate-withdraw"
+                  disabled={withdraw.isPending}
+                  onClick={() => {
+                    setError('');
+                    withdraw.mutate(r);
+                  }}
+                >
+                  Withdraw
+                </button>
+              </td>
             </tr>
           ))}
         </tbody>

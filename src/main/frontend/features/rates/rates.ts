@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import type { Claim } from '../claims/claims';
 import { boundByStatement } from '../claims/claims';
@@ -38,12 +38,16 @@ export type ForClaim = { added: number | null };
 /** The query key for the sheet's rates; loading the sheet resets everything under ['sheet', id]. */
 export const ratesKey = (sheetId: string) => ['sheet', sheetId, 'rates'] as const;
 
-/** The sheet's rates, by grade then from-date (from the start first). */
-export function useRates(sheetId: string) {
-  return useQuery({
+/** The query for the sheet's rates, by grade then from-date (from the start first). */
+export const ratesQuery = (sheetId: string) =>
+  queryOptions({
     queryKey: ratesKey(sheetId),
     queryFn: () => getJson<Rate[]>(`/api/sheets/${encodeURIComponent(sheetId)}/rates`),
   });
+
+/** The sheet's rates, by grade then from-date (from the start first). */
+export function useRates(sheetId: string) {
+  return useQuery(ratesQuery(sheetId));
 }
 
 /** The query key for the rates of the sheet's ancestors; under the rates key, so it is re-read with them. */

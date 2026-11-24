@@ -115,6 +115,25 @@ public class RateController {
         return RateView.of(service.set(sheetId.trim(), request.user().trim(), request.grade(), request.from(), request.to(), request.rate()));
     }
 
+    /** Who withdraws a rate's newest version. */
+    public record WithdrawRequest(@NotBlank @Size(max = 200) String user) {
+    }
+
+    /** Withdraw the newest version of a grade's rate from a from-date ({@code start}: from the start);
+     *  the version before it applies again, or with none the rate is gone. Stewards only (403). */
+    @PostMapping("/{grade}/{from}/withdraw")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void withdraw(@PathVariable String sheetId, @PathVariable String grade, @PathVariable String from,
+            @Valid @RequestBody WithdrawRequest request) {
+        LocalDate day;
+        try {
+            day = "start".equals(from) ? null : LocalDate.parse(from);
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a date");
+        }
+        service.withdraw(sheetId.trim(), request.user().trim(), grade, day);
+    }
+
     /** A rate preview as the screen sees it: the count of claims whose due would differ, and the
      *  sum of the differences with two decimals (negative when lower). */
     public record PreviewView(int count, String diff) {
