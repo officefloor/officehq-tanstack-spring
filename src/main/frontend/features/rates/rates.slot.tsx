@@ -9,11 +9,18 @@ import { sheetKey, useSheetToday } from '../sheet/sheet';
 import { importRates, ownRates, previewRate, rateOn, ratesKey, setRate, useRates } from './rates';
 
 type RateInput = { grade: string; pct: string; from: string; to: string };
+// The twelve months (YYYY-MM) of the calendar year of the given date.
+function calendarMonths(today: string): string[] {
+  const year = today.slice(0, 4);
+  return Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
+}
+
 const EMPTY: RateInput = { grade: 'A', pct: '', from: '', to: '' };
 
 // The sheet's rates: one form sets a grade's rate from a from-date (none: from the beginning of
 // time) through an optional to-date, replacing the one that grade had for that from-date. One table shows each grade's rate in
-// force on the sheet's today (n/a when none), another every rate the sheet holds.
+// force on the sheet's today (n/a when none), another every rate the sheet holds, and a calendar
+// of each grade's rate in force on the first day of each month of today's calendar year.
 function Rates({ sheetId }: { sheetId: string }) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
@@ -159,6 +166,28 @@ function Rates({ sheetId }: { sheetId: string }) {
             <tr key={g}>
               <td>{g}</td>
               <td data-testid={`rate-current-${g}`}><Fig v={rateOn(rates.data, g, today) ?? 'n/a'} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table data-testid="rate-calendar">
+        <thead>
+          <tr>
+            <th>Grade</th>
+            {calendarMonths(today).map((m) => (
+              <th key={m}>{m}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {GRADES.map((g) => (
+            <tr key={g}>
+              <td>{g}</td>
+              {calendarMonths(today).map((m) => (
+                <td key={m} data-testid={`rate-month-${g}-${m}`}>
+                  <Fig v={rateOn(rates.data, g, `${m}-01`) ?? 'n/a'} />
+                </td>
+              ))}
             </tr>
           ))}
         </tbody>
