@@ -1,0 +1,291 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index e7f25dd4..ba6d69f2 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -256,11 +256,17 @@ export type DatedCents = (date: string) => bigint;
+  *  (YYYY-MM-DD; '' while unknown) and the late percent in hundredths in force on a date; and the rounding policy date
+  *  in force (the setting, or the sheet's today when it is blank; '' while unknown); and a grade's
+  *  grace days in force on a date (0: none). */
+-export type LateTerms = { today: string; pct: DatedCents; policyDate: string; grace: (grade: string, date: string) => number };
++export type LateTerms = { today: string; pct: DatedCents; policyDate: string; grace: (grade: string, date: string) => number;
++  /** The rounding mode in force on a date: 'half-up', 'half-even', or '' (none: the policy date rules). */
++  rounding?: (date: string) => string };
+ 
+-/** Whether a claim's live figures round half up: its rounding date is before the policy date;
+- *  on or after it they round half to even. */
++/** Whether a claim's live figures round half up: by the rounding mode in force on its rounding
++ *  date when there is one; else its rounding date is before the policy date (on or after it they
++ *  round half to even). */
+ export function roundsHalfUp(c: Claim, late: LateTerms): boolean {
++  const mode = late.rounding?.(c.roundingDate ?? c.date) ?? '';
++  if (mode === 'half-up') return true;
++  if (mode === 'half-even') return false;
+   return late.policyDate !== '' && (c.roundingDate ?? c.date) < late.policyDate;
+ }
+ 
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index f0c52bab..7067534a 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -7,7 +7,7 @@ import { GRADES } from '../people/people';
+ import { poolsKey } from '../pools/pools';
+ import { sheetKey } from '../sheet/sheet';
+ import { periodsKey } from '../periods/periods';
+-import { PERM_ACTIONS, PERM_PATTERN, rolesKey, setCap, setPermission, setProofThreshold, setNoteThreshold, setClerkLimit, setFloor, setGraceDays, setGradeGrace, setGradeProofThreshold, setGradeTerms, setLatePct, setPeriodNumberingFrom, setEntryDate, setPolicyDate, setPot, setAlertThreshold, setParent, setFiscalStartMonth, setRole, setTerms, settingsKey, useRoles, useSettings, delegate, delegationsKey, useDelegations, type DelegateInput } from './settings';
++import { PERM_ACTIONS, PERM_PATTERN, rolesKey, setCap, setPermission, setProofThreshold, setNoteThreshold, setClerkLimit, setFloor, setGraceDays, setGradeGrace, setGradeProofThreshold, setGradeTerms, setLatePct, setPeriodNumberingFrom, setEntryDate, setPolicyDate, setRounding, setPot, setAlertThreshold, setParent, setFiscalStartMonth, setRole, setTerms, settingsKey, useRoles, useSettings, delegate, delegationsKey, useDelegations, type DelegateInput } from './settings';
+ 
+ // The sheet's settings (the clerk limit: the highest due a clerk may settle; blank for no limit;
+ // and the floor: every live due is at least it) and the roles it gives user names (clerk, the default, or steward).
+@@ -26,6 +26,8 @@ function Settings({ sheetId }: { sheetId: string }) {
+   // The policy date typed in; null while untouched, when the field shows the date in force (so
+   // clearing it is a change: blank sets the policy date back to the sheet's today).
+   const [policy, setPolicy] = useState<string | null>(null);
++  // The rounding mode typed in; null while untouched (as the cap): blank sets none.
++  const [rounding, setRoundingValue] = useState<string | null>(null);
+   // The period-numbering-from date typed in; null while untouched (as the policy date).
+   const [numbering, setNumbering] = useState<string | null>(null);
+   // The entry date typed in; null while untouched (as the policy date): blank turns it off.
+@@ -61,7 +63,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+   // One save for the form: a floor, terms, late percent or policy date typed in is saved (with the
+   // clerk limit when one is typed too); with none of them typed, the clerk limit is saved (blank: no limit).
+   const save = useMutation({
+-    mutationFn: async (f: { limit: string; floor: string; terms: string; gradeTerms: Record<string, string>; gradeGrace: Record<string, string>; latePct: string; policy: string | null; numbering: string | null; entry: string | null; grace: string | null; pot: string | null; alertThreshold: string | null; parent: string | null; fiscal: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; gradeProof: Record<string, string>; perms: Record<string, string>; from: Record<string, string> }) => {
++    mutationFn: async (f: { limit: string; floor: string; terms: string; gradeTerms: Record<string, string>; gradeGrace: Record<string, string>; latePct: string; policy: string | null; rounding: string | null; numbering: string | null; entry: string | null; grace: string | null; pot: string | null; alertThreshold: string | null; parent: string | null; fiscal: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; gradeProof: Record<string, string>; perms: Record<string, string>; from: Record<string, string> }) => {
+       const fromOf = (key: string) => f.from[key] ?? '';
+       if (Object.values(f.from).some((d) => d.trim() !== '' && !validDate(d.trim()))) throw new Error('a from-date is blank or YYYY-MM-DD');
+       const hasFloor = f.floor.trim() !== '';
+@@ -72,6 +74,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+       const hasGradeGrace = typedGradeGrace.length > 0;
+       const hasLatePct = f.latePct.trim() !== '';
+       const hasPolicy = f.policy !== null;
++      const hasRounding = f.rounding !== null;
+       const hasNumbering = f.numbering !== null;
+       const hasEntry = f.entry !== null;
+       const hasGrace = f.grace !== null;
+@@ -86,7 +89,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+       const hasGradeProof = typedGradeProof.length > 0;
+       const typedPerms = PERM_ACTIONS.filter((a) => f.perms[a] !== undefined);
+       const hasPerms = typedPerms.length > 0;
+-      if (!hasFloor && !hasTerms && !hasGradeTerms && !hasGradeGrace && !hasLatePct && !hasPolicy && !hasNumbering && !hasEntry && !hasGrace && !hasPot && !hasAlertThreshold && !hasParent && !hasFiscal && !hasCap && !hasProofThreshold && !hasNoteThreshold && !hasGradeProof && !hasPerms) return setClerkLimit(sheetId, f.limit, fromOf('clerk-limit'), user);
++      if (!hasFloor && !hasTerms && !hasGradeTerms && !hasGradeGrace && !hasLatePct && !hasPolicy && !hasRounding && !hasNumbering && !hasEntry && !hasGrace && !hasPot && !hasAlertThreshold && !hasParent && !hasFiscal && !hasCap && !hasProofThreshold && !hasNoteThreshold && !hasGradeProof && !hasPerms) return setClerkLimit(sheetId, f.limit, fromOf('clerk-limit'), user);
+       // Refuse a malformed value before saving anything, so a refused save writes nothing.
+       if (hasFloor && !/^\d+(\.\d{1,2})?$/.test(f.floor.trim())) throw new Error('a floor is 0.00 or more with up to two decimals');
+       if (hasTerms && !/^\d{1,5}$/.test(f.terms.trim())) throw new Error('terms are a whole number of days, 0 or more');
+@@ -94,6 +97,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+       if (typedGradeGrace.some((g) => f.gradeGrace[g].trim() !== '' && !/^\d{1,5}$/.test(f.gradeGrace[g].trim()))) throw new Error('grace days are blank or a whole number of days, 0 or more');
+       if (hasLatePct && !/^\d{1,5}(\.\d{1,2})?$/.test(f.latePct.trim())) throw new Error('a late percent is 0.00 or more with up to two decimals');
+       if (hasPolicy && f.policy!.trim() !== '' && !validDate(f.policy!.trim())) throw new Error('a policy date is blank or YYYY-MM-DD');
++      if (hasRounding && !/^\s*$|^\s*(half-up|half-even)\s*$/.test(f.rounding!)) throw new Error('a rounding mode is blank, half-up or half-even');
+       if (hasNumbering && f.numbering!.trim() !== '' && !validDate(f.numbering!.trim())) throw new Error('a period-numbering-from date is blank or YYYY-MM-DD');
+       if (hasEntry && f.entry!.trim() !== '' && !validDate(f.entry!.trim())) throw new Error('an entry date is blank or YYYY-MM-DD');
+       if (hasGrace && f.grace!.trim() !== '' && !/^\d{1,5}$/.test(f.grace!.trim())) throw new Error('grace days are blank or a whole number of days, 0 or more');
+@@ -113,6 +117,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+       for (const g of typedGradeGrace) saved = await setGradeGrace(sheetId, g, f.gradeGrace[g], fromOf(`grace-${g}`), user);
+       if (hasLatePct) saved = await setLatePct(sheetId, f.latePct, fromOf('late-pct'), user);
+       if (hasPolicy) saved = await setPolicyDate(sheetId, f.policy!, user);
++      if (hasRounding) saved = await setRounding(sheetId, f.rounding!, fromOf('rounding'), user);
+       if (hasNumbering) saved = await setPeriodNumberingFrom(sheetId, f.numbering!, user);
+       if (hasEntry) saved = await setEntryDate(sheetId, f.entry!, user);
+       if (hasGrace) saved = await setGraceDays(sheetId, f.grace!, user);
+@@ -136,6 +141,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+       setGradeGraceValue((v) => Object.fromEntries(Object.entries(v).filter(([g, d]) => d !== f.gradeGrace[g])));
+       setLatePctValue((v) => (v === f.latePct ? '' : v));
+       setPolicy((v) => (v === f.policy ? null : v));
++      setRoundingValue((v) => (v === f.rounding ? null : v));
+       setNumbering((v) => (v === f.numbering ? null : v));
+       setEntry((v) => (v === f.entry ? null : v));
+       setGrace((v) => (v === f.grace ? null : v));
+@@ -167,7 +173,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+         data-testid="settings-form"
+         onSubmit={(e) => {
+           e.preventDefault();
+-          const f = { limit, floor, terms, gradeTerms, gradeGrace, latePct, policy, numbering, entry, grace, pot, alertThreshold, parent, fiscal, cap, proofThreshold, noteThreshold, gradeProof, perms, from };
++          const f = { limit, floor, terms, gradeTerms, gradeGrace, latePct, policy, rounding, numbering, entry, grace, pot, alertThreshold, parent, fiscal, cap, proofThreshold, noteThreshold, gradeProof, perms, from };
+           const values = JSON.stringify(f);
+           const prior = inFlight.current;
+           if (prior && prior.values === values) return;
+@@ -514,6 +520,36 @@ function Settings({ sheetId }: { sheetId: string }) {
+         <span>
+           In force: <span data-testid="setting-fiscal-start-month-current">{String(settings.data?.fiscalStartMonth ?? 1)}</span>
+         </span>{' '}
++        <label>
++          Rounding{' '}
++          <input
++            data-testid="setting-rounding"
++            placeholder="half-up, half-even (blank: none)"
++            value={rounding ?? settings.data?.rounding ?? ''}
++            onChange={(e) => {
++              setRoundingValue(e.target.value);
++              save.reset();
++            }}
++            // Entering the field takes it into the next save even when left as it shows (as the cap).
++            onFocus={() => setRoundingValue((was) => (was === null ? settings.data?.rounding ?? '' : was))}
++          />
++        </label>{' '}
++        <span>
++          In force: <span data-testid="setting-rounding-current">{settings.data?.rounding ?? ''}</span>
++        </span>{' '}
++        <label>
++          from{' '}
++          <input
++            data-testid="setting-rounding-from"
++            placeholder="YYYY-MM-DD (blank: today)"
++            value={from['rounding'] ?? ''}
++            onChange={(e) => {
++              const value = e.target.value;
++              setFromValue((v) => ({ ...v, 'rounding': value }));
++              save.reset();
++            }}
++          />
++        </label>{' '}
+         <label>
+           Cap{' '}
+           <input
+diff --git a/src/main/frontend/features/settings/settings.ts b/src/main/frontend/features/settings/settings.ts
+index 1fa4d039..2068ba0c 100644
+--- a/src/main/frontend/features/settings/settings.ts
++++ b/src/main/frontend/features/settings/settings.ts
+@@ -52,7 +52,11 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
+    *  its parent's, up to three levels up); null when none. Not dated. */
+   parent: string | null;
+   /** The fiscal year start month, 1 to 12 (1 unless set). Not dated. */
+-  fiscalStartMonth: number };
++  fiscalStartMonth: number;
++  /** The rounding mode in force on the sheet's today ('half-up' or 'half-even'); null: none. */
++  rounding: string | null;
++  /** The rounding modes recorded, by from-date (earliest first; a null value: none from then). */
++  roundingFrom: DatedValue[] };
+ 
+ /** The actions the permission matrix covers. */
+ export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
+@@ -160,6 +164,12 @@ export function setLatePct(sheetId: string, value: string, from: string, user: s
+   return putJson<Settings>(`${base(sheetId)}/settings/late-pct`, dated(value.trim(), from), asUser(user));
+ }
+ 
++/** Sets the rounding mode (half-up or half-even) from a date; blank: none. */
++export function setRounding(sheetId: string, value: string, from: string, user: string): Promise<Settings> {
++  return putJson<Settings>(`${base(sheetId)}/settings/rounding`,
++    dated(value.trim() === '' ? null : value.trim(), from), asUser(user));
++}
++
+ /** Sets the rounding policy date; blank clears it (the sheet's today). */
+ export function setPolicyDate(sheetId: string, value: string, user: string): Promise<Settings> {
+   return putJson<Settings>(`${base(sheetId)}/settings/policy-date`,
+@@ -269,6 +279,7 @@ export function lateTerms(settings: Settings | undefined, today: string): LateTe
+     today,
+     pct: (date) => hundredths(valueOn(settings?.latePctFrom, date, DEFAULT_LATE_PCT)),
+     policyDate: settings?.policyDate ?? today,
++    rounding: (date) => valueOn(settings?.roundingFrom, date, ''),
+     grace: (grade, date) => {
+       const v = valueOn(settings?.gradeGraceFrom?.[grade], date, '');
+       return v === '' ? 0 : Number(v);
+diff --git a/src/main/java/net/officefloor/hq/app/role/RoleController.java b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+index 3e569fb9..800c8d3f 100644
+--- a/src/main/java/net/officefloor/hq/app/role/RoleController.java
++++ b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+@@ -45,7 +45,7 @@ public class RoleController {
+             LocalDate entryDate, java.util.Map<String, Integer> gradeGrace,
+             java.util.Map<String, List<DatedValue>> gradeGraceFrom,
+             java.util.Map<String, String> gradeProofThreshold, String pot, String parent,
+-            int fiscalStartMonth, String alertThreshold) {
++            int fiscalStartMonth, String alertThreshold, String rounding, List<DatedValue> roundingFrom) {
+         static SettingsView of(Sheet s) {
+             LocalDate today = s.getToday();
+             java.util.Map<String, Integer> gradeTerms = new java.util.TreeMap<>();
+@@ -67,7 +67,8 @@ public class RoleController {
+                     s.getEntryDate(), gradeGrace(s, today), gradeGraceFrom(s), gradeProofThreshold(s, today),
+                     s.getPot() == null ? null : s.getPot().setScale(2).toPlainString(), s.getParent(),
+                     s.getFiscalStartMonth(),
+-                    s.getAlertThreshold() == null ? null : s.getAlertThreshold().setScale(2).toPlainString());
++                    s.getAlertThreshold() == null ? null : s.getAlertThreshold().setScale(2).toPlainString(),
++                    s.roundingOn(today), history(s, Sheet.ROUNDING));
+         }
+ 
+         /** Each grade's grace days in force on the date (a grade with none then is left out). */
+@@ -160,6 +161,9 @@ public class RoleController {
+     /** A grade's grace days: a whole number of days, 0 or more; null for blank (none). From a date (null: the sheet's today). */
+     public record GradeGraceRequest(@Min(0) @Max(36500) Integer value, LocalDate from) {}
+ 
++    /** A rounding mode: half-up or half-even; null or blank for none. From a date (null: the sheet's today). */
++    public record RoundingRequest(@Pattern(regexp = "\\s*|half-up|half-even") String value, LocalDate from) {}
++
+     /** A rounding policy date; null for blank (the sheet's today). */
+     public record PolicyDateRequest(LocalDate value) {}
+ 
+@@ -288,6 +292,14 @@ public class RoleController {
+         return SettingsView.of(service.setLatePct(sheetId, user.trim(), body.value(), body.from()));
+     }
+ 
++    @PutMapping("/settings/rounding")
++    public SettingsView setRounding(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
++            @RequestBody @Valid RoundingRequest body) {
++        return SettingsView.of(service.setRounding(sheetId, user.trim(), body.value(), body.from()));
++    }
++
+     @PutMapping("/settings/policy-date")
+     public SettingsView setPolicyDate(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+diff --git a/src/main/java/net/officefloor/hq/app/role/RoleService.java b/src/main/java/net/officefloor/hq/app/role/RoleService.java
+index 78ffbcf1..10c3598c 100644
+--- a/src/main/java/net/officefloor/hq/app/role/RoleService.java
++++ b/src/main/java/net/officefloor/hq/app/role/RoleService.java
+@@ -192,6 +192,18 @@ public class RoleService {
+         return record(sheetId, user, Sheet.LATE_PCT, amount(pct), from);
+     }
+ 
++    /** Sets the sheet's rounding mode (half-up or half-even; null: none) from a date: a claim whose
++     *  rounding date has a mode in force rounds its live figures by it, else by the policy date.
++     *  Anything else is refused (400). Moves live figures, so it is followed by how it moved the rollup. */
++    @Transactional
++    public Sheet setRounding(String sheetId, String user, String mode, LocalDate from) {
++        String value = mode == null || mode.isBlank() ? null : mode.strip();
++        if (value != null && !value.equals(Sheet.HALF_UP) && !value.equals(Sheet.HALF_EVEN)) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a rounding mode is blank, half-up or half-even");
++        }
++        return record(sheetId, user, Sheet.ROUNDING, value, from);
++    }
++
+     /** Sets the sheet's rounding policy date (null: the sheet's today): a claim dated before it rounds
+      *  half up, one on or after it half to even. Moves live figures, so it is followed by how it
+      *  moved the rollup. */
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index de43b33c..2d0409d1 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -61,6 +61,10 @@ public class Sheet {
+     public static final String ALERT_THRESHOLD = "alert-threshold";
+     public static final String PARENT = "parent";
+     public static final String FISCAL_START_MONTH = "fiscal-start-month";
++    /** The rounding mode (dated): half-up or half-even; a blank value: none from that date. */
++    public static final String ROUNDING = "rounding";
++    public static final String HALF_UP = "half-up";
++    public static final String HALF_EVEN = "half-even";
+ 
+     /** The fiscal year start month when none is set: January. */
+     public static final int DEFAULT_FISCAL_START_MONTH = 1;
+@@ -377,10 +381,22 @@ public class Sheet {
+     /** The date a claim takes when none is given: the entry date while set, else the sheet's today. */
+     public LocalDate defaultClaimDate() { return entryDate != null ? entryDate : today; }
+ 
++    /** The rounding mode in force on the date (half-up or half-even); null: none, the policy date rules. */
++    public String roundingOn(LocalDate date) {
++        return inForce(ROUNDING, date).map(SheetSetting::getValue).filter(v -> !v.isBlank()).orElse(null);
++    }
++
+     /** How a claim whose rounding date (its own date, or for a correction the date of the claim it
+      *  corrects) is {@code date} rounds: half up before the policy date (blank: the sheet's today),
+-     *  half to even on or after it. */
++     *  half to even on or after it; unless a rounding mode is in force on the date, which rules. */
+     public java.math.RoundingMode roundingFor(LocalDate date) {
++        String mode = roundingOn(date);
++        if (HALF_UP.equals(mode)) {
++            return java.math.RoundingMode.HALF_UP;
++        }
++        if (HALF_EVEN.equals(mode)) {
++            return java.math.RoundingMode.HALF_EVEN;
++        }
+         LocalDate policy = policyDate != null ? policyDate : today;
+         return date.isBefore(policy) ? java.math.RoundingMode.HALF_UP : java.math.RoundingMode.HALF_EVEN;
+     }
