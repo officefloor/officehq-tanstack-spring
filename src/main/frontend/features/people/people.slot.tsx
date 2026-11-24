@@ -8,7 +8,8 @@ import { useCurrentUser } from '../session/session';
 import { useSheetToday } from '../sheet/sheet';
 import { GRADES, addPerson, peopleKey, takeStatement, updatePerson, usePeople } from './people';
 import type { Person, PersonInput } from './people';
-import { claimed, claimsKey, personDueCents, useClaims } from '../claims/claims';
+import { claimed, claimsKey, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
+import type { QuickAddInput } from '../claims/claims';
 import { PersonClaims } from '../claims/PersonClaims';
 import { showDue, useRates } from '../rates/rates';
 
@@ -110,6 +111,7 @@ function People({ sheetId }: { sheetId: string }) {
           </span>
         )}
       </form>
+      <QuickAdd sheetId={sheetId} />
       <table data-testid="people-list">
         <thead>
           <tr>
@@ -149,6 +151,63 @@ function People({ sheetId }: { sheetId: string }) {
         </tbody>
       </table>
     </section>
+  );
+}
+
+const EMPTY_QUICK: QuickAddInput = { name: '', amount: '' };
+
+// The quick-add bar: a name and an amount make a DRAFT claim dated the sheet's today for that person,
+// who is added with grade A when the name is not on the sheet. The server refuses it as one change
+// (a blank name, a bad amount, a closed period, ...), showing the bar's error.
+function QuickAdd({ sheetId }: { sheetId: string }) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const [form, setForm] = useState<QuickAddInput>(EMPTY_QUICK);
+  const add = useMutation({
+    mutationFn: (q: QuickAddInput) => quickAddClaim(sheetId, q, user),
+    onSuccess: async () => {
+      setForm(EMPTY_QUICK);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+      ]);
+    },
+  });
+  const submitOnce = useSubmitOnce();
+  const change = (patch: Partial<QuickAddInput>) => {
+    setForm((f) => ({ ...f, ...patch }));
+    add.reset();
+  };
+  return (
+    <form
+      data-testid="quick-add"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submitOnce(() => {
+          add.reset();
+          return add.mutateAsync(form);
+        });
+      }}
+    >
+      <label>
+        Quick add: name{' '}
+        <input data-testid="quick-name" value={form.name} onChange={(e) => change({ name: e.target.value })} />
+      </label>{' '}
+      <label>
+        Amount{' '}
+        <input data-testid="quick-amount" value={form.amount} onChange={(e) => change({ amount: e.target.value })} />
+      </label>{' '}
+      <button type="submit" data-testid="quick-submit" disabled={add.isPending}>
+        Add claim
+      </button>
+      {add.isError && (
+        <span data-testid="quick-error" role="alert">
+          {add.error instanceof HttpError && add.error.status === 409
+            ? 'The claim could not be added (its date is in a closed period, or the name was taken meanwhile).'
+            : 'Quick add needs a name and an amount of 0.00 or more with up to two decimals.'}
+        </span>
+      )}
+    </form>
   );
 }
 

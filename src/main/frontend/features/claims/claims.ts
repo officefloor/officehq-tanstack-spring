@@ -36,6 +36,15 @@ export function addClaim(sheetId: string, personId: number, c: ClaimInput, user:
   return postJson<Claim>(`${sheetBase(sheetId)}/people/${personId}/claims`, body(c), asUser(user));
 }
 
+/** What the quick-add bar submits: a person's name and a claim's amount. */
+export type QuickAddInput = { name: string; amount: string };
+
+/** Adds a DRAFT claim for the named person (created with grade A when not on the sheet). */
+export function quickAddClaim(sheetId: string, q: QuickAddInput, user: string): Promise<Claim> {
+  return postJson<Claim>(`${sheetBase(sheetId)}/quick-add`,
+    { name: q.name, amount: q.amount.trim() === '' ? null : q.amount.trim() }, asUser(user));
+}
+
 export function updateClaim(sheetId: string, id: number, c: ClaimInput, user: string): Promise<Claim> {
   return putJson<Claim>(`${sheetBase(sheetId)}/claims/${id}`, body(c), asUser(user));
 }

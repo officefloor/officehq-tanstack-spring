@@ -49,10 +49,27 @@ public class ClaimController {
             LocalDate date,
             @Size(max = 1000) String note) {}
 
-    private final ClaimService service;
+    /** The quick-add bar: a name (required, as for a person) and an amount (as for a claim). */
+    public record QuickAddRequest(
+            @NotBlank @Size(max = 200) String name,
+            @NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal amount) {}
 
-    public ClaimController(ClaimService service) {
+    private final ClaimService service;
+    private final QuickAddService quickAdd;
+
+    public ClaimController(ClaimService service, QuickAddService quickAdd) {
         this.service = service;
+        this.quickAdd = quickAdd;
+    }
+
+    /** Adds a DRAFT claim dated the sheet's today with an empty note for the named person, adding
+     *  them with grade A first when the name is not on the sheet. */
+    @PostMapping("/quick-add")
+    public ClaimView quickAdd(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid QuickAddRequest body) {
+        return ClaimView.of(quickAdd.quickAdd(sheetId, user.trim(), body.name(), body.amount()));
     }
 
     @GetMapping("/claims")
