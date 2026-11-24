@@ -1,0 +1,113 @@
+diff --git a/src/main/frontend/features/claims/PersonClaims.tsx b/src/main/frontend/features/claims/PersonClaims.tsx
+index 2f107a64..e37b245f 100644
+--- a/src/main/frontend/features/claims/PersonClaims.tsx
++++ b/src/main/frontend/features/claims/PersonClaims.tsx
+@@ -114,6 +114,8 @@ function ClaimRow({ sheetId, claim: c, rates, grade, editing, onEdit, onCancel }
+   const [user] = useCurrentUser();
+   const queryClient = useQueryClient();
+   const periods = usePeriods(sheetId).data;
++  // Only a draft can be edited; pressing Edit on any other claim shows the row's error instead.
++  const [editRefused, setEditRefused] = useState(false);
+   const status = useMutation({
+     mutationFn: (action: ClaimAction) => changeClaimStatus(sheetId, c.id, action, user),
+     onSuccess: async () => {
+@@ -137,6 +139,11 @@ function ClaimRow({ sheetId, claim: c, rates, grade, editing, onEdit, onCancel }
+         data-testid="claim-edit"
+         onClick={() => {
+           status.reset();
++          if (c.status !== 'DRAFT') {
++            setEditRefused(true);
++            return;
++          }
++          setEditRefused(false);
+           onEdit();
+         }}
+       >
+@@ -155,15 +162,18 @@ function ClaimRow({ sheetId, claim: c, rates, grade, editing, onEdit, onCancel }
+           disabled={status.isPending}
+           onClick={() => {
+             status.reset();
++            setEditRefused(false);
+             status.mutate(action);
+           }}
+         >
+           {label}
+         </button>
+       ))}
+-      {status.isError && (
++      {(status.isError || editRefused) && (
+         <span data-testid="claim-error" role="alert">
+-          {periodOf(periods, c.date)?.closed
++          {editRefused
++            ? `Only a DRAFT claim can be edited; void this ${c.status} claim and add a new one.`
++            : periodOf(periods, c.date)?.closed
+             ? 'A claim dated in a closed period cannot be changed.'
+             : status.variables === 'settle' && c.status === 'OPEN' && c.openedBy === user
+               ? 'The user who opened a claim cannot settle it.'
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 49daf31c..fa4899ea 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -39,7 +39,7 @@ public class Claim {
+     @Column(name = "status", nullable = false)
+     private ClaimStatus status = ClaimStatus.DRAFT;
+ 
+-    /** The number the claim took when opened; none while a draft or once void. */
++    /** The number the claim took when opened; none while a draft; a voided claim keeps it. */
+     @Column(name = "claim_number")
+     private Long number;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 2c71357d..6e7fb335 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
+ public class ClaimController {
+ 
+     /** A claim as the screen shows it: the amount with two decimals, the date as YYYY-MM-DD, its
+-     *  status, its number (null while a draft or once void) and the due fixed when it was settled
++     *  status, its number (null while a draft; kept once void) and the due fixed when it was settled
+      *  (null when its due is live), and who opened it (null while a draft), whether it is bound by its person's last statement and the
+      *  figure it is bound to (null when unbound, or n/a then). */
+     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index c39e5350..20978c48 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -60,13 +60,19 @@ public class ClaimService {
+         return saved;
+     }
+ 
+-    /** Changes a claim's amount, date and note; a blank date takes the sheet's today. */
++    /** Changes a draft claim's amount, date and note, refusing (409) any other claim; a blank date
++     *  takes the sheet's today. */
+     @Transactional
+     public Claim update(String sheetId, String user, long id, BigDecimal amount, LocalDate date, String note) {
+         LocalDate today = sheets.lock(sheetId, user).getToday();
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
++        // Only a draft may be edited: to change an open claim, void it and add a new one.
++        if (claim.getStatus() != ClaimStatus.DRAFT) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT,
++                    "a " + claim.getStatus() + " claim cannot be edited");
++        }
+         // Neither the date it has nor the one it would take may be in a closed period.
+         periods.requireOpenOn(sheetId, claim.getDate());
+         periods.requireOpenOn(sheetId, date != null ? date : today);
+@@ -98,12 +104,13 @@ public class ClaimService {
+         if (next == ClaimStatus.SETTLED && user.equals(claim.getOpenedBy())) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who opened a claim cannot settle it");
+         }
+-        // The number the claim has (or takes on opening) goes on its audit line; voiding clears it.
++        // The number the claim has (or takes on opening) goes on its audit line; a voided claim keeps
++        // it (numbers are never reused).
+         Long number = next == ClaimStatus.OPEN ? Long.valueOf(sheets.takeClaimNumber(sheetId, user)) : claim.getNumber();
+         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+         claim.setStatus(next);
+-        claim.setNumber(next == ClaimStatus.VOID ? null : number);
++        claim.setNumber(number);
+         if (next == ClaimStatus.OPEN) {
+             claim.setOpenedBy(user);
+         }
