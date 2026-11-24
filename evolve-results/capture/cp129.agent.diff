@@ -1,0 +1,81 @@
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index a7fe69eb..34b08e7a 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -13,7 +13,7 @@ import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkSettleClaims, cap
+ import type { BulkOpenResult, BulkReassignResult, BulkSettleResult, PasteResult, QuickAddInput } from '../claims/claims';
+ import { PersonClaims } from '../claims/PersonClaims';
+ import { fromCents, showDue, useRates } from '../rates/rates';
+-import { personPeriodDueCents, usePeriods } from '../periods/periods';
++import { periodOf, personPeriodDueCents, usePeriods } from '../periods/periods';
+ import { personCutCents, usePools } from '../pools/pools';
+ 
+ /** The row’s last action taken (hold, watch, retire or statement): only its error shows, so taking the
+@@ -134,15 +134,28 @@ function People({ sheetId }: { sheetId: string }) {
+     for (const p of people.data ?? []) {
+       lines.push([p.name, shownGrade(p), p.retiredFrom ?? '', showDue(dueById.get(p.id))]);
+     }
+-    const csv = lines.map((l) => l.map(csvValue).join(',') + '\n').join('');
+-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+-    const a = document.createElement('a');
+-    a.href = url;
+-    a.download = 'people.csv';
+-    document.body.appendChild(a);
+-    a.click();
+-    a.remove();
+-    setTimeout(() => URL.revokeObjectURL(url), 1000);
++    downloadCsv(lines, 'people.csv');
++  };
++
++  // Downloads every claim, retired people's included, people in list order and each person's claims
++  // oldest first (the list holds them newest first), with the figures as their rows show them.
++  const exportClaims = () => {
++    const lines = [['person', 'number', 'date', 'amount', 'due', 'status', 'period']];
++    for (const p of people.data ?? []) {
++      const own = (claims.data ?? []).filter((c) => c.personId === p.id).reverse();
++      for (const c of own) {
++        lines.push([
++          p.name,
++          c.number == null ? '' : String(c.number),
++          c.date,
++          c.amount,
++          showDue(claimDueCents(c, rates, p.grades, floor, lateTerms)),
++          c.status,
++          periodOf(periods, c.dueBy)?.name ?? '',
++        ]);
++      }
++    }
++    downloadCsv(lines, 'claims.csv');
+   };
+ 
+   return (
+@@ -229,6 +242,9 @@ function People({ sheetId }: { sheetId: string }) {
+       </label>{' '}
+       <button type="button" data-testid="export-people" onClick={exportPeople}>
+         Export CSV
++      </button>{' '}
++      <button type="button" data-testid="export-claims" onClick={exportClaims}>
++        Export claims
+       </button>
+       <BulkOpen sheetId={sheetId} selected={selectedClaims} onDone={() => setSelectedClaims(new Set())} />
+       <BulkSettle sheetId={sheetId} selected={selectedClaims} onDone={() => setSelectedClaims(new Set())} />
+@@ -693,6 +709,19 @@ function BulkRetire({ sheetId, selected, onDone }: { sheetId: string; selected:
+ }
+ 
+ /** A CSV value: wrapped in double quotes, inner quotes doubled, when it holds a comma, quote or line break. */
++/** Downloads the lines as a CSV file: values quoted as needed, each line ending in a newline. */
++function downloadCsv(lines: string[][], filename: string) {
++  const csv = lines.map((l) => l.map(csvValue).join(',') + '\n').join('');
++  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
++  const a = document.createElement('a');
++  a.href = url;
++  a.download = filename;
++  document.body.appendChild(a);
++  a.click();
++  a.remove();
++  setTimeout(() => URL.revokeObjectURL(url), 1000);
++}
++
+ function csvValue(v: string): string {
+   return /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+ }
