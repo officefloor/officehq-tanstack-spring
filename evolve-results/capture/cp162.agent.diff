@@ -1,0 +1,162 @@
+diff --git a/src/main/frontend/features/claims/PersonClaims.tsx b/src/main/frontend/features/claims/PersonClaims.tsx
+index 430b27c2..e81ed8ef 100644
+--- a/src/main/frontend/features/claims/PersonClaims.tsx
++++ b/src/main/frontend/features/claims/PersonClaims.tsx
+@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { useSubmitOnce } from '../../api/once';
+ import { useCurrentUser } from '../session/session';
+-import { addClaim, addClaimComment, addClaimLine, addClaimProof, remindClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, redateClaim, splitClaim, claimDueCents, claimsKey, isOverdue, tagsKey, updateClaim } from './claims';
++import { addClaim, addClaimComment, fetchClaimTimeline, addClaimLine, addClaimProof, remindClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, redateClaim, splitClaim, claimDueCents, claimsKey, isOverdue, tagsKey, updateClaim } from './claims';
+ import { useSheetToday } from '../sheet/sheet';
+ import type { Claim, ClaimAction, ClaimInput } from './claims';
+ import { showDue, type Rate } from '../rates/rates';
+@@ -322,6 +322,9 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
+       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+     },
+   });
++  // The claim's timeline: the audit lines about it, newest first, re-read on every press. It
++  // writes nothing.
++  const timeline = useMutation({ mutationFn: () => fetchClaimTimeline(sheetId, c.id, user) });
+   // A comment on the claim (by the user, on the sheet's today).
+   const [commentText, setCommentText] = useState('');
+   const comment = useMutation({
+@@ -406,6 +409,25 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
+           <li key={i} data-testid="claim-log-line">{line}</li>
+         ))}
+       </ol>{' '}
++      <button
++        type="button"
++        data-testid="claim-timeline"
++        disabled={timeline.isPending}
++        onClick={() => {
++          timeline.reset();
++          timeline.mutate();
++        }}
++      >
++        Timeline
++      </button>
++      {timeline.isError && (
++        <span data-testid="claim-timeline-error" role="alert">The timeline could not be read.</span>
++      )}
++      <ol data-testid="claim-timeline-lines">
++        {(timeline.data ?? []).map((line, i) => (
++          <li key={i} data-testid="claim-timeline-line">{line}</li>
++        ))}
++      </ol>{' '}
+       <ol data-testid="claim-comments">
+         {(c.comments ?? []).map((line, i) => (
+           <li key={i} data-testid="claim-comments-line" style={{ whiteSpace: 'pre' }}>{line}</li>
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 3802af5e..847018ec 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -147,6 +147,11 @@ export function addClaimLine(sheetId: string, id: number, l: ClaimLineInput, use
+ }
+ 
+ /** Writes a reminder for an OPEN or PENDING claim, once per sheet's today. */
++/** The claim's timeline: the audit lines about it, newest first, as the audit file holds them. */
++export function fetchClaimTimeline(sheetId: string, id: number, user: string): Promise<string[]> {
++  return getJson<string[]>(`${sheetBase(sheetId)}/claims/${id}/timeline`, asUser(user));
++}
++
+ export function remindClaim(sheetId: string, id: number, user: string): Promise<Claim> {
+   return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/remind`, {}, asUser(user));
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/Audit.java b/src/main/java/net/officefloor/hq/app/Audit.java
+index 90b3a8d0..fcbb20c0 100644
+--- a/src/main/java/net/officefloor/hq/app/Audit.java
++++ b/src/main/java/net/officefloor/hq/app/Audit.java
+@@ -127,6 +127,48 @@ public class Audit {
+         return out;
+     }
+ 
++    /**
++     * The audit lines of a sheet about one claim, exactly as the file holds them, newest first. With
++     * a number: the lines carrying {@code number=<the number>}. Without: the lines carrying no number
++     * that name the person ({@code person=}, compared as names are), {@code amount=} and
++     * {@code date=} together.
++     */
++    public synchronized java.util.List<String> linesForClaim(String sheetId, String number, String person,
++            String amount, String date) {
++        java.util.List<String> out = new java.util.ArrayList<>();
++        String wanted = person == null ? "" : person.strip().toLowerCase(java.util.Locale.ROOT);
++        for (String line : linesFor(sheetId, "")) {
++            String[] fields = line.split(" ");
++            java.util.List<String> list = java.util.Arrays.asList(fields);
++            if (number != null && !number.isBlank()) {
++                if (list.contains("number=" + number)) {
++                    out.add(line);
++                }
++            } else if (field(fields, "number=") == null && list.contains("amount=" + amount)
++                    && list.contains("date=" + date) && namesPersonField(fields, wanted)) {
++                out.add(line);
++            }
++        }
++        return out;
++    }
++
++    /** Whether a record carries {@code person=} with the given (normalised) name. */
++    private static boolean namesPersonField(String[] fields, String wanted) {
++        for (int i = 1; i < fields.length; i++) {
++            if (!fields[i].startsWith("person=")) {
++                continue;
++            }
++            StringBuilder value = new StringBuilder(fields[i].substring("person=".length()));
++            for (int j = i + 1; j < fields.length && !fields[j].contains("="); j++) {
++                value.append(' ').append(fields[j]);
++            }
++            if (value.toString().strip().toLowerCase(java.util.Locale.ROOT).equals(wanted)) {
++                return true;
++            }
++        }
++        return false;
++    }
++
+     /**
+      * The lines about a person on the sheet they were transferred from, exactly as the file holds
+      * them, newest first: that sheet's lines naming them, up to and including the line recording
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 59de3c37..0540618d 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -252,6 +252,15 @@ public class ClaimController {
+         return view(sheetId, user.trim(), service.unlockForEdit(sheetId, user.trim(), id));
+     }
+ 
++    /** The claim's timeline: the audit lines about it, newest first, as the file holds them. */
++    @GetMapping("/claims/{id}/timeline")
++    public List<String> timeline(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
++            @PathVariable long id,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
++        return service.timeline(sheetId, user.trim(), id);
++    }
++
+     @PostMapping("/claims/{id}/open")
+     public ClaimView open(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 51a24c52..77fbbc3d 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -72,6 +72,19 @@ public class ClaimService {
+         return claims.findBySheetIdOrderByListOrderDesc(sheetId);
+     }
+ 
++    /** The claim's timeline: the audit lines about it, newest first, as the file holds them. A
++     *  numbered claim: the lines carrying its number. A claim with no number: the lines naming its
++     *  person, amount and date together (and carrying no number). It writes nothing. */
++    @Transactional(readOnly = true)
++    public List<String> timeline(String sheetId, String user, long id) {
++        Claim claim = claims.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
++        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        return audit.linesForClaim(sheetId, claim.getNumber(), person.getName(),
++                claim.getAmount().setScale(2).toPlainString(), claim.getDate().toString());
++    }
++
+     /** Claims in list order: their people in list order (by position), each person's claims newest
+      *  first (as the list shows them). */
+     @Transactional
