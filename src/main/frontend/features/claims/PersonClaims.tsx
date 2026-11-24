@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
@@ -42,10 +42,21 @@ export function PersonClaims({ sheetId, personId, claims, rates, grades, selecte
     save.reset();
   };
 
+  // The editor opens at once with the claim's values as shown, so what is typed while the server
+  // takes the lock is kept; a refused lock closes it again (nothing to release).
   const openEditor = (c: Claim) => {
     save.reset();
     setForm({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects ?? '' });
     setEditingId(c.id);
+  };
+
+  // The claim the editor is open on now (a refused lock answers after the render that sent it).
+  const editingRef = useRef(editingId);
+  editingRef.current = editingId;
+  const abortEditor = (id: number) => {
+    if (editingRef.current !== id) return;
+    setForm(EMPTY);
+    setEditingId(undefined);
   };
 
   const cancel = () => {
@@ -130,7 +141,8 @@ export function PersonClaims({ sheetId, personId, claims, rates, grades, selecte
             editing={editingId === c.id}
             selected={selected.has(c.id)}
             onSelect={(on) => onSelect(c.id, on)}
-            onEdit={(locked) => openEditor(locked)}
+            onEdit={(claim) => openEditor(claim)}
+            onEditRefused={() => abortEditor(c.id)}
             onCancel={cancel}
           />
         ))}
@@ -150,9 +162,9 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
 // One claim: its values, its status, and the buttons that move it on. Every button is offered; the
 // server refuses a change the claim's status does not allow, and the row shows the error until the
 // next action on it.
-function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelect, onEdit, onCancel }: {
+function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelect, onEdit, onEditRefused, onCancel }: {
   sheetId: string; claim: Claim; rates: Rate[] | undefined; grades: GradeFrom[]; editing: boolean;
-  selected: boolean; onSelect: (on: boolean) => void; onEdit: (locked: Claim) => void; onCancel: () => void;
+  selected: boolean; onSelect: (on: boolean) => void; onEdit: (claim: Claim) => void; onEditRefused: () => void; onCancel: () => void;
 }) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
@@ -169,8 +181,8 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
   // row shows the error until the next action on it.
   const lock = useMutation({
     mutationFn: () => lockClaimForEdit(sheetId, c.id, user),
-    onSuccess: async (locked) => {
-      onEdit(locked);
+    onError: () => onEditRefused(),
+    onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
   });
@@ -279,6 +291,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
             setEditKnownRefused(true);
             return;
           }
+          onEdit(c);
           lock.mutate();
         }}
       >
@@ -475,6 +488,8 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
               ? 'The user who opened a claim cannot settle it.'
               : status.variables === 'settle' && c.status === 'OPEN' && (c.proofs ?? 0) === 0
               ? 'A claim whose due is above the proof threshold needs a proof before it is settled.'
+              : status.variables === 'open' && c.status === 'DRAFT' && (c.note ?? '').trim() === ''
+              ? 'A claim whose due is above the note threshold needs a note before it is opened.'
               : status.variables === 'void' && c.status === 'SETTLED'
               ? steward
                 ? 'A SETTLED claim can be voided only within 7 days of its settlement.'

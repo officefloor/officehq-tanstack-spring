@@ -52,6 +52,7 @@ public class Sheet {
     public static final String CLERK_LIMIT = "clerk-limit";
     public static final String CAP = "cap";
     public static final String PROOF_THRESHOLD = "proof-threshold";
+    public static final String NOTE_THRESHOLD = "note-threshold";
     public static final String GRACE_DAYS = "grace-days";
 
     /** The actions the permission matrix covers. */
@@ -223,6 +224,10 @@ public class Sheet {
     /** The proof threshold in force on the date: a claim of that date whose due is above it needs a
      *  proof before it is settled or approved; null: none. */
     public BigDecimal proofThresholdOn(LocalDate date) { return amountOn(PROOF_THRESHOLD, date, null); }
+
+    /** The note threshold in force on the date: a claim of that date whose due is above it cannot be
+     *  opened with an empty note; null: none. */
+    public BigDecimal noteThresholdOn(LocalDate date) { return amountOn(NOTE_THRESHOLD, date, null); }
 
     /** A person's due-total as it counts: at most the cap (null stays null: n/a is not capped). */
     public BigDecimal capped(BigDecimal dueTotal) {

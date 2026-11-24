@@ -4,7 +4,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
 import { GRADES } from '../people/people';
-import { PERM_ACTIONS, PERM_PATTERN, rolesKey, setCap, setPermission, setProofThreshold, setClerkLimit, setFloor, setGraceDays, setGradeTerms, setLatePct, setPeriodNumberingFrom, setPolicyDate, setRole, setTerms, settingsKey, useRoles, useSettings, delegate, delegationsKey, useDelegations, type DelegateInput } from './settings';
+import { PERM_ACTIONS, PERM_PATTERN, rolesKey, setCap, setPermission, setProofThreshold, setNoteThreshold, setClerkLimit, setFloor, setGraceDays, setGradeTerms, setLatePct, setPeriodNumberingFrom, setPolicyDate, setRole, setTerms, settingsKey, useRoles, useSettings, delegate, delegationsKey, useDelegations, type DelegateInput } from './settings';
 
 // The sheet's settings (the clerk limit: the highest due a clerk may settle; blank for no limit;
 // and the floor: every live due is at least it) and the roles it gives user names (clerk, the default, or steward).
@@ -30,6 +30,8 @@ function Settings({ sheetId }: { sheetId: string }) {
   const [cap, setCapValue] = useState<string | null>(null);
   // The proof threshold typed in; null while untouched (as the cap): blank removes it.
   const [proofThreshold, setProofThresholdValue] = useState<string | null>(null);
+  // The note threshold typed in; null while untouched (as the cap): blank removes it.
+  const [noteThreshold, setNoteThresholdValue] = useState<string | null>(null);
   // The permission matrix entries typed in per action; missing while untouched (as the cap): blank
   // keeps the standing rule.
   const [perms, setPermsValue] = useState<Record<string, string>>({});
@@ -42,7 +44,7 @@ function Settings({ sheetId }: { sheetId: string }) {
   // One save for the form: a floor, terms, late percent or policy date typed in is saved (with the
   // clerk limit when one is typed too); with none of them typed, the clerk limit is saved (blank: no limit).
   const save = useMutation({
-    mutationFn: async (f: { limit: string; floor: string; terms: string; gradeTerms: Record<string, string>; latePct: string; policy: string | null; numbering: string | null; grace: string | null; cap: string | null; proofThreshold: string | null; perms: Record<string, string>; from: Record<string, string> }) => {
+    mutationFn: async (f: { limit: string; floor: string; terms: string; gradeTerms: Record<string, string>; latePct: string; policy: string | null; numbering: string | null; grace: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; perms: Record<string, string>; from: Record<string, string> }) => {
       const fromOf = (key: string) => f.from[key] ?? '';
       if (Object.values(f.from).some((d) => d.trim() !== '' && !validDate(d.trim()))) throw new Error('a from-date is blank or YYYY-MM-DD');
       const hasFloor = f.floor.trim() !== '';
@@ -55,9 +57,10 @@ function Settings({ sheetId }: { sheetId: string }) {
       const hasGrace = f.grace !== null;
       const hasCap = f.cap !== null;
       const hasProofThreshold = f.proofThreshold !== null;
+      const hasNoteThreshold = f.noteThreshold !== null;
       const typedPerms = PERM_ACTIONS.filter((a) => f.perms[a] !== undefined);
       const hasPerms = typedPerms.length > 0;
-      if (!hasFloor && !hasTerms && !hasGradeTerms && !hasLatePct && !hasPolicy && !hasNumbering && !hasGrace && !hasCap && !hasProofThreshold && !hasPerms) return setClerkLimit(sheetId, f.limit, fromOf('clerk-limit'), user);
+      if (!hasFloor && !hasTerms && !hasGradeTerms && !hasLatePct && !hasPolicy && !hasNumbering && !hasGrace && !hasCap && !hasProofThreshold && !hasNoteThreshold && !hasPerms) return setClerkLimit(sheetId, f.limit, fromOf('clerk-limit'), user);
       // Refuse a malformed value before saving anything, so a refused save writes nothing.
       if (hasFloor && !/^\d+(\.\d{1,2})?$/.test(f.floor.trim())) throw new Error('a floor is 0.00 or more with up to two decimals');
       if (hasTerms && !/^\d{1,5}$/.test(f.terms.trim())) throw new Error('terms are a whole number of days, 0 or more');
@@ -68,6 +71,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       if (hasGrace && f.grace!.trim() !== '' && !/^\d{1,5}$/.test(f.grace!.trim())) throw new Error('grace days are blank or a whole number of days, 0 or more');
       if (hasCap && f.cap!.trim() !== '' && !/^\d{1,12}(\.\d{1,2})?$/.test(f.cap!.trim())) throw new Error('a cap is blank or 0.00 or more with up to two decimals');
       if (hasProofThreshold && f.proofThreshold!.trim() !== '' && !/^\d{1,12}(\.\d{1,2})?$/.test(f.proofThreshold!.trim())) throw new Error('a proof threshold is blank or 0.00 or more with up to two decimals');
+      if (hasNoteThreshold && f.noteThreshold!.trim() !== '' && !/^\d{1,12}(\.\d{1,2})?$/.test(f.noteThreshold!.trim())) throw new Error('a note threshold is blank or 0.00 or more with up to two decimals');
       if (typedPerms.some((a) => !PERM_PATTERN.test(f.perms[a]) || f.perms[a].trim().length > 30)) throw new Error('a permission is blank or a comma separated list of clerk and steward');
       if (f.limit.trim() !== '') await setClerkLimit(sheetId, f.limit, fromOf('clerk-limit'), user);
       let saved = hasFloor ? await setFloor(sheetId, f.floor, fromOf('floor'), user) : undefined;
@@ -79,6 +83,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       if (hasGrace) saved = await setGraceDays(sheetId, f.grace!, user);
       if (hasCap) saved = await setCap(sheetId, f.cap!, fromOf('cap'), user);
       if (hasProofThreshold) saved = await setProofThreshold(sheetId, f.proofThreshold!, fromOf('proof-threshold'), user);
+      if (hasNoteThreshold) saved = await setNoteThreshold(sheetId, f.noteThreshold!, fromOf('note-threshold'), user);
       for (const a of typedPerms) saved = await setPermission(sheetId, a, f.perms[a], user);
       return saved;
     },
@@ -94,6 +99,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       setGrace((v) => (v === f.grace ? null : v));
       setCapValue((v) => (v === f.cap ? null : v));
       setProofThresholdValue((v) => (v === f.proofThreshold ? null : v));
+      setNoteThresholdValue((v) => (v === f.noteThreshold ? null : v));
       setFromValue((v) => Object.fromEntries(Object.entries(v).filter(([k, d]) => d !== (f.from[k] ?? ''))));
       setPermsValue((v) => Object.fromEntries(Object.entries(v).filter(([a, r]) => r !== f.perms[a])));
       // Every due may have moved (a late percent or terms move late charges); re-read the settings.
@@ -108,7 +114,7 @@ function Settings({ sheetId }: { sheetId: string }) {
         data-testid="settings-form"
         onSubmit={(e) => {
           e.preventDefault();
-          const f = { limit, floor, terms, gradeTerms, latePct, policy, numbering, grace, cap, proofThreshold, perms, from };
+          const f = { limit, floor, terms, gradeTerms, latePct, policy, numbering, grace, cap, proofThreshold, noteThreshold, perms, from };
           const values = JSON.stringify(f);
           const prior = inFlight.current;
           if (prior && prior.values === values) return;
@@ -387,6 +393,37 @@ function Settings({ sheetId }: { sheetId: string }) {
             onChange={(e) => {
               const value = e.target.value;
               setFromValue((v) => ({ ...v, 'proof-threshold': value }));
+              save.reset();
+            }}
+          />
+        </label>{' '}
+        <label>
+          Note threshold{' '}
+          <input
+            data-testid="setting-note-threshold"
+            inputMode="decimal"
+            placeholder="blank: none"
+            value={noteThreshold ?? settings.data?.noteThreshold ?? ''}
+            onChange={(e) => {
+              setNoteThresholdValue(e.target.value);
+              save.reset();
+            }}
+            // As the cap: entering the field takes it into the next save; blank removes the threshold.
+            onFocus={() => setNoteThresholdValue((was) => (was === null ? settings.data?.noteThreshold ?? '' : was))}
+          />
+        </label>{' '}
+        <span>
+          In force: <span data-testid="setting-note-threshold-current">{settings.data?.noteThreshold ?? ''}</span>
+        </span>{' '}
+        <label>
+          from{' '}
+          <input
+            data-testid="setting-note-threshold-from"
+            placeholder="YYYY-MM-DD (blank: today)"
+            value={from['note-threshold'] ?? ''}
+            onChange={(e) => {
+              const value = e.target.value;
+              setFromValue((v) => ({ ...v, 'note-threshold': value }));
               save.reset();
             }}
           />

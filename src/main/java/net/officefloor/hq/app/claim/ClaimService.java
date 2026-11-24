@@ -219,6 +219,10 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "the claim is deferred until " + claim.getDeferredUntil());
         }
+        // A claim whose due on opening is above the note threshold in force on its date needs a note.
+        if (next == ClaimStatus.OPEN) {
+            requireNote(sheet, claim);
+        }
         // The number the claim has (or takes on opening) goes on its audit line; a voided claim keeps
         // it (numbers are never reused).
         String number = next == ClaimStatus.OPEN ? nextNumber(sheet, user, claim.getDate()) : claim.getNumber();
@@ -394,6 +398,22 @@ public class ClaimService {
         if (claim.getProofs() == 0 && threshold != null && due != null && due.compareTo(threshold) > 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a claim whose due is above the proof threshold needs a proof first");
+        }
+    }
+
+    /** Refuses (409) opening a claim with an empty note whose due as an open claim is above the
+     *  sheet's note threshold in force on the claim's date (a due of n/a, or no threshold, needs none). */
+    private void requireNote(Sheet sheet, Claim claim) {
+        BigDecimal threshold = sheet.noteThresholdOn(claim.getDate());
+        if (threshold == null || (claim.getNote() != null && !claim.getNote().isBlank())) {
+            return;
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheet.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        BigDecimal due = dueNow(sheet, person, claim, true, true);
+        if (due != null && due.compareTo(threshold) > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a claim whose due is above the note threshold needs a note before it is opened");
         }
     }
 
