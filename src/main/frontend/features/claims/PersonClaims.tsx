@@ -8,6 +8,7 @@ import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
 import { usePeople, type GradeFrom } from '../people/people';
 import { periodOf, usePeriods } from '../periods/periods';
+import { useVoidReasons } from '../voidreasons/voidreasons';
 import { allows, useActingRole, useFloorCents, useLateTerms, useSettings } from '../settings/settings';
 
 const EMPTY: ClaimInput = { amount: '', date: '', note: '', corrects: '', ref: '', tags: '' };
@@ -204,6 +205,9 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
   const today = useSheetToday();
   // Why a steward rejects a PENDING claim.
   const [reason, setReason] = useState('');
+  // The reason a claim is voided with, chosen from the sheet's list ('' until one is chosen).
+  const voidReasons = useVoidReasons(sheetId).data ?? [];
+  const [voidReason, setVoidReason] = useState('');
   // Pressing Edit asks the server to lock the claim for this user's editor; it refuses a claim that
   // is not a draft, one due by a day in a closed period, one another user is editing, and a viewer, and the
   // row shows the error until the next action on it.
@@ -219,7 +223,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
   const [editKnownRefused, setEditKnownRefused] = useState(false);
   const editRefused = lock.isError || editKnownRefused;
   const status = useMutation({
-    mutationFn: (action: ClaimAction) => changeClaimStatus(sheetId, c.id, action, user, reason),
+    mutationFn: (action: ClaimAction) => changeClaimStatus(sheetId, c.id, action, user, action === 'void' ? voidReason : reason),
     onSuccess: async (_saved, action) => {
       if (action === 'reject') setReason('');
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
@@ -390,6 +394,24 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
           {label}
         </button>
       ))}{' '}
+      {voidReasons.length > 0 && (
+        <>
+          <select
+            data-testid="claim-void-reason"
+            aria-label="Reason to void"
+            value={voidReason}
+            onChange={(e) => {
+              setVoidReason(e.target.value);
+              status.reset();
+            }}
+          >
+            <option value="">Void reason…</option>
+            {voidReasons.map((r) => (
+              <option key={r.id} value={r.reason}>{r.reason}</option>
+            ))}
+          </select>{' '}
+        </>
+      )}
       <input
         type="text"
         data-testid="claim-reject-reason"
@@ -591,6 +613,9 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
               ? 'A claim whose due is above the proof threshold needs a proof before it is settled.'
               : status.variables === 'open' && c.status === 'DRAFT' && (c.note ?? '').trim() === ''
               ? 'A claim whose due is above the note threshold needs a note before it is opened.'
+              : status.variables === 'void' && voidReasons.length > 0
+                  && !voidReasons.some((r) => r.reason === voidReason) && c.status !== 'VOID'
+              ? 'A void needs a reason chosen from the sheet\'s list.'
               : status.variables === 'void' && c.status === 'SETTLED'
               ? steward
                 ? 'A SETTLED claim can be voided only within 7 days of its settlement.'

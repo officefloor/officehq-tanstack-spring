@@ -39,7 +39,8 @@ public class ClaimController {
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             LocalDate roundingDate, LocalDate dueBy, List<String> log, boolean deferred, LocalDate deferredUntil,
-            int proofs, String splitFrom, String lockedBy, boolean lateEntry, LocalDate reminded, String ref, List<String> tags) {
+            int proofs, String splitFrom, String lockedBy, boolean lateEntry, LocalDate reminded, String ref, List<String> tags,
+            String voidReason) {
         /** {@code today}: the sheet's today, which decides whether the claim is still deferred (its
          *  deferred-until date stays shown once it has passed). */
         static ClaimView of(Claim c, LocalDate roundingDate, List<String> log, LocalDate today) {
@@ -53,7 +54,8 @@ public class ClaimController {
                     c.getProofs(), c.getSplitFrom(),
                     c.getStatus() == ClaimStatus.DRAFT ? c.getLockedBy() : null, c.isLateEntry(),
                     c.getRemindedOn(), c.getRef(),
-                    c.getTags().isEmpty() ? List.of() : List.of(c.getTags().split(",")));
+                    c.getTags().isEmpty() ? List.of() : List.of(c.getTags().split(",")),
+                    c.getVoidReason());
         }
     }
 
@@ -205,12 +207,18 @@ public class ClaimController {
         return view(sheetId, user.trim(), service.changeStatus(sheetId, user.trim(), id, ClaimStatus.SETTLED));
     }
 
+    /** The reason a claim is voided with, from the sheet's list; none (null or blank) when not given. */
+    public record VoidRequest(@Size(max = 200) String reason) {}
+
+    /** Voids a claim; while the sheet's list of void reasons is not empty, with a reason from it. */
     @PostMapping("/claims/{id}/void")
     public ClaimView voidClaim(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @PathVariable long id,
-            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
-        return view(sheetId, user.trim(), service.changeStatus(sheetId, user.trim(), id, ClaimStatus.VOID));
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody(required = false) @Valid VoidRequest body) {
+        return view(sheetId, user.trim(), service.changeStatus(sheetId, user.trim(), id, ClaimStatus.VOID,
+                body == null ? null : body.reason()));
     }
 
     /** The date an OPEN claim is deferred until: required, after the sheet's today. */

@@ -115,6 +115,10 @@ public class Claim {
     @Column(name = "tags", nullable = false)
     private String tags = "";
 
+    /** The reason the claim was voided with, from the sheet's list; none when voided without one. */
+    @Column(name = "void_reason")
+    private String voidReason;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -226,6 +230,10 @@ public class Claim {
     public String getTags() { return tags; }
 
     public void setTags(String tags) { this.tags = tags == null ? "" : tags; }
+
+    public String getVoidReason() { return voidReason; }
+
+    public void setVoidReason(String voidReason) { this.voidReason = voidReason; }
 
     public LocalDate getRemindedOn() { return remindedOn; }
 

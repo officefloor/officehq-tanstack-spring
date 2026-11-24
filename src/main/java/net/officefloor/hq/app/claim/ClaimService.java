@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.holiday.HolidayService;
+import net.officefloor.hq.app.voidreason.VoidReasonService;
 import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.person.Person;
@@ -37,10 +38,13 @@ public class ClaimService {
     private final PersonWatchRepository watches;
     private final HolidayService holidays;
     private final SheetTagRepository sheetTags;
+    private final VoidReasonService voidReasons;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
             Audit audit, RollupService rollup, PeriodService periods, RoleService roles, ClaimLogRepository logs,
-            PersonWatchRepository watches, HolidayService holidays, SheetTagRepository sheetTags) {
+            PersonWatchRepository watches, HolidayService holidays, SheetTagRepository sheetTags,
+            VoidReasonService voidReasons) {
+        this.voidReasons = voidReasons;
         this.sheetTags = sheetTags;
         this.holidays = holidays;
         this.watches = watches;
@@ -237,6 +241,13 @@ public class ClaimService {
      *  and refusing the user who opened a claim to settle it. */
     @Transactional
     public Claim changeStatus(String sheetId, String user, long id, ClaimStatus next) {
+        return changeStatus(sheetId, user, id, next, null);
+    }
+
+    /** As {@link #changeStatus(String, String, long, ClaimStatus)}; a void takes the reason given
+     *  (null for none), which while the sheet's list of void reasons is not empty must be one on it. */
+    @Transactional
+    public Claim changeStatus(String sheetId, String user, long id, ClaimStatus next, String voidReason) {
         Sheet sheet = sheets.lock(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findForUpdate(id, sheetId)
@@ -259,6 +270,8 @@ public class ClaimService {
         if (reversing) {
             requireVoidableSettled(sheet, user, claim);
         }
+        // While the sheet has void reasons, a void needs one from its list.
+        String reason = next == ClaimStatus.VOID ? voidReasons.requireVoidReason(sheetId, voidReason) : null;
         // Four eyes: the user who opened a claim may not settle it.
         if (next == ClaimStatus.SETTLED && user.equals(claim.getOpenedBy())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who opened a claim cannot settle it");
@@ -299,6 +312,9 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED) {
             claim.setSettledDue(settledDue);
         }
+        if (next == ClaimStatus.VOID) {
+            claim.setVoidReason(reason);
+        }
         Claim saved = claims.saveAndFlush(claim);
         log(sheet, user, saved);
         String event = switch (next) {
@@ -310,7 +326,8 @@ public class ClaimService {
         };
         String due = next == ClaimStatus.SETTLED ? " due=" + showDue(saved.getSettledDue())
                 : reversing ? " reversed=" + showDue(saved.getSettledDue()) : "";
-        audit.recordChange(entry(event, sheetId, user, person, saved) + (number != null ? " number=" + number : "") + due);
+        audit.recordChange(entry(event, sheetId, user, person, saved) + (number != null ? " number=" + number : "") + due
+                + (reason != null ? " reason=" + reason : ""));
         if (next == ClaimStatus.SETTLED) {
             notifyWatchers(sheetId, user, person, saved);
         }

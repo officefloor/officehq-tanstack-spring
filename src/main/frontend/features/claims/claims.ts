@@ -56,6 +56,8 @@ export type Claim = {
   lateEntry: boolean;
   /** The sheet's today on which a reminder was last written for it (YYYY-MM-DD); null if never. */
   reminded: string | null;
+  /** The reason it was voided with, from the sheet's list; null when voided without one. */
+  voidReason: string | null;
 };
 /** What the claim form submits; a blank date takes the sheet's today (decided by the server). */
 export type ClaimInput = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
@@ -104,7 +106,7 @@ export function unlockClaimForEdit(sheetId: string, id: number, user: string): P
 
 export function changeClaimStatus(sheetId: string, id: number, action: ClaimAction, user: string, reason = ''): Promise<Claim> {
   return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/${action}`,
-    action === 'reject' ? { reason } : {}, asUser(user));
+    action === 'reject' ? { reason } : action === 'void' ? { reason: reason === '' ? null : reason } : {}, asUser(user));
 }
 
 /** Defers an OPEN claim until a date after the sheet's today ('' is sent as none, which is refused). */
