@@ -1,0 +1,68 @@
+{
+  "checkpoint": 88,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp88_compound-late-charge",
+  "phase": "mid",
+  "type": "mutative",
+  "mutates": [
+    27
+  ],
+  "replaced_tests": [
+    "cp27_patrons-and-backing.spec.ts::patrons and backing scenario 2"
+  ],
+  "request": {
+    "spec": "The late charge now compounds: the charge for each 30-day boundary is the late percent in force\non that boundary date of the claim's figure plus the charges of the boundaries before it, each\nrounded like the claim as before, then added up. A claim settled with its charge keeps the frozen\nfigure.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe late charge now compounds: the charge for each 30-day boundary is the late percent in force\non that boundary date of the claim's figure plus the charges of the boundaries before it, each\nrounded like the claim as before, then added up. A claim settled with its charge keeps the frozen\nfigure.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "c609677d6b1b00f70188a73f39a2a4df70ec1da1",
+  "reset_sha": "",
+  "preagent_sha": "52f8ac8d70b5df878efa342f1019ec793370273f",
+  "prev_sha": "52f8ac8d70b5df878efa342f1019ec793370273f",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.24595460000000002,
+    "input_tokens": 16,
+    "output_tokens": 2363,
+    "cache_read_tokens": 181953,
+    "cache_creation_tokens": 20280,
+    "num_turns": 8,
+    "duration_ms": 214841,
+    "duration_api_ms": 24909,
+    "model": "claude-opus-5-5",
+    "session_id": "c84d63ae-3fc9-487e-a401-11f798da3fe9",
+    "stop_reason": "success",
+    "result_text": "The late charge now compounds, and all 4 tests in `bin/e2e` pass.\n\nThe change is one line in each of the two places that work out the charge:\n- **Server:** `Sheet.lateCharge` in `src/main/java/net/officefloor/hq/app/sheet/Sheet.java`.\n- **Front end:** `lateCents` in `src/main/frontend/features/claims/claims.ts`.\n\nFor each 30-day boundary, the late percent in force on that date is now applied to the claim's figure plus the charges already added at earlier boundaries. Each charge is still rounded the same way as the claim before being added. For example, a 20.00 figure at 10% that is three periods late comes to 20.00 + 2.00 + 2.20 + 2.42 = 26.62, which matches the test.\n\nA settled claim keeps the figure frozen when it was settled, so it doesn't pick up compounded charges afterwards. That part needed no new code. No stored data, schema or audit records changed. I also updated the code comments on both functions to describe the compounding.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.24595460000000002,
+        "num_turns": 8,
+        "duration_ms": 214841,
+        "duration_api_ms": 24909,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp88.agent.jsonl",
+  "agent_diff_file": "cp88.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
