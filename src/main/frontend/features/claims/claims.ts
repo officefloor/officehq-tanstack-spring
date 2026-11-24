@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { asUser, getJson, postJson, putJson } from '../../api/http';
-import { dueCents, hundredths } from '../rates/rates';
+import { dueCents, hundredths, rateOn, type Rate } from '../rates/rates';
 import { useCurrentUser } from '../session/session';
 import { sheetKey } from '../sheet/sheet';
 
@@ -66,8 +66,9 @@ export function claimed(claims: Claim[]): string {
   return (claims.filter(counts).reduce((sum, c) => sum + cents(c.amount), 0) / 100).toFixed(2);
 }
 
-/** A claim's due in cents: the figure fixed when it was settled, else live at the rate (n/a without one). */
-export function claimDueCents(c: Claim, rate: string | undefined): bigint | undefined {
-  return c.settledDue != null ? hundredths(c.settledDue) : dueCents(c.amount, rate);
+/** A claim's due in cents: the figure fixed when it was settled, else live at the grade's rate in
+ *  force on the claim's date (n/a without one). */
+export function claimDueCents(c: Claim, rates: Rate[] | undefined, grade: string): bigint | undefined {
+  return c.settledDue != null ? hundredths(c.settledDue) : dueCents(c.amount, rateOn(rates, grade, c.date));
 }
 

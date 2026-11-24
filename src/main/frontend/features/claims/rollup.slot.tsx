@@ -1,16 +1,18 @@
 import { HomeMain } from '../../slots/defs/homeMain';
 import { usePeople } from '../people/people';
-import { dueCents, fromCents, rateByGrade, useRates } from '../rates/rates';
+import { dueCents, fromCents, rateOn, useRates } from '../rates/rates';
+import { useSheetToday } from '../sheet/sheet';
 import { claimed, useClaims } from './claims';
 
 // The sheet's totals: everyone's claims added up, and everyone's due-total added up (a person whose
-// grade has no rate is n/a and is skipped).
+// grade has no rate in force on the sheet's today is n/a and is skipped).
 function ClaimsRollup({ sheetId }: { sheetId: string }) {
   const claims = useClaims(sheetId).data ?? [];
   const people = usePeople(sheetId).data ?? [];
-  const rates = rateByGrade(useRates(sheetId).data);
+  const rates = useRates(sheetId).data;
+  const today = useSheetToday();
   const dueTotal = people.reduce((sum, p) => {
-    const due = dueCents(claimed(claims.filter((c) => c.personId === p.id)), rates.get(p.grade));
+    const due = dueCents(claimed(claims.filter((c) => c.personId === p.id)), rateOn(rates, p.grade, today));
     return due === undefined ? sum : sum + due;
   }, 0n);
   return (

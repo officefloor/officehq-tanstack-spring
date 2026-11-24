@@ -3,19 +3,24 @@ import { asUser, getJson, putJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
 import { sheetKey } from '../sheet/sheet';
 
-/** A sheet's rate for a grade, as the store holds it: a percent with two decimals ("12.50"). */
-export type Rate = { grade: string; pct: string };
+/** A sheet's rate for a grade, as the store holds it: a percent with two decimals ("12.50"), in force
+ *  from its from-date (YYYY-MM-DD; null: from the beginning of time) until the grade's next one. */
+export type Rate = { grade: string; from: string | null; pct: string };
 
 /** Under the sheet's key, so loading the sheet re-reads its rates. */
 export const ratesKey = (sheetId: string) => [...sheetKey(sheetId), 'rates'] as const;
 
 const base = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/rates`;
 
-export function setRate(sheetId: string, grade: string, pct: string, user: string): Promise<Rate> {
-  return putJson<Rate>(`${base(sheetId)}/${encodeURIComponent(grade)}`, { pct: pct.trim() === '' ? null : pct.trim() }, asUser(user));
+export function setRate(sheetId: string, grade: string, pct: string, from: string, user: string): Promise<Rate> {
+  return putJson<Rate>(
+    `${base(sheetId)}/${encodeURIComponent(grade)}`,
+    { pct: pct.trim() === '' ? null : pct.trim(), from: from.trim() === '' ? null : from.trim() },
+    asUser(user),
+  );
 }
 
-/** The sheet's rates, one per grade that has one. */
+/** The sheet's rates: by grade, the one with no from-date first, then by from-date. */
 export function useRates(sheetId: string) {
   const [user] = useCurrentUser();
   return useQuery({
@@ -25,9 +30,15 @@ export function useRates(sheetId: string) {
   });
 }
 
-/** The rate for each grade that has one. */
-export function rateByGrade(rates: Rate[] | undefined): Map<string, string> {
-  return new Map((rates ?? []).map((r) => [r.grade, r.pct]));
+/** A grade's rate in force on a date (YYYY-MM-DD): the one with the latest from-date on or before
+ *  it, a rate with no from-date applying from the beginning of time; undefined (n/a) when none. */
+export function rateOn(rates: Rate[] | undefined, grade: string, date: string): string | undefined {
+  let best: Rate | undefined;
+  for (const r of rates ?? []) {
+    if (r.grade !== grade || (r.from !== null && r.from > date)) continue;
+    if (best === undefined || (best.from ?? '') < (r.from ?? '')) best = r;
+  }
+  return best?.pct;
 }
 
 /** A two-decimal value ("12.34") as a whole number of hundredths, exactly. */

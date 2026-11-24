@@ -3,14 +3,16 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useCurrentUser } from '../session/session';
 import { addClaim, changeClaimStatus, claimDueCents, claimsKey, updateClaim } from './claims';
 import type { Claim, ClaimAction, ClaimInput } from './claims';
-import { showDue } from '../rates/rates';
+import { showDue, type Rate } from '../rates/rates';
 
 const EMPTY: ClaimInput = { amount: '', date: '', note: '' };
 
 // A person's claims, shown in their row: one form adds a claim, or, with a claim's editor open,
 // saves its changes. The claims are listed newest first, each with its due at the person's grade's
-// rate (n/a when that grade has no rate).
-export function PersonClaims({ sheetId, personId, claims, rate }: { sheetId: string; personId: number; claims: Claim[]; rate: string | undefined }) {
+// rate in force on the claim's date (n/a when that grade has none then).
+export function PersonClaims({ sheetId, personId, claims, rates, grade }: {
+  sheetId: string; personId: number; claims: Claim[]; rates: Rate[] | undefined; grade: string;
+}) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
   const [editingId, setEditingId] = useState<number | undefined>(undefined);
@@ -78,7 +80,8 @@ export function PersonClaims({ sheetId, personId, claims, rate }: { sheetId: str
             key={c.id}
             sheetId={sheetId}
             claim={c}
-            rate={rate}
+            rates={rates}
+            grade={grade}
             editing={editingId === c.id}
             onEdit={() => openEditor(c)}
             onCancel={cancel}
@@ -98,8 +101,8 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
 // One claim: its values, its status, and the buttons that move it on. Every button is offered; the
 // server refuses a change the claim's status does not allow, and the row shows the error until the
 // next action on it.
-function ClaimRow({ sheetId, claim: c, rate, editing, onEdit, onCancel }: {
-  sheetId: string; claim: Claim; rate: string | undefined; editing: boolean; onEdit: () => void; onCancel: () => void;
+function ClaimRow({ sheetId, claim: c, rates, grade, editing, onEdit, onCancel }: {
+  sheetId: string; claim: Claim; rates: Rate[] | undefined; grade: string; editing: boolean; onEdit: () => void; onCancel: () => void;
 }) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
@@ -115,7 +118,7 @@ function ClaimRow({ sheetId, claim: c, rate, editing, onEdit, onCancel }: {
       <span data-testid="claim-amount">{c.amount}</span>{' '}
       <span data-testid="claim-date">{c.date}</span>{' '}
       <span data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</span>{' '}
-      <span data-testid="claim-due">{showDue(claimDueCents(c, rate))}</span>{' '}
+      <span data-testid="claim-due">{showDue(claimDueCents(c, rates, grade))}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}
       <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
       <button

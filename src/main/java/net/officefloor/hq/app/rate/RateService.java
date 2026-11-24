@@ -2,6 +2,7 @@ package net.officefloor.hq.app.rate;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -27,25 +28,28 @@ public class RateService {
     @Transactional
     public List<Rate> list(String sheetId, String user) {
         sheets.load(sheetId, user);
-        return rates.findBySheetIdOrderByGradeAsc(sheetId);
+        return rates.findBySheetIdOrdered(sheetId);
     }
 
-    /** Sets the grade's rate on the sheet, replacing any rate it had. */
+    /** Sets the grade's rate from the from-date (null: from the beginning of time) on the sheet,
+     *  replacing the rate the grade had for that same from-date. */
     @Transactional
-    public Rate set(String sheetId, String user, String grade, BigDecimal pct) {
+    public Rate set(String sheetId, String user, String grade, LocalDate from, BigDecimal pct) {
         sheets.load(sheetId, user);
         BigDecimal scaled = pct.setScale(2, RoundingMode.UNNECESSARY);
-        Rate rate = rates.findBySheetIdAndGrade(sheetId, grade).orElseGet(() -> new Rate(sheetId, grade, scaled));
+        Rate rate = rates.findExact(sheetId, grade, from)
+                .orElseGet(() -> new Rate(sheetId, grade, from, scaled));
         rate.setPct(scaled);
         Rate saved;
         try {
             saved = rates.saveAndFlush(rate);
         } catch (DataIntegrityViolationException e) {
-            // Another user set this grade's first rate at the same moment.
+            // Another user set this grade's rate for this from-date at the same moment.
             throw new ResponseStatusException(HttpStatus.CONFLICT, "rate set meanwhile; try again");
         }
         audit.recordChange("RATE_SET sheet=" + sheetId + " by=" + user
-                + " grade=" + saved.getGrade() + " rate=" + saved.getPct().setScale(2).toPlainString());
+                + " grade=" + saved.getGrade() + " rate=" + saved.getPct().setScale(2).toPlainString()
+                + (saved.getFromDate() != null ? " from=" + saved.getFromDate() : ""));
         return saved;
     }
 }

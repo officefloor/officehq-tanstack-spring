@@ -84,8 +84,9 @@ public class ClaimService {
         claim.setStatus(next);
         claim.setNumber(next == ClaimStatus.VOID ? null : number);
         if (next == ClaimStatus.SETTLED) {
-            // Settling fixes the due at the grade's rate now; with no rate it stays live (n/a).
-            claim.setSettledDue(rates.findBySheetIdAndGrade(sheetId, person.getGrade())
+            // Settling fixes the due at the grade's rate in force on the claim's date; with no such
+            // rate it stays live (n/a).
+            claim.setSettledDue(rates.findInForce(sheetId, person.getGrade(), claim.getDate())
                     .map(Rate::getPct)
                     .map(pct -> claim.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_UP))
                     .orElse(null));

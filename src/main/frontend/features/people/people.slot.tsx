@@ -4,11 +4,12 @@ import { HttpError } from '../../api/http';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
+import { useSheetToday } from '../sheet/sheet';
 import { GRADES, addPerson, peopleKey, updatePerson, usePeople } from './people';
 import type { Person, PersonInput } from './people';
 import { claimed, useClaims } from '../claims/claims';
 import { PersonClaims } from '../claims/PersonClaims';
-import { dueCents, rateByGrade, showDue, useRates } from '../rates/rates';
+import { dueCents, rateOn, showDue, useRates } from '../rates/rates';
 
 const EMPTY: PersonInput = { name: '', grade: 'A' };
 
@@ -19,7 +20,8 @@ function People({ sheetId }: { sheetId: string }) {
   const queryClient = useQueryClient();
   const people = usePeople(sheetId);
   const claims = useClaims(sheetId);
-  const rates = rateByGrade(useRates(sheetId).data);
+  const rates = useRates(sheetId).data;
+  const today = useSheetToday();
   const [editingId, setEditingId] = useSearchParam('editPerson', asNumber);
   const [form, setForm] = useState<PersonInput>(EMPTY);
 
@@ -107,7 +109,8 @@ function People({ sheetId }: { sheetId: string }) {
         <tbody>
           {(people.data ?? []).map((p) => {
             const own = (claims.data ?? []).filter((c) => c.personId === p.id);
-            const rate = rates.get(p.grade);
+            // The due-total is the claimed sum at the grade's rate in force on the sheet's today.
+            const rate = rateOn(rates, p.grade, today);
             return (
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
@@ -120,7 +123,7 @@ function People({ sheetId }: { sheetId: string }) {
                 </button>
               </td>
               <td>
-                <PersonClaims sheetId={sheetId} personId={p.id} claims={own} rate={rate} />
+                <PersonClaims sheetId={sheetId} personId={p.id} claims={own} rates={rates} grade={p.grade} />
               </td>
             </tr>
             );
