@@ -5,6 +5,8 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import net.officefloor.hq.app.role.RoleService;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -16,14 +18,24 @@ import org.springframework.web.server.ResponseStatusException;
 public class BulkGradeService {
 
     private final PersonService people;
+    private final RoleService roles;
 
-    public BulkGradeService(PersonService people) {
+    public BulkGradeService(PersonService people, RoleService roles) {
         this.people = people;
+        this.roles = roles;
     }
 
     /** Not one transaction: each person is saved in its own (see PersonService.update). Returns how
      *  many people were changed. */
     public int grade(String sheetId, String user, Collection<Long> ids, String grade, LocalDate from) {
+        if (roles.isArchived(sheetId)) {
+            // An archived sheet refuses every change.
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the sheet is archived");
+        }
+        if (roles.isViewer(sheetId, user)) {
+            // A viewer changes nothing: every selected person is refused.
+            return 0;
+        }
         Set<Long> wanted = new HashSet<>(ids);
         List<Person> selected = people.list(sheetId, user).stream()
                 .filter(p -> wanted.contains(p.getId()))

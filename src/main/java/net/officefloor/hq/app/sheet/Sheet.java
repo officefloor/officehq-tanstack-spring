@@ -115,6 +115,11 @@ public class Sheet {
     @Column(name = "period_numbering_from")
     private LocalDate periodNumberingFrom;
 
+    /** The entry date: while set, the default date of a new claim in place of the sheet's today;
+     *  null: off. */
+    @Column(name = "entry_date")
+    private LocalDate entryDate;
+
     /** Whether the sheet is archived: everything on it stays visible and every change is refused. */
     @Column(name = "archived", nullable = false)
     private boolean archived;
@@ -168,6 +173,7 @@ public class Sheet {
         Sheet copy = new Sheet(id, createdBy, createdAt, date);
         copy.policyDate = policyDate;
         copy.periodNumberingFrom = periodNumberingFrom;
+        copy.entryDate = entryDate;
         copy.archived = archived;
         copy.lastClaimNumber = lastClaimNumber;
         if (settingLog.isEmpty()) {
@@ -262,6 +268,13 @@ public class Sheet {
     public LocalDate getPeriodNumberingFrom() { return periodNumberingFrom; }
 
     public void setPeriodNumberingFrom(LocalDate periodNumberingFrom) { this.periodNumberingFrom = periodNumberingFrom; }
+
+    public LocalDate getEntryDate() { return entryDate; }
+
+    public void setEntryDate(LocalDate entryDate) { this.entryDate = entryDate; }
+
+    /** The date a claim takes when none is given: the entry date while set, else the sheet's today. */
+    public LocalDate defaultClaimDate() { return entryDate != null ? entryDate : today; }
 
     /** How a claim whose rounding date (its own date, or for a correction the date of the claim it
      *  corrects) is {@code date} rounds: half up before the policy date (blank: the sheet's today),

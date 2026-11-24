@@ -41,7 +41,8 @@ public class RoleController {
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, LocalDate policyDate,
             LocalDate periodNumberingFrom, java.util.Map<String, Integer> gradeTerms, String cap,
             List<DatedValue> floorFrom, List<DatedValue> latePctFrom, String proofThreshold,
-            java.util.Map<String, String> perms, Integer graceDays, String noteThreshold) {
+            java.util.Map<String, String> perms, Integer graceDays, String noteThreshold,
+            LocalDate entryDate) {
         static SettingsView of(Sheet s) {
             LocalDate today = s.getToday();
             java.util.Map<String, Integer> gradeTerms = new java.util.TreeMap<>();
@@ -59,7 +60,8 @@ public class RoleController {
                     history(s, Sheet.FLOOR), history(s, Sheet.LATE_PCT),
                     s.proofThresholdOn(today) == null ? null : s.proofThresholdOn(today).setScale(2).toPlainString(),
                     perms(s), s.getGraceDays(),
-                    s.noteThresholdOn(today) == null ? null : s.noteThresholdOn(today).setScale(2).toPlainString());
+                    s.noteThresholdOn(today) == null ? null : s.noteThresholdOn(today).setScale(2).toPlainString(),
+                    s.getEntryDate());
         }
 
         /** Each action's entry in the permission matrix as written ("": the standing rule). */
@@ -106,6 +108,9 @@ public class RoleController {
 
     /** A period-numbering-from date; null for blank (off). */
     public record PeriodNumberingFromRequest(LocalDate value) {}
+
+    /** An entry date; null for blank (off). */
+    public record EntryDateRequest(LocalDate value) {}
 
     /** An entry of the permission matrix: a comma separated list of roles; blank for the standing rule. */
     public record PermissionRequest(@NotNull @Size(max = 30)
@@ -222,6 +227,14 @@ public class RoleController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid PeriodNumberingFromRequest body) {
         return SettingsView.of(service.setPeriodNumberingFrom(sheetId, user.trim(), body.value()));
+    }
+
+    @PutMapping("/settings/entry-date")
+    public SettingsView setEntryDate(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid EntryDateRequest body) {
+        return SettingsView.of(service.setEntryDate(sheetId, user.trim(), body.value()));
     }
 
     @PutMapping("/settings/grace-days")

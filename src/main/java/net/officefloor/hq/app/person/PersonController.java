@@ -106,7 +106,9 @@ public class PersonController {
     }
 
     /** Gives each selected person the grade from the from-date, in list order, as the person form
-     *  would; a viewer, or anyone on an archived sheet, is refused (409) with nothing changed. */
+     *  would. A viewer goes through with nothing changed (every selected person refused); anyone on
+     *  an archived sheet is refused (409) with nothing changed. */
+    @net.officefloor.hq.app.role.ViewerPasses
     @PostMapping("/grade")
     public BulkGradeResult gradeAll(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,

@@ -433,7 +433,7 @@ function BulkSettle({ sheetId, selected, onDone }: { sheetId: string; selected: 
 
 // Gives the selected people a grade together: each, in list order, gets the grade from the from-date
 // (blank: the sheet's today) exactly as the person form would. Shows how many were changed; the
-// count is cleared while it runs. A refusal (a viewer, an archived sheet) shows the error.
+// count is cleared while it runs. A viewer changes nobody (0); a refusal (an archived sheet) shows the error.
 function BulkGrade({ sheetId, selected, onDone }: { sheetId: string; selected: ReadonlySet<number>; onDone: () => void }) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();

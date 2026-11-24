@@ -56,7 +56,7 @@ public class ClaimService {
         return claims.findBySheetIdOrderByListOrderDesc(sheetId);
     }
 
-    /** Adds a claim for a person on the sheet; a blank date takes the sheet's today. */
+    /** Adds a claim for a person on the sheet; a blank date takes the entry date (when set) or the sheet's today. */
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note) {
         return add(sheetId, user, personId, amount, date, note, null);
@@ -68,7 +68,8 @@ public class ClaimService {
             String corrects) {
         corrects = correctsKey(corrects);
         Sheet sheet = sheets.lock(sheetId, user);
-        LocalDate today = sheet.getToday();
+        // A blank date takes the entry date while one is set, else the sheet's today.
+        LocalDate today = sheet.defaultClaimDate();
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
@@ -99,7 +100,7 @@ public class ClaimService {
     public Claim update(String sheetId, String user, long id, BigDecimal amount, LocalDate date, String note,
             String corrects) {
         corrects = correctsKey(corrects);
-        LocalDate today = sheets.lock(sheetId, user).getToday();
+        LocalDate today = sheets.lock(sheetId, user).defaultClaimDate();
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));

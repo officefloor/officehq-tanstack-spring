@@ -198,6 +198,16 @@ public class RoleService {
         return sheet;
     }
 
+    /** Sets the sheet's entry date (null: off): while set, the default date of a new claim. */
+    @Transactional
+    public Sheet setEntryDate(String sheetId, String user, java.time.LocalDate date) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        sheet.setEntryDate(date);
+        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=entry-date value="
+                + (date == null ? "" : date.toString()));
+        return sheet;
+    }
+
     /** Sets the sheet's grace days (null: off). Not dated: it replaces the value it had. Closes
      *  nothing by itself: periods close when the sheet's today next changes. */
     @Transactional

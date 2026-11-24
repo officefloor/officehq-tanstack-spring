@@ -31,7 +31,10 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
   perms: Record<string, string>;
   /** The grace days: a period is closed once the sheet's today passes its to-date plus these many
    *  days; null when blank (off). Not dated. */
-  graceDays: number | null };
+  graceDays: number | null;
+  /** The entry date (YYYY-MM-DD): while set, the default date of a new claim in place of the
+   *  sheet's today; null when blank (off). Not dated. */
+  entryDate: string | null };
 
 /** The actions the permission matrix covers. */
 export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
@@ -137,6 +140,12 @@ export function setPolicyDate(sheetId: string, value: string, user: string): Pro
 /** Sets the period-numbering-from date; blank turns period numbering off. */
 export function setPeriodNumberingFrom(sheetId: string, value: string, user: string): Promise<Settings> {
   return putJson<Settings>(`${base(sheetId)}/settings/period-numbering-from`,
+    { value: value.trim() === '' ? null : value.trim() }, asUser(user));
+}
+
+/** Sets the entry date (not dated); blank turns it off. */
+export function setEntryDate(sheetId: string, value: string, user: string): Promise<Settings> {
+  return putJson<Settings>(`${base(sheetId)}/settings/entry-date`,
     { value: value.trim() === '' ? null : value.trim() }, asUser(user));
 }
 
