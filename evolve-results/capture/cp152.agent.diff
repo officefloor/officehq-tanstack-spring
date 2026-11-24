@@ -1,0 +1,176 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index ba6d69f2..fb9078b3 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -168,10 +168,10 @@ export function reassignClaim(sheetId: string, id: number, personId: number, use
+   return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/reassign`, { personId }, asUser(user));
+ }
+ 
+-/** How many claims a paste added. */
++/** How many pasted lines went through (added or updated, and opened). */
+ export type PasteResult = { added: number };
+ 
+-/** Adds a DRAFT claim per pasted line (name,amount,date,note), or none when any line is refused. */
++/** Adds (or updates a matching DRAFT) and opens a claim per pasted line (name,amount,date,note), or none when any line is refused. */
+ export function pasteClaims(sheetId: string, text: string, user: string): Promise<PasteResult> {
+   return postJson<PasteResult>(`${sheetBase(sheetId)}/claims/paste`, { text }, asUser(user));
+ }
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 2d3bcd83..5086f98d 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -889,9 +889,11 @@ function QuickAdd({ sheetId }: { sheetId: string }) {
+ }
+ 
+ // The paste box: lines of name,amount,date,note (the note may hold commas or be absent; a blank date
+-// takes the sheet's today) each add a DRAFT claim, in order, for the named person on the sheet.
+-// The server checks every line with the claim form's rules first: one bad line refuses the whole
+-// paste, showing the box's error. Shows how many were added; the count is cleared while it runs.
++// takes the sheet's today) each add a claim, in order, for the named person on the sheet, and open it
++// as its open button would; a line matching a DRAFT of the person (same date and note) updates and
++// opens that DRAFT instead. The server checks every line with the claim form's rules first: one bad
++// line (or one refused open) refuses the whole paste, showing the box's error. Shows how many lines
++// went through; the count is cleared while it runs.
+ function PasteClaims({ sheetId }: { sheetId: string }) {
+   const [user] = useCurrentUser();
+   const queryClient = useQueryClient();
+@@ -934,14 +936,15 @@ function PasteClaims({ sheetId }: { sheetId: string }) {
+       </button>
+       {result && (
+         <>
+-          {' Added '}
++          {' Went through: '}
+           <span data-testid="paste-added">{result.added}</span>
+         </>
+       )}
+       {paste.isError && (
+         <span data-testid="paste-error" role="alert">
+           Nothing was added: every line needs a name on the sheet and an amount of 0.00 or more with up to two
+-          decimals, its due-by may not be in a closed period, and its date may not be after the person’s retirement.
++          decimals, its due-by may not be in a closed period, its date may not be after the person’s retirement, a line
++          matching a claim of the person must match a draft, and every claim must be one you may open.
+         </span>
+       )}
+     </form>
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index b0f993d1..c66fd653 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -166,10 +166,10 @@ public class ClaimController {
+                 service.commentLines(sheetId, c.getId()), service.lineTexts(sheetId, c.getId()));
+     }
+ 
+-    /** The paste box: lines of name,amount,date,note, one DRAFT claim per line. */
++    /** The paste box: lines of name,amount,date,note, one claim per line, opened. */
+     public record PasteRequest(@NotNull @Size(max = 200000) String text) {}
+ 
+-    /** Adds a DRAFT claim per pasted line, in order, or none when any line is refused. */
++    /** Adds (or updates a matching DRAFT) and opens a claim per pasted line, in order, or none when any line is refused. */
+     @PostMapping("/claims/paste")
+     public PasteClaimsService.Result paste(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+diff --git a/src/main/java/net/officefloor/hq/app/claim/PasteClaimsService.java b/src/main/java/net/officefloor/hq/app/claim/PasteClaimsService.java
+index db56ddee..41156dd1 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/PasteClaimsService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/PasteClaimsService.java
+@@ -6,6 +6,8 @@ import java.math.BigDecimal;
+ import java.time.LocalDate;
+ import java.time.format.DateTimeParseException;
+ import java.util.ArrayList;
++import java.util.Comparator;
++import java.util.HashSet;
+ import java.util.List;
+ import java.util.Set;
+ import net.officefloor.hq.app.person.Person;
+@@ -21,14 +23,24 @@ import org.springframework.web.server.ResponseStatusException;
+  *  sheet (by name or alias, matched trimmed, ignoring case, as names are compared). A note ending in
+  *  {@code " #<reference>"} gives the claim that external reference, which is not part of the note. Every line is checked with the
+  *  claim form's rules; the whole paste is one change, so one refused line refuses it all and (audit
+- *  being written on commit) records nothing. */
++ *  being written on commit) records nothing.
++ *
++ *  Each pasted claim then goes OPEN, opened by the user as the open button would (numbered in paste
++ *  order); any refusal the open button gives refuses the whole paste. A line whose person, date and
++ *  note match one of the person's claims as they stood before the paste (not void or deleted)
++ *  updates that claim instead: the newest such DRAFT is edited to the line's amount (when it
++ *  differs) and opened; a line whose matches include no DRAFT refuses the paste. */
+ @Service
+ public class PasteClaimsService {
+ 
+     /** How many claims the paste added. */
+     public record Result(int added) {}
+ 
+-    private record Line(Person person, ClaimController.ClaimRequest claim) {}
++    /** A claim as it stood before the paste. */
++    private record Before(long id, Long personId, LocalDate date, String note, ClaimStatus status, long listOrder,
++            BigDecimal amount, String corrects, String ref) {}
++
++    private record Line(int number, Person person, ClaimController.ClaimRequest claim) {}
+ 
+     private final SheetService sheets;
+     private final PersonService people;
+@@ -45,7 +57,7 @@ public class PasteClaimsService {
+ 
+     @Transactional
+     public Result paste(String sheetId, String user, String text) {
+-        sheets.lock(sheetId, user);
++        LocalDate today = sheets.lock(sheetId, user).defaultClaimDate();
+         // Parse and check the form's rules for every line before adding any.
+         List<Line> lines = new ArrayList<>();
+         int number = 0;
+@@ -59,11 +71,42 @@ public class PasteClaimsService {
+         if (lines.isEmpty()) {
+             throw refused(HttpStatus.BAD_REQUEST, "nothing to paste");
+         }
+-        // The rules that depend on the sheet (closed periods, retirement) are checked as each is
+-        // added; one refusal rolls back the whole paste.
++        // The claims as they stood before the paste: a line may match only one of these (never a
++        // claim another line of this paste added), and never a void or deleted one.
++        List<Before> before = claimService.list(sheetId, user).stream()
++                .filter(c -> c.getStatus() != ClaimStatus.VOID && c.getStatus() != ClaimStatus.DELETED)
++                .map(c -> new Before(c.getId(), c.getPersonId(), c.getDate(), c.getNote() == null ? "" : c.getNote().strip(),
++                        c.getStatus(), c.getListOrder() == null ? 0L : c.getListOrder(), c.getAmount(), c.getCorrects(), c.getRef()))
++                .toList();
++        Set<Long> used = new HashSet<>();
++        // The rules that depend on the sheet (closed periods, retirement, the open button's rules) are
++        // checked as each is added and opened; one refusal rolls back the whole paste.
+         for (Line l : lines) {
+-            claimService.add(sheetId, user, l.person().getId(), l.claim().amount(), l.claim().date(),
+-                    l.claim().note(), null, l.claim().ref());
++            ClaimController.ClaimRequest c = l.claim();
++            LocalDate date = c.date() != null ? c.date() : today;
++            String note = c.note() == null ? "" : c.note().strip();
++            List<Before> matches = before.stream()
++                    .filter(m -> m.personId().equals(l.person().getId()) && date.equals(m.date()) && note.equals(m.note()))
++                    .toList();
++            long id;
++            if (matches.isEmpty()) {
++                id = claimService.add(sheetId, user, l.person().getId(), c.amount(), c.date(), c.note(), null,
++                        c.ref()).getId();
++            } else {
++                // The newest DRAFT among the matches (one not already taken by an earlier line).
++                Before draft = matches.stream()
++                        .filter(m -> m.status() == ClaimStatus.DRAFT && !used.contains(m.id()))
++                        .max(Comparator.comparingLong(Before::listOrder).thenComparingLong(Before::id))
++                        .orElseThrow(() -> refused(HttpStatus.CONFLICT,
++                                "line " + l.number() + " matches a claim that is not a draft"));
++                used.add(draft.id());
++                if (draft.amount().compareTo(c.amount()) != 0) {
++                    claimService.update(sheetId, user, draft.id(), c.amount(), draft.date(), draft.note(),
++                            draft.corrects(), draft.ref());
++                }
++                id = draft.id();
++            }
++            claimService.changeStatus(sheetId, user, id, ClaimStatus.OPEN);
+         }
+         return new Result(lines.size());
+     }
+@@ -100,7 +143,7 @@ public class PasteClaimsService {
+         }
+         Person person = people.findByNameOrAlias(sheetId, name)
+                 .orElseThrow(() -> refused(HttpStatus.NOT_FOUND, "line " + number + ": no such person"));
+-        return new Line(person, claim);
++        return new Line(number, person, claim);
+     }
+ 
+     private static ResponseStatusException refused(HttpStatus status, String why) {
