@@ -120,10 +120,13 @@ export function claimed(claims: Claim[]): string {
   return (claims.filter(counts).reduce((sum, c) => sum + cents(c.amount), 0) / 100).toFixed(2);
 }
 
+/** A dated setting in cents (or hundredths): the value in force on a date (YYYY-MM-DD). */
+export type DatedCents = (date: string) => bigint;
+
 /** What an OPEN claim's late charge depends on: the sheet's today
- *  (YYYY-MM-DD; '' while unknown) and its late percent in hundredths; and the rounding policy date
+ *  (YYYY-MM-DD; '' while unknown) and its late percent in hundredths in force on a claim's date; and the rounding policy date
  *  in force (the setting, or the sheet's today when it is blank; '' while unknown). */
-export type LateTerms = { today: string; pct: bigint; policyDate: string };
+export type LateTerms = { today: string; pct: DatedCents; policyDate: string };
 
 /** Whether a claim's live figures round half up: its rounding date is before the policy date;
  *  on or after it they round half to even. */
@@ -143,29 +146,32 @@ const dayNumber = (date: string) => {
  *  every full 30 days past its due-by up to the sheet's today, rounded like its due (see roundsHalfUp). */
 export function lateCents(c: Claim, figure: bigint, late: LateTerms): bigint {
   // A correction (a negative figure) takes no late charge.
-  if (!isOpen(c) || late.today === '' || late.pct === 0n || figure < 0n) return 0n;
+  const pct = late.pct(c.date);
+  if (!isOpen(c) || late.today === '' || pct === 0n || figure < 0n) return 0n;
   const days = dayNumber(late.today) - dayNumber(c.dueBy);
   const periods = days <= 0 ? 0 : Math.floor(days / LATE_PERIOD_DAYS);
   if (periods === 0) return 0n;
-  return roundCents(figure * late.pct * BigInt(periods), roundsHalfUp(c, late));
+  return roundCents(figure * pct * BigInt(periods), roundsHalfUp(c, late));
 }
 
 /** A claim's figure in cents: the figure its person's last statement bound it to, else live at the
  *  rate in force on the claim's date for the person's grade in force on that date, and at least the
- *  sheet's floor unless a correction (n/a without a rate). */
-function figureCents(c: Claim, rates: Rate[] | undefined, grades: GradeFrom[], floor: bigint, late: LateTerms): bigint | undefined {
+ *  sheet's floor in force on the claim's date unless a correction (n/a without a rate). */
+function figureCents(c: Claim, rates: Rate[] | undefined, grades: GradeFrom[], floorOn: DatedCents, late: LateTerms): bigint | undefined {
   if (c.settledDue != null) return hundredths(c.settledDue);
   // A PENDING claim is not bound by a statement: it has its live figure.
   if (c.stated && c.status !== 'PENDING') return c.statedDue != null ? hundredths(c.statedDue) : undefined;
   const live = dueCents(c.amount, rateOn(rates, gradeOn(grades, c.date), c.date), roundsHalfUp(c, late));
   // A correction (a negative amount) has no floor.
-  return live === undefined ? undefined : live < floor && !c.amount.trim().startsWith('-') ? floor : live;
+  if (live === undefined) return undefined;
+  const floor = floorOn(c.date);
+  return live < floor && !c.amount.trim().startsWith('-') ? floor : live;
 }
 
 /** A claim's due in cents: the due fixed when it was settled, else its figure (see figureCents)
  *  with the late charge on top while it is OPEN and overdue. A statement binds only the figure;
  *  the charge keeps following the sheet's today. */
-export function claimDueCents(c: Claim, rates: Rate[] | undefined, grades: GradeFrom[], floor: bigint, late: LateTerms): bigint | undefined {
+export function claimDueCents(c: Claim, rates: Rate[] | undefined, grades: GradeFrom[], floor: DatedCents, late: LateTerms): bigint | undefined {
   if (c.settledDue != null) return hundredths(c.settledDue);
   const figure = figureCents(c, rates, grades, floor, late);
   return figure === undefined ? undefined : figure + lateCents(c, figure, late);
@@ -192,7 +198,7 @@ export function cappedCents(due: bigint | undefined, cap: bigint | undefined): b
 /** A person's due-total in cents: the sum of their counted claims' already-rounded figures (a claim
  *  with no figure is skipped), 0 with nothing that counts. n/a when the grade in force on the sheet's
  *  today has no rate in force then, unless a counted claim has a figure. */
-export function personDueCents(own: Claim[], rates: Rate[] | undefined, grades: GradeFrom[], today: string, floor: bigint, late: LateTerms): bigint | undefined {
+export function personDueCents(own: Claim[], rates: Rate[] | undefined, grades: GradeFrom[], today: string, floor: DatedCents, late: LateTerms): bigint | undefined {
   const counted = own.filter(counts);
   if (rateOn(rates, gradeOn(grades, today), today) === undefined
     && !counted.some((c) => figureCents(c, rates, grades, floor, late) !== undefined)) return undefined;

@@ -76,7 +76,6 @@ public class RollupService {
         Map<Long, Figures> figures = new LinkedHashMap<>();
         Optional<Sheet> sheet = sheets.findById(sheetId);
         Optional<LocalDate> today = sheet.map(Sheet::getToday);
-        BigDecimal floor = sheet.map(Sheet::getFloor).orElse(Sheet.DEFAULT_FLOOR);
         List<Rate> sheetRates = rates.findBySheetIdOrdered(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
         for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
@@ -89,7 +88,7 @@ public class RollupService {
                     continue;
                 }
                 claimed = claimed.add(claim.getAmount());
-                BigDecimal figure = due(sheet.orElse(null), sheetRates, person.gradeOn(claim.getDate()), claim, floor,
+                BigDecimal figure = due(sheet.orElse(null), sheetRates, person.gradeOn(claim.getDate()), claim,
                         rounding(sheet.orElse(null), claim, sheetClaims));
                 if (figure != null) {
                     anyFigure = true;
@@ -116,7 +115,6 @@ public class RollupService {
     public Map<Long, BigDecimal> dueBetweenByPerson(String sheetId, LocalDate from, LocalDate to) {
         List<Rate> sheetRates = rates.findBySheetIdOrdered(sheetId);
         Sheet sheet = sheets.findById(sheetId).orElse(null);
-        BigDecimal floor = sheet == null ? Sheet.DEFAULT_FLOOR : sheet.getFloor();
         Map<Long, Person> byId = new LinkedHashMap<>();
         Map<Long, BigDecimal> dues = new LinkedHashMap<>();
         for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
@@ -130,7 +128,7 @@ public class RollupService {
                     || claim.getDate().isAfter(to) || !person.countsLive(claim)) {
                 continue;
             }
-            BigDecimal figure = due(sheet, sheetRates, person.gradeOn(claim.getDate()), claim, floor,
+            BigDecimal figure = due(sheet, sheetRates, person.gradeOn(claim.getDate()), claim,
                     rounding(sheet, claim, sheetClaims));
             if (figure != null) {
                 dues.merge(person.getId(), figure, BigDecimal::add);
@@ -144,13 +142,12 @@ public class RollupService {
     @Transactional
     public BigDecimal claimDue(String sheetId, Claim claim) {
         Sheet sheet = sheets.findById(sheetId).orElse(null);
-        BigDecimal floor = sheet == null ? Sheet.DEFAULT_FLOOR : sheet.getFloor();
         Person person = people.findById(claim.getPersonId()).orElse(null);
         if (person == null) {
             return null;
         }
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
-        return due(sheet, rates.findBySheetIdOrdered(sheetId), person.gradeOn(claim.getDate()), claim, floor,
+        return due(sheet, rates.findBySheetIdOrdered(sheetId), person.gradeOn(claim.getDate()), claim,
                 rounding(sheet, claim, sheetClaims));
     }
 
@@ -180,11 +177,12 @@ public class RollupService {
 
     /** A claim's due as the screen shows it: its figure, and on an OPEN claim the late charge the
      *  sheet's today puts on top of it (never bound by a statement; frozen in when settled). */
-    private static BigDecimal due(Sheet sheet, List<Rate> sheetRates, String grade, Claim claim, BigDecimal floor,
+    private static BigDecimal due(Sheet sheet, List<Rate> sheetRates, String grade, Claim claim,
             RoundingMode rounding) {
+        BigDecimal floor = sheet == null ? Sheet.DEFAULT_FLOOR : sheet.floorOn(claim.getDate());
         BigDecimal figure = figure(sheetRates, grade, claim, floor, rounding);
         return sheet == null ? figure
-                : sheet.withLateCharge(figure, claim.getDueBy(), claim.getStatus().isOpen(), rounding);
+                : sheet.withLateCharge(figure, claim.getDate(), claim.getDueBy(), claim.getStatus().isOpen(), rounding);
     }
 
     /** How the claim's live figures round on the sheet (see {@link Sheet#roundingFor}). */

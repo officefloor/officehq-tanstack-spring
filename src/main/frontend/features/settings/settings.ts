@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { asUser, getJson, putJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
 import { sheetKey, useSheetToday } from '../sheet/sheet';
-import type { LateTerms } from '../claims/claims';
+import type { DatedCents, LateTerms } from '../claims/claims';
 import { hundredths } from '../rates/rates';
 
 /** The sheet's settings: the clerk limit with two decimals ("1.50"); null when there is no limit.
@@ -16,7 +16,26 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
   /** The terms set per grade, by grade; a grade not in it uses the sheet's terms. */
   gradeTerms: Record<string, number>;
   /** The cap with two decimals: a person's due-total is at most it; null when blank (no cap). */
-  cap: string | null };
+  cap: string | null;
+  /** The floors recorded, by from-date (earliest first); before the first, the starting floor. */
+  floorFrom: DatedValue[];
+  /** The late percents recorded, by from-date (earliest first); before the first, the starting one. */
+  latePctFrom: DatedValue[] };
+
+/** A setting's value recorded from a date (YYYY-MM-DD). */
+export type DatedValue = { from: string; value: string | null };
+
+/** The value in force on a date: the one with the latest from-date on or before it, else the start. */
+export function valueOn(values: DatedValue[] | undefined, date: string, start: string): string {
+  let best: DatedValue | undefined;
+  for (const v of values ?? []) {
+    if (v.from <= date && (best === undefined || v.from > best.from)) best = v;
+  }
+  return best?.value ?? start;
+}
+
+/** The body of a dated setting's save: its value, and its from-date (blank: the sheet's today). */
+const dated = (value: unknown, from: string) => ({ value, from: from.trim() === '' ? null : from.trim() });
 
 /** The terms a sheet starts with: a claim's due-by is its date plus this many days. */
 export const DEFAULT_TERMS = 14;
@@ -38,32 +57,32 @@ export const rolesKey = (sheetId: string) => [...sheetKey(sheetId), 'roles'] as 
 
 const base = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
 
-export function setClerkLimit(sheetId: string, value: string, user: string): Promise<Settings> {
+export function setClerkLimit(sheetId: string, value: string, from: string, user: string): Promise<Settings> {
   return putJson<Settings>(`${base(sheetId)}/settings/clerk-limit`,
-    { value: value.trim() === '' ? null : value.trim() }, asUser(user));
+    dated(value.trim() === '' ? null : value.trim(), from), asUser(user));
 }
 
-export function setFloor(sheetId: string, value: string, user: string): Promise<Settings> {
-  return putJson<Settings>(`${base(sheetId)}/settings/floor`, { value: value.trim() }, asUser(user));
+export function setFloor(sheetId: string, value: string, from: string, user: string): Promise<Settings> {
+  return putJson<Settings>(`${base(sheetId)}/settings/floor`, dated(value.trim(), from), asUser(user));
 }
 
 /** Sets the cap; blank clears it (no cap). */
-export function setCap(sheetId: string, value: string, user: string): Promise<Settings> {
+export function setCap(sheetId: string, value: string, from: string, user: string): Promise<Settings> {
   return putJson<Settings>(`${base(sheetId)}/settings/cap`,
-    { value: value.trim() === '' ? null : value.trim() }, asUser(user));
+    dated(value.trim() === '' ? null : value.trim(), from), asUser(user));
 }
 
-export function setTerms(sheetId: string, value: string, user: string): Promise<Settings> {
-  return putJson<Settings>(`${base(sheetId)}/settings/terms`, { value: Number(value.trim()) }, asUser(user));
+export function setTerms(sheetId: string, value: string, from: string, user: string): Promise<Settings> {
+  return putJson<Settings>(`${base(sheetId)}/settings/terms`, dated(Number(value.trim()), from), asUser(user));
 }
 
 /** Sets a grade's own terms in days. */
-export function setGradeTerms(sheetId: string, grade: string, value: string, user: string): Promise<Settings> {
-  return putJson<Settings>(`${base(sheetId)}/settings/terms/${encodeURIComponent(grade)}`, { value: Number(value.trim()) }, asUser(user));
+export function setGradeTerms(sheetId: string, grade: string, value: string, from: string, user: string): Promise<Settings> {
+  return putJson<Settings>(`${base(sheetId)}/settings/terms/${encodeURIComponent(grade)}`, dated(Number(value.trim()), from), asUser(user));
 }
 
-export function setLatePct(sheetId: string, value: string, user: string): Promise<Settings> {
-  return putJson<Settings>(`${base(sheetId)}/settings/late-pct`, { value: value.trim() }, asUser(user));
+export function setLatePct(sheetId: string, value: string, from: string, user: string): Promise<Settings> {
+  return putJson<Settings>(`${base(sheetId)}/settings/late-pct`, dated(value.trim(), from), asUser(user));
 }
 
 /** Sets the rounding policy date; blank clears it (the sheet's today). */
@@ -100,9 +119,10 @@ export function useRoles(sheetId: string) {
   });
 }
 
-/** The sheet's floor in cents (the starting floor until the settings are read). */
-export function useFloorCents(sheetId: string): bigint {
-  return hundredths(useSettings(sheetId).data?.floor ?? DEFAULT_FLOOR);
+/** The sheet's floor in cents in force on a date (the starting floor until the settings are read). */
+export function useFloorCents(sheetId: string): DatedCents {
+  const floors = useSettings(sheetId).data?.floorFrom;
+  return (date) => hundredths(valueOn(floors, date, DEFAULT_FLOOR));
 }
 
 /** The sheet's cap in cents; undefined when there is none. */
@@ -111,15 +131,15 @@ export function useCapCents(sheetId: string): bigint | undefined {
   return cap == null ? undefined : hundredths(cap);
 }
 
-/** What an OPEN claim's late charge depends on: the sheet's today and the late percent
- *  in hundredths (the starting values until the settings are read); and the rounding policy date
+/** What an OPEN claim's late charge depends on: the sheet's today and the late percent in force on
+ *  the claim's date in hundredths (the starting values until the settings are read); and the rounding policy date
  *  in force (blank: the sheet's today). */
 export function useLateTerms(sheetId: string): LateTerms {
   const settings = useSettings(sheetId).data;
   const today = useSheetToday();
   return {
     today,
-    pct: hundredths(settings?.latePct ?? DEFAULT_LATE_PCT),
+    pct: (date) => hundredths(valueOn(settings?.latePctFrom, date, DEFAULT_LATE_PCT)),
     policyDate: settings?.policyDate ?? today,
   };
 }

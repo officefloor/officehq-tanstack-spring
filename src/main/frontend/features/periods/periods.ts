@@ -4,7 +4,7 @@ import { useCurrentUser } from '../session/session';
 import { sheetKey } from '../sheet/sheet';
 import { liveClaims, type Person } from '../people/people';
 import { hundredths, type Rate } from '../rates/rates';
-import { claimDueCents, counts, type Claim, type LateTerms } from '../claims/claims';
+import { claimDueCents, counts, type Claim, type LateTerms, type DatedCents } from '../claims/claims';
 
 /** A sheet's period as the store holds it: a name unique on the sheet, and a from and to date
  *  (YYYY-MM-DD), both inclusive. Periods never overlap. A closed period keeps the due-total fixed
@@ -58,7 +58,7 @@ export function periodOf(periods: Period[] | undefined, date: string): Period | 
  *  closed (0 for a person added since); else the due of their counted (OPEN and SETTLED) live claims
  *  dated in it, a claim with no figure skipped. */
 export function personPeriodDueCents(p: Period, person: Person, claims: Claim[], rates: Rate[] | undefined,
-  floor: bigint, lateTerms: LateTerms): bigint {
+  floor: DatedCents, lateTerms: LateTerms): bigint {
   if (p.closed) {
     const fixed = p.personTotals?.[String(person.id)];
     return fixed == null ? 0n : hundredths(fixed);
@@ -74,7 +74,7 @@ export function personPeriodDueCents(p: Period, person: Person, claims: Claim[],
 /** A period's due-total in cents: the sum of the people's figures for it (see personPeriodDueCents);
  *  once closed, the total fixed when it was closed, which is that sum. */
 export function periodDueCents(p: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined,
-  floor: bigint, lateTerms: LateTerms): bigint {
+  floor: DatedCents, lateTerms: LateTerms): bigint {
   if (p.closed && p.closedTotal != null) return hundredths(p.closedTotal);
   return people.reduce((sum, q) => sum + personPeriodDueCents(p, q, claims, rates, floor, lateTerms), 0n);
 }

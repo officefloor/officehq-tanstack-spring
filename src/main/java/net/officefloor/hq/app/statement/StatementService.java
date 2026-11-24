@@ -51,7 +51,6 @@ public class StatementService {
     public Statement take(String sheetId, String user, long personId) {
         Sheet sheet = sheets.load(sheetId, user);
         LocalDate today = sheet.getToday();
-        BigDecimal floor = sheet.getFloor();
         // Locked until the transaction ends, so two statements for the person do not interleave.
         Person person = people.findForUpdate(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
@@ -68,12 +67,12 @@ public class StatementService {
                 continue;
             }
             RoundingMode rounding = sheet.roundingFor(Claim.roundingDate(claim, own));
-            Optional<BigDecimal> figure = figure(sheetId, person, claim, floor, rounding);
+            Optional<BigDecimal> figure = figure(sheetId, person, claim, sheet.floorOn(claim.getDate()), rounding);
             if (figure.isPresent()) {
                 anyFigure = true;
             }
             // The statement binds the figure; the late charge on top keeps following the sheet's today.
-            total = total.add(figure.map(f -> sheet.withLateCharge(f, claim.getDueBy(),
+            total = total.add(figure.map(f -> sheet.withLateCharge(f, claim.getDate(), claim.getDueBy(),
                     claim.getStatus().isOpen(), rounding)).orElse(BigDecimal.ZERO));
             claim.setStated(true);
             claim.setStatedDue(figure.orElse(null));

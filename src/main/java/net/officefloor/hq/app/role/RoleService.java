@@ -2,6 +2,7 @@ package net.officefloor.hq.app.role;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
@@ -58,77 +59,64 @@ public class RoleService {
         return roles.findBySheetIdAndUserName(sheetId, name).map(SheetRole::getRole).orElse(SheetRole.CLERK);
     }
 
-    /** Sets the sheet's clerk limit (null: no limit). */
-    @Transactional
-    public Sheet setClerkLimit(String sheetId, String user, BigDecimal limit) {
-        Sheet sheet = sheets.lock(sheetId, user);
-        BigDecimal scaled = limit == null ? null : limit.setScale(2, RoundingMode.UNNECESSARY);
-        sheet.setClerkLimit(scaled);
-        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=clerk-limit value="
-                + (scaled == null ? "" : scaled.toPlainString()));
-        return sheet;
-    }
-
-    /** Sets the sheet's floor: every live due is at least it. Moves the figures of every claim
-     *  whose due is live, so the change is followed by how it moved the rollup. */
-    @Transactional
-    public Sheet setFloor(String sheetId, String user, BigDecimal floor) {
+    /** Records a dated setting's value (null: none) from the from-date (null: the sheet's today),
+     *  keeping the values recorded for other dates and replacing the one recorded for that date. A
+     *  change of a floor, late percent or cap can move live figures, so it is followed by how it
+     *  moved the rollup. The audit line names the from-date only when one was given. */
+    private Sheet record(String sheetId, String user, String key, String value, LocalDate from) {
         Sheet sheet = sheets.lock(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
-        BigDecimal scaled = floor.setScale(2, RoundingMode.UNNECESSARY);
-        sheet.setFloor(scaled);
-        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=floor value=" + scaled.toPlainString());
+        sheet.record(key, from != null ? from : sheet.getToday(), value);
+        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=" + key + " value="
+                + (value == null ? "" : value) + (from != null ? " from=" + from : ""));
         rollup.recordMoves(sheetId, user, before);
         return sheet;
     }
 
-    /** Sets the sheet's cap (null: no cap): a person's due-total is at most it. Moves capped
-     *  due-totals, so it is followed by how it moved the rollup. */
-    @Transactional
-    public Sheet setCap(String sheetId, String user, BigDecimal cap) {
-        Sheet sheet = sheets.lock(sheetId, user);
-        RollupService.Snapshot before = rollup.snapshot(sheetId);
-        BigDecimal scaled = cap == null ? null : cap.setScale(2, RoundingMode.UNNECESSARY);
-        sheet.setCap(scaled);
-        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=cap value="
-                + (scaled == null ? "" : scaled.toPlainString()));
-        rollup.recordMoves(sheetId, user, before);
-        return sheet;
+    private static String amount(BigDecimal value) {
+        return value == null ? null : value.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
     }
 
-    /** Sets the sheet's terms in days: a claim then created for a person whose grade has no terms
-     *  of its own is due by its date plus them. A claim's due-by is fixed when it is created, so
-     *  this moves no due and no rollup lines follow. */
+    /** Sets the sheet's clerk limit (null: no limit) from a date: the limit in force on the sheet's
+     *  today is the highest due a clerk may settle. */
     @Transactional
-    public Sheet setTerms(String sheetId, String user, int terms) {
-        Sheet sheet = sheets.lock(sheetId, user);
-        sheet.setTerms(terms);
-        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=terms value=" + terms);
-        return sheet;
+    public Sheet setClerkLimit(String sheetId, String user, BigDecimal limit, LocalDate from) {
+        return record(sheetId, user, Sheet.CLERK_LIMIT, amount(limit), from);
     }
 
-    /** Sets a grade's own terms in days: a claim then created for a person of that grade (on the
-     *  claim's date) is due by its date plus them. A claim's due-by is fixed when it is created, so
-     *  this moves no due. */
+    /** Sets the sheet's floor from a date: a claim's live due is at least the floor in force on its date. */
     @Transactional
-    public Sheet setGradeTerms(String sheetId, String user, String grade, int terms) {
-        Sheet sheet = sheets.lock(sheetId, user);
-        sheet.setGradeTerms(grade, terms);
-        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=terms-" + grade + " value=" + terms);
-        return sheet;
+    public Sheet setFloor(String sheetId, String user, BigDecimal floor, LocalDate from) {
+        return record(sheetId, user, Sheet.FLOOR, amount(floor), from);
     }
 
-    /** Sets the sheet's late percent: an overdue claim's due gains it of its figure for every full
-     *  30 days overdue. Moves the dues of overdue claims, so it is followed by how it moved the rollup. */
+    /** Sets the sheet's cap (null: no cap) from a date: a person's due-total is at most the cap in
+     *  force on the sheet's today. */
     @Transactional
-    public Sheet setLatePct(String sheetId, String user, BigDecimal pct) {
-        Sheet sheet = sheets.lock(sheetId, user);
-        RollupService.Snapshot before = rollup.snapshot(sheetId);
-        BigDecimal scaled = pct.setScale(2, RoundingMode.UNNECESSARY);
-        sheet.setLatePct(scaled);
-        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=late-pct value=" + scaled.toPlainString());
-        rollup.recordMoves(sheetId, user, before);
-        return sheet;
+    public Sheet setCap(String sheetId, String user, BigDecimal cap, LocalDate from) {
+        return record(sheetId, user, Sheet.CAP, amount(cap), from);
+    }
+
+    /** Sets the sheet's terms in days from a date: a claim then created for a person whose grade has
+     *  no terms of its own on the claim's date is due by its date plus the terms in force on it. A
+     *  claim's due-by is fixed when it is created, so this moves no due. */
+    @Transactional
+    public Sheet setTerms(String sheetId, String user, int terms, LocalDate from) {
+        return record(sheetId, user, Sheet.TERMS, Integer.toString(terms), from);
+    }
+
+    /** Sets a grade's own terms in days from a date: a claim then created for a person of that grade
+     *  (on the claim's date) is due by its date plus the grade's terms in force on it. */
+    @Transactional
+    public Sheet setGradeTerms(String sheetId, String user, String grade, int terms, LocalDate from) {
+        return record(sheetId, user, Sheet.gradeTermsKey(grade), Integer.toString(terms), from);
+    }
+
+    /** Sets the sheet's late percent from a date: an overdue claim's due gains the percent in force
+     *  on its date of its figure for every full 30 days overdue. */
+    @Transactional
+    public Sheet setLatePct(String sheetId, String user, BigDecimal pct, LocalDate from) {
+        return record(sheetId, user, Sheet.LATE_PCT, amount(pct), from);
     }
 
     /** Sets the sheet's rounding policy date (null: the sheet's today): a claim dated before it rounds

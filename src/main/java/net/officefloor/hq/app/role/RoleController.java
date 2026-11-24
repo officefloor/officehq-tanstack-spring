@@ -29,31 +29,53 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/sheets/{sheetId}")
 public class RoleController {
 
-    /** The sheet's settings as the screen shows them: the clerk limit with two decimals (null: no limit). */
+    /** A value of a setting recorded from a date: the value as written (null: none). */
+    public record DatedValue(LocalDate from, String value) {}
+
+    /** The sheet's settings as the screen shows them, each the value in force on the sheet's today:
+     *  the clerk limit and cap with two decimals (null: none), the floor and late percent with two
+     *  decimals, the terms in days, and each grade's own terms (a grade without none in force today is
+     *  left out). Also the values recorded for the floor and the late percent, by from-date, so the
+     *  screen can tell the ones in force on a claim's date. */
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, LocalDate policyDate,
-            LocalDate periodNumberingFrom, java.util.Map<String, Integer> gradeTerms, String cap) {
+            LocalDate periodNumberingFrom, java.util.Map<String, Integer> gradeTerms, String cap,
+            List<DatedValue> floorFrom, List<DatedValue> latePctFrom) {
         static SettingsView of(Sheet s) {
+            LocalDate today = s.getToday();
+            java.util.Map<String, Integer> gradeTerms = new java.util.TreeMap<>();
+            for (String g : List.of("A", "B", "C")) {
+                Integer own = s.gradeTermsOn(g, today);
+                if (own != null) {
+                    gradeTerms.put(g, own);
+                }
+            }
             return new SettingsView(s.getClerkLimit() == null ? null : s.getClerkLimit().setScale(2).toPlainString(),
-                    s.getFloor().setScale(2).toPlainString(), s.getTerms(), s.getLatePct().setScale(2).toPlainString(),
-                    s.getPolicyDate(), s.getPeriodNumberingFrom(), new java.util.TreeMap<>(s.getGradeTerms()),
-                    s.getCap() == null ? null : s.getCap().setScale(2).toPlainString());
+                    s.floorOn(today).setScale(2).toPlainString(), s.termsOn(today),
+                    s.latePctOn(today).setScale(2).toPlainString(),
+                    s.getPolicyDate(), s.getPeriodNumberingFrom(), gradeTerms,
+                    s.getCap() == null ? null : s.getCap().setScale(2).toPlainString(),
+                    history(s, Sheet.FLOOR), history(s, Sheet.LATE_PCT));
+        }
+
+        private static List<DatedValue> history(Sheet s, String key) {
+            return s.history(key).stream().map(v -> new DatedValue(v.getFromDate(), v.getValue())).toList();
         }
     }
 
-    /** A clerk limit: 0.00 or more with up to two decimals; null for no limit. */
-    public record ClerkLimitRequest(@DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value) {}
+    /** A clerk limit: 0.00 or more with up to two decimals; null for no limit. From a date (null: the sheet's today). */
+    public record ClerkLimitRequest(@DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value, LocalDate from) {}
 
-    /** A floor: 0.00 or more with up to two decimals. */
-    public record FloorRequest(@NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value) {}
+    /** A floor: 0.00 or more with up to two decimals. From a date (null: the sheet's today). */
+    public record FloorRequest(@NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value, LocalDate from) {}
 
-    /** A cap: 0.00 or more with up to two decimals; null for no cap. */
-    public record CapRequest(@DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value) {}
+    /** A cap: 0.00 or more with up to two decimals; null for no cap. From a date (null: the sheet's today). */
+    public record CapRequest(@DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value, LocalDate from) {}
 
-    /** Terms: a whole number of days, 0 or more. */
-    public record TermsRequest(@NotNull @Min(0) @Max(36500) Integer value) {}
+    /** Terms: a whole number of days, 0 or more. From a date (null: the sheet's today). */
+    public record TermsRequest(@NotNull @Min(0) @Max(36500) Integer value, LocalDate from) {}
 
-    /** A late percent: 0.00 or more with up to two decimals. */
-    public record LatePctRequest(@NotNull @DecimalMin("0.00") @Digits(integer = 5, fraction = 2) BigDecimal value) {}
+    /** A late percent: 0.00 or more with up to two decimals. From a date (null: the sheet's today). */
+    public record LatePctRequest(@NotNull @DecimalMin("0.00") @Digits(integer = 5, fraction = 2) BigDecimal value, LocalDate from) {}
 
     /** A rounding policy date; null for blank (the sheet's today). */
     public record PolicyDateRequest(LocalDate value) {}
@@ -89,7 +111,7 @@ public class RoleController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid ClerkLimitRequest body) {
-        return SettingsView.of(service.setClerkLimit(sheetId, user.trim(), body.value()));
+        return SettingsView.of(service.setClerkLimit(sheetId, user.trim(), body.value(), body.from()));
     }
 
     @PutMapping("/settings/floor")
@@ -97,7 +119,7 @@ public class RoleController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid FloorRequest body) {
-        return SettingsView.of(service.setFloor(sheetId, user.trim(), body.value()));
+        return SettingsView.of(service.setFloor(sheetId, user.trim(), body.value(), body.from()));
     }
 
     @PutMapping("/settings/cap")
@@ -105,7 +127,7 @@ public class RoleController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid CapRequest body) {
-        return SettingsView.of(service.setCap(sheetId, user.trim(), body.value()));
+        return SettingsView.of(service.setCap(sheetId, user.trim(), body.value(), body.from()));
     }
 
     @PutMapping("/settings/terms")
@@ -113,7 +135,7 @@ public class RoleController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid TermsRequest body) {
-        return SettingsView.of(service.setTerms(sheetId, user.trim(), body.value()));
+        return SettingsView.of(service.setTerms(sheetId, user.trim(), body.value(), body.from()));
     }
 
     @PutMapping("/settings/terms/{grade}")
@@ -122,7 +144,7 @@ public class RoleController {
             @PathVariable @NotNull @Pattern(regexp = "[ABC]") String grade,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid TermsRequest body) {
-        return SettingsView.of(service.setGradeTerms(sheetId, user.trim(), grade, body.value()));
+        return SettingsView.of(service.setGradeTerms(sheetId, user.trim(), grade, body.value(), body.from()));
     }
 
     @PutMapping("/settings/late-pct")
@@ -130,7 +152,7 @@ public class RoleController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid LatePctRequest body) {
-        return SettingsView.of(service.setLatePct(sheetId, user.trim(), body.value()));
+        return SettingsView.of(service.setLatePct(sheetId, user.trim(), body.value(), body.from()));
     }
 
     @PutMapping("/settings/policy-date")

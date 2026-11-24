@@ -5,7 +5,6 @@ import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -35,37 +34,26 @@ public class Sheet {
     @Column(name = "last_claim_number", nullable = false, insertable = false, updatable = false)
     private long lastClaimNumber;
 
-    /** The highest due a clerk may settle (two decimals); null when there is no limit. */
-    @Column(name = "clerk_limit", precision = 14, scale = 2)
-    private BigDecimal clerkLimit;
+    /** The dated values of the settings that carry a figure (see {@link SheetSetting}): the floor,
+     *  the late percent, the terms (the sheet's and each grade's), the clerk limit and the cap. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "sheet_setting", joinColumns = @JoinColumn(name = "sheet_id"))
+    private java.util.List<SheetSetting> settings = new java.util.ArrayList<>();
 
-    /** The floor: a claim's live due is at least this (two decimals); starts at 1.00. */
-    @Column(name = "due_floor", nullable = false, precision = 14, scale = 2)
-    private BigDecimal floor = DEFAULT_FLOOR;
+    public static final String FLOOR = "floor";
+    public static final String LATE_PCT = "late-pct";
+    public static final String TERMS = "terms";
+    public static final String CLERK_LIMIT = "clerk-limit";
+    public static final String CAP = "cap";
+
+    /** The key of a grade's own terms. */
+    public static String gradeTermsKey(String grade) {
+        return TERMS + "-" + grade;
+    }
 
     public static final BigDecimal DEFAULT_FLOOR = new BigDecimal("1.00");
 
-    /** The cap: a person's due-total is at most this (two decimals); null when there is no cap. */
-    @Column(name = "due_cap", precision = 14, scale = 2)
-    private BigDecimal cap;
-
-    /** The terms: a claim's due-by is its date plus this many days; starts at 14. */
-    @Column(name = "terms_days", nullable = false)
-    private int terms = DEFAULT_TERMS;
-
     public static final int DEFAULT_TERMS = 14;
-
-    /** The terms set per grade; a grade without its own terms uses the sheet's terms. */
-    @ElementCollection(fetch = FetchType.EAGER)
-    @CollectionTable(name = "sheet_grade_terms", joinColumns = @JoinColumn(name = "sheet_id"))
-    @MapKeyColumn(name = "grade")
-    @Column(name = "terms_days", nullable = false)
-    private java.util.Map<String, Integer> gradeTerms = new java.util.TreeMap<>();
-
-    /** The late percent (two decimals): an overdue claim's due gains this percent of its figure for
-     *  every full 30 days it is overdue; starts at 0.00. */
-    @Column(name = "late_pct", nullable = false, precision = 7, scale = 2)
-    private BigDecimal latePct = DEFAULT_LATE_PCT;
 
     public static final BigDecimal DEFAULT_LATE_PCT = new BigDecimal("0.00");
 
@@ -101,41 +89,70 @@ public class Sheet {
 
     public void setToday(LocalDate today) { this.today = today; }
 
-    public BigDecimal getClerkLimit() { return clerkLimit; }
+    /** Records a setting's value from a date (null value: none), replacing the value it had
+     *  recorded for that date. */
+    public void record(String key, LocalDate from, String value) {
+        settings.removeIf(v -> v.getKey().equals(key) && v.getFromDate().equals(from));
+        settings.add(new SheetSetting(key, from, value));
+    }
 
-    public void setClerkLimit(BigDecimal clerkLimit) { this.clerkLimit = clerkLimit; }
+    /** The value of the setting in force on the date: the one with the latest from-date on or before it. */
+    public java.util.Optional<SheetSetting> inForce(String key, LocalDate date) {
+        SheetSetting best = null;
+        for (SheetSetting v : settings) {
+            if (v.getKey().equals(key) && !v.getFromDate().isAfter(date)
+                    && (best == null || v.getFromDate().isAfter(best.getFromDate()))) {
+                best = v;
+            }
+        }
+        return java.util.Optional.ofNullable(best);
+    }
 
-    public BigDecimal getFloor() { return floor; }
+    /** The values recorded for a setting, by from-date (earliest first). */
+    public java.util.List<SheetSetting> history(String key) {
+        return settings.stream().filter(v -> v.getKey().equals(key))
+                .sorted(java.util.Comparator.comparing(SheetSetting::getFromDate)).toList();
+    }
 
-    public void setFloor(BigDecimal floor) { this.floor = floor; }
+    private BigDecimal amountOn(String key, LocalDate date, BigDecimal start) {
+        return inForce(key, date).map(v -> v.getValue() == null ? null : new BigDecimal(v.getValue())).orElse(start);
+    }
 
-    public BigDecimal getCap() { return cap; }
+    /** The clerk limit in force on the sheet's today: the highest due a clerk may settle (two
+     *  decimals); null when there is no limit. */
+    public BigDecimal getClerkLimit() { return amountOn(CLERK_LIMIT, today, null); }
 
-    public void setCap(BigDecimal cap) { this.cap = cap; }
+    /** The floor in force on the date: a live due of a claim of that date is at least it. */
+    public BigDecimal floorOn(LocalDate date) { return amountOn(FLOOR, date, DEFAULT_FLOOR); }
+
+    /** The cap in force on the sheet's today: a person's due-total is at most it; null: no cap. */
+    public BigDecimal getCap() { return amountOn(CAP, today, null); }
 
     /** A person's due-total as it counts: at most the cap (null stays null: n/a is not capped). */
     public BigDecimal capped(BigDecimal dueTotal) {
+        BigDecimal cap = getCap();
         return dueTotal == null || cap == null || dueTotal.compareTo(cap) <= 0 ? dueTotal : cap.setScale(2);
     }
 
-    public int getTerms() { return terms; }
-
-    public void setTerms(int terms) { this.terms = terms; }
-
-    /** The terms set per grade, by grade (a grade not in it uses the sheet's terms). */
-    public java.util.Map<String, Integer> getGradeTerms() { return java.util.Collections.unmodifiableMap(gradeTerms); }
-
-    public void setGradeTerms(String grade, int terms) { gradeTerms.put(grade, terms); }
-
-    /** The terms for a grade: its own when set, else the sheet's. */
-    public int termsFor(String grade) {
-        Integer own = grade == null ? null : gradeTerms.get(grade);
-        return own != null ? own : terms;
+    /** The sheet's terms in force on the date. */
+    public int termsOn(LocalDate date) {
+        return inForce(TERMS, date).map(v -> Integer.parseInt(v.getValue())).orElse(DEFAULT_TERMS);
     }
 
-    public BigDecimal getLatePct() { return latePct; }
+    /** A grade's own terms in force on the date; null when it has none then. */
+    public Integer gradeTermsOn(String grade, LocalDate date) {
+        return grade == null ? null
+                : inForce(gradeTermsKey(grade), date).map(v -> Integer.valueOf(v.getValue())).orElse(null);
+    }
 
-    public void setLatePct(BigDecimal latePct) { this.latePct = latePct; }
+    /** The terms for a grade on the date: its own in force then when it has them, else the sheet's. */
+    public int termsFor(String grade, LocalDate date) {
+        Integer own = gradeTermsOn(grade, date);
+        return own != null ? own : termsOn(date);
+    }
+
+    /** The late percent in force on the date. */
+    public BigDecimal latePctOn(LocalDate date) { return amountOn(LATE_PCT, date, DEFAULT_LATE_PCT); }
 
     public LocalDate getPolicyDate() { return policyDate; }
 
@@ -159,13 +176,15 @@ public class Sheet {
         return dueBy.isBefore(today);
     }
 
-    /** The late charge on an OPEN claim due by {@code dueBy} whose figure is {@code figure}: the late
+    /** The late charge on an OPEN claim dated {@code claimDate} (whose late percent is the one in
+     *  force on that date) due by {@code dueBy} whose figure is {@code figure}: the late
      *  percent of the figure for every full 30 days past its due-by up to today, rounded like a due
      *  (by {@code rounding}, two decimals). Zero when not overdue a full period; null when the figure is n/a. */
-    public BigDecimal lateCharge(BigDecimal figure, LocalDate dueBy, java.math.RoundingMode rounding) {
+    public BigDecimal lateCharge(BigDecimal figure, LocalDate claimDate, LocalDate dueBy, java.math.RoundingMode rounding) {
         if (figure == null) {
             return null;
         }
+        BigDecimal latePct = latePctOn(claimDate);
         long days = java.time.temporal.ChronoUnit.DAYS.between(dueBy, today);
         long periods = days <= 0 ? 0 : days / LATE_PERIOD_DAYS;
         if (periods == 0 || latePct.signum() == 0) {
@@ -176,12 +195,12 @@ public class Sheet {
     }
 
     /** A figure with the late charge on top when the claim is OPEN (null stays null: n/a). */
-    public BigDecimal withLateCharge(BigDecimal figure, LocalDate dueBy, boolean open, java.math.RoundingMode rounding) {
+    public BigDecimal withLateCharge(BigDecimal figure, LocalDate claimDate, LocalDate dueBy, boolean open, java.math.RoundingMode rounding) {
         // A correction (a negative figure) takes no late charge.
         if (figure == null || !open || figure.signum() < 0) {
             return figure;
         }
-        return figure.add(lateCharge(figure, dueBy, rounding)).setScale(2);
+        return figure.add(lateCharge(figure, claimDate, dueBy, rounding)).setScale(2);
     }
 
     /** A claim's live due on an amount at a rate (percent): amount × rate ÷ 100, rounded by

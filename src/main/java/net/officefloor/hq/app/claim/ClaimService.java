@@ -72,7 +72,7 @@ public class ClaimService {
         requireCorrects(sheetId, personId, amount, corrects);
         Claim claim = new Claim(sheetId, personId, scaled(amount), date != null ? date : today, note(note));
         // The due-by is fixed now, from the terms of the person's grade in force on the claim's date.
-        claim.setDueBy(claim.getDate().plusDays(sheet.termsFor(person.gradeOn(claim.getDate()))));
+        claim.setDueBy(claim.getDate().plusDays(sheet.termsFor(person.gradeOn(claim.getDate()), claim.getDate())));
         claim.setCorrects(corrects);
         // The caller holds the sheet row locked, so list orders do not clash.
         claim.setListOrder(claims.maxListOrder(sheetId) + 1);
@@ -348,9 +348,9 @@ public class ClaimService {
         BigDecimal figure = bound && claim.isStated() ? claim.getStatedDue()
                 : rates.findInForce(sheet.getId(), person.gradeOn(claim.getDate()), claim.getDate())
                         .map(Rate::getPct)
-                        .map(pct -> Sheet.liveDue(claim.getAmount(), pct, sheet.getFloor(), rounding))
+                        .map(pct -> Sheet.liveDue(claim.getAmount(), pct, sheet.floorOn(claim.getDate()), rounding))
                         .orElse(null);
-        return sheet.withLateCharge(figure, claim.getDueBy(), open, rounding);
+        return sheet.withLateCharge(figure, claim.getDate(), claim.getDueBy(), open, rounding);
     }
 
     private static String numbered(Claim claim) {
