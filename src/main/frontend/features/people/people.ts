@@ -73,9 +73,10 @@ export function updatePerson(sheetId: string, id: number, p: PersonInput, user: 
   return putJson<Person>(`${base(sheetId)}/${id}`, request(p), asUser(user));
 }
 
-/** Takes a statement for the person: records their due-total and binds their counting claims. */
-export function takeStatement(sheetId: string, id: number, user: string): Promise<unknown> {
-  return postJson<unknown>(`${base(sheetId)}/${id}/statement`, {}, asUser(user));
+/** Takes a statement for the person: records their due-total and binds their counting claims; as of
+ *  a date (on or before the sheet's today) when one is given (blank: now). */
+export function takeStatement(sheetId: string, id: number, user: string, asOf = ''): Promise<unknown> {
+  return postJson<unknown>(`${base(sheetId)}/${id}/statement`, asOf ? { asOf } : {}, asUser(user));
 }
 
 /** Cancels the person's last statement (a steward only): the claims it bound are live again. */

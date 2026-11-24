@@ -40,6 +40,12 @@ public class Sheet {
     @CollectionTable(name = "sheet_setting", joinColumns = @JoinColumn(name = "sheet_id"))
     private java.util.List<SheetSetting> settings = new java.util.ArrayList<>();
 
+    /** Every change of the settings, in the order made (see {@link #asOf}). */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "sheet_setting_log", joinColumns = @JoinColumn(name = "sheet_id"))
+    @jakarta.persistence.OrderColumn(name = "seq")
+    private java.util.List<SheetSettingChange> settingLog = new java.util.ArrayList<>();
+
     public static final String FLOOR = "floor";
     public static final String LATE_PCT = "late-pct";
     public static final String TERMS = "terms";
@@ -143,11 +149,43 @@ public class Sheet {
     public void record(String key, LocalDate from, String value) {
         settings.removeIf(v -> v.getKey().equals(key) && v.getFromDate().equals(from));
         settings.add(new SheetSetting(key, from, value));
+        settingLog.add(new SheetSettingChange(key, from, value, false, today));
     }
 
     /** Drops every value recorded for the setting (an undated setting keeps only its latest). */
     public void forget(String key) {
         settings.removeIf(v -> v.getKey().equals(key));
+        settingLog.add(new SheetSettingChange(key, null, null, true, today));
+    }
+
+    /**
+     * The sheet as it stood at the end of the date, with that date standing in for its today: its
+     * settings rebuilt from the changes made while its today was on or before the date. A detached
+     * copy, never saved.
+     */
+    public Sheet asOf(LocalDate date) {
+        Sheet copy = new Sheet(id, createdBy, createdAt, date);
+        copy.policyDate = policyDate;
+        copy.periodNumberingFrom = periodNumberingFrom;
+        copy.archived = archived;
+        copy.lastClaimNumber = lastClaimNumber;
+        if (settingLog.isEmpty()) {
+            // Settings recorded before changes were kept count on every date.
+            copy.settings = new java.util.ArrayList<>(settings);
+            return copy;
+        }
+        for (SheetSettingChange c : settingLog) {
+            if (c.getRecordedOn().isAfter(date)) {
+                continue;
+            }
+            if (c.isForgotten()) {
+                copy.settings.removeIf(v -> v.getKey().equals(c.getKey()));
+            } else {
+                copy.settings.removeIf(v -> v.getKey().equals(c.getKey()) && v.getFromDate().equals(c.getFromDate()));
+                copy.settings.add(new SheetSetting(c.getKey(), c.getFromDate(), c.getValue()));
+            }
+        }
+        return copy;
     }
 
     /** The value of the setting in force on the date: the one with the latest from-date on or before it. */

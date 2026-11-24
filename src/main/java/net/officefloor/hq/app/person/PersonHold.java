@@ -23,12 +23,20 @@ public class PersonHold {
     @Column(name = "to_date")
     private LocalDate toDate;
 
+    /** The sheet's today when the hold was added; null: counts on every date. */
+    @Column(name = "recorded_on")
+    private LocalDate recordedOn;
+
     protected PersonHold() {}
 
-    PersonHold(LocalDate fromDate, LocalDate toDate) {
+    PersonHold(LocalDate fromDate, LocalDate toDate, LocalDate recordedOn) {
         this.fromDate = fromDate;
         this.toDate = toDate;
+        this.recordedOn = recordedOn;
     }
+
+    /** Whether the hold had been added by the end of the date. */
+    public boolean recordedBy(LocalDate date) { return recordedOn == null || !recordedOn.isAfter(date); }
 
     public Long getId() { return id; }
 

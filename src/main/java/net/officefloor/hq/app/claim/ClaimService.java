@@ -314,7 +314,7 @@ public class ClaimService {
         }
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
-        claim.setDeferredUntil(until);
+        claim.setDeferredUntil(until, sheet.getToday());
         Claim saved = claims.saveAndFlush(claim);
         audit.recordChange(entry("CLAIM_DEFERRED", sheetId, user, person, saved) + numbered(saved)
                 + " until=" + until);

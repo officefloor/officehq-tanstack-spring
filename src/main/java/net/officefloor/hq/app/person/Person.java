@@ -61,13 +61,27 @@ public class Person {
     @JoinColumn(name = "person_id", nullable = false)
     private Set<PersonHold> holds = new HashSet<>();
 
+    /** The sheet's today when the person was added; null: before this was kept. */
+    @Column(name = "added_on")
+    private LocalDate addedOn;
+
+    /** The sheet's today when the retirement date was last set; null: before this was kept. */
+    @Column(name = "retired_recorded_on")
+    private LocalDate retiredRecordedOn;
+
     protected Person() {}
 
-    public Person(String sheetId, String name, String grade) {
+    public Person(String sheetId, String name, String grade, LocalDate addedOn) {
         this.sheetId = sheetId;
         this.name = name;
-        this.grades.add(new PersonGrade(grade, null));
+        this.addedOn = addedOn;
+        this.grades.add(new PersonGrade(grade, null, addedOn));
     }
+
+    public LocalDate getAddedOn() { return addedOn; }
+
+    /** Whether the person had been added by the end of the date. */
+    public boolean addedBy(LocalDate date) { return addedOn == null || !addedOn.isAfter(date); }
 
     public Long getId() { return id; }
 
@@ -97,15 +111,29 @@ public class Person {
         return best == null ? null : best.getGrade();
     }
 
-    /** Records the grade from the date, replacing the one recorded for that same from-date. */
-    public void setGradeFrom(String grade, LocalDate from) {
+    /** The grade in force on the date as the grades stood at the end of {@code asOf}: only those
+     *  recorded while the sheet's today was on or before it. */
+    public String gradeOn(LocalDate date, LocalDate asOf) {
+        PersonGrade best = null;
+        for (PersonGrade g : getGrades()) {
+            if (g.recordedBy(asOf) && (g.getFromDate() == null || !g.getFromDate().isAfter(date))) {
+                best = g;
+            }
+        }
+        return best == null ? gradeOn(date) : best.getGrade();
+    }
+
+    /** Records the grade from the date, replacing the one recorded for that same from-date, on the
+     *  sheet's today {@code recordedOn}. */
+    public void setGradeFrom(String grade, LocalDate from, LocalDate recordedOn) {
         for (PersonGrade g : grades) {
             if (Objects.equals(g.getFromDate(), from)) {
                 g.setGrade(grade);
+                g.setRecordedOn(recordedOn);
                 return;
             }
         }
-        grades.add(new PersonGrade(grade, from));
+        grades.add(new PersonGrade(grade, from, recordedOn));
     }
 
     public Integer getTerms() { return terms; }
@@ -114,7 +142,26 @@ public class Person {
 
     public LocalDate getRetiredFrom() { return retiredFrom; }
 
-    public void setRetiredFrom(LocalDate retiredFrom) { this.retiredFrom = retiredFrom; }
+    /** Retires the person from the date, set on the sheet's today {@code recordedOn}. */
+    public void setRetiredFrom(LocalDate retiredFrom, LocalDate recordedOn) {
+        this.retiredFrom = retiredFrom;
+        this.retiredRecordedOn = recordedOn;
+    }
+
+    /** Whether, as things stood at the end of {@code asOf} (with it as the sheet's today), the person
+     *  had reached a retirement date set by then. */
+    public boolean hasRetiredBy(LocalDate asOf, boolean asStood) {
+        if (!asStood) {
+            return hasRetiredBy(asOf);
+        }
+        return retiredFrom != null && (retiredRecordedOn == null || !retiredRecordedOn.isAfter(asOf))
+                && !asOf.isBefore(retiredFrom);
+    }
+
+    /** Whether a hold added by the end of {@code asOf} covers the date. */
+    public boolean isHeldOn(LocalDate date, LocalDate asOf) {
+        return holds.stream().anyMatch(h -> h.recordedBy(asOf) && h.covers(date));
+    }
 
     /** Whether the person has any hold, whatever its dates. */
     public boolean isHeld() { return !holds.isEmpty(); }
@@ -125,9 +172,9 @@ public class Person {
                 .thenComparing(PersonHold::getId, Comparator.nullsLast(Comparator.naturalOrder()))).toList();
     }
 
-    /** Adds a hold from the date to the date (null: no end). */
-    public void addHold(LocalDate from, LocalDate to) {
-        holds.add(new PersonHold(from, to));
+    /** Adds a hold from the date to the date (null: no end), on the sheet's today {@code recordedOn}. */
+    public void addHold(LocalDate from, LocalDate to, LocalDate recordedOn) {
+        holds.add(new PersonHold(from, to, recordedOn));
     }
 
     /** Whether a hold covers the date. */

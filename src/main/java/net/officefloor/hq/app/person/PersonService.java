@@ -143,7 +143,7 @@ public class PersonService {
         if (people.existsBySheetIdAndNameIgnoreCase(sheetId, trimmed)) {
             throw nameInUse();
         }
-        Person person = new Person(sheetId, trimmed, grade);
+        Person person = new Person(sheetId, trimmed, grade, today);
         person.setTerms(terms);
         Person saved = save(person);
         audit.recordChange(entry("PERSON_ADDED", sheetId, user, saved, today)
@@ -173,7 +173,7 @@ public class PersonService {
         Integer termsBefore = person.getTerms();
         person.setTerms(terms);
         if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
-            person.setGradeFrom(grade, gradeFrom != null ? gradeFrom : today);
+            person.setGradeFrom(grade, gradeFrom != null ? gradeFrom : today, today);
         }
         Person saved = save(person);
         audit.recordChange(entry("PERSON_EDITED", sheetId, user, saved, today)
@@ -191,7 +191,7 @@ public class PersonService {
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         LocalDate from = date != null ? date : today;
-        person.setRetiredFrom(from);
+        person.setRetiredFrom(from, today);
         Person saved = save(person);
         audit.recordChange("PERSON_RETIRED sheet=" + sheetId + " by=" + user
                 + " name=" + saved.getName() + " from=" + from);
@@ -212,7 +212,7 @@ public class PersonService {
         if (to != null && to.isBefore(start)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a hold cannot end before it starts");
         }
-        person.addHold(start, to);
+        person.addHold(start, to, today);
         Person saved = save(person);
         audit.recordChange("PERSON_HELD sheet=" + sheetId + " by=" + user
                 + " name=" + saved.getName() + " from=" + start);

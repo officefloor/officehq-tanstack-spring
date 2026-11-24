@@ -243,7 +243,7 @@ public class RollupService {
 
     /** The grade's rate in force on the date: the latest from-date on or before it, unless its to-date is
      *  before the date (none: null). */
-    private static BigDecimal rateOn(List<Rate> sheetRates, String grade, LocalDate date) {
+    public static BigDecimal rateOn(List<Rate> sheetRates, String grade, LocalDate date) {
         Rate best = null;
         for (Rate r : sheetRates) {
             if (!r.getGrade().equals(grade) || (r.getFromDate() != null && r.getFromDate().isAfter(date))) {

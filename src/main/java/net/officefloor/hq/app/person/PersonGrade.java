@@ -24,12 +24,24 @@ public class PersonGrade {
     @Column(name = "from_date")
     private LocalDate fromDate;
 
+    /** The sheet's today when the grade was last recorded; null: counts on every date. */
+    @Column(name = "recorded_on")
+    private LocalDate recordedOn;
+
     protected PersonGrade() {}
 
-    PersonGrade(String grade, LocalDate fromDate) {
+    PersonGrade(String grade, LocalDate fromDate, LocalDate recordedOn) {
         this.grade = grade;
         this.fromDate = fromDate;
+        this.recordedOn = recordedOn;
     }
+
+    public LocalDate getRecordedOn() { return recordedOn; }
+
+    void setRecordedOn(LocalDate recordedOn) { this.recordedOn = recordedOn; }
+
+    /** Whether the grade had been recorded by the end of the date. */
+    boolean recordedBy(LocalDate date) { return recordedOn == null || !recordedOn.isAfter(date); }
 
     public String getGrade() { return grade; }
 

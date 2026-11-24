@@ -3,16 +3,24 @@ package net.officefloor.hq.app.statement;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimLog;
+import net.officefloor.hq.app.claim.ClaimLogRepository;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
+import net.officefloor.hq.app.rate.RateLog;
+import net.officefloor.hq.app.rate.RateLogRepository;
 import net.officefloor.hq.app.rate.RateRepository;
 import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.sheet.Sheet;
@@ -33,10 +41,17 @@ public class StatementService {
     private final Audit audit;
     private final RollupService rollup;
     private final RoleService roles;
+    private final StatementBindingRepository bindings;
+    private final RateLogRepository rateLog;
+    private final ClaimLogRepository claimLog;
 
     public StatementService(StatementRepository statements, PersonRepository people, ClaimRepository claims,
-            RateRepository rates, SheetService sheets, Audit audit, RollupService rollup, RoleService roles) {
+            RateRepository rates, SheetService sheets, Audit audit, RollupService rollup, RoleService roles,
+            StatementBindingRepository bindings, RateLogRepository rateLog, ClaimLogRepository claimLog) {
         this.roles = roles;
+        this.bindings = bindings;
+        this.rateLog = rateLog;
+        this.claimLog = claimLog;
         this.statements = statements;
         this.people = people;
         this.claims = claims;
@@ -51,12 +66,21 @@ public class StatementService {
      * claims to the figure it has now, and unbinds each of their claims that does not count.
      */
     @Transactional
-    public Statement take(String sheetId, String user, long personId) {
+    public Statement take(String sheetId, String user, long personId, LocalDate asOf) {
         Sheet sheet = sheets.load(sheetId, user);
         LocalDate today = sheet.getToday();
         // Locked until the transaction ends, so two statements for the person do not interleave.
         Person person = people.findForUpdate(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        if (asOf != null) {
+            if (asOf.isAfter(today)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "a statement is never taken as of a date after today");
+            }
+            if (!person.addedBy(asOf)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "the person was not on the sheet then");
+            }
+            return takeAsOf(sheet, user, person, asOf);
+        }
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         List<Claim> own = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId);
         BigDecimal total = BigDecimal.ZERO.setScale(2);
@@ -88,6 +112,7 @@ public class StatementService {
         BigDecimal dueTotal = anyFigure || rates.findInForce(sheetId, person.gradeOn(today), today).isPresent()
                 ? sheet.capped(total) : null;
         claims.saveAllAndFlush(own);
+        bind(sheetId, person, today, own);
         Statement saved = statements.saveAndFlush(new Statement(sheetId, personId, today, dueTotal, count, user));
         audit.recordChange("STATEMENT sheet=" + sheetId + " by=" + user + " name=" + person.getName()
                 + " due-total=" + (dueTotal == null ? "n/a" : dueTotal.toPlainString()) + " claims=" + count);
@@ -119,11 +144,118 @@ public class StatementService {
             claim.setStatedDue(null);
         }
         claims.saveAllAndFlush(own);
+        bind(sheetId, person, sheets.today(sheetId, user), own);
         statements.delete(last);
         statements.flush();
         audit.recordChange("STATEMENT_CANCELLED sheet=" + sheetId + " by=" + user + " name=" + person.getName()
                 + " due-total=" + (last.getDueTotal() == null ? "n/a" : last.getDueTotal().toPlainString()));
         rollup.recordMoves(sheetId, user, before);
+    }
+
+    /**
+     * Takes a statement for the person as of a date on or before the sheet's today: their claims that
+     * counted at the end of that date are bound to their figures as they stood then (only the changes
+     * made while the sheet's today was on or before it count, and the date stands in for the sheet's
+     * today in every figure), and every other claim of theirs is unbound. The statement shows that date
+     * and that day's due-total.
+     */
+    private Statement takeAsOf(Sheet sheet, String user, Person person, LocalDate asOf) {
+        String sheetId = sheet.getId();
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Sheet then = sheet.asOf(asOf);
+        List<Rate> ratesThen = ratesAsOf(sheetId, asOf);
+        // Each claim's last log line made by the end of the date: its status then (none: not yet made).
+        Map<Long, ClaimLog> statusThen = new HashMap<>();
+        for (ClaimLog l : claimLog.findBySheetIdOrderByIdAsc(sheetId)) {
+            if (!l.getChangedOn().isAfter(asOf)) {
+                statusThen.put(l.getClaimId(), l);
+            }
+        }
+        // The claims bound then, by the last binding made by the end of the date.
+        Map<Long, BigDecimal> boundThen = new HashMap<>();
+        bindings.findFirstBySheetIdAndPersonIdAndRecordedOnLessThanEqualOrderByIdDesc(sheetId, person.getId(), asOf)
+                .ifPresent(b -> b.getBound().forEach(c -> boundThen.put(c.getClaimId(), c.getStatedDue())));
+        List<Claim> own = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, person.getId());
+        BigDecimal total = BigDecimal.ZERO.setScale(2);
+        boolean anyFigure = false;
+        int count = 0;
+        for (Claim claim : own) {
+            ClaimLog line = statusThen.get(claim.getId());
+            ClaimStatus status = line == null ? null : line.getStatus();
+            boolean bound = status != null && status != ClaimStatus.PENDING && boundThen.containsKey(claim.getId());
+            boolean held = status != null && status.isOpen() && !bound
+                    && (person.isHeldOn(claim.getDate(), asOf) || person.hasRetiredBy(asOf, true));
+            boolean deferred = status == ClaimStatus.OPEN && claim.getDeferredUntil() != null
+                    && claim.getDeferredOn() != null && !claim.getDeferredOn().isAfter(asOf)
+                    && asOf.isBefore(claim.getDeferredUntil());
+            if (status == null || !status.counts() || held || deferred) {
+                claim.setStated(false);
+                claim.setStatedDue(null);
+                continue;
+            }
+            RoundingMode rounding = then.roundingFor(Claim.roundingDate(claim, own));
+            BigDecimal figure;
+            if (status == ClaimStatus.SETTLED) {
+                // The due fixed when it was settled.
+                figure = line.getDue();
+            } else if (bound) {
+                figure = boundThen.get(claim.getId());
+            } else {
+                BigDecimal pct = RollupService.rateOn(ratesThen, person.gradeOn(claim.getDate(), asOf), claim.getDate());
+                figure = pct == null ? null : Sheet.rateFigure(claim.getAmount(), pct, rounding);
+            }
+            if (figure != null) {
+                anyFigure = true;
+                total = total.add(status == ClaimStatus.SETTLED ? figure
+                        : then.liveDue(figure, claim.getDate(), claim.getDueBy(), status.isOpen(),
+                                claim.isCorrection(), rounding));
+            }
+            claim.setStated(true);
+            claim.setStatedDue(figure);
+            count++;
+        }
+        BigDecimal dueTotal = anyFigure || RollupService.rateOn(ratesThen, person.gradeOn(asOf, asOf), asOf) != null
+                ? then.capped(total) : null;
+        claims.saveAllAndFlush(own);
+        bind(sheetId, person, sheet.getToday(), own);
+        Statement saved = statements.saveAndFlush(
+                new Statement(sheetId, person.getId(), asOf, dueTotal, count, user));
+        audit.recordChange("STATEMENT sheet=" + sheetId + " by=" + user + " name=" + person.getName()
+                + " due-total=" + (dueTotal == null ? "n/a" : dueTotal.toPlainString()) + " claims=" + count
+                + " asof=" + asOf);
+        rollup.recordMoves(sheetId, user, before);
+        return saved;
+    }
+
+    /** The sheet's rates as they stood at the end of the date: for each grade and from-date, the last
+     *  one set by then. Detached, never saved. */
+    private List<Rate> ratesAsOf(String sheetId, LocalDate asOf) {
+        List<RateLog> set = rateLog.findBySheetIdOrderByIdAsc(sheetId);
+        if (set.isEmpty()) {
+            // Rates set before they were logged count on every date.
+            return rates.findBySheetIdOrdered(sheetId);
+        }
+        Map<String, Rate> byKey = new LinkedHashMap<>();
+        for (RateLog l : set) {
+            if (l.getRecordedOn().isAfter(asOf)) {
+                continue;
+            }
+            Rate rate = new Rate(sheetId, l.getGrade(), l.getFromDate(), l.getPct());
+            rate.setToDate(l.getToDate());
+            byKey.put(l.getGrade() + "|" + l.getFromDate(), rate);
+        }
+        return new ArrayList<>(byKey.values());
+    }
+
+    /** Records which of the person's claims are bound now (each to its figure), on the sheet's today. */
+    private void bind(String sheetId, Person person, LocalDate today, List<Claim> own) {
+        List<StatementBinding.Bound> bound = new ArrayList<>();
+        for (Claim claim : own) {
+            if (claim.isStated()) {
+                bound.add(new StatementBinding.Bound(claim.getId(), claim.getStatedDue()));
+            }
+        }
+        bindings.saveAndFlush(new StatementBinding(sheetId, person.getId(), today, bound));
     }
 
     /** A claim's figure now: fixed when settled, bound when stated (unless PENDING), else live at its grade's rate in

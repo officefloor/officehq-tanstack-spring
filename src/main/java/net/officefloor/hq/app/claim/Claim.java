@@ -78,6 +78,9 @@ public class Claim {
     @Column(name = "deferred_until")
     private LocalDate deferredUntil;
 
+    @Column(name = "deferred_on")
+    private LocalDate deferredOn;
+
     /** How many proofs the claim has: raised by one at a time. */
     @Column(name = "proofs", nullable = false)
     private int proofs;
@@ -167,7 +170,14 @@ public class Claim {
 
     public LocalDate getDeferredUntil() { return deferredUntil; }
 
-    public void setDeferredUntil(LocalDate deferredUntil) { this.deferredUntil = deferredUntil; }
+    /** Defers the claim until the date, on the sheet's today {@code deferredOn}. */
+    public void setDeferredUntil(LocalDate deferredUntil, LocalDate deferredOn) {
+        this.deferredUntil = deferredUntil;
+        this.deferredOn = deferredOn;
+    }
+
+    /** The sheet's today when the claim was last deferred; none if never (or before this was kept). */
+    public LocalDate getDeferredOn() { return deferredOn; }
 
     /** Whether the claim is deferred on {@code today}: OPEN, with a deferred-until date after today.
      *  A deferred claim counts in no total, is not overdue, cannot be settled and is left unbound by

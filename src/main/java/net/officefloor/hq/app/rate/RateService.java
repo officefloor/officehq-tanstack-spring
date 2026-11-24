@@ -20,8 +20,11 @@ public class RateService {
     private final SheetService sheets;
     private final Audit audit;
     private final RollupService rollup;
+    private final RateLogRepository log;
 
-    public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup) {
+    public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup,
+            RateLogRepository log) {
+        this.log = log;
         this.rates = rates;
         this.sheets = sheets;
         this.audit = audit;
@@ -38,7 +41,7 @@ public class RateService {
      *  through the to-date (null: no end), replacing the rate the grade had for that same from-date. */
     @Transactional
     public Rate set(String sheetId, String user, String grade, LocalDate from, LocalDate to, BigDecimal pct) {
-        sheets.load(sheetId, user);
+        LocalDate today = sheets.load(sheetId, user).getToday();
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         BigDecimal scaled = pct.setScale(2, RoundingMode.UNNECESSARY);
         Rate rate = rates.findExact(sheetId, grade, from)
@@ -52,6 +55,7 @@ public class RateService {
             // Another user set this grade's rate for this from-date at the same moment.
             throw new ResponseStatusException(HttpStatus.CONFLICT, "rate set meanwhile; try again");
         }
+        log.saveAndFlush(new RateLog(saved, today));
         audit.recordChange("RATE_SET sheet=" + sheetId + " by=" + user
                 + " grade=" + saved.getGrade() + " rate=" + saved.getPct().setScale(2).toPlainString()
                 + (saved.getFromDate() != null ? " from=" + saved.getFromDate() : "")

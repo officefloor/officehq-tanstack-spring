@@ -729,10 +729,13 @@ function PersonHold({ sheetId, person: p, lastAction, onAction }: { sheetId: str
 function PersonStatement({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
+  // The date the next statement is taken as of (blank: now).
+  const [asOf, setAsOf] = useState('');
   const statement = useMutation({
-    mutationFn: () => takeStatement(sheetId, p.id, user),
+    mutationFn: (d: string) => takeStatement(sheetId, p.id, user, d),
     // The statement changes the person and their claims: re-read both.
     onSuccess: async () => {
+      setAsOf('');
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
         queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
@@ -758,6 +761,15 @@ function PersonStatement({ sheetId, person: p, lastAction, onAction }: { sheetId
       </span>
       {' on '}
       <span data-testid="person-statement-date">{p.statementDate ?? ''}</span>{' '}
+      <input
+        data-testid="person-statement-asof"
+        placeholder="as of yyyy-mm-dd (blank: now)"
+        value={asOf}
+        onChange={(e) => {
+          setAsOf(e.target.value);
+          statement.reset();
+        }}
+      />{' '}
       <button
         type="button"
         data-testid="person-statement"
@@ -765,7 +777,7 @@ function PersonStatement({ sheetId, person: p, lastAction, onAction }: { sheetId
         onClick={() => {
           onAction('statement');
           statement.reset();
-          statement.mutate();
+          statement.mutate(asOf.trim());
         }}
       >
         Statement
