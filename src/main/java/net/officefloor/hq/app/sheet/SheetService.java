@@ -65,6 +65,10 @@ public class SheetService {
     public Sheet setToday(String id, String user, LocalDate today) {
         Sheet sheet = load(id, user);
         RollupService.Snapshot before = rollup.snapshot(id);
+        if (!today.equals(sheet.getToday())) {
+            // Each person's due-total as it stood on the day being left, before anything else.
+            rollup.recordSnapshot(id, user, before);
+        }
         sheet.setToday(today);
         Sheet saved = sheets.saveAndFlush(sheet);
         // What follows the new today (such as periods past their grace days closing) happens now.

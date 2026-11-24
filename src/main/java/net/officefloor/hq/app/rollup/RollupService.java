@@ -181,6 +181,15 @@ public class RollupService {
                 rounding(sheet, claim, sheetClaims));
     }
 
+    /** Records one SNAPSHOT line per person, in list order, with their due-total as the snapshot
+     *  holds it (taken before a change of the sheet's today). */
+    public void recordSnapshot(String sheetId, String user, Snapshot before) {
+        for (Figures f : before.people().values()) {
+            audit.recordChange("SNAPSHOT sheet=" + sheetId + " by=" + user + " name=" + f.name()
+                    + " due-total=" + show(f.dueTotal()));
+        }
+    }
+
     /** Records, after the change's own audit lines, how the change moved the sheet's figures. */
     @Transactional
     public void recordMoves(String sheetId, String user, Snapshot before) {
