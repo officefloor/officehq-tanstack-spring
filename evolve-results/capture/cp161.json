@@ -1,0 +1,64 @@
+{
+  "checkpoint": 161,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp161_as-of-exports",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The people, claims and pools exports taken while an as-of date is set use the as-of figures.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe people, claims and pools exports taken while an as-of date is set use the as-of figures.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "a409ab73a2928be7b59bd8d9c2f54463aece6ac9",
+  "reset_sha": "",
+  "preagent_sha": "5ada4523a31bcbf4b293358c2e6bd237428d3a08",
+  "prev_sha": "5ada4523a31bcbf4b293358c2e6bd237428d3a08",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.49526699999999996,
+    "input_tokens": 26,
+    "output_tokens": 4735,
+    "cache_read_tokens": 436235,
+    "cache_creation_tokens": 39152,
+    "num_turns": 13,
+    "duration_ms": 479803,
+    "duration_api_ms": 50785,
+    "model": "claude-opus-5-5",
+    "session_id": "ea95612d-0412-4bee-8017-96bf9a1a91ce",
+    "stop_reason": "success",
+    "result_text": "The people, claims and pools exports now use the as-of figures when an as-of date is set. I ran `bin/e2e` once and all 4 tests passed, including the one that failed before the fix.\n\n**What was wrong:** The server already handled as-of reads correctly. The problem was timing in the browser. Setting or clearing the as-of date starts re-reading the sheet, but the people and claims exports build their CSV from whatever is already on screen. An export taken right after the date changed could use the old figures. In the failing test, with the date set to 2026-03-01, the people export showed Ada's due as 2.00 instead of 1.00, and Ben as retired from 2026-03-05.\n\n**The fix** is all in `src/main/frontend/features/people/people.slot.tsx`. Pressing \"Export CSV\" or \"Export claims\" now waits until every read in progress has its answer, then builds the file from the new figures. Most of the time nothing is loading and the file downloads straight away.\n\n**Pools export:** I didn't change it. It already asks the server for the pools at the moment you press the button, so its numbers come back as of the date that's set. Its test passes.\n\nNothing changed on the server, in the stored data or in the audit file.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.49526699999999996,
+        "num_turns": 13,
+        "duration_ms": 479803,
+        "duration_api_ms": 50785,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp161.agent.jsonl",
+  "agent_diff_file": "cp161.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
