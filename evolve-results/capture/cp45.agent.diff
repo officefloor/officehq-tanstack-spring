@@ -1,0 +1,177 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 191de322..4f6c78ad 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -87,6 +87,14 @@ export function bulkOpenClaims(sheetId: string, ids: number[], user: string): Pr
+   return postJson<BulkOpenResult>(`${sheetBase(sheetId)}/claims/open`, { ids }, asUser(user));
+ }
+ 
++/** How many of the selected claims a bulk settle settled (PENDING counts) and how many it refused. */
++export type BulkSettleResult = { settled: number; refused: number };
++
++/** Settles each selected claim that can be settled, in list order, exactly as its Settle button would. */
++export function bulkSettleClaims(sheetId: string, ids: number[], user: string): Promise<BulkSettleResult> {
++  return postJson<BulkSettleResult>(`${sheetBase(sheetId)}/claims/settle`, { ids }, asUser(user));
++}
++
+ /** Whether a claim counts toward claimed, due-total and every total: only OPEN, PENDING and SETTLED do. */
+ export function counts(c: Claim): boolean {
+   return isOpen(c) || c.status === 'SETTLED';
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index a25aede1..778565c3 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -9,8 +9,8 @@ import { useSheetToday } from '../sheet/sheet';
+ import { GRADES, addPatron, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, addHold, updatePerson, usePeople } from './people';
+ import type { Person, PersonInput } from './people';
+ import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
+-import { bulkOpenClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
+-import type { BulkOpenResult, QuickAddInput } from '../claims/claims';
++import { bulkOpenClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
++import type { BulkOpenResult, BulkSettleResult, QuickAddInput } from '../claims/claims';
+ import { PersonClaims } from '../claims/PersonClaims';
+ import { fromCents, showDue, useRates } from '../rates/rates';
+ 
+@@ -182,6 +182,7 @@ function People({ sheetId }: { sheetId: string }) {
+         Export CSV
+       </button>
+       <BulkOpen sheetId={sheetId} selected={selectedClaims} onDone={() => setSelectedClaims(new Set())} />
++      <BulkSettle sheetId={sheetId} selected={selectedClaims} onDone={() => setSelectedClaims(new Set())} />
+       <table data-testid="people-list">
+         <thead>
+           <tr>
+@@ -310,6 +311,53 @@ function BulkOpen({ sheetId, selected, onDone }: { sheetId: string; selected: Re
+   );
+ }
+ 
++// Settles the selected claims together, each in list order exactly as its Settle button would (one
++// that goes to PENDING counts as settled); each that cannot be settled is left as it is. Shows how
++// many were settled and how many refused; the counts are cleared while it runs.
++function BulkSettle({ sheetId, selected, onDone }: { sheetId: string; selected: ReadonlySet<number>; onDone: () => void }) {
++  const [user] = useCurrentUser();
++  const queryClient = useQueryClient();
++  const settle = useMutation({
++    mutationFn: (ids: number[]) => bulkSettleClaims(sheetId, ids, user),
++    onSuccess: async () => {
++      onDone();
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
++        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
++      ]);
++    },
++  });
++  const result: BulkSettleResult | undefined = settle.isSuccess ? settle.data : undefined;
++  return (
++    <div data-testid="bulk-settle-bar">
++      <button
++        type="button"
++        data-testid="bulk-settle"
++        disabled={settle.isPending}
++        onClick={() => {
++          settle.reset();
++          settle.mutate([...selected]);
++        }}
++      >
++        Settle selected claims
++      </button>
++      {result && (
++        <>
++          {' Settled '}
++          <span data-testid="bulk-settled">{result.settled}</span>
++          {', refused '}
++          <span data-testid="bulk-settle-refused">{result.refused}</span>
++        </>
++      )}
++      {settle.isError && (
++        <span data-testid="bulk-settle-error" role="alert">
++          The selected claims could not be settled.
++        </span>
++      )}
++    </div>
++  );
++}
++
+ /** A CSV value: wrapped in double quotes, inner quotes doubled, when it holds a comma, quote or line break. */
+ function csvValue(v: string): string {
+   return /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+diff --git a/src/main/java/net/officefloor/hq/app/claim/BulkSettleService.java b/src/main/java/net/officefloor/hq/app/claim/BulkSettleService.java
+new file mode 100644
+index 00000000..315b2194
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/BulkSettleService.java
+@@ -0,0 +1,46 @@
++package net.officefloor.hq.app.claim;
++
++import java.util.Collection;
++import java.util.Comparator;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Set;
++import org.springframework.stereotype.Service;
++import org.springframework.web.server.ResponseStatusException;
++
++/** Settles several claims at once. Each selected claim is settled on its own, exactly as its Settle
++ *  button would (one that goes to PENDING counts as settled), in list order (people in the order
++ *  they were added, each person's claims newest first); one that cannot be settled is refused and
++ *  left as it is (its own change rolls back and records nothing), and the rest go on. */
++@Service
++public class BulkSettleService {
++
++    /** How many of the selected claims were settled and how many refused. */
++    public record Result(int settled, int refused) {}
++
++    private final ClaimService claimService;
++
++    public BulkSettleService(ClaimService claimService) {
++        this.claimService = claimService;
++    }
++
++    /** Not one transaction: each claim is settled in its own (see ClaimService.changeStatus). */
++    public Result settle(String sheetId, String user, Collection<Long> ids) {
++        Set<Long> wanted = new HashSet<>(ids);
++        List<Claim> selected = claimService.list(sheetId, user).stream()
++                .filter(c -> wanted.contains(c.getId()))
++                .sorted(Comparator.comparing(Claim::getPersonId).thenComparing(Claim::getId, Comparator.reverseOrder()))
++                .toList();
++        int settled = 0;
++        for (Claim c : selected) {
++            try {
++                claimService.changeStatus(sheetId, user, c.getId(), ClaimStatus.SETTLED);
++                settled++;
++            } catch (ResponseStatusException refused) {
++                // Left as it is.
++            }
++        }
++        // A selected id that is not a claim of this sheet is refused too.
++        return new Result(settled, wanted.size() - settled);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 7129baa8..f282458a 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -67,11 +67,23 @@ public class ClaimController {
+     private final ClaimService service;
+     private final QuickAddService quickAdd;
+     private final BulkOpenService bulkOpen;
++    private final BulkSettleService bulkSettle;
+ 
+-    public ClaimController(ClaimService service, QuickAddService quickAdd, BulkOpenService bulkOpen) {
++    public ClaimController(ClaimService service, QuickAddService quickAdd, BulkOpenService bulkOpen,
++            BulkSettleService bulkSettle) {
+         this.service = service;
+         this.quickAdd = quickAdd;
+         this.bulkOpen = bulkOpen;
++        this.bulkSettle = bulkSettle;
++    }
++
++    /** Settles each selected claim that can be settled, in list order; the rest are left as they are. */
++    @PostMapping("/claims/settle")
++    public BulkSettleService.Result settleAll(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
++            @RequestBody @Valid BulkOpenRequest body) {
++        return bulkSettle.settle(sheetId, user.trim(), body.ids());
+     }
+ 
+     /** Opens each selected claim that can be opened, in list order; the rest are left as they are. */
