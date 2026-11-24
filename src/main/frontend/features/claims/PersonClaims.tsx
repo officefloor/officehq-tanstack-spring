@@ -11,7 +11,7 @@ import { periodOf, usePeriods } from '../periods/periods';
 import { hundredths } from '../rates/rates';
 import { roleOf, useFloorCents, useLateTerms, useRoles, useSettings, useTerms } from '../settings/settings';
 
-const EMPTY: ClaimInput = { amount: '', date: '', note: '' };
+const EMPTY: ClaimInput = { amount: '', date: '', note: '', corrects: '' };
 
 // A person's claims, shown in their row: one form adds a claim, or, with a claim's editor open,
 // saves its changes. The claims are listed newest first, each with its due at the rate in force on
@@ -43,7 +43,7 @@ export function PersonClaims({ sheetId, personId, claims, rates, grades }: {
 
   const openEditor = (c: Claim) => {
     save.reset();
-    setForm({ amount: c.amount, date: c.date, note: c.note });
+    setForm({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects?.toString() ?? '' });
     setEditingId(c.id);
   };
 
@@ -59,7 +59,8 @@ export function PersonClaims({ sheetId, personId, claims, rates, grades }: {
         data-testid="claim-form"
         onSubmit={(e) => {
           e.preventDefault();
-          // The server refuses a missing or negative amount, or one with more than two decimals.
+          // The server refuses a missing amount or one with more than two decimals, and a negative
+          // one (a correction) unless it names a SETTLED claim of the person by number.
           // A submit made while one is unanswered is dropped.
           submitOnce(() => {
             save.reset();
@@ -76,12 +77,19 @@ export function PersonClaims({ sheetId, personId, claims, rates, grades }: {
         />{' '}
         <input data-testid="claim-form-date" type="date" value={form.date} onChange={(e) => change({ date: e.target.value })} />{' '}
         <input data-testid="claim-form-note" placeholder="Note" value={form.note} onChange={(e) => change({ note: e.target.value })} />{' '}
+        <input
+          data-testid="claim-form-corrects"
+          placeholder="Corrects claim no."
+          inputMode="numeric"
+          value={form.corrects}
+          onChange={(e) => change({ corrects: e.target.value })}
+        />{' '}
         <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
           {editingId !== undefined ? 'Save claim' : 'Add claim'}
         </button>
         {save.isError && (
           <span data-testid="claim-form-error" role="alert">
-            A claim needs an amount of 0.00 or more with up to two decimals, a date outside any closed period, and not after the person's retirement date.
+            A claim needs an amount with up to two decimals, a date outside any closed period, and not after the person's retirement date. A negative amount is a correction: it must name the number of a SETTLED claim of this person it corrects.
           </span>
         )}
       </form>
@@ -147,6 +155,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, onEdit, onCancel 
       <span data-testid="claim-status">{c.status}</span>{' '}
       <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
       <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
+      <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
       <button
         type="button"
         data-testid="claim-edit"

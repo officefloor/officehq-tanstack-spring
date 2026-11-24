@@ -115,17 +115,19 @@ public class Sheet {
 
     /** A figure with the late charge on top when the claim is OPEN (null stays null: n/a). */
     public BigDecimal withLateCharge(BigDecimal figure, LocalDate date, boolean open) {
-        if (figure == null || !open) {
+        // A correction (a negative figure) takes no late charge.
+        if (figure == null || !open || figure.signum() < 0) {
             return figure;
         }
         return figure.add(lateCharge(figure, date)).setScale(2);
     }
 
     /** A claim's live due on an amount at a rate (percent): amount × rate ÷ 100, rounded half to
-     *  even to two decimals, and at least the floor. */
+     *  even to two decimals, and at least the floor (not for a correction: a negative amount). */
     public static BigDecimal liveDue(BigDecimal amount, BigDecimal pct, BigDecimal floor) {
         BigDecimal due = amount.multiply(pct).movePointLeft(2).setScale(2, java.math.RoundingMode.HALF_EVEN);
-        return floor != null && due.compareTo(floor) < 0 ? floor.setScale(2) : due;
+        // A correction (a negative amount) has no floor.
+        return floor != null && amount.signum() >= 0 && due.compareTo(floor) < 0 ? floor.setScale(2) : due;
     }
 
     public long getLastClaimNumber() { return lastClaimNumber; }

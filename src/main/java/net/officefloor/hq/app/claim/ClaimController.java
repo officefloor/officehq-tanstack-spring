@@ -3,6 +3,7 @@ package net.officefloor.hq.app.claim;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -30,24 +31,28 @@ public class ClaimController {
     /** A claim as the screen shows it: the amount with two decimals, the date as YYYY-MM-DD, its
      *  status, its number (null while a draft; kept once void) and the due fixed when it was settled
      *  (null when its due is live), and who opened it (null while a draft), whether it is bound by its person's last statement and the
-     *  figure it is bound to (null when unbound, or n/a then). */
+     *  figure it is bound to (null when unbound, or n/a then), and the number of the claim it corrects (null unless
+     *  a correction). */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
-            Long number, String settledDue, String openedBy, boolean stated, String statedDue) {
+            Long number, String settledDue, String openedBy, boolean stated, String statedDue, Long corrects) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
                     c.getDate(), c.getNote(), c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2).toPlainString(),
                     c.getOpenedBy(), c.isStated(),
-                    c.getStatedDue() == null ? null : c.getStatedDue().setScale(2).toPlainString());
+                    c.getStatedDue() == null ? null : c.getStatedDue().setScale(2).toPlainString(),
+                    c.getCorrects());
         }
     }
 
-    /** An amount is required: 0.00 or more with up to two decimals. A missing date takes the
-     *  sheet's today; the note may be empty. */
+    /** An amount is required, with up to two decimals; a negative one is a correction and needs the
+     *  number of the SETTLED claim of the same person it corrects. A missing date takes the sheet's
+     *  today; the note may be empty. */
     public record ClaimRequest(
-            @NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal amount,
+            @NotNull @Digits(integer = 12, fraction = 2) BigDecimal amount,
             LocalDate date,
-            @Size(max = 1000) String note) {}
+            @Size(max = 1000) String note,
+            @Min(1) Long corrects) {}
 
     /** The quick-add bar: a name (required, as for a person) and an amount (as for a claim). */
     public record QuickAddRequest(
@@ -85,7 +90,7 @@ public class ClaimController {
             @PathVariable long personId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid ClaimRequest body) {
-        return ClaimView.of(service.add(sheetId, user.trim(), personId, body.amount(), body.date(), body.note()));
+        return ClaimView.of(service.add(sheetId, user.trim(), personId, body.amount(), body.date(), body.note(), body.corrects()));
     }
 
     @PutMapping("/claims/{id}")
@@ -94,7 +99,7 @@ public class ClaimController {
             @PathVariable long id,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid ClaimRequest body) {
-        return ClaimView.of(service.update(sheetId, user.trim(), id, body.amount(), body.date(), body.note()));
+        return ClaimView.of(service.update(sheetId, user.trim(), id, body.amount(), body.date(), body.note(), body.corrects()));
     }
 
     @PostMapping("/claims/{id}/open")

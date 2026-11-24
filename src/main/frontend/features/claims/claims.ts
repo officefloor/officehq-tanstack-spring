@@ -18,9 +18,11 @@ export type Claim = {
   settledDue: string | null; openedBy: string | null;
   /** Whether the person's last statement bound the claim, and the figure it bound it to (null: n/a). */
   stated: boolean; statedDue: string | null;
+  /** The number of the SETTLED claim this correction (a negative amount) corrects; null otherwise. */
+  corrects: number | null;
 };
 /** What the claim form submits; a blank date takes the sheet's today (decided by the server). */
-export type ClaimInput = { amount: string; date: string; note: string };
+export type ClaimInput = { amount: string; date: string; note: string; corrects: string };
 
 /** Under the sheet's key, so loading the sheet re-reads its claims. */
 export const claimsKey = (sheetId: string) => [...sheetKey(sheetId), 'claims'] as const;
@@ -31,6 +33,7 @@ const body = (c: ClaimInput) => ({
   amount: c.amount.trim() === '' ? null : c.amount.trim(),
   date: c.date.trim() === '' ? null : c.date.trim(),
   note: c.note,
+  corrects: c.corrects.trim() === '' ? null : c.corrects.trim(),
 });
 
 export function addClaim(sheetId: string, personId: number, c: ClaimInput, user: string): Promise<Claim> {
@@ -94,7 +97,8 @@ const dayNumber = (date: string) => {
 /** The late charge in cents on an OPEN claim with this figure: the late percent of the figure for
  *  every full 30 days past its due-by up to the sheet's today, rounded like a due (half to even). */
 export function lateCents(c: Claim, figure: bigint, late: LateTerms): bigint {
-  if (c.status !== 'OPEN' || late.today === '' || late.pct === 0n) return 0n;
+  // A correction (a negative figure) takes no late charge.
+  if (c.status !== 'OPEN' || late.today === '' || late.pct === 0n || figure < 0n) return 0n;
   const days = dayNumber(late.today) - dayNumber(dueBy(c.date, late.terms));
   const periods = days <= 0 ? 0 : Math.floor(days / LATE_PERIOD_DAYS);
   if (periods === 0) return 0n;
@@ -108,12 +112,13 @@ export function lateCents(c: Claim, figure: bigint, late: LateTerms): bigint {
 
 /** A claim's figure in cents: the figure its person's last statement bound it to, else live at the
  *  rate in force on the claim's date for the person's grade in force on that date, and at least the
- *  sheet's floor (n/a without a rate). */
+ *  sheet's floor unless a correction (n/a without a rate). */
 function figureCents(c: Claim, rates: Rate[] | undefined, grades: GradeFrom[], floor: bigint): bigint | undefined {
   if (c.settledDue != null) return hundredths(c.settledDue);
   if (c.stated) return c.statedDue != null ? hundredths(c.statedDue) : undefined;
   const live = dueCents(c.amount, rateOn(rates, gradeOn(grades, c.date), c.date));
-  return live === undefined ? undefined : live < floor ? floor : live;
+  // A correction (a negative amount) has no floor.
+  return live === undefined ? undefined : live < floor && !c.amount.trim().startsWith('-') ? floor : live;
 }
 
 /** A claim's due in cents: the due fixed when it was settled, else its figure (see figureCents)

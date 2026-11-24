@@ -52,14 +52,23 @@ public class ClaimService {
     /** Adds a claim for a person on the sheet; a blank date takes the sheet's today. */
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note) {
+        return add(sheetId, user, personId, amount, date, note, null);
+    }
+
+    /** Adds a claim; a negative amount is a correction of the named SETTLED claim of the person. */
+    @Transactional
+    public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note,
+            Long corrects) {
         LocalDate today = sheets.lock(sheetId, user).getToday();
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         periods.requireOpenOn(sheetId, date != null ? date : today);
         requireNotRetiredOn(person, date != null ? date : today);
-        Claim saved = claims.saveAndFlush(new Claim(sheetId, personId, scaled(amount),
-                date != null ? date : today, note(note)));
+        requireCorrects(sheetId, personId, amount, corrects);
+        Claim claim = new Claim(sheetId, personId, scaled(amount), date != null ? date : today, note(note));
+        claim.setCorrects(corrects);
+        Claim saved = claims.saveAndFlush(claim);
         audit.recordChange(entry("CLAIM_ADDED", sheetId, user, person, saved));
         rollup.recordMoves(sheetId, user, before);
         return saved;
@@ -68,7 +77,8 @@ public class ClaimService {
     /** Changes a draft claim's amount, date and note, refusing (409) any other claim; a blank date
      *  takes the sheet's today. */
     @Transactional
-    public Claim update(String sheetId, String user, long id, BigDecimal amount, LocalDate date, String note) {
+    public Claim update(String sheetId, String user, long id, BigDecimal amount, LocalDate date, String note,
+            Long corrects) {
         LocalDate today = sheets.lock(sheetId, user).getToday();
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
@@ -84,7 +94,9 @@ public class ClaimService {
         requireNotRetiredOn(people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person")),
                 date != null ? date : today);
+        requireCorrects(sheetId, claim.getPersonId(), amount, corrects);
         claim.setAmount(scaled(amount));
+        claim.setCorrects(corrects);
         claim.setDate(date != null ? date : today);
         claim.setNote(note(note));
         Claim saved = claims.saveAndFlush(claim);
@@ -150,6 +162,26 @@ public class ClaimService {
         audit.recordChange(entry(event, sheetId, user, person, saved) + (number != null ? " number=" + number : "") + due);
         rollup.recordMoves(sheetId, user, before);
         return saved;
+    }
+
+    /** Refuses (409) a negative amount unless it names, by number, a SETTLED claim of the same person
+     *  it corrects; and refuses a non-negative amount that names one (only a correction corrects). */
+    private void requireCorrects(String sheetId, long personId, BigDecimal amount, Long corrects) {
+        if (amount.signum() >= 0) {
+            if (corrects != null) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "only a negative amount corrects a claim");
+            }
+            return;
+        }
+        if (corrects == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a negative amount must name the claim it corrects");
+        }
+        boolean settled = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId).stream()
+                .anyMatch(c -> corrects.equals(c.getNumber()) && c.getStatus() == ClaimStatus.SETTLED);
+        if (!settled) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "claim " + corrects + " is not a SETTLED claim of this person");
+        }
     }
 
     /** Refuses (409) a claim dated after the person's retirement date. */
