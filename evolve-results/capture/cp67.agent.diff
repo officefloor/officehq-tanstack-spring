@@ -1,0 +1,99 @@
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 1015b5fd..a59432cb 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -6,7 +6,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
+ import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
+ import { useCurrentUser } from '../session/session';
+ import { useSheetToday } from '../sheet/sheet';
+-import { GRADES, addPatron, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
++import { GRADES, addPatron, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
+ import type { Person, PersonInput } from './people';
+ import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
+ import { bulkOpenClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, pasteClaims, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
+@@ -228,6 +228,7 @@ function People({ sheetId }: { sheetId: string }) {
+             <th>Overdue total</th>
+             <th>Retired</th>
+             <th>Retired from</th>
++            <th>Active</th>
+             <th>Hold</th>
+             <th>Patrons</th>
+             <th>Backing</th>
+@@ -264,6 +265,7 @@ function People({ sheetId }: { sheetId: string }) {
+               <td data-testid="person-overdue-total">{fromCents(late.cents)}</td>
+               <td data-testid="person-retired">{p.retired ? 'yes' : 'no'}</td>
+               <td data-testid="person-retired-from">{p.retiredFrom ?? ''}</td>
++              <td data-testid="person-active">{isActive(p, own, today) ? 'yes' : 'no'}</td>
+               <td>
+                 <PersonHold sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
+               </td>
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index f8594d5a..4fa37692 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -121,3 +121,20 @@ export function usePeople(sheetId: string) {
+     enabled: sheetId !== '' && user !== '',
+   });
+ }
++
++/** The date (YYYY-MM-DD) `days` days before another. */
++function daysBefore(date: string, days: number): string {
++  const d = new Date(`${date}T00:00:00Z`);
++  d.setUTCDate(d.getUTCDate() - days);
++  return d.toISOString().slice(0, 10);
++}
++
++/** Whether a person is active on the sheet's today: they have an OPEN or PENDING claim that counts
++ *  (see liveClaims) dated within the 30 days up to and including today. */
++export function isActive<C extends { personId: number; status: string; date: string; stated: boolean; deferred?: boolean }>(
++  person: Person, claims: C[], today: string): boolean {
++  if (today === '') return false;
++  const since = daysBefore(today, 29);
++  return liveClaims(claims.filter((c) => c.personId === person.id), [person]).some(
++    (c) => (c.status === 'OPEN' || c.status === 'PENDING') && since <= c.date && c.date <= today);
++}
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index 9d3b0f03..d43bb9e9 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -1,5 +1,5 @@
+ import { HomeMain } from '../../slots/defs/homeMain';
+-import { GRADES, gradeOn, liveClaims, usePeople } from '../people/people';
++import { GRADES, gradeOn, isActive, liveClaims, usePeople } from '../people/people';
+ import { fromCents, useRates } from '../rates/rates';
+ import { useSheetToday } from '../sheet/sheet';
+ import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
+@@ -22,7 +22,7 @@ function Summary({ sheetId }: { sheetId: string }) {
+   const cap = useCapCents(sheetId);
+ 
+   const byStatus = statusCounts(allClaims);
+-  const byGrade = new Map<string, { count: number; cents: bigint }>(GRADES.map((g) => [g, { count: 0, cents: 0n }]));
++  const byGrade = new Map<string, { count: number; cents: bigint; active: number }>(GRADES.map((g) => [g, { count: 0, cents: 0n, active: 0 }]));
+   for (const p of people) {
+     if (p.retired) continue;
+     const grade = today !== '' ? gradeOn(p.grades, today) : p.grade;
+@@ -30,6 +30,7 @@ function Summary({ sheetId }: { sheetId: string }) {
+     if (entry === undefined) continue;
+     const live = liveClaims(allClaims.filter((c) => c.personId === p.id), [p]);
+     entry.count += 1;
++    if (isActive(p, allClaims, today)) entry.active += 1;
+     entry.cents += cappedCents(personDueCents(live, rates, p.grades, today, floor, lateTerms), cap) ?? 0n;
+   }
+ 
+@@ -38,7 +39,7 @@ function Summary({ sheetId }: { sheetId: string }) {
+       <h2>Summary</h2>
+       <table data-testid="summary-grades">
+         <thead>
+-          <tr><th>Grade</th><th>People</th><th>Due total</th></tr>
++          <tr><th>Grade</th><th>People</th><th>Due total</th><th>Active</th></tr>
+         </thead>
+         <tbody>
+           {GRADES.map((g) => (
+@@ -46,6 +47,7 @@ function Summary({ sheetId }: { sheetId: string }) {
+               <td>{g}</td>
+               <td data-testid={`summary-grade-${g}-count`}>{byGrade.get(g)!.count}</td>
+               <td data-testid={`summary-grade-${g}-due-total`}>{fromCents(byGrade.get(g)!.cents)}</td>
++              <td data-testid={`summary-grade-${g}-active`}>{byGrade.get(g)!.active}</td>
+             </tr>
+           ))}
+         </tbody>
