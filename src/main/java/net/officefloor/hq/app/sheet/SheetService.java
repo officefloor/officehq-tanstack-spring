@@ -156,6 +156,13 @@ public class SheetService {
         return found;
     }
 
+    /** The other sheets of the sheet's tree (see {@link #tree}), as the store holds them now, by id. */
+    @Transactional(readOnly = true)
+    public java.util.List<Sheet> treeSheets(String id) {
+        return tree(id).stream().sorted().map(sheets::findById)
+                .flatMap(java.util.Optional::stream).toList();
+    }
+
     private Sheet create(String id, String user) {
         try {
             // The only place the real clock is read: a new sheet's today starts as the real date.

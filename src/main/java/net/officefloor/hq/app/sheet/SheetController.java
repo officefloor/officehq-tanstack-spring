@@ -93,6 +93,14 @@ public class SheetController {
         return service.descendants(id).stream().map(SheetView::of).toList();
     }
 
+    /** The other sheets of the sheet's tree (its ancestors and its descendants), each once, by id. */
+    @org.springframework.web.bind.annotation.GetMapping("/{id}/tree")
+    public java.util.List<SheetView> tree(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        return service.treeSheets(id).stream().map(SheetView::of).toList();
+    }
+
     /** Archives the sheet: only a steward may, and only once. */
     @PostMapping("/{id}/archive")
     public SheetView archive(
