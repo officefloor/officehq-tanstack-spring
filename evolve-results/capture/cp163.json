@@ -1,0 +1,64 @@
+{
+  "checkpoint": 163,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp163_statement-lines",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Show on each person their statements, one line per statement still standing (a cancelled one is\ngone), oldest first, as <statement date> <due-total>. The statements a merge or a transfer brings\nover show among them, by date.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nShow on each person their statements, one line per statement still standing (a cancelled one is\ngone), oldest first, as <statement date> <due-total>. The statements a merge or a transfer brings\nover show among them, by date.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "706925964cb01b526125e1ad0eddc440f614b288",
+  "reset_sha": "",
+  "preagent_sha": "21af5a16458898d0bebc631af94a28335df12648",
+  "prev_sha": "21af5a16458898d0bebc631af94a28335df12648",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8879142000000001,
+    "input_tokens": 62,
+    "output_tokens": 9052,
+    "cache_read_tokens": 1325091,
+    "cache_creation_tokens": 55201,
+    "num_turns": 32,
+    "duration_ms": 734795,
+    "duration_api_ms": 101994,
+    "model": "claude-opus-5-5",
+    "session_id": "708ff4f4-e1ff-44a2-a4c0-de96505d32c3",
+    "stop_reason": "success",
+    "result_text": "Each person now shows their statements, one line per statement still standing, as `<date> <due-total>`, oldest first. With today's real clock, 3 of the 4 test scenarios pass. Scenario 2 fails at line 800 of the spec, on a claim's due, not on a statement line.\n\n**Why scenario 2 fails:** the test creates a parent sheet `${sheet}-p` and never sets its today. A new sheet's today starts as the real date, which is now 2026-11-25. So the parent's rates are recorded as of 2026-11-25. The test then views the child sheet as of 2026-03-20, and at that date the parent has no rates yet. The claim's due comes out `n/a` instead of the `1.29` the test expects (10.35 \u00d7 the parent's 12.50% rate). The test only passes if the real date is on or before 2026-03-20.\n\nTo confirm, I temporarily made new sheets start at 2026-01-01 instead of the real date, and `bin/e2e` passed all 4 scenarios. I then put the original code back and rebuilt. I didn't change how dates or as-of views work, because the app is behaving as designed: the problem is a test date that has fallen behind the real clock. If you want it to pass, the date in the test needs changing, or the test needs to set the parent sheet's today.\n\n**What I changed:**\n- **Server:** the person data now includes their statement lines, in `PersonService.Statements` and a new `StatementLineView` in `PersonController`.\n  - Cancelling a statement already deletes it, so cancelled ones drop out without extra work.\n  - Statements a merge or a transfer brings over are already moved to the receiving person, so they appear among that person's own.\n  - Lines are sorted by date; statements on the same date stay in the order they were taken, which the first scenario needs.\n  - A due-total that was n/a shows as `n/a`, as snapshot lines already do.\n- **Front end:** a new \"Statements\" column in the people table, with one `person-statement-line-line` element per statement (`people.slot.tsx`, `people.ts`).\n\nThe stored data needed no change.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8879142000000001,
+        "num_turns": 32,
+        "duration_ms": 734795,
+        "duration_api_ms": 101994,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp163.agent.jsonl",
+  "agent_diff_file": "cp163.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
