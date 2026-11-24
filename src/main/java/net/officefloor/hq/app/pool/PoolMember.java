@@ -7,6 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 /** A person, or another pool, in a pool (exactly one of the two is set), with their share percent (two decimals, more than 0.00, at most 100.00). */
 @Entity
@@ -32,6 +33,14 @@ public class PoolMember {
 
     @Column(name = "share", nullable = false, precision = 5, scale = 2)
     private BigDecimal share;
+
+    /** The first day the membership holds (null: from the start). */
+    @Column(name = "from_date")
+    private LocalDate fromDate;
+
+    /** The last day the membership holds (null: no end). */
+    @Column(name = "to_date")
+    private LocalDate toDate;
 
     protected PoolMember() {}
 
@@ -60,6 +69,20 @@ public class PoolMember {
     public Long getPersonId() { return personId; }
 
     public BigDecimal getShare() { return share; }
+
+    public LocalDate getFromDate() { return fromDate; }
+
+    public LocalDate getToDate() { return toDate; }
+
+    public void setDates(LocalDate fromDate, LocalDate toDate) {
+        this.fromDate = fromDate;
+        this.toDate = toDate;
+    }
+
+    /** Whether the membership's dates include the day. */
+    public boolean isActiveOn(LocalDate day) {
+        return (fromDate == null || !day.isBefore(fromDate)) && (toDate == null || !day.isAfter(toDate));
+    }
 
     public void setPersonId(Long personId) { this.personId = personId; }
 

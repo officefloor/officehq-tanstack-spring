@@ -22,13 +22,16 @@ public class PoolController {
 
     /** A member: the person (personId) or the pool (memberPoolId) it is, its name, its share,
      *  whether a person is retired (their share then counts 0.00), and its cut of the pool's pot
-     *  (null: none, the pool is unbalanced or has no pot). */
+     *  (null: none, the pool is unbalanced or has no pot, or the member's dates do not include the
+     *  sheet's today), its from-date and to-date (null: none), and whether those include today. */
     public record MemberView(long id, Long personId, Long memberPoolId, String name, String share, boolean retired,
-                             String cut) {
+                             String cut, String from, String to, boolean active) {
         static MemberView of(PoolService.MemberLine m) {
             return new MemberView(m.member().getId(), m.member().getPersonId(), m.member().getMemberPoolId(),
                     m.name(), m.member().getShare().toPlainString(), m.person() != null && m.person().isRetired(),
-                    m.cut() == null ? null : m.cut().toPlainString());
+                    m.cut() == null ? null : m.cut().toPlainString(),
+                    m.member().getFromDate() == null ? null : m.member().getFromDate().toString(),
+                    m.member().getToDate() == null ? null : m.member().getToDate().toString(), m.active());
         }
     }
 
@@ -48,8 +51,9 @@ public class PoolController {
     public record PoolRequest(@NotBlank @Size(max = 200) @Pattern(regexp = "[^\\r\\n]*") String name) {}
 
     /** The person, or the pool (memberPoolId), and the share percent (two decimals, checked by the
-     *  service); exactly one of personId and memberPoolId is given. */
-    public record MemberRequest(Long personId, Long memberPoolId, @NotBlank @Size(max = 20) String share) {}
+     *  service), with an optional from-date and to-date (yyyy-mm-dd); exactly one of personId and memberPoolId is given. */
+    public record MemberRequest(Long personId, Long memberPoolId, @NotBlank @Size(max = 20) String share,
+                                @Size(max = 20) String from, @Size(max = 20) String to) {}
 
     private final PoolService service;
 
@@ -79,7 +83,8 @@ public class PoolController {
             @PathVariable long poolId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid MemberRequest body) {
-        PoolMember m = service.addMember(sheetId, user.trim(), poolId, body.personId(), body.memberPoolId(), body.share());
+        PoolMember m = service.addMember(sheetId, user.trim(), poolId, body.personId(), body.memberPoolId(), body.share(),
+                body.from(), body.to());
         return new AddedMember(m.getId(), m.getPersonId(), m.getMemberPoolId(), m.getShare().toPlainString());
     }
 }

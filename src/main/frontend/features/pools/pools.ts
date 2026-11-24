@@ -10,7 +10,10 @@ export type PoolMember = { id: number; personId: number | null; memberPoolId: nu
   share: string; retired: boolean;
   /** Its cut of the pool's pot (the sheet's pot for a pool that is a member of none, else its cut in
    *  the pool above), two decimals; null when the pool is unbalanced or has no pot. */
-  cut: string | null };
+  cut: string | null;
+  /** The membership's from-date and to-date (yyyy-mm-dd; null: none), and whether they include the
+   *  sheet's today (a member they do not is left out: no share counted, no cut). */
+  from: string | null; to: string | null; active: boolean };
 
 /** One of the sheet's pools: a unique trimmed name, its members, the total of their counted
  *  shares, and whether that total is exactly 100.00. */
@@ -27,10 +30,13 @@ export function addPool(sheetId: string, name: string, user: string): Promise<un
 }
 
 /** Adds a person or another pool to a pool; the server refuses a bad share, a person already in the
- *  pool, and a pool already in a pool, containing itself, or making a chain more than three deep. */
+ *  pool, a pool already in a pool, containing itself, or making a chain more than three deep, a bad date,
+ *  and a to-date before the from-date. */
 export function addPoolMember(sheetId: string, poolId: number,
-  member: { personId: number } | { memberPoolId: number }, share: string, user: string): Promise<unknown> {
-  return postJson(`${base(sheetId)}/${poolId}/members`, { ...member, share }, asUser(user));
+  member: { personId: number } | { memberPoolId: number }, share: string, user: string,
+  dates: { from: string; to: string } = { from: '', to: '' }): Promise<unknown> {
+  return postJson(`${base(sheetId)}/${poolId}/members`, { ...member, share, from: dates.from, to: dates.to },
+    asUser(user));
 }
 
 /** The sheet's pools in the order they were added. */
