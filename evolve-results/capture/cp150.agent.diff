@@ -1,0 +1,156 @@
+diff --git a/src/main/frontend/features/search/search.slot.tsx b/src/main/frontend/features/search/search.slot.tsx
+new file mode 100644
+index 00000000..7bf1b82e
+--- /dev/null
++++ b/src/main/frontend/features/search/search.slot.tsx
+@@ -0,0 +1,58 @@
++import { useState } from 'react';
++import { useMutation } from '@tanstack/react-query';
++import { HomeMain } from '../../slots/defs/homeMain';
++import { useCurrentUser } from '../session/session';
++import { searchTree } from './search';
++
++// The tree search: a search box and a button listing, over this sheet and every other sheet of its
++// tree, everyone whose name or an alias contains the typed text, one line per person. It reads; it
++// writes nothing.
++function TreeSearch({ sheetId }: { sheetId: string }) {
++  const [user] = useCurrentUser();
++  const [text, setText] = useState('');
++  const search = useMutation({ mutationFn: (t: string) => searchTree(sheetId, t, user) });
++  const lines = search.data;
++
++  return (
++    <section data-testid="tree-search">
++      <h2>Search the tree</h2>
++      <form
++        onSubmit={(e) => {
++          e.preventDefault();
++          search.reset();
++          search.mutate(text);
++        }}
++      >
++        <label>
++          Name{' '}
++          <input
++            data-testid="search-name"
++            value={text}
++            onChange={(e) => {
++              setText(e.target.value);
++              search.reset();
++            }}
++          />
++        </label>{' '}
++        <button type="submit" data-testid="search" disabled={search.isPending}>
++          Search
++        </button>{' '}
++        Found: <strong data-testid="search-count">{lines === undefined ? '' : lines.length}</strong>
++        {search.isError && (
++          <span data-testid="search-error" role="alert">
++            The search could not be run.
++          </span>
++        )}
++      </form>
++      <ol data-testid="search-lines">
++        {(lines ?? []).map((l, i) => (
++          <li key={i} data-testid="search-line">
++            {l}
++          </li>
++        ))}
++      </ol>
++    </section>
++  );
++}
++
++export const contribution = HomeMain.fill({ order: 29, Component: TreeSearch });
+diff --git a/src/main/frontend/features/search/search.ts b/src/main/frontend/features/search/search.ts
+new file mode 100644
+index 00000000..b99cece4
+--- /dev/null
++++ b/src/main/frontend/features/search/search.ts
+@@ -0,0 +1,49 @@
++import { asUser, getJsonNow } from '../../api/http';
++import type { Sheet } from '../sheet/sheet';
++import { liveClaims } from '../people/people';
++import type { Person } from '../people/people';
++import { cappedCents, personDueCents } from '../claims/claims';
++import type { Claim } from '../claims/claims';
++import { showDue } from '../rates/rates';
++import type { Rate } from '../rates/rates';
++import { capCents, floorCents, lateTerms } from '../settings/settings';
++import type { Settings } from '../settings/settings';
++
++const base = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
++
++/** Whether the person's name or one of their aliases contains the text, case ignored. */
++function matches(p: Person, text: string): boolean {
++  const t = text.trim().toLowerCase();
++  return [p.name, ...(p.aliases ?? [])].some((n) => n.toLowerCase().includes(t));
++}
++
++/** One sheet's matching people, in list order, as `<sheet id> <name> <due-total>`, each due-total as
++ *  that person's row on that sheet shows it (at the sheet's own today, as the store holds it now). */
++async function linesOf(sheet: Sheet, text: string, user: string): Promise<string[]> {
++  const [people, claims, rates, settings] = await Promise.all([
++    getJsonNow<Person[]>(`${base(sheet.id)}/people`, asUser(user)),
++    getJsonNow<Claim[]>(`${base(sheet.id)}/claims`, asUser(user)),
++    getJsonNow<Rate[]>(`${base(sheet.id)}/rates`, asUser(user)),
++    getJsonNow<Settings>(`${base(sheet.id)}/settings`, asUser(user)),
++  ]);
++  const floor = floorCents(settings);
++  const late = lateTerms(settings, sheet.today);
++  const cap = capCents(settings);
++  return people.filter((p) => matches(p, text)).map((p) => {
++    const live = liveClaims(claims.filter((c) => c.personId === p.id), [p], sheet.today);
++    const due = cappedCents(personDueCents(live, rates, p.grades, sheet.today, floor, late), cap);
++    return `${sheet.id} ${p.name} ${showDue(due)}`;
++  });
++}
++
++/** Every person, over the sheet and the other sheets of its tree (its ancestors and descendants),
++ *  whose name or an alias contains the text (case ignored): this sheet's people first in list
++ *  order, then the other sheets' by sheet id. */
++export async function searchTree(sheetId: string, text: string, user: string): Promise<string[]> {
++  const [own, others] = await Promise.all([
++    getJsonNow<Sheet>(base(sheetId), asUser(user)),
++    getJsonNow<Sheet[]>(`${base(sheetId)}/tree`, asUser(user)),
++  ]);
++  const all = await Promise.all([own, ...others].map((s) => linesOf(s, text, user)));
++  return all.flat();
++}
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index 0b508769..e5b88dc7 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -93,6 +93,14 @@ public class SheetController {
+         return service.descendants(id).stream().map(SheetView::of).toList();
+     }
+ 
++    /** The other sheets of the sheet's tree (its ancestors and its descendants), each once, by id. */
++    @org.springframework.web.bind.annotation.GetMapping("/{id}/tree")
++    public java.util.List<SheetView> tree(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String id,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
++        return service.treeSheets(id).stream().map(SheetView::of).toList();
++    }
++
+     /** Archives the sheet: only a steward may, and only once. */
+     @PostMapping("/{id}/archive")
+     public SheetView archive(
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index eb5fa817..8b70a477 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -156,6 +156,13 @@ public class SheetService {
+         return found;
+     }
+ 
++    /** The other sheets of the sheet's tree (see {@link #tree}), as the store holds them now, by id. */
++    @Transactional(readOnly = true)
++    public java.util.List<Sheet> treeSheets(String id) {
++        return tree(id).stream().sorted().map(sheets::findById)
++                .flatMap(java.util.Optional::stream).toList();
++    }
++
+     private Sheet create(String id, String user) {
+         try {
+             // The only place the real clock is read: a new sheet's today starts as the real date.
