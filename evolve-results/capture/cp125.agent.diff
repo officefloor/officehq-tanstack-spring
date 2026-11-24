@@ -1,0 +1,327 @@
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 616df411..a7fe69eb 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -6,7 +6,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
+ import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
+ import { useCurrentUser } from '../session/session';
+ import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
+-import { GRADES, addAlias, mergePerson, transferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, cancelStatement, watchPerson, movePerson, addHold, updatePerson, usePeople, importPeople } from './people';
++import { GRADES, addAlias, mergePerson, transferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, takeStatement, cancelStatement, watchPerson, movePerson, addHold, updatePerson, usePeople, importPeople } from './people';
+ import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
+ import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
+ import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
+@@ -262,6 +262,7 @@ function People({ sheetId }: { sheetId: string }) {
+             <th>Overdue total</th>
+             <th>Retired</th>
+             <th>Retired from</th>
++            <th>Past retirements</th>
+             <th>Active</th>
+             <th>Hold</th>
+             <th>Patrons</th>
+@@ -323,6 +324,11 @@ function People({ sheetId }: { sheetId: string }) {
+               <td data-testid="person-overdue-total">{fromCents(late.cents)}</td>
+               <td data-testid="person-retired">{p.retired ? 'yes' : 'no'}</td>
+               <td data-testid="person-retired-from">{p.retiredFrom ?? ''}</td>
++              <td>
++                {(p.retirements ?? []).map((r, i) => (
++                  <div key={i} data-testid="person-retirement-line">{`${r.from} to ${r.to}`}</div>
++                ))}
++              </td>
+               <td data-testid="person-active">{isActive(p, own, today) ? 'yes' : 'no'}</td>
+               <td>
+                 <PersonHold sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
+@@ -352,7 +358,8 @@ function People({ sheetId }: { sheetId: string }) {
+                 </button>
+               </td>
+               <td>
+-                <PersonRetire sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
++                <PersonRetire sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />{' '}
++                <PersonUnretire sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
+               </td>
+               <td>
+                 <PersonStatement sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
+@@ -985,6 +992,40 @@ function PersonRetire({ sheetId, person: p, lastAction, onAction }: { sheetId: s
+   );
+ }
+ 
++// Unretires a retired person on the sheet's today: they are no longer retired, and their retirement
++// is kept on the row as a past one. Anyone not retired is refused, which shows the row's error.
++function PersonUnretire({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
++  const [user] = useCurrentUser();
++  const queryClient = useQueryClient();
++  const unretire = useMutation({
++    mutationFn: () => unretirePerson(sheetId, p.id, user),
++    onSuccess: async () => {
++      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
++    },
++  });
++  return (
++    <>
++      <button
++        type="button"
++        data-testid="person-unretire"
++        disabled={unretire.isPending}
++        onClick={() => {
++          onAction('unretire');
++          unretire.reset();
++          unretire.mutate();
++        }}
++      >
++        Unretire
++      </button>
++      {unretire.isError && lastAction === 'unretire' && (
++        <span data-testid="person-error" role="alert">
++          The person could not be unretired.
++        </span>
++      )}
++    </>
++  );
++}
++
+ // Gives a person another name they go by. The server refuses a blank alias, or one equal (as names
+ // are compared) to any name or alias on the sheet, which shows the row's error.
+ function PersonAliasAdd({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index ece81089..165148ea 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -21,6 +21,9 @@ export type Person = {
+   statementCount: number; statedTotal: string | null; statementDate: string | null;
+   /** Retired once a retirement date is set, whatever the date; claims dated after it are refused. */
+   retired: boolean; retiredFrom: string | null;
++  /** Their past retirements, each from its from-date to the day they were unretired, by from-date;
++   *  a claim dated after the from and before the to of one is refused. */
++  retirements: Retirement[];
+   /** Whether they have any hold, whatever its dates. */
+   held: boolean;
+   /** Their holds, by from-date: while one covers a claim's date, their OPEN claims not bound by a
+@@ -93,6 +96,14 @@ export function cancelStatement(sheetId: string, id: number, user: string): Prom
+   return postJson<unknown>(`${base(sheetId)}/${id}/statement/cancel`, {}, asUser(user));
+ }
+ 
++/** A past retirement: from its from-date to the day the person was unretired (YYYY-MM-DD). */
++export type Retirement = { from: string; to: string };
++
++/** Unretires a retired person on the sheet's today; anyone not retired is refused. */
++export function unretirePerson(sheetId: string, id: number, user: string): Promise<Person> {
++  return postJson<Person>(`${base(sheetId)}/${id}/unretire`, {}, asUser(user));
++}
++
+ /** Retires the person from a date (blank takes the sheet's today). */
+ export function retirePerson(sheetId: string, id: number, date: string, user: string): Promise<Person> {
+   return postJson<Person>(`${base(sheetId)}/${id}/retire`, { date: date === '' ? null : date }, asUser(user));
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 851bc724..b6a5709a 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -1048,11 +1048,13 @@ public class ClaimService {
+         }
+     }
+ 
+-    /** Refuses (409) a claim dated after the person's retirement date. */
++    /** Refuses (409) a claim dated after the person's retirement date, or within a past retirement
++     *  (after its from and before its to). */
+     private static void requireNotRetiredOn(Person person, LocalDate date) {
+         if (person.isRetiredOn(date)) {
+-            throw new ResponseStatusException(HttpStatus.CONFLICT,
+-                    "the person is retired from " + person.getRetiredFrom());
++            throw new ResponseStatusException(HttpStatus.CONFLICT, person.getRetiredFrom() != null && date.isAfter(person.getRetiredFrom())
++                    ? "the person is retired from " + person.getRetiredFrom()
++                    : "the person was retired on " + date);
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index 1c967cec..5400af49 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -70,6 +70,11 @@ public class Person {
+     @JoinColumn(name = "person_id", nullable = false)
+     private Set<PersonHold> holds = new HashSet<>();
+ 
++    /** The person's past retirements, each ended by an unretire. */
++    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
++    @JoinColumn(name = "person_id", nullable = false)
++    private Set<PersonRetirement> retirements = new HashSet<>();
++
+     /** The sheet's today when the person was added; null: before this was kept. */
+     @Column(name = "added_on")
+     private LocalDate addedOn;
+@@ -241,6 +246,25 @@ public class Person {
+ 
+     public boolean isRetired() { return retiredFrom != null; }
+ 
+-    /** Whether a claim on this date is refused: the person is retired from an earlier date. */
+-    public boolean isRetiredOn(LocalDate date) { return retiredFrom != null && date.isAfter(retiredFrom); }
++    /** Whether a claim on this date is refused: the person is retired from an earlier date, or the
++     *  date falls after the from and before the to of a past retirement. */
++    public boolean isRetiredOn(LocalDate date) {
++        return (retiredFrom != null && date.isAfter(retiredFrom))
++                || retirements.stream().anyMatch(r -> r.refuses(date));
++    }
++
++    /** The person's past retirements, by from-date then as kept. */
++    public List<PersonRetirement> getRetirements() {
++        return retirements.stream().sorted(Comparator.comparing(PersonRetirement::getFromDate)
++                .thenComparing(PersonRetirement::getToDate)
++                .thenComparing(PersonRetirement::getId, Comparator.nullsLast(Comparator.naturalOrder()))).toList();
++    }
++
++    /** Unretires the person on the sheet's today: their retirement is kept as a past one, from its
++     *  date to today, and they are no longer retired. */
++    public void unretire(LocalDate today) {
++        retirements.add(new PersonRetirement(retiredFrom, today));
++        this.retiredFrom = null;
++        this.retiredRecordedOn = today;
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 0cb018ff..053d1d39 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -34,7 +34,7 @@ public class PersonController {
+      *  one's due-total (null when none, or n/a) and date (null when none). */
+     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version, int statementCount,
+             String statedTotal, LocalDate statementDate, boolean retired, LocalDate retiredFrom,
+-            boolean held, List<HoldView> holds, List<Long> patronIds, boolean watched, Integer terms, String contact,
++            List<RetirementView> retirements, boolean held, List<HoldView> holds, List<Long> patronIds, boolean watched, Integer terms, String contact,
+             List<String> aliases, boolean clashing, String origin) {
+         static PersonView of(Person p, LocalDate today, Statements s, List<Long> patronIds, boolean watched,
+                 List<String> aliases, boolean clashing) {
+@@ -43,7 +43,7 @@ public class PersonController {
+                     p.getGrades().stream().map(GradeView::of).toList(), p.getVersion(), s.count(),
+                     last == null || last.getDueTotal() == null ? null : last.getDueTotal().setScale(2).toPlainString(),
+                     last == null ? null : last.getTakenOn(), p.isRetired(), p.getRetiredFrom(),
+-                    p.isHeld(), p.getHolds().stream().map(HoldView::of).toList(), patronIds, watched, p.getTerms(), p.getContact(),
++                    p.getRetirements().stream().map(RetirementView::of).toList(), p.isHeld(), p.getHolds().stream().map(HoldView::of).toList(), patronIds, watched, p.getTerms(), p.getContact(),
+                     aliases, clashing, p.getTransferredFrom());
+         }
+ 
+@@ -66,6 +66,13 @@ public class PersonController {
+         }
+     }
+ 
++    /** A past retirement of the person, from its from-date to the day they were unretired. */
++    public record RetirementView(LocalDate from, LocalDate to) {
++        static RetirementView of(PersonRetirement r) {
++            return new RetirementView(r.getFromDate(), r.getToDate());
++        }
++    }
++
+     /** The dates of a new hold: from (blank: the sheet's today) and to (blank: no end). */
+     public record HoldRequest(LocalDate from, LocalDate to) {}
+ 
+@@ -225,6 +232,16 @@ public class PersonController {
+         return view(sheetId, user.trim(), saved);
+     }
+ 
++    /** Unretires a retired person on the sheet's today; anyone not retired is refused (409). */
++    @PostMapping("/{id}/unretire")
++    public PersonView unretire(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
++            @PathVariable long id,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
++        Person saved = service.unretire(sheetId, user.trim(), id);
++        return view(sheetId, user.trim(), saved);
++    }
++
+     @PostMapping("/{id}/hold")
+     public PersonView hold(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonRetirement.java b/src/main/java/net/officefloor/hq/app/person/PersonRetirement.java
+new file mode 100644
+index 00000000..3c33e072
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/person/PersonRetirement.java
+@@ -0,0 +1,44 @@
++package net.officefloor.hq.app.person;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++import java.time.LocalDate;
++
++/** A past retirement of a person: from its from-date to the day they were unretired. */
++@Entity
++@Table(name = "person_retirement")
++public class PersonRetirement {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "from_date", nullable = false)
++    private LocalDate fromDate;
++
++    @Column(name = "to_date", nullable = false)
++    private LocalDate toDate;
++
++    protected PersonRetirement() {}
++
++    PersonRetirement(LocalDate fromDate, LocalDate toDate) {
++        this.fromDate = fromDate;
++        this.toDate = toDate;
++    }
++
++    public Long getId() { return id; }
++
++    public LocalDate getFromDate() { return fromDate; }
++
++    /** The day the person was unretired. */
++    public LocalDate getToDate() { return toDate; }
++
++    /** Whether a claim on the date is refused: after the from and before the to. */
++    public boolean refuses(LocalDate date) {
++        return date.isAfter(fromDate) && date.isBefore(toDate);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 71c3db15..c43b4362 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -330,6 +330,26 @@ public class PersonService {
+         return saved;
+     }
+ 
++    /** Unretires a retired person on the sheet's today: they are no longer retired, and their
++     *  retirement is kept as a past one, from its date to today. Anyone not retired is refused
++     *  (409), writing nothing. */
++    @Transactional
++    public Person unretire(String sheetId, String user, long id) {
++        LocalDate today = sheets.lock(sheetId, user).getToday();
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
++        Person person = people.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        if (!person.isRetired()) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "the person is not retired");
++        }
++        person.unretire(today);
++        Person saved = save(person);
++        audit.recordChange("PERSON_UNRETIRED sheet=" + sheetId + " by=" + user
++                + " name=" + saved.getName() + " on=" + today);
++        rollup.recordMoves(sheetId, user, before);
++        return saved;
++    }
++
+     /** Puts the person on hold from a date (blank: the sheet's today) to a date (blank: no end);
+      *  their OPEN claims dated within it then count in no live total. A to-date before the
+      *  from-date is refused (400), writing nothing. */
+diff --git a/src/main/resources/db/migration/V71__person_retirement.sql b/src/main/resources/db/migration/V71__person_retirement.sql
+new file mode 100644
+index 00000000..e850354c
+--- /dev/null
++++ b/src/main/resources/db/migration/V71__person_retirement.sql
+@@ -0,0 +1,9 @@
++-- A person's past retirements: each from its from-date to the day they were unretired. A claim
++-- dated after the from and before the to of one is refused, as a claim after a retirement is.
++CREATE TABLE person_retirement (
++    id        BIGINT AUTO_INCREMENT PRIMARY KEY,
++    person_id BIGINT NOT NULL REFERENCES person (id),
++    from_date DATE   NOT NULL,
++    to_date   DATE   NOT NULL
++);
++CREATE INDEX person_retirement_person ON person_retirement (person_id);
