@@ -1,0 +1,199 @@
+diff --git a/src/main/frontend/features/claims/PersonClaims.tsx b/src/main/frontend/features/claims/PersonClaims.tsx
+index 17222407..7bdeb0f9 100644
+--- a/src/main/frontend/features/claims/PersonClaims.tsx
++++ b/src/main/frontend/features/claims/PersonClaims.tsx
+@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { useSubmitOnce } from '../../api/once';
+ import { useCurrentUser } from '../session/session';
+-import { addClaim, addClaimComment, fetchClaimTimeline, addClaimLine, addClaimProof, remindClaim, waiveClaim, holdClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, redateClaim, splitClaim, claimDueCents, claimsKey, isOverdue, isReviewLate, tagsKey, updateClaim } from './claims';
++import { addClaim, addClaimComment, fetchClaimTimeline, addClaimLine, addClaimProof, remindClaim, waiveClaim, holdClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, redateClaim, splitClaim, settleClaimPart, claimDueCents, claimsKey, isOverdue, isReviewLate, tagsKey, updateClaim } from './claims';
+ import { useSheetToday } from '../sheet/sheet';
+ import type { Claim, ClaimAction, ClaimInput } from './claims';
+ import { showDue, type Rate } from '../rates/rates';
+@@ -313,6 +313,15 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
+       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+     },
+   });
++  // The amount split off an OPEN claim and settled at once.
++  const [partAmount, setPartAmount] = useState('');
++  const settlePart = useMutation({
++    mutationFn: (amount: string) => settleClaimPart(sheetId, c.id, amount, user),
++    onSuccess: async () => {
++      setPartAmount('');
++      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
++    },
++  });
+   // Raising the proofs count by one, of the kind chosen ('' : none chosen, a receipt).
+   const [proofKind, setProofKind] = useState('');
+   const proof = useMutation({
+@@ -393,6 +402,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
+     defer.reset();
+     redate.reset();
+     split.reset();
++    settlePart.reset();
+     lock.reset();
+     setEditKnownRefused(false);
+   };
+@@ -774,8 +784,30 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
+         }}
+       >
+         Split
++      </button>{' '}
++      <input
++        data-testid="claim-settle-part-amount"
++        aria-label="Amount to settle"
++        placeholder="Settle part"
++        inputMode="decimal"
++        value={partAmount}
++        onChange={(e) => {
++          setPartAmount(e.target.value);
++          settlePart.reset();
++        }}
++      />{' '}
++      <button
++        type="button"
++        data-testid="claim-settle-part"
++        disabled={settlePart.isPending}
++        onClick={() => {
++          resetAll();
++          settlePart.mutate(partAmount);
++        }}
++      >
++        Settle part
+       </button>
+-      {(status.isError || reassign.isError || defer.isError || redate.isError || proof.isError || remind.isError || waive.isError || hold.isError || comment.isError || line.isError || split.isError || editRefused || inline.isError) && (
++      {(status.isError || reassign.isError || defer.isError || redate.isError || proof.isError || remind.isError || waive.isError || hold.isError || comment.isError || line.isError || split.isError || settlePart.isError || editRefused || inline.isError) && (
+         <span data-testid="claim-error" role="alert">
+           {inline.isError
+             ? role === 'viewer'
+@@ -789,6 +821,12 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
+               : (c.lines ?? []).length > 0
+               ? `A claim with lines has their total (${c.amount}) as its amount.`
+               : 'The amount must be a number of at least 0.00 with at most two decimals (a negative amount only as a correction).'
++            : settlePart.isError
++            ? c.status !== 'OPEN' || c.deferred
++              ? `Only an OPEN claim that is not deferred can be part-settled; this one is ${c.deferred ? 'deferred' : c.status}.`
++              : c.openedBy === user || c.editedBy === user
++              ? 'The user who opened or last edited a claim cannot settle any part of it.'
++              : 'This part could not be settled: the amount must be more than 0.00 and less than the claim\'s amount, and the claim may need a proof, or your role may not open or settle a claim.'
+             : split.isError
+             ? periodOf(periods, c.dueBy)?.closed
+               ? 'A claim due by a day in a closed period cannot be split.'
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 8ff37f1a..5a466df7 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -203,6 +203,12 @@ export function splitClaim(sheetId: string, id: number, amount: string, user: st
+     { amount: amount.trim() === '' ? null : amount.trim() }, asUser(user));
+ }
+ 
++/** Part-settles an OPEN claim: splits the amount off and settles the new claim at once; answers it. */
++export function settleClaimPart(sheetId: string, id: number, amount: string, user: string): Promise<Claim> {
++  return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/settle-part`,
++    { amount: amount.trim() === '' ? null : amount.trim() }, asUser(user));
++}
++
+ /** A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. */
+ export function reassignClaim(sheetId: string, id: number, personId: number, user: string): Promise<Claim> {
+   return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/reassign`, { personId }, asUser(user));
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 60a7b647..1ca261e6 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -459,6 +459,17 @@ public class ClaimController {
+         return view(sheetId, user.trim(), service.split(sheetId, user.trim(), id, body.amount()));
+     }
+ 
++    /** Part-settles an OPEN claim: splits the amount off into a new claim and settles that claim at
++     *  once; answers the new claim. */
++    @PostMapping("/claims/{id}/settle-part")
++    public ClaimView settlePart(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
++            @PathVariable long id,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
++            @RequestBody @Valid SplitRequest body) {
++        return view(sheetId, user.trim(), service.partSettle(sheetId, user.trim(), id, body.amount()));
++    }
++
+     /** The person, on the same sheet, a claim is moved to. */
+     public record ReassignRequest(@NotNull Long personId) {}
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 861ddc62..9471b14b 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -309,6 +309,14 @@ public class ClaimService {
+      *  (null for none), which while the sheet's list of void reasons is not empty must be one on it. */
+     @Transactional
+     public Claim changeStatus(String sheetId, String user, long id, ClaimStatus next, String voidReason) {
++        return changeStatus(sheetId, user, id, next, voidReason, false);
++    }
++
++    /** As {@link #changeStatus(String, String, long, ClaimStatus, String)}; when {@code judgedElsewhere}
++     *  the four-eyes rules and the proof rule were already judged on another claim (a part-settle's
++     *  original) and are not judged again on this one. */
++    private Claim changeStatus(String sheetId, String user, long id, ClaimStatus next, String voidReason,
++            boolean judgedElsewhere) {
+         Sheet sheet = sheets.lock(sheetId, user);
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         Claim claim = claims.findForUpdate(id, sheetId)
+@@ -341,11 +349,11 @@ public class ClaimService {
+         // While the sheet has void reasons, a void needs one from its list.
+         String reason = next == ClaimStatus.VOID ? voidReasons.requireVoidReason(sheetId, voidReason) : null;
+         // Four eyes: the user who opened a claim may not settle it.
+-        if (next == ClaimStatus.SETTLED && user.equals(claim.getOpenedBy())) {
++        if (next == ClaimStatus.SETTLED && !judgedElsewhere && user.equals(claim.getOpenedBy())) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who opened a claim cannot settle it");
+         }
+         // Four eyes: nor may the user who last edited it.
+-        if (next == ClaimStatus.SETTLED && user.equals(claim.getEditedBy())) {
++        if (next == ClaimStatus.SETTLED && !judgedElsewhere && user.equals(claim.getEditedBy())) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who last edited a claim cannot settle it");
+         }
+         // A deferred claim cannot be settled until the sheet's today reaches its deferred-until date.
+@@ -377,7 +385,7 @@ public class ClaimService {
+         // The late charge the claim has on the sheet's today is frozen in with it.
+         BigDecimal settledDue = next != ClaimStatus.SETTLED ? null : dueNow(sheet, person, claim, true);
+         // A claim above the proof threshold needs a proof before it is settled (before the clerk limit).
+-        if (next == ClaimStatus.SETTLED) {
++        if (next == ClaimStatus.SETTLED && !judgedElsewhere) {
+             requireProof(sheet, person, claim, settledDue);
+         }
+         // A clerk settles outright only a claim whose due is within the sheet's clerk limit; above it
+@@ -1063,6 +1071,35 @@ public class ClaimService {
+         return saved;
+     }
+ 
++    /** Part-settles an OPEN claim: splits {@code amount} off it exactly as {@link #split} does, then
++     *  settles the new claim as the user exactly as {@link #changeStatus} does (PENDING when the clerk
++     *  limit says so). The four-eyes rules and the proof rule are judged on the original claim (the
++     *  new claim is opened by the user, who may still settle it here). Any refusal (409) refuses the
++     *  whole action and changes nothing. Answers the new claim. */
++    @Transactional
++    public Claim partSettle(String sheetId, String user, long id, BigDecimal amount) {
++        Sheet sheet = sheets.lock(sheetId, user);
++        Claim claim = claims.findForUpdate(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
++        if (claim.getStatus() != ClaimStatus.OPEN) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim cannot be part-settled");
++        }
++        // Four eyes, judged on the original: neither its opener nor its last editor may settle part of it.
++        if (user.equals(claim.getOpenedBy())) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who opened a claim cannot settle it");
++        }
++        if (user.equals(claim.getEditedBy())) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who last edited a claim cannot settle it");
++        }
++        // The proof rule, judged on the original at the due it has now.
++        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        requireProof(sheet, person, claim, dueNow(sheet, person, claim, true));
++        Claim part = split(sheetId, user, id, amount);
++        // A refusal here throws out of this transaction: the split is rolled back with it.
++        return changeStatus(sheetId, user, part.getId(), ClaimStatus.SETTLED, null, true);
++    }
++
+     /** Appends the status the claim now has to its log: by the user, on the sheet's today, with its
+      *  due as the screen shows it at this moment. */
+     private void log(Sheet sheet, String user, Claim claim) {
