@@ -127,7 +127,7 @@ public class RollupService {
         return new Snapshot(figures);
     }
 
-    /** Every person's due-total for from..to (both inclusive): the due now of their claims dated in
+    /** Every person's due-total for from..to (both inclusive): the due now of their claims due by a day in
      *  it that counted at the end of its last day (by the status the claim's log records as of then;
      *  a claim with no log line by then does not count), each at its figure (a claim with no figure
      *  skipped), leaving out a deferred or held claim as the live rules do; by person id, everyone
@@ -153,8 +153,8 @@ public class RollupService {
         for (Claim claim : sheetClaims) {
             Person person = byId.get(claim.getPersonId());
             ClaimStatus atEnd = asOfEnd.get(claim.getId());
-            if (person == null || atEnd == null || !atEnd.counts() || claim.getDate().isBefore(from)
-                    || claim.getDate().isAfter(to) || person.isHeld(claim, sheet == null ? null : sheet.getToday())
+            if (person == null || atEnd == null || !atEnd.counts() || claim.getDueBy().isBefore(from)
+                    || claim.getDueBy().isAfter(to) || person.isHeld(claim, sheet == null ? null : sheet.getToday())
                     || (sheet != null && claim.isDeferredOn(sheet.getToday()))) {
                 continue;
             }

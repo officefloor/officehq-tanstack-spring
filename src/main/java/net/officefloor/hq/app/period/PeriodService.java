@@ -97,7 +97,7 @@ public class PeriodService {
     }
 
     /** Closes the period, fixing every person's due-total for it as it stands now (the due of their
-     *  counted claims dated in it) and the period's due-total: their sum. Refused when the period is already closed. */
+     *  counted claims due by a day in it) and the period's due-total: their sum. Refused when the period is already closed. */
     @Transactional
     public Period close(String sheetId, String user, long id) {
         // Holds the sheet row so no claim in the period changes while its total is fixed.
@@ -112,7 +112,7 @@ public class PeriodService {
     }
 
     /** Soft-closes the period: fixes every person's due-total for it and its own as a close does,
-     *  while claims dated in it may still be added and changed. Allowed to the roles that may close;
+     *  while claims due by a day in it may still be added and changed. Allowed to the roles that may close;
      *  refused when the period is already closed or soft-closed. */
     @Transactional
     public Period softClose(String sheetId, String user, long id) {
@@ -178,12 +178,12 @@ public class PeriodService {
         return saved;
     }
 
-    /** Refuses (409) a change to a claim dated inside one of the sheet's closed periods. The caller
+    /** Refuses (409) a change to a claim whose due-by is inside one of the sheet's closed periods. The caller
      *  holds the sheet row locked, so no period closes between this check and its write. */
     @Transactional
     public void requireOpenOn(String sheetId, LocalDate date) {
         if (periods.closedOn(sheetId, date)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim's date is in a closed period");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim's due-by is in a closed period");
         }
     }
 

@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /** A sheet's period: a name unique on the sheet and a from and to date, both inclusive. Periods of
- *  a sheet never overlap, so a claim belongs to the one whose dates contain its date, or to none. */
+ *  a sheet never overlap, so a claim belongs to the one whose dates contain its due-by, or to none. */
 @Entity
 @Table(name = "period")
 public class Period {
@@ -38,7 +38,7 @@ public class Period {
     @Column(name = "to_date", nullable = false)
     private LocalDate toDate;
 
-    /** Whether the period is closed: no claim dated in it may change. */
+    /** Whether the period is closed: no claim due by a day in it may change. */
     @Column(name = "closed", nullable = false)
     private boolean closed;
 

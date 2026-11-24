@@ -126,7 +126,7 @@ export function PersonClaims({ sheetId, personId, claims, rates, grades, selecte
         </button>
         {save.isError && (
           <span data-testid="claim-form-error" role="alert">
-            A claim needs an amount with up to two decimals, a date outside any closed period, and not after the person's retirement date. A negative amount is a correction: it must name the number of a SETTLED claim of this person it corrects.
+            A claim needs an amount with up to two decimals, a due-by (its date plus its terms) outside any closed period, and a date not after the person's retirement date. A negative amount is a correction: it must name the number of a SETTLED claim of this person it corrects.
           </span>
         )}
       </form>
@@ -177,7 +177,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
   // Why a steward rejects a PENDING claim.
   const [reason, setReason] = useState('');
   // Pressing Edit asks the server to lock the claim for this user's editor; it refuses a claim that
-  // is not a draft, one dated in a closed period, one another user is editing, and a viewer, and the
+  // is not a draft, one due by a day in a closed period, one another user is editing, and a viewer, and the
   // row shows the error until the next action on it.
   const lock = useMutation({
     mutationFn: () => lockClaimForEdit(sheetId, c.id, user),
@@ -264,7 +264,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       <span data-testid="claim-due">{showDue(due)}</span>{' '}
       <span data-testid="claim-due-by">{c.dueBy}</span>{' '}
       <span data-testid="claim-overdue">{isOverdue(c, today) ? 'yes' : 'no'}</span>{' '}
-      <span data-testid="claim-period">{periodOf(periods, c.date)?.name ?? ''}</span>{' '}
+      <span data-testid="claim-period">{periodOf(periods, c.dueBy)?.name ?? ''}</span>{' '}
       <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
@@ -286,7 +286,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
         disabled={lock.isPending}
         onClick={() => {
           resetAll();
-          if (role === 'viewer' || c.status !== 'DRAFT' || periodOf(periods, c.date)?.closed
+          if (role === 'viewer' || c.status !== 'DRAFT' || periodOf(periods, c.dueBy)?.closed
               || (c.lockedBy != null && c.lockedBy !== user)) {
             setEditKnownRefused(true);
             return;
@@ -442,28 +442,28 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       {(status.isError || reassign.isError || defer.isError || redate.isError || proof.isError || split.isError || editRefused) && (
         <span data-testid="claim-error" role="alert">
           {split.isError
-            ? periodOf(periods, c.date)?.closed
-              ? 'A claim dated in a closed period cannot be split.'
+            ? periodOf(periods, c.dueBy)?.closed
+              ? 'A claim due by a day in a closed period cannot be split.'
               : !allows(perms, 'open', role)
               ? `A ${role} may not open a claim, so may not split one.`
               : c.status !== 'OPEN' || c.deferred
               ? `Only an OPEN claim that is not deferred can be split; this one is ${c.deferred ? 'deferred' : c.status}.`
               : `The amount split off must be more than 0.00 and less than the claim's amount (${c.amount}).`
             : proof.isError
-            ? periodOf(periods, c.date)?.closed
-              ? 'A claim dated in a closed period takes no proof.'
+            ? periodOf(periods, c.dueBy)?.closed
+              ? 'A claim due by a day in a closed period takes no proof.'
               : `A ${c.status} claim takes no proof.`
             : redate.isError
             ? !steward
               ? 'Only a steward can re-date a claim.'
               : c.status !== 'OPEN' && c.status !== 'PENDING'
               ? `Only an OPEN or PENDING claim can be re-dated; this one is ${c.status}.`
-              : periodOf(periods, c.date)?.closed || periodOf(periods, newDate)?.closed
-              ? 'A claim dated in a closed period, or a new date inside one, cannot be re-dated.'
+              : periodOf(periods, c.dueBy)?.closed
+              ? 'A claim due by a day in a closed period cannot be re-dated.'
               : 'The new date cannot be after the person\'s retirement.'
             : defer.isError
-            ? periodOf(periods, c.date)?.closed
-              ? 'A claim dated in a closed period cannot be deferred.'
+            ? periodOf(periods, c.dueBy)?.closed
+              ? 'A claim due by a day in a closed period cannot be deferred.'
               : `Only an OPEN claim can be deferred, to a date after the sheet's today.`
             : reassign.isError
             ? !allows(perms, 'reassign', role)
@@ -474,11 +474,11 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
               ? 'A viewer may change nothing.'
               : c.status !== 'DRAFT'
               ? `Only a DRAFT claim can be edited; void this ${c.status} claim and add a new one.`
-              : periodOf(periods, c.date)?.closed
-              ? 'A claim dated in a closed period cannot be edited.'
+              : periodOf(periods, c.dueBy)?.closed
+              ? 'A claim due by a day in a closed period cannot be edited.'
               : `This claim is being edited by ${c.lockedBy && c.lockedBy !== user ? c.lockedBy : 'another user'}; try again once they save or cancel.`
-            : periodOf(periods, c.date)?.closed
-            ? 'A claim dated in a closed period cannot be changed.'
+            : periodOf(periods, c.dueBy)?.closed
+            ? 'A claim due by a day in a closed period cannot be changed.'
             : (status.variables === 'open' || status.variables === 'settle' || status.variables === 'void')
                 && !allows(perms, status.variables, role)
               ? `A ${role} may not ${status.variables} a claim.`

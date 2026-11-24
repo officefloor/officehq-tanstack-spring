@@ -562,7 +562,7 @@ function QuickAdd({ sheetId }: { sheetId: string }) {
       {add.isError && (
         <span data-testid="quick-error" role="alert">
           {add.error instanceof HttpError && add.error.status === 409
-            ? 'The claim could not be added (its date is in a closed period or after the person’s retirement, or the name was taken meanwhile).'
+            ? 'The claim could not be added (its due-by is in a closed period, or its date is after the person’s retirement, or the name was taken meanwhile).'
             : 'Quick add needs a name and an amount of 0.00 or more with up to two decimals.'}
         </span>
       )}
@@ -623,7 +623,7 @@ function PasteClaims({ sheetId }: { sheetId: string }) {
       {paste.isError && (
         <span data-testid="paste-error" role="alert">
           Nothing was added: every line needs a name on the sheet and an amount of 0.00 or more with up to two
-          decimals, and its date may not be in a closed period or after the person’s retirement.
+          decimals, its due-by may not be in a closed period, and its date may not be after the person’s retirement.
         </span>
       )}
     </form>
