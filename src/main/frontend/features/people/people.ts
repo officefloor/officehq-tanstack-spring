@@ -236,6 +236,16 @@ export function bulkGradePeople(sheetId: string, ids: number[], grade: string, f
     { ids, grade, from: from.trim() === '' ? null : from.trim() }, asUser(user));
 }
 
+/** How many of the selected people a bulk retire retired. */
+export type BulkRetireResult = { retired: number };
+
+/** Retires each selected person from a date (blank: the sheet's today), in list order, as the
+ *  row's retire would. */
+export function bulkRetirePeople(sheetId: string, ids: number[], date: string, user: string): Promise<BulkRetireResult> {
+  return postJson<BulkRetireResult>(`${base(sheetId)}/retire`,
+    { ids, date: date.trim() === '' ? null : date.trim() }, asUser(user));
+}
+
 /** How many people an import added. */
 export type ImportResult = { added: number; updated: number };
 

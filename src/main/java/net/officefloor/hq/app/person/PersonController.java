@@ -90,6 +90,15 @@ public class PersonController {
     /** How many of the selected people a bulk grade changed. */
     public record BulkGradeResult(int changed) {}
 
+    /** The people selected for a bulk retire, by id, and the date to retire them from (blank: the
+     *  sheet's today). */
+    public record BulkRetireRequest(
+            @NotNull @Size(max = 10000) List<@NotNull Long> ids,
+            LocalDate date) {}
+
+    /** How many of the selected people a bulk retire retired. */
+    public record BulkRetireResult(int retired) {}
+
     /** The person to name as a patron. */
     public record PatronRequest(@NotNull Long patronId) {}
 
@@ -113,6 +122,7 @@ public class PersonController {
     private final PersonService service;
     private final SheetService sheets;
     private final BulkGradeService bulkGrade;
+    private final BulkRetireService bulkRetire;
     private final PersonMergeService merges;
     private final PersonTransferService transfers;
     private final ImportPeopleService imports;
@@ -121,7 +131,9 @@ public class PersonController {
     public record ImportRequest(@NotNull @Size(max = 200000) String text) {}
 
     public PersonController(PersonService service, SheetService sheets, BulkGradeService bulkGrade,
-            PersonMergeService merges, PersonTransferService transfers, ImportPeopleService imports) {
+            BulkRetireService bulkRetire, PersonMergeService merges, PersonTransferService transfers,
+            ImportPeopleService imports) {
+        this.bulkRetire = bulkRetire;
         this.imports = imports;
         this.transfers = transfers;
         this.merges = merges;
@@ -140,6 +152,18 @@ public class PersonController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid BulkGradeRequest body) {
         return new BulkGradeResult(bulkGrade.grade(sheetId, user.trim(), body.ids(), body.grade(), body.from()));
+    }
+
+    /** Retires each selected person from the date, in list order, as the row's retire would. A
+     *  viewer goes through with nothing changed (every selected person refused); anyone on an
+     *  archived sheet is refused (409) with nothing changed. */
+    @net.officefloor.hq.app.role.ViewerPasses
+    @PostMapping("/retire")
+    public BulkRetireResult retireAll(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid BulkRetireRequest body) {
+        return new BulkRetireResult(bulkRetire.retire(sheetId, user.trim(), body.ids(), body.date()));
     }
 
     /** Adds a person per imported line, in order, as the person form would (or updates the person on

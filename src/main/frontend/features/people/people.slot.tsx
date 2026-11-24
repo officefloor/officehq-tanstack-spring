@@ -6,8 +6,8 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
-import { GRADES, addAlias, mergePerson, transferPerson, showAliases, addPatron, bulkGradePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, cancelStatement, watchPerson, movePerson, addHold, updatePerson, usePeople, importPeople } from './people';
-import type { BulkGradeResult, ImportResult, Person, PersonInput } from './people';
+import { GRADES, addAlias, mergePerson, transferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, cancelStatement, watchPerson, movePerson, addHold, updatePerson, usePeople, importPeople } from './people';
+import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
 import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
 import type { BulkOpenResult, BulkReassignResult, BulkSettleResult, PasteResult, QuickAddInput } from '../claims/claims';
@@ -234,6 +234,7 @@ function People({ sheetId }: { sheetId: string }) {
       <BulkSettle sheetId={sheetId} selected={selectedClaims} onDone={() => setSelectedClaims(new Set())} />
       <BulkReassign sheetId={sheetId} people={people.data ?? []} selected={selectedClaims} onDone={() => setSelectedClaims(new Set())} />
       <BulkGrade sheetId={sheetId} selected={selectedPeople} onDone={() => setSelectedPeople(new Set())} />
+      <BulkRetire sheetId={sheetId} selected={selectedPeople} onDone={() => setSelectedPeople(new Set())} />
       <table data-testid="people-list">
         <thead>
           <tr>
@@ -619,6 +620,65 @@ function BulkGrade({ sheetId, selected, onDone }: { sheetId: string; selected: R
       {apply.isError && (
         <span data-testid="person-error" role="alert">
           The selected people could not be given the grade.
+        </span>
+      )}
+    </div>
+  );
+}
+
+// Retires the selected people together from a date (blank: the sheet's today): each, in list order,
+// is retired exactly as the row's retire would. Shows how many were retired; the count is cleared
+// while it runs. A viewer retires nobody (0); a refusal (an archived sheet) shows the error.
+function BulkRetire({ sheetId, selected, onDone }: { sheetId: string; selected: ReadonlySet<number>; onDone: () => void }) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const [date, setDate] = useState('');
+  const apply = useMutation({
+    mutationFn: (v: { ids: number[]; date: string }) => bulkRetirePeople(sheetId, v.ids, v.date, user),
+    onSuccess: async () => {
+      onDone();
+      setDate('');
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+      ]);
+    },
+  });
+  const result: BulkRetireResult | undefined = apply.isSuccess ? apply.data : undefined;
+  return (
+    <div data-testid="bulk-retire-bar">
+      <label>
+        Retire from{' '}
+        <input
+          type="date"
+          data-testid="bulk-retire-date"
+          value={date}
+          onChange={(e) => {
+            setDate(e.target.value);
+            apply.reset();
+          }}
+        />
+      </label>{' '}
+      <button
+        type="button"
+        data-testid="bulk-retire"
+        disabled={apply.isPending}
+        onClick={() => {
+          apply.reset();
+          apply.mutate({ ids: [...selected], date });
+        }}
+      >
+        Retire selected people
+      </button>
+      {result && (
+        <>
+          {' Retired '}
+          <span data-testid="bulk-retired">{result.retired}</span>
+        </>
+      )}
+      {apply.isError && (
+        <span data-testid="person-error" role="alert">
+          The selected people could not be retired.
         </span>
       )}
     </div>
