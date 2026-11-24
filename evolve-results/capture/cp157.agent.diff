@@ -1,0 +1,818 @@
+diff --git a/src/main/frontend/features/claims/PersonClaims.tsx b/src/main/frontend/features/claims/PersonClaims.tsx
+index f9dde054..430b27c2 100644
+--- a/src/main/frontend/features/claims/PersonClaims.tsx
++++ b/src/main/frontend/features/claims/PersonClaims.tsx
+@@ -1,3 +1,4 @@
++import { Fig } from '../locale/locale';
+ import { useEffect, useRef, useState } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { useSubmitOnce } from '../../api/once';
+@@ -379,10 +380,10 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
+         checked={selected}
+         onChange={(e) => onSelect(e.target.checked)}
+       />{' '}
+-      <span data-testid="claim-amount">{c.amount}</span>{' '}
++      <span data-testid="claim-amount"><Fig v={c.amount} /></span>{' '}
+       <span data-testid="claim-date">{c.date}</span>{' '}
+       <span data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</span>{' '}
+-      <span data-testid="claim-due">{showDue(due)}</span>{' '}
++      <span data-testid="claim-due"><Fig v={showDue(due)} /></span>{' '}
+       <span data-testid="claim-due-by">{c.dueBy}</span>{' '}
+       <span data-testid="claim-overdue">{isOverdue(c, grades, lateTerms) ? 'yes' : 'no'}</span>{' '}
+       <span data-testid="claim-period">{periodOf(periods, c.dueBy)?.name ?? ''}</span>{' '}
+diff --git a/src/main/frontend/features/claims/rollup.slot.tsx b/src/main/frontend/features/claims/rollup.slot.tsx
+index dd418857..42609bd0 100644
+--- a/src/main/frontend/features/claims/rollup.slot.tsx
++++ b/src/main/frontend/features/claims/rollup.slot.tsx
+@@ -1,3 +1,4 @@
++import { Fig } from '../locale/locale';
+ import { HomeMain } from '../../slots/defs/homeMain';
+ import { fromCents } from '../rates/rates';
+ import { claimed } from './claims';
+@@ -15,33 +16,33 @@ function ClaimsRollup({ sheetId }: { sheetId: string }) {
+   return (
+     <section data-testid="rollup">
+       <p>
+-        Claimed total: <strong data-testid="rollup-claimed-total">{claimed(totals.claims)}</strong>
++        Claimed total: <strong data-testid="rollup-claimed-total"><Fig v={claimed(totals.claims)} /></strong>
+       </p>
+       <p>
+-        Cut total: <strong data-testid="rollup-cut-total">{fromCents(cutCents)}</strong>
++        Cut total: <strong data-testid="rollup-cut-total"><Fig v={fromCents(cutCents)} /></strong>
+       </p>
+       <p>
+-        Due total: <strong data-testid="rollup-due-total">{fromCents(totals.dueCents)}</strong>
++        Due total: <strong data-testid="rollup-due-total"><Fig v={fromCents(totals.dueCents)} /></strong>
+       </p>
+       <p>
+         Overdue: <strong data-testid="rollup-overdue-count">{totals.overdueCount}</strong>, totalling{' '}
+-        <strong data-testid="rollup-overdue-total">{fromCents(totals.overdueCents)}</strong>
++        <strong data-testid="rollup-overdue-total"><Fig v={fromCents(totals.overdueCents)} /></strong>
+       </p>
+       <p>
+-        Settled total: <strong data-testid="rollup-settled-total">{fromCents(totals.settledCents)}</strong>
+-        {' · '}Open total: <strong data-testid="rollup-open-total">{fromCents(totals.openCents)}</strong>
++        Settled total: <strong data-testid="rollup-settled-total"><Fig v={fromCents(totals.settledCents)} /></strong>
++        {' · '}Open total: <strong data-testid="rollup-open-total"><Fig v={fromCents(totals.openCents)} /></strong>
+       </p>
+       <ul data-testid="tag-totals">
+         {totals.tagDues.map((t) => (
+           <li key={t.tag}>
+-            Tag {t.tag}: <strong data-testid={`tag-${t.tag}-due-total`}>{fromCents(t.cents)}</strong>
++            Tag {t.tag}: <strong data-testid={`tag-${t.tag}-due-total`}><Fig v={fromCents(t.cents)} /></strong>
+           </li>
+         ))}
+       </ul>
+       <ul data-testid="month-totals">
+         {totals.monthDues.map((m) => (
+           <li key={m.month}>
+-            Month {m.month}: <strong data-testid={`month-${m.month}-due-total`}>{fromCents(m.cents)}</strong>
++            Month {m.month}: <strong data-testid={`month-${m.month}-due-total`}><Fig v={fromCents(m.cents)} /></strong>
+           </li>
+         ))}
+       </ul>
+diff --git a/src/main/frontend/features/consolidated/consolidated.slot.tsx b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+index 2d429b62..47eff377 100644
+--- a/src/main/frontend/features/consolidated/consolidated.slot.tsx
++++ b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+@@ -1,3 +1,4 @@
++import { Fig } from '../locale/locale';
+ import { HomeMain } from '../../slots/defs/homeMain';
+ import { fromCents } from '../rates/rates';
+ import { useConsolidatedFigures } from './consolidated';
+@@ -17,8 +18,8 @@ function Consolidated({ sheetId }: { sheetId: string }) {
+     <section data-testid="consolidated">
+       Consolidated (this sheet and its descendants): people{' '}
+       <strong data-testid="consolidated-people-count">{count === undefined ? '' : count.toString()}</strong>
+-      {' · '}Due: <strong data-testid="consolidated-due-total">{due === undefined ? '' : fromCents(due)}</strong>
+-      {' · '}Overdue: <strong data-testid="consolidated-overdue-total">{late === undefined ? '' : fromCents(late)}</strong>
++      {' · '}Due: <strong data-testid="consolidated-due-total"><Fig v={due === undefined ? '' : fromCents(due)} /></strong>
++      {' · '}Overdue: <strong data-testid="consolidated-overdue-total"><Fig v={late === undefined ? '' : fromCents(late)} /></strong>
+     </section>
+   );
+ }
+diff --git a/src/main/frontend/features/header/header.slot.tsx b/src/main/frontend/features/header/header.slot.tsx
+index ac3b95b1..77dc342f 100644
+--- a/src/main/frontend/features/header/header.slot.tsx
++++ b/src/main/frontend/features/header/header.slot.tsx
+@@ -1,3 +1,4 @@
++import { Fig } from '../locale/locale';
+ import { HomeMain } from '../../slots/defs/homeMain';
+ import { usePeople } from '../people/people';
+ import { fromCents, showDue } from '../rates/rates';
+@@ -27,16 +28,16 @@ function Header({ sheetId }: { sheetId: string }) {
+         </span>
+       ))}
+       <span>
+-        {' · '}Due: <strong data-testid="header-due-total">{fromCents(totals.dueCents)}</strong>
++        {' · '}Due: <strong data-testid="header-due-total"><Fig v={fromCents(totals.dueCents)} /></strong>
+       </span>
+       <span>
+-        {' · '}Overdue: <strong data-testid="header-overdue-total">{fromCents(totals.overdueCents)}</strong>
++        {' · '}Overdue: <strong data-testid="header-overdue-total"><Fig v={fromCents(totals.overdueCents)} /></strong>
+       </span>
+       <span>
+-        {' · '}My due: <strong data-testid="my-due-total">{mine ? showDue(mine.dueCents) : ''}</strong>
++        {' · '}My due: <strong data-testid="my-due-total"><Fig v={mine ? showDue(mine.dueCents) : ''} /></strong>
+       </span>
+       <span>
+-        {' · '}My overdue: <strong data-testid="my-overdue-total">{mine ? fromCents(mine.overdueCents) : ''}</strong>
++        {' · '}My overdue: <strong data-testid="my-overdue-total"><Fig v={mine ? fromCents(mine.overdueCents) : ''} /></strong>
+       </span>
+     </header>
+   );
+diff --git a/src/main/frontend/features/locale/LocalePicker.tsx b/src/main/frontend/features/locale/LocalePicker.tsx
+new file mode 100644
+index 00000000..405bd262
+--- /dev/null
++++ b/src/main/frontend/features/locale/LocalePicker.tsx
+@@ -0,0 +1,53 @@
++import { useEffect, useState } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { useSubmitOnce } from '../../api/once';
++import { LOCALES, localeKey, saveLocale, useLocale } from './locale';
++
++/** The signed-in user's locale: a select and a save button; the locale in force shows beside it.
++ *  Saved per user (not per sheet); choosing one writes nothing to the audit file. */
++export function LocalePicker({ user }: { user: string }) {
++  const current = useLocale();
++  const [choice, setChoice] = useState<string>(current);
++  useEffect(() => setChoice(current), [current]);
++  const queryClient = useQueryClient();
++  const save = useMutation({
++    mutationFn: (l: string) => saveLocale(user, l),
++    onSuccess: (r) => queryClient.setQueryData(localeKey(user), r),
++  });
++  const submitOnce = useSubmitOnce();
++  return (
++    <span>
++      <label>
++        Locale{' '}
++        <select
++          data-testid="user-locale"
++          value={choice}
++          onChange={(e) => {
++            setChoice(e.target.value);
++            save.reset();
++          }}
++        >
++          {LOCALES.map((l) => (
++            <option key={l} value={l}>
++              {l}
++            </option>
++          ))}
++        </select>
++      </label>{' '}
++      <button
++        type="button"
++        data-testid="user-locale-save"
++        disabled={save.isPending}
++        onClick={() => submitOnce(() => save.mutateAsync(choice))}
++      >
++        Save locale
++      </button>{' '}
++      in force: <strong data-testid="user-locale-current">{current}</strong>
++      {save.isError && (
++        <span data-testid="user-locale-error" role="alert">
++          Choose en or de.
++        </span>
++      )}
++    </span>
++  );
++}
+diff --git a/src/main/frontend/features/locale/locale.tsx b/src/main/frontend/features/locale/locale.tsx
+new file mode 100644
+index 00000000..35e30a81
+--- /dev/null
++++ b/src/main/frontend/features/locale/locale.tsx
+@@ -0,0 +1,49 @@
++import { useQuery } from '@tanstack/react-query';
++import { asUser, getJsonNow, putJson } from '../../api/http';
++import { useCurrentUser } from '../session/session';
++
++/** The locales a user may choose. A user's locale only changes how the screen shows figures. */
++export const LOCALES = ['en', 'de'] as const;
++export type Locale = (typeof LOCALES)[number];
++
++export const localeKey = (user: string) => ['user-locale', user] as const;
++
++const path = '/api/session/locale';
++
++export function saveLocale(user: string, locale: string): Promise<{ locale: Locale }> {
++  return putJson<{ locale: Locale }>(path, { locale }, asUser(user));
++}
++
++/** The signed-in user's locale: 'en' unless chosen (and while it is still loading). */
++export function useLocale(): Locale {
++  const [user] = useCurrentUser();
++  const q = useQuery({
++    queryKey: localeKey(user),
++    queryFn: () => getJsonNow<{ locale: Locale }>(path, asUser(user)),
++    enabled: user !== '',
++  });
++  return user !== '' && q.data ? q.data.locale : 'en';
++}
++
++const FIGURE = /^(-?)(\d+)\.(\d{2})$/;
++
++/** A figure as the locale shows it. Only a text that is wholly a number with two decimals is a
++ *  figure; anything else is shown as it is. Under 'de', 1234.56 shows as 1.234,56. */
++export function formatFigure(text: string, locale: Locale): string {
++  if (locale !== 'de') return text;
++  const m = FIGURE.exec(text);
++  if (!m) return text;
++  return `${m[1]}${m[2].replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${m[3]}`;
++}
++
++/** A hook giving the formatter for the signed-in user's locale. */
++export function useFigure(): (value: string | number | null | undefined) => string {
++  const locale = useLocale();
++  return (value) => (value == null ? '' : formatFigure(String(value), locale));
++}
++
++/** Shows a value, formatted as a figure for the signed-in user's locale when it is one. */
++export function Fig({ v }: { v: string | number | null | undefined }) {
++  const fig = useFigure();
++  return <>{fig(v)}</>;
++}
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 5086f98d..af1924fc 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -1,3 +1,4 @@
++import { Fig } from '../locale/locale';
+ import { useState } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { HttpError } from '../../api/http';
+@@ -377,22 +378,22 @@ function People({ sheetId }: { sheetId: string }) {
+                 <PersonAliasAdd sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
+               </td>
+               <td data-testid="person-clashing">{p.clashing ? 'yes' : 'no'}</td>
+-              <td data-testid="person-claimed">{claimed(live)}</td>
+-              <td data-testid="person-due-total">{showDue(dueById.get(p.id))}</td>
++              <td data-testid="person-claimed"><Fig v={claimed(live)} /></td>
++              <td data-testid="person-due-total"><Fig v={showDue(dueById.get(p.id))} /></td>
+               {periods.map((pd) => (
+                 <td key={pd.id} data-testid={`person-period-${pd.name}-due-total`}>
+-                  {fromCents(personPeriodDueCents(pd, p, own, rates, floor, lateTerms, today))}
++                  <Fig v={fromCents(personPeriodDueCents(pd, p, own, rates, floor, lateTerms, today))} />
+                 </td>
+               ))}
+-              <td data-testid="person-cut-total">{fromCents(personCutCents(pools, p.id))}</td>
+-              <td data-testid="person-settled-total">{fromCents(split.settled)}</td>
+-              <td data-testid="person-open-total">{fromCents(split.open)}</td>
+-              <td data-testid="person-excess">{fromCents(excessById.get(p.id) ?? 0n)}</td>
+-              <td data-testid="person-aged-0-30">{fromCents(aged[0])}</td>
+-              <td data-testid="person-aged-31-60">{fromCents(aged[1])}</td>
+-              <td data-testid="person-aged-61">{fromCents(aged[2])}</td>
++              <td data-testid="person-cut-total"><Fig v={fromCents(personCutCents(pools, p.id))} /></td>
++              <td data-testid="person-settled-total"><Fig v={fromCents(split.settled)} /></td>
++              <td data-testid="person-open-total"><Fig v={fromCents(split.open)} /></td>
++              <td data-testid="person-excess"><Fig v={fromCents(excessById.get(p.id) ?? 0n)} /></td>
++              <td data-testid="person-aged-0-30"><Fig v={fromCents(aged[0])} /></td>
++              <td data-testid="person-aged-31-60"><Fig v={fromCents(aged[1])} /></td>
++              <td data-testid="person-aged-61"><Fig v={fromCents(aged[2])} /></td>
+               <td data-testid="person-overdue-count">{late.count}</td>
+-              <td data-testid="person-overdue-total">{fromCents(late.cents)}</td>
++              <td data-testid="person-overdue-total"><Fig v={fromCents(late.cents)} /></td>
+               <td data-testid="person-retired">{p.retired ? 'yes' : 'no'}</td>
+               <td data-testid="person-retired-from">{p.retiredFrom ?? ''}</td>
+               <td>
+@@ -420,7 +421,7 @@ function People({ sheetId }: { sheetId: string }) {
+                 <PersonPatronAdd sheetId={sheetId} person={p} people={people.data ?? []} />
+               </td>
+               <td data-testid="person-backing">
+-                {fromCents(backingCents(p, claims.data ?? [], today))}
++                <Fig v={fromCents(backingCents(p, claims.data ?? [], today))} />
+               </td>
+               <td>
+                 <PersonMove sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
+@@ -1517,7 +1518,7 @@ function PersonStatement({ sheetId, person: p, lastAction, onAction }: { sheetId
+       Taken <span data-testid="person-statement-count">{p.statementCount}</span>
+       {', last '}
+       <span data-testid="person-stated-total">
+-        {p.statementCount === 0 ? '' : (p.statedTotal ?? 'n/a')}
++        <Fig v={p.statementCount === 0 ? '' : (p.statedTotal ?? 'n/a')} />
+       </span>
+       {' on '}
+       <span data-testid="person-statement-date">{p.statementDate ?? ''}</span>{' '}
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 2fce37d9..71e41fef 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -1,3 +1,4 @@
++import { Fig } from '../locale/locale';
+ import { useState } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { HomeMain } from '../../slots/defs/homeMain';
+@@ -207,10 +208,10 @@ function PeriodRow({ sheetId, period: p, dueTotal }: { sheetId: string; period:
+       <td data-testid="period-name">{p.name}</td>
+       <td data-testid="period-from">{p.from}</td>
+       <td data-testid="period-to">{p.to}</td>
+-      <td data-testid="period-due-total">{fromCents(dueTotal)}</td>
++      <td data-testid="period-due-total"><Fig v={fromCents(dueTotal)} /></td>
+       <td data-testid="period-closed">{p.closed ? 'yes' : p.soft ? 'soft' : 'no'}</td>
+       <td data-testid="period-fy">{p.fy}</td>
+-      <td data-testid="period-cap">{p.cap ?? ''}</td>
++      <td data-testid="period-cap"><Fig v={p.cap ?? ''} /></td>
+       <td>
+         <button
+           type="button"
+diff --git a/src/main/frontend/features/plans/PersonPlans.tsx b/src/main/frontend/features/plans/PersonPlans.tsx
+index f2968775..4cd979fa 100644
+--- a/src/main/frontend/features/plans/PersonPlans.tsx
++++ b/src/main/frontend/features/plans/PersonPlans.tsx
+@@ -1,3 +1,4 @@
++import { Fig } from '../locale/locale';
+ import { useState } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { useSubmitOnce } from '../../api/once';
+@@ -33,7 +34,7 @@ export function PersonPlans({ sheetId, personId }: { sheetId: string; personId:
+       <ul>
+         {plans.map((p) => (
+           <li key={p.id} data-testid={`plan-row-${p.id}`}>
+-            <span data-testid="plan-amount-shown">{p.amount}</span>{' from '}
++            <span data-testid="plan-amount-shown"><Fig v={p.amount} /></span>{' from '}
+             <span data-testid="plan-start">{p.start}</span>
+             {p.day != null ? (
+               <>{' monthly on day '}<span data-testid="plan-day">{p.day}</span>{' to '}</>
+diff --git a/src/main/frontend/features/pools/pools.slot.tsx b/src/main/frontend/features/pools/pools.slot.tsx
+index 8df5a211..af2119de 100644
+--- a/src/main/frontend/features/pools/pools.slot.tsx
++++ b/src/main/frontend/features/pools/pools.slot.tsx
+@@ -1,3 +1,4 @@
++import { Fig } from '../locale/locale';
+ import { useState } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { HomeMain } from '../../slots/defs/homeMain';
+@@ -37,14 +38,14 @@ function PoolRow({ sheetId, pool, people, pools }: { sheetId: string; pool: Pool
+   return (
+     <li data-testid={`pool-row-${pool.name}`}>
+       <strong data-testid="pool-name">{pool.name}</strong>{' '}
+-      total <span data-testid="pool-total-share">{pool.totalShare}</span>{' '}
++      total <span data-testid="pool-total-share"><Fig v={pool.totalShare} /></span>{' '}
+       balanced <span data-testid="pool-balanced">{pool.balanced ? 'yes' : 'no'}</span>
+       <ul>
+         {pool.members.map((m) => (
+           <li key={m.id} data-testid={m.memberPoolId != null ? `pool-member-${pool.name}-pool-${m.name}` : `pool-member-${pool.name}-${m.personId}`}>
+             <span data-testid="pool-member-name">{m.memberPoolId != null ? `pool:${m.name}` : m.name}</span>{' '}
+-            <span data-testid="pool-share">{m.share}</span>{' '}
+-            cut <span data-testid="pool-cut">{m.cut ?? ''}</span>
++            <span data-testid="pool-share"><Fig v={m.share} /></span>{' '}
++            cut <span data-testid="pool-cut"><Fig v={m.cut ?? ''} /></span>
+             {m.retired && ' (retired)'}
+             {(m.from != null || m.to != null) && ` (${m.from ?? '…'} to ${m.to ?? '…'})`}
+             {!m.active && ' (not in force today)'}
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index db1861a1..4311a8aa 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -1,3 +1,4 @@
++import { Fig } from '../locale/locale';
+ import { useState } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { HomeMain } from '../../slots/defs/homeMain';
+@@ -136,7 +137,7 @@ function Rates({ sheetId }: { sheetId: string }) {
+           <span>
+             {' '}
+             Claims changed: <span data-testid="rate-preview-count">{preview.data.count}</span>, difference:{' '}
+-            <span data-testid="rate-preview-diff">{preview.data.diff}</span>
++            <span data-testid="rate-preview-diff"><Fig v={preview.data.diff} /></span>
+           </span>
+         )}
+         {preview.isError && (
+@@ -157,7 +158,7 @@ function Rates({ sheetId }: { sheetId: string }) {
+           {GRADES.map((g) => (
+             <tr key={g}>
+               <td>{g}</td>
+-              <td data-testid={`rate-current-${g}`}>{rateOn(rates.data, g, today) ?? 'n/a'}</td>
++              <td data-testid={`rate-current-${g}`}><Fig v={rateOn(rates.data, g, today) ?? 'n/a'} /></td>
+             </tr>
+           ))}
+         </tbody>
+@@ -178,7 +179,7 @@ function Rates({ sheetId }: { sheetId: string }) {
+               <td>{r.grade}</td>
+               <td data-testid="rate-from">{r.from ?? ''}</td>
+               <td data-testid="rate-to">{r.to ?? ''}</td>
+-              <td data-testid="rate-pct">{r.pct}</td>
++              <td data-testid="rate-pct"><Fig v={r.pct} /></td>
+               <td data-testid="rate-version">{r.version ?? 1}</td>
+             </tr>
+           ))}
+diff --git a/src/main/frontend/features/session/signin.slot.tsx b/src/main/frontend/features/session/signin.slot.tsx
+index c7dd9a97..746684f0 100644
+--- a/src/main/frontend/features/session/signin.slot.tsx
++++ b/src/main/frontend/features/session/signin.slot.tsx
+@@ -4,6 +4,7 @@ import { postJson } from '../../api/http';
+ import { useSubmitOnce } from '../../api/once';
+ import { HomeTop } from '../../slots/defs/homeTop';
+ import { useCurrentUser } from './session';
++import { LocalePicker } from '../locale/LocalePicker';
+ 
+ // Sign in by typing a name; there is no password. The signed-in name then shows on the screen.
+ function SignIn() {
+@@ -24,7 +25,8 @@ function SignIn() {
+         Signed in as <strong data-testid="current-user">{user}</strong>{' '}
+         <button type="button" data-testid="signout" onClick={() => setUser(undefined)}>
+           Sign out
+-        </button>
++        </button>{' '}
++        <LocalePicker user={user} />
+       </section>
+     );
+   }
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index 18e71791..e2792b7b 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -1,3 +1,4 @@
++import { Fig } from '../locale/locale';
+ import { useRef, useState } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { HomeMain } from '../../slots/defs/homeMain';
+@@ -207,7 +208,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+           />
+         </label>{' '}
+         <span>
+-          In force: <span data-testid="setting-clerk-limit-current">{settings.data?.clerkLimit ?? ''}</span>
++          In force: <span data-testid="setting-clerk-limit-current"><Fig v={settings.data?.clerkLimit ?? ''} /></span>
+         </span>{' '}
+         <label>
+           from{' '}
+@@ -235,7 +236,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+           />
+         </label>{' '}
+         <span>
+-          In force: <span data-testid="setting-floor-current">{settings.data?.floor ?? ''}</span>
++          In force: <span data-testid="setting-floor-current"><Fig v={settings.data?.floor ?? ''} /></span>
+         </span>{' '}
+         <label>
+           from{' '}
+@@ -335,7 +336,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+                 />
+               </label>{' '}
+               <span>
+-                In force: <span data-testid={`setting-grace-${g}-current`}>{inForce}</span>
++                In force: <span data-testid={`setting-grace-${g}-current`}><Fig v={inForce} /></span>
+               </span>{' '}
+               <label>
+                 from{' '}
+@@ -366,7 +367,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+           />
+         </label>{' '}
+         <span>
+-          In force: <span data-testid="setting-late-pct-current">{settings.data?.latePct ?? ''}</span>
++          In force: <span data-testid="setting-late-pct-current"><Fig v={settings.data?.latePct ?? ''} /></span>
+         </span>{' '}
+         <label>
+           from{' '}
+@@ -472,7 +473,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+           />
+         </label>{' '}
+         <span>
+-          In force: <span data-testid="setting-pot-current">{settings.data?.pot ?? ''}</span>
++          In force: <span data-testid="setting-pot-current"><Fig v={settings.data?.pot ?? ''} /></span>
+         </span>{' '}
+         <label>
+           Alert threshold{' '}
+@@ -490,7 +491,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+           />
+         </label>{' '}
+         <span>
+-          In force: <span data-testid="setting-alert-threshold-current">{settings.data?.alertThreshold ?? ''}</span>
++          In force: <span data-testid="setting-alert-threshold-current"><Fig v={settings.data?.alertThreshold ?? ''} /></span>
+         </span>{' '}
+         <label>
+           Parent sheet{' '}
+@@ -573,7 +574,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+           />
+         </label>{' '}
+         <span>
+-          In force: <span data-testid="setting-cap-current">{settings.data?.cap ?? ''}</span>
++          In force: <span data-testid="setting-cap-current"><Fig v={settings.data?.cap ?? ''} /></span>
+         </span>{' '}
+         <label>
+           from{' '}
+@@ -604,7 +605,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+           />
+         </label>{' '}
+         <span>
+-          In force: <span data-testid="setting-proof-threshold-current">{settings.data?.proofThreshold ?? ''}</span>
++          In force: <span data-testid="setting-proof-threshold-current"><Fig v={settings.data?.proofThreshold ?? ''} /></span>
+         </span>{' '}
+         <label>
+           from{' '}
+@@ -640,7 +641,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+                 />
+               </label>{' '}
+               <span>
+-                In force: <span data-testid={`setting-proof-threshold-${g}-current`}>{inForce}</span>
++                In force: <span data-testid={`setting-proof-threshold-${g}-current`}><Fig v={inForce} /></span>
+               </span>{' '}
+               <label>
+                 from{' '}
+@@ -674,7 +675,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+           />
+         </label>{' '}
+         <span>
+-          In force: <span data-testid="setting-note-threshold-current">{settings.data?.noteThreshold ?? ''}</span>
++          In force: <span data-testid="setting-note-threshold-current"><Fig v={settings.data?.noteThreshold ?? ''} /></span>
+         </span>{' '}
+         <label>
+           from{' '}
+@@ -705,7 +706,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+           />
+         </label>{' '}
+         <span>
+-          In force: <span data-testid="setting-review-threshold-current">{settings.data?.reviewThreshold ?? ''}</span>
++          In force: <span data-testid="setting-review-threshold-current"><Fig v={settings.data?.reviewThreshold ?? ''} /></span>
+         </span>{' '}
+         <label>
+           from{' '}
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index 54a4c09f..1af64c0f 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -1,3 +1,4 @@
++import { Fig } from '../locale/locale';
+ import { HomeMain } from '../../slots/defs/homeMain';
+ import { GRADES, gradeOn, isActive, liveClaims, usePeople } from '../people/people';
+ import { fromCents, useRates } from '../rates/rates';
+@@ -67,7 +68,7 @@ function Summary({ sheetId }: { sheetId: string }) {
+             <tr key={g}>
+               <td>{g}</td>
+               <td data-testid={`summary-grade-${g}-count`}>{byGrade.get(g)!.count}</td>
+-              <td data-testid={`summary-grade-${g}-due-total`}>{fromCents(byGrade.get(g)!.cents)}</td>
++              <td data-testid={`summary-grade-${g}-due-total`}><Fig v={fromCents(byGrade.get(g)!.cents)} /></td>
+               <td data-testid={`summary-grade-${g}-active`}>{byGrade.get(g)!.active}</td>
+             </tr>
+           ))}
+@@ -82,7 +83,7 @@ function Summary({ sheetId }: { sheetId: string }) {
+             <tr key={p.id}>
+               <td>{p.name}</td>
+               <td data-testid={`summary-period-${p.name}-due-total`}>
+-                {fromCents(periodCents.get(p.id)!)}
++                <Fig v={fromCents(periodCents.get(p.id)!)} />
+               </td>
+               <td data-testid={`summary-period-${p.name}-change`}>{periodChange.get(p.id)}</td>
+             </tr>
+@@ -128,12 +129,12 @@ function Summary({ sheetId }: { sheetId: string }) {
+           {periods.map((p) => (
+             <tr key={p.id}>
+               <td>{p.name}</td>
+-              <td data-testid={`classic-period-${p.name}-due-total`}>{fromCents(classicPeriodCents.get(p.id)!)}</td>
++              <td data-testid={`classic-period-${p.name}-due-total`}><Fig v={fromCents(classicPeriodCents.get(p.id)!)} /></td>
+             </tr>
+           ))}
+         </tbody>
+       </table>
+-      <p>Sheet due total: <span data-testid="classic-due-total">{fromCents(classicDueCents)}</span></p>
++      <p>Sheet due total: <span data-testid="classic-due-total"><Fig v={fromCents(classicDueCents)} /></span></p>
+     </section>
+     </>
+   );
+diff --git a/src/main/frontend/features/templates/templates.slot.tsx b/src/main/frontend/features/templates/templates.slot.tsx
+index b30cded6..7b89a4b2 100644
+--- a/src/main/frontend/features/templates/templates.slot.tsx
++++ b/src/main/frontend/features/templates/templates.slot.tsx
+@@ -1,3 +1,4 @@
++import { Fig } from '../locale/locale';
+ import { useState } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { HomeMain } from '../../slots/defs/homeMain';
+@@ -64,7 +65,7 @@ function Templates({ sheetId }: { sheetId: string }) {
+         {templates.map((t) => (
+           <li key={t.id} data-testid={`template-row-${t.name}`}>
+             <span data-testid="template-name">{t.name}</span>{' '}
+-            <span data-testid="template-amount">{t.amount}</span>{' '}
++            <span data-testid="template-amount"><Fig v={t.amount} /></span>{' '}
+             <span data-testid="template-note">{t.note}</span>
+           </li>
+         ))}
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanController.java b/src/main/java/net/officefloor/hq/app/plan/PlanController.java
+index a2ce2a84..a17aa409 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/PlanController.java
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanController.java
+@@ -75,6 +75,7 @@ public class PlanController {
+ 
+     /** Makes the DRAFT claims the sheet's plans call for: how many were made. */
+     @PostMapping("/plans/generate")
++    @net.officefloor.hq.app.role.ViewerPasses
+     public PlanService.Result generate(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanService.java b/src/main/java/net/officefloor/hq/app/plan/PlanService.java
+index 9544a6bd..95ea86b4 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/PlanService.java
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanService.java
+@@ -28,9 +28,12 @@ public class PlanService {
+     private final ClaimService claimService;
+     private final Audit audit;
+     private final TransactionTemplate each;
++    private final net.officefloor.hq.app.role.RoleService roles;
+ 
+     public PlanService(PlanRepository plans, PlanClaimRepository planClaims, PersonRepository people,
+-            SheetService sheets, ClaimService claimService, Audit audit, PlatformTransactionManager transactions) {
++            SheetService sheets, ClaimService claimService, Audit audit, PlatformTransactionManager transactions,
++            net.officefloor.hq.app.role.RoleService roles) {
++        this.roles = roles;
+         this.plans = plans;
+         this.planClaims = planClaims;
+         this.people = people;
+@@ -109,6 +112,10 @@ public class PlanService {
+      * nothing) and tried again next time.
+      */
+     public Result generate(String sheetId, String user) {
++        if (roles.isViewer(sheetId, user) || roles.isArchived(sheetId)) {
++            // A viewer, or anyone on an archived sheet, makes nothing: the generate reports 0.
++            return new Result(0);
++        }
+         LocalDate today = sheets.today(sheetId, user);
+         int made = 0;
+         for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {
+diff --git a/src/main/java/net/officefloor/hq/app/rate/Rate.java b/src/main/java/net/officefloor/hq/app/rate/Rate.java
+index e9172952..a835c7f1 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/Rate.java
++++ b/src/main/java/net/officefloor/hq/app/rate/Rate.java
+@@ -25,7 +25,7 @@ public class Rate {
+     @Column(name = "grade", nullable = false)
+     private String grade;
+ 
+-    @Column(name = "pct", nullable = false, precision = 5, scale = 2)
++    @Column(name = "pct", nullable = false, precision = 14, scale = 2)
+     private BigDecimal pct;
+ 
+     /** The first date the rate applies to; null when it applies from the beginning of time. */
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateController.java b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+index 420c3e4e..19e1f8b5 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateController.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+@@ -49,7 +49,7 @@ public class RateController {
+     /** A percent is required: 0.00 or more, below 1000, with up to two decimals. The from-date is
+      *  optional (none: the rate applies from the beginning of time), as is the to-date (none: no end;
+      *  never before the from-date). */
+-    public record RateRequest(@NotNull @DecimalMin("0.00") @Digits(integer = 3, fraction = 2) BigDecimal pct,
++    public record RateRequest(@NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal pct,
+             LocalDate from, LocalDate to) {
+         @AssertTrue(message = "to-date before from-date")
+         public boolean isToOnOrAfterFrom() {
+@@ -92,7 +92,7 @@ public class RateController {
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+             @PathVariable @Pattern(regexp = "[ABC]") String grade,
+             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+-            @RequestParam @NotNull @DecimalMin("0.00") @Digits(integer = 3, fraction = 2) BigDecimal pct) {
++            @RequestParam @NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal pct) {
+         ClaimService.RatePreview p = claims.previewRate(sheetId, user.trim(), grade, pct.setScale(2));
+         return new RatePreviewView(p.count(), p.diff().toPlainString());
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateLog.java b/src/main/java/net/officefloor/hq/app/rate/RateLog.java
+index 64ba3c43..b4377fe2 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateLog.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateLog.java
+@@ -25,7 +25,7 @@ public class RateLog {
+     @Column(name = "grade", nullable = false)
+     private String grade;
+ 
+-    @Column(name = "pct", nullable = false, precision = 5, scale = 2)
++    @Column(name = "pct", nullable = false, precision = 14, scale = 2)
+     private BigDecimal pct;
+ 
+     @Column(name = "from_date")
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateVersion.java b/src/main/java/net/officefloor/hq/app/rate/RateVersion.java
+index 54a68772..6dfaf105 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateVersion.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateVersion.java
+@@ -30,7 +30,7 @@ public class RateVersion {
+     @Column(name = "version_no", nullable = false)
+     private int versionNo;
+ 
+-    @Column(name = "pct", nullable = false, precision = 5, scale = 2)
++    @Column(name = "pct", nullable = false, precision = 14, scale = 2)
+     private BigDecimal pct;
+ 
+     @Column(name = "to_date")
+diff --git a/src/main/java/net/officefloor/hq/app/session/UserLocale.java b/src/main/java/net/officefloor/hq/app/session/UserLocale.java
+new file mode 100644
+index 00000000..09336697
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/session/UserLocale.java
+@@ -0,0 +1,32 @@
++package net.officefloor.hq.app.session;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++
++/** A user's chosen locale ('en' or 'de'), kept per user across sheets. */
++@Entity
++@Table(name = "user_locale")
++public class UserLocale {
++
++    @Id
++    @Column(name = "user_name", nullable = false)
++    private String user;
++
++    @Column(name = "locale", nullable = false)
++    private String locale;
++
++    protected UserLocale() {}
++
++    public UserLocale(String user, String locale) {
++        this.user = user;
++        this.locale = locale;
++    }
++
++    public String getUser() { return user; }
++
++    public String getLocale() { return locale; }
++
++    public void setLocale(String locale) { this.locale = locale; }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/session/UserLocaleController.java b/src/main/java/net/officefloor/hq/app/session/UserLocaleController.java
+new file mode 100644
+index 00000000..c2318d32
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/session/UserLocaleController.java
+@@ -0,0 +1,53 @@
++package net.officefloor.hq.app.session;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Pattern;
++import jakarta.validation.constraints.Size;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.validation.annotation.Validated;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PutMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestHeader;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++/** The signed-in user's locale: 'en' unless chosen, saved per user. Not audited. */
++@RestController
++@Validated
++@RequestMapping("/api/session/locale")
++public class UserLocaleController {
++
++    public static final String DEFAULT = "en";
++
++    public record LocaleView(String locale) {}
++
++    public record LocaleRequest(@NotNull @Pattern(regexp = "en|de") String locale) {}
++
++    private final UserLocaleRepository repository;
++
++    public UserLocaleController(UserLocaleRepository repository) {
++        this.repository = repository;
++    }
++
++    @GetMapping
++    @Transactional(readOnly = true)
++    public LocaleView get(@RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
++        return new LocaleView(
++                repository.findById(user.trim()).map(UserLocale::getLocale).orElse(DEFAULT));
++    }
++
++    @PutMapping
++    @Transactional
++    public LocaleView set(
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
++            @RequestBody @Valid LocaleRequest body) {
++        String name = user.trim();
++        UserLocale row = repository.findById(name).orElseGet(() -> new UserLocale(name, body.locale()));
++        row.setLocale(body.locale());
++        repository.save(row);
++        return new LocaleView(row.getLocale());
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/session/UserLocaleRepository.java b/src/main/java/net/officefloor/hq/app/session/UserLocaleRepository.java
+new file mode 100644
+index 00000000..a4f634c2
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/session/UserLocaleRepository.java
+@@ -0,0 +1,5 @@
++package net.officefloor.hq.app.session;
++
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface UserLocaleRepository extends JpaRepository<UserLocale, String> {}
+diff --git a/src/main/resources/db/migration/V84__user_locale.sql b/src/main/resources/db/migration/V84__user_locale.sql
+new file mode 100644
+index 00000000..51540f0e
+--- /dev/null
++++ b/src/main/resources/db/migration/V84__user_locale.sql
+@@ -0,0 +1,11 @@
++-- Each user's locale: how the screen shows them figures. A user with no row reads as 'en'.
++CREATE TABLE user_locale (
++    user_name VARCHAR(100) NOT NULL PRIMARY KEY,
++    locale    VARCHAR(10)  NOT NULL
++);
++
++-- A rate may be any non-negative figure with two decimals, as wide as an amount (it was capped at
++-- 999.99).
++ALTER TABLE rate ALTER COLUMN pct DECIMAL(14, 2) NOT NULL;
++ALTER TABLE rate_version ALTER COLUMN pct DECIMAL(14, 2) NOT NULL;
++ALTER TABLE rate_log ALTER COLUMN pct DECIMAL(14, 2) NOT NULL;
