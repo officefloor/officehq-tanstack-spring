@@ -28,7 +28,7 @@ function Summary({ sheetId }: { sheetId: string }) {
     const grade = today !== '' ? gradeOn(p.grades, today) : p.grade;
     const entry = byGrade.get(grade);
     if (entry === undefined) continue;
-    const live = liveClaims(allClaims.filter((c) => c.personId === p.id), [p]);
+    const live = liveClaims(allClaims.filter((c) => c.personId === p.id), [p], today);
     entry.count += 1;
     if (isActive(p, allClaims, today)) entry.active += 1;
     entry.cents += cappedCents(personDueCents(live, rates, p.grades, today, floor, lateTerms), cap) ?? 0n;
@@ -61,7 +61,7 @@ function Summary({ sheetId }: { sheetId: string }) {
             <tr key={p.id}>
               <td>{p.name}</td>
               <td data-testid={`summary-period-${p.name}-due-total`}>
-                {fromCents(periodDueCents(p, allClaims, people, rates, floor, lateTerms))}
+                {fromCents(periodDueCents(p, allClaims, people, rates, floor, lateTerms, today))}
               </td>
             </tr>
           ))}

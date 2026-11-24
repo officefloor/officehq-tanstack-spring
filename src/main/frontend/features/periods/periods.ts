@@ -91,12 +91,12 @@ export function statusAsOf(c: Claim, day: string): string | undefined {
  *  counted (OPEN, PENDING or SETTLED) at the end of its last day, as their status logs record it,
  *  a claim with no figure skipped. */
 export function personPeriodDueCents(p: Period, person: Person, claims: Claim[], rates: Rate[] | undefined,
-  floor: DatedCents, lateTerms: LateTerms): bigint {
+  floor: DatedCents, lateTerms: LateTerms, today: string): bigint {
   if (p.closed || p.soft) {
     const fixed = p.personTotals?.[String(person.id)];
     return fixed == null ? 0n : hundredths(fixed);
   }
-  return liveClaims(claims.filter((c) => c.personId === person.id), [person])
+  return liveClaims(claims.filter((c) => c.personId === person.id), [person], today)
     .filter((c) => {
       const atEnd = statusAsOf(c, p.to);
       return atEnd !== undefined && counts({ ...c, status: atEnd as Claim['status'] }) && p.from <= c.date && c.date <= p.to;
@@ -110,7 +110,7 @@ export function personPeriodDueCents(p: Period, person: Person, claims: Claim[],
 /** A period's due-total in cents: the sum of the people's figures for it (see personPeriodDueCents);
  *  once closed, the total fixed when it was closed, which is that sum. */
 export function periodDueCents(p: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined,
-  floor: DatedCents, lateTerms: LateTerms): bigint {
+  floor: DatedCents, lateTerms: LateTerms, today: string): bigint {
   if ((p.closed || p.soft) && p.closedTotal != null) return hundredths(p.closedTotal);
-  return people.reduce((sum, q) => sum + personPeriodDueCents(p, q, claims, rates, floor, lateTerms), 0n);
+  return people.reduce((sum, q) => sum + personPeriodDueCents(p, q, claims, rates, floor, lateTerms, today), 0n);
 }

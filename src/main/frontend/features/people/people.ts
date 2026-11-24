@@ -107,13 +107,16 @@ export function watchPerson(sheetId: string, id: number, on: boolean, user: stri
 /** The claims that count in live totals for their people: a deferred claim is left out, and a
  *  person's OPEN and PENDING claims dated within one of their holds, unless a statement binds them. */
 export function liveClaims<C extends { personId: number; status: string; date: string; stated: boolean; deferred?: boolean }>(
-  claims: C[], people: Person[]): C[] {
-  const holdsOf = new Map(people.map((p) => [p.id, p.holds]));
+  claims: C[], people: Person[], today: string): C[] {
+  const byId = new Map(people.map((p) => [p.id, p]));
   return claims.filter((c) => {
     if (c.deferred) return false;
     if (c.status !== 'OPEN' && c.status !== 'PENDING') return true;
     if (c.stated && c.status !== 'PENDING') return true;
-    const holds = holdsOf.get(c.personId) ?? [];
+    const person = byId.get(c.personId);
+    // From the day the sheet's today reaches the person's retirement date, as a hold would.
+    if (person?.retiredFrom != null && today !== '' && person.retiredFrom <= today) return false;
+    const holds = person?.holds ?? [];
     return !holds.some((h) => h.from <= c.date && (h.to === null || c.date <= h.to));
   });
 }
@@ -154,6 +157,6 @@ export function isActive<C extends { personId: number; status: string; date: str
   person: Person, claims: C[], today: string): boolean {
   if (today === '') return false;
   const since = daysBefore(today, 29);
-  return liveClaims(claims.filter((c) => c.personId === person.id), [person]).some(
+  return liveClaims(claims.filter((c) => c.personId === person.id), [person], today).some(
     (c) => (c.status === 'OPEN' || c.status === 'PENDING') && since <= c.date && c.date <= today);
 }

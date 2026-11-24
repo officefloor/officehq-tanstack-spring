@@ -33,11 +33,11 @@ export function trimmedSum(figures: bigint[]): bigint {
 // shows them, so they always agree.
 export function useSheetTotals(sheetId: string) {
   const people = usePeople(sheetId).data ?? [];
+  const today = useSheetToday();
   // A held person's OPEN claims count in no total.
-  const claims = liveClaims(useClaims(sheetId).data ?? [], people);
+  const claims = liveClaims(useClaims(sheetId).data ?? [], people, today);
   const rates = useRates(sheetId).data;
   const floor = useFloorCents(sheetId);
-  const today = useSheetToday();
   const lateTerms = useLateTerms(sheetId);
   const cap = useCapCents(sheetId);
   const dues = people

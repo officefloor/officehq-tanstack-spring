@@ -105,7 +105,7 @@ function People({ sheetId }: { sheetId: string }) {
   const dueById = new Map<number, bigint | undefined>();
   const excessById = new Map<number, bigint>();
   for (const q of people.data ?? []) {
-    const live = liveClaims((claims.data ?? []).filter((c) => c.personId === q.id), [q]);
+    const live = liveClaims((claims.data ?? []).filter((c) => c.personId === q.id), [q], today);
     const sum = personDueCents(live, rates, q.grades, today, floor, lateTerms);
     const due = cappedCents(sum, cap);
     dueById.set(q.id, due);
@@ -245,7 +245,7 @@ function People({ sheetId }: { sheetId: string }) {
             return (people.data ?? []).filter((p) => showRetired || !p.retired).map((p) => {
             const own = (claims.data ?? []).filter((c) => c.personId === p.id);
             // While held, the person's OPEN claims count in neither their claimed nor due-total.
-            const live = liveClaims(own, [p]);
+            const live = liveClaims(own, [p], today);
             // The due-total is the sum of the counted claims' rounded figures (see personDueCents).
             const late = overdue(live, today, (c) => claimDueCents(c, rates, p.grades, floor, lateTerms));
             return (
@@ -257,7 +257,7 @@ function People({ sheetId }: { sheetId: string }) {
               <td data-testid="person-due-total">{showDue(dueById.get(p.id))}</td>
               {periods.map((pd) => (
                 <td key={pd.id} data-testid={`person-period-${pd.name}-due-total`}>
-                  {fromCents(personPeriodDueCents(pd, p, own, rates, floor, lateTerms))}
+                  {fromCents(personPeriodDueCents(pd, p, own, rates, floor, lateTerms, today))}
                 </td>
               ))}
               <td data-testid="person-excess">{fromCents(excessById.get(p.id) ?? 0n)}</td>
@@ -561,7 +561,8 @@ function PersonWatch({ sheetId, person: p, lastAction, onAction }: { sheetId: st
 }
 
 // Retires a person from a date (blank: the sheet's today). Claims dated after it are then refused;
-// a retired person leaves the list unless "show retired" is on, but their claims keep counting.
+// a retired person leaves the list unless "show retired" is on; from the day the sheet's today
+// reaches their retirement date, their OPEN and PENDING claims not bound by a statement leave the totals.
 function PersonRetire({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();

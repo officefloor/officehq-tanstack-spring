@@ -8,6 +8,7 @@ import { fromCents, useRates } from '../rates/rates';
 import { useFloorCents, useLateTerms } from '../settings/settings';
 import { useClaims } from '../claims/claims';
 import { addPeriod, generatePeriods, closePeriod, softClosePeriod, reopenPeriod, periodDueCents, periodsKey, usePeriods, type Period, type PeriodInput, type GenerateInput } from './periods';
+import { useSheetToday } from '../sheet/sheet';
 
 const EMPTY: PeriodInput = { name: '', from: '', to: '' };
 
@@ -23,6 +24,7 @@ function Periods({ sheetId }: { sheetId: string }) {
   const people = usePeople(sheetId).data ?? [];
   const rates = useRates(sheetId).data;
   const floor = useFloorCents(sheetId);
+  const today = useSheetToday();
   const lateTerms = useLateTerms(sheetId);
   const [form, setForm] = useState<PeriodInput>(EMPTY);
 
@@ -132,7 +134,7 @@ function Periods({ sheetId }: { sheetId: string }) {
               key={p.id}
               sheetId={sheetId}
               period={p}
-              dueTotal={periodDueCents(p, claims, people, rates, floor, lateTerms)}
+              dueTotal={periodDueCents(p, claims, people, rates, floor, lateTerms, today)}
             />
           ))}
         </tbody>

@@ -101,7 +101,7 @@ public class RollupService {
             BigDecimal overdue = ZERO;
             boolean anyFigure = false;
             for (Claim claim : sheetClaims) {
-                if (!claim.getPersonId().equals(person.getId()) || !person.countsLive(claim)
+                if (!claim.getPersonId().equals(person.getId()) || !person.countsLive(claim, today.orElse(null))
                         || claim.isDeferredOn(today.orElse(null))) {
                     continue;
                 }
@@ -154,7 +154,7 @@ public class RollupService {
             Person person = byId.get(claim.getPersonId());
             ClaimStatus atEnd = asOfEnd.get(claim.getId());
             if (person == null || atEnd == null || !atEnd.counts() || claim.getDate().isBefore(from)
-                    || claim.getDate().isAfter(to) || isHeld(person, claim)
+                    || claim.getDate().isAfter(to) || person.isHeld(claim, sheet == null ? null : sheet.getToday())
                     || (sheet != null && claim.isDeferredOn(sheet.getToday()))) {
                 continue;
             }
@@ -166,14 +166,6 @@ public class RollupService {
         }
         dues.replaceAll((id, due) -> due.setScale(2));
         return dues;
-    }
-
-    /** Whether a hold takes the claim out of the live totals now: an OPEN or PENDING claim dated
-     *  within one of the person's holds, not bound by a statement. */
-    private static boolean isHeld(Person person, Claim claim) {
-        ClaimStatus status = claim.getStatus();
-        boolean bound = claim.isStated() && status != ClaimStatus.PENDING;
-        return status.isOpen() && !bound && person.isHeldOn(claim.getDate());
     }
 
     /** A claim's due as the screen shows it now (within the caller's transaction); null: n/a. */

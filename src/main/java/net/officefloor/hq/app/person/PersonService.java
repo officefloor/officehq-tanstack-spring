@@ -182,10 +182,12 @@ public class PersonService {
         return saved;
     }
 
-    /** Retires the person from a date (blank takes the sheet's today). Their claims keep counting. */
+    /** Retires the person from a date (blank takes the sheet's today). From the day the sheet's
+     *  today reaches it, their OPEN and PENDING claims not bound by a statement leave the live totals. */
     @Transactional
     public Person retire(String sheetId, String user, long id, LocalDate date) {
         LocalDate today = sheets.lock(sheetId, user).getToday();
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         LocalDate from = date != null ? date : today;
@@ -193,6 +195,7 @@ public class PersonService {
         Person saved = save(person);
         audit.recordChange("PERSON_RETIRED sheet=" + sheetId + " by=" + user
                 + " name=" + saved.getName() + " from=" + from);
+        rollup.recordMoves(sheetId, user, before);
         return saved;
     }
 
