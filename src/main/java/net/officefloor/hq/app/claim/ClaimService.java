@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.holiday.HolidayService;
 import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.person.Person;
@@ -34,10 +35,12 @@ public class ClaimService {
     private final RoleService roles;
     private final ClaimLogRepository logs;
     private final PersonWatchRepository watches;
+    private final HolidayService holidays;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
             Audit audit, RollupService rollup, PeriodService periods, RoleService roles, ClaimLogRepository logs,
-            PersonWatchRepository watches) {
+            PersonWatchRepository watches, HolidayService holidays) {
+        this.holidays = holidays;
         this.watches = watches;
         this.logs = logs;
         this.roles = roles;
@@ -759,10 +762,12 @@ public class ClaimService {
     }
 
     /** A new claim's due-by: its date plus the first of the person's own terms, the terms of their
-     *  grade and the sheet's terms, each as in force on the date. */
-    private static LocalDate dueBy(Sheet sheet, Person person, LocalDate date) {
+     *  grade and the sheet's terms, each as in force on the date; when that falls on a holiday on the
+     *  sheet now, the next day that is not one. A holiday added later leaves it as it is. */
+    private LocalDate dueBy(Sheet sheet, Person person, LocalDate date) {
         Integer own = person.getTerms();
-        return date.plusDays(own != null ? own : sheet.termsFor(person.gradeOn(date), date));
+        LocalDate due = date.plusDays(own != null ? own : sheet.termsFor(person.gradeOn(date), date));
+        return holidays.pastHolidays(sheet.getId(), due);
     }
 
     private static String note(String note) {
