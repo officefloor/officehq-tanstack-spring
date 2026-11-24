@@ -51,6 +51,10 @@ public class Claim {
     @Column(name = "opened_by")
     private String openedBy;
 
+    /** The user who last edited the claim; none if never edited. Like its opener, may not settle it. */
+    @Column(name = "edited_by")
+    private String editedBy;
+
     /** Whether the claim is bound by its person's last statement to the figure it had then. */
     @Column(name = "stated", nullable = false)
     private boolean stated;
@@ -246,6 +250,10 @@ public class Claim {
     public String getOpenedBy() { return openedBy; }
 
     public void setOpenedBy(String openedBy) { this.openedBy = openedBy; }
+
+    public String getEditedBy() { return editedBy; }
+
+    public void setEditedBy(String editedBy) { this.editedBy = editedBy; }
 
     /** The date that decides how the claim's figures round: for a correction, the date of the claim
      *  of the same person it corrects (by number); else its own date. */

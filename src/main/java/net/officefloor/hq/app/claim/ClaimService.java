@@ -178,6 +178,8 @@ public class ClaimService {
         claim.setNote(note(note));
         // Saving the editor releases its lock.
         claim.setLockedBy(null);
+        // Four eyes: the last editor may not settle or approve it.
+        claim.setEditedBy(user);
         Claim saved = claims.saveAndFlush(claim);
         Person person = people.findByIdAndSheetId(saved.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
@@ -240,7 +242,7 @@ public class ClaimService {
 
     /** Moves a claim to the given status, refusing (409) a change its current status does not allow,
      *  a user whose role the permission matrix does not allow the change (open, settle or void),
-     *  and refusing the user who opened a claim to settle it. */
+     *  and refusing the user who opened or last edited a claim to settle it. */
     @Transactional
     public Claim changeStatus(String sheetId, String user, long id, ClaimStatus next) {
         return changeStatus(sheetId, user, id, next, null);
@@ -277,6 +279,10 @@ public class ClaimService {
         // Four eyes: the user who opened a claim may not settle it.
         if (next == ClaimStatus.SETTLED && user.equals(claim.getOpenedBy())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who opened a claim cannot settle it");
+        }
+        // Four eyes: nor may the user who last edited it.
+        if (next == ClaimStatus.SETTLED && user.equals(claim.getEditedBy())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who last edited a claim cannot settle it");
         }
         // A deferred claim cannot be settled until the sheet's today reaches its deferred-until date.
         if (next == ClaimStatus.SETTLED && claim.isDeferredOn(sheet.getToday())) {
@@ -541,7 +547,7 @@ public class ClaimService {
 
     /** A steward approves a PENDING claim: it becomes SETTLED, its due frozen at its live figure (it
      *  is not bound by a statement while PENDING) with the late charge it has now. Refuses (409) a
-     *  claim not PENDING, a user who is not a steward, and the user who opened the claim. */
+     *  claim not PENDING, a user who is not a steward, and the user who opened or last edited the claim. */
     @Transactional
     public Claim approve(String sheetId, String user, long id) {
         Sheet sheet = sheets.lock(sheetId, user);
@@ -549,6 +555,9 @@ public class ClaimService {
         Claim claim = pendingForSteward(sheetId, user, id, "approve");
         if (user.equals(claim.getOpenedBy())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who opened a claim cannot approve it");
+        }
+        if (user.equals(claim.getEditedBy())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who last edited a claim cannot approve it");
         }
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));

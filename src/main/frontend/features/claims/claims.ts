@@ -23,6 +23,8 @@ export function isOpen(c: { status: string }): boolean {
 export type Claim = {
   id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: string | null;
   settledDue: string | null; openedBy: string | null;
+  /** Who last edited it (null if never); like its opener, that user may not settle or approve it. */
+  editedBy?: string | null;
   /** Whether the person's last statement bound the claim, and the figure it bound it to (null: n/a). */
   stated: boolean; statedDue: string | null;
   /** The number of the SETTLED claim this correction (a negative amount) corrects; null otherwise. */

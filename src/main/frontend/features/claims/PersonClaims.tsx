@@ -651,6 +651,8 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
               ? `A deferred claim cannot be settled until ${c.deferredUntil}.`
               : status.variables === 'settle' && c.status === 'OPEN' && c.openedBy === user
               ? 'The user who opened a claim cannot settle it.'
+              : status.variables === 'settle' && c.status === 'OPEN' && c.editedBy === user
+              ? 'The user who last edited a claim cannot settle it.'
               : status.variables === 'settle' && c.status === 'OPEN' && (c.proofs ?? 0) === 0
               ? 'A claim whose due is above the proof threshold needs a proof before it is settled.'
               : status.variables === 'open' && c.status === 'DRAFT' && (c.note ?? '').trim() === ''
@@ -668,6 +670,8 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
               ? `Only a steward can ${status.variables} a PENDING claim.`
               : status.variables === 'approve' && c.status === 'PENDING' && c.openedBy === user
               ? 'The user who opened a claim cannot approve it.'
+              : status.variables === 'approve' && c.status === 'PENDING' && c.editedBy === user
+              ? 'The user who last edited a claim cannot approve it.'
               : status.variables === 'approve' && c.status === 'PENDING' && (c.proofs ?? 0) === 0
               ? 'A claim whose due is above the proof threshold needs a proof before it is approved.'
               : status.variables === 'reject' && c.status === 'PENDING'

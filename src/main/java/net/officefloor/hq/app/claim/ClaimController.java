@@ -36,12 +36,12 @@ public class ClaimController {
      *  a correction), and the date that decides how its live figures round (a correction: the date
      *  of the claim it corrects), and its status log lines, oldest first, and the user whose open
      *  editor holds it locked (null when none; a claim no longer a draft shows none), and its
-     *  comments, oldest first, as {@code <user> on <date>: <text>}. */
+     *  comments, oldest first, as {@code <user> on <date>: <text>}, and who last edited it (null if never). */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             LocalDate roundingDate, LocalDate dueBy, List<String> log, boolean deferred, LocalDate deferredUntil,
             int proofs, String splitFrom, String lockedBy, boolean lateEntry, LocalDate reminded, String ref, List<String> tags,
-            String voidReason, List<String> comments) {
+            String voidReason, List<String> comments, String editedBy) {
         /** {@code today}: the sheet's today, which decides whether the claim is still deferred (its
          *  deferred-until date stays shown once it has passed). */
         static ClaimView of(Claim c, LocalDate roundingDate, List<String> log, LocalDate today,
@@ -57,7 +57,7 @@ public class ClaimController {
                     c.getStatus() == ClaimStatus.DRAFT ? c.getLockedBy() : null, c.isLateEntry(),
                     c.getRemindedOn(), c.getRef(),
                     c.getTags().isEmpty() ? List.of() : List.of(c.getTags().split(",")),
-                    c.getVoidReason(), comments);
+                    c.getVoidReason(), comments, c.getEditedBy());
         }
     }
 
