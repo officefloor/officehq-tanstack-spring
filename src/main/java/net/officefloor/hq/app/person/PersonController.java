@@ -30,17 +30,17 @@ public class PersonController {
      *  one's due-total (null when none, or n/a) and date (null when none). */
     public record PersonView(long id, String name, String grade, long version, int statementCount,
             String statedTotal, LocalDate statementDate, boolean retired, LocalDate retiredFrom,
-            boolean held) {
-        static PersonView of(Person p, Statements s) {
+            boolean held, List<Long> patronIds) {
+        static PersonView of(Person p, Statements s, List<Long> patronIds) {
             Statement last = s.last();
             return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(), s.count(),
                     last == null || last.getDueTotal() == null ? null : last.getDueTotal().setScale(2).toPlainString(),
                     last == null ? null : last.getTakenOn(), p.isRetired(), p.getRetiredFrom(),
-                    p.isHeld());
+                    p.isHeld(), patronIds);
         }
 
         static PersonView of(Person p) {
-            return of(p, Statements.NONE);
+            return of(p, Statements.NONE, List.of());
         }
     }
 
@@ -49,6 +49,9 @@ public class PersonController {
             @NotBlank @Size(max = 200) String name,
             @NotNull @Pattern(regexp = "[ABC]") String grade,
             Long version) {}
+
+    /** The person to name as a patron. */
+    public record PatronRequest(@NotNull Long patronId) {}
 
     /** The date to retire from; blank takes the sheet's today. */
     public record RetireRequest(LocalDate date) {}
@@ -65,8 +68,10 @@ public class PersonController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
         String by = user.trim();
         Map<Long, Statements> statements = service.statements(sheetId, by);
+        Map<Long, List<Long>> patrons = service.patrons(sheetId, by);
         return service.list(sheetId, by).stream()
-                .map(p -> PersonView.of(p, statements.getOrDefault(p.getId(), Statements.NONE)))
+                .map(p -> PersonView.of(p, statements.getOrDefault(p.getId(), Statements.NONE),
+                        patrons.getOrDefault(p.getId(), List.of())))
                 .toList();
     }
 
@@ -85,7 +90,7 @@ public class PersonController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid PersonRequest body) {
         Person saved = service.update(sheetId, user.trim(), id, body.name(), body.grade(), body.version());
-        return PersonView.of(saved, service.statements(sheetId, user.trim()).getOrDefault(id, Statements.NONE));
+        return view(sheetId, user.trim(), saved);
     }
 
     @PostMapping("/{id}/retire")
@@ -95,7 +100,7 @@ public class PersonController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody(required = false) RetireRequest body) {
         Person saved = service.retire(sheetId, user.trim(), id, body == null ? null : body.date());
-        return PersonView.of(saved, service.statements(sheetId, user.trim()).getOrDefault(id, Statements.NONE));
+        return view(sheetId, user.trim(), saved);
     }
 
     @PostMapping("/{id}/hold")
@@ -104,6 +109,21 @@ public class PersonController {
             @PathVariable long id,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
         Person saved = service.toggleHold(sheetId, user.trim(), id);
-        return PersonView.of(saved, service.statements(sheetId, user.trim()).getOrDefault(id, Statements.NONE));
+        return view(sheetId, user.trim(), saved);
+    }
+
+    @PostMapping("/{id}/patrons")
+    public PersonView addPatron(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid PatronRequest body) {
+        Person saved = service.addPatron(sheetId, user.trim(), id, body.patronId());
+        return view(sheetId, user.trim(), saved);
+    }
+
+    private PersonView view(String sheetId, String by, Person p) {
+        return PersonView.of(p, service.statements(sheetId, by).getOrDefault(p.getId(), Statements.NONE),
+                service.patrons(sheetId, by).getOrDefault(p.getId(), List.of()));
     }
 }

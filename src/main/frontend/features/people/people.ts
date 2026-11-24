@@ -14,6 +14,8 @@ export type Person = {
   retired: boolean; retiredFrom: string | null;
   /** On hold: their OPEN claims count in no live total (their SETTLED claims still do). */
   held: boolean;
+  /** The ids of the people they have named as patrons, in the order named. */
+  patronIds: number[];
 };
 /** `version` is the version of the person the editor loaded; a save from an older one is refused. */
 export type PersonInput = { name: string; grade: string; version?: number };
@@ -44,6 +46,11 @@ export function retirePerson(sheetId: string, id: number, date: string, user: st
 /** Puts the person on hold, or takes them off it again. */
 export function toggleHold(sheetId: string, id: number, user: string): Promise<Person> {
   return postJson<Person>(`${base(sheetId)}/${id}/hold`, {}, asUser(user));
+}
+
+/** Names another person on the sheet as the person's patron (not themselves, not one already named). */
+export function addPatron(sheetId: string, id: number, patronId: number, user: string): Promise<Person> {
+  return postJson<Person>(`${base(sheetId)}/${id}/patrons`, { patronId }, asUser(user));
 }
 
 /** The claims that count in live totals for their people: a held person's OPEN claims are left out. */

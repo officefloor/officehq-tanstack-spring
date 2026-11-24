@@ -6,7 +6,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { useSheetToday } from '../sheet/sheet';
-import { GRADES, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, toggleHold, updatePerson, usePeople } from './people';
+import { GRADES, addPatron, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, toggleHold, updatePerson, usePeople } from './people';
 import type { Person, PersonInput } from './people';
 import { useFloorCents, useLateTerms, useTerms } from '../settings/settings';
 import { claimDueCents, claimed, claimsKey, overdue, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
@@ -139,6 +139,8 @@ function People({ sheetId }: { sheetId: string }) {
             <th>Retired</th>
             <th>Retired from</th>
             <th>Hold</th>
+            <th>Patrons</th>
+            <th>Backing</th>
             <th />
             <th>Retire</th>
             <th>Statements</th>
@@ -146,7 +148,15 @@ function People({ sheetId }: { sheetId: string }) {
           </tr>
         </thead>
         <tbody>
-          {(people.data ?? []).filter((p) => showRetired || !p.retired).map((p) => {
+          {(() => {
+            // Every person's due-total (undefined: n/a), retired or not, for their clients' backing.
+            const dueById = new Map<number, bigint | undefined>();
+            for (const q of people.data ?? []) {
+              const live = liveClaims((claims.data ?? []).filter((c) => c.personId === q.id), [q]);
+              dueById.set(q.id, personDueCents(live, rates, q.grade, today, floor, lateTerms));
+            }
+            const nameById = new Map((people.data ?? []).map((q) => [q.id, q.name]));
+            return (people.data ?? []).filter((p) => showRetired || !p.retired).map((p) => {
             const own = (claims.data ?? []).filter((c) => c.personId === p.id);
             // While held, the person's OPEN claims count in neither their claimed nor due-total.
             const live = liveClaims(own, [p]);
@@ -157,13 +167,25 @@ function People({ sheetId }: { sheetId: string }) {
               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
               <td data-testid="person-grade">{p.grade}</td>
               <td data-testid="person-claimed">{claimed(live)}</td>
-              <td data-testid="person-due-total">{showDue(personDueCents(live, rates, p.grade, today, floor, lateTerms))}</td>
+              <td data-testid="person-due-total">{showDue(dueById.get(p.id))}</td>
               <td data-testid="person-overdue-count">{late.count}</td>
               <td data-testid="person-overdue-total">{fromCents(late.cents)}</td>
               <td data-testid="person-retired">{p.retired ? 'yes' : 'no'}</td>
               <td data-testid="person-retired-from">{p.retiredFrom ?? ''}</td>
               <td>
                 <PersonHold sheetId={sheetId} person={p} />
+              </td>
+              <td>
+                <span data-testid="person-patrons">
+                  {p.patronIds
+                    .map((id) => nameById.get(id) ?? '')
+                    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+                    .join(', ')}
+                </span>{' '}
+                <PersonPatronAdd sheetId={sheetId} person={p} people={people.data ?? []} />
+              </td>
+              <td data-testid="person-backing">
+                {fromCents(p.patronIds.reduce((sum, id) => sum + (dueById.get(id) ?? 0n), 0n))}
               </td>
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>
@@ -181,7 +203,8 @@ function People({ sheetId }: { sheetId: string }) {
               </td>
             </tr>
             );
-          })}
+          });
+          })()}
         </tbody>
       </table>
     </section>
@@ -283,6 +306,58 @@ function PersonRetire({ sheetId, person: p }: { sheetId: string; person: Person 
       {retire.isError && (
         <span data-testid="person-error" role="alert">
           The person could not be retired.
+        </span>
+      )}
+    </>
+  );
+}
+
+// Names another person on the sheet as this person's patron, one at a time. The server refuses the
+// person themselves or a patron already named (409), which shows the row's patron error.
+function PersonPatronAdd({ sheetId, person: p, people }: { sheetId: string; person: Person; people: Person[] }) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const [patronId, setPatronId] = useState('');
+  const add = useMutation({
+    mutationFn: (id: number) => addPatron(sheetId, p.id, id, user),
+    onSuccess: async () => {
+      setPatronId('');
+      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+    },
+  });
+  return (
+    <>
+      <select
+        data-testid="person-patron-select"
+        value={patronId}
+        onChange={(e) => {
+          setPatronId(e.target.value);
+          add.reset();
+        }}
+      >
+        <option value="">Choose a patron</option>
+        {people.map((q) => (
+          <option key={q.id} value={String(q.id)}>
+            {q.name}
+          </option>
+        ))}
+      </select>{' '}
+      <button
+        type="button"
+        data-testid="person-patron-add"
+        disabled={add.isPending || patronId === ''}
+        onClick={() => {
+          add.reset();
+          add.mutate(Number(patronId));
+        }}
+      >
+        Add patron
+      </button>
+      {add.isError && (
+        <span data-testid="person-patron-error" role="alert">
+          {add.error instanceof HttpError && add.error.status === 409
+            ? 'That person cannot be added as a patron (it is this person, or already a patron).'
+            : 'The patron could not be added.'}
         </span>
       )}
     </>
