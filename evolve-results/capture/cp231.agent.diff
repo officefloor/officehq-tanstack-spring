@@ -1,0 +1,53 @@
+diff --git a/src/main/frontend/features/export/export.slot.tsx b/src/main/frontend/features/export/export.slot.tsx
+index 2dfa906..c381a82 100644
+--- a/src/main/frontend/features/export/export.slot.tsx
++++ b/src/main/frontend/features/export/export.slot.tsx
+@@ -8,6 +8,7 @@ import { personDue } from '../rates/rates.slot';
+ import { useSheetToday } from '../sheet/sheetToday';
+ import { useLate } from '../terms/terms';
+ import { usePools } from '../pools/pools';
++import { personCarriedShown, personPeriodShown } from '../periods/periods.slot';
+ 
+ /** A CSV field: wrapped in double quotes (inner quotes doubled) when it holds a comma, a quote or a line break. */
+ export function csvField(value: string): string {
+@@ -98,6 +99,25 @@ function ExportPeople({ sheetId, user }: { sheetId: string; user: string }) {
+     save(toCsv(rows), `pools-${sheetId}.csv`);
+   };
+ 
++  /** Every person's figure and carried figure per period, as the person rows show them: people in
++   *  list order (retired included), periods in the order added. */
++  const downloadPeriods = () => {
++    const all = periods.data ?? [];
++    const added = [...all].sort((a, b) => a.id - b.id);
++    const rows = [['person', 'period', 'figure', 'carried']];
++    for (const p of people.data ?? []) {
++      for (const period of added) {
++        rows.push([
++          p.name,
++          period.name,
++          personPeriodShown(period, p, claims.data ?? [], rate, floor, late),
++          personCarriedShown(period, all, p, claims.data ?? [], rate, floor, late),
++        ]);
++      }
++    }
++    save(toCsv(rows), `periods-${sheetId}.csv`);
++  };
++
+   return (
+     <section data-testid="export-panel">
+       <button type="button" data-testid="export-people" onClick={download} disabled={!people.data}>
+@@ -108,6 +128,14 @@ function ExportPeople({ sheetId, user }: { sheetId: string; user: string }) {
+       </button>{' '}
+       <button type="button" data-testid="export-pools" onClick={() => void downloadPools()}>
+         Export pools (CSV)
++      </button>{' '}
++      <button
++        type="button"
++        data-testid="export-periods"
++        onClick={downloadPeriods}
++        disabled={!people.data || !claims.data || !periods.data}
++      >
++        Export period figures (CSV)
+       </button>
+     </section>
+   );
