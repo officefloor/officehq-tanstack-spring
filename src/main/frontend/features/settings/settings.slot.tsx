@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { rolesKey, setClerkLimit, setFloor, setLatePct, setRole, setTerms, settingsKey, useRoles, useSettings } from './settings';
+import { rolesKey, setClerkLimit, setFloor, setLatePct, setPolicyDate, setRole, setTerms, settingsKey, useRoles, useSettings } from './settings';
 
 // The sheet's settings (the clerk limit: the highest due a clerk may settle; blank for no limit;
 // and the floor: every live due is at least it) and the roles it gives user names (clerk, the default, or steward).
@@ -15,26 +15,32 @@ function Settings({ sheetId }: { sheetId: string }) {
   const [floor, setFloorValue] = useState('');
   const [terms, setTermsValue] = useState('');
   const [latePct, setLatePctValue] = useState('');
+  // The policy date typed in; null while untouched, when the field shows the date in force (so
+  // clearing it is a change: blank sets the policy date back to the sheet's today).
+  const [policy, setPolicy] = useState<string | null>(null);
   // The save in flight and the values it sends: the same values submitted again meanwhile (a double
   // click) are dropped; other values are saved once it has settled.
   const inFlight = useRef<{ values: string; done: Promise<unknown> } | null>(null);
 
-  // One save for the form: a floor, terms or late percent typed in is saved (with the clerk limit
-  // when one is typed too); with none of them typed, the clerk limit is saved (blank: no limit).
+  // One save for the form: a floor, terms, late percent or policy date typed in is saved (with the
+  // clerk limit when one is typed too); with none of them typed, the clerk limit is saved (blank: no limit).
   const save = useMutation({
-    mutationFn: async (f: { limit: string; floor: string; terms: string; latePct: string }) => {
+    mutationFn: async (f: { limit: string; floor: string; terms: string; latePct: string; policy: string | null }) => {
       const hasFloor = f.floor.trim() !== '';
       const hasTerms = f.terms.trim() !== '';
       const hasLatePct = f.latePct.trim() !== '';
-      if (!hasFloor && !hasTerms && !hasLatePct) return setClerkLimit(sheetId, f.limit, user);
+      const hasPolicy = f.policy !== null;
+      if (!hasFloor && !hasTerms && !hasLatePct && !hasPolicy) return setClerkLimit(sheetId, f.limit, user);
       // Refuse a malformed value before saving anything, so a refused save writes nothing.
       if (hasFloor && !/^\d+(\.\d{1,2})?$/.test(f.floor.trim())) throw new Error('a floor is 0.00 or more with up to two decimals');
       if (hasTerms && !/^\d{1,5}$/.test(f.terms.trim())) throw new Error('terms are a whole number of days, 0 or more');
       if (hasLatePct && !/^\d{1,5}(\.\d{1,2})?$/.test(f.latePct.trim())) throw new Error('a late percent is 0.00 or more with up to two decimals');
+      if (hasPolicy && f.policy!.trim() !== '' && !validDate(f.policy!.trim())) throw new Error('a policy date is blank or YYYY-MM-DD');
       if (f.limit.trim() !== '') await setClerkLimit(sheetId, f.limit, user);
       let saved = hasFloor ? await setFloor(sheetId, f.floor, user) : undefined;
       if (hasTerms) saved = await setTerms(sheetId, f.terms, user);
       if (hasLatePct) saved = await setLatePct(sheetId, f.latePct, user);
+      if (hasPolicy) saved = await setPolicyDate(sheetId, f.policy!, user);
       return saved;
     },
     onSuccess: async (_saved, f) => {
@@ -43,6 +49,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       setFloorValue((v) => (v === f.floor ? '' : v));
       setTermsValue((v) => (v === f.terms ? '' : v));
       setLatePctValue((v) => (v === f.latePct ? '' : v));
+      setPolicy((v) => (v === f.policy ? null : v));
       // Every due may have moved (a late percent or terms move late charges); re-read the settings.
       await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
     },
@@ -55,7 +62,7 @@ function Settings({ sheetId }: { sheetId: string }) {
         data-testid="settings-form"
         onSubmit={(e) => {
           e.preventDefault();
-          const f = { limit, floor, terms, latePct };
+          const f = { limit, floor, terms, latePct, policy };
           const values = JSON.stringify(f);
           const prior = inFlight.current;
           if (prior && prior.values === values) return;
@@ -130,6 +137,21 @@ function Settings({ sheetId }: { sheetId: string }) {
         <span>
           In force: <span data-testid="setting-late-pct-current">{settings.data?.latePct ?? ''}</span>
         </span>{' '}
+        <label>
+          Rounding policy date{' '}
+          <input
+            data-testid="setting-policy-date"
+            placeholder="YYYY-MM-DD (blank: today)"
+            value={policy ?? settings.data?.policyDate ?? ''}
+            onChange={(e) => {
+              setPolicy(e.target.value);
+              save.reset();
+            }}
+          />
+        </label>{' '}
+        <span>
+          In force: <span data-testid="setting-policy-date-current">{settings.data?.policyDate ?? ''}</span>
+        </span>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
@@ -137,13 +159,20 @@ function Settings({ sheetId }: { sheetId: string }) {
           <span data-testid="settings-error" role="alert">
             A clerk limit is blank (no limit) or an amount of 0.00 or more with up to two decimals; a
             floor is an amount of 0.00 or more with up to two decimals; terms are a whole number of days, 0 or more; a late percent is 0.00 or more with up to two
-            decimals.
+            decimals; a policy date is blank (the sheet's today) or a date YYYY-MM-DD.
           </span>
         )}
       </form>
       <Roles sheetId={sheetId} />
     </section>
   );
+}
+
+/** Whether a value is a real calendar date written YYYY-MM-DD. */
+function validDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
 }
 
 function Roles({ sheetId }: { sheetId: string }) {

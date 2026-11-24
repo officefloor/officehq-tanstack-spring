@@ -108,6 +108,20 @@ public class RoleService {
         return sheet;
     }
 
+    /** Sets the sheet's rounding policy date (null: the sheet's today): a claim dated before it rounds
+     *  half up, one on or after it half to even. Moves live figures, so it is followed by how it
+     *  moved the rollup. */
+    @Transactional
+    public Sheet setPolicyDate(String sheetId, String user, java.time.LocalDate date) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        sheet.setPolicyDate(date);
+        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=policy-date value="
+                + (date == null ? "" : date.toString()));
+        rollup.recordMoves(sheetId, user, before);
+        return sheet;
+    }
+
     /** Refuses (409) a clerk settling a claim whose due is above the sheet's clerk limit. A due of
      *  n/a (null) is within any limit; a steward settles anything. */
     @Transactional

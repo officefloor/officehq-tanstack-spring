@@ -132,11 +132,13 @@ public class ClaimService {
         // Settling fixes the due at the rate, for the grade in force on the claim's date, in force on the claim's date; with no such
         // rate it stays live (n/a). A claim bound by a statement fixes the figure it was bound to.
         // The late charge the claim has on the sheet's today is frozen in with it.
+        // Rounded by the policy for the claim's rounding date (a correction: the date of the claim it corrects).
+        RoundingMode rounding = sheet.roundingFor(roundingDate(sheetId, claim));
         BigDecimal settledDue = next != ClaimStatus.SETTLED ? null : sheet.withLateCharge(claim.isStated() ? claim.getStatedDue()
                 : rates.findInForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
                         .map(Rate::getPct)
-                        .map(pct -> Sheet.liveDue(claim.getAmount(), pct, sheet.getFloor()))
-                        .orElse(null), claim.getDate(), claim.getStatus() == ClaimStatus.OPEN);
+                        .map(pct -> Sheet.liveDue(claim.getAmount(), pct, sheet.getFloor(), rounding))
+                        .orElse(null), claim.getDate(), claim.getStatus() == ClaimStatus.OPEN, rounding);
         // A clerk settles only a claim whose due is within the sheet's clerk limit.
         if (next == ClaimStatus.SETTLED) {
             roles.requireMaySettle(sheet, user, settledDue);
@@ -162,6 +164,13 @@ public class ClaimService {
         audit.recordChange(entry(event, sheetId, user, person, saved) + (number != null ? " number=" + number : "") + due);
         rollup.recordMoves(sheetId, user, before);
         return saved;
+    }
+
+    /** The date that decides how the claim rounds: for a correction, the date of the claim it corrects. */
+    @Transactional
+    public LocalDate roundingDate(String sheetId, Claim claim) {
+        return claim.getCorrects() == null ? claim.getDate()
+                : Claim.roundingDate(claim, claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, claim.getPersonId()));
     }
 
     /** Refuses (409) a negative amount unless it names, by number, a SETTLED claim of the same person

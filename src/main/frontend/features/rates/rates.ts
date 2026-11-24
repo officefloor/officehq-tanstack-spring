@@ -43,8 +43,11 @@ export function rateOn(rates: Rate[] | undefined, grade: string, date: string): 
 
 /** A two-decimal value ("12.34") as a whole number of hundredths, exactly. */
 export function hundredths(value: string): bigint {
-  const [whole, frac = ''] = value.trim().split('.');
-  return BigInt(whole || '0') * 100n + BigInt((frac + '00').slice(0, 2));
+  const trimmed = value.trim();
+  const negative = trimmed.startsWith('-');
+  const [whole, frac = ''] = trimmed.replace(/^[-+]/, '').split('.');
+  const abs = BigInt(whole || '0') * 100n + BigInt((frac + '00').slice(0, 2));
+  return negative ? -abs : abs;
 }
 
 /** Hundredths as a two-decimal string. */
@@ -54,19 +57,24 @@ export function fromCents(cents: bigint): string {
   return `${sign}${abs / 100n}.${(abs % 100n).toString().padStart(2, '0')}`;
 }
 
-/**
- * The due on an amount at a rate: amount × rate ÷ 100, rounded half to even (banker's rounding) to
- * two decimals, in cents; undefined (n/a) when there is no rate. Exact: amount and rate are both
- * in hundredths, so the product is in 1/10000 of a cent-percent and divides by 10000.
- */
-export function dueCents(amount: string, rate: string | undefined): bigint | undefined {
-  if (rate === undefined) return undefined;
-  const product = hundredths(amount) * hundredths(rate);
+/** A product of two hundredths values (in 1/10000 of a cent) rounded to whole cents: half up
+ *  (away from zero) when `halfUp`, else half to even (banker's rounding). */
+export function roundCents(product: bigint, halfUp: boolean): bigint {
   const abs = product < 0n ? -product : product;
   let rounded = abs / 10000n;
   const rest = abs % 10000n;
-  if (rest > 5000n || (rest === 5000n && rounded % 2n === 1n)) rounded += 1n;
+  if (rest > 5000n || (rest === 5000n && (halfUp || rounded % 2n === 1n))) rounded += 1n;
   return product < 0n ? -rounded : rounded;
+}
+
+/**
+ * The due on an amount at a rate: amount × rate ÷ 100, rounded to two decimals (half up when
+ * `halfUp`, else half to even), in cents; undefined (n/a) when there is no rate. Exact: amount and
+ * rate are both in hundredths, so the product is in 1/10000 of a cent-percent and divides by 10000.
+ */
+export function dueCents(amount: string, rate: string | undefined, halfUp = false): bigint | undefined {
+  if (rate === undefined) return undefined;
+  return roundCents(hundredths(amount) * hundredths(rate), halfUp);
 }
 
 /** A due as the screen shows it: two decimals, or n/a. */

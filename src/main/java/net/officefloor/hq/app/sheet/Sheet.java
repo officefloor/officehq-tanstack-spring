@@ -53,6 +53,11 @@ public class Sheet {
 
     public static final BigDecimal DEFAULT_LATE_PCT = new BigDecimal("0.00");
 
+    /** The rounding policy date: a claim dated before it rounds half up, one dated on or after it
+     *  half to even; null: the sheet's today. */
+    @Column(name = "policy_date")
+    private LocalDate policyDate;
+
     /** How many days make one late period. */
     public static final int LATE_PERIOD_DAYS = 30;
 
@@ -91,6 +96,18 @@ public class Sheet {
 
     public void setLatePct(BigDecimal latePct) { this.latePct = latePct; }
 
+    public LocalDate getPolicyDate() { return policyDate; }
+
+    public void setPolicyDate(LocalDate policyDate) { this.policyDate = policyDate; }
+
+    /** How a claim whose rounding date (its own date, or for a correction the date of the claim it
+     *  corrects) is {@code date} rounds: half up before the policy date (blank: the sheet's today),
+     *  half to even on or after it. */
+    public java.math.RoundingMode roundingFor(LocalDate date) {
+        LocalDate policy = policyDate != null ? policyDate : today;
+        return date.isBefore(policy) ? java.math.RoundingMode.HALF_UP : java.math.RoundingMode.HALF_EVEN;
+    }
+
     /** Whether a claim dated {@code date} is overdue on this sheet's today, given it is OPEN: its
      *  due-by (date plus the terms) is before today. */
     public boolean isOverdue(LocalDate date) {
@@ -99,8 +116,8 @@ public class Sheet {
 
     /** The late charge on an OPEN claim dated {@code date} whose figure is {@code figure}: the late
      *  percent of the figure for every full 30 days past its due-by up to today, rounded like a due
-     *  (half to even, two decimals). Zero when not overdue a full period; null when the figure is n/a. */
-    public BigDecimal lateCharge(BigDecimal figure, LocalDate date) {
+     *  (by {@code rounding}, two decimals). Zero when not overdue a full period; null when the figure is n/a. */
+    public BigDecimal lateCharge(BigDecimal figure, LocalDate date, java.math.RoundingMode rounding) {
         if (figure == null) {
             return null;
         }
@@ -110,22 +127,23 @@ public class Sheet {
             return BigDecimal.ZERO.setScale(2);
         }
         return figure.multiply(latePct).multiply(BigDecimal.valueOf(periods)).movePointLeft(2)
-                .setScale(2, java.math.RoundingMode.HALF_EVEN);
+                .setScale(2, rounding);
     }
 
     /** A figure with the late charge on top when the claim is OPEN (null stays null: n/a). */
-    public BigDecimal withLateCharge(BigDecimal figure, LocalDate date, boolean open) {
+    public BigDecimal withLateCharge(BigDecimal figure, LocalDate date, boolean open, java.math.RoundingMode rounding) {
         // A correction (a negative figure) takes no late charge.
         if (figure == null || !open || figure.signum() < 0) {
             return figure;
         }
-        return figure.add(lateCharge(figure, date)).setScale(2);
+        return figure.add(lateCharge(figure, date, rounding)).setScale(2);
     }
 
-    /** A claim's live due on an amount at a rate (percent): amount × rate ÷ 100, rounded half to
-     *  even to two decimals, and at least the floor (not for a correction: a negative amount). */
-    public static BigDecimal liveDue(BigDecimal amount, BigDecimal pct, BigDecimal floor) {
-        BigDecimal due = amount.multiply(pct).movePointLeft(2).setScale(2, java.math.RoundingMode.HALF_EVEN);
+    /** A claim's live due on an amount at a rate (percent): amount × rate ÷ 100, rounded by
+     *  {@code rounding} (see {@link #roundingFor}) to two decimals, and at least the floor (not for a
+     *  correction: a negative amount). */
+    public static BigDecimal liveDue(BigDecimal amount, BigDecimal pct, BigDecimal floor, java.math.RoundingMode rounding) {
+        BigDecimal due = amount.multiply(pct).movePointLeft(2).setScale(2, rounding);
         // A correction (a negative amount) has no floor.
         return floor != null && amount.signum() >= 0 && due.compareTo(floor) < 0 ? floor.setScale(2) : due;
     }

@@ -32,16 +32,18 @@ public class ClaimController {
      *  status, its number (null while a draft; kept once void) and the due fixed when it was settled
      *  (null when its due is live), and who opened it (null while a draft), whether it is bound by its person's last statement and the
      *  figure it is bound to (null when unbound, or n/a then), and the number of the claim it corrects (null unless
-     *  a correction). */
+     *  a correction), and the date that decides how its live figures round (a correction: the date
+     *  of the claim it corrects). */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
-            Long number, String settledDue, String openedBy, boolean stated, String statedDue, Long corrects) {
-        static ClaimView of(Claim c) {
+            Long number, String settledDue, String openedBy, boolean stated, String statedDue, Long corrects,
+            LocalDate roundingDate) {
+        static ClaimView of(Claim c, LocalDate roundingDate) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
                     c.getDate(), c.getNote(), c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2).toPlainString(),
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2).toPlainString(),
-                    c.getCorrects());
+                    c.getCorrects(), roundingDate);
         }
     }
 
@@ -74,14 +76,16 @@ public class ClaimController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid QuickAddRequest body) {
-        return ClaimView.of(quickAdd.quickAdd(sheetId, user.trim(), body.name(), body.amount()));
+        Claim c = quickAdd.quickAdd(sheetId, user.trim(), body.name(), body.amount());
+        return ClaimView.of(c, c.getDate());
     }
 
     @GetMapping("/claims")
     public List<ClaimView> list(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
-        return service.list(sheetId, user.trim()).stream().map(ClaimView::of).toList();
+        List<Claim> all = service.list(sheetId, user.trim());
+        return all.stream().map(c -> ClaimView.of(c, Claim.roundingDate(c, all))).toList();
     }
 
     @PostMapping("/people/{personId}/claims")
@@ -90,7 +94,7 @@ public class ClaimController {
             @PathVariable long personId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid ClaimRequest body) {
-        return ClaimView.of(service.add(sheetId, user.trim(), personId, body.amount(), body.date(), body.note(), body.corrects()));
+        return view(sheetId, service.add(sheetId, user.trim(), personId, body.amount(), body.date(), body.note(), body.corrects()));
     }
 
     @PutMapping("/claims/{id}")
@@ -99,7 +103,7 @@ public class ClaimController {
             @PathVariable long id,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid ClaimRequest body) {
-        return ClaimView.of(service.update(sheetId, user.trim(), id, body.amount(), body.date(), body.note(), body.corrects()));
+        return view(sheetId, service.update(sheetId, user.trim(), id, body.amount(), body.date(), body.note(), body.corrects()));
     }
 
     @PostMapping("/claims/{id}/open")
@@ -107,7 +111,7 @@ public class ClaimController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @PathVariable long id,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
-        return ClaimView.of(service.changeStatus(sheetId, user.trim(), id, ClaimStatus.OPEN));
+        return view(sheetId, service.changeStatus(sheetId, user.trim(), id, ClaimStatus.OPEN));
     }
 
     @PostMapping("/claims/{id}/settle")
@@ -115,7 +119,7 @@ public class ClaimController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @PathVariable long id,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
-        return ClaimView.of(service.changeStatus(sheetId, user.trim(), id, ClaimStatus.SETTLED));
+        return view(sheetId, service.changeStatus(sheetId, user.trim(), id, ClaimStatus.SETTLED));
     }
 
     @PostMapping("/claims/{id}/void")
@@ -123,6 +127,10 @@ public class ClaimController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @PathVariable long id,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
-        return ClaimView.of(service.changeStatus(sheetId, user.trim(), id, ClaimStatus.VOID));
+        return view(sheetId, service.changeStatus(sheetId, user.trim(), id, ClaimStatus.VOID));
+    }
+
+    private ClaimView view(String sheetId, Claim c) {
+        return ClaimView.of(c, service.roundingDate(sheetId, c));
     }
 }

@@ -7,7 +7,9 @@ import { hundredths } from '../rates/rates';
 
 /** The sheet's settings: the clerk limit with two decimals ("1.50"); null when there is no limit.
  *  The floor with two decimals: every live due is at least it. */
-export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string };
+export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string;
+  /** The rounding policy date (YYYY-MM-DD); null when blank: the sheet's today. */
+  policyDate: string | null };
 
 /** The terms a sheet starts with: a claim's due-by is its date plus this many days. */
 export const DEFAULT_TERMS = 14;
@@ -46,6 +48,12 @@ export function setLatePct(sheetId: string, value: string, user: string): Promis
   return putJson<Settings>(`${base(sheetId)}/settings/late-pct`, { value: value.trim() }, asUser(user));
 }
 
+/** Sets the rounding policy date; blank clears it (the sheet's today). */
+export function setPolicyDate(sheetId: string, value: string, user: string): Promise<Settings> {
+  return putJson<Settings>(`${base(sheetId)}/settings/policy-date`,
+    { value: value.trim() === '' ? null : value.trim() }, asUser(user));
+}
+
 export function setRole(sheetId: string, name: string, role: string, user: string): Promise<Role> {
   return putJson<Role>(`${base(sheetId)}/roles/${encodeURIComponent(name.trim())}`, { role: role.trim() }, asUser(user));
 }
@@ -79,13 +87,16 @@ export function useTerms(sheetId: string): number {
 }
 
 /** What an OPEN claim's late charge depends on: the terms, the sheet's today and the late percent
- *  in hundredths (the starting values until the settings are read). */
+ *  in hundredths (the starting values until the settings are read); and the rounding policy date
+ *  in force (blank: the sheet's today). */
 export function useLateTerms(sheetId: string): LateTerms {
   const settings = useSettings(sheetId).data;
+  const today = useSheetToday();
   return {
     terms: settings?.terms ?? DEFAULT_TERMS,
-    today: useSheetToday(),
+    today,
     pct: hundredths(settings?.latePct ?? DEFAULT_LATE_PCT),
+    policyDate: settings?.policyDate ?? today,
   };
 }
 

@@ -122,4 +122,17 @@ public class Claim {
     public String getOpenedBy() { return openedBy; }
 
     public void setOpenedBy(String openedBy) { this.openedBy = openedBy; }
+
+    /** The date that decides how the claim's figures round: for a correction, the date of the claim
+     *  of the same person it corrects (by number); else its own date. */
+    public static LocalDate roundingDate(Claim claim, java.util.Collection<Claim> sheetClaims) {
+        if (claim.getCorrects() != null) {
+            for (Claim c : sheetClaims) {
+                if (c.getPersonId().equals(claim.getPersonId()) && claim.getCorrects().equals(c.getNumber())) {
+                    return c.getDate();
+                }
+            }
+        }
+        return claim.getDate();
+    }
 }

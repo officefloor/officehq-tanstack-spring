@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { asUser, getJson, postJson, putJson } from '../../api/http';
-import { dueCents, hundredths, rateOn, type Rate } from '../rates/rates';
+import { dueCents, hundredths, rateOn, roundCents, type Rate } from '../rates/rates';
 import { gradeOn, type GradeFrom } from '../people/people';
 import { useCurrentUser } from '../session/session';
 import { sheetKey } from '../sheet/sheet';
@@ -20,6 +20,9 @@ export type Claim = {
   stated: boolean; statedDue: string | null;
   /** The number of the SETTLED claim this correction (a negative amount) corrects; null otherwise. */
   corrects: number | null;
+  /** The date that decides how its live figures round: its own date, or for a correction the date
+   *  of the claim it corrects. */
+  roundingDate: string;
 };
 /** What the claim form submits; a blank date takes the sheet's today (decided by the server). */
 export type ClaimInput = { amount: string; date: string; note: string; corrects: string };
@@ -83,8 +86,15 @@ export function claimed(claims: Claim[]): string {
 }
 
 /** What an OPEN claim's late charge depends on: the sheet's terms in days, its today
- *  (YYYY-MM-DD; '' while unknown) and its late percent in hundredths. */
-export type LateTerms = { terms: number; today: string; pct: bigint };
+ *  (YYYY-MM-DD; '' while unknown) and its late percent in hundredths; and the rounding policy date
+ *  in force (the setting, or the sheet's today when it is blank; '' while unknown). */
+export type LateTerms = { terms: number; today: string; pct: bigint; policyDate: string };
+
+/** Whether a claim's live figures round half up: its rounding date is before the policy date;
+ *  on or after it they round half to even. */
+export function roundsHalfUp(c: Claim, late: LateTerms): boolean {
+  return late.policyDate !== '' && (c.roundingDate ?? c.date) < late.policyDate;
+}
 
 /** How many days make one late period. */
 const LATE_PERIOD_DAYS = 30;
@@ -95,28 +105,23 @@ const dayNumber = (date: string) => {
 };
 
 /** The late charge in cents on an OPEN claim with this figure: the late percent of the figure for
- *  every full 30 days past its due-by up to the sheet's today, rounded like a due (half to even). */
+ *  every full 30 days past its due-by up to the sheet's today, rounded like its due (see roundsHalfUp). */
 export function lateCents(c: Claim, figure: bigint, late: LateTerms): bigint {
   // A correction (a negative figure) takes no late charge.
   if (c.status !== 'OPEN' || late.today === '' || late.pct === 0n || figure < 0n) return 0n;
   const days = dayNumber(late.today) - dayNumber(dueBy(c.date, late.terms));
   const periods = days <= 0 ? 0 : Math.floor(days / LATE_PERIOD_DAYS);
   if (periods === 0) return 0n;
-  const product = figure * late.pct * BigInt(periods);
-  const abs = product < 0n ? -product : product;
-  let rounded = abs / 10000n;
-  const rest = abs % 10000n;
-  if (rest > 5000n || (rest === 5000n && rounded % 2n === 1n)) rounded += 1n;
-  return product < 0n ? -rounded : rounded;
+  return roundCents(figure * late.pct * BigInt(periods), roundsHalfUp(c, late));
 }
 
 /** A claim's figure in cents: the figure its person's last statement bound it to, else live at the
  *  rate in force on the claim's date for the person's grade in force on that date, and at least the
  *  sheet's floor unless a correction (n/a without a rate). */
-function figureCents(c: Claim, rates: Rate[] | undefined, grades: GradeFrom[], floor: bigint): bigint | undefined {
+function figureCents(c: Claim, rates: Rate[] | undefined, grades: GradeFrom[], floor: bigint, late: LateTerms): bigint | undefined {
   if (c.settledDue != null) return hundredths(c.settledDue);
   if (c.stated) return c.statedDue != null ? hundredths(c.statedDue) : undefined;
-  const live = dueCents(c.amount, rateOn(rates, gradeOn(grades, c.date), c.date));
+  const live = dueCents(c.amount, rateOn(rates, gradeOn(grades, c.date), c.date), roundsHalfUp(c, late));
   // A correction (a negative amount) has no floor.
   return live === undefined ? undefined : live < floor && !c.amount.trim().startsWith('-') ? floor : live;
 }
@@ -126,7 +131,7 @@ function figureCents(c: Claim, rates: Rate[] | undefined, grades: GradeFrom[], f
  *  the charge keeps following the sheet's today. */
 export function claimDueCents(c: Claim, rates: Rate[] | undefined, grades: GradeFrom[], floor: bigint, late: LateTerms): bigint | undefined {
   if (c.settledDue != null) return hundredths(c.settledDue);
-  const figure = figureCents(c, rates, grades, floor);
+  const figure = figureCents(c, rates, grades, floor, late);
   return figure === undefined ? undefined : figure + lateCents(c, figure, late);
 }
 
@@ -155,6 +160,6 @@ export function overdue(claims: Claim[], terms: number, today: string, dueOf: (c
 export function personDueCents(own: Claim[], rates: Rate[] | undefined, grades: GradeFrom[], today: string, floor: bigint, late: LateTerms): bigint | undefined {
   const counted = own.filter(counts);
   if (rateOn(rates, gradeOn(grades, today), today) === undefined
-    && !counted.some((c) => figureCents(c, rates, grades, floor) !== undefined)) return undefined;
+    && !counted.some((c) => figureCents(c, rates, grades, floor, late) !== undefined)) return undefined;
   return counted.reduce((sum, c) => sum + (claimDueCents(c, rates, grades, floor, late) ?? 0n), 0n);
 }
