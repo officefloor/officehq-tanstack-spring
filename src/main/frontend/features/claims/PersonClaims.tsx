@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { addClaim, addClaimProof, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, redateClaim, splitClaim, claimDueCents, claimsKey, isOverdue, updateClaim } from './claims';
+import { addClaim, addClaimProof, remindClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, redateClaim, splitClaim, claimDueCents, claimsKey, isOverdue, updateClaim } from './claims';
 import { useSheetToday } from '../sheet/sheet';
 import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
@@ -237,9 +237,17 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
   });
+  // Writing a reminder (once per sheet's today, for an OPEN or PENDING claim).
+  const remind = useMutation({
+    mutationFn: () => remindClaim(sheetId, c.id, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+  });
   // Every action on the row clears the error the last one left.
   const resetAll = () => {
     status.reset();
+    remind.reset();
     proof.reset();
     reassign.reset();
     defer.reset();
@@ -275,6 +283,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
       <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
       <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
+      <span data-testid="claim-reminded">{c.reminded ?? ''}</span>{' '}
       <ol data-testid="claim-log">
         {(c.log ?? []).map((line, i) => (
           <li key={i} data-testid="claim-log-line">{line}</li>
@@ -375,6 +384,17 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       >
         Add proof
       </button>{' '}
+      <button
+        type="button"
+        data-testid="claim-remind"
+        disabled={remind.isPending}
+        onClick={() => {
+          resetAll();
+          remind.mutate();
+        }}
+      >
+        Remind
+      </button>{' '}
       <input
         type="date"
         data-testid="claim-defer-date"
@@ -439,7 +459,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       >
         Split
       </button>
-      {(status.isError || reassign.isError || defer.isError || redate.isError || proof.isError || split.isError || editRefused) && (
+      {(status.isError || reassign.isError || defer.isError || redate.isError || proof.isError || remind.isError || split.isError || editRefused) && (
         <span data-testid="claim-error" role="alert">
           {split.isError
             ? periodOf(periods, c.dueBy)?.closed
@@ -449,6 +469,12 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
               : c.status !== 'OPEN' || c.deferred
               ? `Only an OPEN claim that is not deferred can be split; this one is ${c.deferred ? 'deferred' : c.status}.`
               : `The amount split off must be more than 0.00 and less than the claim's amount (${c.amount}).`
+            : remind.isError
+            ? role === 'viewer'
+              ? 'A viewer may change nothing.'
+              : c.status !== 'OPEN' && c.status !== 'PENDING'
+              ? `Only an OPEN or PENDING claim can be reminded; this one is ${c.status}.`
+              : `This claim was already reminded on ${c.reminded ?? 'the sheet\'s today'}.`
             : proof.isError
             ? periodOf(periods, c.dueBy)?.closed
               ? 'A claim due by a day in a closed period takes no proof.'

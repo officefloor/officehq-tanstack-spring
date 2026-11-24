@@ -384,6 +384,29 @@ public class ClaimService {
         return saved;
     }
 
+    /** Writes a reminder for an OPEN or PENDING claim, on the sheet's today. Refuses (409) a claim in
+     *  any other status and one already reminded on the sheet's today. */
+    @Transactional
+    public Claim remind(String sheetId, String user, long id) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        Claim claim = claims.findForUpdate(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (!claim.getStatus().isOpen()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim cannot be reminded");
+        }
+        LocalDate today = sheet.getToday();
+        if (today.equals(claim.getRemindedOn())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim was already reminded today");
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        claim.setRemindedOn(today);
+        Claim saved = claims.saveAndFlush(claim);
+        audit.recordChange(entry("REMIND", sheetId, user, person, saved) + numbered(saved));
+        return saved;
+    }
+
     /** Refuses (409) settling or approving a claim with no proofs whose due is above the sheet's proof
      *  threshold in force on the claim's date (a due of n/a, or no threshold, needs none). */
     private static void requireProof(Sheet sheet, Claim claim, BigDecimal due) {

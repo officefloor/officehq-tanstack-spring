@@ -50,6 +50,8 @@ export type Claim = {
   lockedBy: string | null;
   /** Whether the claim was added while its period was soft-closed. */
   lateEntry: boolean;
+  /** The sheet's today on which a reminder was last written for it (YYYY-MM-DD); null if never. */
+  reminded: string | null;
 };
 /** What the claim form submits; a blank date takes the sheet's today (decided by the server). */
 export type ClaimInput = { amount: string; date: string; note: string; corrects: string };
@@ -103,6 +105,11 @@ export function changeClaimStatus(sheetId: string, id: number, action: ClaimActi
 /** Raises the claim's proofs count by one. */
 export function addClaimProof(sheetId: string, id: number, user: string): Promise<Claim> {
   return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/proof`, {}, asUser(user));
+}
+
+/** Writes a reminder for an OPEN or PENDING claim, once per sheet's today. */
+export function remindClaim(sheetId: string, id: number, user: string): Promise<Claim> {
+  return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/remind`, {}, asUser(user));
 }
 
 export function deferClaim(sheetId: string, id: number, until: string, user: string): Promise<Claim> {

@@ -103,6 +103,10 @@ public class Claim {
     @Column(name = "late_entry", nullable = false)
     private boolean lateEntry;
 
+    /** The sheet's today on which a reminder was last written for the claim; none if never. */
+    @Column(name = "reminded_on")
+    private LocalDate remindedOn;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -206,6 +210,10 @@ public class Claim {
             formerNumbers = formerNumbers.isEmpty() ? number : formerNumbers + " " + number;
         }
     }
+
+    public LocalDate getRemindedOn() { return remindedOn; }
+
+    public void setRemindedOn(LocalDate remindedOn) { this.remindedOn = remindedOn; }
 
     public int getProofs() { return proofs; }
 

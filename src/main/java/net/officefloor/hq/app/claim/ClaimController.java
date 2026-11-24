@@ -39,7 +39,7 @@ public class ClaimController {
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             LocalDate roundingDate, LocalDate dueBy, List<String> log, boolean deferred, LocalDate deferredUntil,
-            int proofs, String splitFrom, String lockedBy, boolean lateEntry) {
+            int proofs, String splitFrom, String lockedBy, boolean lateEntry, LocalDate reminded) {
         /** {@code today}: the sheet's today, which decides whether the claim is still deferred (its
          *  deferred-until date stays shown once it has passed). */
         static ClaimView of(Claim c, LocalDate roundingDate, List<String> log, LocalDate today) {
@@ -51,7 +51,8 @@ public class ClaimController {
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2).toPlainString(),
                     c.getCorrects(), roundingDate, c.getDueBy(), log, deferred, c.getDeferredUntil(),
                     c.getProofs(), c.getSplitFrom(),
-                    c.getStatus() == ClaimStatus.DRAFT ? c.getLockedBy() : null, c.isLateEntry());
+                    c.getStatus() == ClaimStatus.DRAFT ? c.getLockedBy() : null, c.isLateEntry(),
+                    c.getRemindedOn());
         }
     }
 
@@ -234,6 +235,15 @@ public class ClaimController {
             @PathVariable long id,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
         return view(sheetId, user.trim(), service.addProof(sheetId, user.trim(), id));
+    }
+
+    /** Writes a reminder for an OPEN or PENDING claim, once per sheet's today. */
+    @PostMapping("/claims/{id}/remind")
+    public ClaimView remind(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        return view(sheetId, user.trim(), service.remind(sheetId, user.trim(), id));
     }
 
     /** A steward approves a PENDING claim: it becomes SETTLED (not by the user who opened it). */
