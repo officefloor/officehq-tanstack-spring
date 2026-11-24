@@ -27,6 +27,9 @@ export type Claim = {
   stated: boolean; statedDue: string | null;
   /** The number of the SETTLED claim this correction (a negative amount) corrects; null otherwise. */
   corrects: string | null;
+  /** The claim's due-by (YYYY-MM-DD): fixed when it was created, from the terms of its person's
+   *  grade in force on its date; it does not move when the terms or its date change later. */
+  dueBy: string;
   /** The date that decides how its live figures round: its own date, or for a correction the date
    *  of the claim it corrects. */
   roundingDate: string;
@@ -106,10 +109,10 @@ export function claimed(claims: Claim[]): string {
   return (claims.filter(counts).reduce((sum, c) => sum + cents(c.amount), 0) / 100).toFixed(2);
 }
 
-/** What an OPEN claim's late charge depends on: the sheet's terms in days, its today
+/** What an OPEN claim's late charge depends on: the sheet's today
  *  (YYYY-MM-DD; '' while unknown) and its late percent in hundredths; and the rounding policy date
  *  in force (the setting, or the sheet's today when it is blank; '' while unknown). */
-export type LateTerms = { terms: number; today: string; pct: bigint; policyDate: string };
+export type LateTerms = { today: string; pct: bigint; policyDate: string };
 
 /** Whether a claim's live figures round half up: its rounding date is before the policy date;
  *  on or after it they round half to even. */
@@ -130,7 +133,7 @@ const dayNumber = (date: string) => {
 export function lateCents(c: Claim, figure: bigint, late: LateTerms): bigint {
   // A correction (a negative figure) takes no late charge.
   if (!isOpen(c) || late.today === '' || late.pct === 0n || figure < 0n) return 0n;
-  const days = dayNumber(late.today) - dayNumber(dueBy(c.date, late.terms));
+  const days = dayNumber(late.today) - dayNumber(c.dueBy);
   const periods = days <= 0 ? 0 : Math.floor(days / LATE_PERIOD_DAYS);
   if (periods === 0) return 0n;
   return roundCents(figure * late.pct * BigInt(periods), roundsHalfUp(c, late));
@@ -158,21 +161,15 @@ export function claimDueCents(c: Claim, rates: Rate[] | undefined, grades: Grade
 }
 
 
-/** A claim's due-by (YYYY-MM-DD): its date plus the sheet's terms in days. */
-export function dueBy(date: string, terms: number): string {
-  const [y, m, d] = date.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d + terms)).toISOString().slice(0, 10);
-}
-
 /** Whether a claim is overdue: OPEN or PENDING, and its due-by is before the sheet's today. */
-export function isOverdue(c: Claim, terms: number, today: string): boolean {
-  return isOpen(c) && today !== '' && dueBy(c.date, terms) < today;
+export function isOverdue(c: Claim, today: string): boolean {
+  return isOpen(c) && today !== '' && c.dueBy < today;
 }
 
 /** How many of the claims are overdue, and the sum of their dues in cents (a claim with no figure
  *  is skipped). Pass only the claims that count (see liveClaims). */
-export function overdue(claims: Claim[], terms: number, today: string, dueOf: (c: Claim) => bigint | undefined): { count: number; cents: bigint } {
-  const late = claims.filter((c) => counts(c) && isOverdue(c, terms, today));
+export function overdue(claims: Claim[], today: string, dueOf: (c: Claim) => bigint | undefined): { count: number; cents: bigint } {
+  const late = claims.filter((c) => counts(c) && isOverdue(c, today));
   return { count: late.length, cents: late.reduce((sum, c) => sum + (dueOf(c) ?? 0n), 0n) };
 }
 

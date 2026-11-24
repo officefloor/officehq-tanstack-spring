@@ -153,7 +153,7 @@ public class RollupService {
             RoundingMode rounding) {
         BigDecimal figure = figure(sheetRates, grade, claim, floor, rounding);
         return sheet == null ? figure
-                : sheet.withLateCharge(figure, claim.getDate(), claim.getStatus().isOpen(), rounding);
+                : sheet.withLateCharge(figure, claim.getDueBy(), claim.getStatus().isOpen(), rounding);
     }
 
     /** How the claim's live figures round on the sheet (see {@link Sheet#roundingFor}). */

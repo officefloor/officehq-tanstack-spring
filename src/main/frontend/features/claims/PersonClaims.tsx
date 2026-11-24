@@ -2,13 +2,13 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { addClaim, changeClaimStatus, reassignClaim, claimDueCents, claimsKey, dueBy, isOverdue, updateClaim } from './claims';
+import { addClaim, changeClaimStatus, reassignClaim, claimDueCents, claimsKey, isOverdue, updateClaim } from './claims';
 import { useSheetToday } from '../sheet/sheet';
 import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
 import { usePeople, type GradeFrom } from '../people/people';
 import { periodOf, usePeriods } from '../periods/periods';
-import { roleOf, useFloorCents, useLateTerms, useRoles, useTerms } from '../settings/settings';
+import { roleOf, useFloorCents, useLateTerms, useRoles } from '../settings/settings';
 
 const EMPTY: ClaimInput = { amount: '', date: '', note: '', corrects: '' };
 
@@ -134,7 +134,6 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
   const roles = useRoles(sheetId).data;
   const steward = roleOf(roles, user) === 'steward';
   const due = claimDueCents(c, rates, grades, useFloorCents(sheetId), useLateTerms(sheetId));
-  const terms = useTerms(sheetId);
   const today = useSheetToday();
   // Why a steward rejects a PENDING claim.
   const [reason, setReason] = useState('');
@@ -176,8 +175,8 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       <span data-testid="claim-date">{c.date}</span>{' '}
       <span data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</span>{' '}
       <span data-testid="claim-due">{showDue(due)}</span>{' '}
-      <span data-testid="claim-due-by">{dueBy(c.date, terms)}</span>{' '}
-      <span data-testid="claim-overdue">{isOverdue(c, terms, today) ? 'yes' : 'no'}</span>{' '}
+      <span data-testid="claim-due-by">{c.dueBy}</span>{' '}
+      <span data-testid="claim-overdue">{isOverdue(c, today) ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-period">{periodOf(periods, c.date)?.name ?? ''}</span>{' '}
       <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}

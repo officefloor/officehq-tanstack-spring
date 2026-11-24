@@ -2,7 +2,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { liveClaims, usePeople } from '../people/people';
 import { fromCents, useRates } from '../rates/rates';
 import { useSheetToday } from '../sheet/sheet';
-import { useFloorCents, useLateTerms, useTerms } from '../settings/settings';
+import { useFloorCents, useLateTerms } from '../settings/settings';
 import { claimDueCents, claimed, overdue, personDueCents, useClaims } from './claims';
 
 // The sheet's totals: everyone's claims added up, and everyone's due-total added up (a person whose
@@ -20,9 +20,8 @@ function ClaimsRollup({ sheetId }: { sheetId: string }) {
     return due === undefined ? sum : sum + due;
   }, 0n);
   // The overdue claims that count, across everyone.
-  const terms = useTerms(sheetId);
   const grades = new Map(people.map((p) => [p.id, p.grades]));
-  const late = overdue(claims.filter((c) => grades.has(c.personId)), terms, today,
+  const late = overdue(claims.filter((c) => grades.has(c.personId)), today,
     (c) => claimDueCents(c, rates, grades.get(c.personId) ?? [], floor, lateTerms));
   return (
     <section data-testid="rollup">

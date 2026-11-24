@@ -8,7 +8,7 @@ import { useCurrentUser } from '../session/session';
 import { useSheetToday } from '../sheet/sheet';
 import { GRADES, addPatron, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, toggleHold, updatePerson, usePeople } from './people';
 import type { Person, PersonInput } from './people';
-import { useFloorCents, useLateTerms, useTerms } from '../settings/settings';
+import { useFloorCents, useLateTerms } from '../settings/settings';
 import { bulkOpenClaims, claimDueCents, claimed, claimsKey, overdue, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
 import type { BulkOpenResult, QuickAddInput } from '../claims/claims';
 import { PersonClaims } from '../claims/PersonClaims';
@@ -26,7 +26,6 @@ function People({ sheetId }: { sheetId: string }) {
   const rates = useRates(sheetId).data;
   const floor = useFloorCents(sheetId);
   const today = useSheetToday();
-  const terms = useTerms(sheetId);
   const lateTerms = useLateTerms(sheetId);
   const [editingId, setEditingId] = useSearchParam('editPerson', asNumber);
   const [form, setForm] = useState<PersonInput>(EMPTY);
@@ -205,7 +204,7 @@ function People({ sheetId }: { sheetId: string }) {
             // While held, the person's OPEN claims count in neither their claimed nor due-total.
             const live = liveClaims(own, [p]);
             // The due-total is the sum of the counted claims' rounded figures (see personDueCents).
-            const late = overdue(live, terms, today, (c) => claimDueCents(c, rates, p.grades, floor, lateTerms));
+            const late = overdue(live, today, (c) => claimDueCents(c, rates, p.grades, floor, lateTerms));
             return (
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>

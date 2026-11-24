@@ -60,7 +60,8 @@ public class ClaimService {
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note,
             String corrects) {
         corrects = correctsKey(corrects);
-        LocalDate today = sheets.lock(sheetId, user).getToday();
+        Sheet sheet = sheets.lock(sheetId, user);
+        LocalDate today = sheet.getToday();
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
@@ -68,6 +69,8 @@ public class ClaimService {
         requireNotRetiredOn(person, date != null ? date : today);
         requireCorrects(sheetId, personId, amount, corrects);
         Claim claim = new Claim(sheetId, personId, scaled(amount), date != null ? date : today, note(note));
+        // The due-by is fixed now, from the terms of the person's grade in force on the claim's date.
+        claim.setDueBy(claim.getDate().plusDays(sheet.termsFor(person.gradeOn(claim.getDate()))));
         claim.setCorrects(corrects);
         // The caller holds the sheet row locked, so list orders do not clash.
         claim.setListOrder(claims.maxListOrder(sheetId) + 1);
@@ -278,7 +281,7 @@ public class ClaimService {
                         .map(Rate::getPct)
                         .map(pct -> Sheet.liveDue(claim.getAmount(), pct, sheet.getFloor(), rounding))
                         .orElse(null);
-        return sheet.withLateCharge(figure, claim.getDate(), claim.getStatus().isOpen(), rounding);
+        return sheet.withLateCharge(figure, claim.getDueBy(), claim.getStatus().isOpen(), rounding);
     }
 
     private static String numbered(Claim claim) {

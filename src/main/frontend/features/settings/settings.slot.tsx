@@ -3,7 +3,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { rolesKey, setClerkLimit, setFloor, setLatePct, setPeriodNumberingFrom, setPolicyDate, setRole, setTerms, settingsKey, useRoles, useSettings } from './settings';
+import { GRADES } from '../people/people';
+import { rolesKey, setClerkLimit, setFloor, setGradeTerms, setLatePct, setPeriodNumberingFrom, setPolicyDate, setRole, setTerms, settingsKey, useRoles, useSettings } from './settings';
 
 // The sheet's settings (the clerk limit: the highest due a clerk may settle; blank for no limit;
 // and the floor: every live due is at least it) and the roles it gives user names (clerk, the default, or steward).
@@ -14,6 +15,8 @@ function Settings({ sheetId }: { sheetId: string }) {
   const [limit, setLimit] = useState('');
   const [floor, setFloorValue] = useState('');
   const [terms, setTermsValue] = useState('');
+  // The terms typed in per grade ('' or missing: not typed).
+  const [gradeTerms, setGradeTermsValue] = useState<Record<string, string>>({});
   const [latePct, setLatePctValue] = useState('');
   // The policy date typed in; null while untouched, when the field shows the date in force (so
   // clearing it is a change: blank sets the policy date back to the sheet's today).
@@ -27,22 +30,26 @@ function Settings({ sheetId }: { sheetId: string }) {
   // One save for the form: a floor, terms, late percent or policy date typed in is saved (with the
   // clerk limit when one is typed too); with none of them typed, the clerk limit is saved (blank: no limit).
   const save = useMutation({
-    mutationFn: async (f: { limit: string; floor: string; terms: string; latePct: string; policy: string | null; numbering: string | null }) => {
+    mutationFn: async (f: { limit: string; floor: string; terms: string; gradeTerms: Record<string, string>; latePct: string; policy: string | null; numbering: string | null }) => {
       const hasFloor = f.floor.trim() !== '';
       const hasTerms = f.terms.trim() !== '';
+      const typedGradeTerms = GRADES.filter((g) => (f.gradeTerms[g] ?? '').trim() !== '');
+      const hasGradeTerms = typedGradeTerms.length > 0;
       const hasLatePct = f.latePct.trim() !== '';
       const hasPolicy = f.policy !== null;
       const hasNumbering = f.numbering !== null;
-      if (!hasFloor && !hasTerms && !hasLatePct && !hasPolicy && !hasNumbering) return setClerkLimit(sheetId, f.limit, user);
+      if (!hasFloor && !hasTerms && !hasGradeTerms && !hasLatePct && !hasPolicy && !hasNumbering) return setClerkLimit(sheetId, f.limit, user);
       // Refuse a malformed value before saving anything, so a refused save writes nothing.
       if (hasFloor && !/^\d+(\.\d{1,2})?$/.test(f.floor.trim())) throw new Error('a floor is 0.00 or more with up to two decimals');
       if (hasTerms && !/^\d{1,5}$/.test(f.terms.trim())) throw new Error('terms are a whole number of days, 0 or more');
+      if (typedGradeTerms.some((g) => !/^\d{1,5}$/.test(f.gradeTerms[g].trim()))) throw new Error('terms are a whole number of days, 0 or more');
       if (hasLatePct && !/^\d{1,5}(\.\d{1,2})?$/.test(f.latePct.trim())) throw new Error('a late percent is 0.00 or more with up to two decimals');
       if (hasPolicy && f.policy!.trim() !== '' && !validDate(f.policy!.trim())) throw new Error('a policy date is blank or YYYY-MM-DD');
       if (hasNumbering && f.numbering!.trim() !== '' && !validDate(f.numbering!.trim())) throw new Error('a period-numbering-from date is blank or YYYY-MM-DD');
       if (f.limit.trim() !== '') await setClerkLimit(sheetId, f.limit, user);
       let saved = hasFloor ? await setFloor(sheetId, f.floor, user) : undefined;
       if (hasTerms) saved = await setTerms(sheetId, f.terms, user);
+      for (const g of typedGradeTerms) saved = await setGradeTerms(sheetId, g, f.gradeTerms[g], user);
       if (hasLatePct) saved = await setLatePct(sheetId, f.latePct, user);
       if (hasPolicy) saved = await setPolicyDate(sheetId, f.policy!, user);
       if (hasNumbering) saved = await setPeriodNumberingFrom(sheetId, f.numbering!, user);
@@ -53,6 +60,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       setLimit((v) => (v === f.limit ? '' : v));
       setFloorValue((v) => (v === f.floor ? '' : v));
       setTermsValue((v) => (v === f.terms ? '' : v));
+      setGradeTermsValue((v) => Object.fromEntries(Object.entries(v).filter(([g, t]) => t !== (f.gradeTerms[g] ?? ''))));
       setLatePctValue((v) => (v === f.latePct ? '' : v));
       setPolicy((v) => (v === f.policy ? null : v));
       setNumbering((v) => (v === f.numbering ? null : v));
@@ -68,7 +76,7 @@ function Settings({ sheetId }: { sheetId: string }) {
         data-testid="settings-form"
         onSubmit={(e) => {
           e.preventDefault();
-          const f = { limit, floor, terms, latePct, policy, numbering };
+          const f = { limit, floor, terms, gradeTerms, latePct, policy, numbering };
           const values = JSON.stringify(f);
           const prior = inFlight.current;
           if (prior && prior.values === values) return;
@@ -128,6 +136,29 @@ function Settings({ sheetId }: { sheetId: string }) {
         <span>
           In force: <span data-testid="setting-terms-current">{settings.data?.terms ?? ''}</span>
         </span>{' '}
+        {GRADES.map((g) => (
+          <span key={g}>
+            <label>
+              Terms for grade {g} (days; blank: the sheet's){' '}
+              <input
+                data-testid={`setting-terms-${g}`}
+                inputMode="numeric"
+                value={gradeTerms[g] ?? ''}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setGradeTermsValue((v) => ({ ...v, [g]: value }));
+                  save.reset();
+                }}
+              />
+            </label>{' '}
+            <span>
+              In force:{' '}
+              <span data-testid={`setting-terms-${g}-current`}>
+                {settings.data ? (settings.data.gradeTerms?.[g] ?? settings.data.terms) : ''}
+              </span>
+            </span>{' '}
+          </span>
+        ))}
         <label>
           Late percent{' '}
           <input
@@ -187,7 +218,7 @@ function Settings({ sheetId }: { sheetId: string }) {
         {save.isError && (
           <span data-testid="settings-error" role="alert">
             A clerk limit is blank (no limit) or an amount of 0.00 or more with up to two decimals; a
-            floor is an amount of 0.00 or more with up to two decimals; terms are a whole number of days, 0 or more; a late percent is 0.00 or more with up to two
+            floor is an amount of 0.00 or more with up to two decimals; terms (the sheet's or a grade's) are a whole number of days, 0 or more; a late percent is 0.00 or more with up to two
             decimals; a policy date is blank (the sheet's today) or a date YYYY-MM-DD; period numbering from is blank (off) or a date YYYY-MM-DD.
           </span>
         )}

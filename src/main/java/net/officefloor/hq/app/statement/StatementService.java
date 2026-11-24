@@ -73,7 +73,7 @@ public class StatementService {
                 anyFigure = true;
             }
             // The statement binds the figure; the late charge on top keeps following the sheet's today.
-            total = total.add(figure.map(f -> sheet.withLateCharge(f, claim.getDate(),
+            total = total.add(figure.map(f -> sheet.withLateCharge(f, claim.getDueBy(),
                     claim.getStatus().isOpen(), rounding)).orElse(BigDecimal.ZERO));
             claim.setStated(true);
             claim.setStatedDue(figure.orElse(null));

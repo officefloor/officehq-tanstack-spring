@@ -82,16 +82,25 @@ public class RoleService {
         return sheet;
     }
 
-    /** Sets the sheet's terms in days: a claim's due-by is its date plus them. Moves no due, so
-     *  no rollup lines follow. */
+    /** Sets the sheet's terms in days: a claim then created for a person whose grade has no terms
+     *  of its own is due by its date plus them. A claim's due-by is fixed when it is created, so
+     *  this moves no due and no rollup lines follow. */
     @Transactional
     public Sheet setTerms(String sheetId, String user, int terms) {
         Sheet sheet = sheets.lock(sheetId, user);
-        RollupService.Snapshot before = rollup.snapshot(sheetId);
         sheet.setTerms(terms);
         audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=terms value=" + terms);
-        // Terms move the due-by, so they may move an overdue claim's late charge.
-        rollup.recordMoves(sheetId, user, before);
+        return sheet;
+    }
+
+    /** Sets a grade's own terms in days: a claim then created for a person of that grade (on the
+     *  claim's date) is due by its date plus them. A claim's due-by is fixed when it is created, so
+     *  this moves no due. */
+    @Transactional
+    public Sheet setGradeTerms(String sheetId, String user, String grade, int terms) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        sheet.setGradeTerms(grade, terms);
+        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=terms-" + grade + " value=" + terms);
         return sheet;
     }
 

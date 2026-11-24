@@ -31,11 +31,11 @@ public class RoleController {
 
     /** The sheet's settings as the screen shows them: the clerk limit with two decimals (null: no limit). */
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, LocalDate policyDate,
-            LocalDate periodNumberingFrom) {
+            LocalDate periodNumberingFrom, java.util.Map<String, Integer> gradeTerms) {
         static SettingsView of(Sheet s) {
             return new SettingsView(s.getClerkLimit() == null ? null : s.getClerkLimit().setScale(2).toPlainString(),
                     s.getFloor().setScale(2).toPlainString(), s.getTerms(), s.getLatePct().setScale(2).toPlainString(),
-                    s.getPolicyDate(), s.getPeriodNumberingFrom());
+                    s.getPolicyDate(), s.getPeriodNumberingFrom(), new java.util.TreeMap<>(s.getGradeTerms()));
         }
     }
 
@@ -102,6 +102,15 @@ public class RoleController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid TermsRequest body) {
         return SettingsView.of(service.setTerms(sheetId, user.trim(), body.value()));
+    }
+
+    @PutMapping("/settings/terms/{grade}")
+    public SettingsView setGradeTerms(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid TermsRequest body) {
+        return SettingsView.of(service.setGradeTerms(sheetId, user.trim(), grade, body.value()));
     }
 
     @PutMapping("/settings/late-pct")

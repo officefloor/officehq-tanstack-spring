@@ -12,7 +12,9 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
   policyDate: string | null;
   /** Period numbering from (YYYY-MM-DD): claims opened on or after it are numbered within their
    *  period; null when blank (off). */
-  periodNumberingFrom: string | null };
+  periodNumberingFrom: string | null;
+  /** The terms set per grade, by grade; a grade not in it uses the sheet's terms. */
+  gradeTerms: Record<string, number> };
 
 /** The terms a sheet starts with: a claim's due-by is its date plus this many days. */
 export const DEFAULT_TERMS = 14;
@@ -45,6 +47,11 @@ export function setFloor(sheetId: string, value: string, user: string): Promise<
 
 export function setTerms(sheetId: string, value: string, user: string): Promise<Settings> {
   return putJson<Settings>(`${base(sheetId)}/settings/terms`, { value: Number(value.trim()) }, asUser(user));
+}
+
+/** Sets a grade's own terms in days. */
+export function setGradeTerms(sheetId: string, grade: string, value: string, user: string): Promise<Settings> {
+  return putJson<Settings>(`${base(sheetId)}/settings/terms/${encodeURIComponent(grade)}`, { value: Number(value.trim()) }, asUser(user));
 }
 
 export function setLatePct(sheetId: string, value: string, user: string): Promise<Settings> {
@@ -90,19 +97,13 @@ export function useFloorCents(sheetId: string): bigint {
   return hundredths(useSettings(sheetId).data?.floor ?? DEFAULT_FLOOR);
 }
 
-/** The sheet's terms in days (the starting terms until the settings are read). */
-export function useTerms(sheetId: string): number {
-  return useSettings(sheetId).data?.terms ?? DEFAULT_TERMS;
-}
-
-/** What an OPEN claim's late charge depends on: the terms, the sheet's today and the late percent
+/** What an OPEN claim's late charge depends on: the sheet's today and the late percent
  *  in hundredths (the starting values until the settings are read); and the rounding policy date
  *  in force (blank: the sheet's today). */
 export function useLateTerms(sheetId: string): LateTerms {
   const settings = useSettings(sheetId).data;
   const today = useSheetToday();
   return {
-    terms: settings?.terms ?? DEFAULT_TERMS,
     today,
     pct: hundredths(settings?.latePct ?? DEFAULT_LATE_PCT),
     policyDate: settings?.policyDate ?? today,

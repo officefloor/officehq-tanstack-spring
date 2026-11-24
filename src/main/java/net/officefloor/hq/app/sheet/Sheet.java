@@ -1,6 +1,11 @@
 package net.officefloor.hq.app.sheet;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -45,6 +50,13 @@ public class Sheet {
     private int terms = DEFAULT_TERMS;
 
     public static final int DEFAULT_TERMS = 14;
+
+    /** The terms set per grade; a grade without its own terms uses the sheet's terms. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "sheet_grade_terms", joinColumns = @JoinColumn(name = "sheet_id"))
+    @MapKeyColumn(name = "grade")
+    @Column(name = "terms_days", nullable = false)
+    private java.util.Map<String, Integer> gradeTerms = new java.util.TreeMap<>();
 
     /** The late percent (two decimals): an overdue claim's due gains this percent of its figure for
      *  every full 30 days it is overdue; starts at 0.00. */
@@ -97,6 +109,17 @@ public class Sheet {
 
     public void setTerms(int terms) { this.terms = terms; }
 
+    /** The terms set per grade, by grade (a grade not in it uses the sheet's terms). */
+    public java.util.Map<String, Integer> getGradeTerms() { return java.util.Collections.unmodifiableMap(gradeTerms); }
+
+    public void setGradeTerms(String grade, int terms) { gradeTerms.put(grade, terms); }
+
+    /** The terms for a grade: its own when set, else the sheet's. */
+    public int termsFor(String grade) {
+        Integer own = grade == null ? null : gradeTerms.get(grade);
+        return own != null ? own : terms;
+    }
+
     public BigDecimal getLatePct() { return latePct; }
 
     public void setLatePct(BigDecimal latePct) { this.latePct = latePct; }
@@ -117,20 +140,20 @@ public class Sheet {
         return date.isBefore(policy) ? java.math.RoundingMode.HALF_UP : java.math.RoundingMode.HALF_EVEN;
     }
 
-    /** Whether a claim dated {@code date} is overdue on this sheet's today, given it is OPEN: its
-     *  due-by (date plus the terms) is before today. */
-    public boolean isOverdue(LocalDate date) {
-        return date.plusDays(terms).isBefore(today);
+    /** Whether a claim whose due-by is {@code dueBy} is overdue on this sheet's today, given it is
+     *  OPEN: its due-by is before today. */
+    public boolean isOverdue(LocalDate dueBy) {
+        return dueBy.isBefore(today);
     }
 
-    /** The late charge on an OPEN claim dated {@code date} whose figure is {@code figure}: the late
+    /** The late charge on an OPEN claim due by {@code dueBy} whose figure is {@code figure}: the late
      *  percent of the figure for every full 30 days past its due-by up to today, rounded like a due
      *  (by {@code rounding}, two decimals). Zero when not overdue a full period; null when the figure is n/a. */
-    public BigDecimal lateCharge(BigDecimal figure, LocalDate date, java.math.RoundingMode rounding) {
+    public BigDecimal lateCharge(BigDecimal figure, LocalDate dueBy, java.math.RoundingMode rounding) {
         if (figure == null) {
             return null;
         }
-        long days = java.time.temporal.ChronoUnit.DAYS.between(date.plusDays(terms), today);
+        long days = java.time.temporal.ChronoUnit.DAYS.between(dueBy, today);
         long periods = days <= 0 ? 0 : days / LATE_PERIOD_DAYS;
         if (periods == 0 || latePct.signum() == 0) {
             return BigDecimal.ZERO.setScale(2);
@@ -140,12 +163,12 @@ public class Sheet {
     }
 
     /** A figure with the late charge on top when the claim is OPEN (null stays null: n/a). */
-    public BigDecimal withLateCharge(BigDecimal figure, LocalDate date, boolean open, java.math.RoundingMode rounding) {
+    public BigDecimal withLateCharge(BigDecimal figure, LocalDate dueBy, boolean open, java.math.RoundingMode rounding) {
         // A correction (a negative figure) takes no late charge.
         if (figure == null || !open || figure.signum() < 0) {
             return figure;
         }
-        return figure.add(lateCharge(figure, date, rounding)).setScale(2);
+        return figure.add(lateCharge(figure, dueBy, rounding)).setScale(2);
     }
 
     /** A claim's live due on an amount at a rate (percent): amount × rate ÷ 100, rounded by
