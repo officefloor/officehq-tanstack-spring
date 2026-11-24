@@ -22,7 +22,22 @@ public class Pool {
     @Column(name = "name", nullable = false)
     private String name;
 
+    /** Set on a crew's pool, which is not stored: it is made from the crew when the pools are listed. */
+    @jakarta.persistence.Transient
+    private boolean crew;
+
     protected Pool() {}
+
+    /** A crew as a pool (not stored): its id is the crew's id negated, so it never meets a stored pool's. */
+    public static Pool ofCrew(String sheetId, Long crewId, String name) {
+        Pool p = new Pool(sheetId, name);
+        p.id = -crewId;
+        p.crew = true;
+        return p;
+    }
+
+    /** Whether this is a crew's pool. */
+    public boolean isCrew() { return crew; }
 
     public Pool(String sheetId, String name) {
         this.sheetId = sheetId;

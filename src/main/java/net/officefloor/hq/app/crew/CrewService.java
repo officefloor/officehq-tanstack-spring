@@ -7,6 +7,7 @@ import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.pool.PoolRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -24,11 +25,13 @@ public class CrewService {
     private final CrewRepository crews;
     private final CrewMemberRepository members;
     private final PersonRepository people;
+    private final PoolRepository pools;
     private final SheetService sheets;
     private final Audit audit;
 
     public CrewService(CrewRepository crews, CrewMemberRepository members, PersonRepository people,
-                       SheetService sheets, Audit audit) {
+                       PoolRepository pools, SheetService sheets, Audit audit) {
+        this.pools = pools;
         this.crews = crews;
         this.members = members;
         this.people = people;
@@ -52,7 +55,7 @@ public class CrewService {
     }
 
     /** Adds a crew (name trimmed) led by a person of the sheet; refused (400) when the name is blank,
-     *  (404) for no such person and (409) when the name is taken. */
+     *  (404) for no such person and (409) when the name is taken by a crew or a pool. */
     @Transactional
     public Crew add(String sheetId, String user, String name, Long leadId) {
         String n = name == null ? "" : name.trim();
@@ -67,6 +70,9 @@ public class CrewService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         if (crews.existsBySheetIdAndName(sheetId, n)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "that crew already exists");
+        }
+        if (pools.existsBySheetIdAndName(sheetId, n)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a pool has that name");
         }
         Crew saved;
         try {

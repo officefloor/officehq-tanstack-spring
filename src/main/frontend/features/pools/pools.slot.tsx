@@ -52,6 +52,9 @@ function PoolRow({ sheetId, pool, people, pools }: { sheetId: string; pool: Pool
           </li>
         ))}
       </ul>
+      {pool.crew ? (
+        <em> (a crew: its lead and members, at equal shares)</em>
+      ) : (
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -75,7 +78,7 @@ function PoolRow({ sheetId, pool, people, pools }: { sheetId: string; pool: Pool
               {p.name}
             </option>
           ))}
-          {pools.map((p) => (
+          {pools.filter((p) => !p.crew).map((p) => (
             <option key={`pool-${p.id}`} value={`pool:${p.id}`}>
               {`pool:${p.name}`}
             </option>
@@ -123,6 +126,7 @@ function PoolRow({ sheetId, pool, people, pools }: { sheetId: string; pool: Pool
           </span>
         )}
       </form>
+      )}
     </li>
   );
 }
@@ -194,7 +198,7 @@ function Pools({ sheetId }: { sheetId: string }) {
         </button>
         {save.isError && (
           <span data-testid="pool-form-error" role="alert">
-            A pool name must not be blank or already taken.
+            A pool name must not be blank or already taken by a pool or a crew.
           </span>
         )}
       </form>

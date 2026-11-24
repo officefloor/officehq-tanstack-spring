@@ -58,6 +58,13 @@ public class PoolMember {
         return m;
     }
 
+    /** A crew's person as a member of the crew's pool (not stored): its id is the person's id negated. */
+    public static PoolMember ofCrew(String sheetId, Long poolId, Long personId, BigDecimal share) {
+        PoolMember m = new PoolMember(sheetId, poolId, personId, share);
+        m.id = -personId;
+        return m;
+    }
+
     public Long getId() { return id; }
 
     public Long getMemberPoolId() { return memberPoolId; }

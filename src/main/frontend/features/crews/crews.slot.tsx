@@ -7,6 +7,7 @@ import { useCurrentUser } from '../session/session';
 import { usePeople, type Person } from '../people/people';
 import { usePeopleDue } from '../people/due';
 import { fromCents } from '../rates/rates';
+import { poolsKey } from '../pools/pools';
 import { addCrew, addCrewMember, crewDueCents, crewsKey, useCrews, type Crew } from './crews';
 
 // One crew's row: its lead, its due-total, its members, and a person select to add a member. A
@@ -21,6 +22,8 @@ function CrewRow({ sheetId, crew, people, due }: { sheetId: string; crew: Crew; 
     mutationFn: (personId: string) => addCrewMember(sheetId, crew.id, personId === '' ? null : Number(personId), user),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: crewsKey(sheetId) });
+      // A crew is also a pool: its pool shows the new crew or member.
+      await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
     },
   });
 
@@ -89,6 +92,8 @@ function Crews({ sheetId }: { sheetId: string }) {
     onSuccess: async () => {
       setName('');
       await queryClient.invalidateQueries({ queryKey: crewsKey(sheetId) });
+      // A crew is also a pool: its pool shows the new crew or member.
+      await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
     },
   });
 
@@ -140,7 +145,7 @@ function Crews({ sheetId }: { sheetId: string }) {
         </button>
         {save.isError && (
           <span data-testid="crew-form-error" role="alert">
-            A crew needs a name not blank or already taken, and a lead.
+            A crew needs a name not blank or already taken by a crew or a pool, and a lead.
           </span>
         )}
       </form>

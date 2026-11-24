@@ -17,8 +17,10 @@ export type PoolMember = { id: number; personId: number | null; memberPoolId: nu
   from: string | null; to: string | null; active: boolean };
 
 /** One of the sheet's pools: a unique trimmed name, its members, the total of their counted
- *  shares, and whether that total is exactly 100.00. */
-export type Pool = { id: number; name: string; members: PoolMember[]; totalShare: string; balanced: boolean };
+ *  shares, and whether that total is exactly 100.00. A crew is also a pool (crew: true), after the
+ *  stored pools: its lead and members at equal shares; it takes no members here and is in no pool. */
+export type Pool = { id: number; name: string; members: PoolMember[]; totalShare: string; balanced: boolean;
+  crew: boolean };
 
 /** Under the sheet's key, so loading the sheet re-reads its pools. */
 export const poolsKey = (sheetId: string) => [...sheetKey(sheetId), 'pools'] as const;

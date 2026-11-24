@@ -14,6 +14,10 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.crew.Crew;
+import net.officefloor.hq.app.crew.CrewMember;
+import net.officefloor.hq.app.crew.CrewMemberRepository;
+import net.officefloor.hq.app.crew.CrewRepository;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -61,11 +65,15 @@ public class PoolService {
     private final PoolRepository pools;
     private final PoolMemberRepository members;
     private final PersonRepository people;
+    private final CrewRepository crews;
+    private final CrewMemberRepository crewMembers;
     private final SheetService sheets;
     private final Audit audit;
 
     public PoolService(PoolRepository pools, PoolMemberRepository members, PersonRepository people,
-                       SheetService sheets, Audit audit) {
+                       CrewRepository crews, CrewMemberRepository crewMembers, SheetService sheets, Audit audit) {
+        this.crews = crews;
+        this.crewMembers = crewMembers;
         this.pools = pools;
         this.members = members;
         this.people = people;
@@ -80,10 +88,11 @@ public class PoolService {
         LocalDate today = sheet.getToday();
         Map<Long, Person> byId = people.findBySheetIdOrderByPositionAscIdAsc(sheetId).stream()
                 .collect(Collectors.toMap(Person::getId, Function.identity()));
-        List<Pool> all = pools.findBySheetIdOrderByIdAsc(sheetId);
-        Map<Long, Pool> poolsById = all.stream().collect(Collectors.toMap(Pool::getId, Function.identity()));
+        List<Pool> all = new ArrayList<>(pools.findBySheetIdOrderByIdAsc(sheetId));
         Map<Long, List<PoolMember>> byPool = members.findBySheetIdOrderByIdAsc(sheetId).stream()
-                .collect(Collectors.groupingBy(PoolMember::getPoolId));
+                .collect(Collectors.groupingBy(PoolMember::getPoolId, HashMap::new, Collectors.toList()));
+        addCrewPools(sheetId, byId, all, byPool);
+        Map<Long, Pool> poolsById = all.stream().collect(Collectors.toMap(Pool::getId, Function.identity()));
         Map<Long, PoolLine> lines = new LinkedHashMap<>();
         Map<Long, Long> parentOf = new HashMap<>();
         for (Pool p : all) {
@@ -108,6 +117,45 @@ public class PoolService {
             }
         }
         return new ArrayList<>(out.values());
+    }
+
+    /** Each crew (whose lead is on the sheet) is also a pool, after the stored pools in the order the
+     *  crews were added: named as the crew, with the lead and then the members (in the order added) as
+     *  its members at equal shares, 100.00 split as patrons' shares are (each rounded half to even to
+     *  two decimals, the remainder on the lead). */
+    private void addCrewPools(String sheetId, Map<Long, Person> byId, List<Pool> all,
+                              Map<Long, List<PoolMember>> byPool) {
+        Map<Long, List<CrewMember>> byCrew = crewMembers.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .collect(Collectors.groupingBy(CrewMember::getCrewId));
+        for (Crew c : crews.findBySheetIdOrderByIdAsc(sheetId)) {
+            if (!byId.containsKey(c.getLeadPersonId())) {
+                continue;
+            }
+            List<Long> ids = new ArrayList<>();
+            ids.add(c.getLeadPersonId());
+            byCrew.getOrDefault(c.getId(), List.of()).stream().map(CrewMember::getPersonId)
+                    .filter(id -> byId.containsKey(id) && !ids.contains(id)).forEach(ids::add);
+            Pool pool = Pool.ofCrew(sheetId, c.getId(), c.getName());
+            List<BigDecimal> shares = equalShares(ids.size());
+            List<PoolMember> ms = new ArrayList<>();
+            for (int i = 0; i < ids.size(); i++) {
+                ms.add(PoolMember.ofCrew(sheetId, pool.getId(), ids.get(i), shares.get(i)));
+            }
+            all.add(pool);
+            byPool.put(pool.getId(), ms);
+        }
+    }
+
+    /** 100.00 split n ways: each share rounded half to even to two decimals, the remainder (100.00
+     *  less the shares added up) on the first. */
+    static List<BigDecimal> equalShares(int n) {
+        BigDecimal each = HUNDRED.divide(BigDecimal.valueOf(n), 2, RoundingMode.HALF_EVEN);
+        BigDecimal remainder = HUNDRED.subtract(each.multiply(BigDecimal.valueOf(n))).setScale(2);
+        List<BigDecimal> out = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            out.add(i == 0 ? each.add(remainder) : each);
+        }
+        return out;
     }
 
     /** Cuts the pool's pot among its members (when it has a pot and is balanced), then passes each
@@ -181,7 +229,8 @@ public class PoolService {
         return out;
     }
 
-    /** Adds a pool (name trimmed); refused (400) when blank and (409) when the name is taken. */
+    /** Adds a pool (name trimmed); refused (400) when blank and (409) when the name is taken by a pool
+     *  or a crew. */
     @Transactional
     public Pool add(String sheetId, String user, String name) {
         String n = name == null ? "" : name.trim();
@@ -191,6 +240,9 @@ public class PoolService {
         sheets.lock(sheetId, user);
         if (pools.existsBySheetIdAndName(sheetId, n)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "that pool already exists");
+        }
+        if (crews.existsBySheetIdAndName(sheetId, n)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a crew has that name");
         }
         Pool saved;
         try {
@@ -207,7 +259,8 @@ public class PoolService {
      *  in the pool, or the member pool is already a member of a pool, would contain itself through
      *  any chain, or would make a chain of pools more than three deep. The membership may carry a
      *  from-date and a to-date (yyyy-mm-dd, each optional); refused (400) for a bad date or a
-     *  to-date before the from-date. */
+     *  to-date before the from-date. A crew's pool takes no members here (its members are the crew's)
+     *  and is not a member of another pool: no such pool (404). */
     @Transactional
     public PoolMember addMember(String sheetId, String user, long poolId, Long personId, Long memberPoolId,
                                 String share, String from, String to) {
