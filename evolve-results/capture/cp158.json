@@ -1,0 +1,64 @@
+{
+  "checkpoint": 158,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp158_column-chooser",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Each user can choose which columns of the people list their screen shows: a checkbox per column\n(claimed, due-total, statement-count, stated-total, statement-date, overdue-count, overdue-total,\npatrons, backing, hold, retired, terms, contact, aliases), per user's screen. A column switched off has no cell on the screen at all; totals, the header, the summary and every other figure are\nunaffected.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nEach user can choose which columns of the people list their screen shows: a checkbox per column\n(claimed, due-total, statement-count, stated-total, statement-date, overdue-count, overdue-total,\npatrons, backing, hold, retired, terms, contact, aliases), per user's screen. A column switched off has no cell on the screen at all; totals, the header, the summary and every other figure are\nunaffected.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "cf67f20912251f1aae77aec40341091dbf38e1be",
+  "reset_sha": "",
+  "preagent_sha": "75af55aef849102b293e9a370670f2ba2aae1d7f",
+  "prev_sha": "75af55aef849102b293e9a370670f2ba2aae1d7f",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6384930000000001,
+    "input_tokens": 32,
+    "output_tokens": 9403,
+    "cache_read_tokens": 572085,
+    "cache_creation_tokens": 41986,
+    "num_turns": 16,
+    "duration_ms": 304911,
+    "duration_api_ms": 85697,
+    "model": "claude-opus-5-5",
+    "session_id": "9b9c594f-9672-429b-b1e5-690f82e636cc",
+    "stop_reason": "success",
+    "result_text": "The column chooser is in place, and all 4 acceptance tests pass under `bin/e2e`.\n\n**How it works**\n- Above the people list there is now one checkbox per column, `column-<id>`. A ticked box means the column is shown. A change is saved as soon as you click, and it applies to that user on every sheet, not just the one they're on.\n- When a column is switched off, its value cell and table heading are removed for that user only. Other users, the sheet totals, the page header, the summary and the audit file are unchanged. Choosing columns writes no audit record.\n\n**Things you might not expect**\n- **An extra \"excess\" checkbox.** The test switches off `excess` and expects that cell to disappear, but it isn't in the request's list. I added it.\n- **Action controls stay visible.** For hold, patrons, aliases and the three statement columns, the figure sits in the same cell as buttons and fields. Switching the column off removes the figure but leaves the controls, so users can still hold, add patrons, add aliases and take statements. If you want the whole cell gone, those controls would go with it.\n\n**Where the changes are**\n- **Database:** new migration `V85__user_hidden_column.sql` stores one row per user per column they've switched off.\n- **Server:** in `session/`, `UserHiddenColumn` with its repository, and `UserColumnsController` with `GET /api/session/columns` and `PUT /api/session/columns/{column}`. Each column is saved on its own, so quick clicks on different boxes can't overwrite each other.\n- **Front end:** the new `features/columns/columns.tsx`, and changes in `people.slot.tsx` to hide the cells and headings.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6384930000000001,
+        "num_turns": 16,
+        "duration_ms": 304911,
+        "duration_api_ms": 85697,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp158.agent.jsonl",
+  "agent_diff_file": "cp158.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
