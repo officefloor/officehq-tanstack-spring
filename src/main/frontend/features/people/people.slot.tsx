@@ -6,7 +6,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
-import { GRADES, addAlias, mergePerson, showAliases, addPatron, bulkGradePeople, backingCents, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, cancelStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
+import { GRADES, addAlias, mergePerson, showAliases, addPatron, bulkGradePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, cancelStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
 import type { BulkGradeResult, Person, PersonInput } from './people';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
 import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
@@ -319,9 +319,10 @@ function People({ sheetId }: { sheetId: string }) {
               </td>
               <td>
                 <span data-testid="person-patrons">
-                  {p.patronIds
-                    .map((id) => nameById.get(id) ?? '')
-                    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+                  {patronShares(p)
+                    .map((s) => ({ name: nameById.get(s.patronId) ?? '', share: s.share }))
+                    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+                    .map((s) => `${s.name} ${fromCents(s.share)}`)
                     .join(', ')}
                 </span>{' '}
                 <PersonPatronAdd sheetId={sheetId} person={p} people={people.data ?? []} />
