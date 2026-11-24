@@ -27,6 +27,8 @@ export type Person = {
   /** Their snapshot lines, oldest first: one per SNAPSHOT written for them when the sheet's today
    *  changed, with the day being left and their due-total then (null: n/a). */
   snapshots?: SnapshotLine[];
+  /** Their statements still standing (own and carried), oldest first by date, then as taken. */
+  statementLines?: StatementLine[];
   /** Whether they have any hold, whatever its dates. */
   held: boolean;
   /** Their holds, by from-date: while one covers a claim's date, their OPEN claims not bound by a
@@ -109,6 +111,9 @@ export function cancelStatement(sheetId: string, id: number, user: string): Prom
 }
 
 /** A snapshot line: the day being left (YYYY-MM-DD; null: no today yet) and the due-total then (null: n/a). */
+/** A statement still standing: its date and the due-total it recorded (null: n/a). */
+export type StatementLine = { date: string; dueTotal: string | null };
+
 export type SnapshotLine = { day: string | null; dueTotal: string | null };
 
 /** A past retirement: from its from-date to the day the person was unretired (YYYY-MM-DD). */

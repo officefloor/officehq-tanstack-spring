@@ -58,8 +58,8 @@ public class PersonService {
     }
 
     /** How many statements were taken for a person, and the last one (null when none). */
-    public record Statements(int count, Statement last) {
-        public static final Statements NONE = new Statements(0, null);
+    public record Statements(int count, Statement last, List<Statement> all) {
+        public static final Statements NONE = new Statements(0, null, List.of());
     }
 
     /** The statements taken on the sheet, by person id. */
@@ -71,7 +71,7 @@ public class PersonService {
         for (Statement s : statements.findBySheetIdOrderByIdAsc(sheetId)) {
             taken.computeIfAbsent(s.getPersonId(), k -> new ArrayList<>()).add(s);
         }
-        taken.forEach((id, list) -> byPerson.put(id, new Statements(list.size(), Statement.last(list).orElse(null))));
+        taken.forEach((id, list) -> byPerson.put(id, new Statements(list.size(), Statement.last(list).orElse(null), List.copyOf(list))));
         return byPerson;
     }
 

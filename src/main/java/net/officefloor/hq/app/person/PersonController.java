@@ -35,7 +35,8 @@ public class PersonController {
     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version, int statementCount,
             String statedTotal, LocalDate statementDate, boolean retired, LocalDate retiredFrom,
             List<RetirementView> retirements, boolean held, List<HoldView> holds, List<Long> patronIds, boolean watched, Integer terms, String contact,
-            List<String> aliases, boolean clashing, String origin, List<String> tags, List<SnapshotView> snapshots) {
+            List<String> aliases, boolean clashing, String origin, List<String> tags, List<SnapshotView> snapshots,
+            List<StatementLineView> statementLines) {
         static PersonView of(Person p, LocalDate today, Statements s, List<Long> patronIds, boolean watched,
                 List<String> aliases, boolean clashing) {
             Statement last = s.last();
@@ -46,7 +47,10 @@ public class PersonController {
                     p.getRetirements().stream().map(RetirementView::of).toList(), p.isHeld(), p.getHolds().stream().map(HoldView::of).toList(), patronIds, watched, p.getTerms(), p.getContact(),
                     aliases, clashing, p.getTransferredFrom(),
                     p.getTags().isEmpty() ? List.of() : List.of(p.getTags().split(",")),
-                    p.getSnapshots().stream().map(SnapshotView::of).toList());
+                    p.getSnapshots().stream().map(SnapshotView::of).toList(),
+                    s.all().stream()
+                            .sorted(java.util.Comparator.comparing(Statement::getTakenOn).thenComparing(Statement::getId))
+                            .map(StatementLineView::of).toList());
         }
 
         static PersonView of(Person p, LocalDate today) {
@@ -79,6 +83,15 @@ public class PersonController {
     public record SnapshotView(LocalDate day, String dueTotal) {
         static SnapshotView of(PersonSnapshot s) {
             return new SnapshotView(s.getDayLeft(),
+                    s.getDueTotal() == null ? null : s.getDueTotal().setScale(2).toPlainString());
+        }
+    }
+
+    /** A statement still standing for the person (their own or carried): its date and due-total
+     *  (null: n/a). Listed oldest first, by date, then in the order taken. */
+    public record StatementLineView(LocalDate date, String dueTotal) {
+        static StatementLineView of(Statement s) {
+            return new StatementLineView(s.getTakenOn(),
                     s.getDueTotal() == null ? null : s.getDueTotal().setScale(2).toPlainString());
         }
     }
