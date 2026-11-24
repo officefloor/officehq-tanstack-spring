@@ -1,0 +1,64 @@
+{
+  "checkpoint": 91,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp91_claim-comments",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A claim can be commented (a text entry and a button on the claim; an empty comment is refused\nwith an error on the claim). Each comment is kept with the user who wrote it and the sheet's today\nwhen it was written, shown on the claim in order as <user> on <date>: <text>, and written as\nCOMMENT_ADDED, naming the claim like every claim line and ending text=<text>. A viewer, an archived\nsheet and the as-of view refuse it like any change.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA claim can be commented (a text entry and a button on the claim; an empty comment is refused\nwith an error on the claim). Each comment is kept with the user who wrote it and the sheet's today\nwhen it was written, shown on the claim in order as <user> on <date>: <text>, and written as\nCOMMENT_ADDED, naming the claim like every claim line and ending text=<text>. A viewer, an archived\nsheet and the as-of view refuse it like any change.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "2bfd29af97b9d46dba04c9d7cce3479b66ac355b",
+  "reset_sha": "",
+  "preagent_sha": "eb6a77fec92cb1756020452fe7c06b9461a9f777",
+  "prev_sha": "eb6a77fec92cb1756020452fe7c06b9461a9f777",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.051776,
+    "input_tokens": 42,
+    "output_tokens": 10024,
+    "cache_read_tokens": 1089400,
+    "cache_creation_tokens": 79156,
+    "num_turns": 22,
+    "duration_ms": 309580,
+    "duration_api_ms": 95204,
+    "model": "claude-opus-5-5",
+    "session_id": "4ae0c931-eaea-4969-bffa-a7beb83c6ea1",
+    "stop_reason": "success",
+    "result_text": "Claims can now be commented, and `bin/e2e` passes all 4 tests (the comments test and three scenario tests).\n\n**What it does:**\n- Each claim has a comment box and a Comment button. Comments are listed on the claim in the order they were written, as `<user> on <date>: <text>`.\n- Each comment is stored with the user who wrote it and the sheet's today at that moment. Text is trimmed and kept to one line.\n- An empty or spaces-only comment is refused and shows the claim's error message. A comment can be added to a claim in any status (draft, open, settled, and so on).\n- Each comment writes one audit line, using the same claim fields as other claim events and ending with the text, e.g. `COMMENT_ADDED sheet=\u2026 by=uma person=Ada amount=10.00 date=2026-03-10 number=1 text=first`. A draft has no number, so its line has no `number=`.\n- Viewers, archived sheets and the as-of view refuse comments through the app's existing general checks, so I added nothing for them. Because the new table is keyed by sheet, the as-of view also shows comments as they stood on the chosen date.\n\n**Changes:**\n- `src/main/resources/db/migration/V56__claim_comment.sql`: new `claim_comment` table.\n- `ClaimComment.java` and `ClaimCommentRepository.java` (new, in the claim package): the stored comment.\n- `ClaimService.java`: a new `addComment` method, which also writes the audit line, plus methods that read the comment lines back.\n- `ClaimController.java`: a new endpoint, `POST /api/sheets/{sheetId}/claims/{id}/comments`. Every claim the server returns now includes its comments.\n- Front end: `claims.ts` and `PersonClaims.tsx` add the comment list, the text box, the button and the error message. The test reads them through `claim-comments-line`, `claim-comment-text` and `claim-comment-add`.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.051776,
+        "num_turns": 22,
+        "duration_ms": 309580,
+        "duration_api_ms": 95204,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp91.agent.jsonl",
+  "agent_diff_file": "cp91.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
