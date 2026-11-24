@@ -36,6 +36,10 @@ public class RateVersion {
     @Column(name = "to_date")
     private LocalDate toDate;
 
+    /** As {@link Rate#getForwardAfter}: set when this version was saved forward-only. */
+    @Column(name = "forward_after")
+    private Long forwardAfter;
+
     protected RateVersion() {}
 
     /** The rate's current value, kept as the version it is before being replaced. */
@@ -46,6 +50,19 @@ public class RateVersion {
         this.versionNo = rate.getVersionNo();
         this.pct = rate.getPct();
         this.toDate = rate.getToDate();
+        this.forwardAfter = rate.getForwardAfter();
+    }
+
+    public String getSheetId() { return sheetId; }
+
+    public Long getForwardAfter() { return forwardAfter; }
+
+    /** This version as a detached rate. */
+    public Rate asRate() {
+        Rate r = new Rate(sheetId, grade, fromDate, pct);
+        r.setToDate(toDate);
+        r.setForwardAfter(forwardAfter);
+        return r;
     }
 
     public Long getId() { return id; }

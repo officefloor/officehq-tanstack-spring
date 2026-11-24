@@ -32,11 +32,17 @@ public class RateController {
     /** A rate as the screen shows it: the percent with two decimals, the from-date (null when none). */
     /** {@code version}: the rate's version count (the one shown is always the newest). */
     /** {@code level}: 0 for the sheet's own rate, 1 for one it takes from its parent, and so on. */
-    public record RateView(String grade, String from, String to, String pct, int level, int version) {
+    /** {@code forwardAfter}: set on a forward-only rate, the highest claim id there was when it was
+     *  saved (it applies only to claims added with a higher one); null: it applies to every claim.
+     *  {@code earlier}: on a forward-only rate, its older versions, newest first, which the claims it
+     *  does not apply to take instead. */
+    public record RateView(String grade, String from, String to, String pct, int level, int version,
+            Long forwardAfter, List<RateView> earlier) {
         static RateView of(Rate r) {
             return new RateView(r.getGrade(), r.getFromDate() == null ? null : r.getFromDate().toString(),
                     r.getToDate() == null ? null : r.getToDate().toString(),
-                    r.getPct().setScale(2).toPlainString(), r.getLevel(), r.getVersionNo());
+                    r.getPct().setScale(2).toPlainString(), r.getLevel(), r.getVersionNo(), r.getForwardAfter(),
+                    r.getEarlier().stream().map(RateView::of).toList());
         }
     }
 

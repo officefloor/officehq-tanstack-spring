@@ -26,6 +26,9 @@ export function isOpen(c: { status: string }): boolean {
 export type Claim = {
   id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: string | null;
   settledDue: string | null; openedBy: string | null;
+  /** The id the claim was added with (a split carries its original's): a forward-only rate applies
+   *  to it only when this is above the rate's forwardAfter. */
+  addedSeq?: number | null;
   /** The number of the bulk settle batch that settled it (null: settled one at a time, or not settled). */
   settleBatch?: number | null;
   /** Who last edited it (null if never); like its opener, that user may not settle or approve it. */
@@ -317,7 +320,7 @@ function figureCents(c: Claim, rates: Rate[] | undefined, grades: GradeFrom[], l
   if (c.settledDue != null) return hundredths(c.settledDue);
   // A PENDING claim is not bound by a statement: it has its live figure.
   if (c.stated && c.status !== 'PENDING') return c.statedDue != null ? hundredths(c.statedDue) : undefined;
-  return dueCents(c.amount, rateOn(rates, gradeOn(grades, c.date), c.date), roundsHalfUp(c, late));
+  return dueCents(c.amount, rateOn(rates, gradeOn(grades, c.date), c.date, c.addedSeq ?? c.id), roundsHalfUp(c, late));
 }
 
 /** A claim's due in cents: the due fixed when it was settled, else the greater of the sheet's floor in

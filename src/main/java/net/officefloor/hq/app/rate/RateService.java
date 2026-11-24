@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -23,9 +24,11 @@ public class RateService {
     private final RateLogRepository log;
     private final RateChain chain;
     private final RateVersionRepository versions;
+    private final ClaimRepository claims;
 
     public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup,
-            RateLogRepository log, RateChain chain, RateVersionRepository versions) {
+            RateLogRepository log, RateChain chain, RateVersionRepository versions, ClaimRepository claims) {
+        this.claims = claims;
         this.versions = versions;
         this.chain = chain;
         this.log = log;
@@ -43,7 +46,9 @@ public class RateService {
     }
 
     /** Sets the grade's rate from the from-date (null: from the beginning of time) on the sheet,
-     *  through the to-date (null: no end), replacing the rate the grade had for that same from-date. */
+     *  through the to-date (null: no end), replacing the rate the grade had for that same from-date.
+     *  With a from-date on or after the sheet's today it is forward-only: it applies only to claims
+     *  added after it is saved, the claims already there keeping the rates that applied to them. */
     @Transactional
     public Rate set(String sheetId, String user, String grade, LocalDate from, LocalDate to, BigDecimal pct) {
         LocalDate today = sheets.load(sheetId, user).getToday();
@@ -59,6 +64,8 @@ public class RateService {
         }
         rate.setPct(scaled);
         rate.setToDate(to);
+        boolean forward = from != null && !from.isBefore(today);
+        rate.setForwardAfter(forward ? claims.maxId() : null);
         Rate saved;
         try {
             saved = rates.saveAndFlush(rate);

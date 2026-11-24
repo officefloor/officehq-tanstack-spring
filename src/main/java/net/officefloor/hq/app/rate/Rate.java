@@ -36,6 +36,17 @@ public class Rate {
     @Column(name = "to_date")
     private LocalDate toDate;
 
+    /** Set when the rate was saved forward-only (a from-date on or after the sheet's today): the
+     *  highest claim id there was then. It applies only to claims added after it (a higher added id);
+     *  null: it applies to every claim. */
+    @Column(name = "forward_after")
+    private Long forwardAfter;
+
+    /** The rate's older versions, newest first, as {@link RateChain} hands them out (never stored here):
+     *  a claim that a forward-only version does not apply to takes the newest older one that does. */
+    @jakarta.persistence.Transient
+    private java.util.List<Rate> earlier = java.util.List.of();
+
     /** The rate's version count: the newest version's number (1 for a rate never replaced). */
     @Column(name = "version_no", nullable = false)
     private int versionNo = 1;
@@ -79,7 +90,42 @@ public class Rate {
         copy.toDate = toDate;
         copy.versionNo = versionNo;
         copy.level = level;
+        copy.forwardAfter = forwardAfter;
+        copy.earlier = earlier.stream().map(e -> e.inherited(level)).toList();
         return copy;
+    }
+
+    /** A detached copy of the rate with these older versions (newest first). */
+    public Rate withEarlier(java.util.List<Rate> earlier) {
+        Rate copy = inherited(level);
+        copy.earlier = java.util.List.copyOf(earlier);
+        return copy;
+    }
+
+    public Long getForwardAfter() { return forwardAfter; }
+
+    public void setForwardAfter(Long forwardAfter) { this.forwardAfter = forwardAfter; }
+
+    public java.util.List<Rate> getEarlier() { return earlier; }
+
+    /** Whether this version applies to a claim added with {@code addedSeq} (null: no particular claim,
+     *  the rate in force regardless of when claims were added). */
+    public boolean appliesTo(Long addedSeq) {
+        return forwardAfter == null || addedSeq == null || addedSeq > forwardAfter;
+    }
+
+    /** The version of the rate that applies to a claim added with {@code addedSeq}: the newest that
+     *  applies to it (null: none does, so the rate does not apply to that claim at all). */
+    public Rate versionFor(Long addedSeq) {
+        if (appliesTo(addedSeq)) {
+            return this;
+        }
+        for (Rate e : earlier) {
+            if (e.appliesTo(addedSeq)) {
+                return e;
+            }
+        }
+        return null;
     }
 
     public int getVersionNo() { return versionNo; }

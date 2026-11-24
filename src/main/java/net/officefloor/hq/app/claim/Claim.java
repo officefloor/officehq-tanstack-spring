@@ -20,6 +20,11 @@ public class Claim {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** The id the claim was added with (a split carries its original's; a cloned sheet's copy keeps
+     *  it): a forward-only rate applies to it only when this is above the rate's forward-after. */
+    @Column(name = "added_seq")
+    private Long addedSeq;
+
     @Column(name = "sheet_id", nullable = false)
     private String sheetId;
 
@@ -144,6 +149,11 @@ public class Claim {
     }
 
     public Long getId() { return id; }
+
+    /** The id the claim was added with (see {@link #addedSeq}); its id when none is recorded. */
+    public Long getAddedSeq() { return addedSeq != null ? addedSeq : id; }
+
+    public void setAddedSeq(Long addedSeq) { this.addedSeq = addedSeq; }
 
     public String getSheetId() { return sheetId; }
 

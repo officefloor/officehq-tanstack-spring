@@ -25,10 +25,12 @@ public class RateChain {
 
     private final RateRepository rates;
     private final SheetRepository sheets;
+    private final RateVersionRepository versions;
 
-    public RateChain(RateRepository rates, SheetRepository sheets) {
+    public RateChain(RateRepository rates, SheetRepository sheets, RateVersionRepository versions) {
         this.rates = rates;
         this.sheets = sheets;
+        this.versions = versions;
     }
 
     /** The sheet's ancestors, nearest first, up to {@code max} of them (stopping at a sheet seen already). */
@@ -53,15 +55,38 @@ public class RateChain {
      *  their level; see {@link RollupService#rateOn}. */
     @Transactional(readOnly = true)
     public List<Rate> ratesFor(String sheetId) {
-        List<Rate> all = new ArrayList<>(rates.findBySheetIdOrdered(sheetId));
+        List<Rate> all = new ArrayList<>(withVersions(sheetId));
         int level = 1;
         for (String ancestor : ancestors(sheetId, LEVELS_UP)) {
-            for (Rate r : rates.findBySheetIdOrdered(ancestor)) {
+            for (Rate r : withVersions(ancestor)) {
                 all.add(r.inherited(level));
             }
             level++;
         }
         return all;
+    }
+
+    /** The sheet's own rates; one with a forward-only version comes as a detached copy carrying its
+     *  older versions (see {@link Rate#versionFor}). */
+    private List<Rate> withVersions(String sheetId) {
+        List<Rate> own = rates.findBySheetIdOrdered(sheetId);
+        if (own.stream().noneMatch(r -> r.getForwardAfter() != null)) {
+            return own;
+        }
+        List<RateVersion> older = versions.findBySheetIdOrderByVersionNoDescIdDesc(sheetId);
+        List<Rate> out = new ArrayList<>();
+        for (Rate r : own) {
+            if (r.getForwardAfter() == null) {
+                out.add(r);
+                continue;
+            }
+            List<Rate> earlier = older.stream()
+                    .filter(v -> v.getGrade().equals(r.getGrade())
+                            && java.util.Objects.equals(v.getFromDate(), r.getFromDate()))
+                    .map(RateVersion::asRate).toList();
+            out.add(r.withEarlier(earlier));
+        }
+        return out;
     }
 
     /** {@code own} (the sheet's rates, possibly as of a date) followed by its ancestors' current rates. */
@@ -76,5 +101,12 @@ public class RateChain {
     @Transactional(readOnly = true)
     public Optional<BigDecimal> inForce(String sheetId, String grade, LocalDate date) {
         return Optional.ofNullable(RollupService.rateOn(ratesFor(sheetId), grade, date));
+    }
+
+    /** As {@link #inForce(String, String, LocalDate)}, for a claim added with {@code addedSeq}: a
+     *  forward-only rate saved after the claim was added does not apply to it. */
+    @Transactional(readOnly = true)
+    public Optional<BigDecimal> inForce(String sheetId, String grade, LocalDate date, Long addedSeq) {
+        return Optional.ofNullable(RollupService.rateOn(ratesFor(sheetId), grade, date, addedSeq));
     }
 }

@@ -12,7 +12,22 @@ export type Rate = { grade: string; from: string | null; to: string | null; pct:
   level?: number;
   /** The rate's version count: setting it again for its grade and from-date keeps the value it
    *  replaces as an older version; the one shown (and in force) is always the newest. */
-  version?: number };
+  version?: number;
+  /** Set on a forward-only rate (saved with a from-date on or after the sheet's today): the highest
+   *  claim id there was when it was saved; it applies only to claims added with a higher one.
+   *  null (or missing): it applies to every claim. */
+  forwardAfter?: number | null;
+  /** On a forward-only rate, its older versions, newest first: a claim it does not apply to takes
+   *  the newest of them that does (none: the rate does not apply to that claim). */
+  earlier?: Rate[] };
+
+/** The version of a rate that applies to a claim added with {@code addedSeq} (undefined: no
+ *  particular claim, the rate in force regardless of when claims were added); undefined when none. */
+function versionFor(r: Rate, addedSeq: number | undefined): Rate | undefined {
+  const applies = (v: Rate) => v.forwardAfter == null || addedSeq === undefined || addedSeq > v.forwardAfter;
+  if (applies(r)) return r;
+  return (r.earlier ?? []).find(applies);
+}
 
 /** Under the sheet's key, so loading the sheet re-reads its rates. */
 export const ratesKey = (sheetId: string) => [...sheetKey(sheetId), 'rates'] as const;
@@ -59,23 +74,26 @@ export function useRates(sheetId: string) {
   });
 }
 
-/** A grade's rate in force on a date (YYYY-MM-DD): the one with the latest from-date on or before
+/** A grade's rate in force on a date (YYYY-MM-DD) — for a claim added with {@code addedSeq} when
+ *  given, a forward-only rate saved after it was added not counting (see versionFor): the one with the latest from-date on or before
  *  it, a rate with no from-date applying from the beginning of time; when that is none, or that
  *  rate's to-date is before the date, the one in force at the nearest level up the sheet chain;
  *  undefined (n/a) when no level has one. */
-export function rateOn(rates: Rate[] | undefined, grade: string, date: string): string | undefined {
+export function rateOn(rates: Rate[] | undefined, grade: string, date: string, addedSeq?: number): string | undefined {
   const levels = Math.max(0, ...(rates ?? []).map((r) => r.level ?? 0));
   for (let level = 0; level <= levels; level++) {
-    const pct = rateOnLevel(rates, level, grade, date);
+    const pct = rateOnLevel(rates, level, grade, date, addedSeq);
     if (pct !== undefined) return pct;
   }
   return undefined;
 }
 
-function rateOnLevel(rates: Rate[] | undefined, level: number, grade: string, date: string): string | undefined {
+function rateOnLevel(rates: Rate[] | undefined, level: number, grade: string, date: string,
+  addedSeq: number | undefined): string | undefined {
   let best: Rate | undefined;
-  for (const r of rates ?? []) {
-    if ((r.level ?? 0) !== level || r.grade !== grade || (r.from !== null && r.from > date)) continue;
+  for (const stored of rates ?? []) {
+    const r = versionFor(stored, addedSeq);
+    if (r === undefined || (stored.level ?? 0) !== level || r.grade !== grade || (r.from !== null && r.from > date)) continue;
     if (best === undefined || (best.from ?? '') < (r.from ?? '')) best = r;
   }
   if (best?.to != null && best.to < date) return undefined;

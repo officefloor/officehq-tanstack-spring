@@ -205,7 +205,8 @@ public class StatementService {
             } else if (bound) {
                 figure = boundThen.get(claim.getId());
             } else {
-                BigDecimal pct = RollupService.rateOn(ratesThen, person.gradeOn(claim.getDate(), asOf), claim.getDate());
+                BigDecimal pct = RollupService.rateOn(ratesThen, person.gradeOn(claim.getDate(), asOf), claim.getDate(),
+                        claim.getAddedSeq());
                 figure = pct == null ? null : Sheet.rateFigure(claim.getAmount(), pct, rounding);
             }
             if (figure != null) {
@@ -247,7 +248,17 @@ public class StatementService {
             }
             Rate rate = new Rate(sheetId, l.getGrade(), l.getFromDate(), l.getPct());
             rate.setToDate(l.getToDate());
-            byKey.put(l.getGrade() + "|" + l.getFromDate(), rate);
+            rate.setForwardAfter(l.getForwardAfter());
+            String key = l.getGrade() + "|" + l.getFromDate();
+            Rate replaced = byKey.get(key);
+            if (rate.getForwardAfter() != null && replaced != null) {
+                // A forward-only setting: the claims already there keep the versions before it.
+                List<Rate> earlier = new ArrayList<>();
+                earlier.add(replaced.withEarlier(List.of()));
+                earlier.addAll(replaced.getEarlier());
+                rate = rate.withEarlier(earlier);
+            }
+            byKey.put(key, rate);
         }
         return new ArrayList<>(byKey.values());
     }
@@ -274,7 +285,7 @@ public class StatementService {
         if (claim.isStated() && claim.getStatus() != ClaimStatus.PENDING) {
             return Optional.ofNullable(claim.getStatedDue());
         }
-        return rateChain.inForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
+        return rateChain.inForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate(), claim.getAddedSeq())
                 .map(pct -> Sheet.rateFigure(claim.getAmount(), pct, rounding));
     }
 }

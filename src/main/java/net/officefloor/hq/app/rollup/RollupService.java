@@ -286,7 +286,7 @@ public class RollupService {
         if (claim.isStated() && claim.getStatus() != ClaimStatus.PENDING) {
             return claim.getStatedDue();
         }
-        BigDecimal pct = rateOn(sheetRates, grade, claim.getDate());
+        BigDecimal pct = rateOn(sheetRates, grade, claim.getDate(), claim.getAddedSeq());
         return pct == null ? null
                 : Sheet.rateFigure(claim.getAmount(), pct, rounding);
     }
@@ -295,9 +295,16 @@ public class RollupService {
      *  before the date; with none on the sheet itself, the one in force at the nearest level up the
      *  sheet chain (see {@link Rate#getLevel}) that has one (none: null). */
     public static BigDecimal rateOn(List<Rate> sheetRates, String grade, LocalDate date) {
+        return rateOn(sheetRates, grade, date, null);
+    }
+
+    /** As {@link #rateOn(List, String, LocalDate)}, for a claim added with {@code addedSeq} (null: the
+     *  rate in force regardless of it): each rate counts at its newest version that applies to the
+     *  claim (see {@link Rate#versionFor}), and not at all when none does. */
+    public static BigDecimal rateOn(List<Rate> sheetRates, String grade, LocalDate date, Long addedSeq) {
         int levels = sheetRates.stream().mapToInt(Rate::getLevel).max().orElse(0);
         for (int level = 0; level <= levels; level++) {
-            BigDecimal pct = rateOnLevel(sheetRates, level, grade, date);
+            BigDecimal pct = rateOnLevel(sheetRates, level, grade, date, addedSeq);
             if (pct != null) {
                 return pct;
             }
@@ -305,10 +312,12 @@ public class RollupService {
         return null;
     }
 
-    private static BigDecimal rateOnLevel(List<Rate> sheetRates, int level, String grade, LocalDate date) {
+    private static BigDecimal rateOnLevel(List<Rate> sheetRates, int level, String grade, LocalDate date,
+            Long addedSeq) {
         Rate best = null;
-        for (Rate r : sheetRates) {
-            if (r.getLevel() != level || !r.getGrade().equals(grade)
+        for (Rate stored : sheetRates) {
+            Rate r = stored.versionFor(addedSeq);
+            if (r == null || stored.getLevel() != level || !r.getGrade().equals(grade)
                     || (r.getFromDate() != null && r.getFromDate().isAfter(date))) {
                 continue;
             }

@@ -142,6 +142,7 @@ public class ClaimService {
         // The caller holds the sheet row locked, so list orders do not clash.
         claim.setListOrder(claims.maxListOrder(sheetId) + 1);
         Claim saved = claims.saveAndFlush(claim);
+        saved.setAddedSeq(saved.getId());
         recordTagsUsed(sheetId, tags);
         log(sheet, user, saved);
         audit.recordChange(entry("CLAIM_ADDED", sheetId, user, person, saved)
@@ -946,6 +947,8 @@ public class ClaimService {
         split.setTags(original.getTags());
         // A split is judged by the original alone: it is a late entry when the original is.
         split.setLateEntry(original.isLateEntry());
+        // A split was already on the sheet: it keeps the rates that applied to its original.
+        split.setAddedSeq(original.getAddedSeq());
         // The caller holds the sheet row locked, so list orders do not clash.
         split.setListOrder(claims.maxListOrder(sheetId) + 1);
         Claim saved = claims.saveAndFlush(split);
@@ -1012,7 +1015,7 @@ public class ClaimService {
     private BigDecimal dueNow(Sheet sheet, Person person, Claim claim, boolean bound, boolean open) {
         RoundingMode rounding = sheet.roundingFor(roundingDate(sheet.getId(), claim));
         BigDecimal figure = bound && claim.isStated() ? claim.getStatedDue()
-                : rateChain.inForce(sheet.getId(), person.gradeOn(claim.getDate()), claim.getDate())
+                : rateChain.inForce(sheet.getId(), person.gradeOn(claim.getDate()), claim.getDate(), claim.getAddedSeq())
                         .map(pct -> Sheet.rateFigure(claim.getAmount(), pct, rounding))
                         .orElse(null);
         return sheet.liveDue(figure, claim.getDate(),

@@ -34,6 +34,9 @@ public class RateLog {
     @Column(name = "to_date")
     private LocalDate toDate;
 
+    @Column(name = "forward_after")
+    private Long forwardAfter;
+
     @Column(name = "recorded_on", nullable = false)
     private LocalDate recordedOn;
 
@@ -46,7 +49,10 @@ public class RateLog {
         this.fromDate = rate.getFromDate();
         this.toDate = rate.getToDate();
         this.recordedOn = recordedOn;
+        this.forwardAfter = rate.getForwardAfter();
     }
+
+    public Long getForwardAfter() { return forwardAfter; }
 
     public Long getId() { return id; }
 
