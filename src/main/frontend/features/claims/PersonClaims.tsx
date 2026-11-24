@@ -3,12 +3,14 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useCurrentUser } from '../session/session';
 import { addClaim, claimsKey, updateClaim } from './claims';
 import type { Claim, ClaimInput } from './claims';
+import { dueCents, showDue } from '../rates/rates';
 
 const EMPTY: ClaimInput = { amount: '', date: '', note: '' };
 
 // A person's claims, shown in their row: one form adds a claim, or, with a claim's editor open,
-// saves its changes. The claims are listed newest first.
-export function PersonClaims({ sheetId, personId, claims }: { sheetId: string; personId: number; claims: Claim[] }) {
+// saves its changes. The claims are listed newest first, each with its due at the person's grade's
+// rate (n/a when that grade has no rate).
+export function PersonClaims({ sheetId, personId, claims, rate }: { sheetId: string; personId: number; claims: Claim[]; rate: string | undefined }) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
   const [editingId, setEditingId] = useState<number | undefined>(undefined);
@@ -76,6 +78,7 @@ export function PersonClaims({ sheetId, personId, claims }: { sheetId: string; p
             <span data-testid="claim-amount">{c.amount}</span>{' '}
             <span data-testid="claim-date">{c.date}</span>{' '}
             <span data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</span>{' '}
+            <span data-testid="claim-due">{showDue(dueCents(c.amount, rate))}</span>{' '}
             <button type="button" data-testid="claim-edit" onClick={() => openEditor(c)}>
               Edit
             </button>
