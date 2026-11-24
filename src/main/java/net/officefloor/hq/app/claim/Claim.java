@@ -69,8 +69,8 @@ public class Claim {
     @Column(name = "list_order", nullable = false)
     private Long listOrder;
 
-    /** The claim's due-by: fixed when the claim is created (its date plus the terms of its person's
-     *  grade in force on its date); it does not move when the terms or the date change later. */
+    /** The claim's due-by: fixed when the claim is created (the terms-th business day after its
+     *  date, by the terms in force on its date and the sheet's holidays then); it does not move when the terms or the date change later. */
     @Column(name = "due_by", nullable = false)
     private LocalDate dueBy;
 

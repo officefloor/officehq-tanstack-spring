@@ -76,7 +76,7 @@ public class ClaimService {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
-        // A claim belongs to the period containing its due-by: its date plus the terms it gets now.
+        // A claim belongs to the period containing its due-by: the terms-th business day after its date.
         LocalDate claimDate = date != null ? date : today;
         LocalDate fixedDueBy = dueBy(sheet, person, claimDate);
         periods.requireOpenOn(sheetId, fixedDueBy);
@@ -761,13 +761,14 @@ public class ClaimService {
         return amount.setScale(2, RoundingMode.UNNECESSARY);
     }
 
-    /** A new claim's due-by: its date plus the first of the person's own terms, the terms of their
-     *  grade and the sheet's terms, each as in force on the date; when that falls on a holiday on the
-     *  sheet now, the next day that is not one. A holiday added later leaves it as it is. */
+    /** A new claim's due-by: the terms-th business day after its date (skipping Saturdays, Sundays
+     *  and the sheet's holidays now), the terms being the first of the person's own terms, the terms
+     *  of their grade and the sheet's terms, each as in force on the date. A holiday added later
+     *  leaves it as it is. */
     private LocalDate dueBy(Sheet sheet, Person person, LocalDate date) {
         Integer own = person.getTerms();
-        LocalDate due = date.plusDays(own != null ? own : sheet.termsFor(person.gradeOn(date), date));
-        return holidays.pastHolidays(sheet.getId(), due);
+        int terms = own != null ? own : sheet.termsFor(person.gradeOn(date), date);
+        return holidays.businessDayAfter(sheet.getId(), date, terms);
     }
 
     private static String note(String note) {

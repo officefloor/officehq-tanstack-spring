@@ -12,7 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-/** The sheet's holidays, and moving a due-by past them. */
+/** The sheet's holidays, and counting business days past them. */
 @Service
 public class HolidayService {
 
@@ -50,14 +50,31 @@ public class HolidayService {
         return saved;
     }
 
-    /** The date, or when it falls on one of the sheet's holidays, the next day that is not one. */
-    public LocalDate pastHolidays(String sheetId, LocalDate date) {
+    /** The {@code terms}-th business day after the date, by the sheet's holidays now (see
+     *  {@link #businessDayAfter(LocalDate, int, Set)}). */
+    public LocalDate businessDayAfter(String sheetId, LocalDate date, int terms) {
         Set<LocalDate> days = holidays.findBySheetIdOrderByDateAsc(sheetId).stream()
                 .map(Holiday::getDate).collect(Collectors.toSet());
+        return businessDayAfter(date, terms, days);
+    }
+
+    /** The {@code terms}-th business day after the date: counting forward from the day after it,
+     *  skipping every Saturday, Sunday and holiday. Terms of 0 give the date itself. */
+    public static LocalDate businessDayAfter(LocalDate date, int terms, Set<LocalDate> holidays) {
         LocalDate d = date;
-        while (days.contains(d)) {
+        int counted = 0;
+        while (counted < terms) {
             d = d.plusDays(1);
+            if (isBusinessDay(d, holidays)) {
+                counted++;
+            }
         }
         return d;
+    }
+
+    /** Whether the date is neither a Saturday, a Sunday nor one of the holidays. */
+    public static boolean isBusinessDay(LocalDate d, Set<LocalDate> holidays) {
+        java.time.DayOfWeek w = d.getDayOfWeek();
+        return w != java.time.DayOfWeek.SATURDAY && w != java.time.DayOfWeek.SUNDAY && !holidays.contains(d);
     }
 }
