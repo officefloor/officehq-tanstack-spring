@@ -1,0 +1,48 @@
+diff --git a/src/main/java/net/officefloor/hq/app/Audit.java b/src/main/java/net/officefloor/hq/app/Audit.java
+index 009abf23..c7902d64 100644
+--- a/src/main/java/net/officefloor/hq/app/Audit.java
++++ b/src/main/java/net/officefloor/hq/app/Audit.java
+@@ -26,7 +26,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
+ public class Audit {
+ 
+     /** Lines that only report figures a change moved: they never name a delegating steward. */
+-    private static final java.util.Set<String> REPORTS = java.util.Set.of("ROLLUP", "TOTALS", "ALERT");
++    private static final java.util.Set<String> REPORTS = java.util.Set.of("ROLLUP", "TOTALS", "ALERT", "SNAPSHOT");
+ 
+     private final Path file;
+     private final ObjectProvider<Delegations> delegations;
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index b907988f..1c4eaf09 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -181,6 +181,15 @@ public class RollupService {
+                 rounding(sheet, claim, sheetClaims));
+     }
+ 
++    /** Records one SNAPSHOT line per person, in list order, with their due-total as the snapshot
++     *  holds it (taken before a change of the sheet's today). */
++    public void recordSnapshot(String sheetId, String user, Snapshot before) {
++        for (Figures f : before.people().values()) {
++            audit.recordChange("SNAPSHOT sheet=" + sheetId + " by=" + user + " name=" + f.name()
++                    + " due-total=" + show(f.dueTotal()));
++        }
++    }
++
+     /** Records, after the change's own audit lines, how the change moved the sheet's figures. */
+     @Transactional
+     public void recordMoves(String sheetId, String user, Snapshot before) {
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 184b5d32..621a07a2 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -65,6 +65,10 @@ public class SheetService {
+     public Sheet setToday(String id, String user, LocalDate today) {
+         Sheet sheet = load(id, user);
+         RollupService.Snapshot before = rollup.snapshot(id);
++        if (!today.equals(sheet.getToday())) {
++            // Each person's due-total as it stood on the day being left, before anything else.
++            rollup.recordSnapshot(id, user, before);
++        }
+         sheet.setToday(today);
+         Sheet saved = sheets.saveAndFlush(sheet);
+         // What follows the new today (such as periods past their grace days closing) happens now.
