@@ -1,0 +1,64 @@
+{
+  "checkpoint": 35,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp35_numbering-per-period",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet gains a setting, period numbering from (a date; blank means off; SETTING_CHANGED\nkey=period-numbering-from value=<date>). While the setting is a date and the sheet's today is on\nor after it, a claim opened receives a number within its period: <period name>-<n>, counting from 1\nin each period, and a claim in no period is numbered X-<n> in its own sequence. Claims opened\nbefore that keep their sheet-wide numbers, and the sheet-wide sequence continues if the setting\nis cleared.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet gains a setting, period numbering from (a date; blank means off; SETTING_CHANGED\nkey=period-numbering-from value=<date>). While the setting is a date and the sheet's today is on\nor after it, a claim opened receives a number within its period: <period name>-<n>, counting from 1\nin each period, and a claim in no period is numbered X-<n> in its own sequence. Claims opened\nbefore that keep their sheet-wide numbers, and the sheet-wide sequence continues if the setting\nis cleared.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "c58ad91df63ca4befda0f8b0b750eccc13fcf4d1",
+  "reset_sha": "",
+  "preagent_sha": "144b5806c4026dd64dff3b88ebcbb013fe08bc24",
+  "prev_sha": "144b5806c4026dd64dff3b88ebcbb013fe08bc24",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.9368174,
+    "input_tokens": 34,
+    "output_tokens": 10214,
+    "cache_read_tokens": 820247,
+    "cache_creation_tokens": 71044,
+    "num_turns": 18,
+    "duration_ms": 198509,
+    "duration_api_ms": 97182,
+    "model": "claude-opus-5-5",
+    "session_id": "0f497857-099c-4381-8c6c-3b275d57004f",
+    "stop_reason": "success",
+    "result_text": "I added the \"period numbering from\" setting, and all 4 tests in `bin/e2e` pass.\n\n**What it does**\n- **The setting:** \"Period numbering from\" sits on the Settings form next to the rounding policy date. It takes a date or blank, which means off. Saving it writes `SETTING_CHANGED key=period-numbering-from value=<date>`, with an empty value when cleared.\n- **Numbering:** when a claim is opened and the setting is a date on or before the sheet's today, the claim is numbered within the period its date falls in, as `<period>-<n>`. A claim in no period gets `X-<n>`. Each period counts from 1. Otherwise the claim takes the next sheet-wide number. Numbers already given out never change, and the sheet-wide count carries on where it stopped once the setting is cleared.\n\n**Changes outside the request**\nClaim numbers are now text instead of whole numbers. The \"corrects\" field also had to accept text, because the tests correct a claim by naming `X-1`. A new database migration, `V26__period_numbering.sql`, changes both columns and adds the setting's column to the sheet.\n\n**Edge cases**\n- **How the next number is chosen:** the server takes the highest number already used with that prefix and adds 1. Two people can't get the same number, because the sheet's row is locked while a claim is opened.\n- **A period named \"X\":** its claims share one count with claims in no period. Without that, the two could produce the same number and the open would fail.\n- **Renamed periods:** a claim keeps the period name it was numbered under. If renaming periods is possible, later claims in that period start counting from 1 again under the new name.\n\nThe server changes are mainly in `ClaimService.java` and `RoleService.java`. The front end changes are in `settings.slot.tsx` and the claim type in `claims.ts`.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.9368174,
+        "num_turns": 18,
+        "duration_ms": 198509,
+        "duration_api_ms": 97182,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp35.agent.jsonl",
+  "agent_diff_file": "cp35.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
