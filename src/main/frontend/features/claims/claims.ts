@@ -89,6 +89,24 @@ export function claimDueCents(c: Claim, rates: Rate[] | undefined, grade: string
 }
 
 
+/** A claim's due-by (YYYY-MM-DD): its date plus the sheet's terms in days. */
+export function dueBy(date: string, terms: number): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + terms)).toISOString().slice(0, 10);
+}
+
+/** Whether a claim is overdue: OPEN, and its due-by is before the sheet's today. */
+export function isOverdue(c: Claim, terms: number, today: string): boolean {
+  return c.status === 'OPEN' && today !== '' && dueBy(c.date, terms) < today;
+}
+
+/** How many of the claims are overdue, and the sum of their dues in cents (a claim with no figure
+ *  is skipped). Pass only the claims that count (see liveClaims). */
+export function overdue(claims: Claim[], terms: number, today: string, dueOf: (c: Claim) => bigint | undefined): { count: number; cents: bigint } {
+  const late = claims.filter((c) => counts(c) && isOverdue(c, terms, today));
+  return { count: late.length, cents: late.reduce((sum, c) => sum + (dueOf(c) ?? 0n), 0n) };
+}
+
 /** A person's due-total in cents: the sum of their counted claims' already-rounded figures (a claim
  *  with no figure is skipped), 0 with nothing that counts. n/a when the grade has no rate in force
  *  on the sheet's today, unless a counted claim keeps a fixed figure (settled, or bound by a statement). */

@@ -6,7 +6,10 @@ import { hundredths } from '../rates/rates';
 
 /** The sheet's settings: the clerk limit with two decimals ("1.50"); null when there is no limit.
  *  The floor with two decimals: every live due is at least it. */
-export type Settings = { clerkLimit: string | null; floor: string };
+export type Settings = { clerkLimit: string | null; floor: string; terms: number };
+
+/** The terms a sheet starts with: a claim's due-by is its date plus this many days. */
+export const DEFAULT_TERMS = 14;
 
 /** The floor a sheet starts with. */
 export const DEFAULT_FLOOR = '1.00';
@@ -29,6 +32,10 @@ export function setClerkLimit(sheetId: string, value: string, user: string): Pro
 
 export function setFloor(sheetId: string, value: string, user: string): Promise<Settings> {
   return putJson<Settings>(`${base(sheetId)}/settings/floor`, { value: value.trim() }, asUser(user));
+}
+
+export function setTerms(sheetId: string, value: string, user: string): Promise<Settings> {
+  return putJson<Settings>(`${base(sheetId)}/settings/terms`, { value: Number(value.trim()) }, asUser(user));
 }
 
 export function setRole(sheetId: string, name: string, role: string, user: string): Promise<Role> {
@@ -56,6 +63,11 @@ export function useRoles(sheetId: string) {
 /** The sheet's floor in cents (the starting floor until the settings are read). */
 export function useFloorCents(sheetId: string): bigint {
   return hundredths(useSettings(sheetId).data?.floor ?? DEFAULT_FLOOR);
+}
+
+/** The sheet's terms in days (the starting terms until the settings are read). */
+export function useTerms(sheetId: string): number {
+  return useSettings(sheetId).data?.terms ?? DEFAULT_TERMS;
 }
 
 /** The role a user name has: clerk unless set otherwise. */

@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { addClaim, changeClaimStatus, claimDueCents, claimsKey, updateClaim } from './claims';
+import { addClaim, changeClaimStatus, claimDueCents, claimsKey, dueBy, isOverdue, updateClaim } from './claims';
+import { useSheetToday } from '../sheet/sheet';
 import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
 import { periodOf, usePeriods } from '../periods/periods';
 import { hundredths } from '../rates/rates';
-import { roleOf, useFloorCents, useRoles, useSettings } from '../settings/settings';
+import { roleOf, useFloorCents, useRoles, useSettings, useTerms } from '../settings/settings';
 
 const EMPTY: ClaimInput = { amount: '', date: '', note: '' };
 
@@ -119,6 +120,8 @@ function ClaimRow({ sheetId, claim: c, rates, grade, editing, onEdit, onCancel }
   const clerkLimit = useSettings(sheetId).data?.clerkLimit ?? null;
   const roles = useRoles(sheetId).data;
   const due = claimDueCents(c, rates, grade, useFloorCents(sheetId));
+  const terms = useTerms(sheetId);
+  const today = useSheetToday();
   const overLimit = clerkLimit !== null && due !== undefined && due > hundredths(clerkLimit)
     && roleOf(roles, user) !== 'steward';
   // Only a draft can be edited; pressing Edit on any other claim shows the row's error instead.
@@ -136,6 +139,8 @@ function ClaimRow({ sheetId, claim: c, rates, grade, editing, onEdit, onCancel }
       <span data-testid="claim-date">{c.date}</span>{' '}
       <span data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</span>{' '}
       <span data-testid="claim-due">{showDue(due)}</span>{' '}
+      <span data-testid="claim-due-by">{dueBy(c.date, terms)}</span>{' '}
+      <span data-testid="claim-overdue">{isOverdue(c, terms, today) ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-period">{periodOf(periods, c.date)?.name ?? ''}</span>{' '}
       <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}

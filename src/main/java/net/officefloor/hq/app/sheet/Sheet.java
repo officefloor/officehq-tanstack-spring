@@ -40,6 +40,12 @@ public class Sheet {
 
     public static final BigDecimal DEFAULT_FLOOR = new BigDecimal("1.00");
 
+    /** The terms: a claim's due-by is its date plus this many days; starts at 14. */
+    @Column(name = "terms_days", nullable = false)
+    private int terms = DEFAULT_TERMS;
+
+    public static final int DEFAULT_TERMS = 14;
+
     protected Sheet() {}
 
     public Sheet(String id, String createdBy, Instant createdAt, LocalDate today) {
@@ -66,6 +72,10 @@ public class Sheet {
     public BigDecimal getFloor() { return floor; }
 
     public void setFloor(BigDecimal floor) { this.floor = floor; }
+
+    public int getTerms() { return terms; }
+
+    public void setTerms(int terms) { this.terms = terms; }
 
     /** A claim's live due on an amount at a rate (percent): amount × rate ÷ 100, rounded half to
      *  even to two decimals, and at least the floor. */

@@ -82,6 +82,16 @@ public class RoleService {
         return sheet;
     }
 
+    /** Sets the sheet's terms in days: a claim's due-by is its date plus them. Moves no due, so
+     *  no rollup lines follow. */
+    @Transactional
+    public Sheet setTerms(String sheetId, String user, int terms) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        sheet.setTerms(terms);
+        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=terms value=" + terms);
+        return sheet;
+    }
+
     /** Refuses (409) a clerk settling a claim whose due is above the sheet's clerk limit. A due of
      *  n/a (null) is within any limit; a steward settles anything. */
     @Transactional

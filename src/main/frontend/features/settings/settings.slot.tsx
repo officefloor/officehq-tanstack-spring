@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { rolesKey, setClerkLimit, setFloor, setRole, settingsKey, useRoles, useSettings } from './settings';
+import { rolesKey, setClerkLimit, setFloor, setRole, setTerms, settingsKey, useRoles, useSettings } from './settings';
 
 // The sheet's settings (the clerk limit: the highest due a clerk may settle; blank for no limit;
 // and the floor: every live due is at least it) and the roles it gives user names (clerk, the default, or steward).
@@ -13,21 +13,28 @@ function Settings({ sheetId }: { sheetId: string }) {
   const settings = useSettings(sheetId);
   const [limit, setLimit] = useState('');
   const [floor, setFloorValue] = useState('');
+  const [terms, setTermsValue] = useState('');
   const submitOnce = useSubmitOnce();
 
-  // One save for the form: a floor typed in is saved (with the clerk limit when one is typed too);
-  // with no floor typed, the clerk limit is saved (blank: no limit).
+  // One save for the form: a floor or terms typed in is saved (with the clerk limit when one is
+  // typed too); with neither typed, the clerk limit is saved (blank: no limit).
   const save = useMutation({
-    mutationFn: async (f: { limit: string; floor: string }) => {
-      if (f.floor.trim() === '') return setClerkLimit(sheetId, f.limit, user);
-      // Refuse a malformed floor before saving anything, so a refused save writes nothing.
-      if (!/^\d+(\.\d{1,2})?$/.test(f.floor.trim())) throw new Error('a floor is 0.00 or more with up to two decimals');
+    mutationFn: async (f: { limit: string; floor: string; terms: string }) => {
+      const hasFloor = f.floor.trim() !== '';
+      const hasTerms = f.terms.trim() !== '';
+      if (!hasFloor && !hasTerms) return setClerkLimit(sheetId, f.limit, user);
+      // Refuse a malformed value before saving anything, so a refused save writes nothing.
+      if (hasFloor && !/^\d+(\.\d{1,2})?$/.test(f.floor.trim())) throw new Error('a floor is 0.00 or more with up to two decimals');
+      if (hasTerms && !/^\d{1,5}$/.test(f.terms.trim())) throw new Error('terms are a whole number of days, 0 or more');
       if (f.limit.trim() !== '') await setClerkLimit(sheetId, f.limit, user);
-      return setFloor(sheetId, f.floor, user);
+      let saved = hasFloor ? await setFloor(sheetId, f.floor, user) : undefined;
+      if (hasTerms) saved = await setTerms(sheetId, f.terms, user);
+      return saved;
     },
     onSuccess: async () => {
       setLimit('');
       setFloorValue('');
+      setTermsValue('');
       await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
     },
   });
@@ -41,7 +48,7 @@ function Settings({ sheetId }: { sheetId: string }) {
           e.preventDefault();
           submitOnce(() => {
             save.reset();
-            return save.mutateAsync({ limit, floor });
+            return save.mutateAsync({ limit, floor, terms });
           });
         }}
       >
@@ -75,13 +82,28 @@ function Settings({ sheetId }: { sheetId: string }) {
         <span>
           In force: <span data-testid="setting-floor-current">{settings.data?.floor ?? ''}</span>
         </span>{' '}
+        <label>
+          Terms (days){' '}
+          <input
+            data-testid="setting-terms"
+            inputMode="numeric"
+            value={terms}
+            onChange={(e) => {
+              setTermsValue(e.target.value);
+              save.reset();
+            }}
+          />
+        </label>{' '}
+        <span>
+          In force: <span data-testid="setting-terms-current">{settings.data?.terms ?? ''}</span>
+        </span>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
         {save.isError && (
           <span data-testid="settings-error" role="alert">
             A clerk limit is blank (no limit) or an amount of 0.00 or more with up to two decimals; a
-            floor is an amount of 0.00 or more with up to two decimals.
+            floor is an amount of 0.00 or more with up to two decimals; terms are a whole number of days, 0 or more.
           </span>
         )}
       </form>

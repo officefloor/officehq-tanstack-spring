@@ -3,6 +3,8 @@ package net.officefloor.hq.app.role;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -27,10 +29,10 @@ import org.springframework.web.bind.annotation.RestController;
 public class RoleController {
 
     /** The sheet's settings as the screen shows them: the clerk limit with two decimals (null: no limit). */
-    public record SettingsView(String clerkLimit, String floor) {
+    public record SettingsView(String clerkLimit, String floor, int terms) {
         static SettingsView of(Sheet s) {
             return new SettingsView(s.getClerkLimit() == null ? null : s.getClerkLimit().setScale(2).toPlainString(),
-                    s.getFloor().setScale(2).toPlainString());
+                    s.getFloor().setScale(2).toPlainString(), s.getTerms());
         }
     }
 
@@ -39,6 +41,9 @@ public class RoleController {
 
     /** A floor: 0.00 or more with up to two decimals. */
     public record FloorRequest(@NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value) {}
+
+    /** Terms: a whole number of days, 0 or more. */
+    public record TermsRequest(@NotNull @Min(0) @Max(36500) Integer value) {}
 
     public record RoleView(String user, String role) {
         static RoleView of(SheetRole r) {
@@ -77,6 +82,14 @@ public class RoleController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid FloorRequest body) {
         return SettingsView.of(service.setFloor(sheetId, user.trim(), body.value()));
+    }
+
+    @PutMapping("/settings/terms")
+    public SettingsView setTerms(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid TermsRequest body) {
+        return SettingsView.of(service.setTerms(sheetId, user.trim(), body.value()));
     }
 
     @GetMapping("/roles")
