@@ -6,7 +6,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
-import { GRADES, addAlias, mergePerson, transferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, takeStatement, cancelStatement, watchPerson, movePerson, addHold, updatePerson, usePeople, importPeople } from './people';
+import { GRADES, compareNames, addAlias, mergePerson, transferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, takeStatement, cancelStatement, watchPerson, movePerson, addHold, updatePerson, usePeople, importPeople } from './people';
 import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
 import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, tagsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
@@ -29,6 +29,12 @@ const showContact = (p: Person) => p.contact ?? '';
 
 /** The person's tags as the row and the editor show them: sorted, comma and space separated. */
 const showTags = (p: Person) => (p.tags ?? []).join(', ');
+
+/** The keys the list can be sorted by on the screen. */
+const SORT_KEYS = ['added', 'name', 'grade', 'due-total'] as const;
+type SortKey = (typeof SORT_KEYS)[number];
+const asSortKey = (raw: unknown): SortKey =>
+  (SORT_KEYS as readonly unknown[]).includes(raw) ? (raw as SortKey) : 'added';
 
 const EMPTY: PersonInput = { name: '', grade: 'A', gradeFrom: '', terms: '', contact: '', tags: '' };
 
@@ -53,6 +59,9 @@ function People({ sheetId }: { sheetId: string }) {
   const takeAction = (id: number, key: string) => setLastAction((m) => ({ ...m, [id]: key }));
   // Off when the screen is first opened; loading a sheet leaves it as it is.
   const [showRetired, setShowRetired] = useSearchParam('showRetired', asFlag);
+  // How this screen orders the list (added: list order). Only the screen's order changes: positions,
+  // rollups and every action taken in list order are left as they are.
+  const [sortBy, setSortBy] = useSearchParam('sortBy', asSortKey);
   // The claims selected (by their checkboxes) for a bulk action.
   const [selectedClaims, setSelectedClaims] = useState<ReadonlySet<number>>(new Set());
   const selectClaim = (id: number, on: boolean) =>
@@ -134,6 +143,20 @@ function People({ sheetId }: { sheetId: string }) {
     excessById.set(q.id, sum === undefined || due === undefined ? 0n : sum - due);
   }
   const shownGrade = (p: Person) => (today !== '' ? gradeOn(p.grades, today) : p.grade);
+
+  // The list as the screen shows it: sorted by the chosen key, equal keys keeping list order.
+  const sortedPeople = (list: Person[]): Person[] => {
+    if (sortBy === 'added') return list;
+    const cmp = (a: Person, b: Person): number => {
+      if (sortBy === 'name') return compareNames(a.name, b.name);
+      if (sortBy === 'grade') return shownGrade(a).localeCompare(shownGrade(b));
+      const x = dueById.get(a.id);
+      const y = dueById.get(b.id);
+      if (x === undefined || y === undefined) return x === y ? 0 : x === undefined ? 1 : -1;
+      return x < y ? -1 : x > y ? 1 : 0;
+    };
+    return list.map((p, i) => ({ p, i })).sort((a, b) => cmp(a.p, b.p) || a.i - b.i).map((e) => e.p);
+  };
 
   // Downloads everyone, retired included, in list order, with the figures as the list shows them.
   const exportPeople = () => {
@@ -251,6 +274,18 @@ function People({ sheetId }: { sheetId: string }) {
         />{' '}
         Show retired
       </label>{' '}
+      <label>
+        Sort by{' '}
+        <select
+          data-testid="sort-by"
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value === 'added' ? undefined : (e.target.value as SortKey))}
+        >
+          {SORT_KEYS.map((k) => (
+            <option key={k} value={k}>{k}</option>
+          ))}
+        </select>
+      </label>{' '}
       <button type="button" data-testid="export-people" onClick={exportPeople}>
         Export CSV
       </button>{' '}
@@ -306,7 +341,7 @@ function People({ sheetId }: { sheetId: string }) {
         <tbody>
           {(() => {
             const nameById = new Map((people.data ?? []).map((q) => [q.id, q.name]));
-            return (people.data ?? []).filter((p) => showRetired || !p.retired).map((p) => {
+            return sortedPeople((people.data ?? []).filter((p) => showRetired || !p.retired)).map((p) => {
             const own = (claims.data ?? []).filter((c) => c.personId === p.id);
             // While held, the person's OPEN claims count in neither their claimed nor due-total.
             const live = liveClaims(own, [p], today);
