@@ -127,6 +127,28 @@ public class Audit {
         return out;
     }
 
+    /**
+     * The lines about a person on the sheet they were transferred from, exactly as the file holds
+     * them, newest first: that sheet's lines naming them, up to and including the line recording
+     * their transfer to {@code toSheetId} (lines on that sheet after it are about someone else).
+     */
+    public synchronized java.util.List<String> linesBeforeTransfer(String fromSheetId, String toSheetId, String name) {
+        String wanted = name == null ? "" : name.strip().toLowerCase(java.util.Locale.ROOT);
+        if (wanted.isEmpty()) {
+            return java.util.List.of();
+        }
+        java.util.List<String> lines = linesFor(fromSheetId, name);
+        String event = "PERSON_TRANSFERRED";
+        String to = "to=" + toSheetId;
+        for (int i = 0; i < lines.size(); i++) {
+            String[] fields = lines.get(i).split(" ");
+            if (fields[0].equals(event) && java.util.Arrays.asList(fields).contains(to)) {
+                return lines.subList(i, lines.size());
+            }
+        }
+        return lines;
+    }
+
     /** Whether a record carries {@code name=} or {@code person=} with the given (normalised) name.
      *  A name may hold spaces: its value runs until the next {@code key=} field. */
     private static boolean namesPerson(String[] fields, String wanted) {

@@ -239,6 +239,7 @@ function People({ sheetId }: { sheetId: string }) {
           <tr>
             <th />
             <th>Name</th>
+            <th>From sheet</th>
             <th>Grade</th>
             <th>Terms</th>
             <th>Contact</th>
@@ -294,6 +295,7 @@ function People({ sheetId }: { sheetId: string }) {
                 />
               </td>
               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
+              <td data-testid="person-origin">{p.origin ?? ''}</td>
               <td data-testid="person-grade">{shownGrade(p)}</td>
               <td data-testid="person-terms">{showTerms(p)}</td>
               <td data-testid="person-contact">{showContact(p)}</td>
