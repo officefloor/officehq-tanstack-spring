@@ -113,9 +113,14 @@ public class PersonController {
     private final BulkGradeService bulkGrade;
     private final PersonMergeService merges;
     private final PersonTransferService transfers;
+    private final ImportPeopleService imports;
+
+    /** The import box: lines of name,grade,terms,contact, one person per line. */
+    public record ImportRequest(@NotNull @Size(max = 200000) String text) {}
 
     public PersonController(PersonService service, SheetService sheets, BulkGradeService bulkGrade,
-            PersonMergeService merges, PersonTransferService transfers) {
+            PersonMergeService merges, PersonTransferService transfers, ImportPeopleService imports) {
+        this.imports = imports;
         this.transfers = transfers;
         this.merges = merges;
         this.service = service;
@@ -133,6 +138,16 @@ public class PersonController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid BulkGradeRequest body) {
         return new BulkGradeResult(bulkGrade.grade(sheetId, user.trim(), body.ids(), body.grade(), body.from()));
+    }
+
+    /** Adds a person per imported line, in order, as the person form would, or none when any line
+     *  is refused. */
+    @PostMapping("/import")
+    public ImportPeopleService.Result importPeople(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid ImportRequest body) {
+        return imports.importPeople(sheetId, user.trim(), body.text());
     }
 
     @GetMapping

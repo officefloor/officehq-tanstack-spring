@@ -6,8 +6,8 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
-import { GRADES, addAlias, mergePerson, transferPerson, showAliases, addPatron, bulkGradePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, cancelStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
-import type { BulkGradeResult, Person, PersonInput } from './people';
+import { GRADES, addAlias, mergePerson, transferPerson, showAliases, addPatron, bulkGradePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, cancelStatement, watchPerson, addHold, updatePerson, usePeople, importPeople } from './people';
+import type { BulkGradeResult, ImportResult, Person, PersonInput } from './people';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
 import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
 import type { BulkOpenResult, BulkReassignResult, BulkSettleResult, PasteResult, QuickAddInput } from '../claims/claims';
@@ -215,6 +215,7 @@ function People({ sheetId }: { sheetId: string }) {
       </form>
       <QuickAdd sheetId={sheetId} />
       <PasteClaims sheetId={sheetId} />
+      <ImportPeople sheetId={sheetId} />
       <label>
         <input
           type="checkbox"
@@ -731,6 +732,65 @@ function PasteClaims({ sheetId }: { sheetId: string }) {
         <span data-testid="paste-error" role="alert">
           Nothing was added: every line needs a name on the sheet and an amount of 0.00 or more with up to two
           decimals, its due-by may not be in a closed period, and its date may not be after the person’s retirement.
+        </span>
+      )}
+    </form>
+  );
+}
+
+// The import box: lines of name,grade,terms,contact (terms and contact may be absent or blank) each
+// add a person, in order, as the person form would. The server checks every line with the form's
+// rules first (a name or contact repeated within the import is refused too): one bad line refuses
+// the whole import, showing the box's error. Shows how many were added; cleared while it runs.
+function ImportPeople({ sheetId }: { sheetId: string }) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const [text, setText] = useState('');
+  const run = useMutation({
+    mutationFn: (t: string) => importPeople(sheetId, t, user),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+      void queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+  });
+  const submitOnce = useSubmitOnce();
+  const result: ImportResult | undefined = run.isSuccess ? run.data : undefined;
+  return (
+    <form
+      data-testid="import-box"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submitOnce(() => {
+          run.reset();
+          return run.mutateAsync(text);
+        });
+      }}
+    >
+      <label>
+        Import people (name,grade,terms,contact per line){' '}
+        <textarea
+          data-testid="import-people"
+          rows={3}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            run.reset();
+          }}
+        />
+      </label>{' '}
+      <button type="submit" data-testid="import-submit" disabled={run.isPending}>
+        Import people
+      </button>
+      {result && (
+        <>
+          {' Added '}
+          <span data-testid="import-added">{result.added}</span>
+        </>
+      )}
+      {run.isError && (
+        <span data-testid="import-error" role="alert">
+          Nothing was imported: every line needs a name not already in use (nor repeated in the import), a grade
+          of A, B or C, terms (if any) of a whole number of days, and a contact (if any) not already in use.
         </span>
       )}
     </form>

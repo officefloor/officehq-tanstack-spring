@@ -227,3 +227,11 @@ export function bulkGradePeople(sheetId: string, ids: number[], grade: string, f
   return postJson<BulkGradeResult>(`${base(sheetId)}/grade`,
     { ids, grade, from: from.trim() === '' ? null : from.trim() }, asUser(user));
 }
+
+/** How many people an import added. */
+export type ImportResult = { added: number };
+
+/** Adds a person per pasted line (name,grade,terms,contact), in order, or none when any line is refused. */
+export function importPeople(sheetId: string, text: string, user: string): Promise<ImportResult> {
+  return postJson<ImportResult>(`${base(sheetId)}/import`, { text }, asUser(user));
+}
