@@ -5,7 +5,7 @@ import { useCurrentUser } from '../session/session';
 
 /** A sheet as the store holds it. `today` (YYYY-MM-DD) is the sheet's own today: every date
  *  decision and every default date on the sheet uses it, never the real clock. */
-export type Sheet = { id: string; today: string };
+export type Sheet = { id: string; today: string; archived: boolean };
 
 /** The active sheet id ('' when none is loaded). It lives in the URL, as `sheet`. */
 export function useSheetId(): [string, (id: string | undefined) => void] {
@@ -21,6 +21,10 @@ export function loadSheet(id: string, user: string): Promise<Sheet> {
 
 export function saveToday(id: string, today: string, user: string): Promise<Sheet> {
   return postJson<Sheet>(`/api/sheets/${encodeURIComponent(id)}/today`, { today }, asUser(user));
+}
+
+export function archiveSheet(id: string, user: string): Promise<Sheet> {
+  return postJson<Sheet>(`/api/sheets/${encodeURIComponent(id)}/archive`, {}, asUser(user));
 }
 
 /** The active sheet's today ('' when no sheet is loaded). Use this for every default date. */

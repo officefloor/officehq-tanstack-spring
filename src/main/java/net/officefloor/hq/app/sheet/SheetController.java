@@ -20,18 +20,20 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/sheets")
 public class SheetController {
 
-    public record SheetView(String id, LocalDate today) {
+    public record SheetView(String id, LocalDate today, boolean archived) {
         static SheetView of(Sheet sheet) {
-            return new SheetView(sheet.getId(), sheet.getToday());
+            return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived());
         }
     }
 
     public record TodayRequest(@NotNull LocalDate today) {}
 
     private final SheetService service;
+    private final SheetArchiveService archive;
 
-    public SheetController(SheetService service) {
+    public SheetController(SheetService service, SheetArchiveService archive) {
         this.service = service;
+        this.archive = archive;
     }
 
     @net.officefloor.hq.app.role.ViewerPasses
@@ -48,5 +50,13 @@ public class SheetController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid TodayRequest body) {
         return SheetView.of(service.setToday(id, user.trim(), body.today()));
+    }
+
+    /** Archives the sheet: only a steward may, and only once. */
+    @PostMapping("/{id}/archive")
+    public SheetView archive(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        return SheetView.of(archive.archive(id, user.trim()));
     }
 }

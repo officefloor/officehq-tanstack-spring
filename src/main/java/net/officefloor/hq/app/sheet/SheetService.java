@@ -74,6 +74,12 @@ public class SheetService {
         return saved;
     }
 
+    /** Whether the sheet is archived (a never-loaded id is not). */
+    @Transactional(readOnly = true)
+    public boolean isArchived(String id) {
+        return sheets.findById(id).map(Sheet::isArchived).orElse(false);
+    }
+
     private Sheet create(String id, String user) {
         try {
             // The only place the real clock is read: a new sheet's today starts as the real date.

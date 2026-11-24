@@ -6,7 +6,7 @@ import { useCurrentUser } from '../session/session';
 import { usePeople } from '../people/people';
 import { useClaims } from '../claims/claims';
 import { usePeriods } from '../periods/periods';
-import { loadSheet, saveToday, sheetKey, useSheet, useSheetId } from './sheet';
+import { archiveSheet, loadSheet, saveToday, sheetKey, useSheet, useSheetId } from './sheet';
 
 // Choose a sheet by typing its id and loading it. Loading an id (again) re-reads everything kept
 // for that sheet from the store; an id never loaded before starts an empty sheet.
@@ -39,7 +39,17 @@ function SheetChooser() {
     },
   });
 
+  // Archiving: a steward may; on an archived sheet every change is refused.
+  const archive = useMutation({
+    mutationFn: () => archiveSheet(sheet.data!.id, user),
+    onSuccess: async (saved) => {
+      queryClient.setQueryData(sheetKey(saved.id), saved);
+      await queryClient.invalidateQueries({ queryKey: sheetKey(saved.id) });
+    },
+  });
+
   const loadOnce = useSubmitOnce();
+  const archiveOnce = useSubmitOnce();
   const todayOnce = useSubmitOnce();
 
   if (!user) return <></>;
@@ -61,6 +71,7 @@ function SheetChooser() {
               setInput(e.target.value);
               load.reset();
               today.reset();
+              archive.reset();
             }}
           />
         </label>{' '}
@@ -68,13 +79,20 @@ function SheetChooser() {
           type="submit"
           data-testid="sheet-load"
           disabled={load.isPending}
-          onClick={() => today.reset()}
+          onClick={() => {
+            today.reset();
+            archive.reset();
+          }}
         >
           Load
         </button>
-        {(load.isError || today.isError) && (
+        {(load.isError || today.isError || archive.isError) && (
           <span data-testid="sheet-error" role="alert">
-            {today.isError ? 'That date cannot be set as today.' : 'That sheet id cannot be loaded.'}
+            {archive.isError
+              ? 'The sheet cannot be archived.'
+              : today.isError
+                ? 'That date cannot be set as today.'
+                : 'That sheet id cannot be loaded.'}
           </span>
         )}
       </form>
@@ -82,7 +100,23 @@ function SheetChooser() {
         <>
           <p>
             Sheet: <strong data-testid="sheet-current-id">{ready ? sheet.data.id : ''}</strong> — today{' '}
-            <strong data-testid="sheet-today">{sheet.data.today}</strong>
+            <strong data-testid="sheet-today">{sheet.data.today}</strong> — archived{' '}
+            <strong data-testid="sheet-archived">{sheet.data.archived ? 'yes' : 'no'}</strong>{' '}
+            <button
+              type="button"
+              data-testid="sheet-archive"
+              disabled={archive.isPending}
+              onClick={() =>
+                archiveOnce(() => {
+                  load.reset();
+                  today.reset();
+                  archive.reset();
+                  return archive.mutateAsync();
+                })
+              }
+            >
+              Archive
+            </button>
           </p>
           <form
             onSubmit={(e) => {
@@ -90,6 +124,7 @@ function SheetChooser() {
               todayOnce(() => {
                 load.reset();
                 today.reset();
+                archive.reset();
                 return today.mutateAsync(todayInput);
               });
             }}
@@ -103,6 +138,7 @@ function SheetChooser() {
                 onChange={(e) => {
                   setTodayInput(e.target.value);
                   today.reset();
+                  archive.reset();
                 }}
               />
             </label>{' '}

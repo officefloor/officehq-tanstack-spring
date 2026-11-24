@@ -108,6 +108,10 @@ public class Sheet {
     @Column(name = "period_numbering_from")
     private LocalDate periodNumberingFrom;
 
+    /** Whether the sheet is archived: everything on it stays visible and every change is refused. */
+    @Column(name = "archived", nullable = false)
+    private boolean archived;
+
     /** How many days make one late period. */
     public static final int LATE_PERIOD_DAYS = 30;
 
@@ -129,6 +133,10 @@ public class Sheet {
     public LocalDate getToday() { return today; }
 
     public void setToday(LocalDate today) { this.today = today; }
+
+    public boolean isArchived() { return archived; }
+
+    public void archive() { this.archived = true; }
 
     /** Records a setting's value from a date (null value: none), replacing the value it had
      *  recorded for that date. */

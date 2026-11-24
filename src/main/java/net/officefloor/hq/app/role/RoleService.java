@@ -243,6 +243,12 @@ public class RoleService {
         return SheetRole.VIEWER.equals(roleOf(sheetId, user));
     }
 
+    /** Whether the sheet is archived: every change on it is refused. */
+    @Transactional(readOnly = true)
+    public boolean isArchived(String sheetId) {
+        return sheets.isArchived(sheetId);
+    }
+
     /** Whether the named user is a steward of the sheet. */
     @Transactional
     public boolean isSteward(String sheetId, String user) {

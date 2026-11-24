@@ -30,8 +30,8 @@ public class BulkSettleService {
     /** Not one transaction: each claim is settled in its own (see ClaimService.changeStatus). */
     public Result settle(String sheetId, String user, Collection<Long> ids) {
         Set<Long> wanted = new HashSet<>(ids);
-        if (roles.isViewer(sheetId, user)) {
-            // A viewer changes nothing: every selected claim is refused.
+        if (roles.isViewer(sheetId, user) || roles.isArchived(sheetId)) {
+            // A viewer, or anyone on an archived sheet, changes nothing: every selected claim is refused.
             return new Result(0, wanted.size());
         }
         List<Claim> selected = claimService.list(sheetId, user).stream()
