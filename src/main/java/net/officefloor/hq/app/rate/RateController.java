@@ -30,12 +30,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class RateController {
 
     /** A rate as the screen shows it: the percent with two decimals, the from-date (null when none). */
+    /** {@code version}: the rate's version count (the one shown is always the newest). */
     /** {@code level}: 0 for the sheet's own rate, 1 for one it takes from its parent, and so on. */
-    public record RateView(String grade, String from, String to, String pct, int level) {
+    public record RateView(String grade, String from, String to, String pct, int level, int version) {
         static RateView of(Rate r) {
             return new RateView(r.getGrade(), r.getFromDate() == null ? null : r.getFromDate().toString(),
                     r.getToDate() == null ? null : r.getToDate().toString(),
-                    r.getPct().setScale(2).toPlainString(), r.getLevel());
+                    r.getPct().setScale(2).toPlainString(), r.getLevel(), r.getVersionNo());
         }
     }
 

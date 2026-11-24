@@ -106,7 +106,7 @@ public class SheetCloneService {
         for (String table : List.of("sheet_setting", "sheet_setting_log")) {
             copyAll(table, "sheet_id = ?", from, false, row -> row.put("SHEET_ID", to));
         }
-        for (String table : List.of("sheet_role", "delegation", "rate", "rate_log", "holiday", "void_reason",
+        for (String table : List.of("sheet_role", "delegation", "rate", "rate_version", "rate_log", "holiday", "void_reason",
                 "claim_template", "sheet_tag")) {
             copyAll(table, "sheet_id = ? ORDER BY id", from, true, row -> row.put("SHEET_ID", to));
         }

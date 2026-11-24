@@ -22,9 +22,11 @@ public class RateService {
     private final RollupService rollup;
     private final RateLogRepository log;
     private final RateChain chain;
+    private final RateVersionRepository versions;
 
     public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup,
-            RateLogRepository log, RateChain chain) {
+            RateLogRepository log, RateChain chain, RateVersionRepository versions) {
+        this.versions = versions;
         this.chain = chain;
         this.log = log;
         this.rates = rates;
@@ -47,8 +49,14 @@ public class RateService {
         LocalDate today = sheets.load(sheetId, user).getToday();
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         BigDecimal scaled = pct.setScale(2, RoundingMode.UNNECESSARY);
-        Rate rate = rates.findExact(sheetId, grade, from)
-                .orElseGet(() -> new Rate(sheetId, grade, from, scaled));
+        Rate rate = rates.findExact(sheetId, grade, from).orElse(null);
+        if (rate == null) {
+            rate = new Rate(sheetId, grade, from, scaled);
+        } else {
+            // The value replaced is kept as an older version; the new one is the newest.
+            versions.save(new RateVersion(rate));
+            rate.nextVersion();
+        }
         rate.setPct(scaled);
         rate.setToDate(to);
         Rate saved;

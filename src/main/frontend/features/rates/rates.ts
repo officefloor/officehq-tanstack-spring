@@ -9,7 +9,10 @@ import { sheetKey } from '../sheet/sheet';
 export type Rate = { grade: string; from: string | null; to: string | null; pct: string;
   /** How many levels up the sheet chain the rate comes from: 0 (or missing) for the sheet's own,
    *  1 for its parent's, and so on. */
-  level?: number };
+  level?: number;
+  /** The rate's version count: setting it again for its grade and from-date keeps the value it
+   *  replaces as an older version; the one shown (and in force) is always the newest. */
+  version?: number };
 
 /** Under the sheet's key, so loading the sheet re-reads its rates. */
 export const ratesKey = (sheetId: string) => [...sheetKey(sheetId), 'rates'] as const;

@@ -36,6 +36,10 @@ public class Rate {
     @Column(name = "to_date")
     private LocalDate toDate;
 
+    /** The rate's version count: the newest version's number (1 for a rate never replaced). */
+    @Column(name = "version_no", nullable = false)
+    private int versionNo = 1;
+
     /** How many levels up the sheet chain the rate comes from: 0 for the sheet's own, 1 for its
      *  parent's, and so on. Never stored: set on the detached copies {@link RateChain} hands out. */
     @jakarta.persistence.Transient
@@ -73,9 +77,15 @@ public class Rate {
     public Rate inherited(int level) {
         Rate copy = new Rate(sheetId, grade, fromDate, pct);
         copy.toDate = toDate;
+        copy.versionNo = versionNo;
         copy.level = level;
         return copy;
     }
+
+    public int getVersionNo() { return versionNo; }
+
+    /** Keeps the current value as an older version and makes the rate's next version the newest. */
+    public void nextVersion() { versionNo++; }
 
     public void setPct(BigDecimal pct) { this.pct = pct; }
 }
