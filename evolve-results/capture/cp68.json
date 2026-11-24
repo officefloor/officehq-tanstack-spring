@@ -1,0 +1,97 @@
+{
+  "checkpoint": 68,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp68_backing-recent-settled",
+  "phase": "early",
+  "type": "mutative",
+  "mutates": [
+    27,
+    29,
+    32,
+    39,
+    43,
+    45,
+    47,
+    49,
+    50,
+    53,
+    54,
+    58,
+    59,
+    60,
+    61
+  ],
+  "replaced_tests": [
+    "cp27_patrons-and-backing.spec.ts::patrons and backing",
+    "cp29_reopen-period.spec.ts::reopen period scenario 1",
+    "cp32_rounding-policy-date.spec.ts::rounding policy date scenario 1",
+    "cp39_claim-log.spec.ts::claim log scenario 2",
+    "cp43_cap.spec.ts::cap",
+    "cp45_bulk-settle.spec.ts::bulk settle scenario 2",
+    "cp47_person-period-figures.spec.ts::person period figures scenario 2",
+    "cp47_person-period-figures.spec.ts::person period figures scenario 3",
+    "cp49_paste-claims.spec.ts::paste claims scenario 3",
+    "cp50_deferred-claims.spec.ts::deferred claims scenario 1",
+    "cp53_permission-matrix.spec.ts::permission matrix scenario 2",
+    "cp54_viewer-role.spec.ts::viewer role scenario 3",
+    "cp58_watch-and-notify.spec.ts::watch and notify scenario 2",
+    "cp59_period-templates.spec.ts::period templates scenario 2",
+    "cp60_trimmed-totals.spec.ts::trimmed totals scenario 3",
+    "cp61_delegation.spec.ts::delegation scenario 1"
+  ],
+  "request": {
+    "spec": "Backing is now the sum of the patrons' settled figures over their SETTLED claims dated within the\n90 days up to and including the sheet's today (each at its frozen figure), 0.00 with none.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nBacking is now the sum of the patrons' settled figures over their SETTLED claims dated within the\n90 days up to and including the sheet's today (each at its frozen figure), 0.00 with none.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "d7bbf1aabb0da886f0b4863f066574fc92912645",
+  "reset_sha": "",
+  "preagent_sha": "1087bd29d757596ad59f0f753895adf9842d4b36",
+  "prev_sha": "1087bd29d757596ad59f0f753895adf9842d4b36",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.3689048000000001,
+    "input_tokens": 6,
+    "output_tokens": 597,
+    "cache_read_tokens": 76846,
+    "cache_creation_tokens": 1257,
+    "num_turns": 2,
+    "duration_ms": 6959,
+    "duration_api_ms": 39250,
+    "model": "claude-opus-5-5",
+    "session_id": "cc98d335-39d3-44b9-bba2-906559c335b8",
+    "stop_reason": "success",
+    "result_text": "Backing now follows the new rule, and all 4 acceptance tests pass in `bin/e2e`.\n\nA person's backing is the sum of their patrons' SETTLED claims dated within the 90 days up to and including the sheet's today, each at the figure fixed when it was settled. It shows 0.00 when there are none. So a voided claim drops out, and a settled claim stops counting once today moves more than 90 days past its date.\n\n- **Where it's calculated:** in the front end, as before. A new `backingCents` function in `features/people/people.ts` does the sum, and the `person-backing` cell in `people.slot.tsx` uses it instead of adding up the patrons' due-totals.\n- **The 90-day window:** it starts at today minus 89 days, which counts today as one of the 90 days. That matches how the existing 30-day \"active\" rule works, and it is what the test expects: with today at 2026-03-10, a claim dated 2025-12-11 counts and one dated 2025-12-01 doesn't.\n- **What didn't change:** nothing on the server, in the stored data or in the audit records. No backend code referred to backing.\n- **One out-of-date comment:** the migration `V22__person_patron.sql` still says backing is the patrons' due-totals added up. I left it alone because editing an applied migration usually breaks the database's checksum check.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.3689048000000001,
+        "num_turns": 2,
+        "duration_ms": 6959,
+        "duration_api_ms": 39250,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp68.agent.jsonl",
+  "agent_diff_file": "cp68.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
