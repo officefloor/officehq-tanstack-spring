@@ -13,6 +13,7 @@ import { bulkOpenClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, 
 import type { BulkOpenResult, BulkSettleResult, QuickAddInput } from '../claims/claims';
 import { PersonClaims } from '../claims/PersonClaims';
 import { fromCents, showDue, useRates } from '../rates/rates';
+import { personPeriodDueCents, usePeriods } from '../periods/periods';
 
 const EMPTY: PersonInput = { name: '', grade: 'A', gradeFrom: '' };
 
@@ -28,6 +29,7 @@ function People({ sheetId }: { sheetId: string }) {
   const cap = useCapCents(sheetId);
   const today = useSheetToday();
   const lateTerms = useLateTerms(sheetId);
+  const periods = usePeriods(sheetId).data ?? [];
   const [editingId, setEditingId] = useSearchParam('editPerson', asNumber);
   const [form, setForm] = useState<PersonInput>(EMPTY);
   // Off when the screen is first opened; loading a sheet leaves it as it is.
@@ -190,6 +192,9 @@ function People({ sheetId }: { sheetId: string }) {
             <th>Grade</th>
             <th>Claimed</th>
             <th>Due total</th>
+            {periods.map((pd) => (
+              <th key={pd.id}>Due {pd.name}</th>
+            ))}
             <th>Excess</th>
             <th>Overdue</th>
             <th>Overdue total</th>
@@ -219,6 +224,11 @@ function People({ sheetId }: { sheetId: string }) {
               <td data-testid="person-grade">{shownGrade(p)}</td>
               <td data-testid="person-claimed">{claimed(live)}</td>
               <td data-testid="person-due-total">{showDue(dueById.get(p.id))}</td>
+              {periods.map((pd) => (
+                <td key={pd.id} data-testid={`person-period-${pd.name}-due-total`}>
+                  {fromCents(personPeriodDueCents(pd, p, own, rates, floor, lateTerms))}
+                </td>
+              ))}
               <td data-testid="person-excess">{fromCents(excessById.get(p.id) ?? 0n)}</td>
               <td data-testid="person-overdue-count">{late.count}</td>
               <td data-testid="person-overdue-total">{fromCents(late.cents)}</td>

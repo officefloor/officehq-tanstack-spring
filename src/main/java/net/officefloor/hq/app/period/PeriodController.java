@@ -7,6 +7,8 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -23,10 +25,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class PeriodController {
 
     /** A period as the screen shows it: its name and its dates as YYYY-MM-DD. */
-    public record PeriodView(long id, String name, LocalDate from, LocalDate to, boolean closed, String closedTotal) {
+    public record PeriodView(long id, String name, LocalDate from, LocalDate to, boolean closed, String closedTotal,
+            Map<Long, String> personTotals) {
         static PeriodView of(Period p) {
+            Map<Long, String> byPerson = new TreeMap<>();
+            p.getPersonTotals().forEach((person, total) -> byPerson.put(person, total.setScale(2).toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(),
-                    p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString());
+                    p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), byPerson);
         }
     }
 

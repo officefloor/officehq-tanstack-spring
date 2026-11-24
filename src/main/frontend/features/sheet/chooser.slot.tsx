@@ -3,6 +3,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HomeTop } from '../../slots/defs/homeTop';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
+import { usePeople } from '../people/people';
+import { useClaims } from '../claims/claims';
+import { usePeriods } from '../periods/periods';
 import { loadSheet, saveToday, sheetKey, useSheet, useSheetId } from './sheet';
 
 // Choose a sheet by typing its id and loading it. Loading an id (again) re-reads everything kept
@@ -12,6 +15,10 @@ function SheetChooser() {
   const [, setSheetId] = useSheetId();
   const sheet = useSheet();
   const queryClient = useQueryClient();
+  // The loaded id shows once the sheet's people, claims and periods are first on screen, so a
+  // sheet that reads as loaded shows its rows.
+  const loadedId = sheet.data?.id ?? '';
+  const ready = [usePeople(loadedId), useClaims(loadedId), usePeriods(loadedId)].every((q) => q.data !== undefined);
   const [input, setInput] = useState('');
   const load = useMutation({
     mutationFn: (id: string) => loadSheet(id.trim(), user),
@@ -74,7 +81,7 @@ function SheetChooser() {
       {sheet.data && (
         <>
           <p>
-            Sheet: <strong data-testid="sheet-current-id">{sheet.data.id}</strong> — today{' '}
+            Sheet: <strong data-testid="sheet-current-id">{ready ? sheet.data.id : ''}</strong> — today{' '}
             <strong data-testid="sheet-today">{sheet.data.today}</strong>
           </p>
           <form

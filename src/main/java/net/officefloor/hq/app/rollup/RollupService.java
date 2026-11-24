@@ -110,32 +110,34 @@ public class RollupService {
         return new Snapshot(figures);
     }
 
-    /** The due of the sheet's counted claims dated from..to (both inclusive), each at its figure
-     *  (a claim with no figure skipped); as a period's due-total shows it. */
+    /** Every person's due-total for from..to (both inclusive): the due of their counted claims dated
+     *  in it, each at its figure (a claim with no figure skipped); by person id, everyone on the sheet. */
     @Transactional
-    public BigDecimal dueBetween(String sheetId, LocalDate from, LocalDate to) {
+    public Map<Long, BigDecimal> dueBetweenByPerson(String sheetId, LocalDate from, LocalDate to) {
         List<Rate> sheetRates = rates.findBySheetIdOrdered(sheetId);
         Sheet sheet = sheets.findById(sheetId).orElse(null);
         BigDecimal floor = sheet == null ? Sheet.DEFAULT_FLOOR : sheet.getFloor();
         Map<Long, Person> byId = new LinkedHashMap<>();
+        Map<Long, BigDecimal> dues = new LinkedHashMap<>();
         for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
             byId.put(person.getId(), person);
+            dues.put(person.getId(), ZERO);
         }
-        BigDecimal due = ZERO;
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
         for (Claim claim : sheetClaims) {
             Person person = byId.get(claim.getPersonId());
-            if (!claim.getStatus().counts() || claim.getDate().isBefore(from) || claim.getDate().isAfter(to)
-                    || (person != null && !person.countsLive(claim))) {
+            if (person == null || !claim.getStatus().counts() || claim.getDate().isBefore(from)
+                    || claim.getDate().isAfter(to) || !person.countsLive(claim)) {
                 continue;
             }
-            BigDecimal figure = person == null ? null : due(sheet, sheetRates, person.gradeOn(claim.getDate()), claim, floor,
+            BigDecimal figure = due(sheet, sheetRates, person.gradeOn(claim.getDate()), claim, floor,
                     rounding(sheet, claim, sheetClaims));
             if (figure != null) {
-                due = due.add(figure);
+                dues.merge(person.getId(), figure, BigDecimal::add);
             }
         }
-        return due.setScale(2);
+        dues.replaceAll((id, due) -> due.setScale(2));
+        return dues;
     }
 
     /** A claim's due as the screen shows it now (within the caller's transaction); null: n/a. */

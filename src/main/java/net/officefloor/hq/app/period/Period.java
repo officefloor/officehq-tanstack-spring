@@ -1,6 +1,11 @@
 package net.officefloor.hq.app.period;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -8,6 +13,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Map;
+import java.util.TreeMap;
 
 /** A sheet's period: a name unique on the sheet and a from and to date, both inclusive. Periods of
  *  a sheet never overlap, so a claim belongs to the one whose dates contain its date, or to none. */
@@ -39,6 +46,14 @@ public class Period {
     @Column(name = "closed_total", precision = 14, scale = 2)
     private BigDecimal closedTotal;
 
+    /** Each person's due-total for the period, fixed when it was closed (by person id); empty while
+     *  open. A person missing from it (added after the close) has 0.00. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "period_person_total", joinColumns = @JoinColumn(name = "period_id"))
+    @MapKeyColumn(name = "person_id")
+    @Column(name = "total", nullable = false, precision = 14, scale = 2)
+    private Map<Long, BigDecimal> personTotals = new TreeMap<>();
+
     protected Period() {}
 
     public Period(String sheetId, String name, LocalDate fromDate, LocalDate toDate) {
@@ -62,16 +77,21 @@ public class Period {
 
     public BigDecimal getClosedTotal() { return closedTotal; }
 
-    /** Closes the period, fixing its due-total. */
-    public void close(BigDecimal total) {
+    public Map<Long, BigDecimal> getPersonTotals() { return personTotals; }
+
+    /** Closes the period, fixing each person's due-total for it and its own: their sum. */
+    public void close(Map<Long, BigDecimal> byPerson) {
         this.closed = true;
-        this.closedTotal = total;
+        this.personTotals.clear();
+        this.personTotals.putAll(byPerson);
+        this.closedTotal = byPerson.values().stream().reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
     }
 
     /** Reopens the period: its due-total is live again. */
     public void reopen() {
         this.closed = false;
         this.closedTotal = null;
+        this.personTotals.clear();
     }
 
     /** Whether the date (inclusive) falls inside the period. */

@@ -9,7 +9,12 @@ import { claimDueCents, counts, type Claim, type LateTerms } from '../claims/cla
 /** A sheet's period as the store holds it: a name unique on the sheet, and a from and to date
  *  (YYYY-MM-DD), both inclusive. Periods never overlap. A closed period keeps the due-total fixed
  *  when it was closed (closedTotal), and no claim dated in it may change. */
-export type Period = { id: number; name: string; from: string; to: string; closed: boolean; closedTotal: string | null };
+export type Period = {
+  id: number; name: string; from: string; to: string; closed: boolean; closedTotal: string | null;
+  /** Each person's due-total for the period fixed when it was closed, by person id; empty while open.
+   *  A person missing from it (added after the close) has 0.00. */
+  personTotals: Record<string, string>;
+};
 /** What the period form submits; a blank from-date takes the sheet's today (decided by the server). */
 export type PeriodInput = { name: string; from: string; to: string };
 
@@ -49,17 +54,27 @@ export function periodOf(periods: Period[] | undefined, date: string): Period | 
   return (periods ?? []).find((p) => p.from <= date && date <= p.to);
 }
 
-/** A period's due-total in cents: once closed, the total fixed when it was closed; else the due of
- *  the counted (OPEN and SETTLED) live claims dated in it, a claim with no figure skipped. */
+/** A person's due-total for the period in cents: once closed, the figure fixed for them when it was
+ *  closed (0 for a person added since); else the due of their counted (OPEN and SETTLED) live claims
+ *  dated in it, a claim with no figure skipped. */
+export function personPeriodDueCents(p: Period, person: Person, claims: Claim[], rates: Rate[] | undefined,
+  floor: bigint, lateTerms: LateTerms): bigint {
+  if (p.closed) {
+    const fixed = p.personTotals?.[String(person.id)];
+    return fixed == null ? 0n : hundredths(fixed);
+  }
+  return liveClaims(claims.filter((c) => c.personId === person.id), [person])
+    .filter((c) => counts(c) && p.from <= c.date && c.date <= p.to)
+    .reduce((sum, c) => {
+      const due = claimDueCents(c, rates, person.grades, floor, lateTerms);
+      return due === undefined ? sum : sum + due;
+    }, 0n);
+}
+
+/** A period's due-total in cents: the sum of the people's figures for it (see personPeriodDueCents);
+ *  once closed, the total fixed when it was closed, which is that sum. */
 export function periodDueCents(p: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined,
   floor: bigint, lateTerms: LateTerms): bigint {
   if (p.closed && p.closedTotal != null) return hundredths(p.closedTotal);
-  const gradesOf = new Map(people.map((q) => [q.id, q.grades]));
-  return liveClaims(claims, people)
-    .filter((c) => counts(c) && p.from <= c.date && c.date <= p.to)
-    .reduce((sum, c) => {
-      const grades = gradesOf.get(c.personId);
-      const due = grades === undefined ? undefined : claimDueCents(c, rates, grades, floor, lateTerms);
-      return due === undefined ? sum : sum + due;
-    }, 0n);
+  return people.reduce((sum, q) => sum + personPeriodDueCents(p, q, claims, rates, floor, lateTerms), 0n);
 }

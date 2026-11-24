@@ -67,8 +67,8 @@ public class PeriodService {
         return saved;
     }
 
-    /** Closes the period, fixing its due-total as it stands now: the due of the counted claims
-     *  dated in it. Refused when the period is already closed. */
+    /** Closes the period, fixing every person's due-total for it as it stands now (the due of their
+     *  counted claims dated in it) and the period's due-total: their sum. Refused when the period is already closed. */
     @Transactional
     public Period close(String sheetId, String user, long id) {
         // Holds the sheet row so no claim in the period changes while its total is fixed.
@@ -78,8 +78,8 @@ public class PeriodService {
         if (period.isClosed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the period is already closed");
         }
-        BigDecimal total = rollup.dueBetween(sheetId, period.getFromDate(), period.getToDate());
-        period.close(total);
+        period.close(rollup.dueBetweenByPerson(sheetId, period.getFromDate(), period.getToDate()));
+        BigDecimal total = period.getClosedTotal();
         Period saved = periods.saveAndFlush(period);
         audit.recordChange("PERIOD_CLOSED sheet=" + sheetId + " by=" + user + " period=" + saved.getName()
                 + " total=" + total.toPlainString());
