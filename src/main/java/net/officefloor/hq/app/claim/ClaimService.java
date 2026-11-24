@@ -62,6 +62,30 @@ public class ClaimService {
         return saved;
     }
 
+    /** Moves a claim to the given status, refusing (409) a change its current status does not allow. */
+    @Transactional
+    public Claim changeStatus(String sheetId, String user, long id, ClaimStatus next) {
+        sheets.load(sheetId, user);
+        Claim claim = claims.findForUpdate(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (!claim.getStatus().canBecome(next)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim cannot become " + next);
+        }
+        claim.setStatus(next);
+        Claim saved = claims.saveAndFlush(claim);
+        Person person = people.findByIdAndSheetId(saved.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        String event = switch (next) {
+            case OPEN -> "CLAIM_OPENED";
+            case SETTLED -> "CLAIM_SETTLED";
+            case VOID -> "CLAIM_VOIDED";
+            case DRAFT -> throw new IllegalStateException();
+        };
+        audit.recordChange(entry(event, sheetId, user, person, saved));
+        return saved;
+    }
+
     /** An audit record for a claim: the amount as the screen shows it, the date as yyyy-mm-dd. */
     private static String entry(String event, String sheetId, String user, Person person, Claim claim) {
         return event + " sheet=" + sheetId + " by=" + user + " person=" + person.getName()

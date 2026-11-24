@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useCurrentUser } from '../session/session';
-import { addClaim, claimsKey, updateClaim } from './claims';
-import type { Claim, ClaimInput } from './claims';
+import { addClaim, changeClaimStatus, claimsKey, updateClaim } from './claims';
+import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { dueCents, showDue } from '../rates/rates';
 
 const EMPTY: ClaimInput = { amount: '', date: '', note: '' };
@@ -74,22 +74,83 @@ export function PersonClaims({ sheetId, personId, claims, rate }: { sheetId: str
       </form>
       <ul data-testid="claim-list">
         {claims.map((c) => (
-          <li key={c.id} data-testid={`claim-row-${c.id}`}>
-            <span data-testid="claim-amount">{c.amount}</span>{' '}
-            <span data-testid="claim-date">{c.date}</span>{' '}
-            <span data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</span>{' '}
-            <span data-testid="claim-due">{showDue(dueCents(c.amount, rate))}</span>{' '}
-            <button type="button" data-testid="claim-edit" onClick={() => openEditor(c)}>
-              Edit
-            </button>
-            {editingId === c.id && (
-              <button type="button" data-testid="claim-cancel" onClick={cancel}>
-                Cancel
-              </button>
-            )}
-          </li>
+          <ClaimRow
+            key={c.id}
+            sheetId={sheetId}
+            claim={c}
+            rate={rate}
+            editing={editingId === c.id}
+            onEdit={() => openEditor(c)}
+            onCancel={cancel}
+          />
         ))}
       </ul>
     </div>
+  );
+}
+
+const ACTIONS: { action: ClaimAction; label: string }[] = [
+  { action: 'open', label: 'Open' },
+  { action: 'settle', label: 'Settle' },
+  { action: 'void', label: 'Void' },
+];
+
+// One claim: its values, its status, and the buttons that move it on. Every button is offered; the
+// server refuses a change the claim's status does not allow, and the row shows the error until the
+// next action on it.
+function ClaimRow({ sheetId, claim: c, rate, editing, onEdit, onCancel }: {
+  sheetId: string; claim: Claim; rate: string | undefined; editing: boolean; onEdit: () => void; onCancel: () => void;
+}) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const status = useMutation({
+    mutationFn: (action: ClaimAction) => changeClaimStatus(sheetId, c.id, action, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+  });
+
+  return (
+    <li data-testid={`claim-row-${c.id}`}>
+      <span data-testid="claim-amount">{c.amount}</span>{' '}
+      <span data-testid="claim-date">{c.date}</span>{' '}
+      <span data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</span>{' '}
+      <span data-testid="claim-due">{showDue(dueCents(c.amount, rate))}</span>{' '}
+      <span data-testid="claim-status">{c.status}</span>{' '}
+      <button
+        type="button"
+        data-testid="claim-edit"
+        onClick={() => {
+          status.reset();
+          onEdit();
+        }}
+      >
+        Edit
+      </button>
+      {editing && (
+        <button type="button" data-testid="claim-cancel" onClick={onCancel}>
+          Cancel
+        </button>
+      )}{' '}
+      {ACTIONS.map(({ action, label }) => (
+        <button
+          key={action}
+          type="button"
+          data-testid={`claim-${action}`}
+          disabled={status.isPending}
+          onClick={() => {
+            status.reset();
+            status.mutate(action);
+          }}
+        >
+          {label}
+        </button>
+      ))}
+      {status.isError && (
+        <span data-testid="claim-error" role="alert">
+          A {c.status} claim cannot be changed that way.
+        </span>
+      )}
+    </li>
   );
 }

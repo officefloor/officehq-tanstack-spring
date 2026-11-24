@@ -20,17 +20,18 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The claims kept on a sheet: listing them, adding one for a person and editing one. */
+/** The claims kept on a sheet: listing them, adding one for a person, editing one
+ *  and moving one through its statuses. */
 @RestController
 @Validated
 @RequestMapping("/api/sheets/{sheetId}")
 public class ClaimController {
 
-    /** A claim as the screen shows it: the amount with two decimals, the date as YYYY-MM-DD. */
-    public record ClaimView(long id, long personId, String amount, LocalDate date, String note) {
+    /** A claim as the screen shows it: the amount with two decimals, the date as YYYY-MM-DD, its status. */
+    public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
-                    c.getDate(), c.getNote());
+                    c.getDate(), c.getNote(), c.getStatus());
         }
     }
 
@@ -70,5 +71,29 @@ public class ClaimController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid ClaimRequest body) {
         return ClaimView.of(service.update(sheetId, user.trim(), id, body.amount(), body.date(), body.note()));
+    }
+
+    @PostMapping("/claims/{id}/open")
+    public ClaimView open(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        return ClaimView.of(service.changeStatus(sheetId, user.trim(), id, ClaimStatus.OPEN));
+    }
+
+    @PostMapping("/claims/{id}/settle")
+    public ClaimView settle(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        return ClaimView.of(service.changeStatus(sheetId, user.trim(), id, ClaimStatus.SETTLED));
+    }
+
+    @PostMapping("/claims/{id}/void")
+    public ClaimView voidClaim(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        return ClaimView.of(service.changeStatus(sheetId, user.trim(), id, ClaimStatus.VOID));
     }
 }

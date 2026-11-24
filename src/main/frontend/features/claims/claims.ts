@@ -3,8 +3,13 @@ import { asUser, getJson, postJson, putJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
 import { sheetKey } from '../sheet/sheet';
 
+/** A claim's status: DRAFT when added, then OPEN, then SETTLED; a DRAFT or OPEN claim may be VOID. */
+export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
+/** A status change a claim's buttons ask for; the server refuses one its status does not allow. */
+export type ClaimAction = 'open' | 'settle' | 'void';
+
 /** A claim as the store holds it: the amount with two decimals, the date as YYYY-MM-DD. */
-export type Claim = { id: number; personId: number; amount: string; date: string; note: string };
+export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus };
 /** What the claim form submits; a blank date takes the sheet's today (decided by the server). */
 export type ClaimInput = { amount: string; date: string; note: string };
 
@@ -27,6 +32,15 @@ export function updateClaim(sheetId: string, id: number, c: ClaimInput, user: st
   return putJson<Claim>(`${sheetBase(sheetId)}/claims/${id}`, body(c), asUser(user));
 }
 
+export function changeClaimStatus(sheetId: string, id: number, action: ClaimAction, user: string): Promise<Claim> {
+  return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/${action}`, {}, asUser(user));
+}
+
+/** Whether a claim counts toward claimed, due-total and every total: only OPEN and SETTLED do. */
+export function counts(c: Claim): boolean {
+  return c.status === 'OPEN' || c.status === 'SETTLED';
+}
+
 /** Every claim on the sheet, newest first. */
 export function useClaims(sheetId: string) {
   const [user] = useCurrentUser();
@@ -42,7 +56,7 @@ function cents(amount: string): number {
   return Math.round(Number(amount) * 100);
 }
 
-/** The sum of these claims' amounts, with two decimals. */
+/** The sum of the counted (OPEN and SETTLED) claims' amounts, with two decimals. */
 export function claimed(claims: Claim[]): string {
-  return (claims.reduce((sum, c) => sum + cents(c.amount), 0) / 100).toFixed(2);
+  return (claims.filter(counts).reduce((sum, c) => sum + cents(c.amount), 0) / 100).toFixed(2);
 }
