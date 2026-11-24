@@ -198,27 +198,28 @@ export function lateCents(c: Claim, figure: bigint, late: LateTerms): bigint {
   return charge;
 }
 
-/** A claim's figure in cents: the figure its person's last statement bound it to, else live at the
- *  rate in force on the claim's date for the person's grade in force on that date, and at least the
- *  sheet's floor in force on the claim's date unless a correction (n/a without a rate). */
-function figureCents(c: Claim, rates: Rate[] | undefined, grades: GradeFrom[], floorOn: DatedCents, late: LateTerms): bigint | undefined {
+/** A claim's figure in cents: the due fixed when it was settled, else the rate figure its person's last
+ *  statement bound it to, else live at the rate in force on the claim's date for the person's grade in
+ *  force on that date (n/a without a rate). No floor: it is applied last (see claimDueCents). */
+function figureCents(c: Claim, rates: Rate[] | undefined, grades: GradeFrom[], late: LateTerms): bigint | undefined {
   if (c.settledDue != null) return hundredths(c.settledDue);
   // A PENDING claim is not bound by a statement: it has its live figure.
   if (c.stated && c.status !== 'PENDING') return c.statedDue != null ? hundredths(c.statedDue) : undefined;
-  const live = dueCents(c.amount, rateOn(rates, gradeOn(grades, c.date), c.date), roundsHalfUp(c, late));
-  // A correction (a negative amount) has no floor.
-  if (live === undefined) return undefined;
-  const floor = floorOn(c.date);
-  return live < floor && !c.amount.trim().startsWith('-') ? floor : live;
+  return dueCents(c.amount, rateOn(rates, gradeOn(grades, c.date), c.date), roundsHalfUp(c, late));
 }
 
-/** A claim's due in cents: the due fixed when it was settled, else its figure (see figureCents)
- *  with the late charge on top while it is OPEN and overdue. A statement binds only the figure;
- *  the charge keeps following the sheet's today. */
+/** A claim's due in cents: the due fixed when it was settled, else the greater of the sheet's floor in
+ *  force on the claim's date and its figure (see figureCents) with the late charge on top while it is
+ *  OPEN and overdue. A statement binds only the rate figure; the charge and the floor keep following
+ *  the sheet's today. A correction (a negative amount) has no floor and no late charge. */
 export function claimDueCents(c: Claim, rates: Rate[] | undefined, grades: GradeFrom[], floor: DatedCents, late: LateTerms): bigint | undefined {
   if (c.settledDue != null) return hundredths(c.settledDue);
-  const figure = figureCents(c, rates, grades, floor, late);
-  return figure === undefined ? undefined : figure + lateCents(c, figure, late);
+  const figure = figureCents(c, rates, grades, late);
+  if (figure === undefined) return undefined;
+  if (c.amount.trim().startsWith('-')) return figure;
+  const due = figure + lateCents(c, figure, late);
+  const min = floor(c.date);
+  return due < min ? min : due;
 }
 
 
@@ -245,6 +246,6 @@ export function cappedCents(due: bigint | undefined, cap: bigint | undefined): b
 export function personDueCents(own: Claim[], rates: Rate[] | undefined, grades: GradeFrom[], today: string, floor: DatedCents, late: LateTerms): bigint | undefined {
   const counted = own.filter(counts);
   if (rateOn(rates, gradeOn(grades, today), today) === undefined
-    && !counted.some((c) => figureCents(c, rates, grades, floor, late) !== undefined)) return undefined;
+    && !counted.some((c) => figureCents(c, rates, grades, late) !== undefined)) return undefined;
   return counted.reduce((sum, c) => sum + (claimDueCents(c, rates, grades, floor, late) ?? 0n), 0n);
 }

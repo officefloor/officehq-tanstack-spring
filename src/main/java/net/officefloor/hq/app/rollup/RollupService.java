@@ -213,15 +213,18 @@ public class RollupService {
         lines.forEach(audit::recordChange);
     }
 
-    /** A claim's due as the screen shows it: its figure, and on an OPEN claim the late charge the
-     *  sheet's today puts on top of it (never bound by a statement; frozen in when settled). */
+    /** A claim's due as the screen shows it: frozen when settled, else the greater of the floor in force on
+     *  its date and its figure plus, on an OPEN claim, the late charge the sheet's today puts on top of it
+     *  (the charge is never bound by a statement). A correction: its figure alone. */
     private static BigDecimal due(Sheet sheet, List<Rate> sheetRates, String grade, Claim claim,
             RoundingMode rounding) {
-        BigDecimal floor = sheet == null ? Sheet.DEFAULT_FLOOR : sheet.floorOn(claim.getDate());
-        BigDecimal figure = figure(sheetRates, grade, claim, floor, rounding);
-        return sheet == null ? figure
-                : sheet.withLateCharge(figure, claim.getDate(), claim.getDueBy(),
-                        claim.getStatus().isOpen() && !claim.isDeferredOn(sheet.getToday()), rounding);
+        BigDecimal figure = figure(sheetRates, grade, claim, rounding);
+        // A settled claim's due is frozen.
+        if (sheet == null || claim.getSettledDue() != null) {
+            return figure;
+        }
+        return sheet.liveDue(figure, claim.getDate(), claim.getDueBy(),
+                claim.getStatus().isOpen() && !claim.isDeferredOn(sheet.getToday()), claim.isCorrection(), rounding);
     }
 
     /** How the claim's live figures round on the sheet (see {@link Sheet#roundingFor}). */
@@ -232,7 +235,7 @@ public class RollupService {
     /** A claim's figure: fixed when settled, bound when stated (unless PENDING), else live at the rate in force on its
      *  date for the person's grade in
      *  force on its date (null: n/a). */
-    private static BigDecimal figure(List<Rate> sheetRates, String grade, Claim claim, BigDecimal floor,
+    private static BigDecimal figure(List<Rate> sheetRates, String grade, Claim claim,
             RoundingMode rounding) {
         if (claim.getSettledDue() != null) {
             return claim.getSettledDue();
@@ -243,7 +246,7 @@ public class RollupService {
         }
         BigDecimal pct = rateOn(sheetRates, grade, claim.getDate());
         return pct == null ? null
-                : Sheet.liveDue(claim.getAmount(), pct, floor, rounding);
+                : Sheet.rateFigure(claim.getAmount(), pct, rounding);
     }
 
     /** The grade's rate in force on the date: the latest from-date on or before it, unless its to-date is

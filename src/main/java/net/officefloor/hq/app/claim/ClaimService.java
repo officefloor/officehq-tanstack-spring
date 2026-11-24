@@ -483,7 +483,8 @@ public class ClaimService {
 
     /** The claim's due now, as settling would freeze it: its figure (the statement's when bound and
      *  {@code bound}, else live at the rate in force on its date for the grade in force then; null
-     *  when n/a) with the late charge it has on the sheet's today. Rounded by the policy for the
+     *  when n/a) with the late charge it has on the sheet's today, and at least the floor in force on its
+     *  date (a correction: its figure alone). Rounded by the policy for the
      *  claim's rounding date (a correction: the date of the claim it corrects). */
     private BigDecimal dueNow(Sheet sheet, Person person, Claim claim, boolean bound) {
         return dueNow(sheet, person, claim, bound, claim.getStatus().isOpen());
@@ -495,9 +496,9 @@ public class ClaimService {
         BigDecimal figure = bound && claim.isStated() ? claim.getStatedDue()
                 : rates.findInForce(sheet.getId(), person.gradeOn(claim.getDate()), claim.getDate())
                         .map(Rate::getPct)
-                        .map(pct -> Sheet.liveDue(claim.getAmount(), pct, sheet.floorOn(claim.getDate()), rounding))
+                        .map(pct -> Sheet.rateFigure(claim.getAmount(), pct, rounding))
                         .orElse(null);
-        return sheet.withLateCharge(figure, claim.getDate(), claim.getDueBy(), open, rounding);
+        return sheet.liveDue(figure, claim.getDate(), claim.getDueBy(), open, claim.isCorrection(), rounding);
     }
 
     private static String numbered(Claim claim) {

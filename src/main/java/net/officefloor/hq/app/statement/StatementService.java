@@ -68,13 +68,15 @@ public class StatementService {
                 continue;
             }
             RoundingMode rounding = sheet.roundingFor(Claim.roundingDate(claim, own));
-            Optional<BigDecimal> figure = figure(sheetId, person, claim, sheet.floorOn(claim.getDate()), rounding);
+            Optional<BigDecimal> figure = figure(sheetId, person, claim, rounding);
             if (figure.isPresent()) {
                 anyFigure = true;
             }
-            // The statement binds the figure; the late charge on top keeps following the sheet's today.
-            total = total.add(figure.map(f -> sheet.withLateCharge(f, claim.getDate(), claim.getDueBy(),
-                    claim.getStatus().isOpen(), rounding)).orElse(BigDecimal.ZERO));
+            // The statement binds the rate figure; the late charge and the floor keep following the sheet's today.
+            // A settled claim's due stays frozen.
+            total = total.add(figure.map(f -> claim.getSettledDue() != null ? f
+                    : sheet.liveDue(f, claim.getDate(), claim.getDueBy(), claim.getStatus().isOpen(),
+                            claim.isCorrection(), rounding)).orElse(BigDecimal.ZERO));
             claim.setStated(true);
             claim.setStatedDue(figure.orElse(null));
             count++;
@@ -92,7 +94,7 @@ public class StatementService {
 
     /** A claim's figure now: fixed when settled, bound when stated (unless PENDING), else live at its grade's rate in
      *  force on its date (empty: n/a). */
-    private Optional<BigDecimal> figure(String sheetId, Person person, Claim claim, BigDecimal floor,
+    private Optional<BigDecimal> figure(String sheetId, Person person, Claim claim,
             RoundingMode rounding) {
         if (claim.getSettledDue() != null) {
             return Optional.of(claim.getSettledDue());
@@ -103,6 +105,6 @@ public class StatementService {
         }
         return rates.findInForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
                 .map(Rate::getPct)
-                .map(pct -> Sheet.liveDue(claim.getAmount(), pct, floor, rounding));
+                .map(pct -> Sheet.rateFigure(claim.getAmount(), pct, rounding));
     }
 }

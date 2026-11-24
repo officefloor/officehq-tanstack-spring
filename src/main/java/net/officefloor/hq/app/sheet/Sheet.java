@@ -264,13 +264,24 @@ public class Sheet {
         return figure.add(lateCharge(figure, claimDate, dueBy, rounding)).setScale(2);
     }
 
-    /** A claim's live due on an amount at a rate (percent): amount × rate ÷ 100, rounded by
-     *  {@code rounding} (see {@link #roundingFor}) to two decimals, and at least the floor (not for a
-     *  correction: a negative amount). */
-    public static BigDecimal liveDue(BigDecimal amount, BigDecimal pct, BigDecimal floor, java.math.RoundingMode rounding) {
-        BigDecimal due = amount.multiply(pct).movePointLeft(2).setScale(2, rounding);
-        // A correction (a negative amount) has no floor.
-        return floor != null && amount.signum() >= 0 && due.compareTo(floor) < 0 ? floor.setScale(2) : due;
+    /** A claim's live due from its figure (the rate figure, or the figure a statement bound): the
+     *  greater of the floor in force on the claim's date and the figure plus the late charge it has
+     *  when {@code open}. A correction has no floor and no late charge (null stays null: n/a). */
+    public BigDecimal liveDue(BigDecimal figure, LocalDate claimDate, LocalDate dueBy, boolean open,
+            boolean correction, java.math.RoundingMode rounding) {
+        if (figure == null || correction) {
+            return figure;
+        }
+        BigDecimal due = withLateCharge(figure, claimDate, dueBy, open, rounding);
+        BigDecimal floor = floorOn(claimDate);
+        return floor != null && due.compareTo(floor) < 0 ? floor.setScale(2) : due;
+    }
+
+    /** A claim's rate figure on an amount at a rate (percent): amount × rate ÷ 100, rounded by
+     *  {@code rounding} (see {@link #roundingFor}) to two decimals. The floor is applied after the
+     *  late charge (see {@link #liveDue}). */
+    public static BigDecimal rateFigure(BigDecimal amount, BigDecimal pct, java.math.RoundingMode rounding) {
+        return amount.multiply(pct).movePointLeft(2).setScale(2, rounding);
     }
 
     public long getLastClaimNumber() { return lastClaimNumber; }
