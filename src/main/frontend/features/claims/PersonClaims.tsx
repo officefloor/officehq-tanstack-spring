@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { addClaim, addClaimComment, fetchClaimTimeline, addClaimLine, addClaimProof, remindClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, redateClaim, splitClaim, claimDueCents, claimsKey, isOverdue, tagsKey, updateClaim } from './claims';
+import { addClaim, addClaimComment, fetchClaimTimeline, addClaimLine, addClaimProof, remindClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, redateClaim, splitClaim, claimDueCents, claimsKey, isOverdue, isReviewLate, tagsKey, updateClaim } from './claims';
 import { useSheetToday } from '../sheet/sheet';
 import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
@@ -245,6 +245,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
   const role = useActingRole(sheetId, user);
   const steward = role === 'steward';
   const perms = useSettings(sheetId).data?.perms;
+  const reviewSla = useSettings(sheetId).data?.reviewSla;
   const lateTerms = useLateTerms(sheetId);
   const due = claimDueCents(c, rates, grades, useFloorCents(sheetId), lateTerms);
   const today = useSheetToday();
@@ -395,6 +396,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
       <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}
+      <span data-testid="claim-review-late">{isReviewLate(c, reviewSla, today) ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-batch">{c.settleBatch ?? ''}</span>{' '}
       <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
       <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}

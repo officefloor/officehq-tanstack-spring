@@ -121,6 +121,10 @@ public class Claim {
     @Column(name = "reminded_on")
     private LocalDate remindedOn;
 
+    /** The sheet's today on which the claim last went to REVIEW (its review day); none if never. */
+    @Column(name = "review_on")
+    private LocalDate reviewOn;
+
     /** Whether the claim has been escalated (once per claim ever, see the sheet's escalate-after). */
     @Column(name = "escalated", nullable = false)
     private boolean escalated;
@@ -282,6 +286,10 @@ public class Claim {
     public LocalDate getRemindedOn() { return remindedOn; }
 
     public void setRemindedOn(LocalDate remindedOn) { this.remindedOn = remindedOn; }
+
+    public LocalDate getReviewOn() { return reviewOn; }
+
+    public void setReviewOn(LocalDate reviewOn) { this.reviewOn = reviewOn; }
 
     public boolean isEscalated() { return escalated; }
 

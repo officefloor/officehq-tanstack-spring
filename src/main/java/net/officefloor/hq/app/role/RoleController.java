@@ -46,7 +46,7 @@ public class RoleController {
             java.util.Map<String, List<DatedValue>> gradeGraceFrom,
             java.util.Map<String, String> gradeProofThreshold, String pot, String parent,
             int fiscalStartMonth, String alertThreshold, String rounding, List<DatedValue> roundingFrom,
-            String reviewThreshold, Integer escalateAfter) {
+            String reviewThreshold, Integer escalateAfter, Integer reviewSla) {
         static SettingsView of(Sheet s) {
             LocalDate today = s.getToday();
             java.util.Map<String, Integer> gradeTerms = new java.util.TreeMap<>();
@@ -71,7 +71,7 @@ public class RoleController {
                     s.getAlertThreshold() == null ? null : s.getAlertThreshold().setScale(2).toPlainString(),
                     s.roundingOn(today), history(s, Sheet.ROUNDING),
                     s.reviewThresholdOn(today) == null ? null : s.reviewThresholdOn(today).setScale(2).toPlainString(),
-                    s.getEscalateAfter());
+                    s.getEscalateAfter(), s.getReviewSla());
         }
 
         /** Each grade's grace days in force on the date (a grade with none then is left out). */
@@ -166,6 +166,8 @@ public class RoleController {
 
     /** The escalation gap: a whole number of days, 0 or more; null for blank (off). */
     public record EscalateAfterRequest(@Min(0) @Max(36500) Integer value) {}
+
+    public record ReviewSlaRequest(@Min(0) @Max(36500) Integer value) {}
 
     /** A grade's grace days: a whole number of days, 0 or more; null for blank (none). From a date (null: the sheet's today). */
     public record GradeGraceRequest(@Min(0) @Max(36500) Integer value, LocalDate from) {}
@@ -355,6 +357,14 @@ public class RoleController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid EscalateAfterRequest body) {
         return SettingsView.of(service.setEscalateAfter(sheetId, user.trim(), body.value()));
+    }
+
+    @PutMapping("/settings/review-sla")
+    public SettingsView setReviewSla(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid ReviewSlaRequest body) {
+        return SettingsView.of(service.setReviewSla(sheetId, user.trim(), body.value()));
     }
 
     @PutMapping("/settings/pot")

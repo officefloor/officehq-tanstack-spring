@@ -389,6 +389,9 @@ public class ClaimService {
         if (next == ClaimStatus.VOID) {
             claim.setVoidReason(reason);
         }
+        if (next == ClaimStatus.REVIEW) {
+            claim.setReviewOn(sheet.getToday());
+        }
         Claim saved = claims.saveAndFlush(claim);
         log(sheet, user, saved);
         String event = switch (next) {

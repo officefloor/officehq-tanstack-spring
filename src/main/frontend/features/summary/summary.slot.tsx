@@ -3,8 +3,8 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { GRADES, gradeOn, isActive, liveClaims, usePeople } from '../people/people';
 import { fromCents, useRates } from '../rates/rates';
 import { useSheetToday } from '../sheet/sheet';
-import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
-import { cappedCents, personDueCents, useClaims } from '../claims/claims';
+import { useCapCents, useFloorCents, useLateTerms, useSettings } from '../settings/settings';
+import { cappedCents, isReviewLate, personDueCents, useClaims } from '../claims/claims';
 import { STATUSES, statusCounts } from '../claims/totals';
 import { useVoidReasons } from '../voidreasons/voidreasons';
 import { classicPeriodDueCents, periodDueCents, usePeriods } from '../periods/periods';
@@ -24,6 +24,7 @@ function Summary({ sheetId }: { sheetId: string }) {
   const today = useSheetToday();
   const lateTerms = useLateTerms(sheetId);
   const cap = useCapCents(sheetId);
+  const reviewSla = useSettings(sheetId).data?.reviewSla;
 
   const voidReasons = useVoidReasons(sheetId).data ?? [];
   const byStatus = statusCounts(allClaims);
@@ -103,6 +104,7 @@ function Summary({ sheetId }: { sheetId: string }) {
           ))}
         </tbody>
       </table>
+      <p>Late reviews: <span data-testid="summary-review-late-count">{allClaims.filter((c) => isReviewLate(c, reviewSla, today)).length}</span></p>
       <table data-testid="summary-void-reasons">
         <thead>
           <tr><th>Void reason</th><th>Voided claims</th></tr>

@@ -15,6 +15,15 @@ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID' | 'D
 /** A status change a claim's buttons ask for; the server refuses one its status does not allow. */
 export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle' | 'delete' | 'restore' | 'review';
 
+/** Whether a REVIEW claim is late: its review day plus the sheet's review SLA days (null: none)
+ *  is before the sheet's today. */
+export function isReviewLate(c: { status: string; reviewOn?: string | null }, sla: number | null | undefined, today: string): boolean {
+  if (c.status !== 'REVIEW' || sla == null || !c.reviewOn || today === '') return false;
+  const d = new Date(`${c.reviewOn}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + sla);
+  return d.toISOString().slice(0, 10) < today;
+}
+
 /** Whether a claim is open in every total: OPEN or PENDING (it goes overdue and bears the late charge). */
 export function isOpen(c: { status: string }): boolean {
   return c.status === 'OPEN' || c.status === 'PENDING';
@@ -66,6 +75,8 @@ export type Claim = {
   lateEntry: boolean;
   /** The sheet's today on which a reminder was last written for it (YYYY-MM-DD); null if never. */
   reminded: string | null;
+  /** The sheet's today on which it last went to REVIEW (its review day, YYYY-MM-DD); null if never. */
+  reviewOn?: string | null;
   /** The reason it was voided with, from the sheet's list; null when voided without one. */
   voidReason: string | null;
   /** Its comments, oldest first, as "<user> on <date>: <text>". */
