@@ -110,9 +110,10 @@ public class AsOfFilter extends OncePerRequestFilter {
                 status.setRollbackOnly();
                 history.rebuild(sheetId, asOf);
                 // The rates the sheet takes from its parents are theirs as of the same date, by the parent's
-                // own today; a parent with no change made by then (by its today) gives them as they stand.
+                // own today: as first loaded when no change was made by then. A parent with no history kept
+                // gives them as they stand.
                 for (String ancestor : rateChain.ancestors(sheetId, net.officefloor.hq.app.rate.RateChain.LEVELS_UP)) {
-                    if (history.changedBy(ancestor, asOf)) {
+                    if (history.isKept(ancestor)) {
                         history.rebuild(ancestor, asOf);
                     }
                 }

@@ -102,14 +102,15 @@ public class StatementService {
             if (figure.isPresent()) {
                 anyFigure = true;
             }
-            // The statement binds the rate figure; the late charge and the floor keep following the sheet's today.
-            // A settled claim's due stays frozen.
-            total = total.add(figure.map(f -> claim.getSettledDue() != null ? f
+            // The statement binds the due as shown, late charge and floor included: a claim already bound
+            // keeps the due it was bound to. A settled claim's due stays frozen.
+            Optional<BigDecimal> due = figure.map(f -> claim.getSettledDue() != null || claim.isStated() ? f
                     : sheet.liveDue(f, claim.getDate(),
                             sheet.lateFrom(person.gradeOn(claim.getDate()), claim.getDate(), claim.getDueBy()), claim.bearsLateCharge(),
-                            claim.isCorrection(), rounding)).orElse(BigDecimal.ZERO));
+                            claim.isCorrection(), rounding));
+            total = total.add(due.orElse(BigDecimal.ZERO));
             claim.setStated(true);
-            claim.setStatedDue(figure.orElse(null));
+            claim.setStatedDue(due.orElse(null));
             count++;
         }
         // As on screen: n/a when the grade in force today has no rate today, unless a counted claim has a figure.
@@ -211,10 +212,12 @@ public class StatementService {
             }
             if (figure != null) {
                 anyFigure = true;
-                total = total.add(status == ClaimStatus.SETTLED ? figure
+                // Bound then: the due it was bound to, late charge included; otherwise the due as shown then.
+                figure = status == ClaimStatus.SETTLED || bound ? figure
                         : then.liveDue(figure, claim.getDate(),
                                 then.lateFrom(person.gradeOn(claim.getDate(), asOf), claim.getDate(), claim.getDueBy()), status.isOpen() && !claim.isWaived(),
-                                claim.isCorrection(), rounding));
+                                claim.isCorrection(), rounding);
+                total = total.add(figure);
             }
             claim.setStated(true);
             claim.setStatedDue(figure);
@@ -274,7 +277,7 @@ public class StatementService {
         bindings.saveAndFlush(new StatementBinding(sheetId, person.getId(), today, bound));
     }
 
-    /** A claim's figure now: fixed when settled, bound when stated, else live at its grade's rate in
+    /** A claim's figure now: fixed when settled, the bound due when stated, else live at its grade's rate in
      *  force on its date (empty: n/a). */
     private Optional<BigDecimal> figure(String sheetId, Person person, Claim claim,
             RoundingMode rounding) {

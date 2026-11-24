@@ -299,12 +299,12 @@ public class RollupService {
 
     /** A claim's due as the screen shows it: frozen when settled, else the greater of the floor in force on
      *  its date and its figure plus, on an OPEN claim, the late charge the sheet's today puts on top of it
-     *  (the charge is never bound by a statement). A correction: its figure alone. */
+     *  A claim bound by a statement: the due it was bound to, late charge included. A correction: its figure alone. */
     private static BigDecimal due(Sheet sheet, List<Rate> sheetRates, String grade, Claim claim,
             RoundingMode rounding) {
         BigDecimal figure = figure(sheetRates, grade, claim, rounding);
-        // A settled claim's due is frozen.
-        if (sheet == null || claim.getSettledDue() != null) {
+        // A settled claim's due is frozen; a bound claim's due is the one its statement bound.
+        if (sheet == null || claim.getSettledDue() != null || claim.isStated()) {
             return figure;
         }
         return sheet.liveDue(figure, claim.getDate(), sheet.lateFrom(grade, claim.getDate(), claim.getDueBy()),

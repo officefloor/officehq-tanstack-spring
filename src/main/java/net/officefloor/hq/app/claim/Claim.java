@@ -64,7 +64,8 @@ public class Claim {
     @Column(name = "stated", nullable = false)
     private boolean stated;
 
-    /** The figure the claim was bound to by its person's last statement; none if unbound or n/a then. */
+    /** The due the claim was bound to by its person's last statement, as shown then (late charge and floor
+     *  included); none if unbound or n/a then. */
     @Column(name = "stated_due", precision = 14, scale = 2)
     private BigDecimal statedDue;
 

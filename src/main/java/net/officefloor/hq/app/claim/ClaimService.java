@@ -1058,8 +1058,8 @@ public class ClaimService {
         return claim;
     }
 
-    /** The claim's due now, as settling would freeze it: its figure (the statement's when bound and
-     *  {@code bound}, else live at the rate in force on its date for the grade in force then; null
+    /** The claim's due now, as settling would freeze it: the due its statement bound (late charge
+     *  included) when bound and {@code bound}, else its figure live at the rate in force on its date for the grade in force then; null
      *  when n/a) with the late charge it has on the sheet's today, and at least the floor in force on its
      *  date (a correction: its figure alone). Rounded by the policy for the
      *  claim's rounding date (a correction: the date of the claim it corrects). */
@@ -1069,9 +1069,12 @@ public class ClaimService {
 
     /** As {@link #dueNow(Sheet, Person, Claim, boolean)}, the late charge applied when {@code open}. */
     private BigDecimal dueNow(Sheet sheet, Person person, Claim claim, boolean bound, boolean open) {
+        // A claim bound by a statement has the due the statement bound, late charge and floor included.
+        if (bound && claim.isStated()) {
+            return claim.getStatedDue();
+        }
         RoundingMode rounding = sheet.roundingFor(roundingDate(sheet.getId(), claim));
-        BigDecimal figure = bound && claim.isStated() ? claim.getStatedDue()
-                : rateChain.inForce(sheet.getId(), person.gradeOn(claim.getDate()), claim.getDate(), claim.getAddedSeq())
+        BigDecimal figure = rateChain.inForce(sheet.getId(), person.gradeOn(claim.getDate()), claim.getDate(), claim.getAddedSeq())
                         .map(pct -> Sheet.rateFigure(claim.getAmount(), pct, rounding))
                         .orElse(null);
         return sheet.liveDue(figure, claim.getDate(),
