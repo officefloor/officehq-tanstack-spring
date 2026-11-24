@@ -1,0 +1,108 @@
+diff --git a/src/main/frontend/features/grades/grades.slot.tsx b/src/main/frontend/features/grades/grades.slot.tsx
+index 3247416..24d7e76 100644
+--- a/src/main/frontend/features/grades/grades.slot.tsx
++++ b/src/main/frontend/features/grades/grades.slot.tsx
+@@ -10,7 +10,8 @@ import type { Grade } from './grades';
+ /** The grades, the adding of one (a code of one to three capital letters not yet a grade) and the
+  *  retiring of one: a retired grade stays with the people on it, but can no
+  *  longer be chosen for a new person or in an edit. Retiring a grade already retired is refused.
+- *  A steward may also merge one grade into another: everyone on it today is given the other. */
++ *  A steward may also merge one grade into another: everyone on it today is given the other,
++ *  retroactively (every record of theirs on the merged grade becomes the other). */
+ function Grades({ sheetId, user }: { sheetId: string; user: string }) {
+   const gradeCodes = useGradeCodes(sheetId);
+   const grades = useGrades(sheetId).data ?? [];
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index f514eb5..0d94bc0 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -1062,10 +1062,10 @@ public class ClaimService {
+ 
+         Claim part = new Claim(sheetId, claim.getPersonId(), amount.setScale(2, RoundingMode.UNNECESSARY),
+                 claim.getDate(), claim.getNote());
+-        // The part keeps the terms the original was fixed with when it was created.
++        // The part's due-by is fixed now, from the terms in force as it is made (the person's own,
++        // else their grade's, else the sheet's), as a claim added now would be.
+         LocalDate created = sheet.getToday() != null ? sheet.getToday() : claim.getDate();
+-        int partTerms = claim.getTerms() != null ? claim.getTerms()
+-                : sheet.termsFor(created, person.gradeOn(created), person.termsOn(created));
++        int partTerms = sheet.termsFor(created, person.gradeOn(created), person.termsOn(created));
+         part.setDueBy(holidays.dueBy(sheetId, claim.getDate(), partTerms));
+         part.setTerms(partTerms);
+         part.setListSeq(claims.nextListSeq());
+diff --git a/src/main/java/net/officefloor/hq/app/person/GradeMergeService.java b/src/main/java/net/officefloor/hq/app/person/GradeMergeService.java
+index 6359eb7..c5929e6 100644
+--- a/src/main/java/net/officefloor/hq/app/person/GradeMergeService.java
++++ b/src/main/java/net/officefloor/hq/app/person/GradeMergeService.java
+@@ -15,7 +15,10 @@ import org.springframework.web.server.ResponseStatusException;
+  * sheet's today is the merged grade, in list order, is given the other grade from the sheet's
+  * today exactly as the person form would save them (their name and terms as they are), each in its
+  * own transaction through {@link PersonService#update}, so each writes the same PERSON_EDITED and
+- * rollup lines; a person whose save is refused is left as they are. Last, the figures the merge as a
++ * rollup lines; a person whose save is refused is left as they are. The merge is retroactive:
++ * every grade record of a person it moved that is on the merged grade then becomes the other
++ * (whatever its date), so all their claims use the other grade (frozen and statement-bound
++ * figures stay as they are). Last, the figures the merge as a
+  * whole moved are audited (a ROLLUP line per person whose figures moved, then TOTALS). Only a
+  * steward may merge, and never a grade into itself.
+  */
+@@ -66,6 +69,8 @@ public class GradeMergeService {
+             try {
+                 people.update(sheetId, user, p.getId(), p.getVersion(), p.getName(), i, null, p.getTerms(),
+                         p.getContact());
++                // Retroactive: every grade record of theirs on the merged grade becomes the other.
++                people.regrade(sheetId, p.getId(), f, i);
+                 changed++;
+             } catch (ResponseStatusException e) {
+                 // refused: this person is left as they are
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index e85dc8f..9b878e6 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -164,6 +164,24 @@ public class Person {
+         return all;
+     }
+ 
++    /** Every grade record of the person on one grade becomes another (the first grade and each
++     *  dated one alike); answers whether any changed. */
++    public boolean regrade(String from, String into) {
++        boolean changed = false;
++        if (from.equals(grade)) {
++            grade = into;
++            changed = true;
++        }
++        for (int i = 0; i < grades.size(); i++) {
++            PersonGrade g = grades.get(i);
++            if (from.equals(g.getGrade())) {
++                grades.set(i, new PersonGrade(g.getFromDate(), into));
++                changed = true;
++            }
++        }
++        return changed;
++    }
++
+     /** Record a grade from a date, replacing any already recorded from that same date. */
+     public void setGradeFrom(LocalDate from, String grade) {
+         grades.removeIf(g -> g.getFromDate().equals(from));
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 2ede867..410580a 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -178,6 +178,17 @@ public class PersonService {
+         return saved;
+     }
+ 
++    /** Every grade record of a person on one grade becomes another, whatever its date (a grade
++     *  merge, retroactive): nothing is audited here, the caller records the figures that moved. */
++    @Transactional
++    public void regrade(String sheetId, long id, String from, String into) {
++        Person person = people.findForUpdateByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
++        if (person.regrade(from, into)) {
++            people.saveAndFlush(person);
++        }
++    }
++
+     /** Give a person a grade from the sheet's today, keeping everything else they have: saved as
+      *  the person form would (PERSON_EDITED, then the figures that moved). */
+     @Transactional
