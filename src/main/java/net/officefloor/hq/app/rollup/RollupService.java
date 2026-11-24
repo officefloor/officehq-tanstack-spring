@@ -101,13 +101,17 @@ public class RollupService {
             BigDecimal overdue = ZERO;
             boolean anyFigure = false;
             for (Claim claim : sheetClaims) {
-                if (!claim.getPersonId().equals(person.getId()) || !person.countsLive(claim, today.orElse(null))
+                if (!claim.getPersonId().equals(person.getId()) || !person.countsClaimed(claim, today.orElse(null))
                         || claim.isDeferredOn(today.orElse(null))) {
                     continue;
                 }
                 // A correction (a claim that corrects another) counts toward due-total, not claimed.
                 if (claim.getCorrects() == null) {
                     claimed = claimed.add(claim.getAmount());
+                }
+                // A held claim still counts in claimed; only its due figures leave the totals.
+                if (!person.countsLive(claim, today.orElse(null))) {
+                    continue;
                 }
                 BigDecimal figure = due(sheet.orElse(null), sheetRates, person.gradeOn(claim.getDate()), claim,
                         rounding(sheet.orElse(null), claim, sheetClaims));

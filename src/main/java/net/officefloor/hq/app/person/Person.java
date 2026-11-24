@@ -325,6 +325,17 @@ public class Person {
         return status.isOpen() && !bound && (claim.isHeld() || isHeldOn(claim.getDate()) || hasRetiredBy(today));
     }
 
+    /** Whether the claim counts toward the person's claimed on the sheet's today: as
+     *  {@link #countsLive}, except a hold (the person's or the claim's) does not take it out — only
+     *  the due figures leave while held. */
+    public boolean countsClaimed(Claim claim, LocalDate today) {
+        ClaimStatus status = claim.getStatus();
+        if (!status.counts()) {
+            return false;
+        }
+        return !(status.isOpen() && !claim.isStated() && hasRetiredBy(today));
+    }
+
     /** Whether the sheet's today has reached the person's retirement date. */
     public boolean hasRetiredBy(LocalDate today) {
         return retiredFrom != null && today != null && !today.isBefore(retiredFrom);

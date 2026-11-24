@@ -9,7 +9,7 @@ import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
 import { downloadCsv } from '../../api/csv';
-import { GRADES, compareNames, addAlias, mergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, flagPerson, flagShown, movePerson, addHold, updatePerson, usePeople, importPeople } from './people';
+import { GRADES, compareNames, addAlias, mergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, flagPerson, flagShown, movePerson, addHold, updatePerson, usePeople, importPeople, claimedClaims } from './people';
 import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
 import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkRedateClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, tagsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
@@ -371,7 +371,7 @@ function People({ sheetId }: { sheetId: string }) {
             const nameById = new Map((people.data ?? []).map((q) => [q.id, q.name]));
             return sortedPeople((people.data ?? []).filter((p) => showRetired || !p.retired)).map((p) => {
             const own = (claims.data ?? []).filter((c) => c.personId === p.id);
-            // While held, the person's OPEN claims count in neither their claimed nor due-total.
+            // While held, the person's OPEN claims leave their due-total, but still count in claimed.
             const live = liveClaims(own, [p], today);
             // The due-total is the sum of the counted claims' rounded figures (see personDueCents).
             const late = overdue(live, lateTerms, () => p.grades, (c) => claimDueCents(c, rates, p.grades, floor, lateTerms));
@@ -402,7 +402,7 @@ function People({ sheetId }: { sheetId: string }) {
                 <PersonAliasAdd sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
               </td>
               <td data-testid="person-clashing">{p.clashing ? 'yes' : 'no'}</td>
-              {shows('claimed') && <td data-testid="person-claimed"><Fig v={claimed(live)} /></td>}
+              {shows('claimed') && <td data-testid="person-claimed"><Fig v={claimed(claimedClaims(own, [p], today))} /></td>}
               {shows('due-total') && <td data-testid="person-due-total"><Fig v={showDue(dueById.get(p.id))} /></td>}
               {periods.map((pd) => (
                 <td key={pd.id} data-testid={`person-period-${pd.name}-due-total`}>

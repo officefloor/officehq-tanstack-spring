@@ -16,7 +16,7 @@ function ClaimsRollup({ sheetId }: { sheetId: string }) {
   return (
     <section data-testid="rollup">
       <p>
-        Claimed total: <strong data-testid="rollup-claimed-total"><Fig v={claimed(totals.claims)} /></strong>
+        Claimed total: <strong data-testid="rollup-claimed-total"><Fig v={claimed(totals.claimedClaims)} /></strong>
       </p>
       <p>
         Cut total: <strong data-testid="rollup-cut-total"><Fig v={fromCents(cutCents)} /></strong>

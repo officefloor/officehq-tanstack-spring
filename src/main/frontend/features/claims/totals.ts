@@ -1,4 +1,4 @@
-import { liveClaims, usePeople } from '../people/people';
+import { claimedClaims, liveClaims, usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import { useRates } from '../rates/rates';
 import type { Rate } from '../rates/rates';
@@ -99,7 +99,9 @@ export function useSheetTotals(sheetId: string) {
       .filter((c) => counts(c) && c.date?.slice(0, 7) === month && grades.has(c.personId))
       .reduce((sum, c) => sum + (claimDueCents(c, rates, grades.get(c.personId) ?? [], floor, lateTerms) ?? 0n), 0n),
   }));
-  return { claims, tagDues, monthDues, dueCents, settledCents, openCents, overdueCount: late.count, overdueCents };
+  // The claims that count in the claimed-total: a hold does not take a claim out of it.
+  const claimedOnes = claimedClaims(allClaims, people, today);
+  return { claims, claimedClaims: claimedOnes, tagDues, monthDues, dueCents, settledCents, openCents, overdueCount: late.count, overdueCents };
 }
 
 /** Whether the two names are the same as names are compared: trimmed, ignoring case. */
