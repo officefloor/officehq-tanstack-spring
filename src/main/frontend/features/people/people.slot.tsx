@@ -10,8 +10,8 @@ import { downloadCsv } from '../../api/csv';
 import { GRADES, compareNames, addAlias, mergePerson, transferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, movePerson, addHold, updatePerson, usePeople, importPeople } from './people';
 import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
-import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, tagsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
-import type { BulkOpenResult, BulkReassignResult, BulkSettleResult, PasteResult, QuickAddInput } from '../claims/claims';
+import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkRedateClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, tagsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
+import type { BulkOpenResult, BulkReassignResult, BulkRedateResult, BulkSettleResult, PasteResult, QuickAddInput } from '../claims/claims';
 import { PersonClaims } from '../claims/PersonClaims';
 import { PersonPlans } from '../plans/PersonPlans';
 import { fromCents, showDue, useRates } from '../rates/rates';
@@ -296,6 +296,7 @@ function People({ sheetId }: { sheetId: string }) {
       <BulkOpen sheetId={sheetId} selected={selectedClaims} onDone={() => setSelectedClaims(new Set())} />
       <BulkSettle sheetId={sheetId} selected={selectedClaims} onDone={() => setSelectedClaims(new Set())} />
       <BulkReassign sheetId={sheetId} people={people.data ?? []} selected={selectedClaims} onDone={() => setSelectedClaims(new Set())} />
+      <BulkRedate sheetId={sheetId} selected={selectedClaims} onDone={() => setSelectedClaims(new Set())} />
       <BulkGrade sheetId={sheetId} selected={selectedPeople} onDone={() => setSelectedPeople(new Set())} />
       <BulkRetire sheetId={sheetId} selected={selectedPeople} onDone={() => setSelectedPeople(new Set())} />
       <table data-testid="people-list">
@@ -622,6 +623,66 @@ function BulkReassign({ sheetId, people, selected, onDone }: {
       {(move.isError || noTarget) && (
         <span data-testid="bulk-reassign-error" role="alert">
           The selected claims could not be moved.
+        </span>
+      )}
+    </div>
+  );
+}
+
+// Re-dates the selected claims together, each in list order exactly as its Re-date button would;
+// each that cannot be re-dated is left as it is. Shows how many were re-dated and how many refused;
+// the counts are cleared while it runs.
+function BulkRedate({ sheetId, selected, onDone }: {
+  sheetId: string; selected: ReadonlySet<number>; onDone: () => void;
+}) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const [date, setDate] = useState('');
+  const redate = useMutation({
+    mutationFn: ({ ids, date }: { ids: number[]; date: string }) => bulkRedateClaims(sheetId, ids, date, user),
+    onSuccess: async () => {
+      onDone();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+      ]);
+    },
+  });
+  const result: BulkRedateResult | undefined = redate.isSuccess ? redate.data : undefined;
+  return (
+    <div data-testid="bulk-redate-bar">
+      <input
+        type="date"
+        data-testid="bulk-redate-date"
+        aria-label="Re-date selected claims to"
+        value={date}
+        onChange={(e) => {
+          setDate(e.target.value);
+          redate.reset();
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="bulk-redate"
+        disabled={redate.isPending}
+        onClick={() => {
+          redate.reset();
+          redate.mutate({ ids: [...selected], date });
+        }}
+      >
+        Re-date selected claims
+      </button>
+      {result && (
+        <>
+          {' Re-dated '}
+          <span data-testid="bulk-redated">{result.redated}</span>
+          {', refused '}
+          <span data-testid="bulk-redate-refused">{result.refused}</span>
+        </>
+      )}
+      {redate.isError && (
+        <span data-testid="bulk-redate-error" role="alert">
+          The selected claims could not be re-dated.
         </span>
       )}
     </div>

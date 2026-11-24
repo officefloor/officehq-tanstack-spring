@@ -192,6 +192,16 @@ export function bulkReassignClaims(sheetId: string, ids: number[], personId: num
   return postJson<BulkReassignResult>(`${sheetBase(sheetId)}/claims/reassign`, { ids, personId }, asUser(user));
 }
 
+/** How many of the selected claims a bulk re-date re-dated and how many it refused (left as they were). */
+export type BulkRedateResult = { redated: number; refused: number };
+
+/** Re-dates each selected claim that can be re-dated, in list order, exactly as its Re-date button
+ *  would ('' is sent as none, which refuses every claim). */
+export function bulkRedateClaims(sheetId: string, ids: number[], date: string, user: string): Promise<BulkRedateResult> {
+  return postJson<BulkRedateResult>(`${sheetBase(sheetId)}/claims/redate`,
+    { ids, date: date.trim() === '' ? null : date.trim() }, asUser(user));
+}
+
 /** How many of the selected claims a bulk settle settled (PENDING counts) and how many it refused. */
 export type BulkSettleResult = { settled: number; refused: number };
 

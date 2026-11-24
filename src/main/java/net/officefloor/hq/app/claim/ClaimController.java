@@ -91,12 +91,14 @@ public class ClaimController {
     private final BulkOpenService bulkOpen;
     private final BulkSettleService bulkSettle;
     private final BulkReassignService bulkReassign;
+    private final BulkRedateService bulkRedate;
     private final PasteClaimsService paste;
     private final ClaimTemplateService templates;
 
     public ClaimController(ClaimService service, QuickAddService quickAdd, BulkOpenService bulkOpen,
-            BulkSettleService bulkSettle, BulkReassignService bulkReassign, PasteClaimsService paste,
-            ClaimTemplateService templates) {
+            BulkSettleService bulkSettle, BulkReassignService bulkReassign, BulkRedateService bulkRedate,
+            PasteClaimsService paste, ClaimTemplateService templates) {
+        this.bulkRedate = bulkRedate;
         this.templates = templates;
         this.bulkReassign = bulkReassign;
         this.paste = paste;
@@ -117,6 +119,19 @@ public class ClaimController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid BulkReassignRequest body) {
         return bulkReassign.reassign(sheetId, user.trim(), body.ids(), body.personId());
+    }
+
+    /** The claims selected for a bulk re-date, by id, and the new date (none is refused for each). */
+    public record BulkRedateRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids, LocalDate date) {}
+
+    /** Re-dates each selected claim that can be re-dated, in list order; the rest are left as they are. */
+    @ViewerPasses
+    @PostMapping("/claims/redate")
+    public BulkRedateService.Result redateAll(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid BulkRedateRequest body) {
+        return bulkRedate.redate(sheetId, user.trim(), body.ids(), body.date());
     }
 
     /** Settles each selected claim that can be settled, in list order; the rest are left as they are. */
