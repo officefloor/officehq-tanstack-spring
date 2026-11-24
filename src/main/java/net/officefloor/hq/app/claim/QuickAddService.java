@@ -35,7 +35,7 @@ public class QuickAddService {
         sheets.lock(sheetId, user);
         String trimmed = name.strip();
         Person person = people.findFirstBySheetIdAndNameIgnoreCase(sheetId, trimmed)
-                .orElseGet(() -> personService.add(sheetId, user, trimmed, NEW_PERSON_GRADE));
+                .orElseGet(() -> personService.add(sheetId, user, trimmed, NEW_PERSON_GRADE, null));
         return claimService.add(sheetId, user, person.getId(), amount, null, "");
     }
 }

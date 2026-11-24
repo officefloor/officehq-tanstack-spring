@@ -29,14 +29,18 @@ export type Person = {
   patronIds: number[];
   /** Whether the signed-in user watches them. */
   watched: boolean;
+  /** Their own terms in days (null: none): a claim created for them is due by its date plus these,
+   *  ahead of their grade's terms and the sheet's. */
+  terms: number | null;
 };
 /** A hold on a person, from its from-date to its to-date (YYYY-MM-DD, both inclusive; null: no end). */
 export type Hold = { from: string; to: string | null };
 
 /** `version` is the version of the person the editor loaded; a save from an older one is refused.
  *  `gradeFrom` (YYYY-MM-DD) is the date the grade applies from; blank takes the sheet's today, and an
- *  edit leaving the grade as in force on the sheet's today with it blank records no grade. */
-export type PersonInput = { name: string; grade: string; gradeFrom: string; version?: number };
+ *  edit leaving the grade as in force on the sheet's today with it blank records no grade. `terms` is
+ *  the person's own terms in days; blank for none (the server refuses anything but a whole number). */
+export type PersonInput = { name: string; grade: string; gradeFrom: string; terms: string; version?: number };
 
 /** The person's grade in force on a date (YYYY-MM-DD): the one with the latest from-date on or before
  *  it, the first grade applying from the beginning of time. */
@@ -49,7 +53,11 @@ export function gradeOn(grades: GradeFrom[], date: string): string {
   return best?.grade ?? '';
 }
 
-const request = (p: PersonInput) => ({ ...p, gradeFrom: p.gradeFrom.trim() === '' ? null : p.gradeFrom.trim() });
+const request = (p: PersonInput) => ({
+  ...p,
+  gradeFrom: p.gradeFrom.trim() === '' ? null : p.gradeFrom.trim(),
+  terms: p.terms.trim() === '' ? null : p.terms.trim(),
+});
 
 /** Under the sheet's key, so loading the sheet re-reads its people. */
 export const peopleKey = (sheetId: string) => [...sheetKey(sheetId), 'people'] as const;

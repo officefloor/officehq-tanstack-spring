@@ -1,6 +1,8 @@
 package net.officefloor.hq.app.person;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -32,14 +34,14 @@ public class PersonController {
      *  one's due-total (null when none, or n/a) and date (null when none). */
     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version, int statementCount,
             String statedTotal, LocalDate statementDate, boolean retired, LocalDate retiredFrom,
-            boolean held, List<HoldView> holds, List<Long> patronIds, boolean watched) {
+            boolean held, List<HoldView> holds, List<Long> patronIds, boolean watched, Integer terms) {
         static PersonView of(Person p, LocalDate today, Statements s, List<Long> patronIds, boolean watched) {
             Statement last = s.last();
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today),
                     p.getGrades().stream().map(GradeView::of).toList(), p.getVersion(), s.count(),
                     last == null || last.getDueTotal() == null ? null : last.getDueTotal().setScale(2).toPlainString(),
                     last == null ? null : last.getTakenOn(), p.isRetired(), p.getRetiredFrom(),
-                    p.isHeld(), p.getHolds().stream().map(HoldView::of).toList(), patronIds, watched);
+                    p.isHeld(), p.getHolds().stream().map(HoldView::of).toList(), patronIds, watched, p.getTerms());
         }
 
         static PersonView of(Person p, LocalDate today) {
@@ -66,11 +68,12 @@ public class PersonController {
 
     /** A name is required (blank is refused); the grade is one of A, B or C, given from the
      *  from-date (blank: the sheet's today; ignored when adding: a first grade applies from the
-     *  beginning of time). */
+     *  beginning of time). Terms are the person's own, a whole number of days (null: none). */
     public record PersonRequest(
             @NotBlank @Size(max = 200) String name,
             @NotNull @Pattern(regexp = "[ABC]") String grade,
             LocalDate gradeFrom,
+            @Min(0) @Max(36500) Integer terms,
             Long version) {}
 
     /** The person to name as a patron. */
@@ -111,7 +114,7 @@ public class PersonController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid PersonRequest body) {
-        Person saved = service.add(sheetId, user.trim(), body.name(), body.grade());
+        Person saved = service.add(sheetId, user.trim(), body.name(), body.grade(), body.terms());
         return PersonView.of(saved, sheets.today(sheetId, user.trim()));
     }
 
@@ -122,7 +125,7 @@ public class PersonController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid PersonRequest body) {
         Person saved = service.update(sheetId, user.trim(), id, body.name(), body.grade(), body.gradeFrom(),
-                body.version());
+                body.terms(), body.version());
         return view(sheetId, user.trim(), saved);
     }
 

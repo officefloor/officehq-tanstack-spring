@@ -41,6 +41,11 @@ public class Person {
     @JoinColumn(name = "person_id", nullable = false)
     private List<PersonGrade> grades = new ArrayList<>();
 
+    /** The person's own terms in days; null when they have none. A claim created for them is then
+     *  due by its date plus these, ahead of their grade's and the sheet's terms. */
+    @Column(name = "terms")
+    private Integer terms;
+
     /** Raised on every save; an edit made from an older version is refused. */
     @Version
     @Column(name = "version", nullable = false)
@@ -102,6 +107,10 @@ public class Person {
         }
         grades.add(new PersonGrade(grade, from));
     }
+
+    public Integer getTerms() { return terms; }
+
+    public void setTerms(Integer terms) { this.terms = terms; }
 
     public LocalDate getRetiredFrom() { return retiredFrom; }
 

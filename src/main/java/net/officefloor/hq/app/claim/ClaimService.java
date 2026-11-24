@@ -76,8 +76,8 @@ public class ClaimService {
         requireNotRetiredOn(person, date != null ? date : today);
         requireCorrects(sheetId, personId, amount, corrects);
         Claim claim = new Claim(sheetId, personId, scaled(amount), date != null ? date : today, note(note));
-        // The due-by is fixed now, from the terms of the person's grade in force on the claim's date.
-        claim.setDueBy(claim.getDate().plusDays(sheet.termsFor(person.gradeOn(claim.getDate()), claim.getDate())));
+        // The due-by is fixed now, from the terms in force on the claim's date.
+        claim.setDueBy(dueBy(sheet, person, claim.getDate()));
         claim.setCorrects(corrects);
         // The caller holds the sheet row locked, so list orders do not clash.
         claim.setListOrder(claims.maxListOrder(sheetId) + 1);
@@ -423,7 +423,7 @@ public class ClaimService {
         claim.setStatedDue(null);
         Claim original = claims.saveAndFlush(claim);
         Claim split = new Claim(sheetId, claim.getPersonId(), part, claim.getDate(), claim.getNote());
-        split.setDueBy(split.getDate().plusDays(sheet.termsFor(person.gradeOn(split.getDate()), split.getDate())));
+        split.setDueBy(dueBy(sheet, person, split.getDate()));
         split.setStatus(ClaimStatus.OPEN);
         split.setNumber(nextNumber(sheet, user, split.getDate()));
         split.setOpenedBy(user);
@@ -577,6 +577,13 @@ public class ClaimService {
 
     private static BigDecimal scaled(BigDecimal amount) {
         return amount.setScale(2, RoundingMode.UNNECESSARY);
+    }
+
+    /** A new claim's due-by: its date plus the first of the person's own terms, the terms of their
+     *  grade and the sheet's terms, each as in force on the date. */
+    private static LocalDate dueBy(Sheet sheet, Person person, LocalDate date) {
+        Integer own = person.getTerms();
+        return date.plusDays(own != null ? own : sheet.termsFor(person.gradeOn(date), date));
     }
 
     private static String note(String note) {

@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import net.officefloor.hq.app.statement.Statement;
@@ -135,25 +136,28 @@ public class PersonService {
     }
 
     @Transactional
-    public Person add(String sheetId, String user, String name, String grade) {
+    public Person add(String sheetId, String user, String name, String grade, Integer terms) {
         LocalDate today = sheets.load(sheetId, user).getToday();
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         String trimmed = name.strip();
         if (people.existsBySheetIdAndNameIgnoreCase(sheetId, trimmed)) {
             throw nameInUse();
         }
-        Person saved = save(new Person(sheetId, trimmed, grade));
-        audit.recordChange(entry("PERSON_ADDED", sheetId, user, saved, today));
+        Person person = new Person(sheetId, trimmed, grade);
+        person.setTerms(terms);
+        Person saved = save(person);
+        audit.recordChange(entry("PERSON_ADDED", sheetId, user, saved, today)
+                + (terms != null ? " terms=" + terms : ""));
         rollup.recordMoves(sheetId, user, before);
         return saved;
     }
 
-    /** Saves the person's name, and records the grade from the from-date (blank: the sheet's today),
+    /** Saves the person's name and own terms (null: none), and records the grade from the from-date (blank: the sheet's today),
      *  keeping the grades already recorded; a grade left as in force on the sheet's today with a
      *  blank from-date records nothing. */
     @Transactional
     public Person update(String sheetId, String user, long id, String name, String grade, LocalDate gradeFrom,
-            Long version) {
+            Integer terms, Long version) {
         LocalDate today = sheets.load(sheetId, user).getToday();
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
@@ -166,11 +170,14 @@ public class PersonService {
             throw nameInUse();
         }
         person.setName(trimmed);
+        Integer termsBefore = person.getTerms();
+        person.setTerms(terms);
         if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
             person.setGradeFrom(grade, gradeFrom != null ? gradeFrom : today);
         }
         Person saved = save(person);
-        audit.recordChange(entry("PERSON_EDITED", sheetId, user, saved, today));
+        audit.recordChange(entry("PERSON_EDITED", sheetId, user, saved, today)
+                + (Objects.equals(termsBefore, terms) ? "" : " terms=" + (terms == null ? "" : terms)));
         rollup.recordMoves(sheetId, user, before);
         return saved;
     }
