@@ -131,3 +131,19 @@ export function periodDueCents(p: Period, claims: Claim[], people: Person[], rat
   if ((p.closed || p.soft) && p.closedTotal != null) return hundredths(p.closedTotal);
   return people.reduce((sum, q) => sum + personPeriodDueCents(p, q, claims, rates, floor, lateTerms, today), 0n);
 }
+
+/** A period's classic due-total in cents: once closed (or soft-closed), the total fixed when it was
+ *  closed; else, for every person, the due now of their live claims due by a day in it that count by
+ *  their status now (OPEN, PENDING or SETTLED), a claim with no figure skipped. */
+export function classicPeriodDueCents(p: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined,
+  floor: DatedCents, lateTerms: LateTerms, today: string): bigint {
+  if ((p.closed || p.soft) && p.closedTotal != null) return hundredths(p.closedTotal);
+  let sum = 0n;
+  for (const person of people) {
+    for (const c of liveClaims(claims.filter((x) => x.personId === person.id), [person], today)) {
+      if (!counts(c) || c.dueBy < p.from || p.to < c.dueBy) continue;
+      sum += claimDueCents(c, rates, person.grades, floor, lateTerms) ?? 0n;
+    }
+  }
+  return sum;
+}

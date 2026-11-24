@@ -6,7 +6,7 @@ import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
 import { cappedCents, personDueCents, useClaims } from '../claims/claims';
 import { STATUSES, statusCounts } from '../claims/totals';
 import { useVoidReasons } from '../voidreasons/voidreasons';
-import { periodDueCents, usePeriods } from '../periods/periods';
+import { classicPeriodDueCents, periodDueCents, usePeriods } from '../periods/periods';
 
 // The sheet's summary, computed from the same figures as the lists so it always agrees with them:
 // per grade, the people on it on the sheet's today (retired people left out) and their due-totals
@@ -47,7 +47,15 @@ function Summary({ sheetId }: { sheetId: string }) {
     periodChange.set(p.id, i === 0 ? '' : fromCents(periodCents.get(p.id)! - periodCents.get(byStart[i - 1].id)!));
   });
 
+  // The classic summary: per period, its due-total counting each claim by its status now; and the
+  // sheet's due-total untrimmed (everyone's capped due-total added up, n/a skipped).
+  const classicPeriodCents = new Map(periods.map((p) => [p.id, classicPeriodDueCents(p, allClaims, people, rates, floor, lateTerms, today)]));
+  const liveAll = liveClaims(allClaims, people, today);
+  const classicDueCents = people.reduce((sum, p) => sum
+    + (cappedCents(personDueCents(liveAll.filter((c) => c.personId === p.id), rates, p.grades, today, floor, lateTerms), cap) ?? 0n), 0n);
+
   return (
+    <>
     <section data-testid="summary">
       <h2>Summary</h2>
       <table data-testid="summary-grades">
@@ -110,6 +118,24 @@ function Summary({ sheetId }: { sheetId: string }) {
         </tbody>
       </table>
     </section>
+    <section data-testid="classic-summary">
+      <h2>Classic summary</h2>
+      <table data-testid="classic-periods">
+        <thead>
+          <tr><th>Period</th><th>Due total</th></tr>
+        </thead>
+        <tbody>
+          {periods.map((p) => (
+            <tr key={p.id}>
+              <td>{p.name}</td>
+              <td data-testid={`classic-period-${p.name}-due-total`}>{fromCents(classicPeriodCents.get(p.id)!)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p>Sheet due total: <span data-testid="classic-due-total">{fromCents(classicDueCents)}</span></p>
+    </section>
+    </>
   );
 }
 
