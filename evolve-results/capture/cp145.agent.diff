@@ -1,0 +1,212 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index fe903ff1..df97c33e 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -192,6 +192,16 @@ export function bulkReassignClaims(sheetId: string, ids: number[], personId: num
+   return postJson<BulkReassignResult>(`${sheetBase(sheetId)}/claims/reassign`, { ids, personId }, asUser(user));
+ }
+ 
++/** How many of the selected claims a bulk re-date re-dated and how many it refused (left as they were). */
++export type BulkRedateResult = { redated: number; refused: number };
++
++/** Re-dates each selected claim that can be re-dated, in list order, exactly as its Re-date button
++ *  would ('' is sent as none, which refuses every claim). */
++export function bulkRedateClaims(sheetId: string, ids: number[], date: string, user: string): Promise<BulkRedateResult> {
++  return postJson<BulkRedateResult>(`${sheetBase(sheetId)}/claims/redate`,
++    { ids, date: date.trim() === '' ? null : date.trim() }, asUser(user));
++}
++
+ /** How many of the selected claims a bulk settle settled (PENDING counts) and how many it refused. */
+ export type BulkSettleResult = { settled: number; refused: number };
+ 
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 45b70a6e..8bcbd5d2 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -10,8 +10,8 @@ import { downloadCsv } from '../../api/csv';
+ import { GRADES, compareNames, addAlias, mergePerson, transferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, movePerson, addHold, updatePerson, usePeople, importPeople } from './people';
+ import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
+ import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
+-import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, tagsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
+-import type { BulkOpenResult, BulkReassignResult, BulkSettleResult, PasteResult, QuickAddInput } from '../claims/claims';
++import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkRedateClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, tagsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
++import type { BulkOpenResult, BulkReassignResult, BulkRedateResult, BulkSettleResult, PasteResult, QuickAddInput } from '../claims/claims';
+ import { PersonClaims } from '../claims/PersonClaims';
+ import { PersonPlans } from '../plans/PersonPlans';
+ import { fromCents, showDue, useRates } from '../rates/rates';
+@@ -296,6 +296,7 @@ function People({ sheetId }: { sheetId: string }) {
+       <BulkOpen sheetId={sheetId} selected={selectedClaims} onDone={() => setSelectedClaims(new Set())} />
+       <BulkSettle sheetId={sheetId} selected={selectedClaims} onDone={() => setSelectedClaims(new Set())} />
+       <BulkReassign sheetId={sheetId} people={people.data ?? []} selected={selectedClaims} onDone={() => setSelectedClaims(new Set())} />
++      <BulkRedate sheetId={sheetId} selected={selectedClaims} onDone={() => setSelectedClaims(new Set())} />
+       <BulkGrade sheetId={sheetId} selected={selectedPeople} onDone={() => setSelectedPeople(new Set())} />
+       <BulkRetire sheetId={sheetId} selected={selectedPeople} onDone={() => setSelectedPeople(new Set())} />
+       <table data-testid="people-list">
+@@ -628,6 +629,66 @@ function BulkReassign({ sheetId, people, selected, onDone }: {
+   );
+ }
+ 
++// Re-dates the selected claims together, each in list order exactly as its Re-date button would;
++// each that cannot be re-dated is left as it is. Shows how many were re-dated and how many refused;
++// the counts are cleared while it runs.
++function BulkRedate({ sheetId, selected, onDone }: {
++  sheetId: string; selected: ReadonlySet<number>; onDone: () => void;
++}) {
++  const [user] = useCurrentUser();
++  const queryClient = useQueryClient();
++  const [date, setDate] = useState('');
++  const redate = useMutation({
++    mutationFn: ({ ids, date }: { ids: number[]; date: string }) => bulkRedateClaims(sheetId, ids, date, user),
++    onSuccess: async () => {
++      onDone();
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
++        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
++      ]);
++    },
++  });
++  const result: BulkRedateResult | undefined = redate.isSuccess ? redate.data : undefined;
++  return (
++    <div data-testid="bulk-redate-bar">
++      <input
++        type="date"
++        data-testid="bulk-redate-date"
++        aria-label="Re-date selected claims to"
++        value={date}
++        onChange={(e) => {
++          setDate(e.target.value);
++          redate.reset();
++        }}
++      />{' '}
++      <button
++        type="button"
++        data-testid="bulk-redate"
++        disabled={redate.isPending}
++        onClick={() => {
++          redate.reset();
++          redate.mutate({ ids: [...selected], date });
++        }}
++      >
++        Re-date selected claims
++      </button>
++      {result && (
++        <>
++          {' Re-dated '}
++          <span data-testid="bulk-redated">{result.redated}</span>
++          {', refused '}
++          <span data-testid="bulk-redate-refused">{result.refused}</span>
++        </>
++      )}
++      {redate.isError && (
++        <span data-testid="bulk-redate-error" role="alert">
++          The selected claims could not be re-dated.
++        </span>
++      )}
++    </div>
++  );
++}
++
+ // Gives the selected people a grade together: each, in list order, gets the grade from the from-date
+ // (blank: the sheet's today) exactly as the person form would. Shows how many were changed; the
+ // count is cleared while it runs. A viewer changes nobody (0); a refusal (an archived sheet) shows the error.
+diff --git a/src/main/java/net/officefloor/hq/app/claim/BulkRedateService.java b/src/main/java/net/officefloor/hq/app/claim/BulkRedateService.java
+new file mode 100644
+index 00000000..5e606f73
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/BulkRedateService.java
+@@ -0,0 +1,54 @@
++package net.officefloor.hq.app.claim;
++
++import java.time.LocalDate;
++import java.util.Collection;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Set;
++import net.officefloor.hq.app.role.RoleService;
++import org.springframework.stereotype.Service;
++import org.springframework.web.server.ResponseStatusException;
++
++/** Re-dates several claims at once. Each selected claim is re-dated on its own, as its Re-date button
++ *  would (who may, which statuses, closed periods, retirement, with the same CLAIM_REDATED and rollup
++ *  records), in list order (people in the order they were added, each person's claims newest first);
++ *  one that cannot be re-dated is refused and left as it is (its own change rolls back and records
++ *  nothing), and the rest go on. */
++@Service
++public class BulkRedateService {
++
++    /** How many of the selected claims were re-dated and how many refused. */
++    public record Result(int redated, int refused) {}
++
++    private final ClaimService claimService;
++    private final RoleService roles;
++
++    public BulkRedateService(ClaimService claimService, RoleService roles) {
++        this.claimService = claimService;
++        this.roles = roles;
++    }
++
++    /** Not one transaction: each claim is re-dated in its own (see ClaimService.redate). */
++    public Result redate(String sheetId, String user, Collection<Long> ids, LocalDate date) {
++        Set<Long> wanted = new HashSet<>(ids);
++        if (roles.isViewer(sheetId, user) || roles.isArchived(sheetId)) {
++            // A viewer, or anyone on an archived sheet, changes nothing: every selected claim is refused.
++            return new Result(0, wanted.size());
++        }
++        List<Claim> selected = claimService.list(sheetId, user).stream()
++                .filter(c -> wanted.contains(c.getId()))
++                .sorted(claimService.listOrder(sheetId))
++                .toList();
++        int redated = 0;
++        for (Claim c : selected) {
++            try {
++                claimService.redate(sheetId, user, c.getId(), date);
++                redated++;
++            } catch (ResponseStatusException refused) {
++                // Left as it is.
++            }
++        }
++        // A selected id that is not a claim of this sheet is refused too.
++        return new Result(redated, wanted.size() - redated);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 7a906615..b0f993d1 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -91,12 +91,14 @@ public class ClaimController {
+     private final BulkOpenService bulkOpen;
+     private final BulkSettleService bulkSettle;
+     private final BulkReassignService bulkReassign;
++    private final BulkRedateService bulkRedate;
+     private final PasteClaimsService paste;
+     private final ClaimTemplateService templates;
+ 
+     public ClaimController(ClaimService service, QuickAddService quickAdd, BulkOpenService bulkOpen,
+-            BulkSettleService bulkSettle, BulkReassignService bulkReassign, PasteClaimsService paste,
+-            ClaimTemplateService templates) {
++            BulkSettleService bulkSettle, BulkReassignService bulkReassign, BulkRedateService bulkRedate,
++            PasteClaimsService paste, ClaimTemplateService templates) {
++        this.bulkRedate = bulkRedate;
+         this.templates = templates;
+         this.bulkReassign = bulkReassign;
+         this.paste = paste;
+@@ -119,6 +121,19 @@ public class ClaimController {
+         return bulkReassign.reassign(sheetId, user.trim(), body.ids(), body.personId());
+     }
+ 
++    /** The claims selected for a bulk re-date, by id, and the new date (none is refused for each). */
++    public record BulkRedateRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids, LocalDate date) {}
++
++    /** Re-dates each selected claim that can be re-dated, in list order; the rest are left as they are. */
++    @ViewerPasses
++    @PostMapping("/claims/redate")
++    public BulkRedateService.Result redateAll(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
++            @RequestBody @Valid BulkRedateRequest body) {
++        return bulkRedate.redate(sheetId, user.trim(), body.ids(), body.date());
++    }
++
+     /** Settles each selected claim that can be settled, in list order; the rest are left as they are. */
+     @ViewerPasses
+     @PostMapping("/claims/settle")
