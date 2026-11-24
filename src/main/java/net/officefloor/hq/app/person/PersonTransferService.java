@@ -68,13 +68,15 @@ public class PersonTransferService {
     private final StatementBindingRepository bindings;
     private final PoolMemberRepository poolMembers;
     private final PeriodRepository periods;
+    private final net.officefloor.hq.app.crew.CrewService crews;
 
     public PersonTransferService(PersonRepository people, SheetService sheets, RoleService roles,
             RollupService rollup, Audit audit, ClaimRepository claims, ClaimService claimService,
             ClaimLogRepository logs, ClaimCommentRepository comments, PersonAliasRepository aliases,
             PatronRepository patrons, PersonWatchRepository watches, StatementRepository statements,
             StatementBindingRepository bindings, PoolMemberRepository poolMembers, PeriodRepository periods,
-            ClaimLineRepository claimLines) {
+            ClaimLineRepository claimLines, net.officefloor.hq.app.crew.CrewService crews) {
+        this.crews = crews;
         this.claimLines = claimLines;
         this.people = people;
         this.sheets = sheets;
@@ -165,6 +167,10 @@ public class PersonTransferService {
             throw conflict("contact already in use on the other sheet");
         }
 
+        if (crews.leadsCrew(sheetId, personId)) {
+            throw conflict("a crew's lead cannot be transferred");
+        }
+
         RollupService.Snapshot beforeHere = rollup.snapshot(sheetId);
         RollupService.Snapshot beforeThere = rollup.snapshot(to);
 
@@ -175,6 +181,7 @@ public class PersonTransferService {
         poolMembers.deleteAll(poolMembers.findBySheetIdOrderByIdAsc(sheetId).stream()
                 .filter(m -> personId.equals(m.getPersonId())).toList());
         poolMembers.flush();
+        crews.dropMemberships(sheetId, personId);
         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(personId));
         watches.flush();
         for (Period period : periods.findBySheetIdOrderByFromDateAsc(sheetId)) {

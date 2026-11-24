@@ -54,11 +54,14 @@ public class PersonMergeService {
     private final StatementBindingRepository bindings;
     private final PoolMemberRepository poolMembers;
     private final PeriodRepository periods;
+    private final net.officefloor.hq.app.crew.CrewService crews;
 
     public PersonMergeService(PersonRepository people, SheetService sheets, RoleService roles, RollupService rollup,
             Audit audit, ClaimRepository claims, PersonAliasRepository aliases, PatronRepository patrons,
             PersonWatchRepository watches, StatementRepository statements, StatementBindingRepository bindings,
-            PoolMemberRepository poolMembers, PeriodRepository periods) {
+            PoolMemberRepository poolMembers, PeriodRepository periods,
+            net.officefloor.hq.app.crew.CrewService crews) {
+        this.crews = crews;
         this.people = people;
         this.sheets = sheets;
         this.roles = roles;
@@ -175,6 +178,9 @@ public class PersonMergeService {
         }
         poolMembers.deleteAll(leaving);
         poolMembers.flush();
+
+        // Crews: those led by the merged person are led by the other; memberships move.
+        crews.merge(sheetId, fromId, toId);
 
         // A closed period's fixed due-total for the merged person is the other's.
         for (Period period : periods.findBySheetIdOrderByFromDateAsc(sheetId)) {

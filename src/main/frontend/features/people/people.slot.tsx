@@ -16,6 +16,7 @@ import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkRedateClaims, bul
 import type { BulkOpenResult, BulkReassignResult, BulkRedateResult, BulkSettleResult, PasteResult, QuickAddInput } from '../claims/claims';
 import { PersonClaims } from '../claims/PersonClaims';
 import { PersonPlans } from '../plans/PersonPlans';
+import { usePeopleDue } from './due';
 import { fromCents, showDue, useRates } from '../rates/rates';
 import { periodOf, personPeriodCarriedCents, personPeriodDueCents, usePeriods } from '../periods/periods';
 import { personCutCents, usePools } from '../pools/pools';
@@ -137,15 +138,7 @@ function People({ sheetId }: { sheetId: string }) {
 
   // Every person's due-total (undefined: n/a), retired or not, for the row and the export: at most
   // the cap, the sum of their figures above it being their excess.
-  const dueById = new Map<number, bigint | undefined>();
-  const excessById = new Map<number, bigint>();
-  for (const q of people.data ?? []) {
-    const live = liveClaims((claims.data ?? []).filter((c) => c.personId === q.id), [q], today);
-    const sum = personDueCents(live, rates, q.grades, today, floor, lateTerms);
-    const due = cappedCents(sum, cap);
-    dueById.set(q.id, due);
-    excessById.set(q.id, sum === undefined || due === undefined ? 0n : sum - due);
-  }
+  const { dueById, excessById } = usePeopleDue(sheetId);
   const shownGrade = (p: Person) => (today !== '' ? gradeOn(p.grades, today) : p.grade);
 
   // The list as the screen shows it: sorted by the chosen key, equal keys keeping list order.

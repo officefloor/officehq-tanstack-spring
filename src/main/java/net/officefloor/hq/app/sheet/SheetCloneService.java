@@ -154,6 +154,20 @@ public class SheetCloneService {
             }
         });
 
+        // Crews (each with its lead), then their members.
+        Map<Long, Long> crews = new HashMap<>();
+        for (Map<String, Object> row : rows("crew", "sheet_id = ? ORDER BY id", from)) {
+            Long old = id(row);
+            row.put("SHEET_ID", to);
+            row.put("LEAD_PERSON_ID", people.get(asLong(row.get("LEAD_PERSON_ID"))));
+            crews.put(old, insert("crew", row, true));
+        }
+        copyAll("crew_member", "sheet_id = ? ORDER BY id", from, true, row -> {
+            row.put("SHEET_ID", to);
+            row.put("CREW_ID", crews.get(asLong(row.get("CREW_ID"))));
+            row.put("PERSON_ID", people.get(asLong(row.get("PERSON_ID"))));
+        });
+
         // Periods, all open: nothing fixed by a close or soft-close is carried.
         copyAll("period", "sheet_id = ? ORDER BY id", from, true, row -> {
             row.put("SHEET_ID", to);
