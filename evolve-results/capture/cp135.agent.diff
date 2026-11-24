@@ -1,0 +1,127 @@
+diff --git a/src/main/frontend/api/csv.ts b/src/main/frontend/api/csv.ts
+new file mode 100644
+index 00000000..fe540a3f
+--- /dev/null
++++ b/src/main/frontend/api/csv.ts
+@@ -0,0 +1,17 @@
++/** Downloads the lines as a CSV file: values quoted as needed, each line ending in a newline. */
++export function downloadCsv(lines: string[][], filename: string) {
++  const csv = lines.map((l) => l.map(csvValue).join(',') + '\n').join('');
++  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
++  const a = document.createElement('a');
++  a.href = url;
++  a.download = filename;
++  document.body.appendChild(a);
++  a.click();
++  a.remove();
++  setTimeout(() => URL.revokeObjectURL(url), 1000);
++}
++
++/** A CSV value: wrapped in double quotes, inner quotes doubled, when it holds a comma, quote or line break. */
++function csvValue(v: string): string {
++  return /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
++}
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index cb7378d5..fe0a604f 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -6,6 +6,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
+ import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
+ import { useCurrentUser } from '../session/session';
+ import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
++import { downloadCsv } from '../../api/csv';
+ import { GRADES, compareNames, addAlias, mergePerson, transferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, takeStatement, cancelStatement, watchPerson, movePerson, addHold, updatePerson, usePeople, importPeople } from './people';
+ import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
+ import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
+@@ -760,24 +761,6 @@ function BulkRetire({ sheetId, selected, onDone }: { sheetId: string; selected:
+   );
+ }
+ 
+-/** A CSV value: wrapped in double quotes, inner quotes doubled, when it holds a comma, quote or line break. */
+-/** Downloads the lines as a CSV file: values quoted as needed, each line ending in a newline. */
+-function downloadCsv(lines: string[][], filename: string) {
+-  const csv = lines.map((l) => l.map(csvValue).join(',') + '\n').join('');
+-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+-  const a = document.createElement('a');
+-  a.href = url;
+-  a.download = filename;
+-  document.body.appendChild(a);
+-  a.click();
+-  a.remove();
+-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+-}
+-
+-function csvValue(v: string): string {
+-  return /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+-}
+-
+ const EMPTY_QUICK: QuickAddInput = { name: '', amount: '' };
+ 
+ // The quick-add bar: a name and an amount make a DRAFT claim dated the sheet's today for that person,
+diff --git a/src/main/frontend/features/pools/pools.slot.tsx b/src/main/frontend/features/pools/pools.slot.tsx
+index 6044ba86..8df5a211 100644
+--- a/src/main/frontend/features/pools/pools.slot.tsx
++++ b/src/main/frontend/features/pools/pools.slot.tsx
+@@ -4,7 +4,8 @@ import { HomeMain } from '../../slots/defs/homeMain';
+ import { useSubmitOnce } from '../../api/once';
+ import { useCurrentUser } from '../session/session';
+ import { usePeople, type Person } from '../people/people';
+-import { addPool, addPoolMember, poolsKey, usePools, type Pool } from './pools';
++import { downloadCsv } from '../../api/csv';
++import { addPool, addPoolMember, fetchPools, poolsKey, usePools, type Pool } from './pools';
+ 
+ // One pool's row: its total share and whether it is balanced, its members with their shares, and
+ // a member select (a person, or another pool as pool:<name>) with a share to add a member. A refused
+@@ -142,9 +143,29 @@ function Pools({ sheetId }: { sheetId: string }) {
+     },
+   });
+ 
++  // Downloads every pool's members, pools and members in the order added, re-read from the store,
++  // a pool member as pool:<name> and the cut as its row shows it (empty when none).
++  const exportPools = async () => {
++    const latest = await queryClient.fetchQuery({
++      queryKey: poolsKey(sheetId),
++      queryFn: () => fetchPools(sheetId, user),
++      staleTime: 0,
++    });
++    const lines = [['pool', 'member', 'share', 'cut']];
++    for (const pool of latest) {
++      for (const m of pool.members) {
++        lines.push([pool.name, m.memberPoolId != null ? `pool:${m.name}` : m.name, m.share, m.cut ?? '']);
++      }
++    }
++    downloadCsv(lines, 'pools.csv');
++  };
++
+   return (
+     <section data-testid="pools">
+       <h2>Pools</h2>
++      <button type="button" data-testid="export-pools" onClick={() => void exportPools()}>
++        Export pools
++      </button>
+       <form
+         data-testid="pool-form"
+         onSubmit={(e) => {
+diff --git a/src/main/frontend/features/pools/pools.ts b/src/main/frontend/features/pools/pools.ts
+index d44fa0d9..f49736f8 100644
+--- a/src/main/frontend/features/pools/pools.ts
++++ b/src/main/frontend/features/pools/pools.ts
+@@ -40,12 +40,17 @@ export function addPoolMember(sheetId: string, poolId: number,
+     asUser(user));
+ }
+ 
++/** Reads the sheet's pools from the store, in the order they were added. */
++export function fetchPools(sheetId: string, user: string): Promise<Pool[]> {
++  return getJson<Pool[]>(base(sheetId), asUser(user));
++}
++
+ /** The sheet's pools in the order they were added. */
+ export function usePools(sheetId: string) {
+   const [user] = useCurrentUser();
+   return useQuery({
+     queryKey: poolsKey(sheetId),
+-    queryFn: () => getJson<Pool[]>(base(sheetId), asUser(user)),
++    queryFn: () => fetchPools(sheetId, user),
+     enabled: sheetId !== '' && user !== '',
+   });
+ }
