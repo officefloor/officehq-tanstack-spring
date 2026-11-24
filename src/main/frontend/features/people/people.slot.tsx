@@ -9,7 +9,7 @@ import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
 import { downloadCsv } from '../../api/csv';
-import { GRADES, compareNames, addAlias, mergePerson, transferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, movePerson, addHold, updatePerson, usePeople, importPeople } from './people';
+import { GRADES, compareNames, addAlias, mergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, movePerson, addHold, updatePerson, usePeople, importPeople } from './people';
 import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
 import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkRedateClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, tagsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
@@ -484,6 +484,8 @@ function People({ sheetId }: { sheetId: string }) {
               </td>
               <td>
                 <PersonTransfer sheetId={sheetId} person={p} lastAction={lastAction[p.id]}
+                  onAction={(k) => takeAction(p.id, k)} />{' '}
+                <PersonTransferUndo sheetId={sheetId} person={p} lastAction={lastAction[p.id]}
                   onAction={(k) => takeAction(p.id, k)} />
               </td>
               <td>
@@ -1396,6 +1398,43 @@ function PersonTransfer({ sheetId, person: p, lastAction, onAction }: { sheetId:
           {transfer.error instanceof HttpError && transfer.error.status === 409
             ? 'The person cannot be transferred (only a steward may, not a retired person, not to this sheet, and not where their name, alias or contact is already used).'
             : 'The person could not be transferred.'}
+        </span>
+      )}
+    </>
+  );
+}
+
+// Undoes the person's transfer to this sheet (a steward only, on the sheet-today they arrived): they
+// go back to the sheet they came from. The server refuses anyone else, a later day, or a person who
+// did not arrive by transfer, which shows the row's error.
+function PersonTransferUndo({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const undo = useMutation({
+    mutationFn: () => undoTransferPerson(sheetId, p.id, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
+    },
+  });
+  return (
+    <>
+      <button
+        type="button"
+        data-testid="person-transfer-undo"
+        disabled={undo.isPending}
+        onClick={() => {
+          onAction('transfer-undo');
+          undo.reset();
+          undo.mutate();
+        }}
+      >
+        Undo transfer
+      </button>
+      {undo.isError && lastAction === 'transfer-undo' && (
+        <span data-testid="person-error" role="alert">
+          {undo.error instanceof HttpError && undo.error.status === 409
+            ? 'The transfer cannot be undone (only a steward may, only on the day the person arrived, and only for a person who arrived by transfer).'
+            : 'The transfer could not be undone.'}
         </span>
       )}
     </>

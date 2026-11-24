@@ -160,6 +160,12 @@ export function transferPerson(sheetId: string, id: number, toSheetId: string, u
   return postJson<void>(`${base(sheetId)}/${id}/transfer`, { toSheetId }, asUser(user));
 }
 
+/** Undoes the person's transfer to this sheet (a steward only, on the sheet-today they arrived): they
+ *  are transferred back to the sheet they came from. */
+export function undoTransferPerson(sheetId: string, id: number, user: string): Promise<void> {
+  return postJson<void>(`${base(sheetId)}/${id}/transfer-undo`, {}, asUser(user));
+}
+
 /** Names compared as the sheet compares them: trimmed, ignoring case. */
 export function compareNames(a: string, b: string): number {
   const x = a.trim().toLowerCase();

@@ -103,6 +103,10 @@ public class Person {
     @Column(name = "transferred_from")
     private String transferredFrom;
 
+    /** The arriving sheet's today when the person was last transferred; null: never transferred. */
+    @Column(name = "transferred_on")
+    private LocalDate transferredOn;
+
     protected Person() {}
 
     public Person(String sheetId, String name, String grade, LocalDate addedOn) {
@@ -127,6 +131,11 @@ public class Person {
 
     /** The sheet the person was transferred from; null when they were never transferred. */
     public String getTransferredFrom() { return transferredFrom; }
+
+    /** The arriving sheet's today of the person's last transfer; null when never transferred. */
+    public LocalDate getTransferredOn() { return transferredOn; }
+
+    public void setTransferredOn(LocalDate transferredOn) { this.transferredOn = transferredOn; }
 
     /** Moves the person to another sheet (a transfer): their holds stay behind, and the sheet they
      *  leave is kept as the one they came from. */

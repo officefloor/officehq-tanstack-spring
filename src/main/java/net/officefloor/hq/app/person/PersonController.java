@@ -335,6 +335,16 @@ public class PersonController {
         transfers.transfer(sheetId, user.trim(), id, body.toSheetId());
     }
 
+    /** A steward undoes the person's transfer to this sheet on the day they arrived. */
+    @PostMapping("/{id}/transfer-undo")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void transferUndo(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        transfers.undo(sheetId, user.trim(), id);
+    }
+
     /** Swaps the person with the one above (up) or below (down) them in the list; the top person
      *  cannot move up nor the bottom one down (409). */
     @PostMapping("/{id}/move")

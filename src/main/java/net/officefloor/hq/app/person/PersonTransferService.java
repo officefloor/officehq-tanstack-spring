@@ -260,6 +260,7 @@ public class PersonTransferService {
         if (match == null) {
             // The person moves, with their grades, terms, contact and aliases.
             person.moveToSheet(to);
+            person.setTransferredOn(target.getToday());
             claimService.recordTagsOn(to, person.getTags());
             person.setPosition(people.maxPosition(to) + 1);
             people.saveAndFlush(person);
@@ -329,6 +330,34 @@ public class PersonTransferService {
         }
         rollup.recordMoves(to, user, beforeThere);
         return match != null ? match : person;
+    }
+
+    /** Undoes the person's transfer to this sheet: a steward of this sheet only, on the same sheet-today
+     *  they arrived, and only a person who arrived by transfer (409 otherwise, writing nothing). They are
+     *  transferred back to the sheet they came from exactly as a transfer does, then this sheet records
+     *  PERSON_TRANSFER_UNDONE and the figures it moved. */
+    @Transactional
+    public Person undo(String sheetId, String user, long id) {
+        if (!roles.isSteward(sheetId, user)) {
+            throw conflict("only a steward may undo a transfer");
+        }
+        Sheet here = sheets.lock(sheetId, user);
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        String from = person.getTransferredFrom();
+        if (from == null || person.getTransferredOn() == null) {
+            throw conflict("the person did not arrive by transfer");
+        }
+        if (!person.getTransferredOn().equals(here.getToday())) {
+            throw conflict("a transfer can only be undone on the day it arrived");
+        }
+        String name = person.getName();
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Person back = transfer(sheetId, user, id, from);
+        audit.recordChange("PERSON_TRANSFER_UNDONE sheet=" + sheetId + " by=" + user
+                + " name=" + name + " to=" + from);
+        rollup.recordMoves(sheetId, user, before);
+        return back;
     }
 
     private static ResponseStatusException conflict(String reason) {
