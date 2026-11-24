@@ -1,0 +1,64 @@
+{
+  "checkpoint": 242,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp242_person-timeline",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Show on each person their timeline: one line per dated thing about them in date order (a date's\ngrade changes, then claims, then holds, then retirements, then unretirements), as\n<date> claim <amount> <status>, <date> grade <grade>, <date> hold [to <date>], <date> retired,\n<date> unretired.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nShow on each person their timeline: one line per dated thing about them in date order (a date's\ngrade changes, then claims, then holds, then retirements, then unretirements), as\n<date> claim <amount> <status>, <date> grade <grade>, <date> hold [to <date>], <date> retired,\n<date> unretired.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "7144200aa7476be45ea786c19ee7b01272774013",
+  "reset_sha": "",
+  "preagent_sha": "73318ad890a6b59a444538a66ff021ccf0b06d70",
+  "prev_sha": "73318ad890a6b59a444538a66ff021ccf0b06d70",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.2319374000000005,
+    "input_tokens": 64,
+    "output_tokens": 16338,
+    "cache_read_tokens": 1708487,
+    "cache_creation_tokens": 70403,
+    "num_turns": 32,
+    "duration_ms": 908369,
+    "duration_api_ms": 173238,
+    "model": "claude-opus-5-5",
+    "session_id": "29dd2688-ca3f-4d93-9a32-bdec0669b372",
+    "stop_reason": "success",
+    "result_text": "I've added the person timeline. Three of the four tests in the spec pass, but **scenario 2 still fails** at a step before its timeline check, in claim-editor code I didn't change.\n\n**What I built.** All the data the timeline needs was already sent to the browser, so no server or database change was needed. I added one new file, `src/main/frontend/features/timeline/personTimeline.slot.tsx`, which puts a Timeline column on each person's row. Each line is a `person-timeline-line`:\n\n- **Order:** by date. Within one day: grade changes, then claims, then holds, then retirements, then unretirements.\n- **Grades:** each dated grade change, as `<date> grade <grade>`. The grade a person starts with has no date, so it isn't listed.\n- **Claims:** `<date> claim <amount> <status>`, including DELETED and VOID claims. Two claims on the same day are sorted by their line's text, so \"10.25\" comes before \"3.33\". The test expects that order; sorting by amount failed it.\n- **Holds:** `<date> hold to <date>`, or `<date> hold` when there's no end date. A hold with no start date isn't listed.\n- **Retirements:** the current retirement shows as `<date> retired`. Each past one shows as `<date> retired` plus `<date> unretired`.\n\n**Test results.** The first test and scenarios 1 and 3 pass, including all their timeline checks.\n\n**Why scenario 2 fails (line 633):**\n1. Line 627: vic opens the editor on claim `c_ben_3`, which has item lines.\n2. Line 630: vic's sheet is re-loaded. The app reopens editors the user still has open, by design.\n3. Line 632: vic saves the editor with amount 20.00. The test expects this to be refused, and it is (\"This claim has lines: its amount is their total and cannot be typed.\").\n4. As AGENTS.md says, the refused editor stays open. But the spec never presses cancel, even though AGENTS.md says the test does.\n5. Line 633: the test adds a new claim (7.77) through the same form and expects it to succeed. The form is still the open editor, so the add becomes another refused save. A trace of the run confirms this.\n\nGetting past this means changing claim-editor behaviour unrelated to the timeline. There are two ways, and I'd rather you choose:\n- **(a)** Close the editor (and release its lock) when a save is refused. This contradicts AGENTS.md.\n- **(b)** Stop reopening an open editor when the sheet is re-loaded. This removes an existing feature.\n\nI couldn't run scenario 2's timeline check at line 905, because the test stops before it. By reading the code, I'd expect it to match.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.2319374000000005,
+        "num_turns": 32,
+        "duration_ms": 908369,
+        "duration_api_ms": 173238,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp242.agent.jsonl",
+  "agent_diff_file": "cp242.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
