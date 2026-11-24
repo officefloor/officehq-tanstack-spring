@@ -95,6 +95,12 @@ export function deferClaim(sheetId: string, id: number, until: string, user: str
     { until: until.trim() === '' ? null : until.trim() }, asUser(user));
 }
 
+/** A steward re-dates an OPEN or PENDING claim ('' is sent as none, which is refused). */
+export function redateClaim(sheetId: string, id: number, date: string, user: string): Promise<Claim> {
+  return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/redate`,
+    { date: date.trim() === '' ? null : date.trim() }, asUser(user));
+}
+
 /** Splits an amount off an OPEN claim into a new OPEN claim; answers the new claim. */
 export function splitClaim(sheetId: string, id: number, amount: string, user: string): Promise<Claim> {
   return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/split`,

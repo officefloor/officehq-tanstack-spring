@@ -194,6 +194,19 @@ public class ClaimController {
         return view(sheetId, user.trim(), service.defer(sheetId, user.trim(), id, body.until()));
     }
 
+    /** The new date a claim is re-dated to: required. */
+    public record RedateRequest(LocalDate date) {}
+
+    /** A steward re-dates an OPEN or PENDING claim. */
+    @PostMapping("/claims/{id}/redate")
+    public ClaimView redate(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid RedateRequest body) {
+        return view(sheetId, user.trim(), service.redate(sheetId, user.trim(), id, body.date()));
+    }
+
     /** Raises the claim's proofs count by one (not on a SETTLED or VOID claim, nor one dated in a closed period). */
     @PostMapping("/claims/{id}/proof")
     public ClaimView addProof(

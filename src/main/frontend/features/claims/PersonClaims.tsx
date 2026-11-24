@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { addClaim, addClaimProof, changeClaimStatus, deferClaim, reassignClaim, splitClaim, claimDueCents, claimsKey, isOverdue, updateClaim } from './claims';
+import { addClaim, addClaimProof, changeClaimStatus, deferClaim, reassignClaim, redateClaim, splitClaim, claimDueCents, claimsKey, isOverdue, updateClaim } from './claims';
 import { useSheetToday } from '../sheet/sheet';
 import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
@@ -165,6 +165,14 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
   });
+  // The new date a steward re-dates an OPEN or PENDING claim to.
+  const [newDate, setNewDate] = useState('');
+  const redate = useMutation({
+    mutationFn: (date: string) => redateClaim(sheetId, c.id, date, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+  });
   // The amount split off an OPEN claim into a new one.
   const [splitAmount, setSplitAmount] = useState('');
   const split = useMutation({
@@ -187,6 +195,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
     proof.reset();
     reassign.reset();
     defer.reset();
+    redate.reset();
     split.reset();
     setEditRefused(false);
   };
@@ -228,6 +237,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
           status.reset();
           reassign.reset();
           defer.reset();
+          redate.reset();
           proof.reset();
           split.reset();
           if (c.status !== 'DRAFT') {
@@ -340,6 +350,27 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
         Defer
       </button>{' '}
       <input
+        type="date"
+        data-testid="claim-date-new"
+        aria-label="New date"
+        value={newDate}
+        onChange={(e) => {
+          setNewDate(e.target.value);
+          redate.reset();
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-redate"
+        disabled={redate.isPending}
+        onClick={() => {
+          resetAll();
+          redate.mutate(newDate);
+        }}
+      >
+        Re-date
+      </button>{' '}
+      <input
         data-testid="claim-split-amount"
         aria-label="Amount to split off"
         placeholder="Split amount"
@@ -361,7 +392,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       >
         Split
       </button>
-      {(status.isError || reassign.isError || defer.isError || proof.isError || split.isError || editRefused) && (
+      {(status.isError || reassign.isError || defer.isError || redate.isError || proof.isError || split.isError || editRefused) && (
         <span data-testid="claim-error" role="alert">
           {split.isError
             ? periodOf(periods, c.date)?.closed
@@ -375,6 +406,14 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
             ? periodOf(periods, c.date)?.closed
               ? 'A claim dated in a closed period takes no proof.'
               : `A ${c.status} claim takes no proof.`
+            : redate.isError
+            ? !steward
+              ? 'Only a steward can re-date a claim.'
+              : c.status !== 'OPEN' && c.status !== 'PENDING'
+              ? `Only an OPEN or PENDING claim can be re-dated; this one is ${c.status}.`
+              : periodOf(periods, c.date)?.closed || periodOf(periods, newDate)?.closed
+              ? 'A claim dated in a closed period, or a new date inside one, cannot be re-dated.'
+              : 'The new date cannot be after the person\'s retirement.'
             : defer.isError
             ? periodOf(periods, c.date)?.closed
               ? 'A claim dated in a closed period cannot be deferred.'

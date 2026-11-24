@@ -261,6 +261,50 @@ public class ClaimService {
         return saved;
     }
 
+    /** A steward re-dates an OPEN or PENDING claim. Its due-by stays as it was fixed and a figure bound
+     *  by a statement stays bound; its period follows the new date, and when per-period numbering is
+     *  on and the period changes, it takes the next number of its new period (its old number is never
+     *  used again). Refuses (409) a user who is not a steward, a claim in any other status, a claim
+     *  dated in a closed period or a new date inside one, and a date after the person's retirement. */
+    @Transactional
+    public Claim redate(String sheetId, String user, long id, LocalDate date) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findForUpdate(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (!roles.isSteward(sheetId, user)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward can re-date a claim");
+        }
+        if (!claim.getStatus().isOpen()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim cannot be re-dated");
+        }
+        if (date == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a new date is required");
+        }
+        periods.requireOpenOn(sheetId, claim.getDate());
+        periods.requireOpenOn(sheetId, date);
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        requireNotRetiredOn(person, date);
+        LocalDate old = claim.getDate();
+        LocalDate from = sheet.getPeriodNumberingFrom();
+        boolean perPeriod = from != null && !sheet.getToday().isBefore(from);
+        String oldPeriod = periods.periodOn(sheetId, old).map(p -> p.getName()).orElse(null);
+        String newPeriod = periods.periodOn(sheetId, date).map(p -> p.getName()).orElse(null);
+        if (perPeriod && claim.getNumber() != null && !java.util.Objects.equals(oldPeriod, newPeriod)) {
+            String number = nextNumber(sheet, user, date);
+            claim.retireNumber(claim.getNumber());
+            claim.setNumber(number);
+        }
+        claim.setDate(date);
+        Claim saved = claims.saveAndFlush(claim);
+        audit.recordChange(entry("CLAIM_REDATED", sheetId, user, person, saved) + numbered(saved)
+                + " old=" + old + " new=" + date);
+        rollup.recordMoves(sheetId, user, before);
+        return saved;
+    }
+
     /** Raises a claim's proofs count by one. Refuses (409) a SETTLED or VOID claim and a claim dated
      *  in a closed period. */
     @Transactional
@@ -557,10 +601,16 @@ public class ClaimService {
         String prefix = periods.periodOn(sheet.getId(), date).map(p -> p.getName()).orElse("X") + "-";
         long last = 0;
         for (Claim c : claims.findBySheetIdOrderByIdDesc(sheet.getId())) {
-            String n = c.getNumber();
-            if (n != null && n.startsWith(prefix) && n.length() > prefix.length()
-                    && n.substring(prefix.length()).chars().allMatch(Character::isDigit)) {
-                last = Math.max(last, Long.parseLong(n.substring(prefix.length())));
+            java.util.List<String> taken = new java.util.ArrayList<>();
+            taken.add(c.getNumber());
+            if (!c.getFormerNumbers().isEmpty()) {
+                taken.addAll(java.util.Arrays.asList(c.getFormerNumbers().split(" ")));
+            }
+            for (String n : taken) {
+                if (n != null && n.startsWith(prefix) && n.length() > prefix.length()
+                        && n.substring(prefix.length()).chars().allMatch(Character::isDigit)) {
+                    last = Math.max(last, Long.parseLong(n.substring(prefix.length())));
+                }
             }
         }
         return prefix + (last + 1);

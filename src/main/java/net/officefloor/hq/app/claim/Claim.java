@@ -86,6 +86,11 @@ public class Claim {
     @Column(name = "split_from")
     private String splitFrom;
 
+    /** The numbers the claim gave up when re-dated into another period, space-separated; none are
+     *  ever taken again. */
+    @Column(name = "former_numbers", nullable = false)
+    private String formerNumbers = "";
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -165,6 +170,15 @@ public class Claim {
     public String getSplitFrom() { return splitFrom; }
 
     public void setSplitFrom(String splitFrom) { this.splitFrom = splitFrom; }
+
+    public String getFormerNumbers() { return formerNumbers; }
+
+    /** Records a number the claim gave up, so it is never taken again. */
+    public void retireNumber(String number) {
+        if (number != null) {
+            formerNumbers = formerNumbers.isEmpty() ? number : formerNumbers + " " + number;
+        }
+    }
 
     public int getProofs() { return proofs; }
 
