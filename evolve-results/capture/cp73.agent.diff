@@ -1,0 +1,952 @@
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index be0d53bd..2f8a3abe 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -729,10 +729,13 @@ function PersonHold({ sheetId, person: p, lastAction, onAction }: { sheetId: str
+ function PersonStatement({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
+   const [user] = useCurrentUser();
+   const queryClient = useQueryClient();
++  // The date the next statement is taken as of (blank: now).
++  const [asOf, setAsOf] = useState('');
+   const statement = useMutation({
+-    mutationFn: () => takeStatement(sheetId, p.id, user),
++    mutationFn: (d: string) => takeStatement(sheetId, p.id, user, d),
+     // The statement changes the person and their claims: re-read both.
+     onSuccess: async () => {
++      setAsOf('');
+       await Promise.all([
+         queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
+         queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+@@ -758,6 +761,15 @@ function PersonStatement({ sheetId, person: p, lastAction, onAction }: { sheetId
+       </span>
+       {' on '}
+       <span data-testid="person-statement-date">{p.statementDate ?? ''}</span>{' '}
++      <input
++        data-testid="person-statement-asof"
++        placeholder="as of yyyy-mm-dd (blank: now)"
++        value={asOf}
++        onChange={(e) => {
++          setAsOf(e.target.value);
++          statement.reset();
++        }}
++      />{' '}
+       <button
+         type="button"
+         data-testid="person-statement"
+@@ -765,7 +777,7 @@ function PersonStatement({ sheetId, person: p, lastAction, onAction }: { sheetId
+         onClick={() => {
+           onAction('statement');
+           statement.reset();
+-          statement.mutate();
++          statement.mutate(asOf.trim());
+         }}
+       >
+         Statement
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index 8bb0f2e8..b3605296 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -73,9 +73,10 @@ export function updatePerson(sheetId: string, id: number, p: PersonInput, user:
+   return putJson<Person>(`${base(sheetId)}/${id}`, request(p), asUser(user));
+ }
+ 
+-/** Takes a statement for the person: records their due-total and binds their counting claims. */
+-export function takeStatement(sheetId: string, id: number, user: string): Promise<unknown> {
+-  return postJson<unknown>(`${base(sheetId)}/${id}/statement`, {}, asUser(user));
++/** Takes a statement for the person: records their due-total and binds their counting claims; as of
++ *  a date (on or before the sheet's today) when one is given (blank: now). */
++export function takeStatement(sheetId: string, id: number, user: string, asOf = ''): Promise<unknown> {
++  return postJson<unknown>(`${base(sheetId)}/${id}/statement`, asOf ? { asOf } : {}, asUser(user));
+ }
+ 
+ /** Cancels the person's last statement (a steward only): the claims it bound are live again. */
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index d26d8e6b..d8caddfd 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -78,6 +78,9 @@ public class Claim {
+     @Column(name = "deferred_until")
+     private LocalDate deferredUntil;
+ 
++    @Column(name = "deferred_on")
++    private LocalDate deferredOn;
++
+     /** How many proofs the claim has: raised by one at a time. */
+     @Column(name = "proofs", nullable = false)
+     private int proofs;
+@@ -167,7 +170,14 @@ public class Claim {
+ 
+     public LocalDate getDeferredUntil() { return deferredUntil; }
+ 
+-    public void setDeferredUntil(LocalDate deferredUntil) { this.deferredUntil = deferredUntil; }
++    /** Defers the claim until the date, on the sheet's today {@code deferredOn}. */
++    public void setDeferredUntil(LocalDate deferredUntil, LocalDate deferredOn) {
++        this.deferredUntil = deferredUntil;
++        this.deferredOn = deferredOn;
++    }
++
++    /** The sheet's today when the claim was last deferred; none if never (or before this was kept). */
++    public LocalDate getDeferredOn() { return deferredOn; }
+ 
+     /** Whether the claim is deferred on {@code today}: OPEN, with a deferred-until date after today.
+      *  A deferred claim counts in no total, is not overdue, cannot be settled and is left unbound by
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index d1aa8b22..c3287746 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -314,7 +314,7 @@ public class ClaimService {
+         }
+         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+-        claim.setDeferredUntil(until);
++        claim.setDeferredUntil(until, sheet.getToday());
+         Claim saved = claims.saveAndFlush(claim);
+         audit.recordChange(entry("CLAIM_DEFERRED", sheetId, user, person, saved) + numbered(saved)
+                 + " until=" + until);
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index 427ada5e..64257d1a 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -61,14 +61,28 @@ public class Person {
+     @JoinColumn(name = "person_id", nullable = false)
+     private Set<PersonHold> holds = new HashSet<>();
+ 
++    /** The sheet's today when the person was added; null: before this was kept. */
++    @Column(name = "added_on")
++    private LocalDate addedOn;
++
++    /** The sheet's today when the retirement date was last set; null: before this was kept. */
++    @Column(name = "retired_recorded_on")
++    private LocalDate retiredRecordedOn;
++
+     protected Person() {}
+ 
+-    public Person(String sheetId, String name, String grade) {
++    public Person(String sheetId, String name, String grade, LocalDate addedOn) {
+         this.sheetId = sheetId;
+         this.name = name;
+-        this.grades.add(new PersonGrade(grade, null));
++        this.addedOn = addedOn;
++        this.grades.add(new PersonGrade(grade, null, addedOn));
+     }
+ 
++    public LocalDate getAddedOn() { return addedOn; }
++
++    /** Whether the person had been added by the end of the date. */
++    public boolean addedBy(LocalDate date) { return addedOn == null || !addedOn.isAfter(date); }
++
+     public Long getId() { return id; }
+ 
+     public String getSheetId() { return sheetId; }
+@@ -97,15 +111,29 @@ public class Person {
+         return best == null ? null : best.getGrade();
+     }
+ 
+-    /** Records the grade from the date, replacing the one recorded for that same from-date. */
+-    public void setGradeFrom(String grade, LocalDate from) {
++    /** The grade in force on the date as the grades stood at the end of {@code asOf}: only those
++     *  recorded while the sheet's today was on or before it. */
++    public String gradeOn(LocalDate date, LocalDate asOf) {
++        PersonGrade best = null;
++        for (PersonGrade g : getGrades()) {
++            if (g.recordedBy(asOf) && (g.getFromDate() == null || !g.getFromDate().isAfter(date))) {
++                best = g;
++            }
++        }
++        return best == null ? gradeOn(date) : best.getGrade();
++    }
++
++    /** Records the grade from the date, replacing the one recorded for that same from-date, on the
++     *  sheet's today {@code recordedOn}. */
++    public void setGradeFrom(String grade, LocalDate from, LocalDate recordedOn) {
+         for (PersonGrade g : grades) {
+             if (Objects.equals(g.getFromDate(), from)) {
+                 g.setGrade(grade);
++                g.setRecordedOn(recordedOn);
+                 return;
+             }
+         }
+-        grades.add(new PersonGrade(grade, from));
++        grades.add(new PersonGrade(grade, from, recordedOn));
+     }
+ 
+     public Integer getTerms() { return terms; }
+@@ -114,7 +142,26 @@ public class Person {
+ 
+     public LocalDate getRetiredFrom() { return retiredFrom; }
+ 
+-    public void setRetiredFrom(LocalDate retiredFrom) { this.retiredFrom = retiredFrom; }
++    /** Retires the person from the date, set on the sheet's today {@code recordedOn}. */
++    public void setRetiredFrom(LocalDate retiredFrom, LocalDate recordedOn) {
++        this.retiredFrom = retiredFrom;
++        this.retiredRecordedOn = recordedOn;
++    }
++
++    /** Whether, as things stood at the end of {@code asOf} (with it as the sheet's today), the person
++     *  had reached a retirement date set by then. */
++    public boolean hasRetiredBy(LocalDate asOf, boolean asStood) {
++        if (!asStood) {
++            return hasRetiredBy(asOf);
++        }
++        return retiredFrom != null && (retiredRecordedOn == null || !retiredRecordedOn.isAfter(asOf))
++                && !asOf.isBefore(retiredFrom);
++    }
++
++    /** Whether a hold added by the end of {@code asOf} covers the date. */
++    public boolean isHeldOn(LocalDate date, LocalDate asOf) {
++        return holds.stream().anyMatch(h -> h.recordedBy(asOf) && h.covers(date));
++    }
+ 
+     /** Whether the person has any hold, whatever its dates. */
+     public boolean isHeld() { return !holds.isEmpty(); }
+@@ -125,9 +172,9 @@ public class Person {
+                 .thenComparing(PersonHold::getId, Comparator.nullsLast(Comparator.naturalOrder()))).toList();
+     }
+ 
+-    /** Adds a hold from the date to the date (null: no end). */
+-    public void addHold(LocalDate from, LocalDate to) {
+-        holds.add(new PersonHold(from, to));
++    /** Adds a hold from the date to the date (null: no end), on the sheet's today {@code recordedOn}. */
++    public void addHold(LocalDate from, LocalDate to, LocalDate recordedOn) {
++        holds.add(new PersonHold(from, to, recordedOn));
+     }
+ 
+     /** Whether a hold covers the date. */
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonGrade.java b/src/main/java/net/officefloor/hq/app/person/PersonGrade.java
+index 4fb50799..7353a851 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonGrade.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonGrade.java
+@@ -24,13 +24,25 @@ public class PersonGrade {
+     @Column(name = "from_date")
+     private LocalDate fromDate;
+ 
++    /** The sheet's today when the grade was last recorded; null: counts on every date. */
++    @Column(name = "recorded_on")
++    private LocalDate recordedOn;
++
+     protected PersonGrade() {}
+ 
+-    PersonGrade(String grade, LocalDate fromDate) {
++    PersonGrade(String grade, LocalDate fromDate, LocalDate recordedOn) {
+         this.grade = grade;
+         this.fromDate = fromDate;
++        this.recordedOn = recordedOn;
+     }
+ 
++    public LocalDate getRecordedOn() { return recordedOn; }
++
++    void setRecordedOn(LocalDate recordedOn) { this.recordedOn = recordedOn; }
++
++    /** Whether the grade had been recorded by the end of the date. */
++    boolean recordedBy(LocalDate date) { return recordedOn == null || !recordedOn.isAfter(date); }
++
+     public String getGrade() { return grade; }
+ 
+     void setGrade(String grade) { this.grade = grade; }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonHold.java b/src/main/java/net/officefloor/hq/app/person/PersonHold.java
+index bcbecaca..722d54e7 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonHold.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonHold.java
+@@ -23,13 +23,21 @@ public class PersonHold {
+     @Column(name = "to_date")
+     private LocalDate toDate;
+ 
++    /** The sheet's today when the hold was added; null: counts on every date. */
++    @Column(name = "recorded_on")
++    private LocalDate recordedOn;
++
+     protected PersonHold() {}
+ 
+-    PersonHold(LocalDate fromDate, LocalDate toDate) {
++    PersonHold(LocalDate fromDate, LocalDate toDate, LocalDate recordedOn) {
+         this.fromDate = fromDate;
+         this.toDate = toDate;
++        this.recordedOn = recordedOn;
+     }
+ 
++    /** Whether the hold had been added by the end of the date. */
++    public boolean recordedBy(LocalDate date) { return recordedOn == null || !recordedOn.isAfter(date); }
++
+     public Long getId() { return id; }
+ 
+     public LocalDate getFromDate() { return fromDate; }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 0385983d..d1780cfd 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -143,7 +143,7 @@ public class PersonService {
+         if (people.existsBySheetIdAndNameIgnoreCase(sheetId, trimmed)) {
+             throw nameInUse();
+         }
+-        Person person = new Person(sheetId, trimmed, grade);
++        Person person = new Person(sheetId, trimmed, grade, today);
+         person.setTerms(terms);
+         Person saved = save(person);
+         audit.recordChange(entry("PERSON_ADDED", sheetId, user, saved, today)
+@@ -173,7 +173,7 @@ public class PersonService {
+         Integer termsBefore = person.getTerms();
+         person.setTerms(terms);
+         if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
+-            person.setGradeFrom(grade, gradeFrom != null ? gradeFrom : today);
++            person.setGradeFrom(grade, gradeFrom != null ? gradeFrom : today, today);
+         }
+         Person saved = save(person);
+         audit.recordChange(entry("PERSON_EDITED", sheetId, user, saved, today)
+@@ -191,7 +191,7 @@ public class PersonService {
+         Person person = people.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+         LocalDate from = date != null ? date : today;
+-        person.setRetiredFrom(from);
++        person.setRetiredFrom(from, today);
+         Person saved = save(person);
+         audit.recordChange("PERSON_RETIRED sheet=" + sheetId + " by=" + user
+                 + " name=" + saved.getName() + " from=" + from);
+@@ -212,7 +212,7 @@ public class PersonService {
+         if (to != null && to.isBefore(start)) {
+             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a hold cannot end before it starts");
+         }
+-        person.addHold(start, to);
++        person.addHold(start, to, today);
+         Person saved = save(person);
+         audit.recordChange("PERSON_HELD sheet=" + sheetId + " by=" + user
+                 + " name=" + saved.getName() + " from=" + start);
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateLog.java b/src/main/java/net/officefloor/hq/app/rate/RateLog.java
+new file mode 100644
+index 00000000..2a7e8eed
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/rate/RateLog.java
+@@ -0,0 +1,62 @@
++package net.officefloor.hq.app.rate;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++import java.math.BigDecimal;
++import java.time.LocalDate;
++
++/** One rate set on a sheet, in the order set, with the sheet's today then: the rates as they stood at
++ *  the end of a date are rebuilt from the ones set on or before it. */
++@Entity
++@Table(name = "rate_log")
++public class RateLog {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "grade", nullable = false)
++    private String grade;
++
++    @Column(name = "pct", nullable = false, precision = 5, scale = 2)
++    private BigDecimal pct;
++
++    @Column(name = "from_date")
++    private LocalDate fromDate;
++
++    @Column(name = "to_date")
++    private LocalDate toDate;
++
++    @Column(name = "recorded_on", nullable = false)
++    private LocalDate recordedOn;
++
++    protected RateLog() {}
++
++    public RateLog(Rate rate, LocalDate recordedOn) {
++        this.sheetId = rate.getSheetId();
++        this.grade = rate.getGrade();
++        this.pct = rate.getPct();
++        this.fromDate = rate.getFromDate();
++        this.toDate = rate.getToDate();
++        this.recordedOn = recordedOn;
++    }
++
++    public Long getId() { return id; }
++
++    public String getGrade() { return grade; }
++
++    public BigDecimal getPct() { return pct; }
++
++    public LocalDate getFromDate() { return fromDate; }
++
++    public LocalDate getToDate() { return toDate; }
++
++    public LocalDate getRecordedOn() { return recordedOn; }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateLogRepository.java b/src/main/java/net/officefloor/hq/app/rate/RateLogRepository.java
+new file mode 100644
+index 00000000..fa81855c
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/rate/RateLogRepository.java
+@@ -0,0 +1,10 @@
++package net.officefloor.hq.app.rate;
++
++import java.util.List;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface RateLogRepository extends JpaRepository<RateLog, Long> {
++
++    /** The rates set on the sheet, in the order set. */
++    List<RateLog> findBySheetIdOrderByIdAsc(String sheetId);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateService.java b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+index d6968259..b4a655c1 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateService.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+@@ -20,8 +20,11 @@ public class RateService {
+     private final SheetService sheets;
+     private final Audit audit;
+     private final RollupService rollup;
++    private final RateLogRepository log;
+ 
+-    public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup) {
++    public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup,
++            RateLogRepository log) {
++        this.log = log;
+         this.rates = rates;
+         this.sheets = sheets;
+         this.audit = audit;
+@@ -38,7 +41,7 @@ public class RateService {
+      *  through the to-date (null: no end), replacing the rate the grade had for that same from-date. */
+     @Transactional
+     public Rate set(String sheetId, String user, String grade, LocalDate from, LocalDate to, BigDecimal pct) {
+-        sheets.load(sheetId, user);
++        LocalDate today = sheets.load(sheetId, user).getToday();
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         BigDecimal scaled = pct.setScale(2, RoundingMode.UNNECESSARY);
+         Rate rate = rates.findExact(sheetId, grade, from)
+@@ -52,6 +55,7 @@ public class RateService {
+             // Another user set this grade's rate for this from-date at the same moment.
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "rate set meanwhile; try again");
+         }
++        log.saveAndFlush(new RateLog(saved, today));
+         audit.recordChange("RATE_SET sheet=" + sheetId + " by=" + user
+                 + " grade=" + saved.getGrade() + " rate=" + saved.getPct().setScale(2).toPlainString()
+                 + (saved.getFromDate() != null ? " from=" + saved.getFromDate() : "")
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index ce49b1d1..b907988f 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -243,7 +243,7 @@ public class RollupService {
+ 
+     /** The grade's rate in force on the date: the latest from-date on or before it, unless its to-date is
+      *  before the date (none: null). */
+-    private static BigDecimal rateOn(List<Rate> sheetRates, String grade, LocalDate date) {
++    public static BigDecimal rateOn(List<Rate> sheetRates, String grade, LocalDate date) {
+         Rate best = null;
+         for (Rate r : sheetRates) {
+             if (!r.getGrade().equals(grade) || (r.getFromDate() != null && r.getFromDate().isAfter(date))) {
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index f662973a..0340acb8 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -40,6 +40,12 @@ public class Sheet {
+     @CollectionTable(name = "sheet_setting", joinColumns = @JoinColumn(name = "sheet_id"))
+     private java.util.List<SheetSetting> settings = new java.util.ArrayList<>();
+ 
++    /** Every change of the settings, in the order made (see {@link #asOf}). */
++    @ElementCollection(fetch = FetchType.EAGER)
++    @CollectionTable(name = "sheet_setting_log", joinColumns = @JoinColumn(name = "sheet_id"))
++    @jakarta.persistence.OrderColumn(name = "seq")
++    private java.util.List<SheetSettingChange> settingLog = new java.util.ArrayList<>();
++
+     public static final String FLOOR = "floor";
+     public static final String LATE_PCT = "late-pct";
+     public static final String TERMS = "terms";
+@@ -143,11 +149,43 @@ public class Sheet {
+     public void record(String key, LocalDate from, String value) {
+         settings.removeIf(v -> v.getKey().equals(key) && v.getFromDate().equals(from));
+         settings.add(new SheetSetting(key, from, value));
++        settingLog.add(new SheetSettingChange(key, from, value, false, today));
+     }
+ 
+     /** Drops every value recorded for the setting (an undated setting keeps only its latest). */
+     public void forget(String key) {
+         settings.removeIf(v -> v.getKey().equals(key));
++        settingLog.add(new SheetSettingChange(key, null, null, true, today));
++    }
++
++    /**
++     * The sheet as it stood at the end of the date, with that date standing in for its today: its
++     * settings rebuilt from the changes made while its today was on or before the date. A detached
++     * copy, never saved.
++     */
++    public Sheet asOf(LocalDate date) {
++        Sheet copy = new Sheet(id, createdBy, createdAt, date);
++        copy.policyDate = policyDate;
++        copy.periodNumberingFrom = periodNumberingFrom;
++        copy.archived = archived;
++        copy.lastClaimNumber = lastClaimNumber;
++        if (settingLog.isEmpty()) {
++            // Settings recorded before changes were kept count on every date.
++            copy.settings = new java.util.ArrayList<>(settings);
++            return copy;
++        }
++        for (SheetSettingChange c : settingLog) {
++            if (c.getRecordedOn().isAfter(date)) {
++                continue;
++            }
++            if (c.isForgotten()) {
++                copy.settings.removeIf(v -> v.getKey().equals(c.getKey()));
++            } else {
++                copy.settings.removeIf(v -> v.getKey().equals(c.getKey()) && v.getFromDate().equals(c.getFromDate()));
++                copy.settings.add(new SheetSetting(c.getKey(), c.getFromDate(), c.getValue()));
++            }
++        }
++        return copy;
+     }
+ 
+     /** The value of the setting in force on the date: the one with the latest from-date on or before it. */
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetSettingChange.java b/src/main/java/net/officefloor/hq/app/sheet/SheetSettingChange.java
+new file mode 100644
+index 00000000..6c8cca6b
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetSettingChange.java
+@@ -0,0 +1,47 @@
++package net.officefloor.hq.app.sheet;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Embeddable;
++import java.time.LocalDate;
++
++/** One change of a sheet's dated settings, kept so they can be rebuilt as they stood at the end of a
++ *  date: a value recorded for a key and from-date, or every value of a key dropped (forgotten), made
++ *  while the sheet's today was {@code recordedOn}. */
++@Embeddable
++public class SheetSettingChange {
++
++    @Column(name = "setting_key", nullable = false)
++    private String key;
++
++    @Column(name = "from_date")
++    private LocalDate fromDate;
++
++    @Column(name = "setting_value")
++    private String value;
++
++    @Column(name = "forgotten", nullable = false)
++    private boolean forgotten;
++
++    @Column(name = "recorded_on", nullable = false)
++    private LocalDate recordedOn;
++
++    protected SheetSettingChange() {}
++
++    SheetSettingChange(String key, LocalDate fromDate, String value, boolean forgotten, LocalDate recordedOn) {
++        this.key = key;
++        this.fromDate = fromDate;
++        this.value = value;
++        this.forgotten = forgotten;
++        this.recordedOn = recordedOn;
++    }
++
++    public String getKey() { return key; }
++
++    public LocalDate getFromDate() { return fromDate; }
++
++    public String getValue() { return value; }
++
++    public boolean isForgotten() { return forgotten; }
++
++    public LocalDate getRecordedOn() { return recordedOn; }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementBinding.java b/src/main/java/net/officefloor/hq/app/statement/StatementBinding.java
+new file mode 100644
+index 00000000..f3749acf
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementBinding.java
+@@ -0,0 +1,79 @@
++package net.officefloor.hq.app.statement;
++
++import jakarta.persistence.CollectionTable;
++import jakarta.persistence.Column;
++import jakarta.persistence.ElementCollection;
++import jakarta.persistence.Embeddable;
++import jakarta.persistence.Entity;
++import jakarta.persistence.FetchType;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.JoinColumn;
++import jakarta.persistence.Table;
++import java.math.BigDecimal;
++import java.time.LocalDate;
++import java.util.ArrayList;
++import java.util.List;
++
++/** One binding of a person's claims, made while the sheet's today was {@code recordedOn}: the claims
++ *  a statement bound, each to its figure (the rest unbound), or none at all when a statement was
++ *  cancelled. The claims bound at the end of a date are those of the last binding made by then. */
++@Entity
++@Table(name = "statement_binding")
++public class StatementBinding {
++
++    /** A claim bound, and the figure it was bound to (null: n/a). */
++    @Embeddable
++    public static class Bound {
++
++        @Column(name = "claim_id", nullable = false)
++        private Long claimId;
++
++        @Column(name = "stated_due", precision = 14, scale = 2)
++        private BigDecimal statedDue;
++
++        protected Bound() {}
++
++        public Bound(Long claimId, BigDecimal statedDue) {
++            this.claimId = claimId;
++            this.statedDue = statedDue;
++        }
++
++        public Long getClaimId() { return claimId; }
++
++        public BigDecimal getStatedDue() { return statedDue; }
++    }
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "person_id", nullable = false)
++    private Long personId;
++
++    @Column(name = "recorded_on", nullable = false)
++    private LocalDate recordedOn;
++
++    @ElementCollection(fetch = FetchType.EAGER)
++    @CollectionTable(name = "statement_binding_claim", joinColumns = @JoinColumn(name = "binding_id"))
++    private List<Bound> bound = new ArrayList<>();
++
++    protected StatementBinding() {}
++
++    public StatementBinding(String sheetId, Long personId, LocalDate recordedOn, List<Bound> bound) {
++        this.sheetId = sheetId;
++        this.personId = personId;
++        this.recordedOn = recordedOn;
++        this.bound.addAll(bound);
++    }
++
++    public Long getId() { return id; }
++
++    public LocalDate getRecordedOn() { return recordedOn; }
++
++    public List<Bound> getBound() { return bound; }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementBindingRepository.java b/src/main/java/net/officefloor/hq/app/statement/StatementBindingRepository.java
+new file mode 100644
+index 00000000..0d960aa4
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementBindingRepository.java
+@@ -0,0 +1,12 @@
++package net.officefloor.hq.app.statement;
++
++import java.time.LocalDate;
++import java.util.Optional;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface StatementBindingRepository extends JpaRepository<StatementBinding, Long> {
++
++    /** The person's last binding made while the sheet's today was on or before the date, if any. */
++    Optional<StatementBinding> findFirstBySheetIdAndPersonIdAndRecordedOnLessThanEqualOrderByIdDesc(
++            String sheetId, Long personId, LocalDate date);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementController.java b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+index 63ae13bf..078f6a77 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementController.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
+ import org.springframework.validation.annotation.Validated;
+ import org.springframework.web.bind.annotation.PathVariable;
+ import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
+ import org.springframework.web.bind.annotation.RequestHeader;
+ import org.springframework.web.bind.annotation.RequestMapping;
+ import org.springframework.web.bind.annotation.ResponseStatus;
+@@ -33,12 +34,16 @@ public class StatementController {
+         this.service = service;
+     }
+ 
++    /** What a statement is taken with: the date it is taken as of (none: now). */
++    public record StatementInput(LocalDate asOf) {}
++
+     @PostMapping
+     public StatementView take(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+             @PathVariable long personId,
+-            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+-        return StatementView.of(service.take(sheetId, user.trim(), personId));
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
++            @RequestBody(required = false) StatementInput input) {
++        return StatementView.of(service.take(sheetId, user.trim(), personId, input == null ? null : input.asOf()));
+     }
+ 
+     /** Cancels the person's last statement (a steward only). */
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index 3b937055..431bf46f 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -3,16 +3,24 @@ package net.officefloor.hq.app.statement;
+ import java.math.BigDecimal;
+ import java.math.RoundingMode;
+ import java.time.LocalDate;
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.LinkedHashMap;
+ import java.util.List;
++import java.util.Map;
+ import java.util.Optional;
+ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.rollup.RollupService;
+ import net.officefloor.hq.app.claim.Claim;
++import net.officefloor.hq.app.claim.ClaimLog;
++import net.officefloor.hq.app.claim.ClaimLogRepository;
+ import net.officefloor.hq.app.claim.ClaimRepository;
+ import net.officefloor.hq.app.claim.ClaimStatus;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
+ import net.officefloor.hq.app.rate.Rate;
++import net.officefloor.hq.app.rate.RateLog;
++import net.officefloor.hq.app.rate.RateLogRepository;
+ import net.officefloor.hq.app.rate.RateRepository;
+ import net.officefloor.hq.app.role.RoleService;
+ import net.officefloor.hq.app.sheet.Sheet;
+@@ -33,10 +41,17 @@ public class StatementService {
+     private final Audit audit;
+     private final RollupService rollup;
+     private final RoleService roles;
++    private final StatementBindingRepository bindings;
++    private final RateLogRepository rateLog;
++    private final ClaimLogRepository claimLog;
+ 
+     public StatementService(StatementRepository statements, PersonRepository people, ClaimRepository claims,
+-            RateRepository rates, SheetService sheets, Audit audit, RollupService rollup, RoleService roles) {
++            RateRepository rates, SheetService sheets, Audit audit, RollupService rollup, RoleService roles,
++            StatementBindingRepository bindings, RateLogRepository rateLog, ClaimLogRepository claimLog) {
+         this.roles = roles;
++        this.bindings = bindings;
++        this.rateLog = rateLog;
++        this.claimLog = claimLog;
+         this.statements = statements;
+         this.people = people;
+         this.claims = claims;
+@@ -51,12 +66,21 @@ public class StatementService {
+      * claims to the figure it has now, and unbinds each of their claims that does not count.
+      */
+     @Transactional
+-    public Statement take(String sheetId, String user, long personId) {
++    public Statement take(String sheetId, String user, long personId, LocalDate asOf) {
+         Sheet sheet = sheets.load(sheetId, user);
+         LocalDate today = sheet.getToday();
+         // Locked until the transaction ends, so two statements for the person do not interleave.
+         Person person = people.findForUpdate(personId, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        if (asOf != null) {
++            if (asOf.isAfter(today)) {
++                throw new ResponseStatusException(HttpStatus.CONFLICT, "a statement is never taken as of a date after today");
++            }
++            if (!person.addedBy(asOf)) {
++                throw new ResponseStatusException(HttpStatus.CONFLICT, "the person was not on the sheet then");
++            }
++            return takeAsOf(sheet, user, person, asOf);
++        }
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         List<Claim> own = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId);
+         BigDecimal total = BigDecimal.ZERO.setScale(2);
+@@ -88,6 +112,7 @@ public class StatementService {
+         BigDecimal dueTotal = anyFigure || rates.findInForce(sheetId, person.gradeOn(today), today).isPresent()
+                 ? sheet.capped(total) : null;
+         claims.saveAllAndFlush(own);
++        bind(sheetId, person, today, own);
+         Statement saved = statements.saveAndFlush(new Statement(sheetId, personId, today, dueTotal, count, user));
+         audit.recordChange("STATEMENT sheet=" + sheetId + " by=" + user + " name=" + person.getName()
+                 + " due-total=" + (dueTotal == null ? "n/a" : dueTotal.toPlainString()) + " claims=" + count);
+@@ -119,6 +144,7 @@ public class StatementService {
+             claim.setStatedDue(null);
+         }
+         claims.saveAllAndFlush(own);
++        bind(sheetId, person, sheets.today(sheetId, user), own);
+         statements.delete(last);
+         statements.flush();
+         audit.recordChange("STATEMENT_CANCELLED sheet=" + sheetId + " by=" + user + " name=" + person.getName()
+@@ -126,6 +152,112 @@ public class StatementService {
+         rollup.recordMoves(sheetId, user, before);
+     }
+ 
++    /**
++     * Takes a statement for the person as of a date on or before the sheet's today: their claims that
++     * counted at the end of that date are bound to their figures as they stood then (only the changes
++     * made while the sheet's today was on or before it count, and the date stands in for the sheet's
++     * today in every figure), and every other claim of theirs is unbound. The statement shows that date
++     * and that day's due-total.
++     */
++    private Statement takeAsOf(Sheet sheet, String user, Person person, LocalDate asOf) {
++        String sheetId = sheet.getId();
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
++        Sheet then = sheet.asOf(asOf);
++        List<Rate> ratesThen = ratesAsOf(sheetId, asOf);
++        // Each claim's last log line made by the end of the date: its status then (none: not yet made).
++        Map<Long, ClaimLog> statusThen = new HashMap<>();
++        for (ClaimLog l : claimLog.findBySheetIdOrderByIdAsc(sheetId)) {
++            if (!l.getChangedOn().isAfter(asOf)) {
++                statusThen.put(l.getClaimId(), l);
++            }
++        }
++        // The claims bound then, by the last binding made by the end of the date.
++        Map<Long, BigDecimal> boundThen = new HashMap<>();
++        bindings.findFirstBySheetIdAndPersonIdAndRecordedOnLessThanEqualOrderByIdDesc(sheetId, person.getId(), asOf)
++                .ifPresent(b -> b.getBound().forEach(c -> boundThen.put(c.getClaimId(), c.getStatedDue())));
++        List<Claim> own = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, person.getId());
++        BigDecimal total = BigDecimal.ZERO.setScale(2);
++        boolean anyFigure = false;
++        int count = 0;
++        for (Claim claim : own) {
++            ClaimLog line = statusThen.get(claim.getId());
++            ClaimStatus status = line == null ? null : line.getStatus();
++            boolean bound = status != null && status != ClaimStatus.PENDING && boundThen.containsKey(claim.getId());
++            boolean held = status != null && status.isOpen() && !bound
++                    && (person.isHeldOn(claim.getDate(), asOf) || person.hasRetiredBy(asOf, true));
++            boolean deferred = status == ClaimStatus.OPEN && claim.getDeferredUntil() != null
++                    && claim.getDeferredOn() != null && !claim.getDeferredOn().isAfter(asOf)
++                    && asOf.isBefore(claim.getDeferredUntil());
++            if (status == null || !status.counts() || held || deferred) {
++                claim.setStated(false);
++                claim.setStatedDue(null);
++                continue;
++            }
++            RoundingMode rounding = then.roundingFor(Claim.roundingDate(claim, own));
++            BigDecimal figure;
++            if (status == ClaimStatus.SETTLED) {
++                // The due fixed when it was settled.
++                figure = line.getDue();
++            } else if (bound) {
++                figure = boundThen.get(claim.getId());
++            } else {
++                BigDecimal pct = RollupService.rateOn(ratesThen, person.gradeOn(claim.getDate(), asOf), claim.getDate());
++                figure = pct == null ? null : Sheet.rateFigure(claim.getAmount(), pct, rounding);
++            }
++            if (figure != null) {
++                anyFigure = true;
++                total = total.add(status == ClaimStatus.SETTLED ? figure
++                        : then.liveDue(figure, claim.getDate(), claim.getDueBy(), status.isOpen(),
++                                claim.isCorrection(), rounding));
++            }
++            claim.setStated(true);
++            claim.setStatedDue(figure);
++            count++;
++        }
++        BigDecimal dueTotal = anyFigure || RollupService.rateOn(ratesThen, person.gradeOn(asOf, asOf), asOf) != null
++                ? then.capped(total) : null;
++        claims.saveAllAndFlush(own);
++        bind(sheetId, person, sheet.getToday(), own);
++        Statement saved = statements.saveAndFlush(
++                new Statement(sheetId, person.getId(), asOf, dueTotal, count, user));
++        audit.recordChange("STATEMENT sheet=" + sheetId + " by=" + user + " name=" + person.getName()
++                + " due-total=" + (dueTotal == null ? "n/a" : dueTotal.toPlainString()) + " claims=" + count
++                + " asof=" + asOf);
++        rollup.recordMoves(sheetId, user, before);
++        return saved;
++    }
++
++    /** The sheet's rates as they stood at the end of the date: for each grade and from-date, the last
++     *  one set by then. Detached, never saved. */
++    private List<Rate> ratesAsOf(String sheetId, LocalDate asOf) {
++        List<RateLog> set = rateLog.findBySheetIdOrderByIdAsc(sheetId);
++        if (set.isEmpty()) {
++            // Rates set before they were logged count on every date.
++            return rates.findBySheetIdOrdered(sheetId);
++        }
++        Map<String, Rate> byKey = new LinkedHashMap<>();
++        for (RateLog l : set) {
++            if (l.getRecordedOn().isAfter(asOf)) {
++                continue;
++            }
++            Rate rate = new Rate(sheetId, l.getGrade(), l.getFromDate(), l.getPct());
++            rate.setToDate(l.getToDate());
++            byKey.put(l.getGrade() + "|" + l.getFromDate(), rate);
++        }
++        return new ArrayList<>(byKey.values());
++    }
++
++    /** Records which of the person's claims are bound now (each to its figure), on the sheet's today. */
++    private void bind(String sheetId, Person person, LocalDate today, List<Claim> own) {
++        List<StatementBinding.Bound> bound = new ArrayList<>();
++        for (Claim claim : own) {
++            if (claim.isStated()) {
++                bound.add(new StatementBinding.Bound(claim.getId(), claim.getStatedDue()));
++            }
++        }
++        bindings.saveAndFlush(new StatementBinding(sheetId, person.getId(), today, bound));
++    }
++
+     /** A claim's figure now: fixed when settled, bound when stated (unless PENDING), else live at its grade's rate in
+      *  force on its date (empty: n/a). */
+     private Optional<BigDecimal> figure(String sheetId, Person person, Claim claim,
+diff --git a/src/main/resources/db/migration/V47__statement_as_of.sql b/src/main/resources/db/migration/V47__statement_as_of.sql
+new file mode 100644
+index 00000000..fe161099
+--- /dev/null
++++ b/src/main/resources/db/migration/V47__statement_as_of.sql
+@@ -0,0 +1,55 @@
++-- A statement may be taken as of a date on or before the sheet's today. To rebuild how a person's
++-- figures stood at the end of a date, each change records the sheet's today when it was made
++-- (recorded_on): every change recorded on or before the date counts, every later one does not.
++-- A row recorded before this (recorded_on empty) counts on every date.
++
++-- The sheet's today when the person was added: a statement is never taken as of an earlier date.
++ALTER TABLE person ADD COLUMN added_on DATE;
++-- The sheet's today when the person's retirement date was last set.
++ALTER TABLE person ADD COLUMN retired_recorded_on DATE;
++ALTER TABLE person_hold ADD COLUMN recorded_on DATE;
++ALTER TABLE person_grade ADD COLUMN recorded_on DATE;
++-- The sheet's today when the claim was last deferred.
++ALTER TABLE claim ADD COLUMN deferred_on DATE;
++
++-- Every rate set, in the order set: a rate's value for its grade and from-date at the end of a date
++-- is the last one set on or before it.
++CREATE TABLE rate_log (
++    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id    VARCHAR(100)  NOT NULL REFERENCES sheet (id),
++    grade       VARCHAR(1)    NOT NULL,
++    pct         DECIMAL(5, 2) NOT NULL,
++    from_date   DATE,
++    to_date     DATE,
++    recorded_on DATE          NOT NULL
++);
++CREATE INDEX rate_log_sheet ON rate_log (sheet_id, id);
++
++-- Every dated setting value recorded (or every value of a key dropped: forgotten), in the order made.
++CREATE TABLE sheet_setting_log (
++    sheet_id      VARCHAR(100) NOT NULL REFERENCES sheet (id),
++    seq           INT          NOT NULL,
++    setting_key   VARCHAR(30)  NOT NULL,
++    from_date     DATE,
++    setting_value VARCHAR(30),
++    forgotten     BOOLEAN      NOT NULL,
++    recorded_on   DATE         NOT NULL,
++    CONSTRAINT sheet_setting_log_pk PRIMARY KEY (sheet_id, seq)
++);
++
++-- Every binding of a person's claims, in the order made: a statement binds the claims it counted
++-- (each to its figure, empty: n/a) and unbinds the rest; cancelling one unbinds them all (a binding
++-- with no claims). The claims bound at the end of a date are those of the last binding made on or
++-- before it.
++CREATE TABLE statement_binding (
++    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id    VARCHAR(100) NOT NULL REFERENCES sheet (id),
++    person_id   BIGINT       NOT NULL REFERENCES person (id),
++    recorded_on DATE         NOT NULL
++);
++CREATE INDEX statement_binding_person ON statement_binding (sheet_id, person_id, id);
++CREATE TABLE statement_binding_claim (
++    binding_id BIGINT NOT NULL REFERENCES statement_binding (id),
++    claim_id   BIGINT NOT NULL,
++    stated_due DECIMAL(14, 2)
++);
