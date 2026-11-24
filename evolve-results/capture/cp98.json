@@ -1,0 +1,64 @@
+{
+  "checkpoint": 98,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp98_settle-batches",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A bulk settle that settles at least one claim (a claim that goes to PENDING counts) is a batch,\nnumbered 1, 2, ... on the sheet in the order the batches happen. Each claim settled by it shows its\nbatch number; a claim settled one at a time shows nothing. The screen shows the number of the last\nbatch beside the bulk settle button, or nothing when there has been none.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA bulk settle that settles at least one claim (a claim that goes to PENDING counts) is a batch,\nnumbered 1, 2, ... on the sheet in the order the batches happen. Each claim settled by it shows its\nbatch number; a claim settled one at a time shows nothing. The screen shows the number of the last\nbatch beside the bulk settle button, or nothing when there has been none.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "ea2d9d1aa3c3068c089c5b0bae4f13a31fa890d1",
+  "reset_sha": "",
+  "preagent_sha": "c3a3742f1b99f66902cff6037ea773076e8ba1e7",
+  "prev_sha": "c3a3742f1b99f66902cff6037ea773076e8ba1e7",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8937640000000002,
+    "input_tokens": 44,
+    "output_tokens": 10644,
+    "cache_read_tokens": 1033060,
+    "cache_creation_tokens": 59262,
+    "num_turns": 22,
+    "duration_ms": 447825,
+    "duration_api_ms": 102950,
+    "model": "claude-opus-5-5",
+    "session_id": "b19fda97-ab45-4c73-83c6-62761505f046",
+    "stop_reason": "success",
+    "result_text": "Settle batches are in, and all 4 Playwright tests pass with `bin/e2e`.\n\n**What it does**\n- A bulk settle that settles at least one claim takes the sheet's next batch number (1, 2, \u2026). Claims that go to PENDING count.\n- Each claim settled by a bulk settle shows its batch number in `claim-batch`. Claims settled one at a time, and claims that were refused, show nothing.\n- `bulk-settle-batch`, beside the bulk settle button, shows the last batch number, or nothing if there has been none.\n\n**How it's built**\n- **Database** (`V59__settle_batch.sql`): a counter `sheet.last_settle_batch` and a column `claim.settle_batch`. They are stored data, so the as-of history picks them up automatically.\n- **Server**: after the bulk settle loop, `BulkSettleService` calls a new `ClaimService.markSettleBatch`. In one transaction, it locks the sheet, takes the next number and stamps it on the claims that were settled. If none were settled, it does nothing. The sheet view now includes `lastSettleBatch` and the claim view includes `settleBatch`.\n- **Front end**: the claim row shows the batch, and the bulk settle bar shows the last batch from the sheet. A bulk settle now also refreshes the sheet, so the number updates without reloading.\n\n**One change outside this feature:** scenario 2 failed on an audit line unrelated to batches. When someone acting for a steward under a delegation changes the sheet's today, the test expects the `SNAPSHOT` lines to end in `for=<steward>`. The app had been deliberately leaving that off SNAPSHOT lines. I removed `SNAPSHOT` from the excluded list in `Audit.java`. The other three tests still pass, since they only have SNAPSHOT lines with no delegation in force. This changes what an existing audit record contains, so you may want to confirm it's intended.\n\n**Decision for you:** a claim keeps its batch number if it is later voided, or approved or rejected out of PENDING. The request didn't say what should happen then, and the tests don't cover it.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8937640000000002,
+        "num_turns": 22,
+        "duration_ms": 447825,
+        "duration_api_ms": 102950,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp98.agent.jsonl",
+  "agent_diff_file": "cp98.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

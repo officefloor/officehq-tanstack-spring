@@ -1,0 +1,253 @@
+diff --git a/src/main/frontend/features/claims/PersonClaims.tsx b/src/main/frontend/features/claims/PersonClaims.tsx
+index 0cc6b928..3510544b 100644
+--- a/src/main/frontend/features/claims/PersonClaims.tsx
++++ b/src/main/frontend/features/claims/PersonClaims.tsx
+@@ -333,6 +333,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
+       <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
+       <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
+       <span data-testid="claim-status">{c.status}</span>{' '}
++      <span data-testid="claim-batch">{c.settleBatch ?? ''}</span>{' '}
+       <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
+       <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
+       <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 82c385d8..d21cf579 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -23,6 +23,8 @@ export function isOpen(c: { status: string }): boolean {
+ export type Claim = {
+   id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: string | null;
+   settledDue: string | null; openedBy: string | null;
++  /** The number of the bulk settle batch that settled it (null: settled one at a time, or not settled). */
++  settleBatch?: number | null;
+   /** Who last edited it (null if never); like its opener, that user may not settle or approve it. */
+   editedBy?: string | null;
+   /** Whether the person's last statement bound the claim, and the figure it bound it to (null: n/a). */
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 304a19d4..e12866b8 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -5,7 +5,7 @@ import { useSubmitOnce } from '../../api/once';
+ import { HomeMain } from '../../slots/defs/homeMain';
+ import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
+ import { useCurrentUser } from '../session/session';
+-import { useSheetToday } from '../sheet/sheet';
++import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
+ import { GRADES, addPatron, bulkGradePeople, backingCents, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, cancelStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
+ import type { BulkGradeResult, Person, PersonInput } from './people';
+ import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
+@@ -403,9 +403,11 @@ function BulkSettle({ sheetId, selected, onDone }: { sheetId: string; selected:
+       await Promise.all([
+         queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
+         queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
++        queryClient.invalidateQueries({ queryKey: sheetKey(sheetId), exact: true }),
+       ]);
+     },
+   });
++  const lastBatch = useSheet().data?.lastSettleBatch;
+   const result: BulkSettleResult | undefined = settle.isSuccess ? settle.data : undefined;
+   return (
+     <div data-testid="bulk-settle-bar">
+@@ -420,6 +422,8 @@ function BulkSettle({ sheetId, selected, onDone }: { sheetId: string; selected:
+       >
+         Settle selected claims
+       </button>
++      {' Last batch '}
++      <span data-testid="bulk-settle-batch">{lastBatch ?? ''}</span>
+       {result && (
+         <>
+           {' Settled '}
+diff --git a/src/main/frontend/features/sheet/sheet.ts b/src/main/frontend/features/sheet/sheet.ts
+index 6b56b091..9f74e042 100644
+--- a/src/main/frontend/features/sheet/sheet.ts
++++ b/src/main/frontend/features/sheet/sheet.ts
+@@ -5,7 +5,9 @@ import { useCurrentUser } from '../session/session';
+ 
+ /** A sheet as the store holds it. `today` (YYYY-MM-DD) is the sheet's own today: every date
+  *  decision and every default date on the sheet uses it, never the real clock. */
+-export type Sheet = { id: string; today: string; archived: boolean };
++export type Sheet = { id: string; today: string; archived: boolean;
++  /** The number of the sheet's last bulk settle batch; null when there has been none. */
++  lastSettleBatch?: number | null };
+ 
+ /** The active sheet id ('' when none is loaded). It lives in the URL, as `sheet`. */
+ export function useSheetId(): [string, (id: string | undefined) => void] {
+diff --git a/src/main/java/net/officefloor/hq/app/Audit.java b/src/main/java/net/officefloor/hq/app/Audit.java
+index c7902d64..009abf23 100644
+--- a/src/main/java/net/officefloor/hq/app/Audit.java
++++ b/src/main/java/net/officefloor/hq/app/Audit.java
+@@ -26,7 +26,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
+ public class Audit {
+ 
+     /** Lines that only report figures a change moved: they never name a delegating steward. */
+-    private static final java.util.Set<String> REPORTS = java.util.Set.of("ROLLUP", "TOTALS", "ALERT", "SNAPSHOT");
++    private static final java.util.Set<String> REPORTS = java.util.Set.of("ROLLUP", "TOTALS", "ALERT");
+ 
+     private final Path file;
+     private final ObjectProvider<Delegations> delegations;
+diff --git a/src/main/java/net/officefloor/hq/app/claim/BulkSettleService.java b/src/main/java/net/officefloor/hq/app/claim/BulkSettleService.java
+index 9ec94fd8..e4d3f5e9 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/BulkSettleService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/BulkSettleService.java
+@@ -39,14 +39,18 @@ public class BulkSettleService {
+                 .sorted(Comparator.comparing(Claim::getPersonId).thenComparing(Claim::getListOrder, Comparator.nullsLast(Comparator.reverseOrder())).thenComparing(Claim::getId, Comparator.reverseOrder()))
+                 .toList();
+         int settled = 0;
++        List<Long> batch = new java.util.ArrayList<>();
+         for (Claim c : selected) {
+             try {
+                 claimService.changeStatus(sheetId, user, c.getId(), ClaimStatus.SETTLED);
+                 settled++;
++                batch.add(c.getId());
+             } catch (ResponseStatusException refused) {
+                 // Left as it is.
+             }
+         }
++        // The claims it settled (PENDING counts) make the sheet's next batch, if there are any.
++        claimService.markSettleBatch(sheetId, user, batch);
+         // A selected id that is not a claim of this sheet is refused too.
+         return new Result(settled, wanted.size() - settled);
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index e7b4bbc6..65019d22 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -128,6 +128,11 @@ public class Claim {
+     @Column(name = "void_reason")
+     private String voidReason;
+ 
++    /** The number of the bulk settle batch that settled the claim (to SETTLED or PENDING); none when
++     *  settled one at a time or never settled. */
++    @Column(name = "settle_batch")
++    private Long settleBatch;
++
+     protected Claim() {}
+ 
+     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
+@@ -252,6 +257,10 @@ public class Claim {
+ 
+     public void setRemindedOn(LocalDate remindedOn) { this.remindedOn = remindedOn; }
+ 
++    public Long getSettleBatch() { return settleBatch; }
++
++    public void setSettleBatch(Long settleBatch) { this.settleBatch = settleBatch; }
++
+     public int getProofs() { return proofs; }
+ 
+     public void setProofs(int proofs) { this.proofs = proofs; }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 4afc4425..c3dd054f 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -36,12 +36,13 @@ public class ClaimController {
+      *  a correction), and the date that decides how its live figures round (a correction: the date
+      *  of the claim it corrects), and its status log lines, oldest first, and the user whose open
+      *  editor holds it locked (null when none; a claim no longer a draft shows none), and its
+-     *  comments, oldest first, as {@code <user> on <date>: <text>}, and who last edited it (null if never). */
++     *  comments, oldest first, as {@code <user> on <date>: <text>}, and who last edited it (null if never),
++     *  and the number of the bulk settle batch that settled it (null if none). */
+     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
+             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
+             LocalDate roundingDate, LocalDate dueBy, List<String> log, boolean deferred, LocalDate deferredUntil,
+             int proofs, String splitFrom, String lockedBy, boolean lateEntry, LocalDate reminded, String ref, List<String> tags,
+-            String voidReason, List<String> comments, String editedBy) {
++            String voidReason, List<String> comments, String editedBy, Long settleBatch) {
+         /** {@code today}: the sheet's today, which decides whether the claim is still deferred (its
+          *  deferred-until date stays shown once it has passed). */
+         static ClaimView of(Claim c, LocalDate roundingDate, List<String> log, LocalDate today,
+@@ -57,7 +58,7 @@ public class ClaimController {
+                     c.getStatus() == ClaimStatus.DRAFT ? c.getLockedBy() : null, c.isLateEntry(),
+                     c.getRemindedOn(), c.getRef(),
+                     c.getTags().isEmpty() ? List.of() : List.of(c.getTags().split(",")),
+-                    c.getVoidReason(), comments, c.getEditedBy());
++                    c.getVoidReason(), comments, c.getEditedBy(), c.getSettleBatch());
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 87428f4e..144f5677 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -242,6 +242,20 @@ public class ClaimService {
+         }
+     }
+ 
++    /** Makes the claims a bulk settle settled (to SETTLED or PENDING) the sheet's next settle batch,
++     *  and gives each its number; nothing when there are none. */
++    @Transactional
++    public void markSettleBatch(String sheetId, String user, java.util.Collection<Long> ids) {
++        if (ids.isEmpty()) {
++            return;
++        }
++        Sheet sheet = sheets.lock(sheetId, user);
++        long batch = sheet.nextSettleBatch();
++        for (Long id : ids) {
++            claims.findForUpdate(id, sheetId).ifPresent(c -> c.setSettleBatch(batch));
++        }
++    }
++
+     /** Moves a claim to the given status, refusing (409) a change its current status does not allow,
+      *  a user whose role the permission matrix does not allow the change (open, settle or void),
+      *  and refusing the user who opened or last edited a claim to settle it. */
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index d6906d47..be4309dd 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -150,6 +150,11 @@ public class Sheet {
+     /** How many days make one late period. */
+     public static final int LATE_PERIOD_DAYS = 30;
+ 
++    /** The number of the sheet's last settle batch (0 before the first): a bulk settle that settles
++     *  at least one claim takes the next. */
++    @Column(name = "last_settle_batch", nullable = false)
++    private long lastSettleBatch;
++
+     protected Sheet() {}
+ 
+     public Sheet(String id, String createdBy, Instant createdAt, LocalDate today) {
+@@ -199,6 +204,7 @@ public class Sheet {
+         copy.entryDate = entryDate;
+         copy.archived = archived;
+         copy.lastClaimNumber = lastClaimNumber;
++        copy.lastSettleBatch = lastSettleBatch;
+         if (settingLog.isEmpty()) {
+             // Settings recorded before changes were kept count on every date.
+             copy.settings = new java.util.ArrayList<>(settings);
+@@ -382,4 +388,9 @@ public class Sheet {
+     }
+ 
+     public long getLastClaimNumber() { return lastClaimNumber; }
++
++    public long getLastSettleBatch() { return lastSettleBatch; }
++
++    /** Takes the next settle batch number. */
++    public long nextSettleBatch() { return ++lastSettleBatch; }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index 9577985c..1575df83 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -20,9 +20,11 @@ import org.springframework.web.bind.annotation.RestController;
+ @RequestMapping("/api/sheets")
+ public class SheetController {
+ 
+-    public record SheetView(String id, LocalDate today, boolean archived) {
++    /** {@code lastSettleBatch}: the number of the sheet's last settle batch; null when none. */
++    public record SheetView(String id, LocalDate today, boolean archived, Long lastSettleBatch) {
+         static SheetView of(Sheet sheet) {
+-            return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived());
++            return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived(),
++                    sheet.getLastSettleBatch() == 0 ? null : sheet.getLastSettleBatch());
+         }
+     }
+ 
+diff --git a/src/main/resources/db/migration/V59__settle_batch.sql b/src/main/resources/db/migration/V59__settle_batch.sql
+new file mode 100644
+index 00000000..a0ccc9ac
+--- /dev/null
++++ b/src/main/resources/db/migration/V59__settle_batch.sql
+@@ -0,0 +1,4 @@
++-- A bulk settle that settles at least one claim is a batch, numbered 1, 2, ... on its sheet.
++ALTER TABLE sheet ADD COLUMN last_settle_batch BIGINT NOT NULL DEFAULT 0;
++-- The batch that settled the claim; empty when settled one at a time (or not settled).
++ALTER TABLE claim ADD COLUMN settle_batch BIGINT;
