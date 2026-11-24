@@ -57,6 +57,9 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
   /** Each grade's own proof threshold in force on the sheet's today, two decimals; a grade with
    *  none then is left out (a claim of that grade takes the sheet's). */
   gradeProofThreshold: Record<string, string>;
+  /** Each grade's own clerk limit in force on the sheet's today, two decimals; a grade with none
+   *  then is left out (a claim of that grade takes the sheet's). */
+  gradeClerkLimit: Record<string, string>;
   /** The pot with two decimals: what each balanced pool splits among its members by share; null
    *  when blank (none). Not dated. */
   pot: string | null;
@@ -174,6 +177,12 @@ export function setGradeTerms(sheetId: string, grade: string, value: string, fro
 export function setGradeGrace(sheetId: string, grade: string, value: string, from: string, user: string): Promise<Settings> {
   return putJson<Settings>(`${base(sheetId)}/settings/grace/${encodeURIComponent(grade)}`,
     dated(value.trim() === '' ? null : Number(value.trim()), from), asUser(user));
+}
+
+/** Sets a grade's own clerk limit from a date; blank: none (the sheet's applies). */
+export function setGradeClerkLimit(sheetId: string, grade: string, value: string, from: string, user: string): Promise<Settings> {
+  return putJson<Settings>(`${base(sheetId)}/settings/clerk-limit/${encodeURIComponent(grade)}`,
+    dated(value.trim() === '' ? null : value.trim(), from), asUser(user));
 }
 
 export function setGradeProofThreshold(sheetId: string, grade: string, value: string, from: string, user: string): Promise<Settings> {

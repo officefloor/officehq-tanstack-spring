@@ -128,6 +128,12 @@ public class RoleService {
         return record(sheetId, user, Sheet.CLERK_LIMIT, amount(limit), from);
     }
 
+    /** Sets a grade's own clerk limit (null: none, the sheet's applies) from a date. */
+    @Transactional
+    public Sheet setGradeClerkLimit(String sheetId, String user, String grade, BigDecimal limit, LocalDate from) {
+        return record(sheetId, user, Sheet.gradeClerkLimitKey(grade), amount(limit), from);
+    }
+
     /** Sets the sheet's floor from a date: a claim's live due is at least the floor in force on its date. */
     @Transactional
     public Sheet setFloor(String sheetId, String user, BigDecimal floor, LocalDate from) {
@@ -406,8 +412,8 @@ public class RoleService {
      *  limit, and a steward settles anything; a clerk's settle above the clerk limit is left PENDING
      *  for a steward to approve instead. */
     @Transactional
-    public boolean maySettle(Sheet sheet, String user, BigDecimal due) {
-        BigDecimal limit = sheet.getClerkLimit();
+    public boolean maySettle(Sheet sheet, String user, BigDecimal due, String grade) {
+        BigDecimal limit = sheet.clerkLimitFor(grade);
         if (limit == null || due == null || due.compareTo(limit) <= 0) {
             return true;
         }

@@ -328,6 +328,23 @@ public class Sheet {
      *  decimals); null when there is no limit. */
     public BigDecimal getClerkLimit() { return amountOn(CLERK_LIMIT, today, null); }
 
+    /** The key of a grade's own clerk limit (dated; a blank value: none). */
+    public static String gradeClerkLimitKey(String grade) {
+        return CLERK_LIMIT + "-" + grade;
+    }
+
+    /** A grade's own clerk limit in force on the sheet's today; null when it has none then. */
+    public BigDecimal gradeClerkLimit(String grade) {
+        return grade == null ? null : amountOn(gradeClerkLimitKey(grade), today, null);
+    }
+
+    /** The clerk limit for a claim whose person's grade is {@code grade}: the grade's own in force on
+     *  the sheet's today when it has one, else the sheet's. */
+    public BigDecimal clerkLimitFor(String grade) {
+        BigDecimal own = gradeClerkLimit(grade);
+        return own != null ? own : getClerkLimit();
+    }
+
     /** The floor in force on the date: a live due of a claim of that date is at least it. */
     public BigDecimal floorOn(LocalDate date) { return amountOn(FLOOR, date, DEFAULT_FLOOR); }
 

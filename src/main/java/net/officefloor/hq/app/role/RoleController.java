@@ -47,7 +47,7 @@ public class RoleController {
             java.util.Map<String, String> gradeProofThreshold, String pot, String parent,
             int fiscalStartMonth, String alertThreshold, String rounding, List<DatedValue> roundingFrom,
             String reviewThreshold, Integer escalateAfter, Integer reviewSla, String proofKinds,
-            String defaultGrade) {
+            String defaultGrade, java.util.Map<String, String> gradeClerkLimit) {
         static SettingsView of(Sheet s) {
             LocalDate today = s.getToday();
             java.util.Map<String, Integer> gradeTerms = new java.util.TreeMap<>();
@@ -73,7 +73,19 @@ public class RoleController {
                     s.roundingOn(today), history(s, Sheet.ROUNDING),
                     s.reviewThresholdOn(today) == null ? null : s.reviewThresholdOn(today).setScale(2).toPlainString(),
                     s.getEscalateAfter(), s.getReviewSla(), s.getProofKindsValue(),
-                    s.getDefaultGradeValue());
+                    s.getDefaultGradeValue(), gradeClerkLimit(s));
+        }
+
+        /** Each grade's own clerk limit in force on the sheet's today (a grade with none then is left out). */
+        private static java.util.Map<String, String> gradeClerkLimit(Sheet s) {
+            java.util.Map<String, String> limits = new java.util.TreeMap<>();
+            for (String g : List.of("A", "B", "C")) {
+                BigDecimal own = s.gradeClerkLimit(g);
+                if (own != null) {
+                    limits.put(g, own.setScale(2).toPlainString());
+                }
+            }
+            return limits;
         }
 
         /** Each grade's grace days in force on the date (a grade with none then is left out). */
@@ -302,6 +314,15 @@ public class RoleController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid GradeGraceRequest body) {
         return SettingsView.of(service.setGradeGrace(sheetId, user.trim(), grade, body.value(), body.from()));
+    }
+
+    @PutMapping("/settings/clerk-limit/{grade}")
+    public SettingsView setGradeClerkLimit(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid ClerkLimitRequest body) {
+        return SettingsView.of(service.setGradeClerkLimit(sheetId, user.trim(), grade, body.value(), body.from()));
     }
 
     @PutMapping("/settings/proof-threshold/{grade}")
