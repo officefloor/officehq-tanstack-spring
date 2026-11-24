@@ -1,0 +1,289 @@
+diff --git a/src/main/frontend/features/claims/PersonClaims.tsx b/src/main/frontend/features/claims/PersonClaims.tsx
+index b3925290..5b212069 100644
+--- a/src/main/frontend/features/claims/PersonClaims.tsx
++++ b/src/main/frontend/features/claims/PersonClaims.tsx
+@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { useSubmitOnce } from '../../api/once';
+ import { useCurrentUser } from '../session/session';
+-import { addClaim, addClaimComment, fetchClaimTimeline, addClaimLine, addClaimProof, remindClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, redateClaim, splitClaim, claimDueCents, claimsKey, isOverdue, isReviewLate, tagsKey, updateClaim } from './claims';
++import { addClaim, addClaimComment, fetchClaimTimeline, addClaimLine, addClaimProof, remindClaim, waiveClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, redateClaim, splitClaim, claimDueCents, claimsKey, isOverdue, isReviewLate, tagsKey, updateClaim } from './claims';
+ import { useSheetToday } from '../sheet/sheet';
+ import type { Claim, ClaimAction, ClaimInput } from './claims';
+ import { showDue, type Rate } from '../rates/rates';
+@@ -323,6 +323,13 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
+       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+     },
+   });
++  // A steward waiving the claim's late charge (an OPEN or PENDING claim, once).
++  const waive = useMutation({
++    mutationFn: () => waiveClaim(sheetId, c.id, user),
++    onSuccess: async () => {
++      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
++    },
++  });
+   // The claim's timeline: the audit lines about it, newest first, re-read on every press. It
+   // writes nothing.
+   const timeline = useMutation({ mutationFn: () => fetchClaimTimeline(sheetId, c.id, user) });
+@@ -364,6 +371,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
+     inline.reset();
+     status.reset();
+     remind.reset();
++    waive.reset();
+     comment.reset();
+     line.reset();
+     proof.reset();
+@@ -406,6 +414,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
+       <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
+       <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
+       <span data-testid="claim-reminded">{c.reminded ?? ''}</span>{' '}
++      <span data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</span>{' '}
+       <ol data-testid="claim-log">
+         {(c.log ?? []).map((line, i) => (
+           <li key={i} data-testid="claim-log-line">{line}</li>
+@@ -650,6 +659,17 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
+       >
+         Remind
+       </button>{' '}
++      <button
++        type="button"
++        data-testid="claim-waive"
++        disabled={waive.isPending}
++        onClick={() => {
++          resetAll();
++          waive.mutate();
++        }}
++      >
++        Waive late charge
++      </button>{' '}
+       <input
+         type="date"
+         data-testid="claim-defer-date"
+@@ -714,7 +734,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
+       >
+         Split
+       </button>
+-      {(status.isError || reassign.isError || defer.isError || redate.isError || proof.isError || remind.isError || comment.isError || line.isError || split.isError || editRefused || inline.isError) && (
++      {(status.isError || reassign.isError || defer.isError || redate.isError || proof.isError || remind.isError || waive.isError || comment.isError || line.isError || split.isError || editRefused || inline.isError) && (
+         <span data-testid="claim-error" role="alert">
+           {inline.isError
+             ? role === 'viewer'
+@@ -758,6 +778,14 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
+               : c.status !== 'OPEN' && c.status !== 'PENDING'
+               ? `Only an OPEN or PENDING claim can be reminded; this one is ${c.status}.`
+               : `This claim was already reminded on ${c.reminded ?? 'the sheet\'s today'}.`
++            : waive.isError
++            ? !steward
++              ? 'Only a steward can waive a late charge.'
++              : c.status !== 'OPEN' && c.status !== 'PENDING'
++              ? `Only an OPEN or PENDING claim's late charge can be waived; this one is ${c.status}.`
++              : c.waived
++              ? "This claim's late charge is already waived."
++              : "This claim's late charge could not be waived."
+             : proof.isError
+             ? periodOf(periods, c.dueBy)?.closed
+               ? 'A claim due by a day in a closed period takes no proof.'
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 5cf7f592..2b3d18e3 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -77,6 +77,8 @@ export type Claim = {
+   reminded: string | null;
+   /** The sheet's today on which it last went to REVIEW (its review day, YYYY-MM-DD); null if never. */
+   reviewOn?: string | null;
++  /** Whether a steward waived its late charge: it then bears none, overdue or not. */
++  waived?: boolean;
+   /** The reason it was voided with, from the sheet's list; null when voided without one. */
+   voidReason: string | null;
+   /** Its comments, oldest first, as "<user> on <date>: <text>". */
+@@ -163,6 +165,11 @@ export function fetchClaimTimeline(sheetId: string, id: number, user: string): P
+   return getJson<string[]>(`${sheetBase(sheetId)}/claims/${id}/timeline`, asUser(user));
+ }
+ 
++/** A steward waives an OPEN or PENDING claim's late charge. */
++export function waiveClaim(sheetId: string, id: number, user: string): Promise<Claim> {
++  return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/waive`, {}, asUser(user));
++}
++
+ export function remindClaim(sheetId: string, id: number, user: string): Promise<Claim> {
+   return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/remind`, {}, asUser(user));
+ }
+@@ -316,7 +323,8 @@ export function lateFrom(c: Claim, grades: GradeFrom[], late: LateTerms): string
+  *  whose percent is 0.00 adds nothing. */
+ export function lateCents(c: Claim, figure: bigint, grades: GradeFrom[], late: LateTerms): bigint {
+   // A correction (a negative figure) takes no late charge.
+-  if (!isOpen(c) || c.deferred || late.today === '' || figure < 0n) return 0n;
++  // A waived claim bears no late charge, whatever its overdue state.
++  if (!isOpen(c) || c.waived || c.deferred || late.today === '' || figure < 0n) return 0n;
+   const due = dayNumber(lateFrom(c, grades, late));
+   const days = dayNumber(late.today) - due;
+   const periods = days <= 0 ? 0 : Math.floor(days / LATE_PERIOD_DAYS);
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index e6610fb0..e007955d 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -129,6 +129,10 @@ public class Claim {
+     @Column(name = "escalated", nullable = false)
+     private boolean escalated;
+ 
++    /** Whether a steward has waived the claim's late charge: it bears none from then on, overdue or not. */
++    @Column(name = "waived", nullable = false)
++    private boolean waived;
++
+     /** The claim's external reference, trimmed; none when not given. Unique on the sheet, ignoring case. */
+     @Column(name = "external_ref")
+     private String ref;
+@@ -295,6 +299,13 @@ public class Claim {
+ 
+     public void setEscalated(boolean escalated) { this.escalated = escalated; }
+ 
++    public boolean isWaived() { return waived; }
++
++    public void setWaived(boolean waived) { this.waived = waived; }
++
++    /** Whether the claim bears the late charge when overdue: OPEN or PENDING, and not waived. */
++    public boolean bearsLateCharge() { return status.isOpen() && !waived; }
++
+     public Long getSettleBatch() { return settleBatch; }
+ 
+     public void setSettleBatch(Long settleBatch) { this.settleBatch = settleBatch; }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 88bd0f0f..0d4ef93c 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -45,7 +45,7 @@ public class ClaimController {
+             LocalDate roundingDate, LocalDate dueBy, List<String> log, boolean deferred, LocalDate deferredUntil,
+             int proofs, String splitFrom, String lockedBy, boolean lateEntry, LocalDate reminded, String ref, List<String> tags,
+             String voidReason, List<String> comments, String editedBy, Long settleBatch, List<String> lines,
+-            Long addedSeq, LocalDate reviewOn) {
++            Long addedSeq, LocalDate reviewOn, boolean waived) {
+         /** {@code today}: the sheet's today, which decides whether the claim is still deferred (its
+          *  deferred-until date stays shown once it has passed). */
+         static ClaimView of(Claim c, LocalDate roundingDate, List<String> log, LocalDate today,
+@@ -65,7 +65,7 @@ public class ClaimController {
+                     c.getRemindedOn(), c.getRef(),
+                     c.getTags().isEmpty() ? List.of() : List.of(c.getTags().split(",")),
+                     c.getVoidReason(), comments, c.getEditedBy(), c.getSettleBatch(), lines,
+-                    c.getAddedSeq(), c.getReviewOn());
++                    c.getAddedSeq(), c.getReviewOn(), c.isWaived());
+         }
+     }
+ 
+@@ -344,6 +344,15 @@ public class ClaimController {
+         return view(sheetId, user.trim(), service.redate(sheetId, user.trim(), id, body.date()));
+     }
+ 
++    /** A steward waives an OPEN or PENDING claim's late charge. */
++    @PostMapping("/claims/{id}/waive")
++    public ClaimView waive(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
++            @PathVariable long id,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
++        return view(sheetId, user.trim(), service.waive(sheetId, user.trim(), id));
++    }
++
+     /** Raises the claim's proofs count by one (not on a SETTLED or VOID claim, nor one dated in a closed period). */
+     @PostMapping("/claims/{id}/proof")
+     public ClaimView addProof(
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 4c2e4549..4a6f7774 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -605,6 +605,34 @@ public class ClaimService {
+         return saved;
+     }
+ 
++    /** A steward waives an OPEN or PENDING claim's late charge: it bears none from then on, whatever
++     *  its overdue state. Refuses (409) a user who is not a steward, a claim in any other status, and
++     *  a claim already waived. */
++    @Transactional
++    public Claim waive(String sheetId, String user, long id) {
++        sheets.lock(sheetId, user);
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
++        Claim claim = claims.findForUpdate(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
++        if (!roles.isSteward(sheetId, user)) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward can waive a late charge");
++        }
++        if (!claim.getStatus().isOpen()) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT,
++                    "a " + claim.getStatus() + " claim's late charge cannot be waived");
++        }
++        if (claim.isWaived()) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim's late charge is already waived");
++        }
++        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        claim.setWaived(true);
++        Claim saved = claims.saveAndFlush(claim);
++        audit.recordChange(entry("CLAIM_WAIVED", sheetId, user, person, saved) + numbered(saved));
++        rollup.recordMoves(sheetId, user, before);
++        return saved;
++    }
++
+     /** Raises a claim's proofs count by one. Refuses (409) a SETTLED or VOID claim and a claim dated
+      *  in a closed period. */
+     @Transactional
+@@ -1047,8 +1075,8 @@ public class ClaimService {
+                         .map(pct -> Sheet.rateFigure(claim.getAmount(), pct, rounding))
+                         .orElse(null);
+         return sheet.liveDue(figure, claim.getDate(),
+-                sheet.lateFrom(person.gradeOn(claim.getDate()), claim.getDate(), claim.getDueBy()), open,
+-                claim.isCorrection(), rounding);
++                sheet.lateFrom(person.gradeOn(claim.getDate()), claim.getDate(), claim.getDueBy()),
++                open && !claim.isWaived(), claim.isCorrection(), rounding);
+     }
+ 
+     /** How many OPEN and PENDING claims would show a different due if the grade's rate were
+@@ -1075,7 +1103,7 @@ public class ClaimService {
+             BigDecimal current = dueNow(sheet, person, claim, true);
+             RoundingMode rounding = sheet.roundingFor(roundingDate(sheetId, claim));
+             BigDecimal candidate = sheet.liveDue(Sheet.rateFigure(claim.getAmount(), pct, rounding), claim.getDate(),
+-                    sheet.lateFrom(grade, claim.getDate(), claim.getDueBy()), true, claim.isCorrection(), rounding);
++                    sheet.lateFrom(grade, claim.getDate(), claim.getDueBy()), !claim.isWaived(), claim.isCorrection(), rounding);
+             if (current == null ? candidate == null : candidate != null && current.compareTo(candidate) == 0) {
+                 continue;
+             }
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 4f49dc31..cd65b9b6 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -308,7 +308,7 @@ public class RollupService {
+             return figure;
+         }
+         return sheet.liveDue(figure, claim.getDate(), sheet.lateFrom(grade, claim.getDate(), claim.getDueBy()),
+-                claim.getStatus().isOpen() && !claim.isDeferredOn(sheet.getToday()), claim.isCorrection(), rounding);
++                claim.bearsLateCharge() && !claim.isDeferredOn(sheet.getToday()), claim.isCorrection(), rounding);
+     }
+ 
+     /** How the claim's live figures round on the sheet (see {@link Sheet#roundingFor}). */
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index 2289a299..a6ccf5d0 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -106,7 +106,7 @@ public class StatementService {
+             // A settled claim's due stays frozen.
+             total = total.add(figure.map(f -> claim.getSettledDue() != null ? f
+                     : sheet.liveDue(f, claim.getDate(),
+-                            sheet.lateFrom(person.gradeOn(claim.getDate()), claim.getDate(), claim.getDueBy()), claim.getStatus().isOpen(),
++                            sheet.lateFrom(person.gradeOn(claim.getDate()), claim.getDate(), claim.getDueBy()), claim.bearsLateCharge(),
+                             claim.isCorrection(), rounding)).orElse(BigDecimal.ZERO));
+             claim.setStated(true);
+             claim.setStatedDue(figure.orElse(null));
+@@ -213,7 +213,7 @@ public class StatementService {
+                 anyFigure = true;
+                 total = total.add(status == ClaimStatus.SETTLED ? figure
+                         : then.liveDue(figure, claim.getDate(),
+-                                then.lateFrom(person.gradeOn(claim.getDate(), asOf), claim.getDate(), claim.getDueBy()), status.isOpen(),
++                                then.lateFrom(person.gradeOn(claim.getDate(), asOf), claim.getDate(), claim.getDueBy()), status.isOpen() && !claim.isWaived(),
+                                 claim.isCorrection(), rounding));
+             }
+             claim.setStated(true);
+diff --git a/src/main/resources/db/migration/V92__claim_waived.sql b/src/main/resources/db/migration/V92__claim_waived.sql
+new file mode 100644
+index 00000000..ea12f201
+--- /dev/null
++++ b/src/main/resources/db/migration/V92__claim_waived.sql
+@@ -0,0 +1,2 @@
++-- Whether a steward has waived the claim's late charge: a waived claim bears no late charge.
++ALTER TABLE claim ADD COLUMN waived BOOLEAN NOT NULL DEFAULT FALSE;
