@@ -31,10 +31,13 @@ public class PersonService {
     private final RollupService rollup;
     private final PatronRepository patrons;
     private final PersonWatchRepository watches;
+    private final PersonAliasRepository aliases;
 
     public PersonService(PersonRepository people, StatementRepository statements, SheetService sheets, Audit audit,
-            RollupService rollup, PatronRepository patrons, PersonWatchRepository watches) {
+            RollupService rollup, PatronRepository patrons, PersonWatchRepository watches,
+            PersonAliasRepository aliases) {
         this.people = people;
+        this.aliases = aliases;
         this.watches = watches;
         this.patrons = patrons;
         this.statements = statements;
@@ -74,6 +77,55 @@ public class PersonService {
             byPerson.computeIfAbsent(p.getPersonId(), k -> new ArrayList<>()).add(p.getPatronId());
         }
         return byPerson;
+    }
+
+    /** The aliases each person on the sheet goes by, by person id. */
+    @Transactional
+    public Map<Long, List<String>> aliases(String sheetId, String user) {
+        sheets.load(sheetId, user);
+        Map<Long, List<String>> byPerson = new HashMap<>();
+        for (PersonAlias a : aliases.findBySheetIdOrderByIdAsc(sheetId)) {
+            byPerson.computeIfAbsent(a.getPersonId(), k -> new ArrayList<>()).add(a.getAlias());
+        }
+        return byPerson;
+    }
+
+    /** The person on the sheet the typed text names: by their name, or else by one of their aliases
+     *  (trimmed, ignoring case, as names are compared). */
+    @Transactional
+    public Optional<Person> findByNameOrAlias(String sheetId, String text) {
+        String trimmed = text.strip();
+        Optional<Person> byName = people.findFirstBySheetIdAndNameIgnoreCase(sheetId, trimmed);
+        if (byName.isPresent()) {
+            return byName;
+        }
+        return aliases.findFirstBySheetIdAndAliasIgnoreCase(sheetId, trimmed)
+                .flatMap(a -> people.findByIdAndSheetId(a.getPersonId(), sheetId));
+    }
+
+    /** Gives the person another name they go by. A blank alias is refused (400); one equal, as names
+     *  are compared, to any name or alias on the sheet is refused (409); either writes nothing. */
+    @Transactional
+    public Person addAlias(String sheetId, String user, long id, String alias) {
+        sheets.lock(sheetId, user);
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        String trimmed = alias == null ? "" : alias.strip();
+        if (trimmed.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "an alias is required");
+        }
+        if (people.existsBySheetIdAndNameIgnoreCase(sheetId, trimmed)
+                || aliases.existsBySheetIdAndAliasIgnoreCase(sheetId, trimmed)) {
+            throw nameInUse();
+        }
+        try {
+            aliases.saveAndFlush(new PersonAlias(sheetId, person.getId(), trimmed));
+        } catch (DataIntegrityViolationException e) {
+            throw nameInUse();
+        }
+        audit.recordChange("PERSON_ALIAS_ADDED sheet=" + sheetId + " by=" + user
+                + " name=" + person.getName() + " alias=" + trimmed);
+        return person;
     }
 
     /** The ids of the people on the sheet the user watches. */
@@ -146,7 +198,8 @@ public class PersonService {
         LocalDate today = sheets.load(sheetId, user).getToday();
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         String trimmed = name.strip();
-        if (people.existsBySheetIdAndNameIgnoreCase(sheetId, trimmed)) {
+        if (people.existsBySheetIdAndNameIgnoreCase(sheetId, trimmed)
+                || aliases.existsBySheetIdAndAliasIgnoreCase(sheetId, trimmed)) {
             throw nameInUse();
         }
         String key = contactKey(contact);
@@ -178,7 +231,8 @@ public class PersonService {
             throw staleEdit();
         }
         String trimmed = name.strip();
-        if (people.existsBySheetIdAndNameIgnoreCaseAndIdNot(sheetId, trimmed, id)) {
+        if (people.existsBySheetIdAndNameIgnoreCaseAndIdNot(sheetId, trimmed, id)
+                || aliases.existsBySheetIdAndAliasIgnoreCase(sheetId, trimmed)) {
             throw nameInUse();
         }
         String key = contactKey(contact);

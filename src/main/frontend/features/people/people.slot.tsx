@@ -6,7 +6,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
-import { GRADES, addPatron, bulkGradePeople, backingCents, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, cancelStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
+import { GRADES, addAlias, showAliases, addPatron, bulkGradePeople, backingCents, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, cancelStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
 import type { BulkGradeResult, Person, PersonInput } from './people';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
 import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
@@ -239,6 +239,7 @@ function People({ sheetId }: { sheetId: string }) {
             <th>Grade</th>
             <th>Terms</th>
             <th>Contact</th>
+            <th>Aliases</th>
             <th>Claimed</th>
             <th>Due total</th>
             {periods.map((pd) => (
@@ -291,6 +292,10 @@ function People({ sheetId }: { sheetId: string }) {
               <td data-testid="person-grade">{shownGrade(p)}</td>
               <td data-testid="person-terms">{showTerms(p)}</td>
               <td data-testid="person-contact">{showContact(p)}</td>
+              <td>
+                <span data-testid="person-aliases">{showAliases(p)}</span>{' '}
+                <PersonAliasAdd sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
+              </td>
               <td data-testid="person-claimed">{claimed(live)}</td>
               <td data-testid="person-due-total">{showDue(dueById.get(p.id))}</td>
               {periods.map((pd) => (
@@ -796,6 +801,53 @@ function PersonRetire({ sheetId, person: p, lastAction, onAction }: { sheetId: s
       {retire.isError && lastAction === 'retire' && (
         <span data-testid="person-error" role="alert">
           The person could not be retired.
+        </span>
+      )}
+    </>
+  );
+}
+
+// Gives a person another name they go by. The server refuses a blank alias, or one equal (as names
+// are compared) to any name or alias on the sheet, which shows the row's error.
+function PersonAliasAdd({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const [alias, setAlias] = useState('');
+  const add = useMutation({
+    mutationFn: (a: string) => addAlias(sheetId, p.id, a, user),
+    onSuccess: async () => {
+      setAlias('');
+      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+    },
+  });
+  return (
+    <>
+      <input
+        data-testid="person-alias-input"
+        placeholder="alias"
+        value={alias}
+        onChange={(e) => {
+          setAlias(e.target.value);
+          add.reset();
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="person-alias-add"
+        disabled={add.isPending}
+        onClick={() => {
+          onAction('alias');
+          add.reset();
+          add.mutate(alias);
+        }}
+      >
+        Add alias
+      </button>
+      {add.isError && lastAction === 'alias' && (
+        <span data-testid="person-error" role="alert">
+          {add.error instanceof HttpError && add.error.status === 409
+            ? 'That alias is already a name or alias on this sheet.'
+            : 'The alias could not be added.'}
         </span>
       )}
     </>

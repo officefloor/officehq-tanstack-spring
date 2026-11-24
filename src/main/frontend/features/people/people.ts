@@ -35,6 +35,8 @@ export type Person = {
   terms: number | null;
   /** Their contact, trimmed and lower-cased (null: none); no two people on a sheet share one. */
   contact: string | null;
+  /** The other names they go by, as added; unique on the sheet among names and aliases. */
+  aliases: string[];
 };
 /** A hold on a person, from its from-date to its to-date (YYYY-MM-DD, both inclusive; null: no end). */
 export type Hold = { from: string; to: string | null };
@@ -101,6 +103,23 @@ export function addHold(sheetId: string, id: number, from: string, to: string, u
 /** Names another person on the sheet as the person's patron (not themselves, not one already named). */
 export function addPatron(sheetId: string, id: number, patronId: number, user: string): Promise<Person> {
   return postJson<Person>(`${base(sheetId)}/${id}/patrons`, { patronId }, asUser(user));
+}
+
+/** Gives the person another name they go by (not blank; not any name or alias on the sheet). */
+export function addAlias(sheetId: string, id: number, alias: string, user: string): Promise<Person> {
+  return postJson<Person>(`${base(sheetId)}/${id}/aliases`, { alias }, asUser(user));
+}
+
+/** Names compared as the sheet compares them: trimmed, ignoring case. */
+export function compareNames(a: string, b: string): number {
+  const x = a.trim().toLowerCase();
+  const y = b.trim().toLowerCase();
+  return x < y ? -1 : x > y ? 1 : a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** The person's aliases as the row shows them: sorted as names are compared, comma separated. */
+export function showAliases(p: Person): string {
+  return [...(p.aliases ?? [])].sort(compareNames).join(', ');
 }
 
 /** Starts (on) or stops the signed-in user watching the person. */

@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import net.officefloor.hq.app.person.Person;
-import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.person.PersonService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -18,7 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /** The paste box: lines of {@code name,amount,date,note} (the note may hold commas and may be
  *  absent; a blank date takes the sheet's today), each a DRAFT claim for the named person on the
- *  sheet (matched trimmed, ignoring case, as names are compared). A note ending in
+ *  sheet (by name or alias, matched trimmed, ignoring case, as names are compared). A note ending in
  *  {@code " #<reference>"} gives the claim that external reference, which is not part of the note. Every line is checked with the
  *  claim form's rules; the whole paste is one change, so one refused line refuses it all and (audit
  *  being written on commit) records nothing. */
@@ -31,11 +31,11 @@ public class PasteClaimsService {
     private record Line(Person person, ClaimController.ClaimRequest claim) {}
 
     private final SheetService sheets;
-    private final PersonRepository people;
+    private final PersonService people;
     private final ClaimService claimService;
     private final Validator validator;
 
-    public PasteClaimsService(SheetService sheets, PersonRepository people, ClaimService claimService,
+    public PasteClaimsService(SheetService sheets, PersonService people, ClaimService claimService,
             Validator validator) {
         this.sheets = sheets;
         this.people = people;
@@ -98,7 +98,7 @@ public class PasteClaimsService {
         if (name.isEmpty()) {
             throw refused(HttpStatus.BAD_REQUEST, "line " + number + " needs a name");
         }
-        Person person = people.findFirstBySheetIdAndNameIgnoreCase(sheetId, name)
+        Person person = people.findByNameOrAlias(sheetId, name)
                 .orElseThrow(() -> refused(HttpStatus.NOT_FOUND, "line " + number + ": no such person"));
         return new Line(person, claim);
     }

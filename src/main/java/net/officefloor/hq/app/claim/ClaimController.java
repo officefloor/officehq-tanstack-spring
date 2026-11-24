@@ -47,7 +47,10 @@ public class ClaimController {
          *  deferred-until date stays shown once it has passed). */
         static ClaimView of(Claim c, LocalDate roundingDate, List<String> log, LocalDate today,
                 List<String> comments) {
-            boolean deferred = c.isDeferredOn(today);
+            // A claim voided while deferred still shows as deferred until its deferred-until date
+            // (a VOID claim counts in no total, so this changes no figure).
+            boolean deferred = c.isDeferredOn(today) || (c.getStatus() == ClaimStatus.VOID
+                    && c.getDeferredUntil() != null && today != null && today.isBefore(c.getDeferredUntil()));
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
                     c.getDate(), c.getNote(), c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2).toPlainString(),
