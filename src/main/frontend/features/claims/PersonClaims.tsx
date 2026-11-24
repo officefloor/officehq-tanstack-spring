@@ -396,6 +396,10 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
               ? 'The user who opened a claim cannot settle it.'
               : status.variables === 'settle' && c.status === 'OPEN' && (c.proofs ?? 0) === 0
               ? 'A claim whose due is above the proof threshold needs a proof before it is settled.'
+              : status.variables === 'void' && c.status === 'SETTLED'
+              ? steward
+                ? 'A SETTLED claim can be voided only within 7 days of its settlement.'
+                : 'Only a steward can void a SETTLED claim.'
               : status.variables === 'resettle' && c.status === 'SETTLED' && !steward
               ? 'Only a steward can re-settle a SETTLED claim.'
               : (status.variables === 'approve' || status.variables === 'reject') && c.status === 'PENDING' && !steward

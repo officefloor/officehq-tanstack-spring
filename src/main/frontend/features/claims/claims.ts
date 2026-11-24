@@ -6,7 +6,7 @@ import { useCurrentUser } from '../session/session';
 import { sheetKey } from '../sheet/sheet';
 
 /** A claim's status: DRAFT when added, then OPEN, then SETTLED; a DRAFT, OPEN or PENDING claim may be
- *  VOID. A clerk's settle above the clerk limit leaves it PENDING until a steward approves it
+ *  VOID, and a steward may void a SETTLED claim within 7 days of its settlement. A clerk's settle above the clerk limit leaves it PENDING until a steward approves it
  *  (SETTLED) or rejects it (back to OPEN). */
 export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';
 /** A status change a claim's buttons ask for; the server refuses one its status does not allow. */

@@ -143,6 +143,12 @@ public class ClaimService {
             case VOID -> "void";
             case DRAFT -> throw new IllegalStateException();
         });
+        // A SETTLED claim is voided only by a steward, within 7 days of its settlement (by the sheet's
+        // today, against the status log's last SETTLED date); its frozen figure leaves every total.
+        boolean reversing = next == ClaimStatus.VOID && claim.getStatus() == ClaimStatus.SETTLED;
+        if (reversing) {
+            requireVoidableSettled(sheet, user, claim);
+        }
         // Four eyes: the user who opened a claim may not settle it.
         if (next == ClaimStatus.SETTLED && user.equals(claim.getOpenedBy())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who opened a claim cannot settle it");
@@ -188,13 +194,36 @@ public class ClaimService {
             case VOID -> "CLAIM_VOIDED";
             case DRAFT -> throw new IllegalStateException();
         };
-        String due = next == ClaimStatus.SETTLED ? " due=" + showDue(saved.getSettledDue()) : "";
+        String due = next == ClaimStatus.SETTLED ? " due=" + showDue(saved.getSettledDue())
+                : reversing ? " reversed=" + showDue(saved.getSettledDue()) : "";
         audit.recordChange(entry(event, sheetId, user, person, saved) + (number != null ? " number=" + number : "") + due);
         if (next == ClaimStatus.SETTLED) {
             notifyWatchers(sheetId, user, person, saved);
         }
         rollup.recordMoves(sheetId, user, before);
         return saved;
+    }
+
+    /** Days after its settlement within which a steward may still void a SETTLED claim. */
+    private static final int VOID_SETTLED_DAYS = 7;
+
+    /** Refuses (409) voiding a SETTLED claim by anyone but a steward, or more than
+     *  {@value #VOID_SETTLED_DAYS} days after the date its status log last shows it SETTLED. */
+    private void requireVoidableSettled(Sheet sheet, String user, Claim claim) {
+        if (!roles.isSteward(sheet.getId(), user)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward may void a SETTLED claim");
+        }
+        LocalDate settledOn = null;
+        for (ClaimLog l : logs.findBySheetIdAndClaimIdOrderByIdAsc(sheet.getId(), claim.getId())) {
+            if (l.getStatus() == ClaimStatus.SETTLED) {
+                settledOn = l.getChangedOn();
+            }
+        }
+        LocalDate today = sheet.getToday();
+        if (settledOn == null || today == null || today.isAfter(settledOn.plusDays(VOID_SETTLED_DAYS))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a SETTLED claim can be voided only within " + VOID_SETTLED_DAYS + " days of its settlement");
+        }
     }
 
     /** One NOTIFY line per user watching the person, in the order they started watching, for a
