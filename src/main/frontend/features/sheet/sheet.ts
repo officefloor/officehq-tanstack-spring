@@ -5,7 +5,9 @@ import { useCurrentUser } from '../session/session';
 
 /** A sheet as the store holds it. `today` (YYYY-MM-DD) is the sheet's own today: every date
  *  decision and every default date on the sheet uses it, never the real clock. */
-export type Sheet = { id: string; today: string; archived: boolean };
+export type Sheet = { id: string; today: string; archived: boolean;
+  /** The number of the sheet's last bulk settle batch; null when there has been none. */
+  lastSettleBatch?: number | null };
 
 /** The active sheet id ('' when none is loaded). It lives in the URL, as `sheet`. */
 export function useSheetId(): [string, (id: string | undefined) => void] {

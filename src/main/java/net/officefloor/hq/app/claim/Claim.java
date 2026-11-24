@@ -128,6 +128,11 @@ public class Claim {
     @Column(name = "void_reason")
     private String voidReason;
 
+    /** The number of the bulk settle batch that settled the claim (to SETTLED or PENDING); none when
+     *  settled one at a time or never settled. */
+    @Column(name = "settle_batch")
+    private Long settleBatch;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -251,6 +256,10 @@ public class Claim {
     public LocalDate getRemindedOn() { return remindedOn; }
 
     public void setRemindedOn(LocalDate remindedOn) { this.remindedOn = remindedOn; }
+
+    public Long getSettleBatch() { return settleBatch; }
+
+    public void setSettleBatch(Long settleBatch) { this.settleBatch = settleBatch; }
 
     public int getProofs() { return proofs; }
 

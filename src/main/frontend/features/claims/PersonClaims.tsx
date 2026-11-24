@@ -333,6 +333,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
       <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}
+      <span data-testid="claim-batch">{c.settleBatch ?? ''}</span>{' '}
       <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
       <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
       <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}

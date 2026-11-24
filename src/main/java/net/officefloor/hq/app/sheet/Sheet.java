@@ -150,6 +150,11 @@ public class Sheet {
     /** How many days make one late period. */
     public static final int LATE_PERIOD_DAYS = 30;
 
+    /** The number of the sheet's last settle batch (0 before the first): a bulk settle that settles
+     *  at least one claim takes the next. */
+    @Column(name = "last_settle_batch", nullable = false)
+    private long lastSettleBatch;
+
     protected Sheet() {}
 
     public Sheet(String id, String createdBy, Instant createdAt, LocalDate today) {
@@ -199,6 +204,7 @@ public class Sheet {
         copy.entryDate = entryDate;
         copy.archived = archived;
         copy.lastClaimNumber = lastClaimNumber;
+        copy.lastSettleBatch = lastSettleBatch;
         if (settingLog.isEmpty()) {
             // Settings recorded before changes were kept count on every date.
             copy.settings = new java.util.ArrayList<>(settings);
@@ -382,4 +388,9 @@ public class Sheet {
     }
 
     public long getLastClaimNumber() { return lastClaimNumber; }
+
+    public long getLastSettleBatch() { return lastSettleBatch; }
+
+    /** Takes the next settle batch number. */
+    public long nextSettleBatch() { return ++lastSettleBatch; }
 }

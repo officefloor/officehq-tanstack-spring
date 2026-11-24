@@ -26,7 +26,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class Audit {
 
     /** Lines that only report figures a change moved: they never name a delegating steward. */
-    private static final java.util.Set<String> REPORTS = java.util.Set.of("ROLLUP", "TOTALS", "ALERT", "SNAPSHOT");
+    private static final java.util.Set<String> REPORTS = java.util.Set.of("ROLLUP", "TOTALS", "ALERT");
 
     private final Path file;
     private final ObjectProvider<Delegations> delegations;

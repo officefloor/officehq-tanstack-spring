@@ -242,6 +242,20 @@ public class ClaimService {
         }
     }
 
+    /** Makes the claims a bulk settle settled (to SETTLED or PENDING) the sheet's next settle batch,
+     *  and gives each its number; nothing when there are none. */
+    @Transactional
+    public void markSettleBatch(String sheetId, String user, java.util.Collection<Long> ids) {
+        if (ids.isEmpty()) {
+            return;
+        }
+        Sheet sheet = sheets.lock(sheetId, user);
+        long batch = sheet.nextSettleBatch();
+        for (Long id : ids) {
+            claims.findForUpdate(id, sheetId).ifPresent(c -> c.setSettleBatch(batch));
+        }
+    }
+
     /** Moves a claim to the given status, refusing (409) a change its current status does not allow,
      *  a user whose role the permission matrix does not allow the change (open, settle or void),
      *  and refusing the user who opened or last edited a claim to settle it. */

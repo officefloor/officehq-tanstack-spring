@@ -5,7 +5,7 @@ import { useSubmitOnce } from '../../api/once';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
-import { useSheetToday } from '../sheet/sheet';
+import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
 import { GRADES, addPatron, bulkGradePeople, backingCents, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, cancelStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
 import type { BulkGradeResult, Person, PersonInput } from './people';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
@@ -403,9 +403,11 @@ function BulkSettle({ sheetId, selected, onDone }: { sheetId: string; selected: 
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
         queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: sheetKey(sheetId), exact: true }),
       ]);
     },
   });
+  const lastBatch = useSheet().data?.lastSettleBatch;
   const result: BulkSettleResult | undefined = settle.isSuccess ? settle.data : undefined;
   return (
     <div data-testid="bulk-settle-bar">
@@ -420,6 +422,8 @@ function BulkSettle({ sheetId, selected, onDone }: { sheetId: string; selected: 
       >
         Settle selected claims
       </button>
+      {' Last batch '}
+      <span data-testid="bulk-settle-batch">{lastBatch ?? ''}</span>
       {result && (
         <>
           {' Settled '}

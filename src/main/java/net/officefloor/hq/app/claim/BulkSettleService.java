@@ -39,14 +39,18 @@ public class BulkSettleService {
                 .sorted(Comparator.comparing(Claim::getPersonId).thenComparing(Claim::getListOrder, Comparator.nullsLast(Comparator.reverseOrder())).thenComparing(Claim::getId, Comparator.reverseOrder()))
                 .toList();
         int settled = 0;
+        List<Long> batch = new java.util.ArrayList<>();
         for (Claim c : selected) {
             try {
                 claimService.changeStatus(sheetId, user, c.getId(), ClaimStatus.SETTLED);
                 settled++;
+                batch.add(c.getId());
             } catch (ResponseStatusException refused) {
                 // Left as it is.
             }
         }
+        // The claims it settled (PENDING counts) make the sheet's next batch, if there are any.
+        claimService.markSettleBatch(sheetId, user, batch);
         // A selected id that is not a claim of this sheet is refused too.
         return new Result(settled, wanted.size() - settled);
     }
