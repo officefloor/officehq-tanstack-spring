@@ -1,0 +1,64 @@
+{
+  "checkpoint": 229,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp229_grades-editable",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Grades can be added (an entry and a button; GRADE_ADDED grade=<grade>): a code of one to three\ncapital letters not yet a grade; anything else is refused. A new grade appears in every grade\nselect, the summary, the rates and the rate calendar.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nGrades can be added (an entry and a button; GRADE_ADDED grade=<grade>): a code of one to three\ncapital letters not yet a grade; anything else is refused. A new grade appears in every grade\nselect, the summary, the rates and the rate calendar.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "6b0cbdcc1a37e91f572b7c65b119fc78348c0e7d",
+  "reset_sha": "",
+  "preagent_sha": "8c85d169dc3b837214f23d48a07b4282f7bc1763",
+  "prev_sha": "8c85d169dc3b837214f23d48a07b4282f7bc1763",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.6342564000000004,
+    "input_tokens": 6,
+    "output_tokens": 896,
+    "cache_read_tokens": 218408,
+    "cache_creation_tokens": 953,
+    "num_turns": 2,
+    "duration_ms": 10005,
+    "duration_api_ms": 148999,
+    "model": "claude-opus-5-5",
+    "session_id": "7c808713-07a4-4a60-998d-06c6a204500c",
+    "stop_reason": "success",
+    "result_text": "Grades can now be added to a sheet, and all 4 tests in `bin/e2e` pass.\n\n**How it works:** The Grades panel has a code entry box and an \"Add grade\" button. The code is trimmed first, so \" XY \" becomes `XY`. It's accepted only if it is one to three capital letters and isn't already a grade on that sheet. Anything else (`dd`, `ABCD`, `E1`, or a duplicate) shows `grade-error` and changes nothing. A successful add writes `GRADE_ADDED sheet=<id> by=<user> grade=<grade>` to the audit file. Every sheet still starts with A, B and C, and added grades are kept per sheet.\n\n**What changed:**\n- **Database (`V119__sheet_added_grades.sql`):** a new `added_grades` column on the sheet. I also widened every stored grade (person, dated person grade, rate, default grade) from one character to three. Without that, the first test failed when a person was given `XY`, because one-letter grades like `D` fit but two letters did not.\n- **Server:**\n  - **Add and list:** `POST /api/sheets/{id}/grades` adds a grade. Listing grades returns A, B, C followed by the added ones.\n  - **Checks:** everywhere that used to accept only A, B or C now checks the sheet's own list. That covers adding, editing and bulk-grading people, setting and importing rates, importing people, the default-grade setting, retiring and merging grades, and sheet comparison.\n- **Front end:** a new `useGradeCodes(sheetId)` hook supplies the grade list. It now drives:\n  - **Lists and tables:** the summary, consolidated grades, current rates and the rate calendar.\n  - **Selects:** the person form, the inline grade on each row, bulk grade, the rate form, rate preview, and retire/merge.\n\n**Not covered:** the per-grade settings in the settings panel (`terms-<g>`, `grace-<g>`, `clerk-limit-<g>`, `proof-threshold-<g>`) are still fixed to A, B and C on both the screen and the server. That means an added grade can't have its own terms or limits yet. The request didn't ask for this and the test doesn't use it.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.6342564000000004,
+        "num_turns": 2,
+        "duration_ms": 10005,
+        "duration_api_ms": 148999,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp229.agent.jsonl",
+  "agent_diff_file": "cp229.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
