@@ -6,6 +6,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
+import { downloadCsv } from '../../api/csv';
 import { GRADES, compareNames, addAlias, mergePerson, transferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, takeStatement, cancelStatement, watchPerson, movePerson, addHold, updatePerson, usePeople, importPeople } from './people';
 import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
@@ -758,24 +759,6 @@ function BulkRetire({ sheetId, selected, onDone }: { sheetId: string; selected: 
       )}
     </div>
   );
-}
-
-/** A CSV value: wrapped in double quotes, inner quotes doubled, when it holds a comma, quote or line break. */
-/** Downloads the lines as a CSV file: values quoted as needed, each line ending in a newline. */
-function downloadCsv(lines: string[][], filename: string) {
-  const csv = lines.map((l) => l.map(csvValue).join(',') + '\n').join('');
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-function csvValue(v: string): string {
-  return /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 }
 
 const EMPTY_QUICK: QuickAddInput = { name: '', amount: '' };

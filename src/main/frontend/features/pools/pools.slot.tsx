@@ -4,7 +4,8 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
 import { usePeople, type Person } from '../people/people';
-import { addPool, addPoolMember, poolsKey, usePools, type Pool } from './pools';
+import { downloadCsv } from '../../api/csv';
+import { addPool, addPoolMember, fetchPools, poolsKey, usePools, type Pool } from './pools';
 
 // One pool's row: its total share and whether it is balanced, its members with their shares, and
 // a member select (a person, or another pool as pool:<name>) with a share to add a member. A refused
@@ -142,9 +143,29 @@ function Pools({ sheetId }: { sheetId: string }) {
     },
   });
 
+  // Downloads every pool's members, pools and members in the order added, re-read from the store,
+  // a pool member as pool:<name> and the cut as its row shows it (empty when none).
+  const exportPools = async () => {
+    const latest = await queryClient.fetchQuery({
+      queryKey: poolsKey(sheetId),
+      queryFn: () => fetchPools(sheetId, user),
+      staleTime: 0,
+    });
+    const lines = [['pool', 'member', 'share', 'cut']];
+    for (const pool of latest) {
+      for (const m of pool.members) {
+        lines.push([pool.name, m.memberPoolId != null ? `pool:${m.name}` : m.name, m.share, m.cut ?? '']);
+      }
+    }
+    downloadCsv(lines, 'pools.csv');
+  };
+
   return (
     <section data-testid="pools">
       <h2>Pools</h2>
+      <button type="button" data-testid="export-pools" onClick={() => void exportPools()}>
+        Export pools
+      </button>
       <form
         data-testid="pool-form"
         onSubmit={(e) => {

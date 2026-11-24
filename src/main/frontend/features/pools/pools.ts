@@ -40,12 +40,17 @@ export function addPoolMember(sheetId: string, poolId: number,
     asUser(user));
 }
 
+/** Reads the sheet's pools from the store, in the order they were added. */
+export function fetchPools(sheetId: string, user: string): Promise<Pool[]> {
+  return getJson<Pool[]>(base(sheetId), asUser(user));
+}
+
 /** The sheet's pools in the order they were added. */
 export function usePools(sheetId: string) {
   const [user] = useCurrentUser();
   return useQuery({
     queryKey: poolsKey(sheetId),
-    queryFn: () => getJson<Pool[]>(base(sheetId), asUser(user)),
+    queryFn: () => fetchPools(sheetId, user),
     enabled: sheetId !== '' && user !== '',
   });
 }
