@@ -35,7 +35,8 @@ export function useSheetTotals(sheetId: string) {
   const people = usePeople(sheetId).data ?? [];
   const today = useSheetToday();
   // A held person's OPEN claims count in no total.
-  const claims = liveClaims(useClaims(sheetId).data ?? [], people, today);
+  const allClaims = useClaims(sheetId).data ?? [];
+  const claims = liveClaims(allClaims, people, today);
   const rates = useRates(sheetId).data;
   const floor = useFloorCents(sheetId);
   const lateTerms = useLateTerms(sheetId);
@@ -67,5 +68,14 @@ export function useSheetTotals(sheetId: string) {
       .filter((c) => counts(c) && (c.tags ?? []).includes(tag) && grades.has(c.personId))
       .reduce((sum, c) => sum + (claimDueCents(c, rates, grades.get(c.personId) ?? [], floor, lateTerms) ?? 0n), 0n),
   }));
-  return { claims, tagDues, dueCents, settledCents, openCents, overdueCount: late.count, overdueCents };
+  // Per calendar month (yyyy-mm) any claim on the sheet is dated in, oldest first: the dues of the
+  // claims dated in it that count; a claim with no figure is skipped.
+  const months = [...new Set(allClaims.map((c) => c.date?.slice(0, 7)).filter((m): m is string => !!m))].sort();
+  const monthDues = months.map((month) => ({
+    month,
+    cents: claims
+      .filter((c) => counts(c) && c.date?.slice(0, 7) === month && grades.has(c.personId))
+      .reduce((sum, c) => sum + (claimDueCents(c, rates, grades.get(c.personId) ?? [], floor, lateTerms) ?? 0n), 0n),
+  }));
+  return { claims, tagDues, monthDues, dueCents, settledCents, openCents, overdueCount: late.count, overdueCents };
 }

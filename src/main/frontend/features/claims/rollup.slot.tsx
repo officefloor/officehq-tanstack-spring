@@ -30,6 +30,13 @@ function ClaimsRollup({ sheetId }: { sheetId: string }) {
           </li>
         ))}
       </ul>
+      <ul data-testid="month-totals">
+        {totals.monthDues.map((m) => (
+          <li key={m.month}>
+            Month {m.month}: <strong data-testid={`month-${m.month}-due-total`}>{fromCents(m.cents)}</strong>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
