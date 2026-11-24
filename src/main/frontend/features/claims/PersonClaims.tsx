@@ -6,6 +6,8 @@ import { addClaim, changeClaimStatus, claimDueCents, claimsKey, updateClaim } fr
 import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
 import { periodOf, usePeriods } from '../periods/periods';
+import { hundredths } from '../rates/rates';
+import { roleOf, useRoles, useSettings } from '../settings/settings';
 
 const EMPTY: ClaimInput = { amount: '', date: '', note: '' };
 
@@ -114,6 +116,11 @@ function ClaimRow({ sheetId, claim: c, rates, grade, editing, onEdit, onCancel }
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
   const periods = usePeriods(sheetId).data;
+  const clerkLimit = useSettings(sheetId).data?.clerkLimit ?? null;
+  const roles = useRoles(sheetId).data;
+  const due = claimDueCents(c, rates, grade);
+  const overLimit = clerkLimit !== null && due !== undefined && due > hundredths(clerkLimit)
+    && roleOf(roles, user) !== 'steward';
   // Only a draft can be edited; pressing Edit on any other claim shows the row's error instead.
   const [editRefused, setEditRefused] = useState(false);
   const status = useMutation({
@@ -128,7 +135,7 @@ function ClaimRow({ sheetId, claim: c, rates, grade, editing, onEdit, onCancel }
       <span data-testid="claim-amount">{c.amount}</span>{' '}
       <span data-testid="claim-date">{c.date}</span>{' '}
       <span data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</span>{' '}
-      <span data-testid="claim-due">{showDue(claimDueCents(c, rates, grade))}</span>{' '}
+      <span data-testid="claim-due">{showDue(due)}</span>{' '}
       <span data-testid="claim-period">{periodOf(periods, c.date)?.name ?? ''}</span>{' '}
       <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}
@@ -177,6 +184,8 @@ function ClaimRow({ sheetId, claim: c, rates, grade, editing, onEdit, onCancel }
             ? 'A claim dated in a closed period cannot be changed.'
             : status.variables === 'settle' && c.status === 'OPEN' && c.openedBy === user
               ? 'The user who opened a claim cannot settle it.'
+              : status.variables === 'settle' && c.status === 'OPEN' && overLimit
+              ? `A clerk cannot settle a claim with due above the clerk limit of ${clerkLimit}.`
               : `A ${c.status} claim cannot be changed that way.`}
         </span>
       )}

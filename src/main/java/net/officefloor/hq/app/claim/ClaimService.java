@@ -11,6 +11,8 @@ import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateRepository;
+import net.officefloor.hq.app.role.RoleService;
+import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -27,9 +29,11 @@ public class ClaimService {
     private final Audit audit;
     private final RollupService rollup;
     private final PeriodService periods;
+    private final RoleService roles;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
-            Audit audit, RollupService rollup, PeriodService periods) {
+            Audit audit, RollupService rollup, PeriodService periods, RoleService roles) {
+        this.roles = roles;
         this.periods = periods;
         this.claims = claims;
         this.people = people;
@@ -95,7 +99,7 @@ public class ClaimService {
      *  and refusing the user who opened a claim to settle it. */
     @Transactional
     public Claim changeStatus(String sheetId, String user, long id, ClaimStatus next) {
-        sheets.lock(sheetId, user);
+        Sheet sheet = sheets.lock(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findForUpdate(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
@@ -113,18 +117,24 @@ public class ClaimService {
         Long number = next == ClaimStatus.OPEN ? Long.valueOf(sheets.takeClaimNumber(sheetId, user)) : claim.getNumber();
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        // Settling fixes the due at the grade's rate in force on the claim's date; with no such
+        // rate it stays live (n/a). A claim bound by a statement fixes the figure it was bound to.
+        BigDecimal settledDue = next != ClaimStatus.SETTLED ? null : claim.isStated() ? claim.getStatedDue()
+                : rates.findInForce(sheetId, person.getGrade(), claim.getDate())
+                        .map(Rate::getPct)
+                        .map(pct -> claim.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
+                        .orElse(null);
+        // A clerk settles only a claim whose due is within the sheet's clerk limit.
+        if (next == ClaimStatus.SETTLED) {
+            roles.requireMaySettle(sheet, user, settledDue);
+        }
         claim.setStatus(next);
         claim.setNumber(number);
         if (next == ClaimStatus.OPEN) {
             claim.setOpenedBy(user);
         }
         if (next == ClaimStatus.SETTLED) {
-            // Settling fixes the due at the grade's rate in force on the claim's date; with no such
-            // rate it stays live (n/a). A claim bound by a statement fixes the figure it was bound to.
-            claim.setSettledDue(claim.isStated() ? claim.getStatedDue() : rates.findInForce(sheetId, person.getGrade(), claim.getDate())
-                    .map(Rate::getPct)
-                    .map(pct -> claim.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
-                    .orElse(null));
+            claim.setSettledDue(settledDue);
         }
         Claim saved = claims.saveAndFlush(claim);
         String event = switch (next) {

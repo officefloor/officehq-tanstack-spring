@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 
@@ -29,6 +30,10 @@ public class Sheet {
     @Column(name = "last_claim_number", nullable = false, insertable = false, updatable = false)
     private long lastClaimNumber;
 
+    /** The highest due a clerk may settle (two decimals); null when there is no limit. */
+    @Column(name = "clerk_limit", precision = 14, scale = 2)
+    private BigDecimal clerkLimit;
+
     protected Sheet() {}
 
     public Sheet(String id, String createdBy, Instant createdAt, LocalDate today) {
@@ -47,6 +52,10 @@ public class Sheet {
     public LocalDate getToday() { return today; }
 
     public void setToday(LocalDate today) { this.today = today; }
+
+    public BigDecimal getClerkLimit() { return clerkLimit; }
+
+    public void setClerkLimit(BigDecimal clerkLimit) { this.clerkLimit = clerkLimit; }
 
     public long getLastClaimNumber() { return lastClaimNumber; }
 }
