@@ -112,7 +112,7 @@ public class AsOfFilter extends OncePerRequestFilter {
                 // The rates the sheet takes from its parents are theirs as of the same date, by the parent's
                 // own today: as first loaded when no change was made by then. A parent with no history kept
                 // gives them as they stand.
-                for (String ancestor : rateChain.ancestors(sheetId, net.officefloor.hq.app.rate.RateChain.LEVELS_UP)) {
+                for (String ancestor : rateChain.rateSheets(sheetId)) {
                     if (history.isKept(ancestor)) {
                         history.rebuild(ancestor, asOf);
                     }

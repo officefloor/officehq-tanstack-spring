@@ -10,12 +10,14 @@ import java.util.Set;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetRepository;
+import net.officefloor.hq.app.sheet.SheetSources;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The rates that apply on a sheet: its own, then (for a grade with none in force on a date) its parent
- * sheet's, then the parent's parent, up to {@link #LEVELS_UP} levels up.
+ * sheet's, then the parent's parent, up to {@link #LEVELS_UP} levels up; then, for a sheet that was
+ * cloned, the sheet it was cloned from (and so on up that sheet's parents and source).
  */
 @Component
 public class RateChain {
@@ -26,8 +28,10 @@ public class RateChain {
     private final RateRepository rates;
     private final SheetRepository sheets;
     private final RateVersionRepository versions;
+    private final SheetSources sources;
 
-    public RateChain(RateRepository rates, SheetRepository sheets, RateVersionRepository versions) {
+    public RateChain(RateRepository rates, SheetRepository sheets, RateVersionRepository versions, SheetSources sources) {
+        this.sources = sources;
         this.rates = rates;
         this.sheets = sheets;
         this.versions = versions;
@@ -51,13 +55,36 @@ public class RateChain {
         return up;
     }
 
+    /** The sheets whose rates the sheet takes, nearest first: its parents (up to {@link #LEVELS_UP}),
+     *  then, for a sheet that was cloned, the sheet it was cloned from and that sheet's own such sheets
+     *  (each sheet once). */
+    @Transactional(readOnly = true)
+    public List<String> rateSheets(String sheetId) {
+        Set<String> seen = new LinkedHashSet<>();
+        seen.add(sheetId);
+        collect(sheetId, seen);
+        List<String> out = new ArrayList<>(seen);
+        out.remove(0);
+        return out;
+    }
+
+    private void collect(String sheetId, Set<String> seen) {
+        for (String ancestor : ancestors(sheetId, LEVELS_UP)) {
+            seen.add(ancestor);
+        }
+        String source = sources.sourceOf(sheetId);
+        if (source != null && seen.add(source)) {
+            collect(source, seen);
+        }
+    }
+
     /** The sheet's own rates (level 0, as stored), then each ancestor's as detached copies carrying
      *  their level; see {@link RollupService#rateOn}. */
     @Transactional(readOnly = true)
     public List<Rate> ratesFor(String sheetId) {
         List<Rate> all = new ArrayList<>(withVersions(sheetId));
         int level = 1;
-        for (String ancestor : ancestors(sheetId, LEVELS_UP)) {
+        for (String ancestor : rateSheets(sheetId)) {
             for (Rate r : withVersions(ancestor)) {
                 all.add(r.inherited(level));
             }
