@@ -1,0 +1,66 @@
+{
+  "checkpoint": 71,
+  "checkpoint_id": "cp71_cancel-statement",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 1,
+  "branch": "evolve/202611221-ts/just-solve/chain1",
+  "commit_sha": "32f0402bba0be6d4596ba4fb6f43b5f2ed23d445",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-11-22T14:47:57",
+  "seconds": 101,
+  "build_log_file": "cp71.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp71_cancel-statement.spec.ts::cancel statement": true,
+      "cp71_cancel-statement.spec.ts::cancel statement scenario 1": true,
+      "cp71_cancel-statement.spec.ts::cancel statement scenario 2": true,
+      "cp71_cancel-statement.spec.ts::cancel statement scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp71_cancel-statement.spec.ts::cancel statement",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 13633,
+        "failure": ""
+      },
+      {
+        "test_id": "cp71_cancel-statement.spec.ts::cancel statement scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 10749,
+        "failure": ""
+      },
+      {
+        "test_id": "cp71_cancel-statement.spec.ts::cancel statement scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 15166,
+        "failure": ""
+      },
+      {
+        "test_id": "cp71_cancel-statement.spec.ts::cancel statement scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 18227,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

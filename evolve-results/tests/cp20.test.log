@@ -1,0 +1,125 @@
+$ bin/build  (attempt 1)
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp20-jcakwjf7
+
+$ npm ci --silent (cwd e2e)
+
+$ npx playwright install chromium (cwd e2e)
+
+$ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-work/runs/202611221-ts/testing/.run/pw-artifacts  (attempt 1, exit 1)
+
+Running 68 tests using 3 workers
+
+  ✓  2 [chromium] › cp02_sheet-today.spec.ts:6:7 › sheet today › sheet today (2.0s)
+  ✓  1 [chromium] › cp01_signin-and-sheet.spec.ts:6:7 › signin and sheet › signin and sheet (2.1s)
+  ✓  3 [chromium] › cp03_people.spec.ts:6:7 › people › people (7.1s)
+  ✓  4 [chromium] › cp04_name-uniqueness.spec.ts:6:7 › name uniqueness › name uniqueness (6.2s)
+  ✓  5 [chromium] › cp05_claims.spec.ts:6:7 › claims › claims (6.8s)
+  ✓  7 [chromium] › cp07_rates-and-due.spec.ts:6:7 › rates and due › rates and due (3.8s)
+  ✓  6 [chromium] › cp06_audit.spec.ts:6:7 › audit › audit (6.2s)
+  ✓  8 [chromium] › cp05_claims.spec.ts:34:7 › claims › claims scenario 1 (7.6s)
+  ✓  10 [chromium] › cp06_audit.spec.ts:29:7 › audit › audit scenario 1 (7.0s)
+  ✓  9 [chromium] › cp07_rates-and-due.spec.ts:76:7 › rates and due › rates and due scenario 1 (8.5s)
+  ✓  11 [chromium] › cp05_claims.spec.ts:103:7 › claims › claims scenario 2 (6.5s)
+  ✓  12 [chromium] › cp06_audit.spec.ts:128:7 › audit › audit scenario 2 (6.4s)
+  ✓  13 [chromium] › cp07_rates-and-due.spec.ts:225:7 › rates and due › rates and due scenario 2 (6.4s)
+  ✓  14 [chromium] › cp05_claims.spec.ts:172:7 › claims › claims scenario 3 (8.4s)
+  ✓  16 [chromium] › cp07_rates-and-due.spec.ts:350:7 › rates and due › rates and due scenario 3 (10.3s)
+  ✓  15 [chromium] › cp06_audit.spec.ts:222:7 › audit › audit scenario 3 (10.5s)
+  ✓  19 [chromium] › cp10_settle-freezes-due.spec.ts:6:7 › settle freezes due › settle freezes due (2.4s)
+  ✓  18 [chromium] › cp09_numbering.spec.ts:6:7 › numbering › numbering (3.4s)
+  ✓  17 [chromium] › cp08_workflow.spec.ts:6:7 › workflow › workflow (11.5s)
+  ✓  20 [chromium] › cp10_settle-freezes-due.spec.ts:45:7 › settle freezes due › settle freezes due scenario 1 (10.4s)
+  ✓  21 [chromium] › cp09_numbering.spec.ts:34:7 › numbering › numbering scenario 1 (12.7s)
+  ✓  22 [chromium] › cp08_workflow.spec.ts:57:7 › workflow › workflow scenario 1 (12.5s)
+  ✓  23 [chromium] › cp10_settle-freezes-due.spec.ts:169:7 › settle freezes due › settle freezes due scenario 2 (10.4s)
+  ✓  25 [chromium] › cp08_workflow.spec.ts:228:7 › workflow › workflow scenario 2 (10.6s)
+  ✓  24 [chromium] › cp09_numbering.spec.ts:180:7 › numbering › numbering scenario 2 (18.2s)
+  ✓  26 [chromium] › cp10_settle-freezes-due.spec.ts:278:7 › settle freezes due › settle freezes due scenario 3 (15.1s)
+  ✓  29 [chromium] › cp11_rates-effective-dated.spec.ts:6:7 › rates effective dated › rates effective dated (7.2s)
+  ✓  27 [chromium] › cp08_workflow.spec.ts:372:7 › workflow › workflow scenario 3 (19.8s)
+  ✓  28 [chromium] › cp09_numbering.spec.ts:326:7 › numbering › numbering scenario 3 (15.2s)
+  ✓  31 [chromium] › cp12_half-even.spec.ts:6:7 › half even › half even (2.8s)
+  ✘  32 [chromium] › cp13_four-eyes.spec.ts:6:7 › four eyes › four eyes (2.9s)
+  ✓  30 [chromium] › cp11_rates-effective-dated.spec.ts:70:7 › rates effective dated › rates effective dated scenario 1 (11.5s)
+  ✓  33 [chromium] › cp12_half-even.spec.ts:26:7 › half even › half even scenario 1 (12.0s)
+  ✓  34 [chromium] › cp13_four-eyes.spec.ts:43:7 › four eyes › four eyes scenario 1 (11.0s)
+  ✓  35 [chromium] › cp11_rates-effective-dated.spec.ts:238:7 › rates effective dated › rates effective dated scenario 2 (11.6s)
+  ✓  36 [chromium] › cp12_half-even.spec.ts:150:7 › half even › half even scenario 2 (15.6s)
+  ✓  37 [chromium] › cp13_four-eyes.spec.ts:181:7 › four eyes › four eyes scenario 2 (15.5s)
+  ✓  38 [chromium] › cp11_rates-effective-dated.spec.ts:412:7 › rates effective dated › rates effective dated scenario 3 (13.9s)
+  ✓  41 [chromium] › cp14_edit-conflict.spec.ts:6:7 › edit conflict › edit conflict (5.9s)
+  ✓  39 [chromium] › cp12_half-even.spec.ts:332:7 › half even › half even scenario 3 (10.0s)
+  ✓  40 [chromium] › cp13_four-eyes.spec.ts:345:7 › four eyes › four eyes scenario 3 (9.5s)
+  ✓  43 [chromium] › cp15_statements.spec.ts:6:7 › statements › statements (7.2s)
+  ✓  44 [chromium] › cp16_rollup-audit.spec.ts:6:7 › rollup audit › rollup audit (9.2s)
+  ✓  42 [chromium] › cp14_edit-conflict.spec.ts:34:7 › edit conflict › edit conflict scenario 1 (15.8s)
+  ✓  45 [chromium] › cp15_statements.spec.ts:104:7 › statements › statements scenario 1 (10.2s)
+  ✓  46 [chromium] › cp16_rollup-audit.spec.ts:79:7 › rollup audit › rollup audit scenario 1 (8.5s)
+  ✓  48 [chromium] › cp15_statements.spec.ts:338:7 › statements › statements scenario 2 (6.7s)
+  ✓  47 [chromium] › cp14_edit-conflict.spec.ts:184:7 › edit conflict › edit conflict scenario 2 (9.3s)
+  ✓  49 [chromium] › cp16_rollup-audit.spec.ts:261:7 › rollup audit › rollup audit scenario 2 (7.1s)
+  ✓  50 [chromium] › cp15_statements.spec.ts:512:7 › statements › statements scenario 3 (8.1s)
+  ✓  52 [chromium] › cp16_rollup-audit.spec.ts:425:7 › rollup audit › rollup audit scenario 3 (7.4s)
+  ✓  51 [chromium] › cp14_edit-conflict.spec.ts:355:7 › edit conflict › edit conflict scenario 3 (10.5s)
+  ✓  53 [chromium] › cp17_periods.spec.ts:6:7 › periods › periods (6.6s)
+  ✓  55 [chromium] › cp19_quick-add.spec.ts:6:7 › quick add › quick add (5.7s)
+  ✓  56 [chromium] › cp17_periods.spec.ts:52:7 › periods › periods scenario 1 (5.0s)
+  ✘  54 [chromium] › cp18_close-period.spec.ts:6:7 › close period › close period (10.7s)
+  ✓  57 [chromium] › cp19_quick-add.spec.ts:48:7 › quick add › quick add scenario 1 (7.0s)
+  ✓  58 [chromium] › cp17_periods.spec.ts:215:7 › periods › periods scenario 2 (7.4s)
+  ✓  60 [chromium] › cp19_quick-add.spec.ts:236:7 › quick add › quick add scenario 2 (6.8s)
+  ✓  59 [chromium] › cp18_close-period.spec.ts:61:7 › close period › close period scenario 1 (11.4s)
+  ✓  61 [chromium] › cp17_periods.spec.ts:378:7 › periods › periods scenario 3 (8.6s)
+  ✓  64 [chromium] › cp20_open-claims-immutable.spec.ts:6:7 › open claims immutable › open claims immutable (3.9s)
+  ✓  62 [chromium] › cp19_quick-add.spec.ts:394:7 › quick add › quick add scenario 3 (11.2s)
+  ✓  63 [chromium] › cp18_close-period.spec.ts:184:7 › close period › close period scenario 2 (13.1s)
+  ✓  65 [chromium] › cp20_open-claims-immutable.spec.ts:45:7 › open claims immutable › open claims immutable scenario 1 (11.0s)
+  ✓  66 [chromium] › cp18_close-period.spec.ts:316:7 › close period › close period scenario 3 (9.4s)
+  ✓  67 [chromium] › cp20_open-claims-immutable.spec.ts:306:7 › open claims immutable › open claims immutable scenario 2 (6.0s)
+  ✓  68 [chromium] › cp20_open-claims-immutable.spec.ts:465:7 › open claims immutable › open claims immutable scenario 3 (12.9s)
+
+
+  1) [chromium] › cp13_four-eyes.spec.ts:6:7 › four eyes › four eyes ───────────────────────────────
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+
+    Expected: [32mfalse[39m
+    Received: [31mtrue[39m
+
+      16 |     const pg_vic = await ui.userPage(browser, "vic", sheet);
+      17 |     expect(await ui.claimAction(pg_vic, c_ada_1, "open")).toBe(true);
+    > 18 |     expect(await ui.claimAction(pg_vic, c_ada_1, "settle")).toBe(false);
+         |                                                             ^
+      19 |     expect(await ui.claimAction(pg_vic, c_ada_0, "settle")).toBe(true);
+      20 |     await ui.refresh(pg_uma);
+      21 |     expect(await ui.claimAction(pg_uma, c_ada_1, "settle")).toBe(true);
+
+        at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp13_four-eyes.spec.ts:18:61
+
+  2) [chromium] › cp18_close-period.spec.ts:6:7 › close period › close period ──────────────────────
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+
+    Expected: [32mfalse[39m
+    Received: [31mtrue[39m
+
+      23 |     expect(await ui.editClaim(pg_uma, c_ada_2, {"amount": "6.00"})).toBe(false);
+      24 |     const pg_vic = await ui.userPage(browser, "vic", sheet);
+    > 25 |     expect(await ui.claimAction(pg_vic, c_ada_0, "settle")).toBe(false);
+         |                                                             ^
+      26 |     expect(await ui.setRate(pg_vic, {"grade": "A", "pct": "20.00"})).toBe(true);
+      27 |     await ui.refresh(pg_vic);
+      28 |     await expect(pg_vic.getByTestId("claim-row-" + c_ada_2).getByTestId("claim-due")).toHaveText("1.00");
+
+        at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp18_close-period.spec.ts:25:61
+
+  Slow test file: [chromium] › cp08_workflow.spec.ts (54.5s)
+  Slow test file: [chromium] › cp09_numbering.spec.ts (49.5s)
+  Slow test file: [chromium] › cp11_rates-effective-dated.spec.ts (44.2s)
+  Slow test file: [chromium] › cp14_edit-conflict.spec.ts (41.5s)
+  Slow test file: [chromium] › cp12_half-even.spec.ts (40.5s)
+  Consider splitting slow test files to speed up parallel execution
+  2 failed
+    [chromium] › cp13_four-eyes.spec.ts:6:7 › four eyes › four eyes ────────────────────────────────
+    [chromium] › cp18_close-period.spec.ts:6:7 › close period › close period ───────────────────────
+  66 passed (3.7m)
