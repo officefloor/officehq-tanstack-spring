@@ -67,7 +67,8 @@ public class ClaimService {
         return saved;
     }
 
-    /** Moves a claim to the given status, refusing (409) a change its current status does not allow. */
+    /** Moves a claim to the given status, refusing (409) a change its current status does not allow,
+     *  and refusing the user who opened a claim to settle it. */
     @Transactional
     public Claim changeStatus(String sheetId, String user, long id, ClaimStatus next) {
         sheets.load(sheetId, user);
@@ -77,12 +78,19 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a " + claim.getStatus() + " claim cannot become " + next);
         }
+        // Four eyes: the user who opened a claim may not settle it.
+        if (next == ClaimStatus.SETTLED && user.equals(claim.getOpenedBy())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who opened a claim cannot settle it");
+        }
         // The number the claim has (or takes on opening) goes on its audit line; voiding clears it.
         Long number = next == ClaimStatus.OPEN ? Long.valueOf(sheets.takeClaimNumber(sheetId, user)) : claim.getNumber();
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         claim.setStatus(next);
         claim.setNumber(next == ClaimStatus.VOID ? null : number);
+        if (next == ClaimStatus.OPEN) {
+            claim.setOpenedBy(user);
+        }
         if (next == ClaimStatus.SETTLED) {
             // Settling fixes the due at the grade's rate in force on the claim's date; with no such
             // rate it stays live (n/a).

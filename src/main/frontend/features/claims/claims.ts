@@ -10,10 +10,11 @@ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
 export type ClaimAction = 'open' | 'settle' | 'void';
 
 /** A claim as the store holds it: the amount with two decimals, the date as YYYY-MM-DD, and the due
- *  fixed when it was settled (null while its due is live: not settled, or settled with no rate). */
+ *  fixed when it was settled (null while its due is live: not settled, or settled with no rate), and
+ *  who opened it (null while a draft; that user may not settle it). */
 export type Claim = {
   id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: number | null;
-  settledDue: string | null;
+  settledDue: string | null; openedBy: string | null;
 };
 /** What the claim form submits; a blank date takes the sheet's today (decided by the server). */
 export type ClaimInput = { amount: string; date: string; note: string };

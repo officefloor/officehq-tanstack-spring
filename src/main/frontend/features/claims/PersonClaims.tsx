@@ -121,6 +121,7 @@ function ClaimRow({ sheetId, claim: c, rates, grade, editing, onEdit, onCancel }
       <span data-testid="claim-due">{showDue(claimDueCents(c, rates, grade))}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}
       <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
+      <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
       <button
         type="button"
         data-testid="claim-edit"
@@ -152,7 +153,9 @@ function ClaimRow({ sheetId, claim: c, rates, grade, editing, onEdit, onCancel }
       ))}
       {status.isError && (
         <span data-testid="claim-error" role="alert">
-          A {c.status} claim cannot be changed that way.
+          {status.variables === 'settle' && c.status === 'OPEN' && c.openedBy === user
+            ? 'The user who opened a claim cannot settle it.'
+            : `A ${c.status} claim cannot be changed that way.`}
         </span>
       )}
     </li>
