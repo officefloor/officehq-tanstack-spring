@@ -6,7 +6,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { useSheetToday } from '../sheet/sheet';
-import { GRADES, addPatron, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
+import { GRADES, addPatron, backingCents, isActive, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, watchPerson, addHold, updatePerson, usePeople } from './people';
 import type { Person, PersonInput } from './people';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
 import { bulkOpenClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, pasteClaims, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
@@ -100,8 +100,8 @@ function People({ sheetId }: { sheetId: string }) {
     setEditingId(undefined);
   };
 
-  // Every person's due-total (undefined: n/a), retired or not, for their clients' backing and the
-  // export: at most the cap, the sum of their figures above it being their excess.
+  // Every person's due-total (undefined: n/a), retired or not, for the row and the export: at most
+  // the cap, the sum of their figures above it being their excess.
   const dueById = new Map<number, bigint | undefined>();
   const excessById = new Map<number, bigint>();
   for (const q of people.data ?? []) {
@@ -279,7 +279,7 @@ function People({ sheetId }: { sheetId: string }) {
                 <PersonPatronAdd sheetId={sheetId} person={p} people={people.data ?? []} />
               </td>
               <td data-testid="person-backing">
-                {fromCents(p.patronIds.reduce((sum, id) => sum + (dueById.get(id) ?? 0n), 0n))}
+                {fromCents(backingCents(p, claims.data ?? [], today))}
               </td>
               <td>
                 <PersonWatch sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />

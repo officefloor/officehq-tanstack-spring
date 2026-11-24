@@ -1,3 +1,4 @@
+import { hundredths } from '../rates/rates';
 import { useQuery } from '@tanstack/react-query';
 import { asUser, getJson, postJson, putJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
@@ -127,6 +128,19 @@ function daysBefore(date: string, days: number): string {
   const d = new Date(`${date}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() - days);
   return d.toISOString().slice(0, 10);
+}
+
+/** A person's backing in cents on the sheet's today: their patrons' SETTLED claims dated within the
+ *  90 days up to and including today, each at the due fixed when it was settled, added up (0 with none). */
+export function backingCents<C extends { personId: number; status: string; date: string; settledDue: string | null }>(
+  person: Person, claims: C[], today: string): bigint {
+  if (today === '') return 0n;
+  const since = daysBefore(today, 89);
+  const patrons = new Set(person.patronIds);
+  return claims
+    .filter((c) => patrons.has(c.personId) && c.status === 'SETTLED' && c.settledDue != null
+      && since <= c.date && c.date <= today)
+    .reduce((sum, c) => sum + hundredths(c.settledDue as string), 0n);
 }
 
 /** Whether a person is active on the sheet's today: they have an OPEN or PENDING claim that counts
