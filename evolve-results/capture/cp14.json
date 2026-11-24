@@ -1,0 +1,64 @@
+{
+  "checkpoint": 14,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp14_edit-conflict",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "When a person is edited, the form remembers which version of the person it loaded. If someone\nelse has saved that person in the meantime, saving is refused with an error on the form, nothing\nis stored, and the form shows the current values; opening the editor again and saving works.\nSubmitting any form twice before the first submit has answered stores one record, not two.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nWhen a person is edited, the form remembers which version of the person it loaded. If someone\nelse has saved that person in the meantime, saving is refused with an error on the form, nothing\nis stored, and the form shows the current values; opening the editor again and saving works.\nSubmitting any form twice before the first submit has answered stores one record, not two.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "9c77bc6aba25561d779da6d21dd925def7de96c3",
+  "reset_sha": "",
+  "preagent_sha": "f1091c9bca9fb4e2443303a3ceadc22d42b46c61",
+  "prev_sha": "f1091c9bca9fb4e2443303a3ceadc22d42b46c61",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.756371,
+    "input_tokens": 38,
+    "output_tokens": 9057,
+    "cache_read_tokens": 791715,
+    "cache_creation_tokens": 52092,
+    "num_turns": 23,
+    "duration_ms": 204650,
+    "duration_api_ms": 85589,
+    "model": "claude-opus-5-5",
+    "session_id": "46941363-09ec-4aed-a112-cfaf522943e5",
+    "stop_reason": "success",
+    "result_text": "I made the change, and all 4 acceptance tests pass when run with `bin/e2e`.\n\n**Edit conflicts**\n- People now carry a version number that goes up on every save. It's a new database column (migration `V12__person_version.sql`), and the person data sent to the browser includes it.\n- When the editor opens, it remembers the version it loaded and sends it back on save. If someone else saved the person in between, the save is refused and nothing is stored or written to the audit file. The same check also catches two saves landing at the same moment.\n- When a save is refused, the editor stays open, shows `person-form-error`, reloads the people list and fills the form with the current values. Opening the editor again and saving then works.\n- The form also picks up the current version along with the current values, so saving straight from the refreshed form (without reopening) also goes through.\n\n**Double submit**\n- A small guard in `src/main/frontend/api/once.ts` drops a second submit while the first is still waiting for an answer. Before this, a quick double click could get two requests out before the button turned disabled.\n- I applied it to every form: add/edit person, add/edit claim, set rate, load sheet, set today and sign in.\n- I didn't add it to the claim status buttons (open/settle/void). Those are single buttons rather than forms, and the server already refuses a second identical status change.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.756371,
+        "num_turns": 23,
+        "duration_ms": 204650,
+        "duration_api_ms": 85589,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp14.agent.jsonl",
+  "agent_diff_file": "cp14.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
