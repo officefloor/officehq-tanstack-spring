@@ -95,6 +95,57 @@ public class Audit {
         }
     }
 
+    /**
+     * The audit lines of a sheet exactly as the file holds them, newest first. With a name, only
+     * the lines about that person: those carrying {@code name=<the name>} or {@code person=<the name>},
+     * compared as names are compared (case and surrounding spaces ignored). Blank name: every line.
+     */
+    public synchronized java.util.List<String> linesFor(String sheetId, String name) {
+        if (!Files.exists(file)) {
+            return java.util.List.of();
+        }
+        java.util.List<String> all;
+        try {
+            all = Files.readAllLines(file, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        String sheetField = "sheet=" + sheetId;
+        String wanted = name == null ? "" : name.strip().toLowerCase(java.util.Locale.ROOT);
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (int i = all.size() - 1; i >= 0; i--) {
+            String line = all.get(i);
+            String[] fields = line.split(" ");
+            if (!java.util.Arrays.asList(fields).contains(sheetField)) {
+                continue;
+            }
+            if (!wanted.isEmpty() && !namesPerson(fields, wanted)) {
+                continue;
+            }
+            out.add(line);
+        }
+        return out;
+    }
+
+    /** Whether a record carries {@code name=} or {@code person=} with the given (normalised) name.
+     *  A name may hold spaces: its value runs until the next {@code key=} field. */
+    private static boolean namesPerson(String[] fields, String wanted) {
+        for (int i = 1; i < fields.length; i++) {
+            String prefix = fields[i].startsWith("name=") ? "name=" : fields[i].startsWith("person=") ? "person=" : null;
+            if (prefix == null) {
+                continue;
+            }
+            StringBuilder value = new StringBuilder(fields[i].substring(prefix.length()));
+            for (int j = i + 1; j < fields.length && !fields[j].contains("="); j++) {
+                value.append(' ').append(fields[j]);
+            }
+            if (value.toString().strip().toLowerCase(java.util.Locale.ROOT).equals(wanted)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Remove the audit file. */
     public synchronized void clear() {
         try {
