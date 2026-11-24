@@ -2,6 +2,7 @@ package net.officefloor.hq.app.pool;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -68,7 +69,9 @@ public class PoolService {
 
     @Transactional
     public List<PoolLine> list(String sheetId, String user) {
-        BigDecimal sheetPot = sheets.load(sheetId, user).getPot();
+        var sheet = sheets.load(sheetId, user);
+        BigDecimal sheetPot = sheet.getPot();
+        LocalDate today = sheet.getToday();
         Map<Long, Person> byId = people.findBySheetIdOrderByPositionAscIdAsc(sheetId).stream()
                 .collect(Collectors.toMap(Person::getId, Function.identity()));
         List<Pool> all = pools.findBySheetIdOrderByIdAsc(sheetId);
@@ -94,7 +97,7 @@ public class PoolService {
         Map<Long, PoolLine> out = new LinkedHashMap<>(lines);
         for (Pool p : all) {
             if (!parentOf.containsKey(p.getId())) {
-                spread(p.getId(), sheetPot, lines, out, new HashSet<>());
+                spread(p.getId(), sheetPot, today, lines, out, new HashSet<>());
             }
         }
         return new ArrayList<>(out.values());
@@ -102,38 +105,48 @@ public class PoolService {
 
     /** Cuts the pool's pot among its members (when it has a pot and is balanced), then passes each
      *  member pool its cut as its pot. */
-    private static void spread(Long poolId, BigDecimal pot, Map<Long, PoolLine> lines, Map<Long, PoolLine> out,
-                               Set<Long> seen) {
+    private static void spread(Long poolId, BigDecimal pot, LocalDate today, Map<Long, PoolLine> lines,
+                               Map<Long, PoolLine> out, Set<Long> seen) {
         if (!seen.add(poolId)) {
             return;
         }
         PoolLine line = lines.get(poolId);
         PoolLine done = pot != null && line.balanced()
-                ? new PoolLine(line.pool(), cut(line.members(), pot), line.total()) : line;
+                ? new PoolLine(line.pool(), cut(line.members(), pot, today), line.total()) : line;
         out.put(poolId, done);
         for (MemberLine m : done.members()) {
             if (m.pool() != null) {
-                spread(m.pool().getId(), m.cut(), lines, out, seen);
+                spread(m.pool().getId(), m.cut(), today, lines, out, seen);
             }
         }
     }
 
-    /** The members with their cuts of the pot: the pot times their counted share divided by 100,
-     *  rounded half to even to two decimals (a retired member cuts 0.00); the remainder, the pot less
-     *  the cuts added up, goes to the member with the largest counted share (the earliest added on a
-     *  tie), so the cuts total exactly the pot. */
-    private static List<MemberLine> cut(List<MemberLine> lines, BigDecimal pot) {
+    /** The members with their cuts of the pot. A person with a hold in force on the sheet's today
+     *  gets no cut (0.00), and neither does a retired member (counted share 0.00); every other member
+     *  (a pool always) has a cut: the pot times their counted share divided by the counted shares of
+     *  the members with a cut added up, rounded half to even to two decimals. The remainder, the pot
+     *  less the cuts added up, goes to the member with a cut with the largest counted share (the
+     *  earliest added on a tie), so the cuts total exactly the pot. When no member is left with a
+     *  cut, each cuts 0.00. */
+    private static List<MemberLine> cut(List<MemberLine> lines, BigDecimal pot, LocalDate today) {
+        BigDecimal zero = BigDecimal.ZERO.setScale(2);
+        List<BigDecimal> weights = new ArrayList<>();
+        for (MemberLine l : lines) {
+            boolean held = l.person() != null && l.person().isHeldOn(today, today);
+            weights.add(held ? zero : l.counted());
+        }
+        BigDecimal base = weights.stream().reduce(zero, BigDecimal::add);
         List<BigDecimal> cuts = new ArrayList<>();
         int largest = -1;
         for (int i = 0; i < lines.size(); i++) {
-            BigDecimal share = lines.get(i).counted();
-            cuts.add(pot.multiply(share).divide(HUNDRED, 2, RoundingMode.HALF_EVEN));
-            if (largest < 0 || share.compareTo(lines.get(largest).counted()) > 0) {
+            BigDecimal weight = weights.get(i);
+            cuts.add(base.signum() == 0 ? zero : pot.multiply(weight).divide(base, 2, RoundingMode.HALF_EVEN));
+            if (weight.signum() > 0 && (largest < 0 || weight.compareTo(weights.get(largest)) > 0)) {
                 largest = i;
             }
         }
         if (largest >= 0) {
-            BigDecimal sum = cuts.stream().reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+            BigDecimal sum = cuts.stream().reduce(zero, BigDecimal::add);
             cuts.set(largest, cuts.get(largest).add(pot.subtract(sum)).setScale(2));
         }
         List<MemberLine> out = new ArrayList<>();
