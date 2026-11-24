@@ -1,0 +1,254 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 3586ae1d..3d0f93e6 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -79,6 +79,14 @@ export function reassignClaim(sheetId: string, id: number, personId: number, use
+   return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/reassign`, { personId }, asUser(user));
+ }
+ 
++/** How many claims a paste added. */
++export type PasteResult = { added: number };
++
++/** Adds a DRAFT claim per pasted line (name,amount,date,note), or none when any line is refused. */
++export function pasteClaims(sheetId: string, text: string, user: string): Promise<PasteResult> {
++  return postJson<PasteResult>(`${sheetBase(sheetId)}/claims/paste`, { text }, asUser(user));
++}
++
+ /** How many of the selected claims a bulk open opened and how many it refused (left as they were). */
+ export type BulkOpenResult = { opened: number; refused: number };
+ 
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index a18aa4b2..4b42349c 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -9,8 +9,8 @@ import { useSheetToday } from '../sheet/sheet';
+ import { GRADES, addPatron, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, addHold, updatePerson, usePeople } from './people';
+ import type { Person, PersonInput } from './people';
+ import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
+-import { bulkOpenClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
+-import type { BulkOpenResult, BulkSettleResult, QuickAddInput } from '../claims/claims';
++import { bulkOpenClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, pasteClaims, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
++import type { BulkOpenResult, BulkSettleResult, PasteResult, QuickAddInput } from '../claims/claims';
+ import { PersonClaims } from '../claims/PersonClaims';
+ import { fromCents, showDue, useRates } from '../rates/rates';
+ import { personPeriodDueCents, usePeriods } from '../periods/periods';
+@@ -171,6 +171,7 @@ function People({ sheetId }: { sheetId: string }) {
+         )}
+       </form>
+       <QuickAdd sheetId={sheetId} />
++      <PasteClaims sheetId={sheetId} />
+       <label>
+         <input
+           type="checkbox"
+@@ -430,6 +431,67 @@ function QuickAdd({ sheetId }: { sheetId: string }) {
+   );
+ }
+ 
++// The paste box: lines of name,amount,date,note (the note may hold commas or be absent; a blank date
++// takes the sheet's today) each add a DRAFT claim, in order, for the named person on the sheet.
++// The server checks every line with the claim form's rules first: one bad line refuses the whole
++// paste, showing the box's error. Shows how many were added; the count is cleared while it runs.
++function PasteClaims({ sheetId }: { sheetId: string }) {
++  const [user] = useCurrentUser();
++  const queryClient = useQueryClient();
++  const [text, setText] = useState('');
++  const paste = useMutation({
++    mutationFn: (t: string) => pasteClaims(sheetId, t, user),
++    onSuccess: async () => {
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
++        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
++      ]);
++    },
++  });
++  const submitOnce = useSubmitOnce();
++  const result: PasteResult | undefined = paste.isSuccess ? paste.data : undefined;
++  return (
++    <form
++      data-testid="paste-box"
++      onSubmit={(e) => {
++        e.preventDefault();
++        submitOnce(() => {
++          paste.reset();
++          return paste.mutateAsync(text);
++        });
++      }}
++    >
++      <label>
++        Paste claims (name,amount,date,note per line){' '}
++        <textarea
++          data-testid="paste-claims"
++          rows={3}
++          value={text}
++          onChange={(e) => {
++            setText(e.target.value);
++            paste.reset();
++          }}
++        />
++      </label>{' '}
++      <button type="submit" data-testid="paste-submit" disabled={paste.isPending}>
++        Add pasted claims
++      </button>
++      {result && (
++        <>
++          {' Added '}
++          <span data-testid="paste-added">{result.added}</span>
++        </>
++      )}
++      {paste.isError && (
++        <span data-testid="paste-error" role="alert">
++          Nothing was added: every line needs a name on the sheet and an amount of 0.00 or more with up to two
++          decimals, and its date may not be in a closed period or after the person’s retirement.
++        </span>
++      )}
++    </form>
++  );
++}
++
+ // Retires a person from a date (blank: the sheet's today). Claims dated after it are then refused;
+ // a retired person leaves the list unless "show retired" is on, but their claims keep counting.
+ function PersonRetire({ sheetId, person: p }: { sheetId: string; person: Person }) {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 2ce6cecf..82fc3123 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -68,9 +68,11 @@ public class ClaimController {
+     private final QuickAddService quickAdd;
+     private final BulkOpenService bulkOpen;
+     private final BulkSettleService bulkSettle;
++    private final PasteClaimsService paste;
+ 
+     public ClaimController(ClaimService service, QuickAddService quickAdd, BulkOpenService bulkOpen,
+-            BulkSettleService bulkSettle) {
++            BulkSettleService bulkSettle, PasteClaimsService paste) {
++        this.paste = paste;
+         this.service = service;
+         this.quickAdd = quickAdd;
+         this.bulkOpen = bulkOpen;
+@@ -106,6 +108,18 @@ public class ClaimController {
+         return ClaimView.of(c, c.getDate(), service.logLines(sheetId, c.getId()));
+     }
+ 
++    /** The paste box: lines of name,amount,date,note, one DRAFT claim per line. */
++    public record PasteRequest(@NotNull @Size(max = 200000) String text) {}
++
++    /** Adds a DRAFT claim per pasted line, in order, or none when any line is refused. */
++    @PostMapping("/claims/paste")
++    public PasteClaimsService.Result paste(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
++            @RequestBody @Valid PasteRequest body) {
++        return paste.paste(sheetId, user.trim(), body.text());
++    }
++
+     @GetMapping("/claims")
+     public List<ClaimView> list(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+diff --git a/src/main/java/net/officefloor/hq/app/claim/PasteClaimsService.java b/src/main/java/net/officefloor/hq/app/claim/PasteClaimsService.java
+new file mode 100644
+index 00000000..31aa116f
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/PasteClaimsService.java
+@@ -0,0 +1,102 @@
++package net.officefloor.hq.app.claim;
++
++import jakarta.validation.ConstraintViolation;
++import jakarta.validation.Validator;
++import java.math.BigDecimal;
++import java.time.LocalDate;
++import java.time.format.DateTimeParseException;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Set;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonRepository;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.server.ResponseStatusException;
++
++/** The paste box: lines of {@code name,amount,date,note} (the note may hold commas and may be
++ *  absent; a blank date takes the sheet's today), each a DRAFT claim for the named person on the
++ *  sheet (matched trimmed, ignoring case, as names are compared). Every line is checked with the
++ *  claim form's rules; the whole paste is one change, so one refused line refuses it all and (audit
++ *  being written on commit) records nothing. */
++@Service
++public class PasteClaimsService {
++
++    /** How many claims the paste added. */
++    public record Result(int added) {}
++
++    private record Line(Person person, ClaimController.ClaimRequest claim) {}
++
++    private final SheetService sheets;
++    private final PersonRepository people;
++    private final ClaimService claimService;
++    private final Validator validator;
++
++    public PasteClaimsService(SheetService sheets, PersonRepository people, ClaimService claimService,
++            Validator validator) {
++        this.sheets = sheets;
++        this.people = people;
++        this.claimService = claimService;
++        this.validator = validator;
++    }
++
++    @Transactional
++    public Result paste(String sheetId, String user, String text) {
++        sheets.lock(sheetId, user);
++        // Parse and check the form's rules for every line before adding any.
++        List<Line> lines = new ArrayList<>();
++        int number = 0;
++        for (String raw : text.split("\\r?\\n|\\r")) {
++            number++;
++            if (raw.isBlank()) {
++                continue;
++            }
++            lines.add(parse(sheetId, number, raw));
++        }
++        if (lines.isEmpty()) {
++            throw refused(HttpStatus.BAD_REQUEST, "nothing to paste");
++        }
++        // The rules that depend on the sheet (closed periods, retirement) are checked as each is
++        // added; one refusal rolls back the whole paste.
++        for (Line l : lines) {
++            claimService.add(sheetId, user, l.person().getId(), l.claim().amount(), l.claim().date(),
++                    l.claim().note(), null);
++        }
++        return new Result(lines.size());
++    }
++
++    private Line parse(String sheetId, int number, String raw) {
++        String[] f = raw.split(",", 4);
++        if (f.length < 2) {
++            throw refused(HttpStatus.BAD_REQUEST, "line " + number + " needs a name and an amount");
++        }
++        String name = f[0].strip();
++        BigDecimal amount;
++        LocalDate date;
++        try {
++            amount = new BigDecimal(f[1].strip());
++            String d = f.length > 2 ? f[2].strip() : "";
++            date = d.isEmpty() ? null : LocalDate.parse(d);
++        } catch (NumberFormatException | DateTimeParseException e) {
++            throw refused(HttpStatus.BAD_REQUEST, "line " + number + " has a bad amount or date");
++        }
++        String note = f.length > 3 ? f[3] : "";
++        ClaimController.ClaimRequest claim = new ClaimController.ClaimRequest(amount, date, note, null);
++        Set<ConstraintViolation<ClaimController.ClaimRequest>> bad = validator.validate(claim);
++        if (!bad.isEmpty()) {
++            throw refused(HttpStatus.BAD_REQUEST, "line " + number + " is not a valid claim");
++        }
++        if (name.isEmpty()) {
++            throw refused(HttpStatus.BAD_REQUEST, "line " + number + " needs a name");
++        }
++        Person person = people.findFirstBySheetIdAndNameIgnoreCase(sheetId, name)
++                .orElseThrow(() -> refused(HttpStatus.NOT_FOUND, "line " + number + ": no such person"));
++        return new Line(person, claim);
++    }
++
++    private static ResponseStatusException refused(HttpStatus status, String why) {
++        return new ResponseStatusException(status, why);
++    }
++}
