@@ -1021,7 +1021,8 @@ public class ClaimService {
     /** The number a claim due by {@code date} takes on opening. While the sheet's period numbering is
      *  on (a from-date on or before the sheet's today) it is numbered within its period,
      *  {@code <period>-<n>} from 1 in each period, or {@code X-<n>} when in no period; otherwise it
-     *  takes the next number in the sequence shared by the sheets of its tree. The caller holds the sheet row locked, so numbers do not clash. */
+     *  takes the next number of its fiscal year (that of {@code date}), {@code <FY>-<n>} from 1 in each
+     *  fiscal year, in the sequence shared by the sheets of its tree. The caller holds the sheet row locked, so numbers do not clash. */
     public String nextNumberOn(Sheet sheet, String user, LocalDate date) {
         return nextNumber(sheet, user, date);
     }
@@ -1034,7 +1035,7 @@ public class ClaimService {
     private String nextNumber(Sheet sheet, String user, LocalDate date) {
         LocalDate from = sheet.getPeriodNumberingFrom();
         if (from == null || sheet.getToday().isBefore(from)) {
-            return Long.toString(sheets.takeClaimNumber(sheet.getId(), user));
+            return sheets.takeFiscalClaimNumber(sheet.getId(), user, sheet.fiscalYearName(date));
         }
         String prefix = periods.periodOn(sheet.getId(), date).map(p -> p.getName()).orElse("X") + "-";
         long last = 0;

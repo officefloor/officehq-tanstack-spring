@@ -59,6 +59,25 @@ public class SheetService {
         return last + 1;
     }
 
+    /**
+     * Gives out the sheet's next claim number in a fiscal year (FYyyyy), {@code <FY>-<n>}. The sheets
+     * of a tree share one sequence per fiscal year, from 1: the number is the next after the last
+     * given in that fiscal year on any sheet of the tree. The rows of the tree's sheets stay locked
+     * until the caller's transaction ends, so numbers taken at once do not clash.
+     */
+    @Transactional
+    public String takeFiscalClaimNumber(String id, String user, String fiscalYear) {
+        load(id, user);
+        sheets.lockById(id);
+        long last = sheets.lastFiscalNumber(id, fiscalYear);
+        for (String other : new java.util.TreeSet<>(tree(id))) {
+            sheets.lockById(other);
+            last = Math.max(last, sheets.lastFiscalNumber(other, fiscalYear));
+        }
+        sheets.setLastFiscalNumber(id, fiscalYear, last + 1);
+        return fiscalYear + "-" + (last + 1);
+    }
+
     /** The sheet, its row held locked until the caller's transaction ends, so changes that check
      *  the sheet's data before writing (such as overlapping periods) run one at a time. */
     @Transactional

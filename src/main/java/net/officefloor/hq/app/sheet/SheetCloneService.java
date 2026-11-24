@@ -217,6 +217,7 @@ public class SheetCloneService {
         Map<String, String> renumbered = new HashMap<>();
         Map<String, Long> lastByPrefix = new HashMap<>();
         long last = 0;
+        Map<String, Long> lastByYear = new java.util.TreeMap<>();
         for (Copied c : numbered) {
             String fresh;
             if (byPeriod) {
@@ -225,12 +226,18 @@ public class SheetCloneService {
                         .map(p -> (String) p.get("NAME")).findFirst().orElse("X") + "-";
                 fresh = prefix + lastByPrefix.merge(prefix, 1L, Long::sum);
             } else {
-                fresh = Long.toString(++last);
+                String fiscalYear = source.fiscalYearName(c.dueBy());
+                long n = lastByYear.merge(fiscalYear, 1L, Long::sum);
+                fresh = fiscalYear + "-" + n;
             }
             renumbered.put(c.oldNumber(), fresh);
             jdbc.update("UPDATE claim SET claim_number = ? WHERE id = ?", fresh, c.id());
         }
         jdbc.update("UPDATE sheet SET last_claim_number = ? WHERE id = ?", last, to);
+        for (Map.Entry<String, Long> y : lastByYear.entrySet()) {
+            jdbc.update("MERGE INTO sheet_fiscal_number (sheet_id, fiscal_year, last_number) KEY (sheet_id, fiscal_year)"
+                    + " VALUES (?, ?, ?)", to, y.getKey(), y.getValue());
+        }
         // A correction, or a split, names its claim by the new number.
         for (Copied c : copied) {
             jdbc.update("UPDATE claim SET corrects_number = ?, split_from = ? WHERE id = ?",
