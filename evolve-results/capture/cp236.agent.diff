@@ -1,0 +1,108 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index f37d6b1..d5f22ff 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -38,7 +38,8 @@ export type Claim = { id: number; personId: number; amount: string; date: string
+   dueBy: string;
+   /** The claim's status log, oldest first: one line per status it has had. */
+   log: ClaimLogLine[];
+-  /** Whether the claim is deferred on the sheet's today: OPEN with a deferred-until date after it.
++  /** Whether the claim is deferred on the sheet's today: a deferred-until date after it, and not
++   *  bound by a statement (a bound claim's deferral takes effect only once the binding ends).
+    *  A deferred claim counts in no total, is not overdue and cannot be settled. */
+   deferred: boolean;
+   /** The date the claim was last deferred until (yyyy-mm-dd), kept once it has passed; null when never deferred. */
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 7409ec1..c65ee51 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -525,11 +525,13 @@ public class Claim {
+         this.deferredUntil = deferredUntil;
+     }
+ 
+-    /** Whether the claim is deferred on a day: OPEN with a deferred-until date after that day. Such
+-     *  a claim counts in no total, is not overdue, cannot be settled and is left unbound by a
+-     *  statement; from its deferred-until date on it is an OPEN claim like any other. */
++    /** Whether the claim is deferred on a day: a deferred-until date after that day, and not bound
++     *  by a statement (a claim settled while bound is deferred too once the binding ends). Such a claim counts in no total, is not overdue, cannot be settled
++     *  and is left unbound by a statement; from its deferred-until date on it is an OPEN claim like
++     *  any other. A claim a statement has bound stays in the totals while bound: its deferral takes
++     *  effect only once the binding ends (the statement is cancelled, or a later one leaves it unbound). */
+     public boolean isDeferredOn(LocalDate today) {
+-        return status == ClaimStatus.OPEN && deferredUntil != null && today != null && today.isBefore(deferredUntil);
++        return !stated && deferredUntil != null && today != null && today.isBefore(deferredUntil);
+     }
+ 
+     public int getProofs() {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 2f348ab..d04515e 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -56,7 +56,7 @@ public class ClaimController {
+             int proofReceipts, int proofPhotos, boolean held, List<ShareView> shares,
+             String reviewAssignee) {
+         /** {@code deferred} is whether the claim's deferral date is still after the sheet's
+-         *  {@code today} (whatever its status since), and
++         *  {@code today} (whatever its status since) and the claim is not bound by a statement, and
+          *  {@code deferredUntil} the date it was last deferred until (null when never deferred). */
+         static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, LocalDate today) {
+             return of(c, log, comments, List.of(), today);
+@@ -64,7 +64,7 @@ public class ClaimController {
+ 
+         static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, List<ClaimLine> lines,
+                 LocalDate today) {
+-            boolean deferred = c.getDeferredUntil() != null && today != null && today.isBefore(c.getDeferredUntil());
++            boolean deferred = !c.isStated() && c.getDeferredUntil() != null && today != null && today.isBefore(c.getDeferredUntil());
+             return new ClaimView(c.getId(), c.getPersonId(),
+                     c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote(),
+                     c.getStatus(), c.getNumber(),
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java b/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java
+index 13b1074..2bf6157 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java
+@@ -48,12 +48,14 @@ public class PersonMergeService {
+     private final SheetService sheets;
+     private final RollupService rollup;
+     private final Audit audit;
++    private final net.officefloor.hq.app.period.PeriodRepository periods;
+ 
+     public PersonMergeService(PersonRepository people, ClaimRepository claims, StatementRepository statements,
+             PatronRepository patrons, PoolMemberRepository poolMembers, WatchRepository watches, RoleService roles,
+             SheetService sheets, RollupService rollup, Audit audit,
+-            net.officefloor.hq.app.crew.CrewService crews) {
++            net.officefloor.hq.app.crew.CrewService crews, net.officefloor.hq.app.period.PeriodRepository periods) {
+         this.crews = crews;
++        this.periods = periods;
+         this.people = people;
+         this.claims = claims;
+         this.statements = statements;
+@@ -128,6 +130,15 @@ public class PersonMergeService {
+             poolMembers.flush();
+         }
+ 
++        // The figures each period fixed for them (at closing), and their opening balances, are added to the other's.
++        for (net.officefloor.hq.app.period.Period period : periods.findBySheetIdOrderByFromDateAsc(sheetId)) {
++            fold(period.getPersonTotals(), from.getId(), into.getId());
++            fold(period.getPersonCarried(), from.getId(), into.getId());
++            fold(period.getPersonOpenings(), from.getId(), into.getId());
++            periods.save(period);
++        }
++        periods.flush();
++
+         // Statements move to the other, counted with theirs; their last statement stays their own
+         // (absorbed ones are never last) unless they have none. Watchers are dropped.
+         List<Statement> fromStatements = statements.findBySheetIdAndPersonId(sheetId, from.getId()).stream()
+@@ -152,6 +163,13 @@ public class PersonMergeService {
+         return saved;
+     }
+ 
++    private static void fold(java.util.Map<Long, java.math.BigDecimal> figures, Long fromId, Long intoId) {
++        java.math.BigDecimal moved = figures.remove(fromId);
++        if (moved != null) {
++            figures.merge(intoId, moved, java.math.BigDecimal::add);
++        }
++    }
++
+     private Person person(String sheetId, long id) {
+         return people.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
