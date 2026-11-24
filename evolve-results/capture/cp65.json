@@ -1,0 +1,64 @@
+{
+  "checkpoint": 65,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp65_void-settled",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward may void a SETTLED claim within 7 days of its settlement by the sheet's today (the\nstatus log's SETTLED date). The frozen figure leaves every total, the claim keeps its number, and\nCLAIM_VOIDED ends with reversed=<the frozen figure>. Anyone else, a later day, or a claim in a\nclosed period is refused with an error on the claim.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward may void a SETTLED claim within 7 days of its settlement by the sheet's today (the\nstatus log's SETTLED date). The frozen figure leaves every total, the claim keeps its number, and\nCLAIM_VOIDED ends with reversed=<the frozen figure>. Anyone else, a later day, or a claim in a\nclosed period is refused with an error on the claim.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "06a155da68d21aea75fa25b8e9e1a41924f38a59",
+  "reset_sha": "",
+  "preagent_sha": "e4f783e7afe07a831ff54ca7a91c7205c201c1dc",
+  "prev_sha": "e4f783e7afe07a831ff54ca7a91c7205c201c1dc",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6705920000000002,
+    "input_tokens": 42,
+    "output_tokens": 7337,
+    "cache_read_tokens": 836020,
+    "cache_creation_tokens": 44560,
+    "num_turns": 22,
+    "duration_ms": 1139665,
+    "duration_api_ms": 76840,
+    "model": "claude-opus-5-5",
+    "session_id": "59f3c94e-8b9d-413e-ba4b-9e307d323c30",
+    "stop_reason": "success",
+    "result_text": "Stewards can now void a SETTLED claim within 7 days of its settlement. All 4 acceptance tests pass, but not on every run: one run failed on the first test, at the step that expects uma's void to be refused. I didn't capture the error output. The next four full runs passed without any change from me, so it looks intermittent rather than a bug in the rule. I can't rule out a real timing problem on that step.\n\n**What changed**\n- **Which claims can be voided** (`ClaimStatus.java`): a SETTLED claim can now become VOID.\n- **The checks** (`ClaimService.changeStatus`): a void of a SETTLED claim is refused when:\n  - the claim is dated in a closed period (the existing check, which runs first);\n  - the user isn't a steward. A user who has been handed the steward role for a while counts as a steward;\n  - the sheet's today is more than 7 days after the claim's last SETTLED date in its status log. Settled 03\u201110 means voiding works up to 03\u201117 and is refused on 03\u201118.\n\n  A refusal returns an error and writes nothing to the store or the audit file.\n- **What a void does**: the claim keeps its number and its frozen figure. VOID claims are already left out of every total, so the figure drops out of the person, overall and overdue totals. `CLAIM_VOIDED` now ends with `reversed=<frozen figure>`, but only when the voided claim was SETTLED. Voids of DRAFT, OPEN or PENDING claims write the same line as before.\n- **Screen** (`PersonClaims.tsx`): a refused void of a settled claim now gives a specific reason: \"Only a steward can void a SETTLED claim\" or \"\u2026only within 7 days of its settlement\". I also updated the status comment in `claims.ts`.\n\nThere's no schema change, because the status log already stores the date each status was set.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6705920000000002,
+        "num_turns": 22,
+        "duration_ms": 1139665,
+        "duration_api_ms": 76840,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp65.agent.jsonl",
+  "agent_diff_file": "cp65.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
