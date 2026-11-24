@@ -47,6 +47,37 @@ public class Sheet {
     public static final String CAP = "cap";
     public static final String PROOF_THRESHOLD = "proof-threshold";
 
+    /** The actions the permission matrix covers. */
+    public static final java.util.List<String> PERM_ACTIONS = java.util.List.of("open", "settle", "void", "reassign", "close", "reopen");
+
+    /** The from-date an undated setting is kept under: it applies from the beginning of time. */
+    public static final LocalDate UNDATED = LocalDate.of(1, 1, 1);
+
+    /** The key of an action's entry in the permission matrix. */
+    public static String permKey(String action) {
+        return "perm-" + action;
+    }
+
+    /** The roles an action is by when its entry in the permission matrix is blank. */
+    public static String standingRoles(String action) {
+        return action.equals("reassign") || action.equals("reopen") ? "steward" : "clerk,steward";
+    }
+
+    /** The action's entry in the permission matrix as written: a comma separated list of roles;
+     *  blank ("") keeps the standing rule. */
+    public String permission(String action) {
+        // Undated: the entry recorded last is the one in force, whatever from-date it is kept under.
+        java.util.List<SheetSetting> recorded = history(permKey(action));
+        return recorded.isEmpty() ? "" : recorded.get(recorded.size() - 1).getValue();
+    }
+
+    /** Whether the role may take the action: it is in the action's entry, or (blank) in the standing rule. */
+    public boolean allows(String action, String role) {
+        String entry = permission(action);
+        String roles = entry == null || entry.isBlank() ? standingRoles(action) : entry;
+        return java.util.Arrays.stream(roles.split(",")).map(String::trim).anyMatch(r -> r.equals(role));
+    }
+
     /** The key of a grade's own terms. */
     public static String gradeTermsKey(String grade) {
         return TERMS + "-" + grade;
@@ -95,6 +126,11 @@ public class Sheet {
     public void record(String key, LocalDate from, String value) {
         settings.removeIf(v -> v.getKey().equals(key) && v.getFromDate().equals(from));
         settings.add(new SheetSetting(key, from, value));
+    }
+
+    /** Drops every value recorded for the setting (an undated setting keeps only its latest). */
+    public void forget(String key) {
+        settings.removeIf(v -> v.getKey().equals(key));
     }
 
     /** The value of the setting in force on the date: the one with the latest from-date on or before it. */

@@ -4,7 +4,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
 import { GRADES } from '../people/people';
-import { rolesKey, setCap, setProofThreshold, setClerkLimit, setFloor, setGradeTerms, setLatePct, setPeriodNumberingFrom, setPolicyDate, setRole, setTerms, settingsKey, useRoles, useSettings } from './settings';
+import { PERM_ACTIONS, PERM_PATTERN, rolesKey, setCap, setPermission, setProofThreshold, setClerkLimit, setFloor, setGradeTerms, setLatePct, setPeriodNumberingFrom, setPolicyDate, setRole, setTerms, settingsKey, useRoles, useSettings } from './settings';
 
 // The sheet's settings (the clerk limit: the highest due a clerk may settle; blank for no limit;
 // and the floor: every live due is at least it) and the roles it gives user names (clerk, the default, or steward).
@@ -28,6 +28,9 @@ function Settings({ sheetId }: { sheetId: string }) {
   const [cap, setCapValue] = useState<string | null>(null);
   // The proof threshold typed in; null while untouched (as the cap): blank removes it.
   const [proofThreshold, setProofThresholdValue] = useState<string | null>(null);
+  // The permission matrix entries typed in per action; missing while untouched (as the cap): blank
+  // keeps the standing rule.
+  const [perms, setPermsValue] = useState<Record<string, string>>({});
   // The from-dates typed in per dated setting key ('' or missing: the sheet's today).
   const [from, setFromValue] = useState<Record<string, string>>({});
   // The save in flight and the values it sends: the same values submitted again meanwhile (a double
@@ -37,7 +40,7 @@ function Settings({ sheetId }: { sheetId: string }) {
   // One save for the form: a floor, terms, late percent or policy date typed in is saved (with the
   // clerk limit when one is typed too); with none of them typed, the clerk limit is saved (blank: no limit).
   const save = useMutation({
-    mutationFn: async (f: { limit: string; floor: string; terms: string; gradeTerms: Record<string, string>; latePct: string; policy: string | null; numbering: string | null; cap: string | null; proofThreshold: string | null; from: Record<string, string> }) => {
+    mutationFn: async (f: { limit: string; floor: string; terms: string; gradeTerms: Record<string, string>; latePct: string; policy: string | null; numbering: string | null; cap: string | null; proofThreshold: string | null; perms: Record<string, string>; from: Record<string, string> }) => {
       const fromOf = (key: string) => f.from[key] ?? '';
       if (Object.values(f.from).some((d) => d.trim() !== '' && !validDate(d.trim()))) throw new Error('a from-date is blank or YYYY-MM-DD');
       const hasFloor = f.floor.trim() !== '';
@@ -49,7 +52,9 @@ function Settings({ sheetId }: { sheetId: string }) {
       const hasNumbering = f.numbering !== null;
       const hasCap = f.cap !== null;
       const hasProofThreshold = f.proofThreshold !== null;
-      if (!hasFloor && !hasTerms && !hasGradeTerms && !hasLatePct && !hasPolicy && !hasNumbering && !hasCap && !hasProofThreshold) return setClerkLimit(sheetId, f.limit, fromOf('clerk-limit'), user);
+      const typedPerms = PERM_ACTIONS.filter((a) => f.perms[a] !== undefined);
+      const hasPerms = typedPerms.length > 0;
+      if (!hasFloor && !hasTerms && !hasGradeTerms && !hasLatePct && !hasPolicy && !hasNumbering && !hasCap && !hasProofThreshold && !hasPerms) return setClerkLimit(sheetId, f.limit, fromOf('clerk-limit'), user);
       // Refuse a malformed value before saving anything, so a refused save writes nothing.
       if (hasFloor && !/^\d+(\.\d{1,2})?$/.test(f.floor.trim())) throw new Error('a floor is 0.00 or more with up to two decimals');
       if (hasTerms && !/^\d{1,5}$/.test(f.terms.trim())) throw new Error('terms are a whole number of days, 0 or more');
@@ -59,6 +64,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       if (hasNumbering && f.numbering!.trim() !== '' && !validDate(f.numbering!.trim())) throw new Error('a period-numbering-from date is blank or YYYY-MM-DD');
       if (hasCap && f.cap!.trim() !== '' && !/^\d{1,12}(\.\d{1,2})?$/.test(f.cap!.trim())) throw new Error('a cap is blank or 0.00 or more with up to two decimals');
       if (hasProofThreshold && f.proofThreshold!.trim() !== '' && !/^\d{1,12}(\.\d{1,2})?$/.test(f.proofThreshold!.trim())) throw new Error('a proof threshold is blank or 0.00 or more with up to two decimals');
+      if (typedPerms.some((a) => !PERM_PATTERN.test(f.perms[a]) || f.perms[a].trim().length > 30)) throw new Error('a permission is blank or a comma separated list of clerk and steward');
       if (f.limit.trim() !== '') await setClerkLimit(sheetId, f.limit, fromOf('clerk-limit'), user);
       let saved = hasFloor ? await setFloor(sheetId, f.floor, fromOf('floor'), user) : undefined;
       if (hasTerms) saved = await setTerms(sheetId, f.terms, fromOf('terms'), user);
@@ -68,6 +74,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       if (hasNumbering) saved = await setPeriodNumberingFrom(sheetId, f.numbering!, user);
       if (hasCap) saved = await setCap(sheetId, f.cap!, fromOf('cap'), user);
       if (hasProofThreshold) saved = await setProofThreshold(sheetId, f.proofThreshold!, fromOf('proof-threshold'), user);
+      for (const a of typedPerms) saved = await setPermission(sheetId, a, f.perms[a], user);
       return saved;
     },
     onSuccess: async (_saved, f) => {
@@ -82,6 +89,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       setCapValue((v) => (v === f.cap ? null : v));
       setProofThresholdValue((v) => (v === f.proofThreshold ? null : v));
       setFromValue((v) => Object.fromEntries(Object.entries(v).filter(([k, d]) => d !== (f.from[k] ?? ''))));
+      setPermsValue((v) => Object.fromEntries(Object.entries(v).filter(([a, r]) => r !== f.perms[a])));
       // Every due may have moved (a late percent or terms move late charges); re-read the settings.
       await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
     },
@@ -94,7 +102,7 @@ function Settings({ sheetId }: { sheetId: string }) {
         data-testid="settings-form"
         onSubmit={(e) => {
           e.preventDefault();
-          const f = { limit, floor, terms, gradeTerms, latePct, policy, numbering, cap, proofThreshold, from };
+          const f = { limit, floor, terms, gradeTerms, latePct, policy, numbering, cap, proofThreshold, perms, from };
           const values = JSON.stringify(f);
           const prior = inFlight.current;
           if (prior && prior.values === values) return;
@@ -358,6 +366,31 @@ function Settings({ sheetId }: { sheetId: string }) {
             }}
           />
         </label>{' '}
+        <fieldset data-testid="settings-perms">
+          <legend>Permissions (roles, comma separated; blank: the standing rule)</legend>
+          {PERM_ACTIONS.map((a) => (
+            <span key={a}>
+              <label>
+                {a}{' '}
+                <input
+                  data-testid={`setting-perm-${a}`}
+                  placeholder={`blank: ${a === 'reassign' || a === 'reopen' ? 'steward' : 'clerk,steward'}`}
+                  value={perms[a] ?? settings.data?.perms?.[a] ?? ''}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setPermsValue((v) => ({ ...v, [a]: value }));
+                    save.reset();
+                  }}
+                  // As the cap: entering the field takes it into the next save; blank keeps the standing rule.
+                  onFocus={() => setPermsValue((v) => (v[a] === undefined ? { ...v, [a]: settings.data?.perms?.[a] ?? '' } : v))}
+                />
+              </label>{' '}
+              <span>
+                In force: <span data-testid={`setting-perm-${a}-current`}>{settings.data?.perms?.[a] ?? ''}</span>
+              </span>{' '}
+            </span>
+          ))}
+        </fieldset>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
@@ -365,7 +398,7 @@ function Settings({ sheetId }: { sheetId: string }) {
           <span data-testid="settings-error" role="alert">
             A clerk limit is blank (no limit) or an amount of 0.00 or more with up to two decimals; a
             floor is an amount of 0.00 or more with up to two decimals; terms (the sheet's or a grade's) are a whole number of days, 0 or more; a late percent is 0.00 or more with up to two
-            decimals; a from-date is blank (the sheet's today) or a date YYYY-MM-DD; a policy date is blank (the sheet's today) or a date YYYY-MM-DD; period numbering from is blank (off) or a date YYYY-MM-DD; a cap is blank (no cap) or an amount of 0.00 or more with up to two decimals; a proof threshold is blank (none) or an amount of 0.00 or more with up to two decimals.
+            decimals; a from-date is blank (the sheet's today) or a date YYYY-MM-DD; a policy date is blank (the sheet's today) or a date YYYY-MM-DD; period numbering from is blank (off) or a date YYYY-MM-DD; a cap is blank (no cap) or an amount of 0.00 or more with up to two decimals; a proof threshold is blank (none) or an amount of 0.00 or more with up to two decimals; a permission is blank (the standing rule) or a comma separated list of clerk and steward.
           </span>
         )}
       </form>

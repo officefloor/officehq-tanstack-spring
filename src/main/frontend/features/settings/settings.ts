@@ -22,7 +22,29 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
   /** The late percents recorded, by from-date (earliest first); before the first, the starting one. */
   latePctFrom: DatedValue[];
   /** The proof threshold in force on the sheet's today, two decimals; null when blank (none). */
-  proofThreshold: string | null };
+  proofThreshold: string | null;
+  /** The permission matrix: each action's entry as written, a comma separated list of roles; ""
+   *  (blank) keeps the standing rule (see STANDING_ROLES). */
+  perms: Record<string, string> };
+
+/** The actions the permission matrix covers. */
+export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
+export type PermAction = (typeof PERM_ACTIONS)[number];
+
+/** The roles an action is by when its entry in the permission matrix is blank. */
+export const STANDING_ROLES: Record<PermAction, string> = {
+  open: 'clerk,steward', settle: 'clerk,steward', void: 'clerk,steward', close: 'clerk,steward',
+  reassign: 'steward', reopen: 'steward',
+};
+
+/** Whether a role may take an action under the matrix (its entry, or the standing rule when blank). */
+export function allows(perms: Record<string, string> | undefined, action: PermAction, role: string): boolean {
+  const entry = (perms?.[action] ?? '').trim();
+  return (entry === '' ? STANDING_ROLES[action] : entry).split(',').map((r) => r.trim()).includes(role);
+}
+
+/** An entry of the permission matrix: blank, or a comma separated list of clerk and steward. */
+export const PERM_PATTERN = /^\s*$|^\s*(clerk|steward)\s*(,\s*(clerk|steward)\s*)*$/;
 
 /** A setting's value recorded from a date (YYYY-MM-DD). */
 export type DatedValue = { from: string; value: string | null };
@@ -103,6 +125,11 @@ export function setPolicyDate(sheetId: string, value: string, user: string): Pro
 export function setPeriodNumberingFrom(sheetId: string, value: string, user: string): Promise<Settings> {
   return putJson<Settings>(`${base(sheetId)}/settings/period-numbering-from`,
     { value: value.trim() === '' ? null : value.trim() }, asUser(user));
+}
+
+/** Sets an action's entry in the permission matrix (not dated); blank keeps the standing rule. */
+export function setPermission(sheetId: string, action: string, value: string, user: string): Promise<Settings> {
+  return putJson<Settings>(`${base(sheetId)}/settings/perm/${encodeURIComponent(action)}`, { value: value.trim() }, asUser(user));
 }
 
 export function setRole(sheetId: string, name: string, role: string, user: string): Promise<Role> {

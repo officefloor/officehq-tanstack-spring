@@ -103,8 +103,8 @@ function Periods({ sheetId }: { sheetId: string }) {
 }
 
 // One period: its values, whether it is closed, and the buttons that close and reopen it. The
-// server refuses closing a period already closed, and reopening one not closed or by anyone but a
-// steward; the row shows the error until the next action on it.
+// server refuses closing a period already closed, reopening one not closed, and either by a role the
+// sheet's permission matrix does not allow; the row shows the error until the next action on it.
 function PeriodRow({ sheetId, period: p, dueTotal }: { sheetId: string; period: Period; dueTotal: bigint }) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
@@ -156,12 +156,12 @@ function PeriodRow({ sheetId, period: p, dueTotal }: { sheetId: string; period: 
         </button>
         {close.isError && (
           <span data-testid="period-error" role="alert">
-            The period is already closed.
+            The period is already closed, or your role may not close a period.
           </span>
         )}
         {reopen.isError && (
           <span data-testid="period-error" role="alert">
-            Only a steward may reopen a period, and only a closed one.
+            Only a closed period can be reopened, by a role allowed to reopen (by default a steward).
           </span>
         )}
       </td>

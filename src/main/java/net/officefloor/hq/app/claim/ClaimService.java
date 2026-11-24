@@ -118,6 +118,7 @@ public class ClaimService {
     }
 
     /** Moves a claim to the given status, refusing (409) a change its current status does not allow,
+     *  a user whose role the permission matrix does not allow the change (open, settle or void),
      *  and refusing the user who opened a claim to settle it. */
     @Transactional
     public Claim changeStatus(String sheetId, String user, long id, ClaimStatus next) {
@@ -130,6 +131,13 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a " + claim.getStatus() + " claim cannot become " + next);
         }
+        // The sheet's permission matrix says which roles may open, settle (or leave PENDING) and void.
+        roles.requireAllowed(sheet, user, switch (next) {
+            case OPEN -> "open";
+            case SETTLED, PENDING -> "settle";
+            case VOID -> "void";
+            case DRAFT -> throw new IllegalStateException();
+        });
         // Four eyes: the user who opened a claim may not settle it.
         if (next == ClaimStatus.SETTLED && user.equals(claim.getOpenedBy())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who opened a claim cannot settle it");
@@ -323,21 +331,20 @@ public class ClaimService {
         return saved;
     }
 
-    /** A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. It keeps its
+    /** A user whose role may reassign (by the permission matrix; by default a steward) moves a
+     *  DRAFT, OPEN or PENDING claim to another person on the sheet. It keeps its
      *  number and date, loses any figure a statement bound it to (it is live again until its new
      *  person's next statement), and is listed as its new person's newest claim. Refuses (409) a
-     *  user who is not a steward, a claim in any other status, a correction (it corrects a claim of
+     *  user whose role may not reassign, a claim in any other status, a correction (it corrects a claim of
      *  its own person), a claim dated in a closed period, a move to the person it is already with,
      *  and a new person retired before the claim's date. */
     @Transactional
     public Claim reassign(String sheetId, String user, long id, long toPersonId) {
-        sheets.lock(sheetId, user);
+        Sheet sheet = sheets.lock(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findForUpdate(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
-        if (!roles.isSteward(sheetId, user)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward can reassign a claim");
-        }
+        roles.requireAllowed(sheet, user, "reassign");
         ClaimStatus status = claim.getStatus();
         if (status != ClaimStatus.DRAFT && !status.isOpen()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + status + " claim cannot be reassigned");

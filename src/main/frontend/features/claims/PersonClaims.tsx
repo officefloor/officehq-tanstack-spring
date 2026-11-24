@@ -8,7 +8,7 @@ import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
 import { usePeople, type GradeFrom } from '../people/people';
 import { periodOf, usePeriods } from '../periods/periods';
-import { roleOf, useFloorCents, useLateTerms, useRoles } from '../settings/settings';
+import { allows, roleOf, useFloorCents, useLateTerms, useRoles, useSettings } from '../settings/settings';
 
 const EMPTY: ClaimInput = { amount: '', date: '', note: '', corrects: '' };
 
@@ -133,7 +133,9 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
   const queryClient = useQueryClient();
   const periods = usePeriods(sheetId).data;
   const roles = useRoles(sheetId).data;
-  const steward = roleOf(roles, user) === 'steward';
+  const role = roleOf(roles, user);
+  const steward = role === 'steward';
+  const perms = useSettings(sheetId).data?.perms;
   const due = claimDueCents(c, rates, grades, useFloorCents(sheetId), useLateTerms(sheetId));
   const today = useSheetToday();
   // Why a steward rejects a PENDING claim.
@@ -337,13 +339,16 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
               ? 'A claim dated in a closed period cannot be deferred.'
               : `Only an OPEN claim can be deferred, to a date after the sheet's today.`
             : reassign.isError
-            ? !steward
-              ? 'Only a steward can move a claim to another person.'
+            ? !allows(perms, 'reassign', role)
+              ? `A ${role} may not move a claim to another person.`
               : `Only a DRAFT, OPEN or PENDING claim can move, to another person not retired before its date, outside any closed period; a correction cannot move.`
             : editRefused
             ? `Only a DRAFT claim can be edited; void this ${c.status} claim and add a new one.`
             : periodOf(periods, c.date)?.closed
             ? 'A claim dated in a closed period cannot be changed.'
+            : (status.variables === 'open' || status.variables === 'settle' || status.variables === 'void')
+                && !allows(perms, status.variables, role)
+              ? `A ${role} may not ${status.variables} a claim.`
             : status.variables === 'settle' && c.deferred
               ? `A deferred claim cannot be settled until ${c.deferredUntil}.`
               : status.variables === 'settle' && c.status === 'OPEN' && c.openedBy === user

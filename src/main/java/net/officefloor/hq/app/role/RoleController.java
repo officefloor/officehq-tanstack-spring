@@ -39,7 +39,8 @@ public class RoleController {
      *  screen can tell the ones in force on a claim's date. */
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, LocalDate policyDate,
             LocalDate periodNumberingFrom, java.util.Map<String, Integer> gradeTerms, String cap,
-            List<DatedValue> floorFrom, List<DatedValue> latePctFrom, String proofThreshold) {
+            List<DatedValue> floorFrom, List<DatedValue> latePctFrom, String proofThreshold,
+            java.util.Map<String, String> perms) {
         static SettingsView of(Sheet s) {
             LocalDate today = s.getToday();
             java.util.Map<String, Integer> gradeTerms = new java.util.TreeMap<>();
@@ -55,7 +56,18 @@ public class RoleController {
                     s.getPolicyDate(), s.getPeriodNumberingFrom(), gradeTerms,
                     s.getCap() == null ? null : s.getCap().setScale(2).toPlainString(),
                     history(s, Sheet.FLOOR), history(s, Sheet.LATE_PCT),
-                    s.proofThresholdOn(today) == null ? null : s.proofThresholdOn(today).setScale(2).toPlainString());
+                    s.proofThresholdOn(today) == null ? null : s.proofThresholdOn(today).setScale(2).toPlainString(),
+                    perms(s));
+        }
+
+        /** Each action's entry in the permission matrix as written ("": the standing rule). */
+        private static java.util.Map<String, String> perms(Sheet s) {
+            java.util.Map<String, String> perms = new java.util.LinkedHashMap<>();
+            for (String action : Sheet.PERM_ACTIONS) {
+                String v = s.permission(action);
+                perms.put(action, v == null ? "" : v);
+            }
+            return perms;
         }
 
         private static List<DatedValue> history(Sheet s, String key) {
@@ -86,6 +98,10 @@ public class RoleController {
 
     /** A period-numbering-from date; null for blank (off). */
     public record PeriodNumberingFromRequest(LocalDate value) {}
+
+    /** An entry of the permission matrix: a comma separated list of roles; blank for the standing rule. */
+    public record PermissionRequest(@NotNull @Size(max = 30)
+            @Pattern(regexp = "\\s*|\\s*(clerk|steward)\\s*(,\\s*(clerk|steward)\\s*)*") String value) {}
 
     public record RoleView(String user, String role) {
         static RoleView of(SheetRole r) {
@@ -181,6 +197,15 @@ public class RoleController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid PeriodNumberingFromRequest body) {
         return SettingsView.of(service.setPeriodNumberingFrom(sheetId, user.trim(), body.value()));
+    }
+
+    @PutMapping("/settings/perm/{action}")
+    public SettingsView setPermission(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable @NotNull @Pattern(regexp = "open|settle|void|reassign|close|reopen") String action,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid PermissionRequest body) {
+        return SettingsView.of(service.setPermission(sheetId, user.trim(), action, body.value()));
     }
 
     @GetMapping("/roles")

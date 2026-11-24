@@ -150,6 +150,27 @@ public class RoleService {
         return sheet;
     }
 
+    /** Sets an action's entry in the permission matrix (blank: the standing rule). Not dated: it
+     *  applies from the beginning of time, replacing the entry it had. */
+    @Transactional
+    public Sheet setPermission(String sheetId, String user, String action, String roles) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        String value = roles == null ? "" : roles.strip();
+        sheet.forget(Sheet.permKey(action));
+        sheet.record(Sheet.permKey(action), Sheet.UNDATED, value);
+        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=" + Sheet.permKey(action)
+                + " value=" + value);
+        return sheet;
+    }
+
+    /** Refuses (409) the user whose role the sheet's permission matrix does not allow the action. */
+    @Transactional
+    public void requireAllowed(Sheet sheet, String user, String action) {
+        if (!sheet.allows(action, roleOf(sheet.getId(), user))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "your role may not " + action + " here");
+        }
+    }
+
     /** Whether the user may settle a claim with this due outright: a due of n/a (null) is within any
      *  limit, and a steward settles anything; a clerk's settle above the clerk limit is left PENDING
      *  for a steward to approve instead. */
