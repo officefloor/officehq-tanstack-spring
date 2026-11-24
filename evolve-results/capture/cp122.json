@@ -1,0 +1,64 @@
+{
+  "checkpoint": 122,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp122_pool-membership-dated",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A pool membership may carry a from-date and a to-date (optional; a to-date before the from-date\nis refused; POOL_MEMBER_ADDED gains from=<date> and to=<date> at the end when given). A member whose\ndates do not include the sheet's today is left out entirely: not in the total share, not in the\nbalance, no cut.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA pool membership may carry a from-date and a to-date (optional; a to-date before the from-date\nis refused; POOL_MEMBER_ADDED gains from=<date> and to=<date> at the end when given). A member whose\ndates do not include the sheet's today is left out entirely: not in the total share, not in the\nbalance, no cut.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "2c7ab3730ea26c24e0515a7763c3c2aacf4b7b2b",
+  "reset_sha": "",
+  "preagent_sha": "66b25dbe9cc9fb938b327554945c57b0b9e94fad",
+  "prev_sha": "66b25dbe9cc9fb938b327554945c57b0b9e94fad",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6183462000000001,
+    "input_tokens": 30,
+    "output_tokens": 7774,
+    "cache_read_tokens": 551851,
+    "cache_creation_tokens": 44047,
+    "num_turns": 16,
+    "duration_ms": 272783,
+    "duration_api_ms": 71801,
+    "model": "claude-opus-5-5",
+    "session_id": "954e7d9d-0d91-418d-8a8e-5ae4eaa3a819",
+    "stop_reason": "success",
+    "result_text": "Pool memberships can now have a from-date and a to-date, and all 4 tests in `bin/e2e` pass.\n\n**How it behaves**\n- Both dates are optional and include the day itself. A blank from-date means \"from the start\", not the sheet's today. The test expects this: Cam was added with no from-date, and the audit line has no `from=`.\n- A to-date before the from-date is refused. So is a date not written as yyyy-mm-dd. A refused add shows `pool-error` and saves nothing.\n- `POOL_MEMBER_ADDED` gets ` from=<date>` and ` to=<date>` at the end of the line, only for the dates that were given.\n- A member whose dates don't include the sheet's today counts 0.00 toward the pool's total and balance, and gets no cut. Their cut shows blank even when the pool is balanced, and they add nothing to `person-cut-total`. Their own share still shows.\n\n**What changed**\n- **Database:** migration `V70__pool_member_dated.sql` adds the `from_date` and `to_date` columns to `pool_member`. It also adds a check that the to-date is not before the from-date.\n- **Server:** `PoolMember` stores the dates and can say whether they include a given day. `PoolService` checks and saves the dates, writes them to the audit line, and leaves out members whose dates don't include today. `PoolController` accepts `from`/`to` when adding a member. When listing, it returns each member's dates and whether they cover today.\n- **Front end:** each pool's add-member form has `pool-member-from` and `pool-member-to` fields. A member's row shows its dates and \"(not in force today)\" when that applies.\n\n**One gap:** when merging two people who are both in the same pool, their shares are added together as before. The merged membership keeps the surviving person's dates, and the other person's dates are dropped. The change request doesn't say what should happen here.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6183462000000001,
+        "num_turns": 16,
+        "duration_ms": 272783,
+        "duration_api_ms": 71801,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp122.agent.jsonl",
+  "agent_diff_file": "cp122.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
