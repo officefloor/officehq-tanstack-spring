@@ -197,6 +197,34 @@ public class Person {
         aliases.add(alias);
     }
 
+    public void removeAlias(String alias) {
+        aliases.remove(alias);
+    }
+
+    /** Restore the person as they were ({@code was}, the same person kept when they were merged
+     *  away): their grades, retirements, aliases, terms, tags, origin, flag and approver. Their
+     *  holds and contact, dropped by the merge, stay dropped. */
+    public void restoreFrom(Person was) {
+        this.name = was.name;
+        this.grade = was.grade;
+        this.grades.clear();
+        this.grades.addAll(was.grades);
+        this.retiredFrom = was.retiredFrom;
+        this.pastRetirements.clear();
+        this.pastRetirements.addAll(was.pastRetirements);
+        this.aliases.clear();
+        this.aliases.addAll(was.aliases);
+        this.terms = was.terms;
+        this.datedTerms.clear();
+        this.datedTerms.addAll(was.datedTerms);
+        this.tags = was.tags;
+        this.originSheet = was.originSheet;
+        this.arrivedOn = was.arrivedOn;
+        this.flagReason = was.flagReason;
+        this.flagUntil = was.flagUntil;
+        this.approver = was.approver;
+    }
+
     /** Whether the person has this alias, ignoring case. */
     public boolean hasAlias(String alias) {
         return aliases.stream().anyMatch(a -> a.equalsIgnoreCase(alias));

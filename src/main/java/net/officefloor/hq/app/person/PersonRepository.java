@@ -49,4 +49,15 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
 
     /** The people on any of these sheets. */
     List<Person> findBySheetIdIn(java.util.Collection<String> sheetIds);
+
+    /** Put a person merged away back on the sheet under the id they had, at a position; the rest
+     *  of them is restored on the entity this then loads. */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true, clearAutomatically = false)
+    @org.springframework.data.jpa.repository.Query(value = "INSERT INTO person (id, sheet_id, name, grade, position, version)"
+            + " VALUES (:id, :sheetId, :name, :grade, :position, 0)", nativeQuery = true)
+    void reinsert(@org.springframework.data.repository.query.Param("id") Long id,
+            @org.springframework.data.repository.query.Param("sheetId") String sheetId,
+            @org.springframework.data.repository.query.Param("name") String name,
+            @org.springframework.data.repository.query.Param("grade") String grade,
+            @org.springframework.data.repository.query.Param("position") long position);
 }
