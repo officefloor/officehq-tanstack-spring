@@ -109,7 +109,7 @@ public class RoleController {
         }
     }
 
-    public record RoleRequest(@NotNull @Pattern(regexp = "clerk|steward") String role) {}
+    public record RoleRequest(@NotNull @Pattern(regexp = "clerk|steward|viewer") String role) {}
 
     private final RoleService service;
     private final SheetService sheets;

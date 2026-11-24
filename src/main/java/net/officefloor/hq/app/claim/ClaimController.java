@@ -11,6 +11,7 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import net.officefloor.hq.app.role.ViewerPasses;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -85,6 +86,7 @@ public class ClaimController {
     }
 
     /** Settles each selected claim that can be settled, in list order; the rest are left as they are. */
+    @ViewerPasses
     @PostMapping("/claims/settle")
     public BulkSettleService.Result settleAll(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
@@ -94,6 +96,7 @@ public class ClaimController {
     }
 
     /** Opens each selected claim that can be opened, in list order; the rest are left as they are. */
+    @ViewerPasses
     @PostMapping("/claims/open")
     public BulkOpenService.Result openAll(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,

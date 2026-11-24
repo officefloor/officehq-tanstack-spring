@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import net.officefloor.hq.app.role.RoleService;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -19,14 +20,20 @@ public class BulkSettleService {
     public record Result(int settled, int refused) {}
 
     private final ClaimService claimService;
+    private final RoleService roles;
 
-    public BulkSettleService(ClaimService claimService) {
+    public BulkSettleService(ClaimService claimService, RoleService roles) {
         this.claimService = claimService;
+        this.roles = roles;
     }
 
     /** Not one transaction: each claim is settled in its own (see ClaimService.changeStatus). */
     public Result settle(String sheetId, String user, Collection<Long> ids) {
         Set<Long> wanted = new HashSet<>(ids);
+        if (roles.isViewer(sheetId, user)) {
+            // A viewer changes nothing: every selected claim is refused.
+            return new Result(0, wanted.size());
+        }
         List<Claim> selected = claimService.list(sheetId, user).stream()
                 .filter(c -> wanted.contains(c.getId()))
                 .sorted(Comparator.comparing(Claim::getPersonId).thenComparing(Claim::getId, Comparator.reverseOrder()))

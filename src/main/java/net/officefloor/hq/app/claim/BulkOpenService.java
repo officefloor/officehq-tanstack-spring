@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import net.officefloor.hq.app.role.RoleService;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -19,14 +20,20 @@ public class BulkOpenService {
     public record Result(int opened, int refused) {}
 
     private final ClaimService claimService;
+    private final RoleService roles;
 
-    public BulkOpenService(ClaimService claimService) {
+    public BulkOpenService(ClaimService claimService, RoleService roles) {
         this.claimService = claimService;
+        this.roles = roles;
     }
 
     /** Not one transaction: each claim is opened in its own (see ClaimService.changeStatus). */
     public Result open(String sheetId, String user, Collection<Long> ids) {
         Set<Long> wanted = new HashSet<>(ids);
+        if (roles.isViewer(sheetId, user)) {
+            // A viewer changes nothing: every selected claim is refused.
+            return new Result(0, wanted.size());
+        }
         // People are listed in the order they were added (by id).
         List<Claim> selected = claimService.list(sheetId, user).stream()
                 .filter(c -> wanted.contains(c.getId()))

@@ -183,6 +183,12 @@ public class RoleService {
         return isSteward(sheet.getId(), user);
     }
 
+    /** Whether the named user is a viewer of the sheet: one who may change nothing. */
+    @Transactional(readOnly = true)
+    public boolean isViewer(String sheetId, String user) {
+        return SheetRole.VIEWER.equals(roleOf(sheetId, user));
+    }
+
     /** Whether the named user is a steward of the sheet. */
     @Transactional
     public boolean isSteward(String sheetId, String user) {

@@ -34,6 +34,7 @@ public class SheetController {
         this.service = service;
     }
 
+    @net.officefloor.hq.app.role.ViewerPasses
     @PostMapping("/{id}/load")
     public SheetView load(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String id,

@@ -15,6 +15,10 @@ import { PersonClaims } from '../claims/PersonClaims';
 import { fromCents, showDue, useRates } from '../rates/rates';
 import { personPeriodDueCents, usePeriods } from '../periods/periods';
 
+/** The row's last action taken (hold, retire or statement): only its error shows, so taking the
+ *  next action on a row removes the error an earlier one left. */
+type RowAction = { lastAction: string | undefined; onAction: (key: string) => void };
+
 const EMPTY: PersonInput = { name: '', grade: 'A', gradeFrom: '' };
 
 // The people on the sheet: one form adds a person, or, with a person's editor open, saves their
@@ -32,6 +36,9 @@ function People({ sheetId }: { sheetId: string }) {
   const periods = usePeriods(sheetId).data ?? [];
   const [editingId, setEditingId] = useSearchParam('editPerson', asNumber);
   const [form, setForm] = useState<PersonInput>(EMPTY);
+  // Each row's last action taken (see RowAction).
+  const [lastAction, setLastAction] = useState<Record<number, string>>({});
+  const takeAction = (id: number, key: string) => setLastAction((m) => ({ ...m, [id]: key }));
   // Off when the screen is first opened; loading a sheet leaves it as it is.
   const [showRetired, setShowRetired] = useSearchParam('showRetired', asFlag);
   // The claims selected (by their checkboxes) for a bulk action.
@@ -236,7 +243,7 @@ function People({ sheetId }: { sheetId: string }) {
               <td data-testid="person-retired">{p.retired ? 'yes' : 'no'}</td>
               <td data-testid="person-retired-from">{p.retiredFrom ?? ''}</td>
               <td>
-                <PersonHold sheetId={sheetId} person={p} />
+                <PersonHold sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
               </td>
               <td>
                 <span data-testid="person-patrons">
@@ -256,10 +263,10 @@ function People({ sheetId }: { sheetId: string }) {
                 </button>
               </td>
               <td>
-                <PersonRetire sheetId={sheetId} person={p} />
+                <PersonRetire sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
               </td>
               <td>
-                <PersonStatement sheetId={sheetId} person={p} />
+                <PersonStatement sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
               </td>
               <td>
                 <PersonClaims sheetId={sheetId} personId={p.id} claims={own} rates={rates} grades={p.grades}
@@ -494,7 +501,7 @@ function PasteClaims({ sheetId }: { sheetId: string }) {
 
 // Retires a person from a date (blank: the sheet's today). Claims dated after it are then refused;
 // a retired person leaves the list unless "show retired" is on, but their claims keep counting.
-function PersonRetire({ sheetId, person: p }: { sheetId: string; person: Person }) {
+function PersonRetire({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
   const [date, setDate] = useState('');
@@ -521,13 +528,14 @@ function PersonRetire({ sheetId, person: p }: { sheetId: string; person: Person 
         data-testid="person-retire"
         disabled={retire.isPending}
         onClick={() => {
+          onAction('retire');
           retire.reset();
           retire.mutate(date.trim());
         }}
       >
         Retire
       </button>
-      {retire.isError && (
+      {retire.isError && lastAction === 'retire' && (
         <span data-testid="person-error" role="alert">
           The person could not be retired.
         </span>
@@ -591,7 +599,7 @@ function PersonPatronAdd({ sheetId, person: p, people }: { sheetId: string; pers
 // Puts a person on hold from a date (blank: the sheet's today) to a date (blank: no end), and lists
 // their holds. While a hold covers a claim's date, their OPEN claims not bound by a statement count
 // in no live total; a hold ends on its to-date, so there is no release.
-function PersonHold({ sheetId, person: p }: { sheetId: string; person: Person }) {
+function PersonHold({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
   const [from, setFrom] = useState('');
@@ -637,13 +645,14 @@ function PersonHold({ sheetId, person: p }: { sheetId: string; person: Person })
         data-testid="person-hold-toggle"
         disabled={hold.isPending}
         onClick={() => {
+          onAction('hold');
           hold.reset();
           hold.mutate({ from: from.trim(), to: to.trim() });
         }}
       >
         Hold
       </button>
-      {hold.isError && (
+      {hold.isError && lastAction === 'hold' && (
         <span data-testid="person-error" role="alert">
           The hold could not be added.
         </span>
@@ -654,7 +663,7 @@ function PersonHold({ sheetId, person: p }: { sheetId: string; person: Person })
 
 // A person's statements: how many were taken, the last one's due-total and date, and the button that
 // takes the next one (recording their due-total and binding their counting claims to their figures).
-function PersonStatement({ sheetId, person: p }: { sheetId: string; person: Person }) {
+function PersonStatement({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
   const statement = useMutation({
@@ -681,13 +690,14 @@ function PersonStatement({ sheetId, person: p }: { sheetId: string; person: Pers
         data-testid="person-statement"
         disabled={statement.isPending}
         onClick={() => {
+          onAction('statement');
           statement.reset();
           statement.mutate();
         }}
       >
         Statement
       </button>
-      {statement.isError && (
+      {statement.isError && lastAction === 'statement' && (
         <span data-testid="person-error" role="alert">
           The statement could not be taken.
         </span>
