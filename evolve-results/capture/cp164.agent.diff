@@ -1,0 +1,63 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 77fbbc3d..50b15847 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -139,7 +139,7 @@ public class ClaimService {
+         LocalDate fixedDueBy = holidays.businessDayAfter(sheetId, claimDate, fixedTerms);
+         periods.requireOpenOn(sheetId, fixedDueBy);
+         requireNotRetiredOn(person, claimDate);
+-        requireCorrects(sheetId, personId, amount, corrects);
++        requireCorrects(sheetId, personId, amount, corrects, null);
+         if (ref != null && claims.existsBySheetIdAndRefIgnoreCase(sheetId, ref)) {
+             throw refUsed(ref);
+         }
+@@ -198,7 +198,7 @@ public class ClaimService {
+         requireNotRetiredOn(people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person")),
+                 date != null ? date : today);
+-        requireCorrects(sheetId, claim.getPersonId(), amount, corrects);
++        requireCorrects(sheetId, claim.getPersonId(), amount, corrects, claim.getId());
+         // A claim with lines has their total as its amount: an edit may not type another.
+         List<ClaimLine> claimLines = lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claim.getId());
+         if (!claimLines.isEmpty() && (amount == null || linesTotal(claimLines).compareTo(amount) != 0)) {
+@@ -1170,8 +1170,10 @@ public class ClaimService {
+     }
+ 
+     /** Refuses (409) a negative amount unless it names, by number, a SETTLED claim of the same person
+-     *  it corrects; and refuses a non-negative amount that names one (only a correction corrects). */
+-    private void requireCorrects(String sheetId, long personId, BigDecimal amount, String corrects) {
++     *  it corrects; and refuses a non-negative amount that names one (only a correction corrects).
++     *  A correction may not exceed what remains of its target: the target's amount less the corrections
++     *  already made against it (VOID and DELETED ones, and the claim being edited ({@code selfId}), left out). */
++    private void requireCorrects(String sheetId, long personId, BigDecimal amount, String corrects, Long selfId) {
+         if (amount.signum() >= 0) {
+             if (corrects != null) {
+                 throw new ResponseStatusException(HttpStatus.CONFLICT, "only a negative amount corrects a claim");
+@@ -1181,11 +1183,23 @@ public class ClaimService {
+         if (corrects == null) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "a negative amount must name the claim it corrects");
+         }
+-        boolean settled = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId).stream()
+-                .anyMatch(c -> corrects.equals(c.getNumber()) && c.getStatus() == ClaimStatus.SETTLED);
+-        if (!settled) {
++        List<Claim> personClaims = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId);
++        Claim target = personClaims.stream()
++                .filter(c -> corrects.equals(c.getNumber()) && c.getStatus() == ClaimStatus.SETTLED)
++                .findFirst()
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
++                        "claim " + corrects + " is not a SETTLED claim of this person"));
++        BigDecimal remaining = target.getAmount();
++        for (Claim c : personClaims) {
++            if (corrects.equals(c.getCorrects()) && !c.getId().equals(selfId)
++                    && c.getStatus() != ClaimStatus.VOID && c.getStatus() != ClaimStatus.DELETED) {
++                remaining = remaining.add(c.getAmount());
++            }
++        }
++        if (amount.negate().compareTo(remaining) > 0) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT,
+-                    "claim " + corrects + " is not a SETTLED claim of this person");
++                    "the correction exceeds the " + remaining.setScale(2, java.math.RoundingMode.HALF_UP)
++                            + " that remains of claim " + corrects);
+         }
+     }
+ 
