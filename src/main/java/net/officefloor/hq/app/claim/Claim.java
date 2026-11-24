@@ -80,7 +80,7 @@ public class Claim {
     private Long listOrder;
 
     /** The claim's due-by: fixed when the claim is created (the terms-th business day after its
-     *  date, by the terms in force on its date and the sheet's holidays then); it does not move when the terms or the date change later, but a holiday added on or before it re-fixes it (unless SETTLED or VOID). */
+     *  date, by the terms in force on the day it is created - the sheet's today then - and the sheet's holidays then); it does not move when the terms or the date change later, but a holiday added on or before it re-fixes it (unless SETTLED or VOID). */
     @Column(name = "due_by", nullable = false)
     private LocalDate dueBy;
 
