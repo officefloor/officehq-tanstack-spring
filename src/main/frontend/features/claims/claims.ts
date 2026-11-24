@@ -77,6 +77,8 @@ export type Claim = {
   reminded: string | null;
   /** The sheet's today on which it last went to REVIEW (its review day, YYYY-MM-DD); null if never. */
   reviewOn?: string | null;
+  /** Whether a steward waived its late charge: it then bears none, overdue or not. */
+  waived?: boolean;
   /** The reason it was voided with, from the sheet's list; null when voided without one. */
   voidReason: string | null;
   /** Its comments, oldest first, as "<user> on <date>: <text>". */
@@ -161,6 +163,11 @@ export function addClaimLine(sheetId: string, id: number, l: ClaimLineInput, use
 /** The claim's timeline: the audit lines about it, newest first, as the audit file holds them. */
 export function fetchClaimTimeline(sheetId: string, id: number, user: string): Promise<string[]> {
   return getJson<string[]>(`${sheetBase(sheetId)}/claims/${id}/timeline`, asUser(user));
+}
+
+/** A steward waives an OPEN or PENDING claim's late charge. */
+export function waiveClaim(sheetId: string, id: number, user: string): Promise<Claim> {
+  return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/waive`, {}, asUser(user));
 }
 
 export function remindClaim(sheetId: string, id: number, user: string): Promise<Claim> {
@@ -316,7 +323,8 @@ export function lateFrom(c: Claim, grades: GradeFrom[], late: LateTerms): string
  *  whose percent is 0.00 adds nothing. */
 export function lateCents(c: Claim, figure: bigint, grades: GradeFrom[], late: LateTerms): bigint {
   // A correction (a negative figure) takes no late charge.
-  if (!isOpen(c) || c.deferred || late.today === '' || figure < 0n) return 0n;
+  // A waived claim bears no late charge, whatever its overdue state.
+  if (!isOpen(c) || c.waived || c.deferred || late.today === '' || figure < 0n) return 0n;
   const due = dayNumber(lateFrom(c, grades, late));
   const days = dayNumber(late.today) - due;
   const periods = days <= 0 ? 0 : Math.floor(days / LATE_PERIOD_DAYS);

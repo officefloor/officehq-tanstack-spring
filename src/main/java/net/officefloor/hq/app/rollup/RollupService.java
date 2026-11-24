@@ -308,7 +308,7 @@ public class RollupService {
             return figure;
         }
         return sheet.liveDue(figure, claim.getDate(), sheet.lateFrom(grade, claim.getDate(), claim.getDueBy()),
-                claim.getStatus().isOpen() && !claim.isDeferredOn(sheet.getToday()), claim.isCorrection(), rounding);
+                claim.bearsLateCharge() && !claim.isDeferredOn(sheet.getToday()), claim.isCorrection(), rounding);
     }
 
     /** How the claim's live figures round on the sheet (see {@link Sheet#roundingFor}). */

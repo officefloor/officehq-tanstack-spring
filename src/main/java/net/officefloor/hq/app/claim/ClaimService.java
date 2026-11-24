@@ -605,6 +605,34 @@ public class ClaimService {
         return saved;
     }
 
+    /** A steward waives an OPEN or PENDING claim's late charge: it bears none from then on, whatever
+     *  its overdue state. Refuses (409) a user who is not a steward, a claim in any other status, and
+     *  a claim already waived. */
+    @Transactional
+    public Claim waive(String sheetId, String user, long id) {
+        sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findForUpdate(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (!roles.isSteward(sheetId, user)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward can waive a late charge");
+        }
+        if (!claim.getStatus().isOpen()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim's late charge cannot be waived");
+        }
+        if (claim.isWaived()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim's late charge is already waived");
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        claim.setWaived(true);
+        Claim saved = claims.saveAndFlush(claim);
+        audit.recordChange(entry("CLAIM_WAIVED", sheetId, user, person, saved) + numbered(saved));
+        rollup.recordMoves(sheetId, user, before);
+        return saved;
+    }
+
     /** Raises a claim's proofs count by one. Refuses (409) a SETTLED or VOID claim and a claim dated
      *  in a closed period. */
     @Transactional
@@ -1047,8 +1075,8 @@ public class ClaimService {
                         .map(pct -> Sheet.rateFigure(claim.getAmount(), pct, rounding))
                         .orElse(null);
         return sheet.liveDue(figure, claim.getDate(),
-                sheet.lateFrom(person.gradeOn(claim.getDate()), claim.getDate(), claim.getDueBy()), open,
-                claim.isCorrection(), rounding);
+                sheet.lateFrom(person.gradeOn(claim.getDate()), claim.getDate(), claim.getDueBy()),
+                open && !claim.isWaived(), claim.isCorrection(), rounding);
     }
 
     /** How many OPEN and PENDING claims would show a different due if the grade's rate were
@@ -1075,7 +1103,7 @@ public class ClaimService {
             BigDecimal current = dueNow(sheet, person, claim, true);
             RoundingMode rounding = sheet.roundingFor(roundingDate(sheetId, claim));
             BigDecimal candidate = sheet.liveDue(Sheet.rateFigure(claim.getAmount(), pct, rounding), claim.getDate(),
-                    sheet.lateFrom(grade, claim.getDate(), claim.getDueBy()), true, claim.isCorrection(), rounding);
+                    sheet.lateFrom(grade, claim.getDate(), claim.getDueBy()), !claim.isWaived(), claim.isCorrection(), rounding);
             if (current == null ? candidate == null : candidate != null && current.compareTo(candidate) == 0) {
                 continue;
             }

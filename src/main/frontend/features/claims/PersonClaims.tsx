@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { addClaim, addClaimComment, fetchClaimTimeline, addClaimLine, addClaimProof, remindClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, redateClaim, splitClaim, claimDueCents, claimsKey, isOverdue, isReviewLate, tagsKey, updateClaim } from './claims';
+import { addClaim, addClaimComment, fetchClaimTimeline, addClaimLine, addClaimProof, remindClaim, waiveClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, redateClaim, splitClaim, claimDueCents, claimsKey, isOverdue, isReviewLate, tagsKey, updateClaim } from './claims';
 import { useSheetToday } from '../sheet/sheet';
 import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
@@ -323,6 +323,13 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
   });
+  // A steward waiving the claim's late charge (an OPEN or PENDING claim, once).
+  const waive = useMutation({
+    mutationFn: () => waiveClaim(sheetId, c.id, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+  });
   // The claim's timeline: the audit lines about it, newest first, re-read on every press. It
   // writes nothing.
   const timeline = useMutation({ mutationFn: () => fetchClaimTimeline(sheetId, c.id, user) });
@@ -364,6 +371,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
     inline.reset();
     status.reset();
     remind.reset();
+    waive.reset();
     comment.reset();
     line.reset();
     proof.reset();
@@ -406,6 +414,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
       <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
       <span data-testid="claim-reminded">{c.reminded ?? ''}</span>{' '}
+      <span data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</span>{' '}
       <ol data-testid="claim-log">
         {(c.log ?? []).map((line, i) => (
           <li key={i} data-testid="claim-log-line">{line}</li>
@@ -650,6 +659,17 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       >
         Remind
       </button>{' '}
+      <button
+        type="button"
+        data-testid="claim-waive"
+        disabled={waive.isPending}
+        onClick={() => {
+          resetAll();
+          waive.mutate();
+        }}
+      >
+        Waive late charge
+      </button>{' '}
       <input
         type="date"
         data-testid="claim-defer-date"
@@ -714,7 +734,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       >
         Split
       </button>
-      {(status.isError || reassign.isError || defer.isError || redate.isError || proof.isError || remind.isError || comment.isError || line.isError || split.isError || editRefused || inline.isError) && (
+      {(status.isError || reassign.isError || defer.isError || redate.isError || proof.isError || remind.isError || waive.isError || comment.isError || line.isError || split.isError || editRefused || inline.isError) && (
         <span data-testid="claim-error" role="alert">
           {inline.isError
             ? role === 'viewer'
@@ -758,6 +778,14 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
               : c.status !== 'OPEN' && c.status !== 'PENDING'
               ? `Only an OPEN or PENDING claim can be reminded; this one is ${c.status}.`
               : `This claim was already reminded on ${c.reminded ?? 'the sheet\'s today'}.`
+            : waive.isError
+            ? !steward
+              ? 'Only a steward can waive a late charge.'
+              : c.status !== 'OPEN' && c.status !== 'PENDING'
+              ? `Only an OPEN or PENDING claim's late charge can be waived; this one is ${c.status}.`
+              : c.waived
+              ? "This claim's late charge is already waived."
+              : "This claim's late charge could not be waived."
             : proof.isError
             ? periodOf(periods, c.dueBy)?.closed
               ? 'A claim due by a day in a closed period takes no proof.'

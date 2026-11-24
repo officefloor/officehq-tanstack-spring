@@ -129,6 +129,10 @@ public class Claim {
     @Column(name = "escalated", nullable = false)
     private boolean escalated;
 
+    /** Whether a steward has waived the claim's late charge: it bears none from then on, overdue or not. */
+    @Column(name = "waived", nullable = false)
+    private boolean waived;
+
     /** The claim's external reference, trimmed; none when not given. Unique on the sheet, ignoring case. */
     @Column(name = "external_ref")
     private String ref;
@@ -294,6 +298,13 @@ public class Claim {
     public boolean isEscalated() { return escalated; }
 
     public void setEscalated(boolean escalated) { this.escalated = escalated; }
+
+    public boolean isWaived() { return waived; }
+
+    public void setWaived(boolean waived) { this.waived = waived; }
+
+    /** Whether the claim bears the late charge when overdue: OPEN or PENDING, and not waived. */
+    public boolean bearsLateCharge() { return status.isOpen() && !waived; }
 
     public Long getSettleBatch() { return settleBatch; }
 

@@ -106,7 +106,7 @@ public class StatementService {
             // A settled claim's due stays frozen.
             total = total.add(figure.map(f -> claim.getSettledDue() != null ? f
                     : sheet.liveDue(f, claim.getDate(),
-                            sheet.lateFrom(person.gradeOn(claim.getDate()), claim.getDate(), claim.getDueBy()), claim.getStatus().isOpen(),
+                            sheet.lateFrom(person.gradeOn(claim.getDate()), claim.getDate(), claim.getDueBy()), claim.bearsLateCharge(),
                             claim.isCorrection(), rounding)).orElse(BigDecimal.ZERO));
             claim.setStated(true);
             claim.setStatedDue(figure.orElse(null));
@@ -213,7 +213,7 @@ public class StatementService {
                 anyFigure = true;
                 total = total.add(status == ClaimStatus.SETTLED ? figure
                         : then.liveDue(figure, claim.getDate(),
-                                then.lateFrom(person.gradeOn(claim.getDate(), asOf), claim.getDate(), claim.getDueBy()), status.isOpen(),
+                                then.lateFrom(person.gradeOn(claim.getDate(), asOf), claim.getDate(), claim.getDueBy()), status.isOpen() && !claim.isWaived(),
                                 claim.isCorrection(), rounding));
             }
             claim.setStated(true);

@@ -45,7 +45,7 @@ public class ClaimController {
             LocalDate roundingDate, LocalDate dueBy, List<String> log, boolean deferred, LocalDate deferredUntil,
             int proofs, String splitFrom, String lockedBy, boolean lateEntry, LocalDate reminded, String ref, List<String> tags,
             String voidReason, List<String> comments, String editedBy, Long settleBatch, List<String> lines,
-            Long addedSeq, LocalDate reviewOn) {
+            Long addedSeq, LocalDate reviewOn, boolean waived) {
         /** {@code today}: the sheet's today, which decides whether the claim is still deferred (its
          *  deferred-until date stays shown once it has passed). */
         static ClaimView of(Claim c, LocalDate roundingDate, List<String> log, LocalDate today,
@@ -65,7 +65,7 @@ public class ClaimController {
                     c.getRemindedOn(), c.getRef(),
                     c.getTags().isEmpty() ? List.of() : List.of(c.getTags().split(",")),
                     c.getVoidReason(), comments, c.getEditedBy(), c.getSettleBatch(), lines,
-                    c.getAddedSeq(), c.getReviewOn());
+                    c.getAddedSeq(), c.getReviewOn(), c.isWaived());
         }
     }
 
@@ -342,6 +342,15 @@ public class ClaimController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid RedateRequest body) {
         return view(sheetId, user.trim(), service.redate(sheetId, user.trim(), id, body.date()));
+    }
+
+    /** A steward waives an OPEN or PENDING claim's late charge. */
+    @PostMapping("/claims/{id}/waive")
+    public ClaimView waive(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        return view(sheetId, user.trim(), service.waive(sheetId, user.trim(), id));
     }
 
     /** Raises the claim's proofs count by one (not on a SETTLED or VOID claim, nor one dated in a closed period). */
