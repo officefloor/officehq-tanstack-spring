@@ -79,6 +79,14 @@ export function reassignClaim(sheetId: string, id: number, personId: number, use
   return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/reassign`, { personId }, asUser(user));
 }
 
+/** How many claims a paste added. */
+export type PasteResult = { added: number };
+
+/** Adds a DRAFT claim per pasted line (name,amount,date,note), or none when any line is refused. */
+export function pasteClaims(sheetId: string, text: string, user: string): Promise<PasteResult> {
+  return postJson<PasteResult>(`${sheetBase(sheetId)}/claims/paste`, { text }, asUser(user));
+}
+
 /** How many of the selected claims a bulk open opened and how many it refused (left as they were). */
 export type BulkOpenResult = { opened: number; refused: number };
 

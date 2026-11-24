@@ -9,8 +9,8 @@ import { useSheetToday } from '../sheet/sheet';
 import { GRADES, addPatron, gradeOn, addPerson, liveClaims, peopleKey, retirePerson, takeStatement, addHold, updatePerson, usePeople } from './people';
 import type { Person, PersonInput } from './people';
 import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
-import { bulkOpenClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
-import type { BulkOpenResult, BulkSettleResult, QuickAddInput } from '../claims/claims';
+import { bulkOpenClaims, bulkSettleClaims, cappedCents, claimDueCents, claimed, claimsKey, overdue, pasteClaims, personDueCents, quickAddClaim, useClaims } from '../claims/claims';
+import type { BulkOpenResult, BulkSettleResult, PasteResult, QuickAddInput } from '../claims/claims';
 import { PersonClaims } from '../claims/PersonClaims';
 import { fromCents, showDue, useRates } from '../rates/rates';
 import { personPeriodDueCents, usePeriods } from '../periods/periods';
@@ -171,6 +171,7 @@ function People({ sheetId }: { sheetId: string }) {
         )}
       </form>
       <QuickAdd sheetId={sheetId} />
+      <PasteClaims sheetId={sheetId} />
       <label>
         <input
           type="checkbox"
@@ -424,6 +425,67 @@ function QuickAdd({ sheetId }: { sheetId: string }) {
           {add.error instanceof HttpError && add.error.status === 409
             ? 'The claim could not be added (its date is in a closed period or after the person’s retirement, or the name was taken meanwhile).'
             : 'Quick add needs a name and an amount of 0.00 or more with up to two decimals.'}
+        </span>
+      )}
+    </form>
+  );
+}
+
+// The paste box: lines of name,amount,date,note (the note may hold commas or be absent; a blank date
+// takes the sheet's today) each add a DRAFT claim, in order, for the named person on the sheet.
+// The server checks every line with the claim form's rules first: one bad line refuses the whole
+// paste, showing the box's error. Shows how many were added; the count is cleared while it runs.
+function PasteClaims({ sheetId }: { sheetId: string }) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const [text, setText] = useState('');
+  const paste = useMutation({
+    mutationFn: (t: string) => pasteClaims(sheetId, t, user),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+      ]);
+    },
+  });
+  const submitOnce = useSubmitOnce();
+  const result: PasteResult | undefined = paste.isSuccess ? paste.data : undefined;
+  return (
+    <form
+      data-testid="paste-box"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submitOnce(() => {
+          paste.reset();
+          return paste.mutateAsync(text);
+        });
+      }}
+    >
+      <label>
+        Paste claims (name,amount,date,note per line){' '}
+        <textarea
+          data-testid="paste-claims"
+          rows={3}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            paste.reset();
+          }}
+        />
+      </label>{' '}
+      <button type="submit" data-testid="paste-submit" disabled={paste.isPending}>
+        Add pasted claims
+      </button>
+      {result && (
+        <>
+          {' Added '}
+          <span data-testid="paste-added">{result.added}</span>
+        </>
+      )}
+      {paste.isError && (
+        <span data-testid="paste-error" role="alert">
+          Nothing was added: every line needs a name on the sheet and an amount of 0.00 or more with up to two
+          decimals, and its date may not be in a closed period or after the person’s retirement.
         </span>
       )}
     </form>

@@ -68,9 +68,11 @@ public class ClaimController {
     private final QuickAddService quickAdd;
     private final BulkOpenService bulkOpen;
     private final BulkSettleService bulkSettle;
+    private final PasteClaimsService paste;
 
     public ClaimController(ClaimService service, QuickAddService quickAdd, BulkOpenService bulkOpen,
-            BulkSettleService bulkSettle) {
+            BulkSettleService bulkSettle, PasteClaimsService paste) {
+        this.paste = paste;
         this.service = service;
         this.quickAdd = quickAdd;
         this.bulkOpen = bulkOpen;
@@ -104,6 +106,18 @@ public class ClaimController {
             @RequestBody @Valid QuickAddRequest body) {
         Claim c = quickAdd.quickAdd(sheetId, user.trim(), body.name(), body.amount());
         return ClaimView.of(c, c.getDate(), service.logLines(sheetId, c.getId()));
+    }
+
+    /** The paste box: lines of name,amount,date,note, one DRAFT claim per line. */
+    public record PasteRequest(@NotNull @Size(max = 200000) String text) {}
+
+    /** Adds a DRAFT claim per pasted line, in order, or none when any line is refused. */
+    @PostMapping("/claims/paste")
+    public PasteClaimsService.Result paste(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid PasteRequest body) {
+        return paste.paste(sheetId, user.trim(), body.text());
     }
 
     @GetMapping("/claims")
