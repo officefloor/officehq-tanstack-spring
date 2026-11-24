@@ -315,7 +315,8 @@ public class Sheet {
 
     /** The late charge on an OPEN claim dated {@code claimDate} due by {@code dueBy} whose figure is
      *  {@code figure}: for every full 30 days past its due-by up to today, the late percent in force on
-     *  that boundary date (the due-by plus 30, 60, 90 ... days) of the figure, each rounded like a due
+     *  that boundary date (the due-by plus 30, 60, 90 ... days) of the figure plus the charges of the
+     *  boundaries before it (compounding), each rounded like a due
      *  (by {@code rounding}, two decimals), added up; a boundary whose percent is 0.00 adds nothing.
      *  Zero when not overdue a full period; null when the figure is n/a. */
     public BigDecimal lateCharge(BigDecimal figure, LocalDate claimDate, LocalDate dueBy, java.math.RoundingMode rounding) {
@@ -328,7 +329,7 @@ public class Sheet {
         for (long k = 1; k <= periods; k++) {
             BigDecimal pct = latePctOn(dueBy.plusDays(k * LATE_PERIOD_DAYS));
             if (pct.signum() != 0) {
-                charge = charge.add(figure.multiply(pct).movePointLeft(2).setScale(2, rounding));
+                charge = charge.add(figure.add(charge).multiply(pct).movePointLeft(2).setScale(2, rounding));
             }
         }
         return charge;

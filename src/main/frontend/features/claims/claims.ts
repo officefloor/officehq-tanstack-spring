@@ -221,7 +221,8 @@ export function lateFrom(c: Claim, grades: GradeFrom[], late: LateTerms): string
 /** The late charge in cents on an OPEN claim with this figure: for every full 30 days past its late-from
  *  date (see lateFrom: the due-by plus any grace)
  *  up to the sheet's today, the late percent in force on that boundary date (the due-by plus 30, 60,
- *  90 ... days, counted from the late-from date) of the figure, each rounded like its due (see roundsHalfUp), added up; a boundary
+ *  90 ... days, counted from the late-from date) of the figure plus the charges of the boundaries
+ *  before it (compounding), each rounded like its due (see roundsHalfUp), added up; a boundary
  *  whose percent is 0.00 adds nothing. */
 export function lateCents(c: Claim, figure: bigint, grades: GradeFrom[], late: LateTerms): bigint {
   // A correction (a negative figure) takes no late charge.
@@ -233,7 +234,7 @@ export function lateCents(c: Claim, figure: bigint, grades: GradeFrom[], late: L
   let charge = 0n;
   for (let k = 1; k <= periods; k++) {
     const pct = late.pct(dateOf(due + k * LATE_PERIOD_DAYS));
-    if (pct !== 0n) charge += roundCents(figure * pct, halfUp);
+    if (pct !== 0n) charge += roundCents((figure + charge) * pct, halfUp);
   }
   return charge;
 }
