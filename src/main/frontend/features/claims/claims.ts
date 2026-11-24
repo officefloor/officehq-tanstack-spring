@@ -203,6 +203,12 @@ export function splitClaim(sheetId: string, id: number, amount: string, user: st
     { amount: amount.trim() === '' ? null : amount.trim() }, asUser(user));
 }
 
+/** Part-settles an OPEN claim: splits the amount off and settles the new claim at once; answers it. */
+export function settleClaimPart(sheetId: string, id: number, amount: string, user: string): Promise<Claim> {
+  return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/settle-part`,
+    { amount: amount.trim() === '' ? null : amount.trim() }, asUser(user));
+}
+
 /** A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. */
 export function reassignClaim(sheetId: string, id: number, personId: number, user: string): Promise<Claim> {
   return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/reassign`, { personId }, asUser(user));

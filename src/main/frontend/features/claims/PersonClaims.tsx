@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { addClaim, addClaimComment, fetchClaimTimeline, addClaimLine, addClaimProof, remindClaim, waiveClaim, holdClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, redateClaim, splitClaim, claimDueCents, claimsKey, isOverdue, isReviewLate, tagsKey, updateClaim } from './claims';
+import { addClaim, addClaimComment, fetchClaimTimeline, addClaimLine, addClaimProof, remindClaim, waiveClaim, holdClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, redateClaim, splitClaim, settleClaimPart, claimDueCents, claimsKey, isOverdue, isReviewLate, tagsKey, updateClaim } from './claims';
 import { useSheetToday } from '../sheet/sheet';
 import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
@@ -313,6 +313,15 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
   });
+  // The amount split off an OPEN claim and settled at once.
+  const [partAmount, setPartAmount] = useState('');
+  const settlePart = useMutation({
+    mutationFn: (amount: string) => settleClaimPart(sheetId, c.id, amount, user),
+    onSuccess: async () => {
+      setPartAmount('');
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+  });
   // Raising the proofs count by one, of the kind chosen ('' : none chosen, a receipt).
   const [proofKind, setProofKind] = useState('');
   const proof = useMutation({
@@ -393,6 +402,7 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
     defer.reset();
     redate.reset();
     split.reset();
+    settlePart.reset();
     lock.reset();
     setEditKnownRefused(false);
   };
@@ -774,8 +784,30 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
         }}
       >
         Split
+      </button>{' '}
+      <input
+        data-testid="claim-settle-part-amount"
+        aria-label="Amount to settle"
+        placeholder="Settle part"
+        inputMode="decimal"
+        value={partAmount}
+        onChange={(e) => {
+          setPartAmount(e.target.value);
+          settlePart.reset();
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-settle-part"
+        disabled={settlePart.isPending}
+        onClick={() => {
+          resetAll();
+          settlePart.mutate(partAmount);
+        }}
+      >
+        Settle part
       </button>
-      {(status.isError || reassign.isError || defer.isError || redate.isError || proof.isError || remind.isError || waive.isError || hold.isError || comment.isError || line.isError || split.isError || editRefused || inline.isError) && (
+      {(status.isError || reassign.isError || defer.isError || redate.isError || proof.isError || remind.isError || waive.isError || hold.isError || comment.isError || line.isError || split.isError || settlePart.isError || editRefused || inline.isError) && (
         <span data-testid="claim-error" role="alert">
           {inline.isError
             ? role === 'viewer'
@@ -789,6 +821,12 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
               : (c.lines ?? []).length > 0
               ? `A claim with lines has their total (${c.amount}) as its amount.`
               : 'The amount must be a number of at least 0.00 with at most two decimals (a negative amount only as a correction).'
+            : settlePart.isError
+            ? c.status !== 'OPEN' || c.deferred
+              ? `Only an OPEN claim that is not deferred can be part-settled; this one is ${c.deferred ? 'deferred' : c.status}.`
+              : c.openedBy === user || c.editedBy === user
+              ? 'The user who opened or last edited a claim cannot settle any part of it.'
+              : 'This part could not be settled: the amount must be more than 0.00 and less than the claim\'s amount, and the claim may need a proof, or your role may not open or settle a claim.'
             : split.isError
             ? periodOf(periods, c.dueBy)?.closed
               ? 'A claim due by a day in a closed period cannot be split.'

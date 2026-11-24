@@ -309,6 +309,14 @@ public class ClaimService {
      *  (null for none), which while the sheet's list of void reasons is not empty must be one on it. */
     @Transactional
     public Claim changeStatus(String sheetId, String user, long id, ClaimStatus next, String voidReason) {
+        return changeStatus(sheetId, user, id, next, voidReason, false);
+    }
+
+    /** As {@link #changeStatus(String, String, long, ClaimStatus, String)}; when {@code judgedElsewhere}
+     *  the four-eyes rules and the proof rule were already judged on another claim (a part-settle's
+     *  original) and are not judged again on this one. */
+    private Claim changeStatus(String sheetId, String user, long id, ClaimStatus next, String voidReason,
+            boolean judgedElsewhere) {
         Sheet sheet = sheets.lock(sheetId, user);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findForUpdate(id, sheetId)
@@ -341,11 +349,11 @@ public class ClaimService {
         // While the sheet has void reasons, a void needs one from its list.
         String reason = next == ClaimStatus.VOID ? voidReasons.requireVoidReason(sheetId, voidReason) : null;
         // Four eyes: the user who opened a claim may not settle it.
-        if (next == ClaimStatus.SETTLED && user.equals(claim.getOpenedBy())) {
+        if (next == ClaimStatus.SETTLED && !judgedElsewhere && user.equals(claim.getOpenedBy())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who opened a claim cannot settle it");
         }
         // Four eyes: nor may the user who last edited it.
-        if (next == ClaimStatus.SETTLED && user.equals(claim.getEditedBy())) {
+        if (next == ClaimStatus.SETTLED && !judgedElsewhere && user.equals(claim.getEditedBy())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who last edited a claim cannot settle it");
         }
         // A deferred claim cannot be settled until the sheet's today reaches its deferred-until date.
@@ -377,7 +385,7 @@ public class ClaimService {
         // The late charge the claim has on the sheet's today is frozen in with it.
         BigDecimal settledDue = next != ClaimStatus.SETTLED ? null : dueNow(sheet, person, claim, true);
         // A claim above the proof threshold needs a proof before it is settled (before the clerk limit).
-        if (next == ClaimStatus.SETTLED) {
+        if (next == ClaimStatus.SETTLED && !judgedElsewhere) {
             requireProof(sheet, person, claim, settledDue);
         }
         // A clerk settles outright only a claim whose due is within the sheet's clerk limit; above it
@@ -1061,6 +1069,35 @@ public class ClaimService {
         audit.recordChange(entry("CLAIM_OPENED", sheetId, user, person, saved) + numbered(saved));
         rollup.recordMoves(sheetId, user, before);
         return saved;
+    }
+
+    /** Part-settles an OPEN claim: splits {@code amount} off it exactly as {@link #split} does, then
+     *  settles the new claim as the user exactly as {@link #changeStatus} does (PENDING when the clerk
+     *  limit says so). The four-eyes rules and the proof rule are judged on the original claim (the
+     *  new claim is opened by the user, who may still settle it here). Any refusal (409) refuses the
+     *  whole action and changes nothing. Answers the new claim. */
+    @Transactional
+    public Claim partSettle(String sheetId, String user, long id, BigDecimal amount) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        Claim claim = claims.findForUpdate(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (claim.getStatus() != ClaimStatus.OPEN) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim cannot be part-settled");
+        }
+        // Four eyes, judged on the original: neither its opener nor its last editor may settle part of it.
+        if (user.equals(claim.getOpenedBy())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who opened a claim cannot settle it");
+        }
+        if (user.equals(claim.getEditedBy())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who last edited a claim cannot settle it");
+        }
+        // The proof rule, judged on the original at the due it has now.
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        requireProof(sheet, person, claim, dueNow(sheet, person, claim, true));
+        Claim part = split(sheetId, user, id, amount);
+        // A refusal here throws out of this transaction: the split is rolled back with it.
+        return changeStatus(sheetId, user, part.getId(), ClaimStatus.SETTLED, null, true);
     }
 
     /** Appends the status the claim now has to its log: by the user, on the sheet's today, with its

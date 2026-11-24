@@ -459,6 +459,17 @@ public class ClaimController {
         return view(sheetId, user.trim(), service.split(sheetId, user.trim(), id, body.amount()));
     }
 
+    /** Part-settles an OPEN claim: splits the amount off into a new claim and settles that claim at
+     *  once; answers the new claim. */
+    @PostMapping("/claims/{id}/settle-part")
+    public ClaimView settlePart(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid SplitRequest body) {
+        return view(sheetId, user.trim(), service.partSettle(sheetId, user.trim(), id, body.amount()));
+    }
+
     /** The person, on the same sheet, a claim is moved to. */
     public record ReassignRequest(@NotNull Long personId) {}
 
