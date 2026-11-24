@@ -10,7 +10,8 @@ import { periodDueCents, usePeriods } from '../periods/periods';
 
 // The sheet's summary, computed from the same figures as the lists so it always agrees with them:
 // per grade, the people on it on the sheet's today (retired people left out) and their due-totals
-// added up (a due-total of n/a skipped); per period, its due-total as the period list shows it; per
+// added up (a due-total of n/a skipped); per period, its due-total as the period list shows it and
+// its change from the period before it by start date; per
 // status, how many of the sheet's claims have it; per void reason on the list, how many VOID claims
 // were voided with it.
 function Summary({ sheetId }: { sheetId: string }) {
@@ -37,6 +38,15 @@ function Summary({ sheetId }: { sheetId: string }) {
     entry.cents += cappedCents(personDueCents(live, rates, p.grades, today, floor, lateTerms), cap) ?? 0n;
   }
 
+  // Each period's due-total, and its change from the period before it by start date (ties kept in
+  // id order); the earliest period has no change.
+  const periodCents = new Map(periods.map((p) => [p.id, periodDueCents(p, allClaims, people, rates, floor, lateTerms, today)]));
+  const byStart = [...periods].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.id - b.id));
+  const periodChange = new Map<number, string>();
+  byStart.forEach((p, i) => {
+    periodChange.set(p.id, i === 0 ? '' : fromCents(periodCents.get(p.id)! - periodCents.get(byStart[i - 1].id)!));
+  });
+
   return (
     <section data-testid="summary">
       <h2>Summary</h2>
@@ -57,15 +67,16 @@ function Summary({ sheetId }: { sheetId: string }) {
       </table>
       <table data-testid="summary-periods">
         <thead>
-          <tr><th>Period</th><th>Due total</th></tr>
+          <tr><th>Period</th><th>Due total</th><th>Change</th></tr>
         </thead>
         <tbody>
           {periods.map((p) => (
             <tr key={p.id}>
               <td>{p.name}</td>
               <td data-testid={`summary-period-${p.name}-due-total`}>
-                {fromCents(periodDueCents(p, allClaims, people, rates, floor, lateTerms, today))}
+                {fromCents(periodCents.get(p.id)!)}
               </td>
+              <td data-testid={`summary-period-${p.name}-change`}>{periodChange.get(p.id)}</td>
             </tr>
           ))}
         </tbody>
