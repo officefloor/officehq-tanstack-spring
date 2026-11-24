@@ -1,0 +1,76 @@
+diff --git a/src/main/frontend/features/claims/PersonClaims.tsx b/src/main/frontend/features/claims/PersonClaims.tsx
+index 81572fab..d2a92e8e 100644
+--- a/src/main/frontend/features/claims/PersonClaims.tsx
++++ b/src/main/frontend/features/claims/PersonClaims.tsx
+@@ -245,8 +245,20 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
+       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+     },
+   });
++  // The row's own amount entry: saves a draft's new amount with its date, note and correction as
++  // they are, through the same edit the claim form makes (and so under the same rules).
++  const [inlineAmount, setInlineAmount] = useState('');
++  const inline = useMutation({
++    mutationFn: (amount: string) =>
++      updateClaim(sheetId, c.id, { amount, date: c.date, note: c.note ?? '', corrects: c.corrects ?? '' }, user),
++    onSuccess: async () => {
++      setInlineAmount('');
++      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
++    },
++  });
+   // Every action on the row clears the error the last one left.
+   const resetAll = () => {
++    inline.reset();
+     status.reset();
+     remind.reset();
+     proof.reset();
+@@ -306,6 +318,28 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
+         }}
+       >
+         Edit
++      </button>{' '}
++      <input
++        data-testid="claim-inline-amount"
++        aria-label="Claim amount"
++        inputMode="decimal"
++        size={8}
++        value={inlineAmount}
++        onChange={(e) => {
++          inline.reset();
++          setInlineAmount(e.target.value);
++        }}
++      />
++      <button
++        type="button"
++        data-testid="claim-inline-save"
++        disabled={inline.isPending}
++        onClick={() => {
++          resetAll();
++          inline.mutate(inlineAmount);
++        }}
++      >
++        Save amount
+       </button>
+       {editing && (
+         <button type="button" data-testid="claim-cancel" onClick={onCancel}>
+@@ -460,9 +494,19 @@ function ClaimRow({ sheetId, claim: c, rates, grades, editing, selected, onSelec
+       >
+         Split
+       </button>
+-      {(status.isError || reassign.isError || defer.isError || redate.isError || proof.isError || remind.isError || split.isError || editRefused) && (
++      {(status.isError || reassign.isError || defer.isError || redate.isError || proof.isError || remind.isError || split.isError || editRefused || inline.isError) && (
+         <span data-testid="claim-error" role="alert">
+-          {split.isError
++          {inline.isError
++            ? role === 'viewer'
++              ? 'A viewer may change nothing.'
++              : c.status !== 'DRAFT'
++              ? `Only a DRAFT claim can be edited; void this ${c.status} claim and add a new one.`
++              : periodOf(periods, c.dueBy)?.closed
++              ? 'A claim due by a day in a closed period cannot be edited.'
++              : c.lockedBy != null && c.lockedBy !== user
++              ? `This claim is being edited by ${c.lockedBy}; try again once they save or cancel.`
++              : 'The amount must be a number of at least 0.00 with at most two decimals (a negative amount only as a correction).'
++            : split.isError
+             ? periodOf(periods, c.dueBy)?.closed
+               ? 'A claim due by a day in a closed period cannot be split.'
+               : !allows(perms, 'open', role)
