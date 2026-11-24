@@ -44,7 +44,7 @@ public class RoleController {
             java.util.Map<String, String> perms, Integer graceDays, String noteThreshold,
             LocalDate entryDate, java.util.Map<String, Integer> gradeGrace,
             java.util.Map<String, List<DatedValue>> gradeGraceFrom,
-            java.util.Map<String, String> gradeProofThreshold) {
+            java.util.Map<String, String> gradeProofThreshold, String pot) {
         static SettingsView of(Sheet s) {
             LocalDate today = s.getToday();
             java.util.Map<String, Integer> gradeTerms = new java.util.TreeMap<>();
@@ -63,7 +63,8 @@ public class RoleController {
                     s.proofThresholdOn(today) == null ? null : s.proofThresholdOn(today).setScale(2).toPlainString(),
                     perms(s), s.getGraceDays(),
                     s.noteThresholdOn(today) == null ? null : s.noteThresholdOn(today).setScale(2).toPlainString(),
-                    s.getEntryDate(), gradeGrace(s, today), gradeGraceFrom(s), gradeProofThreshold(s, today));
+                    s.getEntryDate(), gradeGrace(s, today), gradeGraceFrom(s), gradeProofThreshold(s, today),
+                    s.getPot() == null ? null : s.getPot().setScale(2).toPlainString());
         }
 
         /** Each grade's grace days in force on the date (a grade with none then is left out). */
@@ -137,6 +138,9 @@ public class RoleController {
 
     /** A late percent: 0.00 or more with up to two decimals. From a date (null: the sheet's today). */
     public record LatePctRequest(@NotNull @DecimalMin("0.00") @Digits(integer = 5, fraction = 2) BigDecimal value, LocalDate from) {}
+
+    /** A pot: 0.00 or more with up to two decimals; null for blank (none). Not dated. */
+    public record PotRequest(@DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal value) {}
 
     /** Grace days: a whole number of days, 0 or more; null for blank (off). */
     public record GraceDaysRequest(@Min(0) @Max(36500) Integer value) {}
@@ -302,6 +306,14 @@ public class RoleController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid GraceDaysRequest body) {
         return SettingsView.of(service.setGraceDays(sheetId, user.trim(), body.value()));
+    }
+
+    @PutMapping("/settings/pot")
+    public SettingsView setPot(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid PotRequest body) {
+        return SettingsView.of(service.setPot(sheetId, user.trim(), body.value()));
     }
 
     @PutMapping("/settings/perm/{action}")

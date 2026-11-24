@@ -41,7 +41,10 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
   gradeGraceFrom: Record<string, DatedValue[]>;
   /** Each grade's own proof threshold in force on the sheet's today, two decimals; a grade with
    *  none then is left out (a claim of that grade takes the sheet's). */
-  gradeProofThreshold: Record<string, string> };
+  gradeProofThreshold: Record<string, string>;
+  /** The pot with two decimals: what each balanced pool splits among its members by share; null
+   *  when blank (none). Not dated. */
+  pot: string | null };
 
 /** The actions the permission matrix covers. */
 export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
@@ -171,6 +174,12 @@ export function setEntryDate(sheetId: string, value: string, user: string): Prom
 export function setGraceDays(sheetId: string, value: string, user: string): Promise<Settings> {
   return putJson<Settings>(`${base(sheetId)}/settings/grace-days`,
     { value: value.trim() === '' ? null : Number(value.trim()) }, asUser(user));
+}
+
+/** Sets the pot (not dated); blank: none. */
+export function setPot(sheetId: string, value: string, user: string): Promise<Settings> {
+  return putJson<Settings>(`${base(sheetId)}/settings/pot`,
+    { value: value.trim() === '' ? null : value.trim() }, asUser(user));
 }
 
 /** Sets an action's entry in the permission matrix (not dated); blank keeps the standing rule. */

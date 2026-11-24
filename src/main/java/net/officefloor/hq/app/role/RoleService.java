@@ -236,6 +236,19 @@ public class RoleService {
         return sheet;
     }
 
+    /** Sets the sheet's pot (null: none). Not dated: it replaces the value it had. Each balanced
+     *  pool splits it among its members by share. */
+    @Transactional
+    public Sheet setPot(String sheetId, String user, BigDecimal pot) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        String value = amount(pot);
+        sheet.forget(Sheet.POT);
+        sheet.record(Sheet.POT, Sheet.UNDATED, value);
+        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=" + Sheet.POT
+                + " value=" + (value == null ? "" : value));
+        return sheet;
+    }
+
     /** Sets an action's entry in the permission matrix (blank: the standing rule). Not dated: it
      *  applies from the beginning of time, replacing the entry it had. */
     @Transactional

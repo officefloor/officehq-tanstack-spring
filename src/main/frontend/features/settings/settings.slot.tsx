@@ -4,7 +4,8 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
 import { GRADES } from '../people/people';
-import { PERM_ACTIONS, PERM_PATTERN, rolesKey, setCap, setPermission, setProofThreshold, setNoteThreshold, setClerkLimit, setFloor, setGraceDays, setGradeGrace, setGradeProofThreshold, setGradeTerms, setLatePct, setPeriodNumberingFrom, setEntryDate, setPolicyDate, setRole, setTerms, settingsKey, useRoles, useSettings, delegate, delegationsKey, useDelegations, type DelegateInput } from './settings';
+import { poolsKey } from '../pools/pools';
+import { PERM_ACTIONS, PERM_PATTERN, rolesKey, setCap, setPermission, setProofThreshold, setNoteThreshold, setClerkLimit, setFloor, setGraceDays, setGradeGrace, setGradeProofThreshold, setGradeTerms, setLatePct, setPeriodNumberingFrom, setEntryDate, setPolicyDate, setPot, setRole, setTerms, settingsKey, useRoles, useSettings, delegate, delegationsKey, useDelegations, type DelegateInput } from './settings';
 
 // The sheet's settings (the clerk limit: the highest due a clerk may settle; blank for no limit;
 // and the floor: every live due is at least it) and the roles it gives user names (clerk, the default, or steward).
@@ -29,6 +30,8 @@ function Settings({ sheetId }: { sheetId: string }) {
   const [entry, setEntry] = useState<string | null>(null);
   // The grace days typed in; null while untouched (as the policy date): blank turns them off.
   const [grace, setGrace] = useState<string | null>(null);
+  // The pot typed in; null while untouched (as the grace days): blank sets no pot.
+  const [pot, setPotValue] = useState<string | null>(null);
   // The cap typed in; null while untouched, when the field shows the cap in force (so clearing it
   // is a change: blank removes the cap).
   const [cap, setCapValue] = useState<string | null>(null);
@@ -50,7 +53,7 @@ function Settings({ sheetId }: { sheetId: string }) {
   // One save for the form: a floor, terms, late percent or policy date typed in is saved (with the
   // clerk limit when one is typed too); with none of them typed, the clerk limit is saved (blank: no limit).
   const save = useMutation({
-    mutationFn: async (f: { limit: string; floor: string; terms: string; gradeTerms: Record<string, string>; gradeGrace: Record<string, string>; latePct: string; policy: string | null; numbering: string | null; entry: string | null; grace: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; gradeProof: Record<string, string>; perms: Record<string, string>; from: Record<string, string> }) => {
+    mutationFn: async (f: { limit: string; floor: string; terms: string; gradeTerms: Record<string, string>; gradeGrace: Record<string, string>; latePct: string; policy: string | null; numbering: string | null; entry: string | null; grace: string | null; pot: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; gradeProof: Record<string, string>; perms: Record<string, string>; from: Record<string, string> }) => {
       const fromOf = (key: string) => f.from[key] ?? '';
       if (Object.values(f.from).some((d) => d.trim() !== '' && !validDate(d.trim()))) throw new Error('a from-date is blank or YYYY-MM-DD');
       const hasFloor = f.floor.trim() !== '';
@@ -64,6 +67,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       const hasNumbering = f.numbering !== null;
       const hasEntry = f.entry !== null;
       const hasGrace = f.grace !== null;
+      const hasPot = f.pot !== null;
       const hasCap = f.cap !== null;
       const hasProofThreshold = f.proofThreshold !== null;
       const hasNoteThreshold = f.noteThreshold !== null;
@@ -71,7 +75,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       const hasGradeProof = typedGradeProof.length > 0;
       const typedPerms = PERM_ACTIONS.filter((a) => f.perms[a] !== undefined);
       const hasPerms = typedPerms.length > 0;
-      if (!hasFloor && !hasTerms && !hasGradeTerms && !hasGradeGrace && !hasLatePct && !hasPolicy && !hasNumbering && !hasEntry && !hasGrace && !hasCap && !hasProofThreshold && !hasNoteThreshold && !hasGradeProof && !hasPerms) return setClerkLimit(sheetId, f.limit, fromOf('clerk-limit'), user);
+      if (!hasFloor && !hasTerms && !hasGradeTerms && !hasGradeGrace && !hasLatePct && !hasPolicy && !hasNumbering && !hasEntry && !hasGrace && !hasPot && !hasCap && !hasProofThreshold && !hasNoteThreshold && !hasGradeProof && !hasPerms) return setClerkLimit(sheetId, f.limit, fromOf('clerk-limit'), user);
       // Refuse a malformed value before saving anything, so a refused save writes nothing.
       if (hasFloor && !/^\d+(\.\d{1,2})?$/.test(f.floor.trim())) throw new Error('a floor is 0.00 or more with up to two decimals');
       if (hasTerms && !/^\d{1,5}$/.test(f.terms.trim())) throw new Error('terms are a whole number of days, 0 or more');
@@ -82,6 +86,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       if (hasNumbering && f.numbering!.trim() !== '' && !validDate(f.numbering!.trim())) throw new Error('a period-numbering-from date is blank or YYYY-MM-DD');
       if (hasEntry && f.entry!.trim() !== '' && !validDate(f.entry!.trim())) throw new Error('an entry date is blank or YYYY-MM-DD');
       if (hasGrace && f.grace!.trim() !== '' && !/^\d{1,5}$/.test(f.grace!.trim())) throw new Error('grace days are blank or a whole number of days, 0 or more');
+      if (hasPot && f.pot!.trim() !== '' && !/^\d{1,12}(\.\d{1,2})?$/.test(f.pot!.trim())) throw new Error('a pot is blank or 0.00 or more with up to two decimals');
       if (hasCap && f.cap!.trim() !== '' && !/^\d{1,12}(\.\d{1,2})?$/.test(f.cap!.trim())) throw new Error('a cap is blank or 0.00 or more with up to two decimals');
       if (hasProofThreshold && f.proofThreshold!.trim() !== '' && !/^\d{1,12}(\.\d{1,2})?$/.test(f.proofThreshold!.trim())) throw new Error('a proof threshold is blank or 0.00 or more with up to two decimals');
       if (hasNoteThreshold && f.noteThreshold!.trim() !== '' && !/^\d{1,12}(\.\d{1,2})?$/.test(f.noteThreshold!.trim())) throw new Error('a note threshold is blank or 0.00 or more with up to two decimals');
@@ -97,6 +102,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       if (hasNumbering) saved = await setPeriodNumberingFrom(sheetId, f.numbering!, user);
       if (hasEntry) saved = await setEntryDate(sheetId, f.entry!, user);
       if (hasGrace) saved = await setGraceDays(sheetId, f.grace!, user);
+      if (hasPot) saved = await setPot(sheetId, f.pot!, user);
       if (hasCap) saved = await setCap(sheetId, f.cap!, fromOf('cap'), user);
       if (hasProofThreshold) saved = await setProofThreshold(sheetId, f.proofThreshold!, fromOf('proof-threshold'), user);
       if (hasNoteThreshold) saved = await setNoteThreshold(sheetId, f.noteThreshold!, fromOf('note-threshold'), user);
@@ -116,6 +122,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       setNumbering((v) => (v === f.numbering ? null : v));
       setEntry((v) => (v === f.entry ? null : v));
       setGrace((v) => (v === f.grace ? null : v));
+      setPotValue((v) => (v === f.pot ? null : v));
       setCapValue((v) => (v === f.cap ? null : v));
       setProofThresholdValue((v) => (v === f.proofThreshold ? null : v));
       setNoteThresholdValue((v) => (v === f.noteThreshold ? null : v));
@@ -124,6 +131,8 @@ function Settings({ sheetId }: { sheetId: string }) {
       setPermsValue((v) => Object.fromEntries(Object.entries(v).filter(([a, r]) => r !== f.perms[a])));
       // Every due may have moved (a late percent or terms move late charges); re-read the settings.
       await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
+      // The pot moves every balanced pool's cuts.
+      if (f.pot !== null) await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
     },
   });
 
@@ -134,7 +143,7 @@ function Settings({ sheetId }: { sheetId: string }) {
         data-testid="settings-form"
         onSubmit={(e) => {
           e.preventDefault();
-          const f = { limit, floor, terms, gradeTerms, gradeGrace, latePct, policy, numbering, entry, grace, cap, proofThreshold, noteThreshold, gradeProof, perms, from };
+          const f = { limit, floor, terms, gradeTerms, gradeGrace, latePct, policy, numbering, entry, grace, pot, cap, proofThreshold, noteThreshold, gradeProof, perms, from };
           const values = JSON.stringify(f);
           const prior = inFlight.current;
           if (prior && prior.values === values) return;
@@ -412,6 +421,24 @@ function Settings({ sheetId }: { sheetId: string }) {
           In force: <span data-testid="setting-grace-days-current">{settings.data?.graceDays == null ? '' : String(settings.data.graceDays)}</span>
         </span>{' '}
         <label>
+          Pot{' '}
+          <input
+            data-testid="setting-pot"
+            inputMode="decimal"
+            placeholder="blank: none"
+            value={pot ?? settings.data?.pot ?? ''}
+            onChange={(e) => {
+              setPotValue(e.target.value);
+              save.reset();
+            }}
+            // As the grace days: entering the field takes it into the next save; blank sets no pot.
+            onFocus={() => setPotValue((was) => (was === null ? settings.data?.pot ?? '' : was))}
+          />
+        </label>{' '}
+        <span>
+          In force: <span data-testid="setting-pot-current">{settings.data?.pot ?? ''}</span>
+        </span>{' '}
+        <label>
           Cap{' '}
           <input
             data-testid="setting-cap"
@@ -577,7 +604,7 @@ function Settings({ sheetId }: { sheetId: string }) {
           <span data-testid="settings-error" role="alert">
             A clerk limit is blank (no limit) or an amount of 0.00 or more with up to two decimals; a
             floor is an amount of 0.00 or more with up to two decimals; terms (the sheet's or a grade's) are a whole number of days, 0 or more; a late percent is 0.00 or more with up to two
-            decimals; a from-date is blank (the sheet's today) or a date YYYY-MM-DD; a policy date is blank (the sheet's today) or a date YYYY-MM-DD; period numbering from is blank (off) or a date YYYY-MM-DD; grace days are blank (off) or a whole number of days, 0 or more; a cap is blank (no cap) or an amount of 0.00 or more with up to two decimals; a proof threshold is blank (none) or an amount of 0.00 or more with up to two decimals; a permission is blank (the standing rule) or a comma separated list of clerk and steward.
+            decimals; a from-date is blank (the sheet's today) or a date YYYY-MM-DD; a policy date is blank (the sheet's today) or a date YYYY-MM-DD; period numbering from is blank (off) or a date YYYY-MM-DD; grace days are blank (off) or a whole number of days, 0 or more; a pot is blank (none) or an amount of 0.00 or more with up to two decimals; a cap is blank (no cap) or an amount of 0.00 or more with up to two decimals; a proof threshold is blank (none) or an amount of 0.00 or more with up to two decimals; a permission is blank (the standing rule) or a comma separated list of clerk and steward.
           </span>
         )}
       </form>

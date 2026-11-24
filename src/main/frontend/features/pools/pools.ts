@@ -5,7 +5,9 @@ import { sheetKey } from '../sheet/sheet';
 
 /** A person in a pool with their share percent (two decimals). A retired member's share counts
  *  0.00 toward the pool's total. */
-export type PoolMember = { id: number; personId: number; name: string; share: string; retired: boolean };
+export type PoolMember = { id: number; personId: number; name: string; share: string; retired: boolean;
+  /** Their cut of the sheet's pot, two decimals; null when the pool is unbalanced or there is no pot. */
+  cut: string | null };
 
 /** One of the sheet's pools: a unique trimmed name, its members, the total of their counted
  *  shares, and whether that total is exactly 100.00. */

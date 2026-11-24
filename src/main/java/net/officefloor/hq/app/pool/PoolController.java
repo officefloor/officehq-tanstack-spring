@@ -21,11 +21,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/sheets/{sheetId}/pools")
 public class PoolController {
 
-    /** A member: the person, their share and whether they are retired (their share then counts 0.00). */
-    public record MemberView(long id, long personId, String name, String share, boolean retired) {
+    /** A member: the person, their share, whether they are retired (their share then counts 0.00),
+     *  and their cut of the sheet's pot (null: none, the pool is unbalanced or there is no pot). */
+    public record MemberView(long id, long personId, String name, String share, boolean retired, String cut) {
         static MemberView of(PoolService.MemberLine m) {
             return new MemberView(m.member().getId(), m.person().getId(), m.person().getName(),
-                    m.member().getShare().toPlainString(), m.person().isRetired());
+                    m.member().getShare().toPlainString(), m.person().isRetired(),
+                    m.cut() == null ? null : m.cut().toPlainString());
         }
     }
 

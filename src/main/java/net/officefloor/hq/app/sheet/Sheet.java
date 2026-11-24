@@ -54,6 +54,7 @@ public class Sheet {
     public static final String PROOF_THRESHOLD = "proof-threshold";
     public static final String NOTE_THRESHOLD = "note-threshold";
     public static final String GRACE_DAYS = "grace-days";
+    public static final String POT = "pot";
 
     /** The actions the permission matrix covers. */
     public static final java.util.List<String> PERM_ACTIONS = java.util.List.of("open", "settle", "void", "reassign", "close", "reopen");
@@ -255,6 +256,13 @@ public class Sheet {
 
     /** The cap in force on the sheet's today: a person's due-total is at most it; null: no cap. */
     public BigDecimal getCap() { return amountOn(CAP, today, null); }
+
+    /** The pot (not dated): what a balanced pool splits among its members by share; null: none. */
+    public BigDecimal getPot() {
+        java.util.List<SheetSetting> recorded = history(POT);
+        String v = recorded.isEmpty() ? null : recorded.get(recorded.size() - 1).getValue();
+        return v == null ? null : new BigDecimal(v);
+    }
 
     /** The proof threshold in force on the date: a claim of that date whose due is above it needs a
      *  proof before it is settled or approved; null: none. */
