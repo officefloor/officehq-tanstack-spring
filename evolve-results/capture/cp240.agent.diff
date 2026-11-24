@@ -1,0 +1,231 @@
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 7b9be67..5a5c9a9 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -16,7 +16,7 @@ import { useLate, withLate } from '../terms/terms';
+ import type { Late } from '../terms/terms';
+ import { NA, PCT, capped, claimDue, countingFigure, hundredths, rateOnChain, ratesKey, showDue, showHundredths, trimmedSum, useCap, type Cap, useFloor, useRateChain, useRateOn, useRates } from './rates';
+ import type { FloorOn } from './rates';
+-import type { Rate, RateOn } from './rates';
++import type { Rate, RateOn, Rounding, RoundsBy } from './rates';
+ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { useShowsColumn } from '../columns/columns';
+ 
+@@ -309,9 +309,41 @@ export function sharePart(due: bigint, share: string): bigint {
+   return neg ? -q : q;
+ }
+ 
++/** Round a whole number divided by a power-of-ten divisor, the given way (symmetric about zero). */
++function roundDiv(n: bigint, d: bigint, rounding: Rounding): bigint {
++  const a = n < 0n ? -n : n;
++  let q = a / d;
++  const r = a % d;
++  if (r * 2n > d || (r * 2n === d && (rounding === 'up' || q % 2n === 1n))) q += 1n;
++  return n < 0n ? -q : q;
++}
++
++/** Each holder's part of a shared claim (hundredths), by person id, in the order shared. A settled
++ *  claim keeps its parts as frozen: each holder's part of its frozen figure (`figure`). Otherwise a
++ *  holder's part is the claim's amount times their share / 100, times the rate of the holder's own
++ *  grade in force on the claim's date, / 100, rounded like the claim; null when their grade has no
++ *  rate there (the part is 0.00, and no figure of theirs). */
++export function holderParts(c: Claim, figure: bigint, people: Person[], rate: RateOn,
++  roundsBy: RoundsBy): Map<number, bigint | null> {
++  const out = new Map<number, bigint | null>();
++  for (const h of c.shares ?? []) {
++    if (c.settledDue !== null) {
++      out.set(h.personId, sharePart(figure, h.share));
++      continue;
++    }
++    const holder = people.find((p) => p.id === h.personId);
++    const pct = holder ? rate(gradeOn(holder, c.date), c.date, c) : undefined;
++    // hundredths × hundredths × hundredths, / 100 twice for the percents: back to hundredths by / 10^8.
++    out.set(h.personId, pct === undefined ? null
++      : roundDiv(hundredths(c.amount) * hundredths(h.share) * hundredths(pct), 100000000n, roundsBy(c)));
++  }
++  return out;
++}
++
+ /** The figures (with late charges) a person counts, each with its claim: of their own claims that
+  *  count, the due less the parts of the people it is shared with; of the claims shared with them
+- *  that count for their own person, their part. A claim with no figure adds nothing. */
++ *  that count for their own person, their part (see `holderParts`). A claim with no figure, or a
++ *  part with no rate, adds nothing. */
+ export function personParts(person: Person, claims: Claim[], people: Person[], rate: RateOn, floor: FloorOn,
+   late: Late): { claim: Claim; figure: bigint }[] {
+   const out: { claim: Claim; figure: bigint }[] = [];
+@@ -321,7 +353,11 @@ export function personParts(person: Person, claims: Claim[], people: Person[], r
+       if (!countsFor(c, person)) continue;
+       const figure = withLate(c, countingFigure(c, person, rate, late.roundsBy), late, floor);
+       if (figure === null) continue;
+-      out.push({ claim: c, figure: shares.reduce((own, h) => own - sharePart(figure, h.share), figure) });
++      let own = figure;
++      for (const part of holderParts(c, figure, people, rate, late.roundsBy).values()) {
++        if (part !== null) own -= part;
++      }
++      out.push({ claim: c, figure: own });
+       continue;
+     }
+     const held = shares.find((h) => h.personId === person.id);
+@@ -330,7 +366,9 @@ export function personParts(person: Person, claims: Claim[], people: Person[], r
+     if (!owner || !countsFor(c, owner)) continue;
+     const figure = withLate(c, countingFigure(c, owner, rate, late.roundsBy), late, floor);
+     if (figure === null) continue;
+-    out.push({ claim: c, figure: sharePart(figure, held.share) });
++    const part = holderParts(c, figure, people, rate, late.roundsBy).get(person.id);
++    if (part === null || part === undefined) continue;
++    out.push({ claim: c, figure: part });
+   }
+   return out;
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index c65ee51..a08a0b8 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -210,11 +210,35 @@ public class Claim {
+         return due.multiply(share).divide(BigDecimal.valueOf(100)).setScale(2, java.math.RoundingMode.HALF_EVEN);
+     }
+ 
+-    /** The part of a due its own person keeps: the due less every holder's part. */
+-    public BigDecimal ownPart(BigDecimal due) {
+-        BigDecimal own = due;
++    /**
++     * Each holder's part of the claim (by person id, in the order shared). A settled claim keeps its
++     * parts as frozen: each holder's part of its frozen due ({@link #partOf}). Otherwise a holder's
++     * part is the claim's amount times their share / 100, times the rate of the holder's own grade
++     * in force on the claim's date ({@code holderRate}), / 100, rounded {@code rounding}; null when
++     * their grade has no rate (the part is then 0.00, and no figure of theirs).
++     */
++    public java.util.Map<Long, BigDecimal> parts(BigDecimal due,
++            java.util.function.Function<Long, java.util.Optional<net.officefloor.hq.app.rate.Rate>> holderRate,
++            java.math.RoundingMode rounding) {
++        java.util.Map<Long, BigDecimal> out = new java.util.LinkedHashMap<>();
+         for (Share s : getShareList()) {
+-            own = own.subtract(partOf(due, s.share()));
++            if (settledDue != null) {
++                out.put(s.personId(), partOf(due, s.share()));
++            } else {
++                BigDecimal held = amount.multiply(s.share()).movePointLeft(2);
++                out.put(s.personId(), holderRate.apply(s.personId()).map(r -> r.dueOn(held, rounding)).orElse(null));
++            }
++        }
++        return out;
++    }
++
++    /** The part of a due its own person keeps: the due less every holder's part (see {@link #parts}). */
++    public static BigDecimal ownPart(BigDecimal due, java.util.Map<Long, BigDecimal> parts) {
++        BigDecimal own = due;
++        for (BigDecimal part : parts.values()) {
++            if (part != null) {
++                own = own.subtract(part);
++            }
+         }
+         return own;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 8015f9a..cb9f165 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -155,6 +155,11 @@ public class RollupService {
+         // counts for its own person, and of a SETTLED one that corrects nothing (the score's figure).
+         Map<Long, BigDecimal> heldDue = new java.util.HashMap<>();
+         Map<Long, BigDecimal> heldSettled = new java.util.HashMap<>();
++        Map<Claim, Map<Long, BigDecimal>> partsOf = new java.util.IdentityHashMap<>();
++        Map<Long, Person> peopleById = new java.util.HashMap<>();
++        for (Person p : sheetPeople) {
++            peopleById.put(p.getId(), p);
++        }
+         for (Person p : sheetPeople) {
+             for (Claim c : byPerson.getOrDefault(p.getId(), List.of())) {
+                 if (c.getShareList().isEmpty() || c.isDeferredOn(today) || !p.counts(c, today)) {
+@@ -166,11 +171,17 @@ public class RollupService {
+                     continue;
+                 }
+                 BigDecimal withLate = dueOf(sheet, c, p.gradeOn(c.getDate()), figure);
+-                for (Claim.Share h : c.getShareList()) {
+-                    BigDecimal part = Claim.partOf(withLate, h.share());
+-                    heldDue.merge(h.personId(), part, BigDecimal::add);
++                Map<Long, BigDecimal> parts = c.parts(withLate, holderRate(sheetRates, peopleById, c),
++                        rounding(sheet, c, all));
++                partsOf.put(c, parts);
++                for (Map.Entry<Long, BigDecimal> h : parts.entrySet()) {
++                    BigDecimal part = h.getValue();
++                    if (part == null) {
++                        continue;
++                    }
++                    heldDue.merge(h.getKey(), part, BigDecimal::add);
+                     if (c.getStatus() == ClaimStatus.SETTLED && c.getCorrects() == null) {
+-                        heldSettled.merge(h.personId(), part, BigDecimal::add);
++                        heldSettled.merge(h.getKey(), part, BigDecimal::add);
+                     }
+                 }
+             }
+@@ -200,7 +211,7 @@ public class RollupService {
+                 if (figure != null) {
+                     BigDecimal withLate = dueOf(sheet, c, p.gradeOn(c.getDate()), figure);
+                     // A shared claim's own person counts its due less its holders' parts.
+-                    BigDecimal own = c.ownPart(withLate);
++                    BigDecimal own = Claim.ownPart(withLate, partsOf.getOrDefault(c, Map.of()));
+                     due = due.add(own);
+                     anyFigure = true;
+                     // The score's settled figure leaves out corrections.
+@@ -478,6 +489,17 @@ public class RollupService {
+         return Sheet.START_FLOOR.setScale(2);
+     }
+ 
++    /** The rate of each holder of a claim, by person id: their own grade's on the claim's date, as
++     *  it applies to the claim; none for a person not on the sheet. */
++    public static java.util.function.Function<Long, Optional<Rate>> holderRate(List<List<Rate>> sheetRates,
++            Map<Long, Person> peopleById, Claim c) {
++        return id -> {
++            Person holder = peopleById.get(id);
++            return holder == null ? Optional.empty()
++                    : net.officefloor.hq.app.rate.RateChain.forClaim(sheetRates, holder.gradeOn(c.getDate()), c);
++        };
++    }
++
+     private static Optional<Rate> inForce(List<List<Rate>> sheetRates, String grade, LocalDate day) {
+         return net.officefloor.hq.app.rate.RateChain.inForce(sheetRates, grade, day);
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index 6348d4c..9b35d35 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -170,6 +170,12 @@ public class StatementService {
+         return saved;
+     }
+ 
++    /** The rate of each holder of a claim, by person id: their own grade's on the claim's date. */
++    private java.util.function.Function<Long, Optional<Rate>> holderRate(String sheetId, Claim c) {
++        return id -> people.findByIdAndSheetId(id, sheetId)
++                .flatMap(h -> rates.forClaim(sheetId, h.gradeOn(c.getDate()), c));
++    }
++
+     private Statement takeNow(String sheetId, String user, long personId) {
+         // Statements and status changes on a sheet take turns, so the claims are read as they stand.
+         sheets.lock(sheetId, user);
+@@ -200,7 +206,8 @@ public class StatementService {
+             counted++;
+             if (figure != null) {
+                 // A shared claim's own person counts its due less its holders' parts.
+-                total = total.add(c.ownPart(due));
++                total = total.add(Claim.ownPart(due, c.parts(due, holderRate(sheetId, c),
++                        RollupService.rounding(Optional.of(sheet), c, personClaims))));
+                 anyFigure = true;
+             }
+         }
+@@ -219,8 +226,12 @@ public class StatementService {
+             String grade = owner.get().gradeOn(c.getDate());
+             BigDecimal figure = figure(c, rates.forClaim(sheetId, grade, c), RollupService.rounding(Optional.of(sheet), c, all));
+             if (figure != null) {
+-                total = total.add(Claim.partOf(sheet.dueOf(c, grade, figure), held.get().share()));
+-                anyFigure = true;
++                BigDecimal part = c.parts(sheet.dueOf(c, grade, figure), holderRate(sheetId, c),
++                        RollupService.rounding(Optional.of(sheet), c, all)).get(personId);
++                if (part != null) {
++                    total = total.add(part);
++                    anyFigure = true;
++                }
+             }
+         }
+         BigDecimal dueTotal = rate.isEmpty() && !anyFigure ? null : sheet.capped(total, poolViews.cutTotals(sheetId, null).get(personId));
