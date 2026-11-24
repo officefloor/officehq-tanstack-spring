@@ -1,4 +1,5 @@
 import { Fig } from '../locale/locale';
+import { ColumnChooser, useShowsColumn } from '../columns/columns';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError } from '../../api/http';
@@ -43,6 +44,7 @@ const EMPTY: PersonInput = { name: '', grade: 'A', gradeFrom: '', terms: '', con
 // The people on the sheet: one form adds a person, or, with a person's editor open, saves their
 // changes. The list shows everyone by their position in it (a new person goes to the end).
 function People({ sheetId }: { sheetId: string }) {
+  const shows = useShowsColumn();
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
   const people = usePeople(sheetId);
@@ -300,6 +302,7 @@ function People({ sheetId }: { sheetId: string }) {
       <BulkRedate sheetId={sheetId} selected={selectedClaims} onDone={() => setSelectedClaims(new Set())} />
       <BulkGrade sheetId={sheetId} selected={selectedPeople} onDone={() => setSelectedPeople(new Set())} />
       <BulkRetire sheetId={sheetId} selected={selectedPeople} onDone={() => setSelectedPeople(new Set())} />
+      <ColumnChooser />
       <table data-testid="people-list">
         <thead>
           <tr>
@@ -307,33 +310,33 @@ function People({ sheetId }: { sheetId: string }) {
             <th>Name</th>
             <th>From sheet</th>
             <th>Grade</th>
-            <th>Terms</th>
-            <th>Contact</th>
+            {shows('terms') && <th>Terms</th>}
+            {shows('contact') && <th>Contact</th>}
             <th>Tags</th>
             <th>Aliases</th>
             <th>Clashing</th>
-            <th>Claimed</th>
-            <th>Due total</th>
+            {shows('claimed') && <th>Claimed</th>}
+            {shows('due-total') && <th>Due total</th>}
             {periods.map((pd) => (
               <th key={pd.id}>Due {pd.name}</th>
             ))}
             <th>Cut total</th>
             <th>Settled total</th>
             <th>Open total</th>
-            <th>Excess</th>
+            {shows('excess') && <th>Excess</th>}
             <th>Aged 0–30</th>
             <th>Aged 31–60</th>
             <th>Aged 61+</th>
-            <th>Overdue</th>
-            <th>Overdue total</th>
-            <th>Retired</th>
+            {shows('overdue-count') && <th>Overdue</th>}
+            {shows('overdue-total') && <th>Overdue total</th>}
+            {shows('retired') && <th>Retired</th>}
             <th>Retired from</th>
             <th>Past retirements</th>
             <th>Snapshots</th>
             <th>Active</th>
             <th>Hold</th>
             <th>Patrons</th>
-            <th>Backing</th>
+            {shows('backing') && <th>Backing</th>}
             <th>Watched</th>
             <th />
             <th>Retire</th>
@@ -370,16 +373,16 @@ function People({ sheetId }: { sheetId: string }) {
               <td>
                 <PersonInlineGrade sheetId={sheetId} person={p} shown={shownGrade(p)} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
               </td>
-              <td data-testid="person-terms">{showTerms(p)}</td>
-              <td data-testid="person-contact">{showContact(p)}</td>
+              {shows('terms') && <td data-testid="person-terms">{showTerms(p)}</td>}
+              {shows('contact') && <td data-testid="person-contact">{showContact(p)}</td>}
               <td data-testid="person-tags">{showTags(p)}</td>
               <td>
-                <span data-testid="person-aliases">{showAliases(p)}</span>{' '}
+                {shows('aliases') && <span data-testid="person-aliases">{showAliases(p)}</span>}{' '}
                 <PersonAliasAdd sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
               </td>
               <td data-testid="person-clashing">{p.clashing ? 'yes' : 'no'}</td>
-              <td data-testid="person-claimed"><Fig v={claimed(live)} /></td>
-              <td data-testid="person-due-total"><Fig v={showDue(dueById.get(p.id))} /></td>
+              {shows('claimed') && <td data-testid="person-claimed"><Fig v={claimed(live)} /></td>}
+              {shows('due-total') && <td data-testid="person-due-total"><Fig v={showDue(dueById.get(p.id))} /></td>}
               {periods.map((pd) => (
                 <td key={pd.id} data-testid={`person-period-${pd.name}-due-total`}>
                   <Fig v={fromCents(personPeriodDueCents(pd, p, own, rates, floor, lateTerms, today))} />
@@ -388,13 +391,13 @@ function People({ sheetId }: { sheetId: string }) {
               <td data-testid="person-cut-total"><Fig v={fromCents(personCutCents(pools, p.id))} /></td>
               <td data-testid="person-settled-total"><Fig v={fromCents(split.settled)} /></td>
               <td data-testid="person-open-total"><Fig v={fromCents(split.open)} /></td>
-              <td data-testid="person-excess"><Fig v={fromCents(excessById.get(p.id) ?? 0n)} /></td>
+              {shows('excess') && <td data-testid="person-excess"><Fig v={fromCents(excessById.get(p.id) ?? 0n)} /></td>}
               <td data-testid="person-aged-0-30"><Fig v={fromCents(aged[0])} /></td>
               <td data-testid="person-aged-31-60"><Fig v={fromCents(aged[1])} /></td>
               <td data-testid="person-aged-61"><Fig v={fromCents(aged[2])} /></td>
-              <td data-testid="person-overdue-count">{late.count}</td>
-              <td data-testid="person-overdue-total"><Fig v={fromCents(late.cents)} /></td>
-              <td data-testid="person-retired">{p.retired ? 'yes' : 'no'}</td>
+              {shows('overdue-count') && <td data-testid="person-overdue-count">{late.count}</td>}
+              {shows('overdue-total') && <td data-testid="person-overdue-total"><Fig v={fromCents(late.cents)} /></td>}
+              {shows('retired') && <td data-testid="person-retired">{p.retired ? 'yes' : 'no'}</td>}
               <td data-testid="person-retired-from">{p.retiredFrom ?? ''}</td>
               <td>
                 {(p.retirements ?? []).map((r, i) => (
@@ -411,18 +414,22 @@ function People({ sheetId }: { sheetId: string }) {
                 <PersonHold sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
               </td>
               <td>
-                <span data-testid="person-patrons">
+                {shows('patrons') && (
+<span data-testid="person-patrons">
                   {patronShares(p)
                     .map((s) => ({ name: nameById.get(s.patronId) ?? '', share: s.share }))
                     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
                     .map((s) => `${s.name} ${fromCents(s.share)}`)
                     .join(', ')}
-                </span>{' '}
+                </span>
+                )}{' '}
                 <PersonPatronAdd sheetId={sheetId} person={p} people={people.data ?? []} />
               </td>
-              <td data-testid="person-backing">
-                <Fig v={fromCents(backingCents(p, claims.data ?? [], today))} />
-              </td>
+              {shows('backing') && (
+                <td data-testid="person-backing">
+                  <Fig v={fromCents(backingCents(p, claims.data ?? [], today))} />
+                </td>
+              )}
               <td>
                 <PersonMove sheetId={sheetId} person={p} lastAction={lastAction[p.id]} onAction={(k) => takeAction(p.id, k)} />
               </td>
@@ -1421,6 +1428,7 @@ function PersonPatronAdd({ sheetId, person: p, people }: { sheetId: string; pers
 // their holds. While a hold covers a claim's date, their OPEN claims not bound by a statement count
 // in no live total; a hold ends on its to-date, so there is no release.
 function PersonHold({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
+  const shows = useShowsColumn();
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
   const [from, setFrom] = useState('');
@@ -1435,7 +1443,7 @@ function PersonHold({ sheetId, person: p, lastAction, onAction }: { sheetId: str
   });
   return (
     <>
-      <span data-testid="person-hold">{p.held ? 'yes' : 'no'}</span>
+      {shows('hold') && <span data-testid="person-hold">{p.held ? 'yes' : 'no'}</span>}
       <ul>
         {p.holds.map((h, i) => (
           <li key={i} data-testid="person-hold-line">
@@ -1486,6 +1494,7 @@ function PersonHold({ sheetId, person: p, lastAction, onAction }: { sheetId: str
 // takes the next one (recording their due-total and binding their counting claims to their figures),
 // and the button that cancels the last one (a steward only: the claims it bound are live again).
 function PersonStatement({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
+  const shows = useShowsColumn();
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
   // The date the next statement is taken as of (blank: now).
@@ -1515,13 +1524,16 @@ function PersonStatement({ sheetId, person: p, lastAction, onAction }: { sheetId
   });
   return (
     <>
-      Taken <span data-testid="person-statement-count">{p.statementCount}</span>
-      {', last '}
-      <span data-testid="person-stated-total">
-        <Fig v={p.statementCount === 0 ? '' : (p.statedTotal ?? 'n/a')} />
-      </span>
-      {' on '}
-      <span data-testid="person-statement-date">{p.statementDate ?? ''}</span>{' '}
+      {shows('statement-count') && <>Taken <span data-testid="person-statement-count">{p.statementCount}</span>{' '}</>}
+      {shows('stated-total') && (
+        <>
+          {'last '}
+          <span data-testid="person-stated-total">
+            <Fig v={p.statementCount === 0 ? '' : (p.statedTotal ?? 'n/a')} />
+          </span>{' '}
+        </>
+      )}
+      {shows('statement-date') && <>on <span data-testid="person-statement-date">{p.statementDate ?? ''}</span>{' '}</>}
       <input
         data-testid="person-statement-asof"
         placeholder="as of yyyy-mm-dd (blank: now)"
