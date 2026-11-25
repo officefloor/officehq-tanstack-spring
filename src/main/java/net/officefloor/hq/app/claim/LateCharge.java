@@ -1,7 +1,6 @@
 package net.officefloor.hq.app.claim;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import net.officefloor.hq.app.sheet.Sheet;
@@ -9,7 +8,7 @@ import net.officefloor.hq.app.sheet.Sheet;
 /**
  * The late charge on an overdue claim (OPEN, its due-by, its date plus the sheet's terms, before
  * the sheet's today): the sheet's late percent of the claim's figure for every full 30 days it is
- * overdue, rounded half to even to two decimals like a due. It is never bound by a statement (it
+ * overdue, rounded to two decimals like a due (see {@link Rounding}). It is never bound by a statement (it
  * keeps following the sheet's today); settling freezes it into the settled figure. A correction
  * (a negative amount) never carries one.
  */
@@ -30,7 +29,7 @@ public final class LateCharge {
             return zero;
         }
         return figure.multiply(sheet.getLatePct()).multiply(BigDecimal.valueOf(periods))
-                .movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN);
+                .movePointLeft(2).setScale(2, Rounding.modeFor(sheet, claim.getDate()));
     }
 
     /** The figure with its late charge on top; none stays none. */

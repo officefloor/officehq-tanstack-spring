@@ -163,11 +163,20 @@ public class ClaimService {
         if (claim.isStated()) {
             return claim.getStatedDue();
         }
-        BigDecimal floor = sheets.get(claim.getSheetId()).getFloor();
+        var sheet = sheets.get(claim.getSheetId());
+        BigDecimal floor = sheet.getFloor();
+        RoundingMode mode = Rounding.modeFor(sheet, Rounding.dateOf(claim, claims));
         return rates.inForce(claim.getSheetId(), person.gradeOn(claim.getDate()), claim.getDate())
                 .map(Rate::getPct)
-                .map(pct -> claim.isCorrection() ? due(claim.getAmount(), pct) : due(claim.getAmount(), pct).max(floor))
+                .map(pct -> claim.isCorrection() ? Rounding.due(claim.getAmount(), pct, mode)
+                        : Rounding.due(claim.getAmount(), pct, mode).max(floor))
                 .orElse(null);
+    }
+
+    /** The date a claim's rounding follows: its own, or for a correction the corrected claim's. */
+    @Transactional(readOnly = true)
+    public LocalDate roundsOn(Claim claim) {
+        return Rounding.dateOf(claim, claims);
     }
 
     /**
@@ -238,11 +247,6 @@ public class ClaimService {
                 + " amount=" + claim.getAmount().toPlainString()
                 + " date=" + claim.getDate()
                 + (claim.getNumber() != null ? " number=" + claim.getNumber() : "");
-    }
-
-    /** The amount times a percent rate, rounded half to even to two decimals (as the screen works it out). */
-    private static BigDecimal due(BigDecimal amount, BigDecimal pct) {
-        return amount.multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN);
     }
 
     private LocalDate dateOrToday(String sheetId, LocalDate date) {

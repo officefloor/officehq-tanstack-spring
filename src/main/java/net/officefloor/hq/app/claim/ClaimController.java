@@ -8,7 +8,9 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -43,18 +45,19 @@ public class ClaimController {
     /**
      * A claim; {@code settledDue} is the due fixed when it was settled (null when not fixed);
      * {@code stated} whether the person's last statement bound it, to {@code statedDue}; {@code corrects}
-     * the number of the claim a correction corrects.
+     * the number of the claim a correction corrects; {@code roundsOn} the date its rounding follows (its
+     * own, or for a correction the date of the claim it corrects).
      */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
                             Long number, String settledDue, String openedBy, boolean stated, String statedDue,
-                            Long corrects) {
-        public static ClaimView of(Claim c) {
+                            Long corrects, LocalDate roundsOn) {
+        public static ClaimView of(Claim c, LocalDate roundsOn) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(),
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().toPlainString(),
-                    c.getCorrects());
+                    c.getCorrects(), roundsOn);
         }
     }
 
@@ -66,14 +69,27 @@ public class ClaimController {
 
     @GetMapping("/claims")
     public List<ClaimView> list(@PathVariable String sheetId) {
-        return service.list(sheetId).stream().map(ClaimView::of).toList();
+        List<Claim> all = service.list(sheetId);
+        Map<String, LocalDate> dates = new HashMap<>();
+        for (Claim c : all) {
+            if (c.getNumber() != null) {
+                dates.put(c.getPersonId() + "#" + c.getNumber(), c.getDate());
+            }
+        }
+        return all.stream().map(c -> ClaimView.of(c, c.isCorrection() && c.getCorrects() != null
+                ? dates.getOrDefault(c.getPersonId() + "#" + c.getCorrects(), c.getDate())
+                : c.getDate())).toList();
+    }
+
+    private ClaimView view(Claim c) {
+        return ClaimView.of(c, service.roundsOn(c));
     }
 
     @PostMapping("/people/{personId}/claims")
     @ResponseStatus(HttpStatus.CREATED)
     public ClaimView add(@PathVariable String sheetId, @PathVariable Long personId,
                          @Valid @RequestBody ClaimForm form) {
-        return ClaimView.of(service.add(sheetId, form.user(), personId, form.amount(), form.date(), form.note(),
+        return view(service.add(sheetId, form.user(), personId, form.amount(), form.date(), form.note(),
                 form.corrects()));
     }
 
@@ -81,25 +97,25 @@ public class ClaimController {
     @PutMapping("/claims/{id}")
     public ClaimView edit(@PathVariable String sheetId, @PathVariable Long id,
                           @Valid @RequestBody ClaimForm form) {
-        return ClaimView.of(service.edit(sheetId, form.user(), id, form.amount(), form.date(), form.note(),
+        return view(service.edit(sheetId, form.user(), id, form.amount(), form.date(), form.note(),
                 form.corrects()));
     }
 
     /** Opens a DRAFT claim; any other status is refused (409). */
     @PostMapping("/claims/{id}/open")
     public ClaimView open(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
-        return ClaimView.of(service.changeStatus(sheetId, form.user(), id, ClaimStatus.OPEN));
+        return view(service.changeStatus(sheetId, form.user(), id, ClaimStatus.OPEN));
     }
 
     /** Settles an OPEN claim; any other status is refused (409), as is the user who opened it (403). */
     @PostMapping("/claims/{id}/settle")
     public ClaimView settle(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
-        return ClaimView.of(service.changeStatus(sheetId, form.user(), id, ClaimStatus.SETTLED));
+        return view(service.changeStatus(sheetId, form.user(), id, ClaimStatus.SETTLED));
     }
 
     /** Voids a DRAFT or OPEN claim; a SETTLED or VOID one is refused (409). */
     @PostMapping("/claims/{id}/void")
     public ClaimView voidClaim(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
-        return ClaimView.of(service.changeStatus(sheetId, form.user(), id, ClaimStatus.VOID));
+        return view(service.changeStatus(sheetId, form.user(), id, ClaimStatus.VOID));
     }
 }

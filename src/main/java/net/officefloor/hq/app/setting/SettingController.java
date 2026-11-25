@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Set;
 import net.officefloor.hq.app.sheet.Sheet;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,6 +29,7 @@ public class SettingController {
     static final String FLOOR = "floor";
     static final String TERMS = "terms";
     static final String LATE_PCT = "late-pct";
+    static final String POLICY_DATE = "policy-date";
 
     /**
      * The settings as the form submits them. {@code keys} names the settings to save (when absent,
@@ -41,6 +43,7 @@ public class SettingController {
             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal floor,
             @Min(0) @Max(36500) Integer terms,
             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal latePct,
+            LocalDate policyDate,
             Set<@NotBlank String> keys,
             @NotBlank @Size(max = 100) String user) {
 
@@ -48,9 +51,9 @@ public class SettingController {
             return keys == null ? Set.of(CLERK_LIMIT) : keys;
         }
 
-        @AssertTrue(message = "only clerk-limit, floor, terms and late-pct can be saved")
+        @AssertTrue(message = "only clerk-limit, floor, terms, late-pct and policy-date can be saved")
         public boolean isKnownKeys() {
-            return Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT).containsAll(saved());
+            return Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, POLICY_DATE).containsAll(saved());
         }
 
         @AssertTrue(message = "a saved late percent needs a value")
@@ -69,14 +72,18 @@ public class SettingController {
         }
     }
 
-    /** The settings; {@code clerkLimit} is null when there is no limit. */
-    public record SettingsView(String clerkLimit, String floor, int terms, String latePct) {
+    /**
+     * The settings; {@code clerkLimit} is null when there is no limit, {@code policyDate} null when
+     * none is set (the sheet's today is the policy date).
+     */
+    public record SettingsView(String clerkLimit, String floor, int terms, String latePct, LocalDate policyDate) {
         static SettingsView of(Sheet sheet) {
             return new SettingsView(
                     sheet.getClerkLimit() == null ? null : sheet.getClerkLimit().toPlainString(),
                     sheet.getFloor().toPlainString(),
                     sheet.getTerms(),
-                    sheet.getLatePct().toPlainString());
+                    sheet.getLatePct().toPlainString(),
+                    sheet.getPolicyDate());
         }
     }
 
@@ -96,6 +103,7 @@ public class SettingController {
         Set<String> keys = form.saved();
         return SettingsView.of(service.save(sheetId, form.user(), new SettingService.SettingsChange(
                 keys.contains(CLERK_LIMIT), form.clerkLimit(), keys.contains(FLOOR), form.floor(),
-                keys.contains(TERMS), form.terms(), keys.contains(LATE_PCT), form.latePct())));
+                keys.contains(TERMS), form.terms(), keys.contains(LATE_PCT), form.latePct(),
+                keys.contains(POLICY_DATE), form.policyDate())));
     }
 }

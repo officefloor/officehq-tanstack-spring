@@ -41,7 +41,9 @@ public class QuickAddController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ClaimView add(@PathVariable String sheetId, @Valid @RequestBody QuickAddForm form) {
-        return ClaimView.of(service.add(sheetId, form.user(), form.name(), form.amount()));
+        // A quick-added claim is never a correction: it rounds by its own date.
+        var claim = service.add(sheetId, form.user(), form.name(), form.amount());
+        return ClaimView.of(claim, claim.getDate());
     }
 
     /** A new person that lost a race for its name to another user's add is refused like a duplicate name. */

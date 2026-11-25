@@ -9,7 +9,11 @@ import { hundredths } from '../rates/useRates';
  * days (a claim's due-by is its date plus them); the late percent (an overdue claim's due gains it,
  * of its figure, per full 30 days overdue) is a two-decimal string.
  */
-export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string };
+export type Settings = {
+  clerkLimit: string | null; floor: string; terms: number; latePct: string;
+  /** The rounding policy date (yyyy-mm-dd); null: none set, the sheet's today is the policy date. */
+  policyDate: string | null;
+};
 
 export const settingsKey = (sheetId: string) => ['sheet', sheetId, 'settings'] as const;
 
@@ -44,9 +48,15 @@ export function useLatePct(sheetId: string): bigint {
   return hundredths(useSettings(sheetId).data?.latePct ?? DEFAULT_LATE_PCT);
 }
 
-/** What a claim's late charge depends on: the sheet's terms, today and late percent. */
+/** The sheet's rounding policy date; undefined when none is set (its today is the policy date). */
+export function usePolicyDate(sheetId: string): string | undefined {
+  return useSettings(sheetId).data?.policyDate ?? undefined;
+}
+
+/** What a claim's late charge and rounding depend on: the sheet's terms, today, late percent and policy date. */
 export function useLate(sheetId: string, today: string | undefined) {
   const terms = useTerms(sheetId);
   const pct = useLatePct(sheetId);
-  return useMemo(() => ({ terms, today, pct }), [terms, today, pct]);
+  const policyDate = usePolicyDate(sheetId);
+  return useMemo(() => ({ terms, today, pct, policyDate }), [terms, today, pct, policyDate]);
 }

@@ -49,22 +49,28 @@ export function showHundredths(n: bigint): string {
 }
 
 /**
- * An amount (in hundredths) times a rate (percent, in hundredths), divided by 100, rounded half to
- * even (a half rounds to the even hundredth: 1.025 to 1.02, 1.035 to 1.04).
+ * How a figure rounds a half: 'even' to the even hundredth (1.025 to 1.02, 1.035 to 1.04), 'up'
+ * away from zero (1.025 to 1.03).
  */
-export function dueOf(amount: bigint, pct: bigint): bigint {
+export type HalfRounding = 'even' | 'up';
+
+/**
+ * An amount (in hundredths) times a rate (percent, in hundredths), divided by 100, rounded to the
+ * hundredth, a half as `half` says (half to even unless told otherwise).
+ */
+export function dueOf(amount: bigint, pct: bigint, half: HalfRounding = 'even'): bigint {
   const exact = amount * pct;              // in units of 1/10000 of a hundredth
   const neg = exact < 0n;
   const abs = neg ? -exact : exact;
   let rounded = abs / 10000n;
   const rest = abs % 10000n;
-  if (rest > 5000n || (rest === 5000n && rounded % 2n === 1n)) rounded += 1n;
+  if (rest > 5000n || (rest === 5000n && (half === 'up' || rounded % 2n === 1n))) rounded += 1n;
   return neg ? -rounded : rounded;
 }
 
 /** The live due (in hundredths) on an amount at a rate: at least the sheet's floor. */
-export function liveDueOf(amount: bigint, pct: bigint, floor: bigint): bigint {
-  const d = dueOf(amount, pct);
+export function liveDueOf(amount: bigint, pct: bigint, floor: bigint, half: HalfRounding = 'even'): bigint {
+  const d = dueOf(amount, pct, half);
   return d < floor ? floor : d;
 }
 

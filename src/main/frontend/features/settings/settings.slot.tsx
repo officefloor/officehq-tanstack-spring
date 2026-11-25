@@ -6,10 +6,11 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 import { settingsKey, useSettings } from './useSettings';
 import type { Settings } from './useSettings';
 
-type Key = 'clerk-limit' | 'floor' | 'terms' | 'late-pct';
+type Key = 'clerk-limit' | 'floor' | 'terms' | 'late-pct' | 'policy-date';
 
 type SaveBody = {
-  clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; keys: Key[]; user: string;
+  clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null;
+  policyDate: string | null; keys: Key[]; user: string;
 };
 
 /**
@@ -22,6 +23,9 @@ type SaveBody = {
  *   whose due-by is before the sheet's today is overdue.
  * - the late percent (starts at 0.00): an overdue claim's due gains this percent of its figure for
  *   every full 30 days it is overdue.
+ * - the policy date (blank: the sheet's today): a claim dated before it rounds its live figures
+ *   half up, one dated on or after it half to even (a correction by the date of the claim it
+ *   corrects). Settled and stated figures are left as they are.
  * Each field starts at the value in force; Save settings saves the fields that were typed in
  * (even when typed to the same value), and leaves the others as they are. A value below 0.00 or
  * with more than two decimals, a blank floor, or terms that are not a whole number of days (0 or
@@ -66,6 +70,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     floor: d.floor?.trim() || null,
     terms: d.terms?.trim() || null,
     latePct: d['late-pct']?.trim() || null,
+    policyDate: d['policy-date']?.trim() || null,
     keys: (Object.keys(d) as Key[]).filter((k) => d[k] !== undefined),
     user,
   });
@@ -75,13 +80,14 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     floor: settings.data?.floor ?? '',
     terms: settings.data === undefined ? '' : String(settings.data.terms),
     'late-pct': settings.data?.latePct ?? '',
+    'policy-date': settings.data?.policyDate ?? '',
   };
   const type = (key: Key) => (e: { currentTarget: HTMLInputElement }) => {
     const value = e.currentTarget.value;
     setDrafts((d) => ({ ...d, [key]: value }));
     save.reset();
   };
-  const field = (key: Key, placeholder: string, inputMode: 'decimal' | 'numeric' = 'decimal') => (
+  const field = (key: Key, placeholder: string, inputMode: 'decimal' | 'numeric' | 'text' = 'decimal') => (
     <input
       data-testid={`setting-${key}`}
       placeholder={placeholder}
@@ -119,6 +125,8 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         {field('terms', '14', 'numeric')}{' '}
         Late percent: <strong data-testid="setting-late-pct-current">{settings.data?.latePct ?? ''}</strong>{' '}
         {field('late-pct', '0.00')}{' '}
+        Policy date: <strong data-testid="setting-policy-date-current">{settings.data?.policyDate ?? ''}</strong>{' '}
+        {field('policy-date', 'Today (yyyy-mm-dd)', 'text')}{' '}
         <button type="submit" data-testid="settings-save">
           Save settings
         </button>
@@ -126,7 +134,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
           <p role="alert" data-testid="settings-error">
             The clerk limit is blank (no limit) or an amount of 0.00 or more; the floor and the late
             percent are amounts of 0.00 or more; each with at most two decimals. The terms are a whole number of days, 0
-            or more.
+            or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd.
           </p>
         )}
       </form>
@@ -137,7 +145,10 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
 
 /** The value a save sent for a setting, as typed (trimmed); '' when it sent none. */
 function sent(body: SaveBody, key: Key): string {
-  const v = { 'clerk-limit': body.clerkLimit, floor: body.floor, terms: body.terms, 'late-pct': body.latePct }[key];
+  const v = {
+    'clerk-limit': body.clerkLimit, floor: body.floor, terms: body.terms, 'late-pct': body.latePct,
+    'policy-date': body.policyDate,
+  }[key];
   return v ?? '';
 }
 

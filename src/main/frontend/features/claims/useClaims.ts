@@ -25,6 +25,8 @@ export type Claim = {
   statedDue: string | null;
   /** A correction (a negative amount): the number of the SETTLED claim it corrects; null otherwise. */
   corrects: number | null;
+  /** The date its rounding follows: its own, or for a correction the date of the claim it corrects. */
+  roundsOn: string;
 };
 
 /** Whether the claim is a correction (a negative amount): its due has no floor and no late charge. */

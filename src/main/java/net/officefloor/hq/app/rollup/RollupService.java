@@ -12,6 +12,7 @@ import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.claim.LateCharge;
+import net.officefloor.hq.app.claim.Rounding;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
@@ -136,7 +137,8 @@ public class RollupService {
                 figure = rates.inForce(sheetId, person.gradeOn(c.getDate()), c.getDate())
                         .map(Rate::getPct)
                         .map(pct -> {
-                            BigDecimal d = c.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN);
+                            BigDecimal d = Rounding.due(c.getAmount(), pct,
+                                    Rounding.modeFor(sheet, Rounding.dateOf(c, claims)));
                             return c.isCorrection() ? d : d.max(floor);
                         })
                         .orElse(null);

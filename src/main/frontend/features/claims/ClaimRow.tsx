@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson } from '../../api/http';
 import { dueOf, hundredths, liveDueOf, showHundredths } from '../rates/useRates';
 import type { Late } from './figure';
-import { lateCharge } from './figure';
+import { halfOf, lateCharge } from './figure';
 import type { Claim } from './useClaims';
 import { claimsKey, isCorrection } from './useClaims';
 
@@ -21,8 +21,8 @@ function shownDue(claim: Claim, pct: string | undefined, floor: bigint, late: La
   } else {
     if (pct === undefined) return 'n/a';
     figure = isCorrection(claim)
-      ? dueOf(hundredths(claim.amount), hundredths(pct))
-      : liveDueOf(hundredths(claim.amount), hundredths(pct), floor);
+      ? dueOf(hundredths(claim.amount), hundredths(pct), halfOf(claim.roundsOn, late))
+      : liveDueOf(hundredths(claim.amount), hundredths(pct), floor, halfOf(claim.roundsOn, late));
   }
   return showHundredths(figure + lateCharge(claim, figure, late));
 }
