@@ -442,17 +442,23 @@ export function agedDueCents(claims: Claim[], today: string, dueOf: (c: Claim) =
  *  count). Pass only the claims that count (see liveClaims): a held, deferred or retired-and-excluded
  *  claim is left out as it is from the due-total. The two add up to the untrimmed due-total before the
  *  cap; a claim with no figure is skipped. */
-export function settledOpenCents(claims: Claim[], dueOf: (c: Claim) => bigint | undefined): { settled: bigint; open: bigint } {
+export function settledOpenCents(claims: Claim[], dueOf: (c: Claim) => bigint | undefined): { settled: bigint; open: bigint; scored: bigint } {
   let settled = 0n;
   let open = 0n;
+  // The score's settled figures: SETTLED claims that correct nothing.
+  let scored = 0n;
   for (const c of claims) {
-    if (c.status === 'SETTLED') settled += dueOf(c) ?? 0n;
-    else if (isOpen(c)) open += dueOf(c) ?? 0n;
+    if (c.status === 'SETTLED') {
+      const d = dueOf(c) ?? 0n;
+      settled += d;
+      if (c.corrects == null) scored += d;
+    } else if (isOpen(c)) open += dueOf(c) ?? 0n;
   }
-  return { settled, open };
+  return { settled, open, scored };
 }
 
-/** A person's score: their settled-total (see settledOpenCents) divided by 100, minus 5 for every
+/** A person's score: their scored settled figures (see settledOpenCents: SETTLED claims that
+ *  correct nothing) divided by 100, minus 5 for every
  *  overdue claim of theirs that counts, rounded half to even to a whole number. Exact: worked in
  *  cents, so 1 point is 10000 cents. */
 export function personScore(settledCents: bigint, overdueCount: number): bigint {

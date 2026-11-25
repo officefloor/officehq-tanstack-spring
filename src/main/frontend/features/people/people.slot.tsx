@@ -474,8 +474,8 @@ function People({ sheetId }: { sheetId: string }) {
               ))}
               <td data-testid="person-cut-total"><Fig v={fromCents(personCutCents(pools, p.id))} /></td>
               <td data-testid="person-settled-total"><Fig v={fromCents(split.settled)} /></td>
-              <td data-testid="person-score">{personScore(split.settled, late.count).toString()}</td>
-              <td data-testid="person-band">{scoreBand(personScore(split.settled, late.count), settingsData)}</td>
+              <td data-testid="person-score">{personScore(split.scored, late.count).toString()}</td>
+              <td data-testid="person-band">{scoreBand(personScore(split.scored, late.count), settingsData)}</td>
               <td data-testid="person-open-total"><Fig v={fromCents(split.open)} /></td>
               {shows('excess') && <td data-testid="person-excess"><Fig v={fromCents(excessById.get(p.id) ?? 0n)} /></td>}
               <td data-testid="person-aged-0-30"><Fig v={fromCents(aged[0])} /></td>

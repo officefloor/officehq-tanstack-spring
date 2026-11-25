@@ -37,12 +37,13 @@ public class RollupService {
     /** A person's figures: claimed, due-total (null: n/a), and overdue-total (the dues of their
      *  counted OPEN or PENDING claims past their due-by on the sheet's today; no cap). */
     public record Figures(String name, BigDecimal claimed, BigDecimal dueTotal, BigDecimal overdueTotal,
-            BigDecimal settledTotal, int overdueCount) {
+            BigDecimal settledTotal, int overdueCount, BigDecimal scoreSettled) {
 
-        /** The person's score: their settled-total divided by 100, minus 5 for every overdue claim
+        /** The person's score: their scored settled figures (SETTLED claims that correct nothing)
+         *  divided by 100, minus 5 for every overdue claim
          *  of theirs that counts, rounded half to even to a whole number. */
         public BigDecimal score() {
-            return settledTotal.movePointLeft(2).subtract(BigDecimal.valueOf(5L * overdueCount))
+            return scoreSettled.movePointLeft(2).subtract(BigDecimal.valueOf(5L * overdueCount))
                     .setScale(0, RoundingMode.HALF_EVEN);
         }
     }
@@ -109,6 +110,7 @@ public class RollupService {
             BigDecimal due = ZERO;
             BigDecimal overdue = ZERO;
             BigDecimal settled = ZERO;
+            BigDecimal scoreSettled = ZERO;
             int overdueCount = 0;
             boolean anyFigure = false;
             for (Claim claim : sheetClaims) {
@@ -141,6 +143,10 @@ public class RollupService {
                     }
                     if (claim.getStatus() == ClaimStatus.SETTLED) {
                         settled = settled.add(figure);
+                        // The score leaves out corrections.
+                        if (claim.getCorrects() == null) {
+                            scoreSettled = scoreSettled.add(figure);
+                        }
                     }
                 }
             }
@@ -150,7 +156,7 @@ public class RollupService {
             BigDecimal dueTotal = anyFigure || rateToday ? due.setScale(2) : null;
             figures.put(person.getId(), new Figures(person.getName(), claimed.setScale(2),
                     sheet.map(sh -> sh.capped(dueTotal)).orElse(dueTotal), overdue.setScale(2),
-                    settled.setScale(2), overdueCount));
+                    settled.setScale(2), overdueCount, scoreSettled.setScale(2)));
         }
         return new Snapshot(figures);
     }
