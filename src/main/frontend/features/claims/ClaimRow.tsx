@@ -5,7 +5,7 @@ import { dueOf, hundredths, liveDueOf, showHundredths } from '../rates/useRates'
 import type { Late } from './figure';
 import { halfOf, lateCharge } from './figure';
 import type { Claim } from './useClaims';
-import { claimsKey, isCorrection } from './useClaims';
+import { claimsKey, isBound, isCorrection } from './useClaims';
 import { setClaimSelected, useClaimSelection } from './useClaimSelection';
 
 /**
@@ -16,7 +16,7 @@ import { setClaimSelected, useClaimSelection } from './useClaimSelection';
 function shownDue(claim: Claim, pct: string | undefined, floor: bigint, late: Late): string {
   if (claim.settledDue !== null) return claim.settledDue;
   let figure: bigint;
-  if (claim.stated) {
+  if (isBound(claim)) {
     if (claim.statedDue === null) return 'n/a';
     figure = hundredths(claim.statedDue);
   } else {
@@ -28,13 +28,15 @@ function shownDue(claim: Claim, pct: string | undefined, floor: bigint, late: La
   return showHundredths(figure + lateCharge(claim, figure, late));
 }
 
-type StatusAction = 'open' | 'settle' | 'void';
+type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject';
 
 /**
  * One claim in a person's list: its values, its status and the buttons that move it on. A change
  * its status does not allow is refused by the server (409), which shows the claim's error; the
  * error goes as soon as the next action on the claim is taken. Settling is refused to the user who
- * opened the claim (403), and to a clerk when the claim's due is above the clerk limit (422). Only a DRAFT claim can be edited:
+ * opened the claim (403); a clerk settling one whose due is above the clerk limit makes it PENDING.
+ * A steward approves a PENDING claim (not one they opened) or rejects it with a reason (403 for
+ * anyone else). Only a DRAFT claim can be edited:
  * pressing Edit on any other shows the claim's error instead of opening its editor.
  */
 export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy, overdue, editing, onEdit, onCancel }: {
@@ -59,10 +61,12 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
   const queryClient = useQueryClient();
   const change = useMutation({
     mutationFn: (action: StatusAction) =>
-      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${claim.id}/${action}`, { user }),
+      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${claim.id}/${action}`,
+        action === 'reject' ? { user, reason } : { user }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
   const [editRefused, setEditRefused] = useState(false);
+  const [reason, setReason] = useState('');
   const selected = useClaimSelection(sheetId).has(claim.id);
   const act = (action: StatusAction) => () => {
     setEditRefused(false);
@@ -93,6 +97,15 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
       <span>corrects #</span><span data-testid="claim-corrects">{claim.corrects ?? ''}</span>{' '}
       <button type="button" data-testid="claim-open" disabled={change.isPending} onClick={act('open')}>Open</button>{' '}
       <button type="button" data-testid="claim-settle" disabled={change.isPending} onClick={act('settle')}>Settle</button>{' '}
+      <button type="button" data-testid="claim-approve" disabled={change.isPending} onClick={act('approve')}>Approve</button>{' '}
+      <input
+        data-testid="claim-reject-reason"
+        aria-label="Reason to reject"
+        placeholder="reason"
+        value={reason}
+        onChange={(e) => { change.reset(); setReason(e.target.value); }}
+      />{' '}
+      <button type="button" data-testid="claim-reject" disabled={change.isPending} onClick={act('reject')}>Reject</button>{' '}
       <button type="button" data-testid="claim-void" disabled={change.isPending} onClick={act('void')}>Void</button>{' '}
       {editing ? (
         <button type="button" data-testid="claim-cancel" onClick={() => { change.reset(); setEditRefused(false); onCancel(); }}>
@@ -117,9 +130,11 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
           {editRefused
             ? `A ${claim.status} claim cannot be edited: only a DRAFT can. Void it and add a new one.`
             : change.error instanceof HttpError && change.error.status === 403
-            ? 'The user who opened a claim cannot settle it.'
-            : change.error instanceof HttpError && change.error.status === 422
-            ? 'A clerk cannot settle a claim whose due is above the clerk limit.'
+            ? (change.variables === 'settle'
+              ? 'The user who opened a claim cannot settle it.'
+              : 'Only a steward can approve or reject a pending claim, and not one they opened.')
+            : change.error instanceof HttpError && change.error.status === 400
+            ? 'A rejection needs a reason.'
             : `A ${claim.status} claim cannot be changed that way, nor one dated in a closed period.`}
         </span>
       )}

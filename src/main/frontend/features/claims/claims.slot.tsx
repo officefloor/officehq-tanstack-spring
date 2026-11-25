@@ -17,7 +17,7 @@ import type { Claim } from './useClaims';
 import { claimedTotal, counts, dueBy, fixedFigure, heldIds, overdue, useClaims } from './useClaims';
 
 /**
- * A person's overdue claims that count (OPEN, so not while the person is held, with their due-by
+ * A person's overdue claims that count (OPEN or PENDING, so not while the person is held, with their due-by
  * before the sheet's today): how many, and the sum of their dues (late charge included) in hundredths (a claim with no
  * figure adds nothing).
  */
@@ -88,7 +88,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
 }
 
 /**
- * The sheet's claimed-total (everyone's OPEN and SETTLED claims added up) and due-total (everyone's due-total added
+ * The sheet's claimed-total (everyone's OPEN, PENDING and SETTLED claims added up) and due-total (everyone's due-total added
  * up, skipping the people whose due-total is n/a), and its overdue count and overdue-total (everyone's
  * added up).
  */

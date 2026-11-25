@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The claims on a sheet: list them (newest first), add one to a person, edit one, open, settle or void one. */
+/** The claims on a sheet: list them (newest first), add one to a person, edit one, open, settle or void one, approve or reject a pending one. */
 @RestController
 @RequestMapping("/api/sheets/{sheetId}")
 public class ClaimController {
@@ -40,6 +40,9 @@ public class ClaimController {
 
     /** Who is changing a claim's status. */
     public record StatusForm(@NotBlank @Size(max = 100) String user) {}
+
+    /** A steward rejecting a PENDING claim, and why (required). */
+    public record RejectForm(@NotBlank @Size(max = 100) String user, @NotBlank @Size(max = 200) String reason) {}
 
     /**
      * A claim; {@code settledDue} is the due fixed when it was settled (null when not fixed);
@@ -121,13 +124,28 @@ public class ClaimController {
         return view(service.changeStatus(sheetId, form.user(), id, ClaimStatus.OPEN));
     }
 
-    /** Settles an OPEN claim; any other status is refused (409), as is the user who opened it (403). */
+    /**
+     * Settles an OPEN claim; any other status is refused (409), as is the user who opened it (403).
+     * A clerk settling one whose due is above the clerk limit makes it PENDING instead.
+     */
     @PostMapping("/claims/{id}/settle")
     public ClaimView settle(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
         return view(service.changeStatus(sheetId, form.user(), id, ClaimStatus.SETTLED));
     }
 
-    /** Voids a DRAFT or OPEN claim; a SETTLED or VOID one is refused (409). */
+    /** A steward approves a PENDING claim (SETTLED); refused to a clerk or its opener (403), or when not PENDING (409). */
+    @PostMapping("/claims/{id}/approve")
+    public ClaimView approve(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
+        return view(service.approve(sheetId, form.user(), id));
+    }
+
+    /** A steward rejects a PENDING claim with a reason (back to OPEN); refused to a clerk (403), or when not PENDING (409). */
+    @PostMapping("/claims/{id}/reject")
+    public ClaimView reject(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody RejectForm form) {
+        return view(service.reject(sheetId, form.user(), id, form.reason()));
+    }
+
+    /** Voids a DRAFT, OPEN or PENDING claim; a SETTLED or VOID one is refused (409). */
     @PostMapping("/claims/{id}/void")
     public ClaimView voidClaim(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
         return view(service.changeStatus(sheetId, form.user(), id, ClaimStatus.VOID));

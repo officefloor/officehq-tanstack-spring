@@ -80,7 +80,7 @@ public class StatementService {
                 continue;
             }
             BigDecimal figure = claimService.figure(claim, person);
-            if (claim.getSettledDue() != null || (claim.isStated() && claim.getStatedDue() != null)) {
+            if (claim.getSettledDue() != null || (claim.isBound() && claim.getStatedDue() != null)) {
                 anyFixed = true;
             }
             // The statement binds the figure; the late charge keeps following the sheet's today, but

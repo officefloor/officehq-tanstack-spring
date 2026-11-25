@@ -1,8 +1,24 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 
-/** Where a claim is in its life: DRAFT -> OPEN -> SETTLED, and DRAFT or OPEN -> VOID. */
-export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
+/**
+ * Where a claim is in its life: DRAFT -> OPEN -> SETTLED, and DRAFT, OPEN or PENDING -> VOID. A clerk
+ * settling above the clerk limit makes it PENDING; a steward approves it (SETTLED) or rejects it (OPEN).
+ */
+export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';
+
+/** Whether the claim is open: OPEN, or PENDING (handled like OPEN: it counts, goes overdue, bears the late charge). */
+export function isOpen(claim: Claim): boolean {
+  return claim.status === 'OPEN' || claim.status === 'PENDING';
+}
+
+/**
+ * Whether the claim's due is held to the figure its person's last statement bound it to: stated,
+ * and not PENDING (a PENDING claim shows its live figure).
+ */
+export function isBound(claim: Claim): boolean {
+  return claim.stated && claim.status !== 'PENDING';
+}
 
 /**
  * A claim; its amount comes from the server as a two-decimal string ("10.00"). `settledDue` is the
@@ -41,15 +57,15 @@ export function isCorrection(claim: Claim): boolean {
  */
 export function fixedFigure(claim: Claim): string | null {
   if (claim.settledDue !== null) return claim.settledDue;
-  return claim.stated ? claim.statedDue : null;
+  return isBound(claim) ? claim.statedDue : null;
 }
 
 /**
- * Only OPEN and SETTLED claims count toward claimed, due-total and every total; while its person
- * is held, only SETTLED ones do.
+ * Only OPEN, PENDING and SETTLED claims count toward claimed, due-total and every total; while its
+ * person is held, only SETTLED ones do.
  */
 export function counts(claim: Claim, held = false): boolean {
-  return claim.status === 'SETTLED' || (!held && claim.status === 'OPEN');
+  return claim.status === 'SETTLED' || (!held && isOpen(claim));
 }
 
 /** A claim's due-by: its date (yyyy-mm-dd) plus the sheet's terms, in days. */
@@ -58,9 +74,9 @@ export function dueBy(claim: Claim, terms: number): string {
   return new Date(Date.UTC(y, m - 1, d + terms)).toISOString().slice(0, 10);
 }
 
-/** Whether a claim is overdue: OPEN, with its due-by before the sheet's today. */
+/** Whether a claim is overdue: OPEN or PENDING, with its due-by before the sheet's today. */
 export function overdue(claim: Claim, terms: number, today: string | undefined): boolean {
-  return claim.status === 'OPEN' && today !== undefined && dueBy(claim, terms) < today;
+  return isOpen(claim) && today !== undefined && dueBy(claim, terms) < today;
 }
 
 /** The ids of the held people, to tell which people's OPEN claims count. */

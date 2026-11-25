@@ -121,6 +121,12 @@ public class Claim {
 
     public BigDecimal getStatedDue() { return statedDue; }
 
+    /**
+     * Whether the claim's due is held to its statement figure now: stated, and not PENDING (a
+     * PENDING claim shows its live figure; rejected back to OPEN, the binding holds again).
+     */
+    public boolean isBound() { return stated && status != ClaimStatus.PENDING; }
+
     /** Binds the claim to {@code figure} (which may be none) until the person's next statement. */
     public void bind(BigDecimal figure) {
         this.stated = true;

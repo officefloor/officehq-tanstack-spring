@@ -117,21 +117,21 @@ public class RollupService {
     /**
      * A person's due-total: the sum of their counting claims' figures (settled, else stated, else
      * live at the rate in force on the claim's date, at least the floor unless a correction; none adds nothing), each
-     * with its late charge on top while OPEN and overdue. None (n/a) when the grade in force today
+     * with its late charge on top while OPEN or PENDING and overdue; a PENDING claim is never held to its statement figure. None (n/a) when the grade in force today
      * has no rate today and no counting claim has a figure.
      */
     private BigDecimal dueTotalOf(String sheetId, Person person, List<Claim> counting, LocalDate today,
                                   BigDecimal floor, Sheet sheet) {
         boolean rateToday = today != null && rates.inForce(sheetId, person.gradeOn(today), today).isPresent();
         boolean anyFixed = counting.stream().anyMatch(c -> c.getSettledDue() != null
-                || (c.isStated() && c.getStatedDue() != null));
+                || (c.isBound() && c.getStatedDue() != null));
         BigDecimal sum = money(BigDecimal.ZERO);
         boolean anyFigure = false;
         for (Claim c : counting) {
             BigDecimal figure;
             if (c.getSettledDue() != null) {
                 figure = c.getSettledDue();
-            } else if (c.isStated()) {
+            } else if (c.isBound()) {
                 figure = c.getStatedDue();
             } else {
                 figure = rates.inForce(sheetId, person.gradeOn(c.getDate()), c.getDate())
