@@ -1,0 +1,87 @@
+diff --git a/src/main/frontend/features/periods/usePeriods.ts b/src/main/frontend/features/periods/usePeriods.ts
+index 60cb8aad..6933a8c5 100644
+--- a/src/main/frontend/features/periods/usePeriods.ts
++++ b/src/main/frontend/features/periods/usePeriods.ts
+@@ -73,8 +73,14 @@ export function personPeriodDue(period: Period, person: Person, claims: Claim[],
+     .reduce((sum, c) => sum + (claimDue(c, person, rates, floor, late) ?? 0n), 0n);
+ }
+ 
++/** A period's due-total, in hundredths: the sum of everyone's due-total for it. */
++export function periodDueHundredths(period: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined,
++                                    floor: FloorOn, late: Late): bigint {
++  return people.reduce((sum, p) => sum + personPeriodDue(period, p, claims, rates, floor, late), 0n);
++}
++
+ /** A period's due-total, as shown: the sum of everyone's due-total for it. */
+ export function periodDueTotal(period: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined,
+                                floor: FloorOn, late: Late): string {
+-  return showHundredths(people.reduce((sum, p) => sum + personPeriodDue(period, p, claims, rates, floor, late), 0n));
++  return showHundredths(periodDueHundredths(period, claims, people, rates, floor, late));
+ }
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index 88d22191..5d3306ce 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -4,7 +4,7 @@ import { counts, useClaims, useTags } from '../claims/useClaims';
+ import { claimDue } from '../claims/figure';
+ import { STATUSES, statusCounts } from '../claims/useSheetTotals';
+ import { GRADES, gradeOn, usePeople } from '../people/usePeople';
+-import { periodDueTotal, usePeriods } from '../periods/usePeriods';
++import { periodDueHundredths, usePeriods } from '../periods/usePeriods';
+ import { showHundredths, useRates } from '../rates/useRates';
+ import { useFloor, useLate } from '../settings/useSettings';
+ import { useSheetToday } from '../sheet/useSheet';
+@@ -15,7 +15,8 @@ import { useVoidReasons } from '../voidReasons/useVoidReasons';
+ /**
+  * The sheet's summary, worked out from the same figures as the lists so it always agrees with them:
+  * per grade, the people on it today (retired people left out) and their due-totals added up (an
+- * n/a due-total adds nothing) and how many of them are active; per period, its due-total; per status, how many claims have it;
++ * n/a due-total adds nothing) and how many of them are active; per period, its due-total and its
++ * change from the period before it by start date (none for the earliest); per status, how many claims have it;
+  * per tag ever used on the sheet, the due of the claims that count which carry it (a claim with two tags counts in both);
+  * per calendar month (yyyy-mm) any claim on the sheet is dated in, the due of the claims dated in it that count;
+  * per void reason on the sheet's list, how many VOID claims were voided with it.
+@@ -38,6 +39,12 @@ function Summary({ sheetId }: { sheetId: string }) {
+     return { grade, count: on.length, due, active: activeCount };
+   });
+ 
++  // Each period's due-total, and its change from the one starting before it (the earliest has none).
++  const periodTotals = periods.map((p) => ({ period: p, due: periodDueHundredths(p, claims, people, rates, floor, late) }));
++  const byStart = [...periodTotals].sort((a, b) => a.period.from.localeCompare(b.period.from));
++  const periodChange = new Map<number, bigint | undefined>(
++    byStart.map((t, i) => [t.period.id, i === 0 ? undefined : t.due - byStart[i - 1].due]));
++
+   const usedTags = useTags(sheetId).data ?? [];
+   const byId = new Map(people.map((p) => [p.id, p]));
+   const tags = [...new Set([...usedTags, ...claims.flatMap((c) => c.tags ?? [])])].sort();
+@@ -95,17 +102,22 @@ function Summary({ sheetId }: { sheetId: string }) {
+           <tr>
+             <th>Period</th>
+             <th>Due total</th>
++            <th>Change</th>
+           </tr>
+         </thead>
+         <tbody>
+-          {periods.map((p) => (
+-            <tr key={p.id}>
+-              <td>{p.name}</td>
+-              <td data-testid={`summary-period-${p.name}-due-total`}>
+-                {periodDueTotal(p, claims, people, rates, floor, late)}
+-              </td>
+-            </tr>
+-          ))}
++          {periodTotals.map(({ period: p, due }) => {
++            const change = periodChange.get(p.id);
++            return (
++              <tr key={p.id}>
++                <td>{p.name}</td>
++                <td data-testid={`summary-period-${p.name}-due-total`}>{showHundredths(due)}</td>
++                <td data-testid={`summary-period-${p.name}-change`}>
++                  {change === undefined ? '' : showHundredths(change)}
++                </td>
++              </tr>
++            );
++          })}
+         </tbody>
+       </table>
+       <table data-testid="summary-statuses">
