@@ -75,6 +75,10 @@ public class Claim {
     @Column(name = "due_by", nullable = false)
     private LocalDate dueBy;
 
+    /** The terms (business days) its due-by was fixed with: kept so the due-by can be worked out again. */
+    @Column(name = "terms")
+    private Integer terms;
+
     /** Its place in the list, newest first: taken when added, and again when moved to another person. */
     @Column(name = "listed", nullable = false)
     private Long listed;
@@ -144,6 +148,10 @@ public class Claim {
     public LocalDate getDueBy() { return dueBy; }
 
     public void setDueBy(LocalDate dueBy) { this.dueBy = dueBy; }
+
+    public Integer getTerms() { return terms; }
+
+    public void setTerms(Integer terms) { this.terms = terms; }
 
     public Long getListed() { return listed; }
 

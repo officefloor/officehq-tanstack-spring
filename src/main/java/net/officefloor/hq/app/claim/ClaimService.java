@@ -99,7 +99,8 @@ public class ClaimService {
         // The due-by is fixed now, from the person's own terms, else those of their grade, else the
         // sheet's, on the claim's date; later changes to the terms or the claim's date leave it as it is.
         // The claim belongs to the period containing it.
-        LocalDate due = dueBy(sheetId, person, on);
+        int terms = termsFor(sheetId, person, on);
+        LocalDate due = holidays.businessDaysAfter(sheetId, on, terms);
         requireOpenPeriod(sheetId, due);
         requireNotRetired(person, on);
         corrects = cleanNumber(corrects);
@@ -113,6 +114,7 @@ public class ClaimService {
         // Added while its period (by its due-by) is soft-closed: a late entry.
         fresh.setLateEntry(periods.softClosedOn(sheetId, due));
         fresh.setDueBy(due);
+        fresh.setTerms(terms);
         fresh.setListed(claims.nextListed());
         Claim claim = claims.saveAndFlush(fresh);
         logStatus(claim, user, person);
@@ -550,7 +552,9 @@ public class ClaimService {
         claim.setAmount(claim.getAmount().subtract(part));
         claim.unbind();
         Claim fresh = new Claim(sheetId, claim.getPersonId(), part, claim.getDate(), claim.getNote());
-        fresh.setDueBy(dueBy(sheetId, person, claim.getDate()));
+        int terms = termsFor(sheetId, person, claim.getDate());
+        fresh.setTerms(terms);
+        fresh.setDueBy(holidays.businessDaysAfter(sheetId, claim.getDate(), terms));
         // Made while the period of its own due-by is soft-closed: a late entry.
         fresh.setLateEntry(periods.softClosedOn(sheetId, fresh.getDueBy()));
         fresh.setListed(claims.nextListed());
@@ -994,12 +998,12 @@ public class ClaimService {
     }
 
     /**
-     * A claim's due-by: the terms-th business day after its date, by the person's own terms, else their
-     * grade's, else the sheet's, on that date; weekends and the sheet's holidays (those on it now) are skipped.
+     * The terms a claim's due-by is fixed with: the person's own terms, else their grade's, else the
+     * sheet's, on its date. The due-by is the terms-th business day after its date, weekends and the
+     * sheet's holidays (those on it now) skipped.
      */
-    private LocalDate dueBy(String sheetId, Person person, LocalDate on) {
+    private int termsFor(String sheetId, Person person, LocalDate on) {
         Integer own = person.getTerms();
-        int days = own != null ? own : sheets.get(sheetId).termsFor(person.gradeOn(on), on);
-        return holidays.businessDaysAfter(sheetId, on, days);
+        return own != null ? own : sheets.get(sheetId).termsFor(person.gradeOn(on), on);
     }
 }

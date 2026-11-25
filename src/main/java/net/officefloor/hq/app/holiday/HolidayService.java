@@ -6,6 +6,10 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.claim.ClaimStatus;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,8 +17,10 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Keeps the sheet's holidays, each date at most once. A claim's due-by, when fixed at its creation,
  * counts business days, skipping weekends and the holidays on the sheet then (see
- * {@link #businessDaysAfter}); a holiday added later
- * leaves existing due-by dates as they are.
+ * {@link #businessDaysAfter}). Adding a holiday re-fixes the due-by of every claim on the sheet that
+ * is neither SETTLED nor VOID and whose due-by is on or after it: worked out again from the claim's
+ * date, with the terms it was fixed with, over the holidays now on the sheet. Figures that move are
+ * recorded after HOLIDAY_ADDED like any other change.
  */
 @Service
 public class HolidayService {
@@ -22,11 +28,16 @@ public class HolidayService {
     private final HolidayRepository holidays;
     private final SheetService sheets;
     private final Audit audit;
+    private final ClaimRepository claims;
+    private final RollupService rollup;
 
-    public HolidayService(HolidayRepository holidays, SheetService sheets, Audit audit) {
+    public HolidayService(HolidayRepository holidays, SheetService sheets, Audit audit,
+                          ClaimRepository claims, RollupService rollup) {
         this.holidays = holidays;
         this.sheets = sheets;
         this.audit = audit;
+        this.claims = claims;
+        this.rollup = rollup;
     }
 
     @Transactional(readOnly = true)
@@ -42,8 +53,23 @@ public class HolidayService {
         if (holidays.existsBySheetIdAndDate(sheetId, date)) {
             throw new DuplicateHolidayException(date + " is already a holiday");
         }
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         Holiday saved = holidays.saveAndFlush(new Holiday(sheetId, date));
+        Set<LocalDate> days = holidays.findBySheetIdOrderByDateAsc(sheetId).stream()
+                .map(Holiday::getDate).collect(Collectors.toSet());
+        for (Claim c : claims.findBySheetIdOrderByListedDescIdDesc(sheetId)) {
+            if (c.getStatus() == ClaimStatus.SETTLED || c.getStatus() == ClaimStatus.VOID
+                    || c.getTerms() == null || c.getDueBy().isBefore(date)) {
+                continue;
+            }
+            LocalDate due = businessDaysAfter(days, c.getDate(), c.getTerms());
+            if (!due.equals(c.getDueBy())) {
+                c.setDueBy(due);
+            }
+        }
+        claims.flush();
         audit.recordOnCommit("HOLIDAY_ADDED sheet=" + sheetId + " by=" + user.strip() + " date=" + date);
+        rollup.recordChanges(sheetId, user, before);
         return saved;
     }
 
