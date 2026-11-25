@@ -194,18 +194,22 @@ public class AsOfTables {
             } else if (cols.contains("SHEET_ID")) {
                 out.add(new Table(name, cols, from + " WHERE \"SHEET_ID\" = ?" + order));
             } else {
-                // Kept through the row it refers to, on a table kept by its sheet.
+                // Kept through a row it refers to, on a table kept by its sheet: through any of its
+                // references (one may be blank, as a pool member is a person or a pool).
+                List<String> refs = new ArrayList<>();
                 try (ResultSet rs = md.getImportedKeys(null, "PUBLIC", name)) {
                     while (rs.next()) {
                         String parent = rs.getString("PKTABLE_NAME");
                         List<String> parentCols = columns.get(parent);
                         if (parentCols != null && parentCols.contains("SHEET_ID")) {
-                            out.add(new Table(name, cols, from + " WHERE " + quote(rs.getString("FKCOLUMN_NAME"))
-                                    + " IN (SELECT " + quote(rs.getString("PKCOLUMN_NAME")) + " FROM " + quote(parent)
-                                    + " WHERE \"SHEET_ID\" = ?)" + order));
-                            break;
+                            refs.add(quote(rs.getString("FKCOLUMN_NAME")) + " IN (SELECT "
+                                    + quote(rs.getString("PKCOLUMN_NAME")) + " FROM " + quote(parent)
+                                    + " WHERE \"SHEET_ID\" = ?1)");
                         }
                     }
+                }
+                if (!refs.isEmpty()) {
+                    out.add(new Table(name, cols, from + " WHERE " + String.join(" OR ", refs) + order));
                 }
             }
         }

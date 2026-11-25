@@ -7,18 +7,19 @@ import { useSheetToday } from '../sheet/useSheet';
 import { settingsKey, useSettings, valueOn } from './useSettings';
 import { PERM_ACTIONS } from './useSettings';
 import { poolsKey } from '../pools/usePools';
+import { periodsKey } from '../periods/usePeriods';
 import type { DatedKey, PermAction, Settings } from './useSettings';
 
 type GradeKey = 'terms-A' | 'terms-B' | 'terms-C';
 type PermKey = `perm-${PermAction}`;
-type Key = DatedKey | 'policy-date' | 'period-numbering-from' | 'grace-days' | 'entry-date' | 'pot' | 'parent' | PermKey;
+type Key = DatedKey | 'policy-date' | 'period-numbering-from' | 'grace-days' | 'entry-date' | 'pot' | 'parent' | 'fiscal-start-month' | PermKey;
 
 const isPerm = (key: Key): key is PermKey => key.startsWith('perm-');
 const actionOf = (key: PermKey) => key.slice('perm-'.length) as PermAction;
 
 /** Whether a key's value is dated (saved from a from-date); the policy date, period numbering from and the permissions are not. */
 const isDated = (key: Key): key is DatedKey =>
-  key !== 'policy-date' && key !== 'period-numbering-from' && key !== 'grace-days' && key !== 'entry-date' && key !== 'pot' && key !== 'parent' && !isPerm(key);
+  key !== 'policy-date' && key !== 'period-numbering-from' && key !== 'grace-days' && key !== 'entry-date' && key !== 'pot' && key !== 'parent' && key !== 'fiscal-start-month' && !isPerm(key);
 
 /** Who may take each action while its permission entry is blank. */
 const STANDING: Record<PermAction, string> = {
@@ -44,7 +45,7 @@ const GRADE_PROOF: { key: 'proof-threshold-A' | 'proof-threshold-B' | 'proof-thr
 type SaveBody = {
   clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null;
   policyDate: string | null; periodNumberingFrom: string | null;
-  termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; graceDays: string | null; entryDate: string | null; pot: string | null; parent: string | null;
+  termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; graceDays: string | null; entryDate: string | null; pot: string | null; parent: string | null; fiscalStartMonth: string | null;
   graceA: string | null; graceB: string | null; graceC: string | null;
   proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; keys: Key[];
   /** The from-date typed for each dated key saved (absent: the sheet's today). */
@@ -93,6 +94,8 @@ type SaveBody = {
  * - the parent sheet (blank: none; not dated): a grade with no rate in force on a date here takes
  *   the parent's rate for that grade and date, then the parent's parent's, up to three levels up.
  *   The sheet itself, a sheet never loaded, or one that has this sheet as an ancestor is refused.
+ * - the fiscal year start month (1 to 12; blank: 1; not dated): a fiscal year runs twelve months
+ *   from the first of it, and is named FY<yyyy> by the calendar year its first day falls in.
  * - the permission matrix: for each of open, settle, void, reassign, close and reopen, the roles
  *   that may take it, comma separated (clerk, steward). Blank keeps the standing rule: open, settle,
  *   void and close by clerk and steward; reassign and reopen by steward. Not dated. An action a role
@@ -135,6 +138,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       putJson<Settings>(`/api/sheets/${encodeURIComponent(sheetId)}/settings`, body),
     onSuccess: async (_data, body) => {
       await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
+      if (body.keys.includes('fiscal-start-month')) await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
       if (body.keys.includes('pot')) await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
       // A new parent moves the rates (and so every figure) and the sheet's own view: re-read them all.
       if (body.keys.includes('parent')) await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
@@ -178,6 +182,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     entryDate: d['entry-date']?.trim() || null,
     pot: d.pot?.trim() || null,
     parent: d.parent?.trim() || null,
+    fiscalStartMonth: d['fiscal-start-month']?.trim() || null,
     graceA: d['grace-A']?.trim() || null,
     graceB: d['grace-B']?.trim() || null,
     graceC: d['grace-C']?.trim() || null,
@@ -213,6 +218,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     'entry-date': settings.data?.entryDate ?? '',
     pot: settings.data?.pot ?? '',
     parent: settings.data?.parent ?? '',
+    'fiscal-start-month': settings.data?.fiscalStartMonth == null ? '' : String(settings.data.fiscalStartMonth),
     'grace-A': inForce('grace-A'),
     'grace-B': inForce('grace-B'),
     'grace-C': inForce('grace-C'),
@@ -319,6 +325,8 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         {field('pot', 'None')}{' '}
         Parent sheet: <strong data-testid="setting-parent-current">{current.parent}</strong>{' '}
         {field('parent', 'None', 'text')}{' '}
+        Fiscal year start month: <strong data-testid="setting-fiscal-start-month-current">{current['fiscal-start-month']}</strong>{' '}
+        {field('fiscal-start-month', '1', 'numeric')}{' '}
         <fieldset data-testid="settings-permissions">
           <legend>Permissions (roles, comma separated; blank: the standing rule)</legend>
           {PERM_ACTIONS.map((a) => (
@@ -335,7 +343,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
           <p role="alert" data-testid="settings-error">
             The clerk limit is blank (no limit) or an amount of 0.00 or more; the floor and the late
             percent are amounts of 0.00 or more; each with at most two decimals. A from-date is blank (the sheet's today) or a date, yyyy-mm-dd. The terms are a whole number of days, 0
-            or more; a grade's terms are blank (the sheet's terms) or a whole number of days, 0 or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd; period numbering from is blank (off) or a date, yyyy-mm-dd. The cap is blank (no cap) or an amount of 0.00 or more, with at most two decimals; so are the proof threshold, a grade's proof threshold and the note threshold (blank: none). The grace days, and a grade's grace days, are blank (off) or a whole number of days, 0 or more. The entry date is blank (off) or a date, yyyy-mm-dd. The pot is blank (none) or an amount of 0.00 or more, with at most two decimals. The parent sheet is blank (none) or the id of a sheet that has been loaded, not this sheet nor one that has this sheet as a parent (or further up). A permission is blank (the standing rule) or a comma separated list of the roles clerk and steward.
+            or more; a grade's terms are blank (the sheet's terms) or a whole number of days, 0 or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd; period numbering from is blank (off) or a date, yyyy-mm-dd. The cap is blank (no cap) or an amount of 0.00 or more, with at most two decimals; so are the proof threshold, a grade's proof threshold and the note threshold (blank: none). The grace days, and a grade's grace days, are blank (off) or a whole number of days, 0 or more. The entry date is blank (off) or a date, yyyy-mm-dd. The pot is blank (none) or an amount of 0.00 or more, with at most two decimals. The parent sheet is blank (none) or the id of a sheet that has been loaded, not this sheet nor one that has this sheet as a parent (or further up). The fiscal year start month is blank (1) or a whole number from 1 to 12. A permission is blank (the standing rule) or a comma separated list of the roles clerk and steward.
           </p>
         )}
       </form>
@@ -355,6 +363,7 @@ function sent(body: SaveBody, key: Key): string {
     'entry-date': body.entryDate,
     pot: body.pot,
     parent: body.parent,
+    'fiscal-start-month': body.fiscalStartMonth,
     'grace-A': body.graceA, 'grace-B': body.graceB, 'grace-C': body.graceC,
     'proof-threshold-A': body.proofThresholdA, 'proof-threshold-B': body.proofThresholdB, 'proof-threshold-C': body.proofThresholdC,
   }[key];

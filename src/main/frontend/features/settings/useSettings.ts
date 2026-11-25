@@ -39,7 +39,19 @@ export type Settings = {
   pot: string | null;
   /** The parent sheet's id (a grade with no rate here takes the parent's, up to three levels up); null: none. */
   parent: string | null;
+  /** The fiscal year's start month, 1 to 12 (1 unless set). */
+  fiscalStartMonth: number;
 };
+
+/**
+ * The fiscal year a date (yyyy-mm-dd) falls in, FY<yyyy>: named by the calendar year of the first
+ * day of the fiscal year that contains it (one starting on the first of the start month).
+ */
+export function fiscalYearOf(date: string, startMonth: number): string {
+  const year = Number(date.slice(0, 4));
+  const month = Number(date.slice(5, 7));
+  return `FY${month >= startMonth ? year : year - 1}`;
+}
 
 /** The actions the permission matrix covers, in the order they are shown. */
 export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;

@@ -6,7 +6,7 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 import { useClaims } from '../claims/useClaims';
 import { usePeople } from '../people/usePeople';
 import { useRates } from '../rates/useRates';
-import { useFloor, useLate } from '../settings/useSettings';
+import { fiscalYearOf, useFloor, useLate, useSettings } from '../settings/useSettings';
 import { useSheetToday } from '../sheet/useSheet';
 import { periodDueTotal, periodsKey, usePeriods } from './usePeriods';
 import type { Period } from './usePeriods';
@@ -22,6 +22,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
   const rates = useRates(sheetId).data;
   const floor = useFloor(sheetId);
   const late = useLate(sheetId, useSheetToday(sheetId));
+  const fiscalStart = useSettings(sheetId).data?.fiscalStartMonth ?? 1;
   const [name, setName] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -99,6 +100,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
             <th>From</th>
             <th>To</th>
             <th>Due total</th>
+            <th>Fiscal year</th>
             <th>Closed</th>
             <th />
           </tr>
@@ -110,6 +112,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
               <td data-testid="period-from">{p.from}</td>
               <td data-testid="period-to">{p.to}</td>
               <td data-testid="period-due-total">{dueTotal(p)}</td>
+              <td data-testid="period-fy">{fiscalYearOf(p.from, fiscalStart)}</td>
               <PeriodClose sheetId={sheetId} user={user} period={p} />
             </tr>
           ))}
@@ -120,63 +123,97 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
 }
 
 /**
- * Generates one period per calendar month, from the from-date's month to the to-date's month, each
- * named yyyy-mm; months already named or overlapping a period are left out. Shows how many were
- * made (gone while the next press runs); a to-date before the from-date is refused with an error.
- * A blank date is the sheet's today.
+ * The period generators, sharing one result: monthly periods from the from-date's month to the
+ * to-date's month, each named yyyy-mm (months already named or overlapping a period are left out;
+ * a blank date is the sheet's today; a to-date before the from-date is refused), and a fiscal
+ * year's twelve monthly periods (from the first of the sheet's fiscal start month in the year
+ * typed), made exactly the same way (a year that is not a whole number is refused). Shows how many
+ * the last press made (gone while the next press runs), or its error.
  */
+type GenerateRequest =
+  | { path: 'generate'; body: { from: string | null; to: string | null; user: string } }
+  | { path: 'generate-fy'; body: { year: string; user: string } };
+
 function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [year, setYear] = useState('');
   const queryClient = useQueryClient();
   const [gen, submit] = useSubmitOnce({
-    mutationFn: (body: { from: string | null; to: string | null; user: string }) =>
-      postJson<{ made: number }>(`/api/sheets/${encodeURIComponent(sheetId)}/periods/generate`, body),
+    mutationFn: (req: GenerateRequest) =>
+      postJson<{ made: number }>(`/api/sheets/${encodeURIComponent(sheetId)}/periods/${req.path}`, req.body),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) }),
   });
   return (
-    <form
-      data-testid="period-generate-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        submit({ from: from.trim() || null, to: to.trim() || null, user });
-      }}
-    >
-      Generate monthly periods:{' '}
-      <input
-        type="date"
-        data-testid="period-generate-from"
-        aria-label="Generate from"
-        value={from}
-        onChange={(e) => {
-          setFrom(e.target.value);
-          gen.reset();
+    <div data-testid="period-generators">
+      <form
+        data-testid="period-generate-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit({ path: 'generate', body: { from: from.trim() || null, to: to.trim() || null, user } });
         }}
-      />{' '}
-      <input
-        type="date"
-        data-testid="period-generate-to"
-        aria-label="Generate to"
-        value={to}
-        onChange={(e) => {
-          setTo(e.target.value);
-          gen.reset();
+      >
+        Generate monthly periods:{' '}
+        <input
+          type="date"
+          data-testid="period-generate-from"
+          aria-label="Generate from"
+          value={from}
+          onChange={(e) => {
+            setFrom(e.target.value);
+            gen.reset();
+          }}
+        />{' '}
+        <input
+          type="date"
+          data-testid="period-generate-to"
+          aria-label="Generate to"
+          value={to}
+          onChange={(e) => {
+            setTo(e.target.value);
+            gen.reset();
+          }}
+        />{' '}
+        <button type="submit" data-testid="period-generate" disabled={gen.isPending}>
+          Generate
+        </button>
+      </form>
+      <form
+        data-testid="period-generate-fy-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit({ path: 'generate-fy', body: { year: year.trim(), user } });
         }}
-      />{' '}
-      <button type="submit" data-testid="period-generate" disabled={gen.isPending}>
-        Generate
-      </button>
+      >
+        Generate fiscal year: FY
+        <input
+          data-testid="period-generate-fy-year"
+          aria-label="Fiscal year"
+          placeholder="yyyy"
+          inputMode="numeric"
+          value={year}
+          onChange={(e) => {
+            setYear(e.target.value);
+            gen.reset();
+          }}
+        />{' '}
+        <button type="submit" data-testid="period-generate-fy" disabled={gen.isPending}>
+          Generate year
+        </button>
+      </form>
       {gen.isSuccess && (
-        <>
-          {' '}Made: <strong data-testid="period-generated">{gen.data.made}</strong>
-        </>
+        <p>
+          Made: <strong data-testid="period-generated">{gen.data.made}</strong>
+        </p>
       )}
       {gen.isError && (
-        <span role="alert" data-testid="period-generate-error">
-          {' '}The periods could not be generated: the to-date must be on or after the from-date.
-        </span>
+        <p role="alert" data-testid="period-generate-error">
+          {gen.variables?.path === 'generate-fy'
+            ? 'The fiscal year could not be generated: the year must be a whole number, yyyy.'
+            : 'The periods could not be generated: the to-date must be on or after the from-date.'}
+        </p>
       )}
-    </form>
+    </div>
   );
 }
 

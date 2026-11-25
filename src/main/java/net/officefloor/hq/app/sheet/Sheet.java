@@ -88,6 +88,10 @@ public class Sheet {
     @Column(name = "pot", precision = 14, scale = 2)
     private java.math.BigDecimal pot;
 
+    /** The fiscal year's start month, 1 to 12 (January unless set); not dated. */
+    @Column(name = "fiscal_start_month", nullable = false)
+    private int fiscalStartMonth = 1;
+
     /** Grace days (none: off): a change of today closes each open period whose to-date plus them is before the new today. */
     @Column(name = "grace_days")
     private Integer graceDays;
@@ -174,6 +178,10 @@ public class Sheet {
     public void setPot(java.math.BigDecimal pot) { this.pot = pot; }
 
     public Integer getGraceDays() { return graceDays; }
+
+    public int getFiscalStartMonth() { return fiscalStartMonth; }
+
+    public void setFiscalStartMonth(int fiscalStartMonth) { this.fiscalStartMonth = fiscalStartMonth; }
 
     public void setGraceDays(Integer graceDays) { this.graceDays = graceDays; }
 

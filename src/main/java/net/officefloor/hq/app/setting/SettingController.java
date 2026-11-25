@@ -46,6 +46,8 @@ public class SettingController {
     static final String ENTRY_DATE = "entry-date";
     /** The pot: an amount, two decimals (blank: none); not dated. */
     static final String POT = "pot";
+    /** The fiscal year's start month: 1 to 12 (blank: 1); not dated. */
+    static final String FISCAL_START_MONTH = "fiscal-start-month";
     /** The parent sheet: a sheet id (blank: none); not dated. */
     static final String PARENT = "parent";
     /** A grade's own terms: {@code terms-<grade>}. */
@@ -100,6 +102,7 @@ public class SettingController {
             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal proofThresholdC,
             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal pot,
             @Size(max = 100) @jakarta.validation.constraints.Pattern(regexp = "[A-Za-z0-9_.-]*") String parent,
+            @Min(1) @Max(12) Integer fiscalStartMonth,
             Set<@NotBlank String> keys,
             Map<String, LocalDate> from,
             Map<String, String> permissions,
@@ -109,11 +112,11 @@ public class SettingController {
             return keys == null ? Set.of(CLERK_LIMIT) : keys;
         }
 
-        @AssertTrue(message = "only clerk-limit, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from, cap, proof-threshold, note-threshold, grace-days, grace-<grade>, proof-threshold-<grade>, entry-date, pot and parent can be saved")
+        @AssertTrue(message = "only clerk-limit, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from, cap, proof-threshold, note-threshold, grace-days, grace-<grade>, proof-threshold-<grade>, entry-date, pot, parent and fiscal-start-month can be saved")
         public boolean isKnownKeys() {
             Set<String> known = new java.util.HashSet<>(Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, POLICY_DATE,
                     PERIOD_NUMBERING_FROM, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD, NOTE_THRESHOLD, GRACE_DAYS, ENTRY_DATE, GRACE_A, GRACE_B, GRACE_C,
-                    PROOF_THRESHOLD_A, PROOF_THRESHOLD_B, PROOF_THRESHOLD_C, POT, PARENT));
+                    PROOF_THRESHOLD_A, PROOF_THRESHOLD_B, PROOF_THRESHOLD_C, POT, PARENT, FISCAL_START_MONTH));
             Sheet.PERMISSION_ACTIONS.forEach(a -> known.add(PERM + a));
             return known.containsAll(saved());
         }
@@ -192,7 +195,7 @@ public class SettingController {
                                LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
                                String proofThreshold, String noteThreshold, Map<String, List<DatedValue>> dated,
                                Map<String, String> permissions, Integer graceDays, LocalDate entryDate,
-                               String pot, String parent) {
+                               String pot, String parent, int fiscalStartMonth) {
         static SettingsView of(Sheet sheet) {
             return new SettingsView(
                     sheet.getClerkLimit() == null ? null : sheet.getClerkLimit().toPlainString(),
@@ -210,7 +213,8 @@ public class SettingController {
                     sheet.getGraceDays(),
                     sheet.getEntryDate(),
                     sheet.getPot() == null ? null : sheet.getPot().toPlainString(),
-                    sheet.getParentId());
+                    sheet.getParentId(),
+                    sheet.getFiscalStartMonth());
         }
 
         private static Map<String, List<DatedValue>> datedOf(Sheet sheet) {
@@ -262,7 +266,8 @@ public class SettingController {
                 form.savedPermissions(), keys.contains(GRACE_DAYS), form.graceDays(),
                 keys.contains(ENTRY_DATE), form.entryDate(), gradeGrace(keys, form),
                 gradeProofThreshold(keys, form), keys.contains(POT), form.pot(),
-                keys.contains(PARENT), form.parent() == null || form.parent().isBlank() ? null : form.parent().strip())));
+                keys.contains(PARENT), form.parent() == null || form.parent().isBlank() ? null : form.parent().strip(),
+                keys.contains(FISCAL_START_MONTH), form.fiscalStartMonth())));
     }
 
     /** The grades whose grace days the save names, each with its value (null: none). */

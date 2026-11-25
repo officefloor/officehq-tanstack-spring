@@ -230,6 +230,16 @@ public class PeriodService {
         return made;
     }
 
+    /**
+     * Generates the twelve monthly periods of the fiscal year FY<year> (starting on the first of the
+     * sheet's fiscal start month in that year), exactly as {@link #generate} does.
+     */
+    @Transactional
+    public List<Period> generateFiscalYear(String sheetId, String user, int year) {
+        YearMonth first = YearMonth.of(year, sheets.get(sheetId).getFiscalStartMonth());
+        return generate(sheetId, user, first.atDay(1), first.plusMonths(11).atEndOfMonth());
+    }
+
     /** Stores a checked period and records it. */
     private Period save(String sheetId, String user, String name, LocalDate from, LocalDate to) {
         Period period = periods.saveAndFlush(new Period(sheetId, name, from, to));

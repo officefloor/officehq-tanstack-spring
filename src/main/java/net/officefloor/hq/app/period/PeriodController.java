@@ -92,6 +92,20 @@ public class PeriodController {
         return new GenerateResult(service.generate(sheetId, form.user(), form.from(), form.to()).size());
     }
 
+    /** The fiscal year to generate periods for: FY<year>, a whole number (else 400). */
+    public record GenerateFyForm(@NotNull @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(9998) Integer year,
+                                 @NotBlank @Size(max = 100) String user) {}
+
+    /**
+     * Generates the fiscal year's twelve monthly periods (from the sheet's fiscal start month in
+     * the year given) exactly as {@link #generate} does.
+     */
+    @PostMapping("/generate-fy")
+    public GenerateResult generateFy(@PathVariable String sheetId, @Valid @RequestBody GenerateFyForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return new GenerateResult(service.generateFiscalYear(sheetId, form.user(), form.year()).size());
+    }
+
     /** Closes a period, fixing its due-total; closing a closed one is refused (409). */
     @PostMapping("/{id}/close")
     public PeriodView close(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody CloseForm form) {

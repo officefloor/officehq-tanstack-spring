@@ -123,6 +123,11 @@ public class SettingService {
             sheet.setParentId(change.parentValue());
             audit.recordOnCommit(prefix + " key=parent value=" + (change.parentValue() == null ? "" : change.parentValue()));
         }
+        if (change.fiscalStartMonth()) {
+            int month = change.fiscalStartMonthValue() == null ? 1 : change.fiscalStartMonthValue();
+            sheet.setFiscalStartMonth(month);
+            audit.recordOnCommit(prefix + " key=fiscal-start-month value=" + month);
+        }
         change.gradeGrace().forEach((grade, days) ->
                 dated(sheet, prefix, Sheet.gradeGraceKey(grade), days == null ? null : String.valueOf(days), change));
         rollup.recordChanges(sheetId, user, before);
@@ -190,5 +195,6 @@ public class SettingService {
                                  Map<String, Integer> gradeGrace,
                                  Map<String, BigDecimal> gradeProofThreshold,
                                  boolean pot, BigDecimal potValue,
-                                 boolean parent, String parentValue) {}
+                                 boolean parent, String parentValue,
+                                 boolean fiscalStartMonth, Integer fiscalStartMonthValue) {}
 }
