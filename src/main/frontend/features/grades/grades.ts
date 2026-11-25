@@ -26,3 +26,11 @@ export function useGrades(sheetId: string) {
     enabled: sheetId !== '' && user !== '',
   });
 }
+
+/** A grade merged into another, and how many people were moved to it. */
+export type GradeMergeResult = { from: string; into: string; moved: number };
+
+/** Merges a grade into another; the server refuses anyone but a steward, and the same grade twice. */
+export function mergeGrade(sheetId: string, from: string, into: string, user: string): Promise<GradeMergeResult> {
+  return postJson<GradeMergeResult>(`${base(sheetId)}/merge`, { from, into }, asUser(user));
+}

@@ -3,12 +3,15 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { gradesKey, retireGrade, useGrades } from './grades';
+import { sheetKey } from '../sheet/sheet';
+import { gradesKey, mergeGrade, retireGrade, useGrades } from './grades';
 
 const GRADES = ['A', 'B', 'C'];
 
 // The grades: each with whether it is retired, and a select and button to retire one. A grade
-// already retired is refused, with the error beside the button.
+// already retired is refused, with the error beside the button. Below, two selects and a button
+// for a steward to merge one grade into another (shown once done; refused for anyone else, or
+// the same grade twice).
 function Grades({ sheetId }: { sheetId: string }) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
@@ -20,6 +23,16 @@ function Grades({ sheetId }: { sheetId: string }) {
     mutationFn: (g: string) => retireGrade(sheetId, g, user),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: gradesKey(sheetId) });
+    },
+  });
+
+  const [mergeFrom, setMergeFrom] = useState('A');
+  const [mergeInto, setMergeInto] = useState('B');
+  const submitMergeOnce = useSubmitOnce();
+  const merge = useMutation({
+    mutationFn: (v: { from: string; into: string }) => mergeGrade(sheetId, v.from, v.into, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
     },
   });
 
@@ -71,6 +84,62 @@ function Grades({ sheetId }: { sheetId: string }) {
         {retire.isError && (
           <span data-testid="grade-error" role="alert">
             That grade is already retired.
+          </span>
+        )}
+      </form>
+      <form
+        data-testid="grade-merge-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submitMergeOnce(() => {
+            merge.reset();
+            return merge.mutateAsync({ from: mergeFrom, into: mergeInto });
+          });
+        }}
+      >
+        <label>
+          Merge{' '}
+          <select
+            data-testid="grade-merge-from"
+            value={mergeFrom}
+            onChange={(e) => {
+              setMergeFrom(e.target.value);
+              merge.reset();
+            }}
+          >
+            {GRADES.map((g) => (
+              <option key={g} value={g}>
+                {g}
+              </option>
+            ))}
+          </select>
+        </label>{' '}
+        <label>
+          into{' '}
+          <select
+            data-testid="grade-merge-into"
+            value={mergeInto}
+            onChange={(e) => {
+              setMergeInto(e.target.value);
+              merge.reset();
+            }}
+          >
+            {GRADES.map((g) => (
+              <option key={g} value={g}>
+                {g}
+              </option>
+            ))}
+          </select>
+        </label>{' '}
+        <button type="submit" data-testid="grade-merge" disabled={merge.isPending}>
+          Merge grade
+        </button>{' '}
+        <span data-testid="grade-merged">
+          {merge.isSuccess ? `${merge.data.from} into ${merge.data.into}: ${merge.data.moved} moved` : ''}
+        </span>
+        {merge.isError && (
+          <span data-testid="grade-error" role="alert">
+            The grade could not be merged.
           </span>
         )}
       </form>
