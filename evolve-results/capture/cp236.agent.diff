@@ -1,0 +1,62 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index f48cacfa..2aa62f34 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -69,7 +69,9 @@ export type Claim = {
+    *  "<STATUS> by <user> on <date> due=<due>" (the due as computed at that moment). */
+   log: string[];
+   /** Whether the claim is deferred on the sheet's today (OPEN, deferred to a date after it): it then
+-   *  counts in no total, is not overdue and cannot be settled. */
++   *  counts in no total, is not overdue and cannot be settled. Never while a statement binds it: the
++   *  deferral takes effect only once the binding ends (a claim settled while bound is then deferred
++   *  again until its date). */
+   deferred: boolean;
+   /** The date it was last deferred until (YYYY-MM-DD), kept once passed; null if never deferred. */
+   deferredUntil: string | null;
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 41a13ca4..9c760c70 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -276,9 +276,16 @@ public class Claim {
+ 
+     /** Whether the claim is deferred on {@code today}: OPEN, with a deferred-until date after today.
+      *  A deferred claim counts in no total, is not overdue, cannot be settled and is left unbound by
+-     *  a statement; from its deferred-until date on it is an OPEN claim like any other. */
++     *  a statement; from its deferred-until date on it is an OPEN claim like any other.
++     *  <p>A claim a statement has bound is never deferred while bound: deferring it then takes effect
++     *  only once the binding ends (the statement is cancelled, or the next statement leaves it
++     *  unbound). Until then it counts, can go overdue and can be settled (or sent PENDING); a claim
++     *  so settled is deferred again once unbound, until its deferred-until date. */
+     public boolean isDeferredOn(LocalDate today) {
+-        return status == ClaimStatus.OPEN && deferredUntil != null && today != null && today.isBefore(deferredUntil);
++        // Only an OPEN claim is deferred, and an unbound one cannot be settled before its date, so a
++        // PENDING or SETTLED claim still before its deferred-until date was settled while bound.
++        return !stated && status != null && status.counts()
++                && deferredUntil != null && today != null && today.isBefore(deferredUntil);
+     }
+ 
+     public String getSplitFrom() { return splitFrom; }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index fa3d8489..d3f31a0b 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -103,7 +103,8 @@ public class StatementService {
+         int count = 0;
+         for (Claim claim : own) {
+             // A retired (from the retirement date) person's OPEN and PENDING claims count in no total, so the statement neither counts nor binds them.
+-            // A deferred claim counts in no total either, and is left unbound.
++            // A deferred claim counts in no total either, and is left unbound (a claim bound now is not
++            // deferred: the statement binds it again).
+             if (!person.countsLive(claim, today) || claim.isDeferredOn(today)) {
+                 claim.setStated(false);
+                 claim.setStatedDue(null);
+@@ -237,7 +238,8 @@ public class StatementService {
+             boolean bound = status != null && boundThen.containsKey(claim.getId());
+             boolean held = status != null && status.isOpen() && !bound
+                     && person.hasRetiredBy(asOf, true);
+-            boolean deferred = status == ClaimStatus.OPEN && claim.getDeferredUntil() != null
++            // A claim bound then was not deferred then: a deferral takes effect only once the binding ends.
++            boolean deferred = !bound && status != null && status.counts() && claim.getDeferredUntil() != null
+                     && claim.getDeferredOn() != null && !claim.getDeferredOn().isAfter(asOf)
+                     && asOf.isBefore(claim.getDeferredUntil());
+             if (status == null || !status.counts() || held || deferred) {
