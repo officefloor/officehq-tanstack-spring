@@ -17,6 +17,7 @@ import { useVoidReasons } from '../voidReasons/useVoidReasons';
  * per grade, the people on it today (retired people left out) and their due-totals added up (an
  * n/a due-total adds nothing) and how many of them are active; per period, its due-total; per status, how many claims have it;
  * per tag ever used on the sheet, the due of the claims that count which carry it (a claim with two tags counts in both);
+ * per calendar month (yyyy-mm) any claim on the sheet is dated in, the due of the claims dated in it that count;
  * per void reason on the sheet's list, how many VOID claims were voided with it.
  */
 function Summary({ sheetId }: { sheetId: string }) {
@@ -48,6 +49,17 @@ function Summary({ sheetId }: { sheetId: string }) {
       due += claimDue(c, person, rates, floor, late) ?? 0n;
     }
     return { tag, due };
+  });
+
+  const months = [...new Set(claims.map((c) => c.date.slice(0, 7)))].sort();
+  const monthTotals = months.map((month) => {
+    let due = 0n;
+    for (const c of claims) {
+      const person = byId.get(c.personId);
+      if (person === undefined || c.date.slice(0, 7) !== month || !counts(c, person, today)) continue;
+      due += claimDue(c, person, rates, floor, late) ?? 0n;
+    }
+    return { month, due };
   });
 
   const voidReasons = (useVoidReasons(sheetId).data ?? []).map((r) => ({
@@ -124,6 +136,22 @@ function Summary({ sheetId }: { sheetId: string }) {
             <tr key={t.tag}>
               <td>{t.tag}</td>
               <td data-testid={`tag-${t.tag}-due-total`}>{showHundredths(t.due)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table data-testid="summary-months">
+        <thead>
+          <tr>
+            <th>Month</th>
+            <th>Due total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {monthTotals.map((m) => (
+            <tr key={m.month}>
+              <td>{m.month}</td>
+              <td data-testid={`month-${m.month}-due-total`}>{showHundredths(m.due)}</td>
             </tr>
           ))}
         </tbody>
