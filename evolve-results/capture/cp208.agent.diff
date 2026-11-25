@@ -1,0 +1,142 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index c36323f5..1ec483a0 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -6,10 +6,10 @@ import { useCurrentUser } from '../session/session';
+ import { sheetKey } from '../sheet/sheet';
+ 
+ /** A claim's status: DRAFT when added, then OPEN, then SETTLED; a DRAFT, OPEN or PENDING claim may be
+- *  VOID, and a steward may void a SETTLED claim within 7 days of its settlement. A clerk's settle above the clerk limit leaves it PENDING until a steward approves it
++ *  VOID, and a steward may void a SETTLED claim within 7 days of its settlement. A claim takes its number when settled (or approved); a void keeps it. A clerk's settle above the clerk limit leaves it PENDING until a steward approves it
+  *  (SETTLED) or rejects it (back to OPEN). A DRAFT claim may be DELETED (counting nowhere) and restored
+  *  to a DRAFT on the sheet's today it was deleted. A claim whose due is above the review threshold in
+- *  force on its date goes to REVIEW when opened (no number; counting in no total) until a steward
++ *  force on its date goes to REVIEW when opened (counting in no total) until a steward
+  *  reviews it (OPEN). */
+ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID' | 'DELETED' | 'REVIEW';
+ /** A status change a claim's buttons ask for; the server refuses one its status does not allow. */
+@@ -226,7 +226,7 @@ export function pasteClaims(sheetId: string, text: string, user: string): Promis
+ /** How many of the selected claims a bulk open opened and how many it refused (left as they were). */
+ export type BulkOpenResult = { opened: number; refused: number };
+ 
+-/** Opens each selected claim that can be opened, in list order (numbering them in that order). */
++/** Opens each selected claim that can be opened, in list order. */
+ export function bulkOpenClaims(sheetId: string, ids: number[], user: string): Promise<BulkOpenResult> {
+   return postJson<BulkOpenResult>(`${sheetBase(sheetId)}/claims/open`, { ids }, asUser(user));
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 4fc40b9e..37579e1f 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -282,8 +282,8 @@ public class ClaimService {
+         }
+     }
+ 
+-    /** Makes the claims a bulk settle settled (to SETTLED or PENDING) the sheet's next settle batch,
+-     *  and gives each its number; nothing when there are none. Returns the batch number (0 for none). */
++    /** Makes the claims a bulk settle settled (to SETTLED or PENDING) the sheet's next settle batch
++     *  (each SETTLED one numbered as it was settled); nothing when there are none. Returns the batch number (0 for none). */
+     @Transactional
+     public long markSettleBatch(String sheetId, String user, java.util.Collection<Long> ids) {
+         if (ids.isEmpty()) {
+@@ -412,9 +412,6 @@ public class ClaimService {
+         if (next == ClaimStatus.OPEN && aboveReviewThreshold(sheet, claim)) {
+             next = ClaimStatus.REVIEW;
+         }
+-        // The number the claim has (or takes on opening) goes on its audit line; a voided claim keeps
+-        // it (numbers are never reused).
+-        String number = next == ClaimStatus.OPEN ? nextNumber(sheet, user, claim.getDueBy()) : claim.getNumber();
+         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+         // Settling fixes the due at the rate, for the grade in force on the claim's date, in force on the claim's date; with no such
+@@ -433,6 +430,11 @@ public class ClaimService {
+             next = ClaimStatus.PENDING;
+             settledDue = null;
+         }
++        // A claim takes its number when it is settled (an OPEN, PENDING or REVIEW claim has none);
++        // a claim numbered already keeps it, and a voided claim keeps the number it has (numbers are
++        // never reused). The number goes on its audit line.
++        String number = next == ClaimStatus.SETTLED && claim.getNumber() == null
++                ? nextNumber(sheet, user, claim.getDueBy()) : claim.getNumber();
+         claim.setStatus(next);
+         claim.setNumber(number);
+         if (next == ClaimStatus.OPEN || next == ClaimStatus.REVIEW) {
+@@ -482,7 +484,7 @@ public class ClaimService {
+         return due != null && due.compareTo(threshold) > 0;
+     }
+ 
+-    /** A steward reviews a REVIEW claim: it becomes OPEN and takes the next number, keeping who
++    /** A steward reviews a REVIEW claim: it becomes OPEN (still without a number), keeping who
+      *  opened it. Refuses (409) a claim not in REVIEW, a user who is not a steward, and a claim due by
+      *  a day in a closed period. */
+     @Transactional
+@@ -502,7 +504,6 @@ public class ClaimService {
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+         audit.recordChange(entry("CLAIM_REVIEWED", sheetId, user, person, claim));
+         claim.setStatus(ClaimStatus.OPEN);
+-        claim.setNumber(nextNumber(sheet, user, claim.getDueBy()));
+         Claim saved = claims.saveAndFlush(claim);
+         log(sheet, user, saved);
+         audit.recordChange(entry("CLAIM_OPENED", sheetId, user, person, saved) + numbered(saved));
+@@ -937,6 +938,10 @@ public class ClaimService {
+         requireProof(sheet, person, claim, settledDue);
+         claim.setStatus(ClaimStatus.SETTLED);
+         claim.setSettledDue(settledDue);
++        // Approval settles it: it takes the next number in its sequence unless it has one already.
++        if (claim.getNumber() == null) {
++            claim.setNumber(nextNumber(sheet, user, claim.getDueBy()));
++        }
+         Claim saved = claims.saveAndFlush(claim);
+         log(sheet, user, saved);
+         audit.recordChange(entry("CLAIM_APPROVED", sheetId, user, person, saved) + numbered(saved)
+@@ -1058,7 +1063,7 @@ public class ClaimService {
+ 
+     /** Splits an amount off an OPEN claim: the claim keeps the rest of its amount and loses any
+      *  figure a statement bound it to; a new OPEN claim with the split-off amount, the same date and
+-     *  note, the next number, opened by the user and with a due-by fixed now from the terms in force
++     *  note, no number (it takes one when settled), opened by the user and with a due-by fixed now from the terms in force
+      *  on the sheet's today (the day it is created), is listed as its person's newest claim, naming the original as split-from.
+      *  Refuses (409) an amount not above 0.00 and below the claim's amount, a claim not OPEN or
+      *  deferred, a claim dated in a closed period, and a user whose role may not open a claim. */
+@@ -1091,7 +1096,7 @@ public class ClaimService {
+         split.setTerms(termsFor(sheet, person, sheet.getToday()));
+         split.setDueBy(holidays.businessDayAfter(sheetId, split.getDate(), split.getTerms()));
+         split.setStatus(ClaimStatus.OPEN);
+-        split.setNumber(nextNumber(sheet, user, split.getDueBy()));
++        // A split is OPEN: it takes its number only when settled.
+         split.setOpenedBy(user);
+         split.setSplitFrom(original.getNumber());
+         // A split carries the original's tags.
+@@ -1105,7 +1110,7 @@ public class ClaimService {
+         Claim saved = claims.saveAndFlush(split);
+         log(sheet, user, saved);
+         audit.recordChange(entry("CLAIM_SPLIT", sheetId, user, person, original) + numbered(original)
+-                + " into=" + saved.getNumber());
++                + " into=" + (saved.getNumber() == null ? "" : saved.getNumber()));
+         audit.recordChange(entry("CLAIM_OPENED", sheetId, user, person, saved) + numbered(saved));
+         rollup.recordMoves(sheetId, user, before);
+         return saved;
+@@ -1264,7 +1269,7 @@ public class ClaimService {
+                 : Claim.roundingDate(claim, claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, claim.getPersonId()));
+     }
+ 
+-    /** The number a claim due by {@code date} takes on opening. While the sheet's period numbering is
++    /** The number a claim due by {@code date} takes on settlement. While the sheet's period numbering is
+      *  on (a from-date on or before the sheet's today) it is numbered within its period,
+      *  {@code <period>-<n>} from 1 in each period, or {@code X-<n>} when in no period; otherwise it
+      *  takes the next number of its fiscal year (that of {@code date}), {@code <FY>-<n>} from 1 in each
+diff --git a/src/main/java/net/officefloor/hq/app/claim/PasteClaimsService.java b/src/main/java/net/officefloor/hq/app/claim/PasteClaimsService.java
+index 41156dd1..626c19c9 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/PasteClaimsService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/PasteClaimsService.java
+@@ -25,8 +25,8 @@ import org.springframework.web.server.ResponseStatusException;
+  *  claim form's rules; the whole paste is one change, so one refused line refuses it all and (audit
+  *  being written on commit) records nothing.
+  *
+- *  Each pasted claim then goes OPEN, opened by the user as the open button would (numbered in paste
+- *  order); any refusal the open button gives refuses the whole paste. A line whose person, date and
++ *  Each pasted claim then goes OPEN, opened by the user as the open button would (unnumbered until
++ *  settled); any refusal the open button gives refuses the whole paste. A line whose person, date and
+  *  note match one of the person's claims as they stood before the paste (not void or deleted)
+  *  updates that claim instead: the newest such DRAFT is edited to the line's amount (when it
+  *  differs) and opened; a line whose matches include no DRAFT refuses the paste. */
