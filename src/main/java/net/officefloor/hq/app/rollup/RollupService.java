@@ -102,6 +102,12 @@ public class RollupService {
         }
     }
 
+    /** Everyone's figures on the sheet as they stand, by person id; records nothing. */
+    @Transactional(readOnly = true)
+    public Map<Long, Figures> figures(String sheetId) {
+        return take(sheetId).people();
+    }
+
     private Snapshot take(String sheetId) {
         LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
         Sheet sheet = sheets.findById(sheetId).orElse(null);
