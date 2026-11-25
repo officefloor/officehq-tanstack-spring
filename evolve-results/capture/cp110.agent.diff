@@ -1,0 +1,182 @@
+diff --git a/src/main/frontend/features/consolidated/consolidated.slot.tsx b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+new file mode 100644
+index 00000000..c71d4352
+--- /dev/null
++++ b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+@@ -0,0 +1,78 @@
++import { useCallback, useEffect, useState } from 'react';
++import { useSheetTotals } from '../claims/useSheetTotals';
++import { useClaims } from '../claims/useClaims';
++import { usePeople } from '../people/usePeople';
++import { showHundredths, useRates } from '../rates/useRates';
++import { useSettings } from '../settings/useSettings';
++import { useSheet } from '../sheet/useSheet';
++import { SheetBody } from '../../slots/defs/sheetBody';
++import { useDescendants } from './useDescendants';
++
++/** One sheet's own figures, as its header shows them (hundredths for the totals). */
++type Figures = { people: number; dueTotal: bigint; overdueTotal: bigint };
++
++/** One sheet's own figures: worked out by the same code as its header, once everything they need is read. */
++function useOwnFigures(sheetId: string): Figures | undefined {
++  const people = usePeople(sheetId);
++  const claims = useClaims(sheetId).data;
++  const rates = useRates(sheetId).data;
++  const settings = useSettings(sheetId).data;
++  const sheet = useSheet(sheetId).data;
++  const ready = people.data !== undefined && claims !== undefined && rates !== undefined
++    && settings !== undefined && sheet !== undefined;
++  const { dueTotal, overdueTotal } = useSheetTotals(sheetId);
++  return ready ? { people: people.data!.length, dueTotal, overdueTotal } : undefined;
++}
++
++/** Reads a descendant sheet's own figures and reports them; shows nothing. */
++function DescendantFigures({ sheetId, report }: { sheetId: string; report: (id: string, f: Figures | undefined) => void }) {
++  const f = useOwnFigures(sheetId);
++  const people = f?.people;
++  const due = f?.dueTotal;
++  const overdue = f?.overdueTotal;
++  useEffect(() => {
++    report(sheetId, people === undefined ? undefined : { people, dueTotal: due!, overdueTotal: overdue! });
++  }, [sheetId, people, due, overdue, report]);
++  useEffect(() => () => report(sheetId, undefined), [sheetId, report]);
++  return null;
++}
++
++/**
++ * The consolidated figures over the sheet and all its descendants (the sheets naming it as their
++ * parent, their children, and so on): the number of people, and the due-total and overdue-total,
++ * each sheet's as its own header shows it, added up. A sheet with no children shows its own figures.
++ */
++function Consolidated({ sheetId }: { sheetId: string }) {
++  const own = useOwnFigures(sheetId);
++  const descendants = useDescendants(sheetId).data;
++  const [reported, setReported] = useState<Record<string, Figures | undefined>>({});
++  const report = useCallback((id: string, f: Figures | undefined) => {
++    setReported((r) => {
++      const was = r[id];
++      if (was === f || (was && f && was.people === f.people && was.dueTotal === f.dueTotal
++        && was.overdueTotal === f.overdueTotal)) return r;
++      return { ...r, [id]: f };
++    });
++  }, []);
++
++  const all = own && descendants ? [own, ...descendants.map((id) => reported[id])] : [];
++  const complete = all.length > 0 && all.every((f) => f !== undefined);
++  const sum = complete
++    ? (all as Figures[]).reduce((s, f) => ({
++      people: s.people + f.people, dueTotal: s.dueTotal + f.dueTotal, overdueTotal: s.overdueTotal + f.overdueTotal,
++    }), { people: 0, dueTotal: 0n, overdueTotal: 0n })
++    : undefined;
++
++  return (
++    <section data-testid="consolidated">
++      {(descendants ?? []).map((id) => <DescendantFigures key={id} sheetId={id} report={report} />)}
++      Consolidated people: <strong data-testid="consolidated-people-count">{sum ? sum.people : ''}</strong>{' '}
++      Consolidated due total:{' '}
++      <strong data-testid="consolidated-due-total">{sum ? showHundredths(sum.dueTotal) : ''}</strong>{' '}
++      Consolidated overdue total:{' '}
++      <strong data-testid="consolidated-overdue-total">{sum ? showHundredths(sum.overdueTotal) : ''}</strong>
++    </section>
++  );
++}
++
++export const contribution = SheetBody.fill({ order: -9, Component: Consolidated });
+diff --git a/src/main/frontend/features/consolidated/useDescendants.ts b/src/main/frontend/features/consolidated/useDescendants.ts
+new file mode 100644
+index 00000000..91e3f085
+--- /dev/null
++++ b/src/main/frontend/features/consolidated/useDescendants.ts
+@@ -0,0 +1,12 @@
++import { useQuery } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++
++export const descendantsKey = (sheetId: string) => ['sheet', sheetId, 'descendants'] as const;
++
++/** The ids of the sheet's descendants: the sheets naming it as their parent, their children, and so on. */
++export function useDescendants(sheetId: string) {
++  return useQuery({
++    queryKey: descendantsKey(sheetId),
++    queryFn: () => getJson<string[]>(`/api/sheets/${encodeURIComponent(sheetId)}/descendants`),
++  });
++}
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index 53746609..ad3a0e26 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -61,6 +61,12 @@ public class SheetController {
+         return SheetView.of(service.get(id));
+     }
+ 
++    /** The ids of the sheet's descendants (children, their children, ...); see {@link SheetService#descendants}. */
++    @GetMapping("/{id}/descendants")
++    public java.util.List<String> descendants(@PathVariable String id) {
++        return service.descendants(id);
++    }
++
+     @PutMapping("/{id}/today")
+     public SheetView setToday(@PathVariable String id, @Valid @RequestBody SetToday request) {
+         roles.requireEditor(id, request.user());
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java b/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
+index 308f9d8f..729f31b3 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
+@@ -1,6 +1,7 @@
+ package net.officefloor.hq.app.sheet;
+ 
+ import jakarta.persistence.LockModeType;
++import java.util.List;
+ import java.util.Optional;
+ import org.springframework.data.jpa.repository.JpaRepository;
+ import org.springframework.data.jpa.repository.Lock;
+@@ -12,4 +13,8 @@ public interface SheetRepository extends JpaRepository<Sheet, String> {
+     @Lock(LockModeType.PESSIMISTIC_WRITE)
+     @Query("select s from Sheet s where s.id = :id")
+     Optional<Sheet> findForUpdate(String id);
++
++    /** The ids of the sheets naming this one as their parent (its children), in id order. */
++    @Query("select s.id from Sheet s where s.parentId = :parentId order by s.id")
++    List<String> childIdsOf(String parentId);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 3a2d9708..54bba56a 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -1,6 +1,10 @@
+ package net.officefloor.hq.app.sheet;
+ 
+ import java.time.LocalDate;
++import java.util.ArrayList;
++import java.util.LinkedHashSet;
++import java.util.List;
++import java.util.Set;
+ import net.officefloor.hq.app.rollup.RollupService;
+ import org.springframework.dao.DataIntegrityViolationException;
+ import org.springframework.stereotype.Service;
+@@ -46,6 +50,26 @@ public class SheetService {
+         return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id));
+     }
+ 
++    /**
++     * The sheet's descendants: its children (the sheets naming it as their parent), their children,
++     * and so on, each once, breadth first. Empty when it has none.
++     */
++    @Transactional(readOnly = true)
++    public List<String> descendants(String id) {
++        Set<String> seen = new LinkedHashSet<>();
++        List<String> frontier = new ArrayList<>(List.of(id));
++        while (!frontier.isEmpty()) {
++            List<String> next = new ArrayList<>();
++            for (String at : frontier) {
++                for (String child : sheets.childIdsOf(at)) {
++                    if (!child.equals(id) && seen.add(child)) next.add(child);
++                }
++            }
++            frontier = next;
++        }
++        return List.copyOf(seen);
++    }
++
+     /**
+      * Gives out the sheet's next claim number. The sheet stays locked until the calling transaction
+      * ends, so two claims opened at the same moment get consecutive numbers.
