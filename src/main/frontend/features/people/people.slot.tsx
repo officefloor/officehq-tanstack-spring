@@ -6,7 +6,51 @@ import { PersonForm } from './PersonForm';
 import { QuickAdd } from './QuickAdd';
 import { ExportPeople } from './ExportPeople';
 import { useSheetToday } from '../sheet/useSheet';
-import { gradeOn, usePeople } from './usePeople';
+import type { Person } from './usePeople';
+import { GRADES, gradeOn, usePeople } from './usePeople';
+import { useClaims } from '../claims/useClaims';
+import { dueTotalOf } from '../claims/dueTotal';
+import { useRates } from '../rates/useRates';
+import { useFloor, useLate } from '../settings/useSettings';
+
+/** How the list can be ordered on this screen. `added` is the list order itself. */
+const SORT_KEYS = ['added', 'name', 'grade', 'due-total'] as const;
+type SortKey = (typeof SORT_KEYS)[number];
+const asSortKey = (raw: unknown): SortKey =>
+  SORT_KEYS.includes(raw as SortKey) ? (raw as SortKey) : 'added';
+
+/** A name as names are compared: trimmed, ignoring case. */
+const nameKey = (name: string) => name.trim().toLowerCase();
+
+/**
+ * The people in the order the screen shows them: by the chosen key, equal keys keeping list order
+ * (the sort is stable). Only the screen's order: the list order itself is left as it is.
+ */
+function useSortedPeople(sheetId: string, people: Person[], sortBy: SortKey, today: string | undefined): Person[] {
+  const claims = useClaims(sheetId).data ?? [];
+  const rates = useRates(sheetId).data;
+  const floor = useFloor(sheetId);
+  const charges = useLate(sheetId, today);
+  if (sortBy === 'added') return people;
+  let compare: (a: Person, b: Person) => number;
+  if (sortBy === 'name') {
+    compare = (a, b) => {
+      const ka = nameKey(a.name), kb = nameKey(b.name);
+      return ka < kb ? -1 : ka > kb ? 1 : 0;
+    };
+  } else if (sortBy === 'grade') {
+    compare = (a, b) => GRADES.indexOf(gradeOn(a, today)) - GRADES.indexOf(gradeOn(b, today));
+  } else {
+    // Lowest due-total first; n/a last.
+    const due = new Map(people.map((p) => [p.id, dueTotalOf(p, claims, rates, today, floor, charges)]));
+    compare = (a, b) => {
+      const da = due.get(a.id), db = due.get(b.id);
+      if (da === undefined || db === undefined) return (da === undefined ? 1 : 0) - (db === undefined ? 1 : 0);
+      return da < db ? -1 : da > db ? 1 : 0;
+    };
+  }
+  return [...people].sort(compare);
+}
 
 /** The people on the sheet, in list order, with the form that adds or edits them. */
 function People({ sheetId, user }: { sheetId: string; user: string }) {
@@ -23,7 +67,10 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
   // Retired people are left out of the list unless "show retired" is on. It lives in the URL
   // (`showRetired`), so loading a sheet leaves it as it is; it is off when the screen opens.
   const [showRetired, setShowRetired] = useSearchParam('showRetired', asFlag);
-  const shownPeople = (people.data ?? []).filter((p) => showRetired || !p.retired);
+  // The order the list is shown in belongs to this user's screen only. It lives in the URL
+  // (`sortPeople`), so loading a sheet leaves it as it is; it is "added" (list order) when the screen opens.
+  const [sortBy, setSortBy] = useSearchParam('sortPeople', asSortKey);
+  const shownPeople = useSortedPeople(sheetId, (people.data ?? []).filter((p) => showRetired || !p.retired), sortBy, today);
 
   return (
     <section data-testid="people">
@@ -50,6 +97,19 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
           onChange={(e) => setShowRetired(e.target.checked ? true : undefined)}
         />{' '}
         Show retired
+      </label>{' '}
+      <label>
+        Sort by{' '}
+        <select
+          data-testid="sort-by"
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value === 'added' ? undefined : (e.target.value as SortKey))}
+        >
+          <option value="added">added</option>
+          <option value="name">name</option>
+          <option value="grade">grade</option>
+          <option value="due-total">due-total</option>
+        </select>
       </label>{' '}
       <ExportPeople sheetId={sheetId} />
       {people.isError && <p role="alert" data-testid="people-error">The people could not be read.</p>}
