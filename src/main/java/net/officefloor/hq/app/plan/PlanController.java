@@ -32,7 +32,13 @@ public class PlanController {
      *  sheet's today and on or before the end, leaving out those its pauses skip; and whether it is
      *  paused now. */
     public record PlanView(long id, long personId, String amount, LocalDate start, Integer every, Integer day,
-            LocalDate end, long generated, List<LocalDate> nextDates, boolean paused) {}
+            LocalDate end, long generated, List<LocalDate> nextDates, boolean paused, List<ChangeView> changes) {}
+
+    /** A change of a plan's amount: the day it was made and the new amount with two decimals. */
+    public record ChangeView(LocalDate on, String amount) {}
+
+    /** A plan's new amount (as for a claim, not negative). */
+    public record AmountRequest(@NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal amount) {}
 
     /** The amount (as for a claim, not negative), the start (blank: the sheet's today), either the
      *  interval in whole days (1 or more) or the day of the month (1 to 31), and the end (required). */
@@ -54,7 +60,9 @@ public class PlanController {
         return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2).toPlainString(), p.getStart(),
                 p.getEvery(), p.getDay(), p.getEnd(), service.generated(p.getId()),
                 p.nextDates(today, PlanService.NEXT_DATES, d -> PlanService.skipped(pauses, d)),
-                PlanService.paused(pauses));
+                PlanService.paused(pauses),
+                service.changes(p.getId()).stream()
+                        .map(c -> new ChangeView(c.getChangedOn(), c.getAmount().setScale(2).toPlainString())).toList());
     }
 
     @GetMapping("/plans")
@@ -93,6 +101,17 @@ public class PlanController {
             @PathVariable long planId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
         Plan p = service.pause(sheetId, user.trim(), planId, false);
+        return view(p, service.today(sheetId, user.trim()));
+    }
+
+    /** Changes the plan's amount as of the sheet's today; a bad amount is refused (400). */
+    @PostMapping("/plans/{planId}/amount")
+    public PlanView changeAmount(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long planId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid AmountRequest body) {
+        Plan p = service.changeAmount(sheetId, user.trim(), planId, body.amount());
         return view(p, service.today(sheetId, user.trim()));
     }
 

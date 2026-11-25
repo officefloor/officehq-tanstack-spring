@@ -10,8 +10,11 @@ import { sheetKey } from '../sheet/sheet';
  *  the sheet's today and on or before the end. */
 export type Plan = {
   id: number; personId: number; amount: string; start: string; every: number | null; day: number | null;
-  end: string; generated: number; nextDates: string[]; paused: boolean;
+  end: string; generated: number; nextDates: string[]; paused: boolean; changes: PlanChange[];
 };
+
+/** A change of a plan's amount, oldest first: the day it was made and the new amount. */
+export type PlanChange = { on: string; amount: string };
 
 export type PlanInput = { amount: string; start: string; every: string; day: string; end: string };
 
@@ -34,6 +37,12 @@ export function addPlan(sheetId: string, personId: number, p: PlanInput, user: s
  *  paused plan or resuming a running one. */
 export function pausePlan(sheetId: string, planId: number, on: boolean, user: string): Promise<Plan> {
   return postJson<Plan>(`${base(sheetId)}/plans/${planId}/${on ? 'pause' : 'resume'}`, {}, asUser(user));
+}
+
+/** Changes the plan's amount as of the sheet's today (claims already made keep theirs); the server
+ *  refuses a bad amount. */
+export function changePlanAmount(sheetId: string, planId: number, amount: string, user: string): Promise<Plan> {
+  return postJson<Plan>(`${base(sheetId)}/plans/${planId}/amount`, { amount: blankNull(amount) }, asUser(user));
 }
 
 /** Makes the DRAFT claims the sheet's plans call for so far: how many were made. */

@@ -62,6 +62,9 @@ public class Plan {
 
     public BigDecimal getAmount() { return amount; }
 
+    /** Changes the amount the plan's claims are made with from now on. */
+    public void changeAmount(BigDecimal amount) { this.amount = amount; }
+
     public LocalDate getStart() { return start; }
 
     /** Every N days; null for a monthly plan. */

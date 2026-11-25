@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { addPlan, pausePlan, plansKey, usePlans } from './plans';
+import { addPlan, changePlanAmount, pausePlan, plansKey, usePlans } from './plans';
 import type { PlanInput } from './plans';
 
 const EMPTY: PlanInput = { amount: '', start: '', every: '', day: '', end: '' };
@@ -32,9 +32,27 @@ export function PersonPlans({ sheetId, personId }: { sheetId: string; personId: 
       await queryClient.invalidateQueries({ queryKey: plansKey(sheetId) });
     },
   });
+  // Changing a plan's amount: the entry per plan; the refused one's id shows its error.
+  const [amounts, setAmounts] = useState<Record<number, string>>({});
+  const amount = useMutation({
+    mutationFn: ({ planId, value }: { planId: number; value: string }) =>
+      changePlanAmount(sheetId, planId, value, user),
+    onSuccess: async (_p, { planId }) => {
+      setAmounts((a) => ({ ...a, [planId]: '' }));
+      await queryClient.invalidateQueries({ queryKey: plansKey(sheetId) });
+    },
+  });
+  const amountAction = (planId: number) =>
+    submitOnce(() => {
+      amount.reset();
+      pause.reset();
+      add.reset();
+      return amount.mutateAsync({ planId, value: amounts[planId] ?? '' });
+    });
   const pauseAction = (planId: number, on: boolean) =>
     submitOnce(() => {
       pause.reset();
+      amount.reset();
       add.reset();
       return pause.mutateAsync({ planId, on });
     });
@@ -42,6 +60,7 @@ export function PersonPlans({ sheetId, personId }: { sheetId: string; personId: 
     setForm((f) => ({ ...f, ...patch }));
     add.reset();
     pause.reset();
+    amount.reset();
   };
   return (
     <div data-testid="person-plans">
@@ -63,6 +82,25 @@ export function PersonPlans({ sheetId, personId }: { sheetId: string; personId: 
               onClick={() => pauseAction(p.id, true)}>Pause</button>{' '}
             <button type="button" data-testid="plan-resume" disabled={pause.isPending}
               onClick={() => pauseAction(p.id, false)}>Resume</button>
+            <input data-testid="plan-amount" placeholder="New amount" aria-label="Plan new amount"
+              value={amounts[p.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setAmounts((a) => ({ ...a, [p.id]: v }));
+                amount.reset();
+              }} />{' '}
+            <button type="button" data-testid="plan-amount-save" disabled={amount.isPending}
+              onClick={() => amountAction(p.id)}>Save amount</button>
+            {amount.isError && amount.variables?.planId === p.id && (
+              <span data-testid="plan-error" role="alert">
+                A plan's amount is 0.00 or more with up to two decimals.
+              </span>
+            )}
+            <ul data-testid="plan-changes">
+              {p.changes.map((c, i) => (
+                <li key={i} data-testid="plan-change-line">{c.on} amount={c.amount}</li>
+              ))}
+            </ul>
             {pause.isError && pause.variables?.planId === p.id && (
               <span data-testid="plan-error" role="alert">
                 {pause.variables.on ? 'The plan is already paused.' : 'The plan is not paused.'}
@@ -78,6 +116,7 @@ export function PersonPlans({ sheetId, personId }: { sheetId: string; personId: 
           submitOnce(() => {
             add.reset();
             pause.reset();
+            amount.reset();
             return add.mutateAsync(form);
           });
         }}

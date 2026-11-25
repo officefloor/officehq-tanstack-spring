@@ -24,6 +24,7 @@ public class PlanService {
     private final PlanRepository plans;
     private final PlanClaimRepository planClaims;
     private final PlanPauseRepository pauses;
+    private final PlanChangeRepository changes;
     private final PersonRepository people;
     private final SheetService sheets;
     private final ClaimService claimService;
@@ -31,13 +32,14 @@ public class PlanService {
     private final TransactionTemplate each;
     private final net.officefloor.hq.app.role.RoleService roles;
 
-    public PlanService(PlanRepository plans, PlanClaimRepository planClaims, PlanPauseRepository pauses, PersonRepository people,
+    public PlanService(PlanRepository plans, PlanClaimRepository planClaims, PlanPauseRepository pauses, PlanChangeRepository changes, PersonRepository people,
             SheetService sheets, ClaimService claimService, Audit audit, PlatformTransactionManager transactions,
             net.officefloor.hq.app.role.RoleService roles) {
         this.roles = roles;
         this.plans = plans;
         this.planClaims = planClaims;
         this.pauses = pauses;
+        this.changes = changes;
         this.people = people;
         this.sheets = sheets;
         this.claimService = claimService;
@@ -74,6 +76,30 @@ public class PlanService {
     @Transactional(readOnly = true)
     public List<PlanPause> pauses(long planId) {
         return pauses.findByPlanIdOrderByIdAsc(planId);
+    }
+
+    /** The plan's amount changes, oldest first. */
+    @Transactional(readOnly = true)
+    public List<PlanChange> changes(long planId) {
+        return changes.findByPlanIdOrderByIdAsc(planId);
+    }
+
+    /** Changes the plan's amount as of the sheet's today: the claims generated from then on are made
+     *  with it, those already made keep theirs. The change is kept in the plan's history. */
+    @Transactional
+    public Plan changeAmount(String sheetId, String user, long planId, BigDecimal amount) {
+        LocalDate today = sheets.lock(sheetId, user).getToday();
+        Plan plan = plans.findById(planId).filter(p -> p.getSheetId().equals(sheetId))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such plan"));
+        Person person = people.findByIdAndSheetId(plan.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        BigDecimal scaled = amount.setScale(2);
+        plan.changeAmount(scaled);
+        plans.saveAndFlush(plan);
+        changes.saveAndFlush(new PlanChange(planId, today, scaled));
+        audit.recordChange("PLAN_CHANGED sheet=" + sheetId + " by=" + user + " name=" + person.getName()
+                + " start=" + plan.getStart() + " amount=" + scaled.toPlainString());
+        return plan;
     }
 
     /** Whether the plan is paused now (paused and not resumed). */
