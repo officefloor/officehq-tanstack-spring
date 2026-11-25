@@ -1,0 +1,357 @@
+diff --git a/src/main/frontend/features/watches/useWatches.ts b/src/main/frontend/features/watches/useWatches.ts
+new file mode 100644
+index 00000000..40fd72a2
+--- /dev/null
++++ b/src/main/frontend/features/watches/useWatches.ts
+@@ -0,0 +1,13 @@
++import { useQuery } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++
++export const watchesKey = (sheetId: string, user: string) => ['sheet', sheetId, 'watches', user] as const;
++
++/** The ids of the people the signed-in user watches on the sheet. */
++export function useWatches(sheetId: string, user: string) {
++  return useQuery({
++    queryKey: watchesKey(sheetId, user),
++    queryFn: () =>
++      getJson<number[]>(`/api/sheets/${encodeURIComponent(sheetId)}/watches?user=${encodeURIComponent(user)}`),
++  });
++}
+diff --git a/src/main/frontend/features/watches/watch.slot.tsx b/src/main/frontend/features/watches/watch.slot.tsx
+new file mode 100644
+index 00000000..8dd57926
+--- /dev/null
++++ b/src/main/frontend/features/watches/watch.slot.tsx
+@@ -0,0 +1,56 @@
++import { useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { useSubmitOnce } from '../../api/useSubmitOnce';
++import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
++import { useRowAction } from '../people/useRowAction';
++import type { Person } from '../people/usePeople';
++import { useWatches, watchesKey } from './useWatches';
++
++/**
++ * Whether the signed-in user watches the person (yes/no), and the toggle that starts or stops it.
++ * Watching is each user's own: another user's watch does not show here. A refused toggle shows the
++ * row's error, which goes with the next action on the row.
++ */
++function PersonWatch({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
++  const watched = (useWatches(sheetId, user).data ?? []).includes(person.id);
++  const queryClient = useQueryClient();
++  const [toggle, submit] = useSubmitOnce({
++    mutationFn: (body: { on: boolean; user: string }) =>
++      postJson<void>(`/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/watch`, body),
++    onSuccess: () => queryClient.invalidateQueries({ queryKey: watchesKey(sheetId, user) }),
++  });
++  const taken = useRowAction(person.id, toggle.reset);
++
++  return (
++    <>
++      <td data-testid="person-watched">{watched ? 'yes' : 'no'}</td>
++      <td>
++        <button
++          type="button"
++          data-testid="person-watch"
++          disabled={toggle.isPending}
++          onClick={() => {
++            taken();
++            submit({ on: !watched, user });
++          }}
++        >
++          {watched ? 'Unwatch' : 'Watch'}
++        </button>
++        {toggle.isError && <span role="alert" data-testid="person-error"> The watch could not be changed.</span>}
++      </td>
++    </>
++  );
++}
++
++export const contributions = [
++  PersonColumns.fill({
++    order: 60,
++    Component: () => (
++      <>
++        <th>Watched</th>
++        <th />
++      </>
++    ),
++  }),
++  PersonCells.fill({ order: 60, Component: PersonWatch }),
++];
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 26da5554..003e8b6e 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -18,6 +18,7 @@ import net.officefloor.hq.app.role.Role;
+ import net.officefloor.hq.app.role.RoleService;
+ import net.officefloor.hq.app.sheet.Sheet;
+ import net.officefloor.hq.app.sheet.SheetService;
++import net.officefloor.hq.app.watch.WatchService;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ 
+@@ -38,10 +39,12 @@ public class ClaimService {
+     private final PeriodRepository periods;
+     private final RoleService roles;
+     private final ClaimLogRepository log;
++    private final WatchService watches;
+ 
+     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
+                         Audit audit, RollupService rollup, PeriodRepository periods, RoleService roles,
+-                        ClaimLogRepository log) {
++                        ClaimLogRepository log, WatchService watches) {
++        this.watches = watches;
+         this.log = log;
+         this.roles = roles;
+         this.periods = periods;
+@@ -173,6 +176,9 @@ public class ClaimService {
+         };
+         audit.recordOnCommit(record(event, sheetId, user, person, claim)
+                 + (next == ClaimStatus.SETTLED ? " due=" + shownSettledDue(claim) : ""));
++        if (next == ClaimStatus.SETTLED) {
++            watches.notifyWatchers(sheetId, by, person, claim.getNumber());
++        }
+         rollup.recordChanges(sheetId, user, before);
+         return claim;
+     }
+@@ -202,6 +208,7 @@ public class ClaimService {
+         logStatus(claim, by, person);
+         audit.recordOnCommit(record("CLAIM_APPROVED", sheetId, user, person, claim)
+                 + " due=" + shownSettledDue(claim));
++        watches.notifyWatchers(sheetId, by, person, claim.getNumber());
+         rollup.recordChanges(sheetId, user, before);
+         return claim;
+     }
+@@ -296,6 +303,7 @@ public class ClaimService {
+         logStatus(claim, by, person);
+         audit.recordOnCommit(record("CLAIM_RESETTLED", sheetId, user, person, claim)
+                 + " old=" + old + " new=" + shownSettledDue(claim));
++        watches.notifyWatchers(sheetId, by, person, claim.getNumber());
+         rollup.recordChanges(sheetId, user, before);
+         return claim;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/watch/Watch.java b/src/main/java/net/officefloor/hq/app/watch/Watch.java
+new file mode 100644
+index 00000000..1d0f00f2
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/watch/Watch.java
+@@ -0,0 +1,43 @@
++package net.officefloor.hq.app.watch;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++
++/** One user watching one person on a sheet; the id orders watches by when they started. */
++@Entity
++@Table(name = "person_watch")
++public class Watch {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "person_id", nullable = false)
++    private Long personId;
++
++    @Column(name = "user_name", nullable = false)
++    private String user;
++
++    protected Watch() {}
++
++    public Watch(String sheetId, Long personId, String user) {
++        this.sheetId = sheetId;
++        this.personId = personId;
++        this.user = user;
++    }
++
++    public Long getId() { return id; }
++
++    public String getSheetId() { return sheetId; }
++
++    public Long getPersonId() { return personId; }
++
++    public String getUser() { return user; }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/watch/WatchController.java b/src/main/java/net/officefloor/hq/app/watch/WatchController.java
+new file mode 100644
+index 00000000..da093988
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/watch/WatchController.java
+@@ -0,0 +1,50 @@
++package net.officefloor.hq.app.watch;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Size;
++import java.util.List;
++import org.springframework.dao.DataIntegrityViolationException;
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.ExceptionHandler;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.ResponseStatus;
++import org.springframework.web.bind.annotation.RestController;
++
++/** Who the signed-in user watches on a sheet: list them, start or stop watching a person. */
++@RestController
++@RequestMapping("/api/sheets/{sheetId}")
++public class WatchController {
++
++    /** Start ({@code on}) or stop watching, as {@code user}. */
++    public record WatchForm(@NotNull Boolean on, @NotBlank @Size(max = 100) String user) {}
++
++    private final WatchService service;
++
++    public WatchController(WatchService service) {
++        this.service = service;
++    }
++
++    /** The ids of the people {@code user} watches. */
++    @GetMapping("/watches")
++    public List<Long> list(@PathVariable String sheetId, @RequestParam String user) {
++        return service.watched(sheetId, user);
++    }
++
++    @PostMapping("/people/{personId}/watch")
++    @ResponseStatus(HttpStatus.NO_CONTENT)
++    public void watch(@PathVariable String sheetId, @PathVariable Long personId, @Valid @RequestBody WatchForm form) {
++        service.watch(sheetId, form.user(), personId, form.on());
++    }
++
++    /** Two starts at once by the same user: the second is refused. */
++    @ExceptionHandler(DataIntegrityViolationException.class)
++    @ResponseStatus(HttpStatus.CONFLICT)
++    public void alreadyWatching() {}
++}
+diff --git a/src/main/java/net/officefloor/hq/app/watch/WatchRepository.java b/src/main/java/net/officefloor/hq/app/watch/WatchRepository.java
+new file mode 100644
+index 00000000..1a349457
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/watch/WatchRepository.java
+@@ -0,0 +1,16 @@
++package net.officefloor.hq.app.watch;
++
++import java.util.List;
++import java.util.Optional;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface WatchRepository extends JpaRepository<Watch, Long> {
++
++    /** The user's watches on the sheet, in the order they started. */
++    List<Watch> findBySheetIdAndUserOrderByIdAsc(String sheetId, String user);
++
++    /** Who watches the person, in the order they started watching. */
++    List<Watch> findByPersonIdOrderByIdAsc(Long personId);
++
++    Optional<Watch> findByPersonIdAndUser(Long personId, String user);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/watch/WatchService.java b/src/main/java/net/officefloor/hq/app/watch/WatchService.java
+new file mode 100644
+index 00000000..57dbab21
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/watch/WatchService.java
+@@ -0,0 +1,76 @@
++package net.officefloor.hq.app.watch;
++
++import java.util.List;
++import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonNotFoundException;
++import net.officefloor.hq.app.person.PersonRepository;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Propagation;
++import org.springframework.transaction.annotation.Transactional;
++
++/**
++ * Keeps who watches whom: each user starts or stops watching a person for themselves. When a
++ * watched person's claim is settled, approved or re-settled, each watcher is notified (one NOTIFY
++ * audit line each, in the order they started watching).
++ */
++@Service
++public class WatchService {
++
++    private final WatchRepository watches;
++    private final PersonRepository people;
++    private final SheetService sheets;
++    private final Audit audit;
++
++    public WatchService(WatchRepository watches, PersonRepository people, SheetService sheets, Audit audit) {
++        this.watches = watches;
++        this.people = people;
++        this.sheets = sheets;
++        this.audit = audit;
++    }
++
++    /** The ids of the people {@code user} watches on the sheet. */
++    @Transactional(readOnly = true)
++    public List<Long> watched(String sheetId, String user) {
++        sheets.get(sheetId);
++        return watches.findBySheetIdAndUserOrderByIdAsc(sheetId, user.strip()).stream()
++                .map(Watch::getPersonId).toList();
++    }
++
++    /**
++     * Starts ({@code on}) or stops watching the person as {@code user}. Asking for the state the
++     * user is already in changes and records nothing.
++     */
++    @Transactional
++    public void watch(String sheetId, String user, Long personId, boolean on) {
++        sheets.lock(sheetId);
++        String by = user.strip();
++        Person person = people.findByIdAndSheetId(personId, sheetId)
++                .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
++        var existing = watches.findByPersonIdAndUser(personId, by);
++        if (on == existing.isPresent()) {
++            return;
++        }
++        if (on) {
++            watches.saveAndFlush(new Watch(sheetId, personId, by));
++        } else {
++            watches.delete(existing.get());
++            watches.flush();
++        }
++        audit.recordOnCommit((on ? "PERSON_WATCHED" : "PERSON_UNWATCHED") + " sheet=" + sheetId + " by=" + by
++                + " name=" + person.getName());
++    }
++
++    /**
++     * Records (on commit) one NOTIFY line per user watching the person, in the order they started
++     * watching, for the claim numbered {@code number}. Call it after the claim's own line.
++     */
++    @Transactional(propagation = Propagation.MANDATORY)
++    public void notifyWatchers(String sheetId, String user, Person person, String number) {
++        for (Watch w : watches.findByPersonIdOrderByIdAsc(person.getId())) {
++            audit.recordOnCommit("NOTIFY sheet=" + sheetId + " by=" + user.strip() + " user=" + w.getUser()
++                    + " person=" + person.getName() + " number=" + number);
++        }
++    }
++}
+diff --git a/src/main/resources/db/migration/V43__person_watch.sql b/src/main/resources/db/migration/V43__person_watch.sql
+new file mode 100644
+index 00000000..4529ed01
+--- /dev/null
++++ b/src/main/resources/db/migration/V43__person_watch.sql
+@@ -0,0 +1,9 @@
++-- The people each user watches on a sheet: one row per user per person, in the order they started watching.
++CREATE TABLE person_watch (
++    id         BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id   VARCHAR(100) NOT NULL REFERENCES sheet (id),
++    person_id  BIGINT       NOT NULL REFERENCES person (id),
++    user_name  VARCHAR(100) NOT NULL,
++    CONSTRAINT person_watch_once UNIQUE (person_id, user_name)
++);
++CREATE INDEX person_watch_sheet ON person_watch (sheet_id);

@@ -1,0 +1,64 @@
+{
+  "checkpoint": 58,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp58_watch-and-notify",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A user can watch a person (a toggle on the row, per user; PERSON_WATCHED name=<name>,\nPERSON_UNWATCHED name=<name>); show watched yes/no for the signed-in user. When a watched\nperson's claim is settled, approved or re-settled, one line NOTIFY user=<watcher> person=<name>\nnumber=<number> is written per watching user, in the order they started watching, after the\nclaim's own line and before the rollup lines.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA user can watch a person (a toggle on the row, per user; PERSON_WATCHED name=<name>,\nPERSON_UNWATCHED name=<name>); show watched yes/no for the signed-in user. When a watched\nperson's claim is settled, approved or re-settled, one line NOTIFY user=<watcher> person=<name>\nnumber=<number> is written per watching user, in the order they started watching, after the\nclaim's own line and before the rollup lines.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "a5ba4085ece1636507e60c65386e362b23db55d7",
+  "reset_sha": "",
+  "preagent_sha": "9b29666d24668b9e81f515df24d8dd7af744f798",
+  "prev_sha": "9b29666d24668b9e81f515df24d8dd7af744f798",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.067573,
+    "input_tokens": 8,
+    "output_tokens": 890,
+    "cache_read_tokens": 264350,
+    "cache_creation_tokens": 1567,
+    "num_turns": 3,
+    "duration_ms": 10970,
+    "duration_api_ms": 95906,
+    "model": "claude-opus-5-5",
+    "session_id": "bb86c5ed-df91-49c5-bef8-c0b331f7d04a",
+    "stop_reason": "success",
+    "result_text": "Each user can now watch a person, and watchers get a NOTIFY line when that person's claims are settled, approved or re-settled. `bin/e2e` passes all 4 tests in the spec.\n\n**Stored data:** a new migration, `V43__person_watch.sql`, adds a `person_watch` table with one row per user per person. Stopping a watch deletes the row, so watching again later puts that user at the back of the notify order.\n\n**Server:** the new code is in the `watch/` package.\n- `GET /api/sheets/{sheet}/watches?user=` returns the ids of the people that user watches.\n- `POST /api/sheets/{sheet}/people/{id}/watch` takes `{on, user}` and writes `PERSON_WATCHED` or `PERSON_UNWATCHED name=<name>`. Asking for the state the user is already in changes nothing and writes no line.\n- `ClaimService` writes `NOTIFY user=<watcher> person=<name> number=<number>` for each watcher, oldest watch first. This happens in three places: a settle that really ends SETTLED (not one that a clerk limit turns into PENDING), an approve, and a re-settle. The lines come after the claim's own line and before the ROLLUP/TOTALS lines. This also covers bulk settle, since it goes through the same settle code.\n\n**Front end:** a new person-row slot, `features/watches/watch.slot.tsx`, shows `person-watched` (yes/no for the signed-in user) and a `person-watch` toggle button. If the toggle is refused it shows the row's `person-error`, which clears on the next action on that row.\n\n**Decision for you:** anyone signed in can watch a person, including users with the viewer role, which would otherwise make the watch the one change a viewer can make. I allowed it because a watch is a personal preference and doesn't change the sheet. None of the tests cover a viewer, so if viewers shouldn't be able to watch, it's a one-line `requireEditor` check in `WatchController`.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.067573,
+        "num_turns": 3,
+        "duration_ms": 10970,
+        "duration_api_ms": 95906,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp58.agent.jsonl",
+  "agent_diff_file": "cp58.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
