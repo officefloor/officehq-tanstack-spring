@@ -1,0 +1,318 @@
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 3a2b473c..a71b0b71 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -11,7 +11,7 @@ import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
+ import { downloadCsv } from '../../api/csv';
+ import { GRADES, compareNames, addAlias, mergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, nameWithGrade, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, flagPerson, flagShown, setPersonApprover, movePerson, addHold, updatePerson, usePeople, importPeople, claimedClaims } from './people';
+ import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
+-import { useActingRole, useCapCents, useFloorCents, useLateTerms, useRoles } from '../settings/settings';
++import { scoreBand, useActingRole, useCapCents, useFloorCents, useLateTerms, useRoles, useSettings } from '../settings/settings';
+ import { useCrews } from '../crews/crews';
+ import type { Crew } from '../crews/crews';
+ import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkRedateClaims, bulkSettleClaims, bulkVoidClaims, cappedCents, claimDueCents, claimed, claimsKey, tagsKey, overdue, pasteClaims, personDueCents, quickAddClaim, personScore, settledOpenCents, useClaims } from '../claims/claims';
+@@ -81,6 +81,7 @@ function People({ sheetId }: { sheetId: string }) {
+   const rates = useRates(sheetId).data;
+   const floor = useFloorCents(sheetId);
+   const cap = useCapCents(sheetId);
++  const settingsData = useSettings(sheetId).data;
+   const today = useSheetToday();
+   const lateTerms = useLateTerms(sheetId);
+   const periods = usePeriods(sheetId).data ?? [];
+@@ -396,6 +397,7 @@ function People({ sheetId }: { sheetId: string }) {
+             <th>Cut total</th>
+             <th>Settled total</th>
+             <th>Score</th>
++            <th>Band</th>
+             <th>Open total</th>
+             {shows('excess') && <th>Excess</th>}
+             <th>Aged 0–30</th>
+@@ -473,6 +475,7 @@ function People({ sheetId }: { sheetId: string }) {
+               <td data-testid="person-cut-total"><Fig v={fromCents(personCutCents(pools, p.id))} /></td>
+               <td data-testid="person-settled-total"><Fig v={fromCents(split.settled)} /></td>
+               <td data-testid="person-score">{personScore(split.settled, late.count).toString()}</td>
++              <td data-testid="person-band">{scoreBand(personScore(split.settled, late.count), settingsData)}</td>
+               <td data-testid="person-open-total"><Fig v={fromCents(split.open)} /></td>
+               {shows('excess') && <td data-testid="person-excess"><Fig v={fromCents(excessById.get(p.id) ?? 0n)} /></td>}
+               <td data-testid="person-aged-0-30"><Fig v={fromCents(aged[0])} /></td>
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index a777631e..7264ed46 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -8,7 +8,7 @@ import { GRADES } from '../people/people';
+ import { poolsKey } from '../pools/pools';
+ import { sheetKey } from '../sheet/sheet';
+ import { periodsKey } from '../periods/periods';
+-import { PERM_ACTIONS, PERM_PATTERN, rolesKey, setCap, setPermission, setProofKinds, setDefaultGrade, setProofThreshold, setNoteThreshold, setReviewThreshold, setClerkLimit, setFloor, setGraceDays, setEscalateAfter, setReviewSla, setGradeGrace, setGradeProofThreshold, setGradeClerkLimit, setGradeTerms, setLatePct, setPeriodNumberingFrom, setEntryDate, setPolicyDate, setRounding, setPot, setAlertThreshold, setParent, setFiscalStartMonth, setRole, setTerms, settingsKey, useRoles, useSettings, delegate, delegationsKey, useDelegations, type DelegateInput } from './settings';
++import { PERM_ACTIONS, PERM_PATTERN, rolesKey, setCap, setPermission, setProofKinds, setDefaultGrade, setProofThreshold, setNoteThreshold, setReviewThreshold, setClerkLimit, setFloor, setGraceDays, setEscalateAfter, setReviewSla, setScoreThreshold, setGradeGrace, setGradeProofThreshold, setGradeClerkLimit, setGradeTerms, setLatePct, setPeriodNumberingFrom, setEntryDate, setPolicyDate, setRounding, setPot, setAlertThreshold, setParent, setFiscalStartMonth, setRole, setTerms, settingsKey, useRoles, useSettings, delegate, delegationsKey, useDelegations, type DelegateInput } from './settings';
+ 
+ // The sheet's settings (the clerk limit: the highest due a clerk may settle; blank for no limit;
+ // and the floor: every live due is at least it) and the roles it gives user names (clerk, the default, or steward).
+@@ -39,6 +39,9 @@ function Settings({ sheetId }: { sheetId: string }) {
+   const [escalate, setEscalate] = useState<string | null>(null);
+   // The review SLA typed in; null while untouched (as the escalation gap): blank sets none.
+   const [reviewSla, setReviewSlaValue] = useState<string | null>(null);
++  // The score thresholds typed in; null while untouched (as the review SLA): blank sets none.
++  const [scoreMid, setScoreMidValue] = useState<string | null>(null);
++  const [scoreHigh, setScoreHighValue] = useState<string | null>(null);
+   // The pot typed in; null while untouched (as the grace days): blank sets no pot.
+   const [pot, setPotValue] = useState<string | null>(null);
+   // The alert threshold typed in; null while untouched (as the pot): blank turns it off.
+@@ -76,7 +79,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+   // One save for the form: a floor, terms, late percent or policy date typed in is saved (with the
+   // clerk limit when one is typed too); with none of them typed, the clerk limit is saved (blank: no limit).
+   const save = useMutation({
+-    mutationFn: async (f: { limit: string; floor: string; terms: string; gradeTerms: Record<string, string>; gradeGrace: Record<string, string>; latePct: string; policy: string | null; rounding: string | null; numbering: string | null; entry: string | null; grace: string | null; escalate: string | null; reviewSla: string | null; pot: string | null; alertThreshold: string | null; proofKinds: string | null; defaultGrade: string | null; parent: string | null; fiscal: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; gradeProof: Record<string, string>; gradeLimit: Record<string, string>; perms: Record<string, string>; from: Record<string, string> }) => {
++    mutationFn: async (f: { limit: string; floor: string; terms: string; gradeTerms: Record<string, string>; gradeGrace: Record<string, string>; latePct: string; policy: string | null; rounding: string | null; numbering: string | null; entry: string | null; grace: string | null; escalate: string | null; reviewSla: string | null; scoreMid: string | null; scoreHigh: string | null; pot: string | null; alertThreshold: string | null; proofKinds: string | null; defaultGrade: string | null; parent: string | null; fiscal: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; gradeProof: Record<string, string>; gradeLimit: Record<string, string>; perms: Record<string, string>; from: Record<string, string> }) => {
+       const fromOf = (key: string) => f.from[key] ?? '';
+       if (Object.values(f.from).some((d) => d.trim() !== '' && !validDate(d.trim()))) throw new Error('a from-date is blank or YYYY-MM-DD');
+       const hasFloor = f.floor.trim() !== '';
+@@ -93,6 +96,8 @@ function Settings({ sheetId }: { sheetId: string }) {
+       const hasGrace = f.grace !== null;
+       const hasEscalate = f.escalate !== null;
+       const hasReviewSla = f.reviewSla !== null;
++      const hasScoreMid = f.scoreMid !== null;
++      const hasScoreHigh = f.scoreHigh !== null;
+       const hasPot = f.pot !== null;
+       const hasAlertThreshold = f.alertThreshold !== null;
+       const hasProofKinds = f.proofKinds !== null;
+@@ -109,7 +114,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+       const hasGradeLimit = typedGradeLimit.length > 0;
+       const typedPerms = PERM_ACTIONS.filter((a) => f.perms[a] !== undefined);
+       const hasPerms = typedPerms.length > 0;
+-      if (!hasFloor && !hasTerms && !hasGradeTerms && !hasGradeGrace && !hasLatePct && !hasPolicy && !hasRounding && !hasNumbering && !hasEntry && !hasGrace && !hasEscalate && !hasReviewSla && !hasPot && !hasAlertThreshold && !hasProofKinds && !hasDefaultGrade && !hasParent && !hasFiscal && !hasCap && !hasProofThreshold && !hasNoteThreshold && !hasReviewThreshold && !hasGradeProof && !hasGradeLimit && !hasPerms) return setClerkLimit(sheetId, f.limit, fromOf('clerk-limit'), user);
++      if (!hasFloor && !hasTerms && !hasGradeTerms && !hasGradeGrace && !hasLatePct && !hasPolicy && !hasRounding && !hasNumbering && !hasEntry && !hasGrace && !hasEscalate && !hasReviewSla && !hasScoreMid && !hasScoreHigh && !hasPot && !hasAlertThreshold && !hasProofKinds && !hasDefaultGrade && !hasParent && !hasFiscal && !hasCap && !hasProofThreshold && !hasNoteThreshold && !hasReviewThreshold && !hasGradeProof && !hasGradeLimit && !hasPerms) return setClerkLimit(sheetId, f.limit, fromOf('clerk-limit'), user);
+       // Refuse a malformed value before saving anything, so a refused save writes nothing.
+       if (hasFloor && !/^\d+(\.\d{1,2})?$/.test(f.floor.trim())) throw new Error('a floor is 0.00 or more with up to two decimals');
+       if (hasTerms && !/^\d{1,5}$/.test(f.terms.trim())) throw new Error('terms are a whole number of days, 0 or more');
+@@ -123,6 +128,8 @@ function Settings({ sheetId }: { sheetId: string }) {
+       if (hasGrace && f.grace!.trim() !== '' && !/^\d{1,5}$/.test(f.grace!.trim())) throw new Error('grace days are blank or a whole number of days, 0 or more');
+       if (hasEscalate && f.escalate!.trim() !== '' && !/^\d{1,5}$/.test(f.escalate!.trim())) throw new Error('an escalation gap is blank or a whole number of days, 0 or more');
+       if (hasReviewSla && f.reviewSla!.trim() !== '' && !/^\d{1,5}$/.test(f.reviewSla!.trim())) throw new Error('a review SLA is blank or a whole number of days, 0 or more');
++      if (hasScoreMid && f.scoreMid!.trim() !== '' && !/^-?\d{1,9}$/.test(f.scoreMid!.trim())) throw new Error('a score threshold is blank or a whole number');
++      if (hasScoreHigh && f.scoreHigh!.trim() !== '' && !/^-?\d{1,9}$/.test(f.scoreHigh!.trim())) throw new Error('a score threshold is blank or a whole number');
+       if (hasPot && f.pot!.trim() !== '' && !/^\d{1,12}(\.\d{1,2})?$/.test(f.pot!.trim())) throw new Error('a pot is blank or 0.00 or more with up to two decimals');
+       if (hasProofKinds && !/^\s*$|^\s*(receipt|photo)\s*(,\s*(receipt|photo)\s*)*$/.test(f.proofKinds!)) throw new Error('proof kinds are blank or a comma separated list of receipt and photo');
+       if (hasDefaultGrade && !/^\s*$|^\s*[ABC]\s*$/.test(f.defaultGrade!)) throw new Error('a default grade is blank or one of the grades');
+@@ -149,6 +156,8 @@ function Settings({ sheetId }: { sheetId: string }) {
+       if (hasGrace) saved = await setGraceDays(sheetId, f.grace!, user);
+       if (hasEscalate) saved = await setEscalateAfter(sheetId, f.escalate!, user);
+       if (hasReviewSla) saved = await setReviewSla(sheetId, f.reviewSla!, user);
++      if (hasScoreMid) saved = await setScoreThreshold(sheetId, 'score-mid', f.scoreMid!, user);
++      if (hasScoreHigh) saved = await setScoreThreshold(sheetId, 'score-high', f.scoreHigh!, user);
+       if (hasPot) saved = await setPot(sheetId, f.pot!, user);
+       if (hasAlertThreshold) saved = await setAlertThreshold(sheetId, f.alertThreshold!, user);
+       if (hasProofKinds) saved = await setProofKinds(sheetId, f.proofKinds!, user);
+@@ -179,6 +188,8 @@ function Settings({ sheetId }: { sheetId: string }) {
+       setGrace((v) => (v === f.grace ? null : v));
+       setEscalate((v) => (v === f.escalate ? null : v));
+       setReviewSlaValue((v) => (v === f.reviewSla ? null : v));
++      setScoreMidValue((v) => (v === f.scoreMid ? null : v));
++      setScoreHighValue((v) => (v === f.scoreHigh ? null : v));
+       setPotValue((v) => (v === f.pot ? null : v));
+       setAlertThresholdValue((v) => (v === f.alertThreshold ? null : v));
+       setProofKindsValue((v) => (v === f.proofKinds ? null : v));
+@@ -211,7 +222,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+         data-testid="settings-form"
+         onSubmit={(e) => {
+           e.preventDefault();
+-          const f = { limit, floor, terms, gradeTerms, gradeGrace, latePct, policy, rounding, numbering, entry, grace, escalate, reviewSla, pot, alertThreshold, proofKinds, defaultGrade, parent, fiscal, cap, proofThreshold, noteThreshold, reviewThreshold, gradeProof, gradeLimit, perms, from };
++          const f = { limit, floor, terms, gradeTerms, gradeGrace, latePct, policy, rounding, numbering, entry, grace, escalate, reviewSla, scoreMid, scoreHigh, pot, alertThreshold, proofKinds, defaultGrade, parent, fiscal, cap, proofThreshold, noteThreshold, reviewThreshold, gradeProof, gradeLimit, perms, from };
+           const values = JSON.stringify(f);
+           const prior = inFlight.current;
+           if (prior && prior.values === values) return;
+@@ -563,6 +574,42 @@ function Settings({ sheetId }: { sheetId: string }) {
+         <span>
+           In force: <span data-testid="setting-review-sla-current">{(settings.data?.reviewSla == null ? '' : String(settings.data.reviewSla))}</span>
+         </span>{' '}
++        <label>
++          Score mid{' '}
++          <input
++            data-testid="setting-score-mid"
++            inputMode="numeric"
++            placeholder="whole number (blank: none)"
++            value={scoreMid ?? (settings.data?.scoreMid == null ? '' : String(settings.data.scoreMid))}
++            onChange={(e) => {
++              setScoreMidValue(e.target.value);
++              save.reset();
++            }}
++            // Entering the field takes it into the next save even when left as it shows: blank sets none.
++            onFocus={() => setScoreMidValue((was) => (was === null ? (settings.data?.scoreMid == null ? '' : String(settings.data.scoreMid)) : was))}
++          />
++        </label>{' '}
++        <span>
++          In force: <span data-testid="setting-score-mid-current">{settings.data?.scoreMid == null ? '' : String(settings.data.scoreMid)}</span>
++        </span>{' '}
++        <label>
++          Score high{' '}
++          <input
++            data-testid="setting-score-high"
++            inputMode="numeric"
++            placeholder="whole number (blank: none)"
++            value={scoreHigh ?? (settings.data?.scoreHigh == null ? '' : String(settings.data.scoreHigh))}
++            onChange={(e) => {
++              setScoreHighValue(e.target.value);
++              save.reset();
++            }}
++            // Entering the field takes it into the next save even when left as it shows: blank sets none.
++            onFocus={() => setScoreHighValue((was) => (was === null ? (settings.data?.scoreHigh == null ? '' : String(settings.data.scoreHigh)) : was))}
++          />
++        </label>{' '}
++        <span>
++          In force: <span data-testid="setting-score-high-current">{settings.data?.scoreHigh == null ? '' : String(settings.data.scoreHigh)}</span>
++        </span>{' '}
+         <label>
+           Pot{' '}
+           <input
+diff --git a/src/main/frontend/features/settings/settings.ts b/src/main/frontend/features/settings/settings.ts
+index edf4c581..81323cda 100644
+--- a/src/main/frontend/features/settings/settings.ts
++++ b/src/main/frontend/features/settings/settings.ts
+@@ -41,6 +41,10 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
+   /** The review SLA: a REVIEW claim whose review day plus these many days is before the sheet's
+    *  today is late; null when blank (none). Not dated. */
+   reviewSla?: number | null;
++  /** The score thresholds: whole numbers; null when blank. While both are set each person shows a
++   *  band (see scoreBand). Not dated. */
++  scoreMid?: number | null;
++  scoreHigh?: number | null;
+   /** The proof kinds: a comma separated list of receipt and photo; "" when none. While set, a claim
+    *  above the proof threshold needs a proof of each before it is settled or approved. Not dated. */
+   proofKinds?: string;
+@@ -230,6 +234,23 @@ export function setEscalateAfter(sheetId: string, value: string, user: string):
+     { value: value.trim() === '' ? null : Number(value.trim()) }, asUser(user));
+ }
+ 
++/** Sets a score threshold (score-mid or score-high; not dated); blank: none. */
++export function setScoreThreshold(sheetId: string, key: 'score-mid' | 'score-high', value: string, user: string): Promise<Settings> {
++  return putJson<Settings>(`${base(sheetId)}/settings/${key}`,
++    { value: value.trim() === '' ? null : Number(value.trim()) }, asUser(user));
++}
++
++/** A person's band from their score: HIGH at or above the high threshold, MID at or above the mid
++ *  one, else LOW; '' while either threshold is blank. */
++export function scoreBand(score: bigint, settings: Settings | undefined): string {
++  const mid = settings?.scoreMid;
++  const high = settings?.scoreHigh;
++  if (mid == null || high == null) return '';
++  if (score >= BigInt(high)) return 'HIGH';
++  if (score >= BigInt(mid)) return 'MID';
++  return 'LOW';
++}
++
+ /** Sets the review SLA in days (not dated); blank: none. */
+ export function setReviewSla(sheetId: string, value: string, user: string): Promise<Settings> {
+   return putJson<Settings>(`${base(sheetId)}/settings/review-sla`,
+diff --git a/src/main/java/net/officefloor/hq/app/role/RoleController.java b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+index 3611acb5..978b607c 100644
+--- a/src/main/java/net/officefloor/hq/app/role/RoleController.java
++++ b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+@@ -47,7 +47,7 @@ public class RoleController {
+             java.util.Map<String, String> gradeProofThreshold, String pot, String parent,
+             int fiscalStartMonth, String alertThreshold, String rounding, List<DatedValue> roundingFrom,
+             String reviewThreshold, Integer escalateAfter, Integer reviewSla, String proofKinds,
+-            String defaultGrade, java.util.Map<String, String> gradeClerkLimit) {
++            String defaultGrade, java.util.Map<String, String> gradeClerkLimit, Integer scoreMid, Integer scoreHigh) {
+         static SettingsView of(Sheet s) {
+             LocalDate today = s.getToday();
+             java.util.Map<String, Integer> gradeTerms = new java.util.TreeMap<>();
+@@ -73,7 +73,7 @@ public class RoleController {
+                     s.roundingOn(today), history(s, Sheet.ROUNDING),
+                     s.reviewThresholdOn(today) == null ? null : s.reviewThresholdOn(today).setScale(2).toPlainString(),
+                     s.getEscalateAfter(), s.getReviewSla(), s.getProofKindsValue(),
+-                    s.getDefaultGradeValue(), gradeClerkLimit(s));
++                    s.getDefaultGradeValue(), gradeClerkLimit(s), s.getScoreMid(), s.getScoreHigh());
+         }
+ 
+         /** Each grade's own clerk limit in force on the sheet's today (a grade with none then is left out). */
+@@ -181,6 +181,9 @@ public class RoleController {
+     /** The escalation gap: a whole number of days, 0 or more; null for blank (off). */
+     public record EscalateAfterRequest(@Min(0) @Max(36500) Integer value) {}
+ 
++    /** A score threshold: a whole number; null for blank. */
++    public record ScoreThresholdRequest(@Min(-1000000000) @Max(1000000000) Integer value) {}
++
+     public record ReviewSlaRequest(@Min(0) @Max(36500) Integer value) {}
+ 
+     /** A grade's grace days: a whole number of days, 0 or more; null for blank (none). From a date (null: the sheet's today). */
+@@ -390,6 +393,22 @@ public class RoleController {
+         return SettingsView.of(service.setEscalateAfter(sheetId, user.trim(), body.value()));
+     }
+ 
++    @PutMapping("/settings/score-mid")
++    public SettingsView setScoreMid(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
++            @RequestBody @Valid ScoreThresholdRequest body) {
++        return SettingsView.of(service.setScoreThreshold(sheetId, user.trim(), Sheet.SCORE_MID, body.value()));
++    }
++
++    @PutMapping("/settings/score-high")
++    public SettingsView setScoreHigh(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
++            @RequestBody @Valid ScoreThresholdRequest body) {
++        return SettingsView.of(service.setScoreThreshold(sheetId, user.trim(), Sheet.SCORE_HIGH, body.value()));
++    }
++
+     @PutMapping("/settings/review-sla")
+     public SettingsView setReviewSla(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+diff --git a/src/main/java/net/officefloor/hq/app/role/RoleService.java b/src/main/java/net/officefloor/hq/app/role/RoleService.java
+index 805b741d..47ca442b 100644
+--- a/src/main/java/net/officefloor/hq/app/role/RoleService.java
++++ b/src/main/java/net/officefloor/hq/app/role/RoleService.java
+@@ -276,6 +276,18 @@ public class RoleService {
+         return sheet;
+     }
+ 
++    /** Sets one of the sheet's score thresholds (null: blank). Not dated: it replaces the value it had. */
++    @Transactional
++    public Sheet setScoreThreshold(String sheetId, String user, String key, Integer threshold) {
++        Sheet sheet = sheets.lock(sheetId, user);
++        String value = threshold == null ? null : Integer.toString(threshold);
++        sheet.forget(key);
++        sheet.record(key, Sheet.UNDATED, value);
++        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=" + key
++                + " value=" + (value == null ? "" : value));
++        return sheet;
++    }
++
+     /** Sets the sheet's review SLA in days (null: none). Not dated: it replaces the value it had. */
+     @Transactional
+     public Sheet setReviewSla(String sheetId, String user, Integer days) {
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 9e2b8204..0067c325 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -69,6 +69,9 @@ public class Sheet {
+     public static final String GRACE_DAYS = "grace-days";
+     public static final String ESCALATE_AFTER = "escalate-after";
+     public static final String REVIEW_SLA = "review-sla";
++    /** The score thresholds (not dated): whole numbers; while both are set each person shows a band. */
++    public static final String SCORE_MID = "score-mid";
++    public static final String SCORE_HIGH = "score-high";
+     public static final String POT = "pot";
+     public static final String ALERT_THRESHOLD = "alert-threshold";
+     public static final String PARENT = "parent";
+@@ -158,6 +161,20 @@ public class Sheet {
+         return v == null ? null : Integer.valueOf(v);
+     }
+ 
++    /** The mid score threshold; null: blank. Undated: the value recorded last is in force. */
++    public Integer getScoreMid() {
++        java.util.List<SheetSetting> recorded = history(SCORE_MID);
++        String v = recorded.isEmpty() ? null : recorded.get(recorded.size() - 1).getValue();
++        return v == null ? null : Integer.valueOf(v);
++    }
++
++    /** The high score threshold; null: blank. Undated: the value recorded last is in force. */
++    public Integer getScoreHigh() {
++        java.util.List<SheetSetting> recorded = history(SCORE_HIGH);
++        String v = recorded.isEmpty() ? null : recorded.get(recorded.size() - 1).getValue();
++        return v == null ? null : Integer.valueOf(v);
++    }
++
+     /** The review SLA: a REVIEW claim whose review day plus these many days is before the sheet's
+      *  today is late; null: none. Undated: the value recorded last is in force. */
+     public Integer getReviewSla() {
