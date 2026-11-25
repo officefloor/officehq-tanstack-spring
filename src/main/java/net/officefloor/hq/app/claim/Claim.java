@@ -76,6 +76,10 @@ public class Claim {
     private Long listed;
 
     /** The date the claim is deferred until (counting in nothing until the sheet's today reaches it); none when never deferred. */
+    /** The user whose open editor locks the claim against everyone else's edits; none when unlocked. */
+    @Column(name = "locked_by", length = 100)
+    private String lockedBy;
+
     @Column(name = "deferred_until")
     private LocalDate deferredUntil;
 
@@ -233,4 +237,11 @@ public class Claim {
         this.stated = false;
         this.statedDue = null;
     }
+
+    public String getLockedBy() { return lockedBy; }
+
+    /** Whether another user than {@code user} has the claim's editor open. */
+    public boolean isLockedAgainst(String user) { return lockedBy != null && !lockedBy.equals(user); }
+
+    public void setLockedBy(String lockedBy) { this.lockedBy = lockedBy; }
 }

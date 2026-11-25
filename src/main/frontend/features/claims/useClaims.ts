@@ -56,6 +56,8 @@ export type Claim = {
   proofs: number;
   /** The number of the claim it was split off; null unless it was split from another. */
   splitFrom: string | null;
+  /** The user whose open editor locks the claim against everyone else's edits; null when unlocked. */
+  lockedBy: string | null;
 };
 
 /**

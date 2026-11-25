@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { postJson, putJson } from '../../api/http';
+import { HttpError, postJson, putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { claimsKey } from './useClaims';
 import type { Claim } from './useClaims';
@@ -65,9 +65,11 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
       </button>
       {save.isError && (
         <p role="alert" data-testid="claim-form-error">
-          A claim needs an amount with at most two decimals, and a valid date outside any closed
+          {save.error instanceof HttpError && save.error.status === 423
+            ? 'Another user is editing this claim: it is locked until they save or cancel.'
+            : <>A claim needs an amount with at most two decimals, and a valid date outside any closed
           period and not after the person's retirement date. A negative amount is a correction: it
-          must name the number of a SETTLED claim of the same person it corrects.{editing && ' Only a DRAFT claim can be edited.'}
+          must name the number of a SETTLED claim of the same person it corrects.{editing && ' Only a DRAFT claim can be edited.'}</>}
         </p>
       )}
     </form>

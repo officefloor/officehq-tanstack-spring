@@ -1,6 +1,8 @@
 package net.officefloor.hq.app.period;
 
 import java.time.LocalDate;
+import java.util.Objects;
+import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -9,7 +11,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Changes the sheet's today: sets it, then closes the periods the grace days have run out on
- * (see {@link PeriodService#autoClose}), then records the figures the change moved.
+ * (see {@link PeriodService#autoClose}), then records the figures the change moved. A new today
+ * releases every claim lock on the sheet: the editors opened before it no longer hold their claims.
  */
 @Service
 public class TodayService {
@@ -17,8 +20,10 @@ public class TodayService {
     private final SheetService sheets;
     private final PeriodService periods;
     private final RollupService rollup;
+    private final ClaimRepository claims;
 
-    public TodayService(SheetService sheets, PeriodService periods, RollupService rollup) {
+    public TodayService(SheetService sheets, PeriodService periods, RollupService rollup, ClaimRepository claims) {
+        this.claims = claims;
         this.sheets = sheets;
         this.periods = periods;
         this.rollup = rollup;
@@ -27,9 +32,13 @@ public class TodayService {
     @Transactional
     public Sheet setToday(String id, String user, LocalDate today) {
         RollupService.Snapshot before = rollup.snapshot(id);
+        boolean changed = !Objects.equals(sheets.today(id), today);
         Sheet sheet = sheets.setTodayOnly(id, today);
         periods.autoClose(id, user);
         rollup.recordChanges(id, user, before);
+        if (changed) {
+            claims.unlockAll(id);
+        }
         return sheet;
     }
 }

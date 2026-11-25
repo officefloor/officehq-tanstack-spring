@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson } from '../../api/http';
 import { dueOf, hundredths, showHundredths } from '../rates/useRates';
@@ -8,6 +8,9 @@ import type { Claim } from './useClaims';
 import { claimsKey, isBound } from './useClaims';
 import { setClaimSelected, useClaimSelection } from './useClaimSelection';
 import { usePeople } from '../people/usePeople';
+import { periodOf, usePeriods } from '../periods/usePeriods';
+import { useRoles } from '../roles/useRoles';
+import { useSheet } from '../sheet/useSheet';
 
 /**
  * The due a claim shows: its settled figure, else the figure its person's last statement bound it
@@ -38,8 +41,10 @@ type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettl
  * anyone else). A steward re-settles a SETTLED claim at the figure it would have today as an open
  * claim bound by no statement (403 for anyone else). Add proof raises the claim's proofs count by one
  * (409 for a SETTLED or VOID claim); one whose due is above the proof threshold in force on its date
- * cannot be settled or approved while it has none (422). Only a DRAFT claim can be edited:
- * pressing Edit on any other shows the claim's error instead of opening its editor.
+ * cannot be settled or approved while it has none (422). Only a DRAFT claim outside a closed period
+ * can be edited, and not by a viewer: pressing Edit on any other shows the claim's error instead of
+ * opening its editor. Opening the editor locks the claim for other users (their Edit is refused,
+ * 423) until it is saved or cancelled, or the sheet's today changes.
  */
 export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy, overdue, deferred, editing, onEdit, onCancel }: {
   sheetId: string;
@@ -99,7 +104,55 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
       postJson<Claim>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${claim.id}/redate`, { user, date }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
-  const [editRefused, setEditRefused] = useState(false);
+  // The edit button opens the claim's editor and locks the claim against other users' edits until
+  // the editor is saved or cancelled (or the sheet's today changes). A claim that cannot be edited
+  // — not a DRAFT, dated in a closed period, on an archived sheet, pressed by a viewer, or locked by
+  // another user as the list last read shows — is refused at once and takes no lock; the server
+  // judges the lock again, and a lock it refuses shows the claim's error too (a save is then refused).
+  const roles = useRoles(sheetId).data ?? [];
+  const sheet = useSheet(sheetId).data;
+  const periodClosed = periodOf(usePeriods(sheetId).data, claim.date)?.closed ?? false;
+  // The lock request in flight, so a cancel releases the lock only after it is taken.
+  const locking = useRef<Promise<unknown>>(Promise.resolve());
+  const lock = useMutation({
+    mutationFn: () => {
+      const taking = postJson<Claim>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${claim.id}/lock`, { user });
+      locking.current = taking.catch(() => undefined);
+      return taking;
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+  });
+  // Cancel closes the editor at once and releases the lock behind it.
+  const unlock = useMutation({
+    mutationFn: () => locking.current.then(() =>
+      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${claim.id}/unlock`, { user })),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+  });
+  type Refusal = 'status' | 'closed' | 'viewer' | 'locked';
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
+  const lockRefusal: Refusal | null = !lock.isError ? null
+    : lock.error instanceof HttpError && lock.error.status === 403 ? 'viewer'
+    : lock.error instanceof HttpError && lock.error.status === 423 ? 'locked'
+    : claim.status !== 'DRAFT' ? 'status' : 'closed';
+  const editRefusal = refusal ?? lockRefusal;
+  const editRefused = editRefusal !== null;
+  const setEditRefused = (refused: boolean) => { if (!refused) { setRefusal(null); lock.reset(); } };
+  const pressEdit = () => {
+    setEditRefused(false);
+    const me = user.trim();
+    const why: Refusal | null =
+      roles.some((r) => r.user === me && r.role === 'viewer') ? 'viewer'
+      : claim.status !== 'DRAFT' ? 'status'
+      : periodClosed || sheet?.archived ? 'closed'
+      : claim.lockedBy != null && claim.lockedBy !== me ? 'locked'
+      : null;
+    if (why !== null) {
+      setRefusal(why);
+      return;
+    }
+    onEdit();
+    lock.mutate();
+  };
   const [reason, setReason] = useState('');
   const selected = useClaimSelection(sheetId).has(claim.id);
   const act = (action: StatusAction) => () => {
@@ -218,7 +271,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
         Move
       </button>{' '}
       {editing ? (
-        <button type="button" data-testid="claim-cancel" onClick={() => { change.reset(); move.reset(); split.reset(); redate.reset(); defer.reset(); setEditRefused(false); onCancel(); }}>
+        <button type="button" data-testid="claim-cancel" onClick={() => { change.reset(); move.reset(); split.reset(); redate.reset(); defer.reset(); setEditRefused(false); onCancel(); unlock.mutate(); }}>
           Cancel
         </button>
       ) : (
@@ -226,12 +279,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
           change.reset();
           defer.reset();
           move.reset(); split.reset(); redate.reset();
-          if (claim.status !== 'DRAFT') {
-            setEditRefused(true);
-            return;
-          }
-          setEditRefused(false);
-          onEdit();
+          pressEdit();
         }}>
           Edit
         </button>
@@ -254,7 +302,13 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
               ? 'Your role is not allowed to move a claim to another person (see the permissions).'
               : `A ${claim.status} claim cannot move to another person, nor one dated in a closed period.`)
             : editRefused
-            ? `A ${claim.status} claim cannot be edited: only a DRAFT can. Void it and add a new one.`
+            ? (editRefusal === 'viewer'
+              ? 'Your role is not allowed to edit a claim (see the permissions).'
+              : editRefusal === 'locked'
+              ? 'Another user is editing this claim: it is locked until they save or cancel.'
+              : editRefusal === 'closed'
+              ? 'This claim cannot be edited: it is dated in a closed period, or the sheet cannot change.'
+              : `A ${claim.status} claim cannot be edited: only a DRAFT can. Void it and add a new one.`)
             : change.error instanceof HttpError && change.error.status === 403
             ? (change.variables === 'settle'
               ? 'The user who opened a claim cannot settle it, nor a role the permissions do not allow to.'
