@@ -23,10 +23,12 @@ public class PeriodService {
     private final Audit audit;
     private final RollupService rollup;
     private final RoleService roles;
+    private final net.officefloor.hq.app.pool.PoolCutFreezer cuts;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, Audit audit, RollupService rollup,
-            RoleService roles) {
+            RoleService roles, net.officefloor.hq.app.pool.PoolCutFreezer cuts) {
         this.roles = roles;
+        this.cuts = cuts;
         this.periods = periods;
         this.sheets = sheets;
         this.audit = audit;
@@ -148,7 +150,8 @@ public class PeriodService {
         return made;
     }
 
-    /** Closes the period, fixing every person's due-total for it as it stands now (the due of their
+    /** Closes the period, fixing every pool member's cut for it as it stands now (see
+     *  {@link net.officefloor.hq.app.pool.PoolCutFreezer}), and every person's due-total for it as it stands now (the due of their
      *  counted claims due by a day in it) and the period's due-total: their sum. Refused when the period is already closed. */
     @Transactional
     public Period close(String sheetId, String user, long id) {
@@ -179,6 +182,7 @@ public class PeriodService {
         period.fixCarried(carriedByPerson(sheetId, period));
         BigDecimal total = period.getClosedTotal();
         Period saved = periods.saveAndFlush(period);
+        cuts.freeze(sheetId, user, saved.getId());
         audit.recordChange("PERIOD_SOFT_CLOSED sheet=" + sheetId + " by=" + user + " period=" + saved.getName()
                 + " total=" + total.toPlainString());
         return saved;
@@ -210,6 +214,7 @@ public class PeriodService {
         period.fixCarried(carriedByPerson(sheetId, period));
         BigDecimal total = period.getClosedTotal();
         Period saved = periods.saveAndFlush(period);
+        cuts.freeze(sheetId, user, saved.getId());
         audit.recordChange("PERIOD_CLOSED sheet=" + sheetId + " by=" + user + " period=" + saved.getName()
                 + " total=" + total.toPlainString() + (auto ? " auto=yes" : ""));
         return saved;
@@ -249,6 +254,7 @@ public class PeriodService {
         }
         period.reopen();
         Period saved = periods.saveAndFlush(period);
+        cuts.clear(saved.getId());
         audit.recordChange("PERIOD_REOPENED sheet=" + sheetId + " by=" + user + " period=" + saved.getName());
         return saved;
     }

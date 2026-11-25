@@ -90,14 +90,17 @@ public class PoolService {
     private final PeriodRepository periods;
     private final SheetHistory sheetHistory;
     private final DataSource dataSource;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @PersistenceContext
     private EntityManager entityManager;
 
     public PoolService(PoolRepository pools, PoolMemberRepository members, PersonRepository people,
                        CrewRepository crews, CrewMemberRepository crewMembers, SheetService sheets, Audit audit,
-                       PeriodRepository periods, SheetHistory history, DataSource dataSource) {
+                       PeriodRepository periods, SheetHistory history, DataSource dataSource,
+                       org.springframework.jdbc.core.JdbcTemplate jdbc) {
         this.dataSource = dataSource;
+        this.jdbc = jdbc;
         this.periods = periods;
         this.sheetHistory = history;
         this.crews = crews;
@@ -109,8 +112,9 @@ public class PoolService {
         this.audit = audit;
     }
 
-    /** The pools now, with each member's cut as it stood at the end of every period whose to-date is
-     *  on or before the sheet's today: the sheet rebuilt (see {@link SheetHistory#rebuild}) as of that
+    /** The pools now, with each member's cut for every period whose to-date is on or before the
+     *  sheet's today: for a closed or soft-closed period, the cut fixed when it was closed; otherwise
+     *  as it stood at the end of the period's to-date: the sheet rebuilt (see {@link SheetHistory#rebuild}) as of that
      *  day, with that day as its today, inside a savepoint of this read's transaction that is always
      *  rolled back, so nothing is written. */
     @Transactional
@@ -124,6 +128,12 @@ public class PoolService {
             String name = period.getName();
             LocalDate end = period.getToDate();
             names.add(name);
+            if (period.isFixed()) {
+                // Closed or soft-closed: the cuts fixed at that moment.
+                entityManager.flush();
+                history.put(name, PoolCutFreezer.load(jdbc, period.getId()));
+                continue;
+            }
             Map<MemberKey, BigDecimal> cuts = new HashMap<>();
             entityManager.flush();
             // The transaction's own connection (the one the rebuild writes through), rolled back to here.
