@@ -288,6 +288,22 @@ public class RoleService {
         return sheet;
     }
 
+    /** Sets the sheet's score log switch: "on" or blank (off). Not dated: it replaces the value it had. */
+    @Transactional
+    public Sheet setScoreLog(String sheetId, String user, String on) {
+        String value = on == null ? "" : on.strip();
+        if (!value.isEmpty() && !value.equals("on")) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "the score log is on or blank");
+        }
+        Sheet sheet = sheets.lock(sheetId, user);
+        sheet.forget(Sheet.SCORE_LOG);
+        sheet.record(Sheet.SCORE_LOG, Sheet.UNDATED, value);
+        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=" + Sheet.SCORE_LOG
+                + " value=" + value);
+        return sheet;
+    }
+
     /** Sets the sheet's review SLA in days (null: none). Not dated: it replaces the value it had. */
     @Transactional
     public Sheet setReviewSla(String sheetId, String user, Integer days) {

@@ -45,6 +45,9 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
    *  band (see scoreBand). Not dated. */
   scoreMid?: number | null;
   scoreHigh?: number | null;
+  /** The score log switch: "on" or "" (blank: off). While on, changing the sheet's today writes a
+   *  SCORE line per person before the SNAPSHOT lines. Not dated. */
+  scoreLog?: string;
   /** The proof kinds: a comma separated list of receipt and photo; "" when none. While set, a claim
    *  above the proof threshold needs a proof of each before it is settled or approved. Not dated. */
   proofKinds?: string;
@@ -286,6 +289,11 @@ export function setProofKinds(sheetId: string, value: string, user: string): Pro
 }
 
 /** Sets the default grade (not dated): one of the grades; blank: A. */
+/** Sets the score log switch (not dated): "on" or blank (off). */
+export function setScoreLog(sheetId: string, value: string, user: string): Promise<Settings> {
+  return putJson<Settings>(`${base(sheetId)}/settings/score-log`, { value: value.trim() }, asUser(user));
+}
+
 export function setDefaultGrade(sheetId: string, value: string, user: string): Promise<Settings> {
   return putJson<Settings>(`${base(sheetId)}/settings/default-grade`, { value: value.trim() }, asUser(user));
 }

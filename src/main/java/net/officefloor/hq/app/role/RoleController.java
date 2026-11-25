@@ -47,7 +47,8 @@ public class RoleController {
             java.util.Map<String, String> gradeProofThreshold, String pot, String parent,
             int fiscalStartMonth, String alertThreshold, String rounding, List<DatedValue> roundingFrom,
             String reviewThreshold, Integer escalateAfter, Integer reviewSla, String proofKinds,
-            String defaultGrade, java.util.Map<String, String> gradeClerkLimit, Integer scoreMid, Integer scoreHigh) {
+            String defaultGrade, java.util.Map<String, String> gradeClerkLimit, Integer scoreMid, Integer scoreHigh,
+            String scoreLog) {
         static SettingsView of(Sheet s) {
             LocalDate today = s.getToday();
             java.util.Map<String, Integer> gradeTerms = new java.util.TreeMap<>();
@@ -73,7 +74,8 @@ public class RoleController {
                     s.roundingOn(today), history(s, Sheet.ROUNDING),
                     s.reviewThresholdOn(today) == null ? null : s.reviewThresholdOn(today).setScale(2).toPlainString(),
                     s.getEscalateAfter(), s.getReviewSla(), s.getProofKindsValue(),
-                    s.getDefaultGradeValue(), gradeClerkLimit(s), s.getScoreMid(), s.getScoreHigh());
+                    s.getDefaultGradeValue(), gradeClerkLimit(s), s.getScoreMid(), s.getScoreHigh(),
+                    s.getScoreLogValue());
         }
 
         /** Each grade's own clerk limit in force on the sheet's today (a grade with none then is left out). */
@@ -183,6 +185,9 @@ public class RoleController {
 
     /** A score threshold: a whole number; null for blank. */
     public record ScoreThresholdRequest(@Min(-1000000000) @Max(1000000000) Integer value) {}
+
+    /** The score log switch: "on", or null or blank for off. */
+    public record ScoreLogRequest(@Size(max = 10) @Pattern(regexp = "\\s*|\\s*on\\s*") String value) {}
 
     public record ReviewSlaRequest(@Min(0) @Max(36500) Integer value) {}
 
@@ -407,6 +412,14 @@ public class RoleController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid ScoreThresholdRequest body) {
         return SettingsView.of(service.setScoreThreshold(sheetId, user.trim(), Sheet.SCORE_HIGH, body.value()));
+    }
+
+    @PutMapping("/settings/score-log")
+    public SettingsView setScoreLog(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid ScoreLogRequest body) {
+        return SettingsView.of(service.setScoreLog(sheetId, user.trim(), body.value()));
     }
 
     @PutMapping("/settings/review-sla")

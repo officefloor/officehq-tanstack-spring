@@ -36,7 +36,16 @@ public class RollupService {
 
     /** A person's figures: claimed, due-total (null: n/a), and overdue-total (the dues of their
      *  counted OPEN or PENDING claims past their due-by on the sheet's today; no cap). */
-    public record Figures(String name, BigDecimal claimed, BigDecimal dueTotal, BigDecimal overdueTotal) {}
+    public record Figures(String name, BigDecimal claimed, BigDecimal dueTotal, BigDecimal overdueTotal,
+            BigDecimal settledTotal, int overdueCount) {
+
+        /** The person's score: their settled-total divided by 100, minus 5 for every overdue claim
+         *  of theirs that counts, rounded half to even to a whole number. */
+        public BigDecimal score() {
+            return settledTotal.movePointLeft(2).subtract(BigDecimal.valueOf(5L * overdueCount))
+                    .setScale(0, RoundingMode.HALF_EVEN);
+        }
+    }
 
     /** Every person's figures by id, in the order they were added. */
     public record Snapshot(Map<Long, Figures> people) {
@@ -99,6 +108,8 @@ public class RollupService {
             BigDecimal claimed = ZERO;
             BigDecimal due = ZERO;
             BigDecimal overdue = ZERO;
+            BigDecimal settled = ZERO;
+            int overdueCount = 0;
             boolean anyFigure = false;
             for (Claim claim : sheetClaims) {
                 if (!claim.getPersonId().equals(person.getId()) || !person.countsClaimed(claim, today.orElse(null))
@@ -115,14 +126,21 @@ public class RollupService {
                 }
                 BigDecimal figure = due(sheet.orElse(null), sheetRates, person.gradeOn(claim.getDate()), claim,
                         rounding(sheet.orElse(null), claim, sheetClaims));
+                LocalDate lateFrom = sheet.map(sh -> sh.lateFrom(person.gradeOn(claim.getDate()), claim.getDate(),
+                        claim.getDueBy())).orElse(claim.getDueBy());
+                boolean late = claim.getStatus().isOpen() && lateFrom != null && today.isPresent()
+                        && today.get() != null && lateFrom.isBefore(today.get());
+                if (late) {
+                    overdueCount++;
+                }
                 if (figure != null) {
                     anyFigure = true;
                     due = due.add(figure);
-                    LocalDate lateFrom = sheet.map(sh -> sh.lateFrom(person.gradeOn(claim.getDate()), claim.getDate(),
-                            claim.getDueBy())).orElse(claim.getDueBy());
-                    if (claim.getStatus().isOpen() && lateFrom != null && today.isPresent()
-                            && today.get() != null && lateFrom.isBefore(today.get())) {
+                    if (late) {
                         overdue = overdue.add(figure);
+                    }
+                    if (claim.getStatus() == ClaimStatus.SETTLED) {
+                        settled = settled.add(figure);
                     }
                 }
             }
@@ -131,7 +149,8 @@ public class RollupService {
             // The due-total is at most the sheet's cap (n/a is not capped).
             BigDecimal dueTotal = anyFigure || rateToday ? due.setScale(2) : null;
             figures.put(person.getId(), new Figures(person.getName(), claimed.setScale(2),
-                    sheet.map(sh -> sh.capped(dueTotal)).orElse(dueTotal), overdue.setScale(2)));
+                    sheet.map(sh -> sh.capped(dueTotal)).orElse(dueTotal), overdue.setScale(2),
+                    settled.setScale(2), overdueCount));
         }
         return new Snapshot(figures);
     }
@@ -233,11 +252,20 @@ public class RollupService {
     }
 
     /** Records one SNAPSHOT line per person, in list order, with their due-total as the snapshot
-     *  holds it (taken before a change of the sheet's today). */
+     *  holds it (taken before a change of the sheet's today). While the sheet's score log is on,
+     *  one SCORE line per person, in list order, with their score as the snapshot holds it, comes
+     *  first. */
     @Transactional
     public void recordSnapshot(String sheetId, String user, Snapshot before) {
+        Optional<Sheet> sheet = sheets.findById(sheetId);
+        if (sheet.map(Sheet::isScoreLog).orElse(false)) {
+            for (Figures f : before.people().values()) {
+                audit.recordChange("SCORE sheet=" + sheetId + " by=" + user + " name=" + f.name()
+                        + " score=" + f.score().toPlainString());
+            }
+        }
         // The day being left, kept on each person with their due-total as a snapshot line.
-        LocalDate dayLeft = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
+        LocalDate dayLeft = sheet.map(Sheet::getToday).orElse(null);
         for (Map.Entry<Long, Figures> e : before.people().entrySet()) {
             people.findById(e.getKey()).ifPresent(p -> p.addSnapshot(dayLeft, e.getValue().dueTotal()));
         }

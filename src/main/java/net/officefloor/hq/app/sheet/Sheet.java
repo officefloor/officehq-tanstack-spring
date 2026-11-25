@@ -72,6 +72,9 @@ public class Sheet {
     /** The score thresholds (not dated): whole numbers; while both are set each person shows a band. */
     public static final String SCORE_MID = "score-mid";
     public static final String SCORE_HIGH = "score-high";
+    /** The score log switch (not dated): "on" or blank. While on, changing the sheet's today writes a
+     *  SCORE line per person before the SNAPSHOT lines. */
+    public static final String SCORE_LOG = "score-log";
     public static final String POT = "pot";
     public static final String ALERT_THRESHOLD = "alert-threshold";
     public static final String PARENT = "parent";
@@ -166,6 +169,18 @@ public class Sheet {
         java.util.List<SheetSetting> recorded = history(SCORE_MID);
         String v = recorded.isEmpty() ? null : recorded.get(recorded.size() - 1).getValue();
         return v == null ? null : Integer.valueOf(v);
+    }
+
+    /** The score log switch as written: "on" or "" (blank). Undated: the value recorded last is in force. */
+    public String getScoreLogValue() {
+        java.util.List<SheetSetting> recorded = history(SCORE_LOG);
+        String v = recorded.isEmpty() ? null : recorded.get(recorded.size() - 1).getValue();
+        return v == null ? "" : v;
+    }
+
+    /** Whether the score log is on. */
+    public boolean isScoreLog() {
+        return "on".equals(getScoreLogValue());
     }
 
     /** The high score threshold; null: blank. Undated: the value recorded last is in force. */
