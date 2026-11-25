@@ -116,6 +116,8 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED) {
             requireWithinClerkLimit(sheetId, by, claim, person);
         }
+        // Taken while the claim is still OPEN, so the late charge it carries now is frozen in with it.
+        BigDecimal settledDue = next == ClaimStatus.SETTLED ? due(claim, person) : null;
         claim.setStatus(next);
         if (next == ClaimStatus.OPEN) {
             claim.setNumber(sheets.takeClaimNumber(sheetId));
@@ -125,7 +127,7 @@ public class ClaimService {
             // Settling fixes the due the claim shows now: the figure its person's last statement bound
             // it to, else its due at the person's grade rate in force on the claim's date; with
             // neither it stays live.
-            claim.setSettledDue(figure(claim, person));
+            claim.setSettledDue(settledDue);
         }
         claims.flush();
         String event = switch (next) {
@@ -162,6 +164,16 @@ public class ClaimService {
     }
 
     /**
+     * The due a claim shows and totals now: its {@link #figure} with the late charge it carries
+     * today on top (only while OPEN and overdue; a statement never binds the charge). None when it
+     * has no figure.
+     */
+    public BigDecimal due(Claim claim, Person person) {
+        BigDecimal figure = figure(claim, person);
+        return LateCharge.withCharge(claim, figure, sheets.get(claim.getSheetId()));
+    }
+
+    /**
      * Refuses a clerk settling a claim whose due is above the sheet's clerk limit. A steward
      * settles anything; with no limit, or a claim whose due is n/a, a clerk may settle it.
      */
@@ -170,7 +182,7 @@ public class ClaimService {
         if (limit == null || roles.roleOf(sheetId, user) == Role.STEWARD) {
             return;
         }
-        BigDecimal due = figure(claim, person);
+        BigDecimal due = due(claim, person);
         if (due != null && due.compareTo(limit) > 0) {
             throw new ClerkLimitException(claim.getId(), user, due, limit);
         }

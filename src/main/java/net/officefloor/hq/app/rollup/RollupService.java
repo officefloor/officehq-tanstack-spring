@@ -11,6 +11,7 @@ import java.util.Objects;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.claim.LateCharge;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
@@ -84,7 +85,8 @@ public class RollupService {
 
     private Snapshot take(String sheetId) {
         LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
-        BigDecimal floor = sheets.findById(sheetId).map(Sheet::getFloor).orElse(BigDecimal.ZERO);
+        Sheet sheet = sheets.findById(sheetId).orElse(null);
+        BigDecimal floor = sheet == null ? BigDecimal.ZERO : sheet.getFloor();
         List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
         Map<Long, Figures> figures = new LinkedHashMap<>();
         BigDecimal claimedTotal = money(BigDecimal.ZERO);
@@ -100,7 +102,7 @@ public class RollupService {
             for (Claim c : counting) {
                 claimed = claimed.add(c.getAmount());
             }
-            BigDecimal due = dueTotalOf(sheetId, person, counting, today, floor);
+            BigDecimal due = dueTotalOf(sheetId, person, counting, today, floor, sheet);
             claimedTotal = claimedTotal.add(claimed);
             if (due != null) {
                 dueTotal = dueTotal.add(due);
@@ -113,11 +115,12 @@ public class RollupService {
 
     /**
      * A person's due-total: the sum of their counting claims' figures (settled, else stated, else
-     * live at the rate in force on the claim's date, at least the floor; none adds nothing). None (n/a) when the grade
+     * live at the rate in force on the claim's date, at least the floor; none adds nothing), each
+     * with its late charge on top while OPEN and overdue. None (n/a) when the grade
      * has no rate today and no counting claim keeps a fixed figure.
      */
     private BigDecimal dueTotalOf(String sheetId, Person person, List<Claim> counting, LocalDate today,
-                                  BigDecimal floor) {
+                                  BigDecimal floor, Sheet sheet) {
         boolean rateToday = today != null && rates.inForce(sheetId, person.getGrade(), today).isPresent();
         boolean anyFixed = counting.stream().anyMatch(c -> c.getSettledDue() != null
                 || (c.isStated() && c.getStatedDue() != null));
@@ -138,7 +141,7 @@ public class RollupService {
                         .orElse(null);
             }
             if (figure != null) {
-                sum = sum.add(figure);
+                sum = sum.add(LateCharge.withCharge(c, figure, sheet));
             }
         }
         return sum;

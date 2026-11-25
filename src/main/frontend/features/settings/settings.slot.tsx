@@ -6,9 +6,11 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 import { settingsKey, useSettings } from './useSettings';
 import type { Settings } from './useSettings';
 
-type Key = 'clerk-limit' | 'floor' | 'terms';
+type Key = 'clerk-limit' | 'floor' | 'terms' | 'late-pct';
 
-type SaveBody = { clerkLimit: string | null; floor: string | null; terms: string | null; keys: Key[]; user: string };
+type SaveBody = {
+  clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; keys: Key[]; user: string;
+};
 
 /**
  * The sheet's settings, each with the value in force and a field that edits it:
@@ -18,6 +20,8 @@ type SaveBody = { clerkLimit: string | null; floor: string | null; terms: string
  *   bound by a statement, a closed period's total) are left as they are.
  * - the terms (starts at 14): a claim's due-by is its date plus this many days; an OPEN claim
  *   whose due-by is before the sheet's today is overdue.
+ * - the late percent (starts at 0.00): an overdue claim's due gains this percent of its figure for
+ *   every full 30 days it is overdue.
  * Each field starts at the value in force; Save settings saves the fields that were typed in
  * (even when typed to the same value), and leaves the others as they are. A value below 0.00 or
  * with more than two decimals, a blank floor, or terms that are not a whole number of days (0 or
@@ -41,6 +45,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     'clerk-limit': settings.data?.clerkLimit ?? '',
     floor: settings.data?.floor ?? '',
     terms: settings.data === undefined ? '' : String(settings.data.terms),
+    'late-pct': settings.data?.latePct ?? '',
   };
   const type = (key: Key) => (e: { currentTarget: HTMLInputElement }) => {
     const value = e.currentTarget.value;
@@ -56,6 +61,10 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       onChange={type(key)}
       // Typing a field's own value again (no change React reports) still marks it to be saved.
       onInput={type(key)}
+      // Clearing a field that is already empty fires no input event; the key press still marks it.
+      onKeyDown={(e) => {
+        if (e.key === 'Delete' || e.key === 'Backspace') type(key)(e);
+      }}
     />
   );
 
@@ -71,6 +80,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
             clerkLimit: drafts['clerk-limit']?.trim() || null,
             floor: drafts.floor?.trim() || null,
             terms: drafts.terms?.trim() || null,
+            latePct: drafts['late-pct']?.trim() || null,
             keys,
             user,
           });
@@ -82,13 +92,15 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         {field('floor', '1.00')}{' '}
         Terms (days): <strong data-testid="setting-terms-current">{settings.data?.terms ?? ''}</strong>{' '}
         {field('terms', '14', 'numeric')}{' '}
+        Late percent: <strong data-testid="setting-late-pct-current">{settings.data?.latePct ?? ''}</strong>{' '}
+        {field('late-pct', '0.00')}{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
         {save.isError && (
           <p role="alert" data-testid="settings-error">
-            The clerk limit is blank (no limit) or an amount of 0.00 or more; the floor is an amount
-            of 0.00 or more; each with at most two decimals. The terms are a whole number of days, 0
+            The clerk limit is blank (no limit) or an amount of 0.00 or more; the floor and the late
+            percent are amounts of 0.00 or more; each with at most two decimals. The terms are a whole number of days, 0
             or more.
           </p>
         )}

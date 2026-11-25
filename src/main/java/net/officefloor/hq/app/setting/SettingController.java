@@ -27,6 +27,7 @@ public class SettingController {
     static final String CLERK_LIMIT = "clerk-limit";
     static final String FLOOR = "floor";
     static final String TERMS = "terms";
+    static final String LATE_PCT = "late-pct";
 
     /**
      * The settings as the form submits them. {@code keys} names the settings to save (when absent,
@@ -39,6 +40,7 @@ public class SettingController {
             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal clerkLimit,
             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal floor,
             @Min(0) @Max(36500) Integer terms,
+            @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal latePct,
             Set<@NotBlank String> keys,
             @NotBlank @Size(max = 100) String user) {
 
@@ -46,9 +48,14 @@ public class SettingController {
             return keys == null ? Set.of(CLERK_LIMIT) : keys;
         }
 
-        @AssertTrue(message = "only clerk-limit, floor and terms can be saved")
+        @AssertTrue(message = "only clerk-limit, floor, terms and late-pct can be saved")
         public boolean isKnownKeys() {
-            return Set.of(CLERK_LIMIT, FLOOR, TERMS).containsAll(saved());
+            return Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT).containsAll(saved());
+        }
+
+        @AssertTrue(message = "a saved late percent needs a value")
+        public boolean isLatePctGiven() {
+            return !saved().contains(LATE_PCT) || latePct != null;
         }
 
         @AssertTrue(message = "saved terms need a value")
@@ -63,12 +70,13 @@ public class SettingController {
     }
 
     /** The settings; {@code clerkLimit} is null when there is no limit. */
-    public record SettingsView(String clerkLimit, String floor, int terms) {
+    public record SettingsView(String clerkLimit, String floor, int terms, String latePct) {
         static SettingsView of(Sheet sheet) {
             return new SettingsView(
                     sheet.getClerkLimit() == null ? null : sheet.getClerkLimit().toPlainString(),
                     sheet.getFloor().toPlainString(),
-                    sheet.getTerms());
+                    sheet.getTerms(),
+                    sheet.getLatePct().toPlainString());
         }
     }
 
@@ -88,6 +96,6 @@ public class SettingController {
         Set<String> keys = form.saved();
         return SettingsView.of(service.save(sheetId, form.user(), new SettingService.SettingsChange(
                 keys.contains(CLERK_LIMIT), form.clerkLimit(), keys.contains(FLOOR), form.floor(),
-                keys.contains(TERMS), form.terms())));
+                keys.contains(TERMS), form.terms(), keys.contains(LATE_PCT), form.latePct())));
     }
 }

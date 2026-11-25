@@ -1,7 +1,8 @@
 import type { Grade } from '../people/usePeople';
 import type { Rate } from '../rates/useRates';
-import { hundredths, liveDueOf, rateOn } from '../rates/useRates';
+import { dueOf, hundredths, liveDueOf, rateOn } from '../rates/useRates';
 import type { Claim } from './useClaims';
+import { dueBy } from './useClaims';
 
 /**
  * The figure (in hundredths) a claim adds to a due-total: its settled figure, else the figure its
@@ -13,4 +14,30 @@ export function claimFigure(claim: Claim, grade: Grade, rates: Rate[] | undefine
   if (claim.stated) return claim.statedDue === null ? undefined : hundredths(claim.statedDue);
   const pct = rateOn(rates, grade, claim.date);
   return pct === undefined ? undefined : liveDueOf(hundredths(claim.amount), hundredths(pct), floor);
+}
+
+/** What the late charge depends on: the sheet's terms (days), today and late percent (hundredths). */
+export type Late = { terms: number; today: string | undefined; pct: bigint };
+
+/** Whole days from one yyyy-mm-dd date to another. */
+function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}
+
+/**
+ * The late charge (hundredths) on a claim whose figure is `figure`: while it is OPEN and overdue,
+ * the late percent of the figure for every full 30 days past its due-by, rounded like a due. Never
+ * bound by a statement: it follows the sheet's today. Zero otherwise.
+ */
+export function lateCharge(claim: Claim, figure: bigint, late: Late): bigint {
+  if (claim.status !== 'OPEN' || late.today === undefined) return 0n;
+  const days = daysBetween(dueBy(claim, late.terms), late.today);
+  const periods = days > 0 ? Math.floor(days / 30) : 0;
+  return periods === 0 ? 0n : dueOf(figure * BigInt(periods), late.pct);
+}
+
+/** The due (hundredths) a claim shows and totals: its figure with its late charge on top. */
+export function claimDue(claim: Claim, grade: Grade, rates: Rate[] | undefined, floor: bigint, late: Late): bigint | undefined {
+  const figure = claimFigure(claim, grade, rates, floor);
+  return figure === undefined ? undefined : figure + lateCharge(claim, figure, late);
 }

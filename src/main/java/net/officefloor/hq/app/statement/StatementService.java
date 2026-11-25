@@ -75,7 +75,7 @@ public class StatementService {
         boolean anyFixed = false;
         int counted = 0;
         for (Claim claim : claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId)) {
-            if (!claim.getStatus().counts()) {
+            if (!claim.getStatus().countsFor(person.isHeld())) {
                 claim.unbind();
                 continue;
             }
@@ -83,10 +83,12 @@ public class StatementService {
             if (claim.getSettledDue() != null || (claim.isStated() && claim.getStatedDue() != null)) {
                 anyFixed = true;
             }
+            // The statement binds the figure; the late charge keeps following the sheet's today, but
+            // the total recorded is the due shown now, charge included.
             claim.bind(figure);
             counted++;
             if (figure != null) {
-                total = total.add(figure);
+                total = total.add(claimService.due(claim, person));
             }
         }
         // As the screen shows it: n/a when the grade has no rate today and no claim keeps a fixed figure.

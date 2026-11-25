@@ -63,7 +63,7 @@ public class PeriodService {
             if (person == null || !c.getStatus().countsFor(person.isHeld()) || !period.contains(c.getDate())) {
                 continue;
             }
-            BigDecimal figure = claimService.figure(c, person);
+            BigDecimal figure = claimService.due(c, person);
             if (figure != null) {
                 total = total.add(figure);
             }

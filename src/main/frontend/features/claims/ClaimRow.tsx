@@ -1,18 +1,28 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson } from '../../api/http';
-import { due } from '../rates/useRates';
+import { hundredths, liveDueOf, showHundredths } from '../rates/useRates';
+import type { Late } from './figure';
+import { lateCharge } from './figure';
 import type { Claim } from './useClaims';
 import { claimsKey } from './useClaims';
 
 /**
  * The due a claim shows: its settled figure, else the figure its person's last statement bound it
- * to, else its live due at the rate in force on its date, at least the sheet's floor.
+ * to, else its live due at the rate in force on its date, at least the sheet's floor; with the late
+ * charge on top while it is OPEN and overdue.
  */
-function shownDue(claim: Claim, pct: string | undefined, floor: bigint): string {
+function shownDue(claim: Claim, pct: string | undefined, floor: bigint, late: Late): string {
   if (claim.settledDue !== null) return claim.settledDue;
-  if (claim.stated) return claim.statedDue ?? 'n/a';
-  return due(claim.amount, pct, floor);
+  let figure: bigint;
+  if (claim.stated) {
+    if (claim.statedDue === null) return 'n/a';
+    figure = hundredths(claim.statedDue);
+  } else {
+    if (pct === undefined) return 'n/a';
+    figure = liveDueOf(hundredths(claim.amount), hundredths(pct), floor);
+  }
+  return showHundredths(figure + lateCharge(claim, figure, late));
 }
 
 type StatusAction = 'open' | 'settle' | 'void';
@@ -24,13 +34,15 @@ type StatusAction = 'open' | 'settle' | 'void';
  * opened the claim (403), and to a clerk when the claim's due is above the clerk limit (422). Only a DRAFT claim can be edited:
  * pressing Edit on any other shows the claim's error instead of opening its editor.
  */
-export function ClaimRow({ sheetId, user, claim, pct, floor, period, dueBy, overdue, editing, onEdit, onCancel }: {
+export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy, overdue, editing, onEdit, onCancel }: {
   sheetId: string;
   user: string;
   claim: Claim;
   pct: string | undefined;
   /** The sheet's floor, in hundredths. */
   floor: bigint;
+  /** What the claim's late charge depends on. */
+  late: Late;
   /** The name of the period whose dates contain the claim's date; empty when none does. */
   period: string;
   /** The claim's due-by: its date plus the sheet's terms. */
@@ -59,7 +71,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, period, dueBy, over
       <span data-testid="claim-amount">{claim.amount}</span>{' '}
       <span data-testid="claim-date">{claim.date}</span>{' '}
       <span data-testid="claim-note">{claim.note}</span>{' '}
-      <span>due </span><span data-testid="claim-due">{shownDue(claim, pct, floor)}</span>{' '}
+      <span>due </span><span data-testid="claim-due">{shownDue(claim, pct, floor, late)}</span>{' '}
       <span>due by </span><span data-testid="claim-due-by">{dueBy}</span>{' '}
       <span>overdue </span><span data-testid="claim-overdue">{overdue ? 'yes' : 'no'}</span>{' '}
       <span>period </span><span data-testid="claim-period">{period}</span>{' '}

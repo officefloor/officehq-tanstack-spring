@@ -11,7 +11,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Keeps the sheet's settings: its clerk limit (none: no limit) and its floor (a claim's live due
- * is at least it) and its terms (a claim's due-by is its date plus that many days).
+ * is at least it) and its terms (a claim's due-by is its date plus that many days) and its late
+ * percent (an overdue claim's due gains it, of its figure, per full 30 days overdue).
  */
 @Service
 public class SettingService {
@@ -55,11 +56,16 @@ public class SettingService {
             sheet.setTerms(change.termsValue());
             audit.recordOnCommit(prefix + " key=terms value=" + change.termsValue());
         }
+        if (change.latePct()) {
+            BigDecimal scaled = change.latePctValue().setScale(2, RoundingMode.UNNECESSARY);
+            sheet.setLatePct(scaled);
+            audit.recordOnCommit(prefix + " key=late-pct value=" + scaled.toPlainString());
+        }
         rollup.recordChanges(sheetId, user, before);
         return sheet;
     }
 
     /** Which settings to save, and their values (a clerk limit of null: no limit; a floor is never null). */
     public record SettingsChange(boolean clerkLimit, BigDecimal clerkLimitValue, boolean floor, BigDecimal floorValue,
-                                 boolean terms, Integer termsValue) {}
+                                 boolean terms, Integer termsValue, boolean latePct, BigDecimal latePctValue) {}
 }
