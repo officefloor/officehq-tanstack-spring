@@ -33,6 +33,9 @@ public class Statement {
     @Column(name = "taken_by", nullable = false, length = 100)
     private String takenBy;
 
+    @Column(name = "inherited", nullable = false)
+    private boolean inherited;
+
     protected Statement() {}
 
     public Statement(String sheetId, Long personId, BigDecimal dueTotal, LocalDate statedOn, String takenBy) {
@@ -54,4 +57,20 @@ public class Statement {
     public LocalDate getStatedOn() { return statedOn; }
 
     public String getTakenBy() { return takenBy; }
+
+    /** Whether it came to its person with a merge or a transfer, taken for the person merged into them. */
+    public boolean isInherited() { return inherited; }
+
+    /**
+     * Goes, with a merge or a transfer, to the person {@code personId} on sheet {@code sheetId}. When
+     * that person has statements of their own it is inherited (counted, never their last); otherwise
+     * it keeps its standing, so the other's last statement becomes theirs.
+     */
+    public void inheritBy(String sheetId, Long personId, boolean receiverHasStatements) {
+        this.sheetId = sheetId;
+        this.personId = personId;
+        if (receiverHasStatements) {
+            this.inherited = true;
+        }
+    }
 }

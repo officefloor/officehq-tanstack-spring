@@ -22,7 +22,7 @@ import net.officefloor.hq.app.role.Role;
 import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
-import net.officefloor.hq.app.statement.StatementRepository;
+import net.officefloor.hq.app.statement.StatementService;
 import net.officefloor.hq.app.watch.WatchRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,7 +43,7 @@ public class TransferService {
     private final ClaimService claimService;
     private final PatronRepository patrons;
     private final PoolRepository pools;
-    private final StatementRepository statements;
+    private final StatementService statementService;
     private final WatchRepository watches;
     private final RoleService roles;
     private final SheetService sheets;
@@ -53,8 +53,8 @@ public class TransferService {
     public TransferService(PersonRepository people, ClaimRepository claims, ClaimLogRepository logs,
                            ClaimCommentRepository comments, SheetTagRepository sheetTags,
                            ClaimService claimService, PatronRepository patrons, PoolRepository pools,
-                           StatementRepository statements, WatchRepository watches, RoleService roles,
-                           SheetService sheets, RollupService rollup, Audit audit) {
+                           StatementService statementService,
+                           WatchRepository watches, RoleService roles, SheetService sheets, RollupService rollup, Audit audit) {
         this.people = people;
         this.claims = claims;
         this.logs = logs;
@@ -63,7 +63,7 @@ public class TransferService {
         this.claimService = claimService;
         this.patrons = patrons;
         this.pools = pools;
-        this.statements = statements;
+        this.statementService = statementService;
         this.watches = watches;
         this.roles = roles;
         this.sheets = sheets;
@@ -77,12 +77,15 @@ public class TransferService {
      * and aliases; their claims keep their status, dates, notes, frozen figures, tags and logs, are
      * listed in the same order, and each one that had a number takes the other sheet's next, in the
      * order they were opened (by the sheet's today then, then the order they were added). Figures a
-     * statement bound are lost, and references, statements and holds are not carried. Here the person
-     * leaves entirely: patron links, pool memberships, statements and watches are dropped.
+     * statement bound are kept and their statements go with them; references and holds are not
+     * carried. Here the person
+     * leaves entirely: patron links, pool memberships and watches are dropped.
      * Refused (403) to anyone but a steward, and (409) for a retired person, a transfer to this sheet,
      * or when their contact is already on the other sheet. When their name or an alias is already
      * on the other sheet (as names are compared), they are merged into that person there exactly as a
-     * merge does (claims listed after theirs, figures a statement bound lost, name and aliases joined),
+     * merge does (claims listed after theirs, figures a statement bound kept, name and aliases joined,
+     * statements counted among theirs with their last statement staying theirs, or, having none,
+     * becoming the transferred one's),
      * refused (409) when that person is retired or more than one person there matches.
      */
     @Transactional
@@ -169,7 +172,6 @@ public class TransferService {
         List<LocalDate> openedOn = new ArrayList<>();
         for (Claim c : theirs) {
             Claim fresh = c.copyFor(to, arrived.getId(), claims.nextListed());
-            if (into != null) fresh.unbind();
             Claim copy = claims.saveAndFlush(fresh);
             copies.add(copy);
             List<ClaimLogEntry> log = logs.findByClaimIdOrderByIdAsc(c.getId());
@@ -197,6 +199,9 @@ public class TransferService {
         }
         logs.flush();
 
+        // Their statements go along, counting among those of the person they arrive as.
+        statementService.handOver(sheetId, from.getId(), to, arrived.getId());
+
         // Here they leave entirely.
         patrons.deleteAll(patrons.findBySheetIdOrderByIdAsc(sheetId).stream()
                 .filter(p -> p.getPersonId().equals(from.getId()) || p.getPatronId().equals(from.getId()))
@@ -204,8 +209,6 @@ public class TransferService {
         for (Pool pool : pools.findBySheetIdOrderByIdAsc(sheetId)) {
             pool.getMembers().removeIf(m -> from.getId().equals(m.getPersonId()));
         }
-        statements.deleteAll(statements.findBySheetIdOrderByIdAsc(sheetId).stream()
-                .filter(s -> s.getPersonId().equals(from.getId())).toList());
         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(from.getId()));
         for (Claim c : theirs) {
             comments.deleteAll(comments.findByClaimIdOrderByIdAsc(c.getId()));

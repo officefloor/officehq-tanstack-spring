@@ -16,7 +16,7 @@ import net.officefloor.hq.app.role.PermissionDeniedException;
 import net.officefloor.hq.app.role.Role;
 import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.rollup.RollupService;
-import net.officefloor.hq.app.statement.StatementRepository;
+import net.officefloor.hq.app.statement.StatementService;
 import net.officefloor.hq.app.watch.WatchRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,14 +32,14 @@ public class MergeService {
     private final ClaimRepository claims;
     private final PatronRepository patrons;
     private final PoolRepository pools;
-    private final StatementRepository statements;
+    private final StatementService statements;
     private final WatchRepository watches;
     private final RoleService roles;
     private final RollupService rollup;
     private final Audit audit;
 
     public MergeService(PersonRepository people, ClaimRepository claims, PatronRepository patrons,
-                        PoolRepository pools, StatementRepository statements, WatchRepository watches,
+                        PoolRepository pools, StatementService statements, WatchRepository watches,
                         RoleService roles, RollupService rollup, Audit audit) {
         this.people = people;
         this.claims = claims;
@@ -55,11 +55,12 @@ public class MergeService {
     /**
      * Merges person {@code id} into person {@code intoId}. The merged person's claims move to the
      * other (numbers and dates kept, listed after the other's claims in the order they were added,
-     * each losing any figure a statement bound); their name and aliases become the other's aliases;
+     * each keeping any figure a statement bound); their name and aliases become the other's aliases;
      * their patrons are added to the other's (not the other themselves, no repeats), and anyone naming
      * them as patron names the other instead (no repeats); their pool memberships move to the other
-     * (shares added when the other is already a member). Their statements, holds, watchers and
-     * contact are dropped, and they leave the sheet. Refused (403) to anyone but a steward, and (409)
+     * (shares added when the other is already a member); their statements count among the other's (the
+     * other's last statement stays theirs, or, having none, becomes the merged one's). Their holds,
+     * watchers and contact are dropped, and they leave the sheet. Refused (403) to anyone but a steward, and (409)
      * for a merge of a person into themselves or when either of them is retired.
      */
     @Transactional
@@ -83,7 +84,6 @@ public class MergeService {
         // Claims: in the order they were added, each listed as the other's newest.
         for (Claim c : claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, from.getId())) {
             c.moveTo(into.getId(), claims.nextListed());
-            c.unbind();
         }
 
         // Names: the merged name and aliases become the other's aliases.
@@ -132,9 +132,8 @@ public class MergeService {
             }
         }
 
-        // Statements and watchers are dropped; holds, aliases, grades and contact go with the person.
-        statements.deleteAll(statements.findBySheetIdOrderByIdAsc(sheetId).stream()
-                .filter(s -> s.getPersonId().equals(from.getId())).toList());
+        // Statements go to the other; watchers are dropped; holds, grades and contact go with the person.
+        statements.handOver(sheetId, from.getId(), sheetId, into.getId());
         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(from.getId()));
         people.flush();
         people.delete(from);

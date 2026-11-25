@@ -67,12 +67,43 @@ public class StatementService {
     @Transactional(readOnly = true)
     public List<Summary> summaries(String sheetId) {
         sheets.get(sheetId);
-        Map<Long, Summary> byPerson = new LinkedHashMap<>();
+        Map<Long, List<Statement>> byPerson = new LinkedHashMap<>();
         for (Statement s : statements.findBySheetIdOrderByIdAsc(sheetId)) {
-            int had = byPerson.containsKey(s.getPersonId()) ? byPerson.get(s.getPersonId()).count() : 0;
-            byPerson.put(s.getPersonId(), new Summary(s.getPersonId(), had + 1, s.getDueTotal(), s.getStatedOn()));
+            byPerson.computeIfAbsent(s.getPersonId(), k -> new java.util.ArrayList<>()).add(s);
         }
-        return List.copyOf(byPerson.values());
+        return byPerson.entrySet().stream().map(e -> {
+            Statement last = lastOf(e.getValue()).orElseThrow();
+            return new Summary(e.getKey(), e.getValue().size(), last.getDueTotal(), last.getStatedOn());
+        }).toList();
+    }
+
+    /**
+     * The person's last statement among {@code theirs} (in the order taken): their own last one, else
+     * the last of those they took in with a merge or a transfer.
+     */
+    private static java.util.Optional<Statement> lastOf(List<Statement> theirs) {
+        Statement lastOwn = null;
+        Statement lastInherited = null;
+        for (Statement s : theirs) {
+            if (s.isInherited()) lastInherited = s; else lastOwn = s;
+        }
+        return java.util.Optional.ofNullable(lastOwn != null ? lastOwn : lastInherited);
+    }
+
+    /**
+     * Hands the statements of person {@code fromId} on sheet {@code fromSheetId} to person {@code intoId}
+     * on sheet {@code intoSheetId}, as a merge or a transfer does: they count among the receiver's
+     * statements, and the receiver's last statement stays theirs (or, having none, becomes the other's).
+     */
+    @Transactional
+    public void handOver(String fromSheetId, Long fromId, String intoSheetId, Long intoId) {
+        boolean receiverHas = statements.findFirstBySheetIdAndPersonIdOrderByIdDesc(intoSheetId, intoId).isPresent();
+        for (Statement s : statements.findBySheetIdOrderByIdAsc(fromSheetId)) {
+            if (s.getPersonId().equals(fromId)) {
+                s.inheritBy(intoSheetId, intoId, receiverHas);
+            }
+        }
+        statements.flush();
     }
 
     @Transactional
@@ -222,7 +253,8 @@ public class StatementService {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
-        Statement last = statements.findFirstBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId)
+        Statement last = lastOf(statements.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .filter(s -> s.getPersonId().equals(personId)).toList())
                 .orElseThrow(() -> new NoStatementException(person.getName() + " has no statement to cancel"));
         // Only the last statement binds claims: each statement rebinds or frees every claim of the person.
         for (Claim claim : claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId)) {
