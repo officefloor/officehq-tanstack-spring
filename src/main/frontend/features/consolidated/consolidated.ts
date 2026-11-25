@@ -28,6 +28,8 @@ export type Figures = {
   gradeCents: Record<string, bigint>;
   /** Per status: how many of the sheet's claims have it. */
   statusCounts: Record<string, number>;
+  /** How many overdue claims count, as the sheet's own totals count them. */
+  overdueCount: number;
 };
 
 /** The figures of one sheet as that sheet itself shows them now (at its own today); while an

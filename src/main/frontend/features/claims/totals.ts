@@ -68,7 +68,11 @@ export function sheetFigures(data: { today: string; people: Person[]; claims: Cl
   }
   // Each person's names (their name and aliases), so people can be matched across sheets.
   const names = data.people.map((p) => [p.name, ...(p.aliases ?? [])]);
-  return { peopleCount: data.people.length, dueCents, overdueCents, dueFigures, overdueFigures, names, gradeCents, statusCounts: statusCounts(data.claims) };
+  // How many overdue claims count, exactly as the sheet's own totals count them.
+  const grades = new Map(data.people.map((p) => [p.id, p.grades]));
+  const overdueCount = overdue(claims.filter((c) => grades.has(c.personId)), lateTerms, (c) => grades.get(c.personId) ?? [],
+    (c) => claimDueCents(c, data.rates, grades.get(c.personId) ?? [], floor, lateTerms)).count;
+  return { peopleCount: data.people.length, dueCents, overdueCents, dueFigures, overdueFigures, names, gradeCents, statusCounts: statusCounts(data.claims), overdueCount };
 }
 
 // The sheet's totals: everyone's due-total added up (a person whose due-total is n/a is skipped),
