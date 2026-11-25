@@ -45,6 +45,9 @@ public class ClaimController {
     /** Who is changing a claim's status. */
     public record StatusForm(@NotBlank @Size(max = 100) String user) {}
 
+    /** Who voids a claim, and the reason from the sheet's list (none: blank). */
+    public record VoidForm(@NotBlank @Size(max = 100) String user, @Size(max = 200) String reason) {}
+
     /** Who defers a claim, and the date (after the sheet's today) it is deferred until. */
     public record DeferForm(@NotBlank @Size(max = 100) String user, @NotNull LocalDate until) {}
 
@@ -70,7 +73,7 @@ public class ClaimController {
                             String number, String settledDue, String openedBy, boolean stated, String statedDue,
                             String corrects, LocalDate roundsOn, LocalDate dueBy, List<String> log,
                             LocalDate deferredUntil, int proofs, String splitFrom, String lockedBy,
-                            boolean lateEntry, LocalDate reminded, String ref, List<String> tags) {
+                            boolean lateEntry, LocalDate reminded, String ref, List<String> tags, String voidReason) {
         public static ClaimView of(Claim c, LocalDate roundsOn, List<String> log) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
@@ -78,7 +81,7 @@ public class ClaimController {
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().toPlainString(),
                     c.getCorrects(), roundsOn, c.getDueBy(), log, c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(), c.getLockedBy(),
-                    c.isLateEntry(), c.getReminded(), c.getRef(), c.getTags());
+                    c.isLateEntry(), c.getReminded(), c.getRef(), c.getTags(), c.getVoidReason());
         }
     }
 
@@ -278,10 +281,13 @@ public class ClaimController {
         return view(service.remind(sheetId, form.user(), id));
     }
 
-    /** Voids a DRAFT, OPEN or PENDING claim; a SETTLED or VOID one is refused (409). */
+    /**
+     * Voids a DRAFT, OPEN or PENDING claim; a SETTLED or VOID one is refused (409). While the sheet has
+     * void reasons, a void without one of them is refused (422).
+     */
     @PostMapping("/claims/{id}/void")
-    public ClaimView voidClaim(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
+    public ClaimView voidClaim(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody VoidForm form) {
         roles.requireEditor(sheetId, form.user());
-        return view(service.changeStatus(sheetId, form.user(), id, ClaimStatus.VOID));
+        return view(service.changeStatus(sheetId, form.user(), id, ClaimStatus.VOID, form.reason()));
     }
 }

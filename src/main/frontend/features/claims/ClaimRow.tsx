@@ -11,6 +11,7 @@ import { usePeople } from '../people/usePeople';
 import { periodOf, usePeriods } from '../periods/usePeriods';
 import { useRoles } from '../roles/useRoles';
 import { useSheet } from '../sheet/useSheet';
+import { useVoidReasons } from '../voidReasons/useVoidReasons';
 
 /**
  * The due a claim shows: its settled figure, else the figure its person's last statement bound it
@@ -71,9 +72,14 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
   const change = useMutation({
     mutationFn: (action: StatusAction) =>
       postJson<Claim>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${claim.id}/${action}`,
-        action === 'reject' ? { user, reason } : { user }),
+        action === 'reject' ? { user, reason }
+          : action === 'void' ? { user, reason: voidReason === '' ? null : voidReason }
+          : { user }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
+  // While the sheet has void reasons, a void needs one chosen from them (422 otherwise).
+  const voidReasons = useVoidReasons(sheetId).data ?? [];
+  const [voidReason, setVoidReason] = useState('');
   // A steward moves a DRAFT, OPEN or PENDING claim to another person (403 for a clerk, 409 otherwise).
   const people = usePeople(sheetId).data ?? [];
   const others = people.filter((p) => p.id !== claim.personId);
@@ -285,6 +291,17 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
         onChange={(e) => { change.reset(); defer.reset(); move.reset(); split.reset(); redate.reset(); inline.reset(); setEditRefused(false); setNewDate(e.target.value); }}
       />{' '}
       <button type="button" data-testid="claim-redate" disabled={redate.isPending} onClick={redateClaim}>Re-date</button>{' '}
+      {voidReasons.length > 0 && (
+        <select
+          data-testid="claim-void-reason"
+          aria-label="Reason to void"
+          value={voidReason}
+          onChange={(e) => { change.reset(); move.reset(); split.reset(); redate.reset(); inline.reset(); defer.reset(); setEditRefused(false); setVoidReason(e.target.value); }}
+        >
+          <option value="">(no reason)</option>
+          {voidReasons.map((r) => <option key={r.id} value={r.reason}>{r.reason}</option>)}
+        </select>
+      )}{' '}
       <button type="button" data-testid="claim-void" disabled={change.isPending} onClick={act('void')}>Void</button>{' '}
       <select
         data-testid="claim-reassign-to"
@@ -361,6 +378,8 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
               : change.variables === 'resettle'
               ? 'Only a steward can re-settle a claim.'
               : 'Only a steward can approve or reject a pending claim, and not one they opened.')
+            : change.variables === 'void' && change.error instanceof HttpError && change.error.status === 422
+            ? 'A void needs a reason chosen from the sheet\'s void reasons.'
             : change.variables === 'proof'
             ? `A ${claim.status} claim cannot take a proof, nor one dated in a closed period.`
             : change.error instanceof HttpError && change.error.status === 422

@@ -42,11 +42,13 @@ public class ClaimService {
     private final WatchService watches;
     private final net.officefloor.hq.app.holiday.HolidayService holidays;
     private final SheetTagRepository sheetTags;
+    private final net.officefloor.hq.app.voidreason.VoidReasonService voidReasons;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
                         Audit audit, RollupService rollup, PeriodRepository periods, RoleService roles,
                         ClaimLogRepository log, WatchService watches, net.officefloor.hq.app.holiday.HolidayService holidays,
-                        SheetTagRepository sheetTags) {
+                        SheetTagRepository sheetTags, net.officefloor.hq.app.voidreason.VoidReasonService voidReasons) {
+        this.voidReasons = voidReasons;
         this.sheetTags = sheetTags;
         this.watches = watches;
         this.holidays = holidays;
@@ -223,6 +225,15 @@ public class ClaimService {
      */
     @Transactional
     public Claim changeStatus(String sheetId, String user, Long id, ClaimStatus next) {
+        return changeStatus(sheetId, user, id, next, null);
+    }
+
+    /**
+     * As {@link #changeStatus(String, String, Long, ClaimStatus)}, voiding with {@code voidReason}: while
+     * the sheet's void reasons are not empty a void needs one of them (refused, 422, otherwise).
+     */
+    @Transactional
+    public Claim changeStatus(String sheetId, String user, Long id, ClaimStatus next, String voidReason) {
         // Lock the sheet first: claims on it change status one at a time, so its numbers are given
         // out in order, with no gaps, and a claim is never opened (numbered) twice.
         sheets.lock(sheetId);
@@ -244,6 +255,7 @@ public class ClaimService {
             case VOID -> "void";
             default -> throw new IllegalStateException();
         });
+        String reason = next == ClaimStatus.VOID ? voidReasons.requireReason(sheetId, voidReason) : null;
         if (next == ClaimStatus.SETTLED && claim.isDeferredOn(sheets.today(sheetId))) {
             throw new DeferException("Claim " + id + " is deferred until " + claim.getDeferredUntil()
                     + ": it cannot be settled before then");
@@ -265,6 +277,9 @@ public class ClaimService {
         // Taken while the claim is still OPEN, so the late charge it carries now is frozen in with it.
         BigDecimal settledDue = next == ClaimStatus.SETTLED ? due(claim, person) : null;
         claim.setStatus(next);
+        if (next == ClaimStatus.VOID) {
+            claim.setVoidReason(reason);
+        }
         if (next == ClaimStatus.OPEN) {
             claim.setNumber(nextNumber(sheetId, claim));
             claim.setOpenedBy(by);
@@ -286,7 +301,8 @@ public class ClaimService {
         };
         audit.recordOnCommit(record(event, sheetId, user, person, claim)
                 + (next == ClaimStatus.SETTLED ? " due=" + shownSettledDue(claim) : "")
-                + (voidingSettled ? " reversed=" + shownSettledDue(claim) : ""));
+                + (voidingSettled ? " reversed=" + shownSettledDue(claim) : "")
+                + (reason != null ? " reason=" + reason : ""));
         if (next == ClaimStatus.SETTLED) {
             watches.notifyWatchers(sheetId, by, person, claim.getNumber());
         }

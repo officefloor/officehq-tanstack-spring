@@ -9,13 +9,15 @@ import { showHundredths, useRates } from '../rates/useRates';
 import { useFloor, useLate } from '../settings/useSettings';
 import { useSheetToday } from '../sheet/useSheet';
 import { isActive } from '../active/active';
+import { useVoidReasons } from '../voidReasons/useVoidReasons';
 
 
 /**
  * The sheet's summary, worked out from the same figures as the lists so it always agrees with them:
  * per grade, the people on it today (retired people left out) and their due-totals added up (an
  * n/a due-total adds nothing) and how many of them are active; per period, its due-total; per status, how many claims have it;
- * per tag ever used on the sheet, the due of the claims that count which carry it (a claim with two tags counts in both).
+ * per tag ever used on the sheet, the due of the claims that count which carry it (a claim with two tags counts in both);
+ * per void reason on the sheet's list, how many VOID claims were voided with it.
  */
 function Summary({ sheetId }: { sheetId: string }) {
   const people = usePeople(sheetId).data ?? [];
@@ -47,6 +49,11 @@ function Summary({ sheetId }: { sheetId: string }) {
     }
     return { tag, due };
   });
+
+  const voidReasons = (useVoidReasons(sheetId).data ?? []).map((r) => ({
+    reason: r.reason,
+    count: claims.filter((c) => c.status === 'VOID' && c.voidReason === r.reason).length,
+  }));
 
   return (
     <section data-testid="summary">
@@ -117,6 +124,22 @@ function Summary({ sheetId }: { sheetId: string }) {
             <tr key={t.tag}>
               <td>{t.tag}</td>
               <td data-testid={`tag-${t.tag}-due-total`}>{showHundredths(t.due)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table data-testid="summary-void-reasons">
+        <thead>
+          <tr>
+            <th>Void reason</th>
+            <th>Claims</th>
+          </tr>
+        </thead>
+        <tbody>
+          {voidReasons.map((r) => (
+            <tr key={r.reason}>
+              <td>{r.reason}</td>
+              <td data-testid={`summary-void-${r.reason}-count`}>{r.count}</td>
             </tr>
           ))}
         </tbody>

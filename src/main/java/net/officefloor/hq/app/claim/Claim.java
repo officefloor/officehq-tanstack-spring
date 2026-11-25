@@ -111,6 +111,10 @@ public class Claim {
     @Column(name = "tags", length = 1000)
     private String tags;
 
+    /** The reason it was voided with, from the sheet's list; none when not VOID or voided without one. */
+    @Column(name = "void_reason", length = 200)
+    private String voidReason;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -276,6 +280,10 @@ public class Claim {
     public void setTags(java.util.List<String> tags) {
         this.tags = tags == null || tags.isEmpty() ? null : String.join(",", tags);
     }
+
+    public String getVoidReason() { return voidReason; }
+
+    public void setVoidReason(String voidReason) { this.voidReason = voidReason; }
 
     public String getLockedBy() { return lockedBy; }
 
