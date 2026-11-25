@@ -90,6 +90,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
           </p>
         )}
       </form>
+      <GeneratePeriods sheetId={sheetId} user={user} />
       {periods.isError && <p role="alert" data-testid="periods-error">The periods could not be read.</p>}
       <table data-testid="period-list">
         <thead>
@@ -115,6 +116,67 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
         </tbody>
       </table>
     </section>
+  );
+}
+
+/**
+ * Generates one period per calendar month, from the from-date's month to the to-date's month, each
+ * named yyyy-mm; months already named or overlapping a period are left out. Shows how many were
+ * made (gone while the next press runs); a to-date before the from-date is refused with an error.
+ * A blank date is the sheet's today.
+ */
+function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const queryClient = useQueryClient();
+  const [gen, submit] = useSubmitOnce({
+    mutationFn: (body: { from: string | null; to: string | null; user: string }) =>
+      postJson<{ made: number }>(`/api/sheets/${encodeURIComponent(sheetId)}/periods/generate`, body),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) }),
+  });
+  return (
+    <form
+      data-testid="period-generate-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit({ from: from.trim() || null, to: to.trim() || null, user });
+      }}
+    >
+      Generate monthly periods:{' '}
+      <input
+        type="date"
+        data-testid="period-generate-from"
+        aria-label="Generate from"
+        value={from}
+        onChange={(e) => {
+          setFrom(e.target.value);
+          gen.reset();
+        }}
+      />{' '}
+      <input
+        type="date"
+        data-testid="period-generate-to"
+        aria-label="Generate to"
+        value={to}
+        onChange={(e) => {
+          setTo(e.target.value);
+          gen.reset();
+        }}
+      />{' '}
+      <button type="submit" data-testid="period-generate" disabled={gen.isPending}>
+        Generate
+      </button>
+      {gen.isSuccess && (
+        <>
+          {' '}Made: <strong data-testid="period-generated">{gen.data.made}</strong>
+        </>
+      )}
+      {gen.isError && (
+        <span role="alert" data-testid="period-generate-error">
+          {' '}The periods could not be generated: the to-date must be on or after the from-date.
+        </span>
+      )}
+    </form>
   );
 }
 

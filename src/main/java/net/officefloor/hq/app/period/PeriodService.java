@@ -2,6 +2,7 @@ package net.officefloor.hq.app.period;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.HashMap;
 import java.util.Map;
 import net.officefloor.hq.app.claim.Claim;
@@ -158,7 +159,45 @@ public class PeriodService {
         if (periods.findBySheetIdOrderByFromAsc(sheetId).stream().anyMatch(p -> p.overlaps(from, to))) {
             throw new BadPeriodException("The period overlaps another on sheet " + sheetId);
         }
-        Period period = periods.saveAndFlush(new Period(sheetId, trimmed, from, to));
+        return save(sheetId, user, trimmed, from, to);
+    }
+
+    /**
+     * Generates one period per calendar month from the from-date's month to the to-date's month,
+     * each running from the first to the last day of its month and named yyyy-mm. A month whose
+     * name is already a period, or whose days overlap a period on the sheet, is left out. A
+     * missing date is the sheet's today; a to-date before the from-date is refused.
+     *
+     * @return the periods made, earliest first
+     */
+    @Transactional
+    public List<Period> generate(String sheetId, String user, LocalDate from, LocalDate to) {
+        sheets.lock(sheetId);
+        LocalDate today = sheets.today(sheetId);
+        LocalDate start = from == null ? today : from;
+        LocalDate end = to == null ? today : to;
+        if (start.isAfter(end)) {
+            throw new BadPeriodException("The to-date must be on or after the from-date");
+        }
+        List<Period> made = new java.util.ArrayList<>();
+        List<Period> existing = new java.util.ArrayList<>(periods.findBySheetIdOrderByFromAsc(sheetId));
+        for (YearMonth month = YearMonth.from(start); !month.isAfter(YearMonth.from(end)); month = month.plusMonths(1)) {
+            String name = month.toString();
+            LocalDate first = month.atDay(1);
+            LocalDate last = month.atEndOfMonth();
+            boolean taken = existing.stream().anyMatch(p -> p.getName().strip().equalsIgnoreCase(name)
+                    || p.overlaps(first, last));
+            if (taken) continue;
+            Period period = save(sheetId, user, name, first, last);
+            existing.add(period);
+            made.add(period);
+        }
+        return made;
+    }
+
+    /** Stores a checked period and records it. */
+    private Period save(String sheetId, String user, String name, LocalDate from, LocalDate to) {
+        Period period = periods.saveAndFlush(new Period(sheetId, name, from, to));
         audit.recordOnCommit("PERIOD_ADDED sheet=" + sheetId + " by=" + user.strip()
                 + " period=" + period.getName() + " from=" + period.getFrom() + " to=" + period.getTo());
         return period;

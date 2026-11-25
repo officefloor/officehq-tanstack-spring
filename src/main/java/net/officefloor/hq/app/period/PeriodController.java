@@ -73,6 +73,23 @@ public class PeriodController {
         return PeriodView.of(service.add(sheetId, form.user(), form.name(), form.from(), form.to()));
     }
 
+    /** The months to generate periods for: a blank date is the sheet's today. */
+    public record GenerateForm(LocalDate from, LocalDate to, @NotBlank @Size(max = 100) String user) {}
+
+    /** How many periods a generate made. */
+    public record GenerateResult(int made) {}
+
+    /**
+     * Generates one period per calendar month from the from-date's month to the to-date's month,
+     * leaving out months already named or overlapping a period; a to-date before the from-date is
+     * refused (409).
+     */
+    @PostMapping("/generate")
+    public GenerateResult generate(@PathVariable String sheetId, @Valid @RequestBody GenerateForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return new GenerateResult(service.generate(sheetId, form.user(), form.from(), form.to()).size());
+    }
+
     /** Closes a period, fixing its due-total; closing a closed one is refused (409). */
     @PostMapping("/{id}/close")
     public PeriodView close(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody CloseForm form) {
