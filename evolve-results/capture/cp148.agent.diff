@@ -1,0 +1,44 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 8c6939a2..477fb7b3 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -83,7 +83,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
+ }
+ 
+ /**
+- * The sheet's claimed-total (everyone's OPEN, PENDING and SETTLED claims added up), due-total (everyone's due-total
++ * The sheet's claimed-total (everyone's OPEN, PENDING and SETTLED claims added up, leaving out corrections), due-total (everyone's due-total
+  * trimmed and added up, skipping the people whose due-total is n/a), overdue count (everyone's added up) and
+  * overdue-total (everyone's trimmed and added up), settled-total and open-total (everyone's added up, not
+  * trimmed); see trimmedSum.
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index 81359175..4a9a5319 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -166,10 +166,10 @@ function cents(amount: string): number {
+ 
+ /**
+  * The sum of the amounts of the claims that count (OPEN and SETTLED, less open ones within a hold
+- * of their person and deferred ones), shown with two decimals.
++ * of their person and deferred ones), leaving out corrections, shown with two decimals.
+  */
+ export function claimedTotal(claims: Claim[], people: Map<number, Pick<Person, 'holds' | 'retiredFrom'>>, today: string | undefined): string {
+-  const total = claims.filter((c) => counts(c, people.get(c.personId), today)).reduce((sum, c) => sum + cents(c.amount), 0);
++  const total = claims.filter((c) => !isCorrection(c) && counts(c, people.get(c.personId), today)).reduce((sum, c) => sum + cents(c.amount), 0);
+   const abs = Math.abs(total);
+   return `${total < 0 ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 4acf2aa2..1d58e2b3 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -119,6 +119,9 @@ public class RollupService {
+             }
+             BigDecimal claimed = money(BigDecimal.ZERO);
+             for (Claim c : counting) {
++                if (c.isCorrection()) {
++                    continue; // claimed leaves out claims that correct another
++                }
+                 claimed = claimed.add(c.getAmount());
+             }
+             BigDecimal[] overdue = {money(BigDecimal.ZERO)};
