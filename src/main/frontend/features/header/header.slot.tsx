@@ -11,6 +11,8 @@ import { useRates } from '../rates/useRates';
 import { useSheetToday } from '../sheet/useSheet';
 import { useFloor, useLate } from '../settings/useSettings';
 import type { Person } from '../people/usePeople';
+import { useCrews } from '../crews/useCrews';
+import { crewDueTotalOf } from '../crews/crewDueTotal';
 
 /** A name as names are compared: trimmed, ignoring case. */
 const nameKey = (name: string) => name.trim().toLowerCase();
@@ -25,6 +27,8 @@ function personNamed(people: Person[], user: string | undefined): Person | undef
 /**
  * The signed-in user's own figures: the due-total and overdue-total of the person on the sheet who has
  * the user's name (by name or alias); blank when there is no such person. Worked out as the person's row does.
+ * Also the user's crew total: the due-totals of the crews that person leads ({@link crewDueTotalOf}, as each
+ * crew's row shows it) added up; blank when there is no such person or they lead no crew.
  */
 function MyFigures({ sheetId, people }: { sheetId: string; people: Person[] }) {
   const fig = useFigure();
@@ -34,10 +38,16 @@ function MyFigures({ sheetId, people }: { sheetId: string; people: Person[] }) {
   const today = useSheetToday(sheetId);
   const floor = useFloor(sheetId);
   const charges = useLate(sheetId, today);
+  const crews = useCrews(sheetId).data ?? [];
   const me = personNamed(people, user ?? undefined);
   let due = '';
   let overdueTotal = '';
+  let crewDue = '';
   if (me) {
+    const led = crews.filter((c) => c.lead.id === me.id);
+    if (led.length > 0) {
+      crewDue = showHundredths(led.reduce((sum, c) => sum + crewDueTotalOf(c, people, claims, rates, today, floor, charges), 0n));
+    }
     const d = dueTotalOf(me, claims, rates, today, floor, charges);
     due = d === undefined ? 'n/a' : showHundredths(d);
     overdueTotal = showHundredths(overdueOf(me, claims, rates, today, floor, charges).total);
@@ -45,7 +55,8 @@ function MyFigures({ sheetId, people }: { sheetId: string; people: Person[] }) {
   return (
     <>
       {' '}My due total: <strong data-testid="my-due-total">{fig(due)}</strong>{' '}
-      My overdue total: <strong data-testid="my-overdue-total">{fig(overdueTotal)}</strong>
+      My overdue total: <strong data-testid="my-overdue-total">{fig(overdueTotal)}</strong>{' '}
+      My crew total: <strong data-testid="my-crew-due-total">{fig(crewDue)}</strong>
     </>
   );
 }

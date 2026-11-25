@@ -5,7 +5,7 @@ import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { usePeople } from '../people/usePeople';
-import { dueTotalOf } from '../claims/dueTotal';
+import { crewDueTotalOf } from './crewDueTotal';
 import { useClaims } from '../claims/useClaims';
 import { showHundredths, useRates } from '../rates/useRates';
 import { useFloor, useLate } from '../settings/useSettings';
@@ -13,10 +13,7 @@ import { useSheetToday } from '../sheet/useSheet';
 import type { Crew } from './useCrews';
 import { crewsKey, useCrews } from './useCrews';
 
-/**
- * A crew's due-total in hundredths: its lead's and its members' due-totals ({@link dueTotalOf}, as each
- * person's row shows it) added up, an n/a due-total adding nothing.
- */
+/** A crew's due-total in hundredths ({@link crewDueTotalOf}). */
 function useCrewDueTotal(sheetId: string, crew: Crew): bigint {
   const people = usePeople(sheetId).data ?? [];
   const claims = useClaims(sheetId).data ?? [];
@@ -24,10 +21,7 @@ function useCrewDueTotal(sheetId: string, crew: Crew): bigint {
   const today = useSheetToday(sheetId);
   const floor = useFloor(sheetId);
   const late = useLate(sheetId, today);
-  const ids = new Set([crew.lead.id, ...crew.members.map((m) => m.id)]);
-  return people
-    .filter((p) => ids.has(p.id))
-    .reduce((sum, p) => sum + (dueTotalOf(p, claims, rates, today, floor, late) ?? 0n), 0n);
+  return crewDueTotalOf(crew, people, claims, rates, today, floor, late);
 }
 
 /**
