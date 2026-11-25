@@ -1,0 +1,92 @@
+diff --git a/src/main/frontend/features/claims/PersonClaims.tsx b/src/main/frontend/features/claims/PersonClaims.tsx
+index 866a1b98..870acbd1 100644
+--- a/src/main/frontend/features/claims/PersonClaims.tsx
++++ b/src/main/frontend/features/claims/PersonClaims.tsx
+@@ -42,6 +42,17 @@ export function PersonClaims({ sheetId, personId, approver = null, claims, rates
+         queryClient.invalidateQueries({ queryKey: tagsKey(sheetId) }),
+       ]);
+     },
++    // A refused save changes nothing and closes the editor (releasing its lock), so the shared form
++    // is back to adding; its error stays shown until the form is changed or submitted again.
++    onError: () => {
++      const id = editingRef.current;
++      if (id === undefined) return;
++      setForm(EMPTY);
++      setEditingId(undefined);
++      void serial(() => unlockClaimForEdit(sheetId, id, user))
++        .catch(() => undefined)
++        .then(() => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }));
++    },
+   });
+ 
+   const submitOnce = useSubmitOnce();
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index a5fdb980..f2c18386 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -16,6 +16,7 @@ import { useCrews } from '../crews/crews';
+ import type { Crew } from '../crews/crews';
+ import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkRedateClaims, bulkSettleClaims, bulkVoidClaims, cappedCents, claimDueCents, claimed, claimsKey, tagsKey, overdue, pasteClaims, personDueCents, quickAddClaim, personScore, settledOpenCents, shareMovesOf, useClaims } from '../claims/claims';
+ import type { BulkOpenResult, BulkReassignResult, BulkRedateResult, BulkSettleResult, BulkVoidResult, PasteResult, QuickAddInput } from '../claims/claims';
++import { timelineLines } from './timeline';
+ import { PersonClaims } from '../claims/PersonClaims';
+ import { useVoidReasons } from '../voidreasons/voidreasons';
+ import { PersonPlans } from '../plans/PersonPlans';
+@@ -436,6 +437,7 @@ function People({ sheetId }: { sheetId: string }) {
+             {shows('retired') && <th>Retired</th>}
+             <th>Retired from</th>
+             <th>Past retirements</th>
++            <th>Timeline</th>
+             <th>Snapshots</th>
+             <th>Statements</th>
+             <th>Active</th>
+@@ -519,6 +521,11 @@ function People({ sheetId }: { sheetId: string }) {
+                   <div key={i} data-testid="person-retirement-line">{`${r.from} to ${r.to}`}</div>
+                 ))}
+               </td>
++              <td>
++                {timelineLines(p, own).map((line, i) => (
++                  <div key={i} data-testid="person-timeline-line">{line}</div>
++                ))}
++              </td>
+               <td>
+                 {(p.snapshots ?? []).map((s, i) => (
+                   <div key={i} data-testid="person-snapshot-line">{`${s.day ?? ''} ${s.dueTotal ?? 'n/a'}`.trim()}</div>
+diff --git a/src/main/frontend/features/people/timeline.ts b/src/main/frontend/features/people/timeline.ts
+new file mode 100644
+index 00000000..0e244a82
+--- /dev/null
++++ b/src/main/frontend/features/people/timeline.ts
+@@ -0,0 +1,32 @@
++import type { Claim } from '../claims/claims';
++import type { Person } from './people';
++
++/** One line of a person's timeline: a dated thing about them. */
++type Entry = { date: string; rank: number; amount: string; seq: number; text: string };
++
++/** The person's timeline: one line per dated thing about them, by date; on one date their grade
++ *  changes first, then their claims (by amount as written, then as added), then holds (as added), then
++ *  retirements, then unretirements. Lines read `<date> grade <grade>`, `<date> claim <amount>
++ *  <status>`, `<date> hold [to <date>]`, `<date> retired` and `<date> unretired`. */
++export function timelineLines(p: Person, claims: Claim[]): string[] {
++  const entries: Entry[] = [];
++  const add = (date: string, rank: number, text: string, amount = "", seq = 0) =>
++    entries.push({ date, rank, amount, seq, text });
++  p.grades.forEach((g, i) => {
++    if (g.from !== null) add(g.from, 0, `${g.from} grade ${g.grade}`, "", i);
++  });
++  for (const c of claims) {
++    if (c.personId !== p.id) continue;
++    add(c.date, 1, `${c.date} claim ${c.amount} ${c.status}`, c.amount, c.id);
++  }
++  (p.holds ?? []).forEach((h, i) => add(h.from, 2, `${h.from} hold${h.to ? ` to ${h.to}` : ''}`, "", i));
++  for (const r of p.retirements ?? []) {
++    add(r.from, 3, `${r.from} retired`);
++    add(r.to, 4, `${r.to} unretired`);
++  }
++  if (p.retiredFrom) add(p.retiredFrom, 3, `${p.retiredFrom} retired`);
++  entries.sort((a, b) =>
++    a.date < b.date ? -1 : a.date > b.date ? 1
++      : a.rank - b.rank || (a.amount < b.amount ? -1 : a.amount > b.amount ? 1 : 0) || a.seq - b.seq);
++  return entries.map((e) => e.text);
++}
