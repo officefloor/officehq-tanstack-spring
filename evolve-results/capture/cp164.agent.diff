@@ -1,0 +1,62 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 0531f252..e9be42a4 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -131,7 +131,7 @@ public class ClaimService {
+         requireOpenPeriod(sheetId, due);
+         requireNotRetired(person, on);
+         corrects = cleanNumber(corrects);
+-        requireValidCorrection(sheetId, personId, amount, corrects);
++        requireValidCorrection(sheetId, personId, null, amount, corrects);
+         ref = cleanRef(ref);
+         requireUniqueRef(sheetId, null, ref);
+         Claim fresh = new Claim(sheetId, personId, money(amount), on, clean(note));
+@@ -191,7 +191,7 @@ public class ClaimService {
+                     + linesTotal(itsLines).toPlainString());
+         }
+         corrects = cleanNumber(corrects);
+-        requireValidCorrection(sheetId, person.getId(), amount, corrects);
++        requireValidCorrection(sheetId, person.getId(), claim.getId(), amount, corrects);
+         ref = cleanRef(ref);
+         requireUniqueRef(sheetId, claim.getId(), ref);
+         claim.setRef(ref);
+@@ -1080,7 +1080,8 @@ public class ClaimService {
+      * A negative amount is a correction: allowed only when it names, by number, a SETTLED claim of
+      * the same person. A claim that is not a correction names none.
+      */
+-    private void requireValidCorrection(String sheetId, Long personId, BigDecimal amount, String corrects) {
++    private void requireValidCorrection(String sheetId, Long personId, Long selfId, BigDecimal amount,
++                                        String corrects) {
+         if (amount.signum() >= 0) {
+             if (corrects != null) {
+                 throw new CorrectionException("Only a claim with a negative amount corrects another");
+@@ -1090,10 +1091,25 @@ public class ClaimService {
+         if (corrects == null) {
+             throw new CorrectionException("A negative amount must name the settled claim it corrects");
+         }
+-        boolean settled = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId).stream()
+-                .anyMatch(c -> corrects.equals(c.getNumber()) && c.getStatus() == ClaimStatus.SETTLED);
+-        if (!settled) {
+-            throw new CorrectionException("Claim number " + corrects + " is not a settled claim of this person");
++        List<Claim> theirs = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId);
++        Claim target = theirs.stream()
++                .filter(c -> corrects.equals(c.getNumber()) && c.getStatus() == ClaimStatus.SETTLED)
++                .findFirst()
++                .orElseThrow(() -> new CorrectionException(
++                        "Claim number " + corrects + " is not a settled claim of this person"));
++        // A correction may not exceed what remains of the claim it corrects: its amount less the
++        // corrections already made against it (VOID or DELETED ones, and the claim being edited, left out).
++        BigDecimal remaining = target.getAmount();
++        for (Claim c : theirs) {
++            if (corrects.equals(c.getCorrects()) && !c.getId().equals(selfId)
++                    && c.getStatus() != ClaimStatus.VOID && c.getStatus() != ClaimStatus.DELETED) {
++                remaining = remaining.subtract(c.getAmount().abs());
++            }
++        }
++        if (money(amount).abs().compareTo(remaining) > 0) {
++            throw new CorrectionException("A correction of " + money(amount).abs().toPlainString()
++                    + " exceeds the " + remaining.max(BigDecimal.ZERO).toPlainString()
++                    + " that remains of claim " + corrects);
+         }
+     }
+ 
