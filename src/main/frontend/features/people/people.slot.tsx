@@ -4,6 +4,7 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 import { asFlag, asString, useSearchParam } from '../../url/useSearchParam';
 import { PersonForm } from './PersonForm';
 import { QuickAdd } from './QuickAdd';
+import { ExportPeople } from './ExportPeople';
 import { useSheetToday } from '../sheet/useSheet';
 import { gradeOn, usePeople } from './usePeople';
 
@@ -41,7 +42,8 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
           onChange={(e) => setShowRetired(e.target.checked ? true : undefined)}
         />{' '}
         Show retired
-      </label>
+      </label>{' '}
+      <ExportPeople sheetId={sheetId} />
       {people.isError && <p role="alert" data-testid="people-error">The people could not be read.</p>}
       <table data-testid="people-list">
         <thead>
