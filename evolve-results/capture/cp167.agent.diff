@@ -1,0 +1,110 @@
+diff --git a/src/main/frontend/features/crews/crewDueTotal.ts b/src/main/frontend/features/crews/crewDueTotal.ts
+new file mode 100644
+index 00000000..a8f1dc9d
+--- /dev/null
++++ b/src/main/frontend/features/crews/crewDueTotal.ts
+@@ -0,0 +1,18 @@
++import type { Person } from '../people/usePeople';
++import type { Rate } from '../rates/useRates';
++import type { FloorOn, Late } from '../claims/figure';
++import type { Claim } from '../claims/useClaims';
++import { dueTotalOf } from '../claims/dueTotal';
++import type { Crew } from './useCrews';
++
++/**
++ * A crew's due-total in hundredths: its lead's and its members' due-totals ({@link dueTotalOf}, as each
++ * person's row shows it) added up, an n/a due-total adding nothing.
++ */
++export function crewDueTotalOf(crew: Crew, people: Person[], claims: Claim[], rates: Rate[] | undefined,
++                               today: string | undefined, floor: FloorOn, charges: Late): bigint {
++  const ids = new Set([crew.lead.id, ...crew.members.map((m) => m.id)]);
++  return people
++    .filter((p) => ids.has(p.id))
++    .reduce((sum, p) => sum + (dueTotalOf(p, claims, rates, today, floor, charges) ?? 0n), 0n);
++}
+diff --git a/src/main/frontend/features/crews/crews.slot.tsx b/src/main/frontend/features/crews/crews.slot.tsx
+index 5c8c9b6f..082d845b 100644
+--- a/src/main/frontend/features/crews/crews.slot.tsx
++++ b/src/main/frontend/features/crews/crews.slot.tsx
+@@ -5,7 +5,7 @@ import { postJson } from '../../api/http';
+ import { useSubmitOnce } from '../../api/useSubmitOnce';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { usePeople } from '../people/usePeople';
+-import { dueTotalOf } from '../claims/dueTotal';
++import { crewDueTotalOf } from './crewDueTotal';
+ import { useClaims } from '../claims/useClaims';
+ import { showHundredths, useRates } from '../rates/useRates';
+ import { useFloor, useLate } from '../settings/useSettings';
+@@ -13,10 +13,7 @@ import { useSheetToday } from '../sheet/useSheet';
+ import type { Crew } from './useCrews';
+ import { crewsKey, useCrews } from './useCrews';
+ 
+-/**
+- * A crew's due-total in hundredths: its lead's and its members' due-totals ({@link dueTotalOf}, as each
+- * person's row shows it) added up, an n/a due-total adding nothing.
+- */
++/** A crew's due-total in hundredths ({@link crewDueTotalOf}). */
+ function useCrewDueTotal(sheetId: string, crew: Crew): bigint {
+   const people = usePeople(sheetId).data ?? [];
+   const claims = useClaims(sheetId).data ?? [];
+@@ -24,10 +21,7 @@ function useCrewDueTotal(sheetId: string, crew: Crew): bigint {
+   const today = useSheetToday(sheetId);
+   const floor = useFloor(sheetId);
+   const late = useLate(sheetId, today);
+-  const ids = new Set([crew.lead.id, ...crew.members.map((m) => m.id)]);
+-  return people
+-    .filter((p) => ids.has(p.id))
+-    .reduce((sum, p) => sum + (dueTotalOf(p, claims, rates, today, floor, late) ?? 0n), 0n);
++  return crewDueTotalOf(crew, people, claims, rates, today, floor, late);
+ }
+ 
+ /**
+diff --git a/src/main/frontend/features/header/header.slot.tsx b/src/main/frontend/features/header/header.slot.tsx
+index 700cc1b2..45d7bb96 100644
+--- a/src/main/frontend/features/header/header.slot.tsx
++++ b/src/main/frontend/features/header/header.slot.tsx
+@@ -11,6 +11,8 @@ import { useRates } from '../rates/useRates';
+ import { useSheetToday } from '../sheet/useSheet';
+ import { useFloor, useLate } from '../settings/useSettings';
+ import type { Person } from '../people/usePeople';
++import { useCrews } from '../crews/useCrews';
++import { crewDueTotalOf } from '../crews/crewDueTotal';
+ 
+ /** A name as names are compared: trimmed, ignoring case. */
+ const nameKey = (name: string) => name.trim().toLowerCase();
+@@ -25,6 +27,8 @@ function personNamed(people: Person[], user: string | undefined): Person | undef
+ /**
+  * The signed-in user's own figures: the due-total and overdue-total of the person on the sheet who has
+  * the user's name (by name or alias); blank when there is no such person. Worked out as the person's row does.
++ * Also the user's crew total: the due-totals of the crews that person leads ({@link crewDueTotalOf}, as each
++ * crew's row shows it) added up; blank when there is no such person or they lead no crew.
+  */
+ function MyFigures({ sheetId, people }: { sheetId: string; people: Person[] }) {
+   const fig = useFigure();
+@@ -34,10 +38,16 @@ function MyFigures({ sheetId, people }: { sheetId: string; people: Person[] }) {
+   const today = useSheetToday(sheetId);
+   const floor = useFloor(sheetId);
+   const charges = useLate(sheetId, today);
++  const crews = useCrews(sheetId).data ?? [];
+   const me = personNamed(people, user ?? undefined);
+   let due = '';
+   let overdueTotal = '';
++  let crewDue = '';
+   if (me) {
++    const led = crews.filter((c) => c.lead.id === me.id);
++    if (led.length > 0) {
++      crewDue = showHundredths(led.reduce((sum, c) => sum + crewDueTotalOf(c, people, claims, rates, today, floor, charges), 0n));
++    }
+     const d = dueTotalOf(me, claims, rates, today, floor, charges);
+     due = d === undefined ? 'n/a' : showHundredths(d);
+     overdueTotal = showHundredths(overdueOf(me, claims, rates, today, floor, charges).total);
+@@ -45,7 +55,8 @@ function MyFigures({ sheetId, people }: { sheetId: string; people: Person[] }) {
+   return (
+     <>
+       {' '}My due total: <strong data-testid="my-due-total">{fig(due)}</strong>{' '}
+-      My overdue total: <strong data-testid="my-overdue-total">{fig(overdueTotal)}</strong>
++      My overdue total: <strong data-testid="my-overdue-total">{fig(overdueTotal)}</strong>{' '}
++      My crew total: <strong data-testid="my-crew-due-total">{fig(crewDue)}</strong>
+     </>
+   );
+ }
