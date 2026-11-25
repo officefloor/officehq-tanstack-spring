@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { addClaim, addClaimComment, fetchClaimTimeline, addClaimLine, addClaimProof, remindClaim, waiveClaim, holdClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, shareClaim, redateClaim, splitClaim, settleClaimPart, claimDueCents, claimsKey, isOverdue, isReviewLate, tagsKey, updateClaim } from './claims';
+import { addClaim, addClaimComment, fetchClaimTimeline, addClaimLine, addClaimProof, remindClaim, assignClaimReview, waiveClaim, holdClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, shareClaim, redateClaim, splitClaim, settleClaimPart, claimDueCents, claimsKey, isOverdue, isReviewLate, tagsKey, updateClaim } from './claims';
 import { useSheetToday } from '../sheet/sheet';
 import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
@@ -356,6 +356,15 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
   });
+  // The user a steward assigns a REVIEW claim's review to.
+  const [reviewUser, setReviewUser] = useState('');
+  const assignReview = useMutation({
+    mutationFn: (assignee: string) => assignClaimReview(sheetId, c.id, assignee, user),
+    onSuccess: async () => {
+      setReviewUser('');
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+  });
   // A steward waiving the claim's late charge (an OPEN or PENDING claim, once).
   const waive = useMutation({
     mutationFn: () => waiveClaim(sheetId, c.id, user),
@@ -412,6 +421,7 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
     status.reset();
     remind.reset();
     waive.reset();
+    assignReview.reset();
     hold.reset();
     comment.reset();
     line.reset();
@@ -447,6 +457,7 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
       <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
       <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}
+      review by <span data-testid="claim-review-assigned">{c.reviewAssignee ?? ''}</span>{' '}
       <span data-testid="claim-review-late">{isReviewLate(c, reviewSla, today) ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-batch">{c.settleBatch ?? ''}</span>{' '}
       <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
@@ -764,6 +775,26 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
       >
         Remind
       </button>{' '}
+      <input
+        data-testid="claim-review-user"
+        aria-label="Assign review to"
+        value={reviewUser}
+        onChange={(e) => {
+          setReviewUser(e.target.value);
+          assignReview.reset();
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-review-assign"
+        disabled={assignReview.isPending}
+        onClick={() => {
+          resetAll();
+          assignReview.mutate(reviewUser);
+        }}
+      >
+        Assign review
+      </button>{' '}
       <button
         type="button"
         data-testid="claim-waive"
@@ -872,7 +903,7 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
       >
         Settle part
       </button>
-      {(status.isError || reassign.isError || share.isError || defer.isError || redate.isError || proof.isError || remind.isError || waive.isError || hold.isError || comment.isError || line.isError || split.isError || settlePart.isError || editRefused || inline.isError) && (
+      {(status.isError || reassign.isError || share.isError || defer.isError || redate.isError || proof.isError || remind.isError || waive.isError || assignReview.isError || hold.isError || comment.isError || line.isError || split.isError || settlePart.isError || editRefused || inline.isError) && (
         <span data-testid="claim-error" role="alert">
           {inline.isError
             ? role === 'viewer'
@@ -930,6 +961,12 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
               : c.held
               ? 'This claim could not be released.'
               : 'This claim could not be held.'
+            : assignReview.isError
+            ? !steward
+              ? 'Only a steward can assign a review.'
+              : c.status !== 'REVIEW'
+              ? `Only a REVIEW claim's review can be assigned; this one is ${c.status}.`
+              : 'A review is assigned to a user: enter one.'
             : waive.isError
             ? !steward
               ? 'Only a steward can waive a late charge.'

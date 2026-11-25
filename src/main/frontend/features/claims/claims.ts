@@ -81,6 +81,8 @@ export type Claim = {
   reminded: string | null;
   /** The sheet's today on which it last went to REVIEW (its review day, YYYY-MM-DD); null if never. */
   reviewOn?: string | null;
+  /** The user a steward assigned its review to; null if never assigned. */
+  reviewAssignee?: string | null;
   /** Whether a steward waived its late charge: it then bears none, overdue or not. */
   waived?: boolean;
   /** Whether the claim is held: while OPEN or PENDING and not bound by a statement it counts in no
@@ -186,6 +188,11 @@ export function holdClaim(sheetId: string, id: number, user: string): Promise<Cl
 /** A steward waives an OPEN or PENDING claim's late charge. */
 export function waiveClaim(sheetId: string, id: number, user: string): Promise<Claim> {
   return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/waive`, {}, asUser(user));
+}
+
+/** A steward assigns a REVIEW claim's review to a user (blank is refused by the server). */
+export function assignClaimReview(sheetId: string, id: number, assignee: string, user: string): Promise<Claim> {
+  return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/review-assign`, { user: assignee }, asUser(user));
 }
 
 export function remindClaim(sheetId: string, id: number, user: string): Promise<Claim> {

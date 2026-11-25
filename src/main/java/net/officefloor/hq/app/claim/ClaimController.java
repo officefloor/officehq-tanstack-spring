@@ -46,7 +46,7 @@ public class ClaimController {
             int proofs, String splitFrom, String lockedBy, boolean lateEntry, LocalDate reminded, String ref, List<String> tags,
             String voidReason, List<String> comments, String editedBy, Long settleBatch, List<String> lines,
             Long addedSeq, LocalDate reviewOn, boolean waived, int proofReceipts, int proofPhotos, boolean held,
-            List<ClaimShareService.ShareView> shares) {
+            List<ClaimShareService.ShareView> shares, String reviewAssignee) {
         /** {@code today}: the sheet's today, which decides whether the claim is still deferred (its
          *  deferred-until date stays shown once it has passed). */
         static ClaimView of(Claim c, LocalDate roundingDate, List<String> log, LocalDate today,
@@ -67,7 +67,7 @@ public class ClaimController {
                     c.getTags().isEmpty() ? List.of() : List.of(c.getTags().split(",")),
                     c.getVoidReason(), comments, c.getEditedBy(), c.getSettleBatch(), lines,
                     c.getAddedSeq(), c.getReviewOn(), c.isWaived(), c.getProofReceipts(), c.getProofPhotos(), c.isHeld(),
-                    shares);
+                    shares, c.getReviewAssignee());
         }
     }
 
@@ -396,6 +396,19 @@ public class ClaimController {
             @PathVariable long id,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
         return view(sheetId, user.trim(), service.toggleHold(sheetId, user.trim(), id));
+    }
+
+    /** The user a REVIEW claim's review is assigned to. */
+    public record AssignReviewRequest(@Size(max = 100) String user) {}
+
+    /** A steward assigns a REVIEW claim's review to a user. */
+    @PostMapping("/claims/{id}/review-assign")
+    public ClaimView assignReview(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody(required = false) @Valid AssignReviewRequest body) {
+        return view(sheetId, user.trim(), service.assignReview(sheetId, user.trim(), id, body == null ? null : body.user()));
     }
 
     /** A steward waives an OPEN or PENDING claim's late charge. */

@@ -13,11 +13,14 @@ import { usePeopleDue } from '../people/due';
 // status (as the summary counts them), and the sheet's due- and overdue-totals (as the rollup).
 function Header({ sheetId }: { sheetId: string }) {
   const people = usePeople(sheetId).data ?? [];
-  const byStatus = statusCounts(useClaims(sheetId).data ?? []);
+  const claims = useClaims(sheetId).data ?? [];
+  const byStatus = statusCounts(claims);
   const totals = useSheetTotals(sheetId);
   // The signed-in user's own figures: blank when no person on the sheet has their name.
   const [user] = useCurrentUser();
   const mine = useMyFigures(sheetId, user);
+  // The REVIEW claims whose review is assigned to the signed-in user.
+  const myReviews = claims.filter((c) => c.status === 'REVIEW' && c.reviewAssignee === user.trim()).length;
   // The user's crew total: the due-totals of the crews led by the person with the user's name, added
   // up (as each crew's row shows it); blank when that person leads no crew.
   const crews = useCrews(sheetId).data ?? [];
@@ -50,6 +53,9 @@ function Header({ sheetId }: { sheetId: string }) {
       </span>
       <span>
         {' · '}My crews: <strong data-testid="my-crew-due-total"><Fig v={myCrewCents !== undefined ? fromCents(myCrewCents) : ''} /></strong>
+      </span>
+      <span>
+        {' · '}My reviews: <strong data-testid="my-reviews-count">{myReviews}</strong>
       </span>
     </header>
   );

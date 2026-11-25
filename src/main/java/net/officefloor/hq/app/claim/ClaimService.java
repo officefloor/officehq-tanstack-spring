@@ -693,6 +693,32 @@ public class ClaimService {
         return saved;
     }
 
+    /** A steward assigns a REVIEW claim's review to a user (trimmed). Refuses (409) a blank user, a
+     *  claim not in REVIEW and a user who is not a steward. */
+    @Transactional
+    public Claim assignReview(String sheetId, String user, long id, String assignee) {
+        String to = assignee == null ? "" : assignee.strip();
+        if (to.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a review is assigned to a user");
+        }
+        sheets.lock(sheetId, user);
+        Claim claim = claims.findForUpdate(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (claim.getStatus() != ClaimStatus.REVIEW) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim's review cannot be assigned");
+        }
+        if (!roles.isSteward(sheetId, user)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward can assign a review");
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        claim.setReviewAssignee(to);
+        Claim saved = claims.saveAndFlush(claim);
+        audit.recordChange(entry("REVIEW_ASSIGNED", sheetId, user, person, saved) + " user=" + to);
+        return saved;
+    }
+
     /** A steward waives an OPEN or PENDING claim's late charge: it bears none from then on, whatever
      *  its overdue state. Refuses (409) a user who is not a steward, a claim in any other status, and
      *  a claim already waived. */

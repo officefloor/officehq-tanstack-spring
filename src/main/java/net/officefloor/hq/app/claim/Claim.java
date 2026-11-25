@@ -130,6 +130,10 @@ public class Claim {
     @Column(name = "review_on")
     private LocalDate reviewOn;
 
+    /** The user a steward assigned the claim's review to; none if never assigned. */
+    @Column(name = "review_assignee", length = 100)
+    private String reviewAssignee;
+
     /** Whether the claim has been escalated (once per claim ever, see the sheet's escalate-after). */
     @Column(name = "escalated", nullable = false)
     private boolean escalated;
@@ -304,6 +308,10 @@ public class Claim {
     public LocalDate getReviewOn() { return reviewOn; }
 
     public void setReviewOn(LocalDate reviewOn) { this.reviewOn = reviewOn; }
+
+    public String getReviewAssignee() { return reviewAssignee; }
+
+    public void setReviewAssignee(String reviewAssignee) { this.reviewAssignee = reviewAssignee; }
 
     public boolean isEscalated() { return escalated; }
 
