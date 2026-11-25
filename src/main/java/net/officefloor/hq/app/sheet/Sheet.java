@@ -77,6 +77,10 @@ public class Sheet {
     @Column(name = "entry_date")
     private LocalDate entryDate;
 
+    /** The pot (none: no pot): shared out over each balanced pool's members as their cuts. */
+    @Column(name = "pot", precision = 14, scale = 2)
+    private java.math.BigDecimal pot;
+
     /** Grace days (none: off): a change of today closes each open period whose to-date plus them is before the new today. */
     @Column(name = "grace_days")
     private Integer graceDays;
@@ -147,6 +151,10 @@ public class Sheet {
 
     /** A new claim's default date: the entry date when set, else the sheet's today. */
     public LocalDate entryDateInForce() { return entryDate != null ? entryDate : today; }
+
+    public java.math.BigDecimal getPot() { return pot; }
+
+    public void setPot(java.math.BigDecimal pot) { this.pot = pot; }
 
     public Integer getGraceDays() { return graceDays; }
 

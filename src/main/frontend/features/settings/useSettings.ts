@@ -34,6 +34,8 @@ export type Settings = {
   graceDays: number | null;
   /** The entry date (yyyy-mm-dd): while set, a new claim's default date in place of the sheet's today; null: off. */
   entryDate: string | null;
+  /** The pot, a two-decimal string, shared out over each balanced pool as its members' cuts; null: none. */
+  pot: string | null;
 };
 
 /** The actions the permission matrix covers, in the order they are shown. */

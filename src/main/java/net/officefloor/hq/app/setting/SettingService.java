@@ -108,6 +108,11 @@ public class SettingService {
             audit.recordOnCommit(prefix + " key=entry-date value="
                     + (change.entryDateValue() == null ? "" : change.entryDateValue()));
         }
+        if (change.pot()) {
+            String pot = money(change.potValue());
+            sheet.setPot(pot == null ? null : new BigDecimal(pot));
+            audit.recordOnCommit(prefix + " key=pot value=" + (pot == null ? "" : pot));
+        }
         change.gradeGrace().forEach((grade, days) ->
                 dated(sheet, prefix, Sheet.gradeGraceKey(grade), days == null ? null : String.valueOf(days), change));
         rollup.recordChanges(sheetId, user, before);
@@ -145,5 +150,6 @@ public class SettingService {
                                  boolean graceDays, Integer graceDaysValue,
                                  boolean entryDate, LocalDate entryDateValue,
                                  Map<String, Integer> gradeGrace,
-                                 Map<String, BigDecimal> gradeProofThreshold) {}
+                                 Map<String, BigDecimal> gradeProofThreshold,
+                                 boolean pot, BigDecimal potValue) {}
 }

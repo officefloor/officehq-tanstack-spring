@@ -34,13 +34,15 @@ public class PoolController {
                              @Digits(integer = 3, fraction = 2) BigDecimal share,
                              @NotBlank @Size(max = 100) String user) {}
 
-    public record MemberView(Long personId, String name, String share, boolean retired) {}
+    /** A member as shown; {@code cut} is their cut of the pot (null: none). */
+    public record MemberView(Long personId, String name, String share, boolean retired, String cut) {}
 
     public record PoolView(Long id, String name, List<MemberView> members, String totalShare, boolean balanced) {
         static PoolView of(PoolService.PoolLine p) {
             return new PoolView(p.id(), p.name(),
                     p.members().stream().map(m -> new MemberView(m.personId(), m.name(),
-                            m.share().toPlainString(), m.retired())).toList(),
+                            m.share().toPlainString(), m.retired(),
+                            m.cut() == null ? null : m.cut().toPlainString())).toList(),
                     p.total().toPlainString(), p.balanced());
         }
     }

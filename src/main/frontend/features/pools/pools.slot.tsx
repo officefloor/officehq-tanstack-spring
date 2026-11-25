@@ -8,7 +8,8 @@ import type { Pool } from './usePools';
 import { poolsKey, usePools } from './usePools';
 
 /**
- * One pool's row: its total share and whether it is balanced, its members (each with their share),
+ * One pool's row: its total share and whether it is balanced, its members (each with their share and
+ * their cut of the pot: empty while the pool is unbalanced or the sheet has no pot),
  * and the entry that adds a member. A person already in the pool, a share that is not above 0.00 and
  * at most 100.00 with two decimals, or a user who may not edit is refused with the pool's error,
  * which goes as soon as the entry is changed or submitted again.
@@ -41,7 +42,8 @@ function PoolRow({ sheetId, user, pool }: { sheetId: string; user: string; pool:
           {pool.members.map((m) => (
             <li key={m.personId} data-testid={`pool-member-${pool.name}-${m.personId}`}>
               <span data-testid="pool-member-name">{m.name}</span>{' '}
-              <span data-testid="pool-share">{m.share}</span>
+              <span data-testid="pool-share">{m.share}</span>{' '}
+              <span data-testid="pool-cut">{m.cut ?? ''}</span>
               {m.retired && ' (retired)'}
             </li>
           ))}

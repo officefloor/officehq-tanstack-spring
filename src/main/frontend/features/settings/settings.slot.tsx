@@ -6,18 +6,19 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 import { useSheetToday } from '../sheet/useSheet';
 import { settingsKey, useSettings, valueOn } from './useSettings';
 import { PERM_ACTIONS } from './useSettings';
+import { poolsKey } from '../pools/usePools';
 import type { DatedKey, PermAction, Settings } from './useSettings';
 
 type GradeKey = 'terms-A' | 'terms-B' | 'terms-C';
 type PermKey = `perm-${PermAction}`;
-type Key = DatedKey | 'policy-date' | 'period-numbering-from' | 'grace-days' | 'entry-date' | PermKey;
+type Key = DatedKey | 'policy-date' | 'period-numbering-from' | 'grace-days' | 'entry-date' | 'pot' | PermKey;
 
 const isPerm = (key: Key): key is PermKey => key.startsWith('perm-');
 const actionOf = (key: PermKey) => key.slice('perm-'.length) as PermAction;
 
 /** Whether a key's value is dated (saved from a from-date); the policy date, period numbering from and the permissions are not. */
 const isDated = (key: Key): key is DatedKey =>
-  key !== 'policy-date' && key !== 'period-numbering-from' && key !== 'grace-days' && key !== 'entry-date' && !isPerm(key);
+  key !== 'policy-date' && key !== 'period-numbering-from' && key !== 'grace-days' && key !== 'entry-date' && key !== 'pot' && !isPerm(key);
 
 /** Who may take each action while its permission entry is blank. */
 const STANDING: Record<PermAction, string> = {
@@ -43,7 +44,7 @@ const GRADE_PROOF: { key: 'proof-threshold-A' | 'proof-threshold-B' | 'proof-thr
 type SaveBody = {
   clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null;
   policyDate: string | null; periodNumberingFrom: string | null;
-  termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; graceDays: string | null; entryDate: string | null;
+  termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; graceDays: string | null; entryDate: string | null; pot: string | null;
   graceA: string | null; graceB: string | null; graceC: string | null;
   proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; keys: Key[];
   /** The from-date typed for each dated key saved (absent: the sheet's today). */
@@ -88,6 +89,7 @@ type SaveBody = {
  *   shown is unchanged.
  * - the entry date (blank: off; not dated): while set, a new claim's default date (the claim form,
  *   the quick-add bar, a pasted line with a blank date, a correction) in place of the sheet's today.
+ * - the pot (blank: none; not dated): shared out over each balanced pool's members as their cuts.
  * - the permission matrix: for each of open, settle, void, reassign, close and reopen, the roles
  *   that may take it, comma separated (clerk, steward). Blank keeps the standing rule: open, settle,
  *   void and close by clerk and steward; reassign and reopen by steward. Not dated. An action a role
@@ -130,6 +132,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       putJson<Settings>(`/api/sheets/${encodeURIComponent(sheetId)}/settings`, body),
     onSuccess: async (_data, body) => {
       await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
+      if (body.keys.includes('pot')) await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
       // Clear the fields this save stored; one typed again since stays to be saved.
       setDrafts((d) => {
         const left: Partial<Record<Key, string>> = {};
@@ -168,6 +171,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     noteThreshold: d['note-threshold']?.trim() || null,
     graceDays: d['grace-days']?.trim() || null,
     entryDate: d['entry-date']?.trim() || null,
+    pot: d.pot?.trim() || null,
     graceA: d['grace-A']?.trim() || null,
     graceB: d['grace-B']?.trim() || null,
     graceC: d['grace-C']?.trim() || null,
@@ -201,6 +205,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     'note-threshold': inForce('note-threshold'),
     'grace-days': settings.data?.graceDays == null ? '' : String(settings.data.graceDays),
     'entry-date': settings.data?.entryDate ?? '',
+    pot: settings.data?.pot ?? '',
     'grace-A': inForce('grace-A'),
     'grace-B': inForce('grace-B'),
     'grace-C': inForce('grace-C'),
@@ -303,6 +308,8 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         ))}
         Entry date: <strong data-testid="setting-entry-date-current">{current['entry-date']}</strong>{' '}
         {field('entry-date', 'Off (yyyy-mm-dd)', 'text')}{' '}
+        Pot: <strong data-testid="setting-pot-current">{current.pot}</strong>{' '}
+        {field('pot', 'None')}{' '}
         <fieldset data-testid="settings-permissions">
           <legend>Permissions (roles, comma separated; blank: the standing rule)</legend>
           {PERM_ACTIONS.map((a) => (
@@ -319,7 +326,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
           <p role="alert" data-testid="settings-error">
             The clerk limit is blank (no limit) or an amount of 0.00 or more; the floor and the late
             percent are amounts of 0.00 or more; each with at most two decimals. A from-date is blank (the sheet's today) or a date, yyyy-mm-dd. The terms are a whole number of days, 0
-            or more; a grade's terms are blank (the sheet's terms) or a whole number of days, 0 or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd; period numbering from is blank (off) or a date, yyyy-mm-dd. The cap is blank (no cap) or an amount of 0.00 or more, with at most two decimals; so are the proof threshold, a grade's proof threshold and the note threshold (blank: none). The grace days, and a grade's grace days, are blank (off) or a whole number of days, 0 or more. The entry date is blank (off) or a date, yyyy-mm-dd. A permission is blank (the standing rule) or a comma separated list of the roles clerk and steward.
+            or more; a grade's terms are blank (the sheet's terms) or a whole number of days, 0 or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd; period numbering from is blank (off) or a date, yyyy-mm-dd. The cap is blank (no cap) or an amount of 0.00 or more, with at most two decimals; so are the proof threshold, a grade's proof threshold and the note threshold (blank: none). The grace days, and a grade's grace days, are blank (off) or a whole number of days, 0 or more. The entry date is blank (off) or a date, yyyy-mm-dd. The pot is blank (none) or an amount of 0.00 or more, with at most two decimals. A permission is blank (the standing rule) or a comma separated list of the roles clerk and steward.
           </p>
         )}
       </form>
@@ -337,6 +344,7 @@ function sent(body: SaveBody, key: Key): string {
     'terms-A': body.termsA, 'terms-B': body.termsB, 'terms-C': body.termsC, cap: body.cap, 'proof-threshold': body.proofThreshold, 'note-threshold': body.noteThreshold,
     'grace-days': body.graceDays,
     'entry-date': body.entryDate,
+    pot: body.pot,
     'grace-A': body.graceA, 'grace-B': body.graceB, 'grace-C': body.graceC,
     'proof-threshold-A': body.proofThresholdA, 'proof-threshold-B': body.proofThresholdB, 'proof-threshold-C': body.proofThresholdC,
   }[key];
