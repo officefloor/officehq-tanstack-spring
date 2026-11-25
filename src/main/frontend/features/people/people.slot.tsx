@@ -1,3 +1,4 @@
+import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { asString, useSearchParam } from '../../url/useSearchParam';
 import { PersonForm } from './PersonForm';
@@ -27,6 +28,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
             <th>Name</th>
             <th>Grade</th>
             <th />
+            <PersonColumns.Slot sheetId={sheetId} />
           </tr>
         </thead>
         <tbody>
@@ -39,6 +41,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
                   Edit
                 </button>
               </td>
+              <PersonCells.Slot sheetId={sheetId} user={user} person={p} />
             </tr>
           ))}
         </tbody>
