@@ -8,7 +8,8 @@ import type { SheetView } from './useSheet';
 
 /**
  * The sheet's today: shown, and changeable. It starts as the real date. Beside it, whether the
- * sheet is archived, and the steward's button to archive it. The two share the sheet's error.
+ * sheet is archived, and the steward's button to archive it; and the steward's entry and button to
+ * clone the sheet to another (empty) id. They share the sheet's error.
  */
 function SheetToday({ sheetId, user }: { sheetId: string; user: string }) {
   const sheet = useSheet(sheetId);
@@ -28,6 +29,12 @@ function SheetToday({ sheetId, user }: { sheetId: string; user: string }) {
     onSuccess: reread,
   });
 
+  const [cloneTo, setCloneTo] = useState('');
+  const [cloned, submitClone] = useSubmitOnce({
+    mutationFn: (to: string) =>
+      postJson<SheetView>(`/api/sheets/${encodeURIComponent(sheetId)}/clone`, { to, user }),
+  });
+
   const refusedArchived = (e: Error | null) => e instanceof HttpError && e.status === 409;
 
   return (
@@ -36,6 +43,7 @@ function SheetToday({ sheetId, user }: { sheetId: string; user: string }) {
       onSubmit={(e) => {
         e.preventDefault();
         archive.reset();
+        cloned.reset();
         submit(date.trim());
       }}
     >
@@ -48,6 +56,7 @@ function SheetToday({ sheetId, user }: { sheetId: string; user: string }) {
           setDate(e.target.value);
           save.reset();
           archive.reset();
+          cloned.reset();
         }}
       />{' '}
       <button type="submit" data-testid="sheet-today-save" disabled={save.isPending}>
@@ -61,11 +70,36 @@ function SheetToday({ sheetId, user }: { sheetId: string; user: string }) {
         disabled={archive.isPending}
         onClick={() => {
           save.reset();
+          cloned.reset();
           submitArchive(undefined);
         }}
       >
         Archive sheet
       </button>
+      <br />
+      Clone to:{' '}
+      <input
+        type="text"
+        data-testid="sheet-clone-to"
+        value={cloneTo}
+        onChange={(e) => {
+          setCloneTo(e.target.value);
+          cloned.reset();
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="sheet-clone"
+        disabled={cloned.isPending}
+        onClick={() => {
+          save.reset();
+          archive.reset();
+          submitClone(cloneTo.trim());
+        }}
+      >
+        Clone sheet
+      </button>{' '}
+      Cloned to: <strong data-testid="sheet-cloned-to">{cloned.data?.id ?? ''}</strong>
       {save.isError && (
         <p role="alert" data-testid="sheet-error">
           {refusedArchived(save.error) ? 'The sheet is archived: it may not be changed.' : 'Today must be a date.'}
@@ -76,6 +110,15 @@ function SheetToday({ sheetId, user }: { sheetId: string; user: string }) {
           {refusedArchived(archive.error)
             ? 'The sheet is already archived.'
             : 'Only a steward may archive the sheet.'}
+        </p>
+      )}
+      {cloned.isError && (
+        <p role="alert" data-testid="sheet-error">
+          {cloned.error instanceof HttpError && cloned.error.status === 409
+            ? 'That sheet has been used: a sheet is cloned only to an empty one.'
+            : cloned.error instanceof HttpError && cloned.error.status === 403
+              ? 'Only a steward may clone the sheet.'
+              : 'Enter the id of the sheet to clone to.'}
         </p>
       )}
     </form>

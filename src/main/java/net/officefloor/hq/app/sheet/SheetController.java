@@ -28,6 +28,11 @@ public class SheetController {
 
     public record Archive(@NotBlank @Size(max = 100) String user) {}
 
+    /** Clone the sheet to {@code to}, an id never used. */
+    public record CloneSheet(
+            @NotBlank @Size(max = 100) @Pattern(regexp = "\\s*[A-Za-z0-9_.-]+\\s*") String to,
+            @NotBlank @Size(max = 100) String user) {}
+
     /**
      * The sheet; {@code lastSettleBatch} the number of its last settle batch (null: none yet);
      * {@code parent} its parent sheet's id (null: none).
@@ -45,7 +50,11 @@ public class SheetController {
 
     private final RoleService roles;
 
-    public SheetController(SheetService service, RoleService roles, net.officefloor.hq.app.period.TodayService todayService) {
+    private final SheetCloneService cloner;
+
+    public SheetController(SheetService service, RoleService roles, net.officefloor.hq.app.period.TodayService todayService,
+                           SheetCloneService cloner) {
+        this.cloner = cloner;
         this.todayService = todayService;
         this.roles = roles;
         this.service = service;
@@ -79,4 +88,15 @@ public class SheetController {
         roles.archive(id, request.user());
         return SheetView.of(service.get(id));
     }
+
+    /** A steward clones the sheet to an id never used (see {@link SheetCloneService#cloneTo}); answers the clone. */
+    @PostMapping("/{id}/clone")
+    public SheetView cloneSheet(@PathVariable String id, @Valid @RequestBody CloneSheet request) {
+        return SheetView.of(cloner.cloneTo(id, request.user(), request.to()));
+    }
+
+    /** Two clones to the same id at once: the second finds it used. */
+    @org.springframework.web.bind.annotation.ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CONFLICT)
+    public void raced() {}
 }
