@@ -6,6 +6,7 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 import { usePeople } from '../people/usePeople';
 import type { Pool } from './usePools';
 import { poolsKey, usePools } from './usePools';
+import { ExportPools } from './ExportPools';
 
 /**
  * One pool's row: its total share and whether it is balanced, its members (each with their share and
@@ -179,6 +180,7 @@ function Pools({ sheetId, user }: { sheetId: string; user: string }) {
   return (
     <section>
       <h2>Pools</h2>
+      <ExportPools sheetId={sheetId} />
       <table>
         <tbody>
           {(list.data ?? []).map((p) => (
