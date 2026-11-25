@@ -7,7 +7,7 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 type Result = { added: number };
 
 /**
- * The paste box: one claim per line, `name,amount,date,note` (a blank date is the sheet's today,
+ * The paste box: one claim per line, `name,amount,date,note` (a blank date is the sheet's entry date, else its today,
  * the note may be absent and may hold commas). Each line adds a DRAFT claim, in order, to the
  * person of that name. Every line is checked with the claim form's rules first: when any line is
  * refused, the box shows its error and nothing is added. Shows how many were added; the count goes

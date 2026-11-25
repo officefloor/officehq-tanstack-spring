@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import net.officefloor.hq.app.role.RoleService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,12 +21,19 @@ public class BulkGradeService {
     public record Result(int changed) {}
 
     private final PersonService service;
-    public BulkGradeService(PersonService service) {
+    private final RoleService roles;
+
+    public BulkGradeService(PersonService service, RoleService roles) {
         this.service = service;
+        this.roles = roles;
     }
 
     @Transactional
     public Result grade(String sheetId, String user, Collection<Long> ids, String grade, LocalDate from) {
+        if (roles.isReadOnlyFor(sheetId, user)) {
+            // a viewer, or anyone on an archived sheet, changes nothing
+            return new Result(0);
+        }
         Set<Long> selected = Set.copyOf(ids);
         List<Person> ordered = service.list(sheetId).stream()
                 .filter(p -> selected.contains(p.getId()))

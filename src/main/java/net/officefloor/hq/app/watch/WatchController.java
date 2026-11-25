@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import net.officefloor.hq.app.role.RoleService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -27,8 +28,11 @@ public class WatchController {
 
     private final WatchService service;
 
-    public WatchController(WatchService service) {
+    private final RoleService roles;
+
+    public WatchController(WatchService service, RoleService roles) {
         this.service = service;
+        this.roles = roles;
     }
 
     /** The ids of the people {@code user} watches. */
@@ -40,6 +44,8 @@ public class WatchController {
     @PostMapping("/people/{personId}/watch")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void watch(@PathVariable String sheetId, @PathVariable Long personId, @Valid @RequestBody WatchForm form) {
+        // A viewer may change nothing: watching is refused (403) too.
+        roles.requireEditor(sheetId, form.user());
         service.watch(sheetId, form.user(), personId, form.on());
     }
 

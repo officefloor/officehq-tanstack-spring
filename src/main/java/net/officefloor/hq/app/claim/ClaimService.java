@@ -68,7 +68,7 @@ public class ClaimService {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
-        LocalDate on = dateOrToday(sheetId, date);
+        LocalDate on = date != null ? date : sheets.get(sheetId).entryDateInForce();
         requireOpenPeriod(sheetId, on);
         requireNotRetired(person, on);
         corrects = cleanNumber(corrects);

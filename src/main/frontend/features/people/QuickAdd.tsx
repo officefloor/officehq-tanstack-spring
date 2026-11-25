@@ -5,7 +5,7 @@ import { useSubmitOnce } from '../../api/useSubmitOnce';
 import type { Claim } from '../claims/useClaims';
 
 /**
- * The quick-add bar: a name and an amount make a DRAFT claim dated the sheet's today, with an empty
+ * The quick-add bar: a name and an amount make a DRAFT claim dated the sheet's entry date (else its today), with an empty
  * note, for the person of that name (ignoring case and surrounding spaces) — adding them with grade
  * A first when the name is not on the sheet. It is one change on the server: when the person or the
  * claim is refused, nothing is stored and the bar shows its error.

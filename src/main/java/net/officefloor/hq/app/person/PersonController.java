@@ -123,7 +123,7 @@ public class PersonController {
     /** Gives the selected people, in list order, the grade as the person form would: how many changed. */
     @PostMapping("/grade")
     public BulkGradeService.Result grade(@PathVariable String sheetId, @Valid @RequestBody BulkGradeForm form) {
-        roles.requireEditor(sheetId, form.user());
+        // A viewer (or anyone on an archived sheet) changes nothing: none changed, as the other bulk actions.
         return bulkGrade.grade(sheetId, form.user(), form.ids(), form.grade(), form.from());
     }
 

@@ -101,6 +101,11 @@ public class SettingService {
             audit.recordOnCommit(prefix + " key=grace-days value="
                     + (change.graceDaysValue() == null ? "" : change.graceDaysValue()));
         }
+        if (change.entryDate()) {
+            sheet.setEntryDate(change.entryDateValue());
+            audit.recordOnCommit(prefix + " key=entry-date value="
+                    + (change.entryDateValue() == null ? "" : change.entryDateValue()));
+        }
         rollup.recordChanges(sheetId, user, before);
         return sheet;
     }
@@ -133,5 +138,6 @@ public class SettingService {
                                  boolean noteThreshold, BigDecimal noteThresholdValue,
                                  Map<String, LocalDate> from,
                                  Map<String, String> permissions,
-                                 boolean graceDays, Integer graceDaysValue) {}
+                                 boolean graceDays, Integer graceDaysValue,
+                                 boolean entryDate, LocalDate entryDateValue) {}
 }

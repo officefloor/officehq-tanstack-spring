@@ -8,7 +8,7 @@ import type { Claim } from './useClaims';
 /**
  * A person's claim form: adds a claim to them, or — given `editing` — saves that claim's changes.
  * Opening a claim's editor fills the form with its values (the form is keyed by what it edits).
- * A blank date takes the sheet's today.
+ * A blank date takes the sheet's entry date when one is set, else its today.
  */
 export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
   sheetId: string;

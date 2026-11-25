@@ -30,6 +30,8 @@ export type Settings = {
   permissions: Partial<Record<PermAction, string | null>>;
   /** Grace days: a change of today closes each open period whose to-date plus them is before it; null: off. */
   graceDays: number | null;
+  /** The entry date (yyyy-mm-dd): while set, a new claim's default date in place of the sheet's today; null: off. */
+  entryDate: string | null;
 };
 
 /** The actions the permission matrix covers, in the order they are shown. */
