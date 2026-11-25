@@ -119,6 +119,9 @@ public class RollupService {
             }
             BigDecimal claimed = money(BigDecimal.ZERO);
             for (Claim c : counting) {
+                if (c.isCorrection()) {
+                    continue; // claimed leaves out claims that correct another
+                }
                 claimed = claimed.add(c.getAmount());
             }
             BigDecimal[] overdue = {money(BigDecimal.ZERO)};

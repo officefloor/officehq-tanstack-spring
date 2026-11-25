@@ -166,10 +166,10 @@ function cents(amount: string): number {
 
 /**
  * The sum of the amounts of the claims that count (OPEN and SETTLED, less open ones within a hold
- * of their person and deferred ones), shown with two decimals.
+ * of their person and deferred ones), leaving out corrections, shown with two decimals.
  */
 export function claimedTotal(claims: Claim[], people: Map<number, Pick<Person, 'holds' | 'retiredFrom'>>, today: string | undefined): string {
-  const total = claims.filter((c) => counts(c, people.get(c.personId), today)).reduce((sum, c) => sum + cents(c.amount), 0);
+  const total = claims.filter((c) => !isCorrection(c) && counts(c, people.get(c.personId), today)).reduce((sum, c) => sum + cents(c.amount), 0);
   const abs = Math.abs(total);
   return `${total < 0 ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
 }
