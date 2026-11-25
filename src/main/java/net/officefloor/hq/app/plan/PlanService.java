@@ -1,0 +1,122 @@
+package net.officefloor.hq.app.plan;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimService;
+import net.officefloor.hq.app.person.Person;
+import net.officefloor.hq.app.person.PersonNotFoundException;
+import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.sheet.SheetService;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Keeps each person's plans, and generates their claims: for every plan, in the order the plans
+ * were added, a DRAFT claim with the plan's amount for each plan date up to its end and the sheet's
+ * today that has none yet. Each claim is added by the claim form's rules in its own transaction; a
+ * date the rules refuse is skipped, and tried again by the next generate.
+ */
+@Service
+public class PlanService {
+
+    /** A plan with how many claims it has made so far. */
+    public record PlanWithCount(Plan plan, long generated) {}
+
+    private final PlanRepository plans;
+    private final PlanClaimRepository made;
+    private final PersonRepository people;
+    private final SheetService sheets;
+    private final ClaimService claims;
+    private final Audit audit;
+    private final TransactionTemplate eachClaim;
+
+    public PlanService(PlanRepository plans, PlanClaimRepository made, PersonRepository people, SheetService sheets,
+                       ClaimService claims, Audit audit, PlatformTransactionManager transactions) {
+        this.plans = plans;
+        this.made = made;
+        this.people = people;
+        this.sheets = sheets;
+        this.claims = claims;
+        this.audit = audit;
+        this.eachClaim = new TransactionTemplate(transactions);
+        this.eachClaim.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PlanWithCount> list(String sheetId) {
+        sheets.get(sheetId);
+        List<Plan> all = plans.findBySheetIdOrderByIdAsc(sheetId);
+        Map<Long, Long> counts = made.findByPlanIdIn(all.stream().map(Plan::getId).toList()).stream()
+                .collect(Collectors.groupingBy(PlanClaim::getPlanId, Collectors.counting()));
+        return all.stream().map(p -> new PlanWithCount(p, counts.getOrDefault(p.getId(), 0L))).toList();
+    }
+
+    /** Adds a plan to the person; refused when its end is before its start. */
+    @Transactional
+    public Plan add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate start, int every,
+                    LocalDate end) {
+        Person person = people.findByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
+        if (every < 1) {
+            throw new BadPlanException("A plan repeats every 1 day or more");
+        }
+        if (end.isBefore(start)) {
+            throw new BadPlanException("A plan's end may not be before its start");
+        }
+        Plan saved = plans.saveAndFlush(new Plan(sheetId, personId, amount.setScale(2, RoundingMode.UNNECESSARY),
+                start, every, end));
+        audit.recordOnCommit("PLAN_ADDED sheet=" + sheetId + " by=" + user.strip()
+                + " name=" + person.getName()
+                + " amount=" + saved.getAmount().toPlainString()
+                + " start=" + saved.getStart()
+                + " every=" + saved.getEveryDays()
+                + " end=" + saved.getEnd());
+        return saved;
+    }
+
+    /** Makes the plans' claims due by the sheet's today; how many were made. */
+    public int generate(String sheetId, String user) {
+        LocalDate today = sheets.today(sheetId);
+        if (today == null) {
+            return 0;
+        }
+        int count = 0;
+        for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {
+            if (people.findByIdAndSheetId(plan.getPersonId(), sheetId).isEmpty()) {
+                continue;   // the person has left the sheet
+            }
+            for (LocalDate date : plan.datesUpTo(today)) {
+                if (makeOne(sheetId, user, plan, date)) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    /** Adds the plan's claim for one date in its own transaction: false when it has one, or it is refused. */
+    private boolean makeOne(String sheetId, String user, Plan plan, LocalDate date) {
+        try {
+            Boolean done = eachClaim.execute(status -> {
+                if (made.existsByPlanIdAndDate(plan.getId(), date)) {
+                    return false;
+                }
+                Claim claim = claims.add(sheetId, user, plan.getPersonId(), plan.getAmount(), date, "", null);
+                made.saveAndFlush(new PlanClaim(plan.getId(), date, claim.getId()));
+                return true;
+            });
+            return Boolean.TRUE.equals(done);
+        } catch (RuntimeException refused) {
+            return false;   // the claim form refuses this date for now: tried again next time
+        }
+    }
+}
