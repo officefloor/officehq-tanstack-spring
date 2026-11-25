@@ -36,16 +36,21 @@ public class PersonService {
     }
 
     @Transactional
-    public Person add(String sheetId, String user, String name, String grade, Integer terms) {
+    public Person add(String sheetId, String user, String name, String grade, Integer terms,
+                      String contact) {
         sheets.get(sheetId);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         String trimmed = name.strip();
         requireUnique(sheetId, null, trimmed);
+        String contactValue = normalContact(contact);
+        requireUniqueContact(sheetId, null, contactValue);
         Person fresh = new Person(sheetId, trimmed, grade);
         fresh.setTerms(terms);
+        fresh.setContact(contactValue);
         Person person = people.saveAndFlush(fresh);
         audit.recordOnCommit(record("PERSON_ADDED", sheetId, user, person.getName(), person.getFirstGrade())
-                + (terms != null ? " terms=" + terms : ""));
+                + (terms != null ? " terms=" + terms : "")
+                + (contactValue != null ? " contact=" + contactValue : ""));
         rollup.recordChanges(sheetId, user, before);
         return person;
     }
@@ -58,7 +63,7 @@ public class PersonService {
      */
     @Transactional
     public Person edit(String sheetId, String user, Long id, Long version, String name, String grade,
-                       LocalDate gradeFrom, Integer terms) {
+                       LocalDate gradeFrom, Integer terms, String contact) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
@@ -70,6 +75,8 @@ public class PersonService {
         entityManager.lock(person, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
         String trimmed = name.strip();
         requireUnique(sheetId, id, trimmed);
+        String contactValue = normalContact(contact);
+        requireUniqueContact(sheetId, id, contactValue);
         person.setName(trimmed);
         LocalDate today = sheets.today(sheetId);
         if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
@@ -78,9 +85,13 @@ public class PersonService {
         // The person's own terms: recorded (and audited) only when they differ from those held.
         boolean termsChanged = !java.util.Objects.equals(terms, person.getTerms());
         person.setTerms(terms);
+        // The person's contact: audited only when it differs from the one held (empty when cleared).
+        boolean contactChanged = !java.util.Objects.equals(contactValue, person.getContact());
+        person.setContact(contactValue);
         people.flush();
         audit.recordOnCommit(record("PERSON_EDITED", sheetId, user, person.getName(), person.gradeOn(today))
-                + (termsChanged ? " terms=" + (terms != null ? terms : "") : ""));
+                + (termsChanged ? " terms=" + (terms != null ? terms : "") : "")
+                + (contactChanged ? " contact=" + (contactValue != null ? contactValue : "") : ""));
         rollup.recordChanges(sheetId, user, before);
         return person;
     }
@@ -129,6 +140,23 @@ public class PersonService {
     private static String record(String event, String sheetId, String user, String name, String grade) {
         return event + " sheet=" + sheetId + " by=" + user.strip()
                 + " name=" + name + " grade=" + grade;
+    }
+
+    /** A contact as stored: trimmed and lower-cased; a blank one (or none) is null. */
+    static String normalContact(String contact) {
+        if (contact == null) return null;
+        String c = contact.strip().toLowerCase(java.util.Locale.ROOT);
+        return c.isEmpty() ? null : c;
+    }
+
+    /** Refuses a contact another person on the sheet (other than {@code self}) already has. */
+    private void requireUniqueContact(String sheetId, Long self, String contact) {
+        if (contact == null) return;
+        boolean taken = people.findBySheetIdAndContact(sheetId, contact).stream()
+                .anyMatch(p -> !p.getId().equals(self));
+        if (taken) {
+            throw new DuplicateContactException(sheetId, contact);
+        }
     }
 
     /** Refuses a name another person on the sheet (other than {@code self}) already has. */

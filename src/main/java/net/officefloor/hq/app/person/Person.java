@@ -53,6 +53,10 @@ public class Person {
     @Column(name = "terms")
     private Integer terms;
 
+    /** The person's contact, trimmed and lower-cased; null when they have none. */
+    @Column(name = "contact")
+    private String contact;
+
     /** The date the person is retired from; null when not retired. Set at all means retired. */
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
@@ -106,6 +110,11 @@ public class Person {
     public Integer getTerms() { return terms; }
 
     public void setTerms(Integer terms) { this.terms = terms; }
+
+    /** The person's contact, trimmed and lower-cased; null when they have none. */
+    public String getContact() { return contact; }
+
+    public void setContact(String contact) { this.contact = contact; }
 
     public LocalDate getRetiredFrom() { return retiredFrom; }
 

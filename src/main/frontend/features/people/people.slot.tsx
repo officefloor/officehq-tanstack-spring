@@ -59,6 +59,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
             <th>Name</th>
             <th>Grade</th>
             <th>Terms</th>
+            <th>Contact</th>
             <th />
             <PersonColumns.Slot sheetId={sheetId} />
           </tr>
@@ -69,6 +70,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
               <td data-testid="person-name">{p.name}</td>
               <td data-testid="person-grade">{gradeOn(p, today)}</td>
               <td data-testid="person-terms">{p.terms ?? ''}</td>
+              <td data-testid="person-contact">{p.contact ?? ''}</td>
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => {
                     setOpened((n) => n + 1);

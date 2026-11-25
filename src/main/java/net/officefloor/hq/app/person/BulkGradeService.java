@@ -40,7 +40,7 @@ public class BulkGradeService {
                 .toList();
         int changed = 0;
         for (Person p : ordered) {
-            service.edit(sheetId, user, p.getId(), null, p.getName(), grade, from, p.getTerms());
+            service.edit(sheetId, user, p.getId(), null, p.getName(), grade, from, p.getTerms(), p.getContact());
             changed++;
         }
         return new Result(changed);

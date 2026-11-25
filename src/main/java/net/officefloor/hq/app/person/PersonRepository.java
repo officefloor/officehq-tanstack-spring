@@ -13,4 +13,7 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
 
     /** The sheet's people with this name, compared without regard to case. */
     List<Person> findBySheetIdAndNameIgnoreCase(String sheetId, String name);
+
+    /** The sheet's people with this contact. */
+    List<Person> findBySheetIdAndContact(String sheetId, String contact);
 }

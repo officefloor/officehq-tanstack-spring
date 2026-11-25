@@ -43,6 +43,7 @@ public class PersonController {
             @NotNull @Pattern(regexp = "[ABC]") String grade,
             LocalDate gradeFrom,
             @Min(0) @Max(36500) Integer terms,
+            @Size(max = 200) String contact,
             @NotBlank @Size(max = 100) String user,
             Long version) {}
 
@@ -58,14 +59,15 @@ public class PersonController {
      */
     public record PersonView(Long id, String name, String grade, List<GradeView> grades, long version,
                              boolean retired, LocalDate retiredFrom, boolean held,
-                             List<HoldView> holds, Integer terms) {
+                             List<HoldView> holds, Integer terms, String contact) {
         static PersonView of(Person p, LocalDate today) {
             List<GradeView> grades = new ArrayList<>();
             grades.add(new GradeView(null, p.getFirstGrade()));
             p.getGradesFrom().forEach((from, grade) -> grades.add(new GradeView(from, grade)));
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), grades, p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.isHeld(),
-                    p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), p.getTerms());
+                    p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), p.getTerms(),
+                    p.getContact());
         }
     }
 
@@ -98,7 +100,8 @@ public class PersonController {
     @ResponseStatus(HttpStatus.CREATED)
     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonForm form) {
         roles.requireEditor(sheetId, form.user());
-        return view(sheetId, service.add(sheetId, form.user(), form.name(), form.grade(), form.terms()));
+        return view(sheetId, service.add(sheetId, form.user(), form.name(), form.grade(), form.terms(),
+                form.contact()));
     }
 
     @PutMapping("/{id}")
@@ -106,7 +109,7 @@ public class PersonController {
                            @Valid @RequestBody PersonForm form) {
         roles.requireEditor(sheetId, form.user());
         return view(sheetId, service.edit(sheetId, form.user(), id, form.version(), form.name(), form.grade(),
-                form.gradeFrom(), form.terms()));
+                form.gradeFrom(), form.terms(), form.contact()));
     }
 
     @PostMapping("/{id}/retire")

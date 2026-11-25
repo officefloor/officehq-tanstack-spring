@@ -33,11 +33,14 @@ export function PersonForm({ sheetId, user, editing, onDone, onRefused, refusal,
   const [gradeFrom, setGradeFrom] = useState('');
   // The person's own terms in business days; blank for none (their grade's or the sheet's terms apply).
   const [terms, setTerms] = useState(editing?.terms != null ? String(editing.terms) : '');
+  // The person's contact; blank for none. Stored trimmed and lower-cased; one another person on the
+  // sheet already has is refused (409).
+  const [contact, setContact] = useState(editing?.contact ?? '');
   const [version, setVersion] = useState(editing?.version);
   const queryClient = useQueryClient();
   const base = `/api/sheets/${encodeURIComponent(sheetId)}/people`;
   const [save, submit] = useSubmitOnce({
-    mutationFn: (body: { name: string; grade: Grade; gradeFrom: string | null; terms: string | null; user: string }) =>
+    mutationFn: (body: { name: string; grade: Grade; gradeFrom: string | null; terms: string | null; contact: string | null; user: string }) =>
       editing
         ? putJson<Person>(`${base}/${editing.id}`, { ...body, version })
         : postJson<Person>(base, body),
@@ -56,6 +59,7 @@ export function PersonForm({ sheetId, user, editing, onDone, onRefused, refusal,
         setGrade(gradeOn(current, today));
         setGradeFrom('');
         setTerms(current.terms != null ? String(current.terms) : '');
+        setContact(current.contact ?? '');
         setVersion(current.version);
       }
     },
@@ -67,6 +71,7 @@ export function PersonForm({ sheetId, user, editing, onDone, onRefused, refusal,
         setName('');
         setGradeFrom('');
         setTerms('');
+        setContact('');
       }
     },
   });
@@ -80,7 +85,8 @@ export function PersonForm({ sheetId, user, editing, onDone, onRefused, refusal,
         // A blank name (400), one already in use on the sheet (409) or a save of a version someone
         // else has replaced (412) is refused by the server, which shows the form's error.
         submit({ name, grade, gradeFrom: gradeFrom.trim() === '' ? null : gradeFrom,
-          terms: terms.trim() === '' ? null : terms.trim(), user });
+          terms: terms.trim() === '' ? null : terms.trim(),
+          contact: contact.trim() === '' ? null : contact.trim(), user });
       }}
     >
       <h3>{editing ? 'Edit person' : 'Add a person'}</h3>
@@ -140,6 +146,18 @@ export function PersonForm({ sheetId, user, editing, onDone, onRefused, refusal,
           }}
         />
       </label>{' '}
+      <label>
+        Contact{' '}
+        <input
+          data-testid="person-form-contact"
+          value={contact}
+          onChange={(e) => {
+            setContact(e.target.value);
+            save.reset();
+            onClearRefusal?.();
+          }}
+        />
+      </label>{' '}
       <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
         {editing ? 'Save' : 'Add'}
       </button>
@@ -165,6 +183,6 @@ function refusalMessage(error: unknown): string {
   if (error instanceof HttpError && error.status === 412) {
     return 'Someone else saved this person while you were editing. Their values are shown; save again to replace them.';
   }
-  if (error instanceof HttpError && error.status === 409) return 'That name is already in use on this sheet.';
+  if (error instanceof HttpError && error.status === 409) return 'That name or contact is already in use on this sheet.';
   return 'A person needs a name, and terms (when given) must be a whole number of days.';
 }
