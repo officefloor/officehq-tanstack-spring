@@ -46,6 +46,9 @@ public class ClaimController {
     /** Who defers a claim, and the date (after the sheet's today) it is deferred until. */
     public record DeferForm(@NotBlank @Size(max = 100) String user, @NotNull LocalDate until) {}
 
+    /** A steward re-dating a claim, and its new date. */
+    public record RedateForm(@NotBlank @Size(max = 100) String user, @NotNull LocalDate date) {}
+
     /** A steward rejecting a PENDING claim, and why (required). */
     public record RejectForm(@NotBlank @Size(max = 100) String user, @NotBlank @Size(max = 200) String reason) {}
 
@@ -208,6 +211,16 @@ public class ClaimController {
     public ClaimView defer(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody DeferForm form) {
         roles.requireEditor(sheetId, form.user());
         return view(service.defer(sheetId, form.user(), id, form.until()));
+    }
+
+    /**
+     * A steward re-dates an OPEN or PENDING claim; refused (403) to anyone else, and (409) for any
+     * other status, a closed period (old or new date) or a date after its person's retirement.
+     */
+    @PostMapping("/claims/{id}/redate")
+    public ClaimView redate(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody RedateForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return view(service.redate(sheetId, form.user(), id, form.date()));
     }
 
     /** Raises a claim's proofs count by one; refused (409) for a SETTLED or VOID claim, or in a closed period. */

@@ -92,20 +92,27 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
       postJson<Claim>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${claim.id}/split`, { user, amount }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
+  // A steward re-dates an OPEN or PENDING claim (403 for anyone else, 409 otherwise).
+  const [newDate, setNewDate] = useState('');
+  const redate = useMutation({
+    mutationFn: (date: string) =>
+      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${claim.id}/redate`, { user, date }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+  });
   const [editRefused, setEditRefused] = useState(false);
   const [reason, setReason] = useState('');
   const selected = useClaimSelection(sheetId).has(claim.id);
   const act = (action: StatusAction) => () => {
     setEditRefused(false);
     defer.reset();
-    move.reset(); split.reset();
+    move.reset(); split.reset(); redate.reset();
     change.reset();
     change.mutate(action);
   };
   const deferClaim = () => {
     setEditRefused(false);
     change.reset();
-    move.reset(); split.reset();
+    move.reset(); split.reset(); redate.reset();
     defer.reset();
     defer.mutate(deferUntil.trim());
   };
@@ -113,14 +120,21 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
     setEditRefused(false);
     change.reset();
     defer.reset();
-    move.reset(); split.reset();
+    move.reset(); split.reset(); redate.reset();
     split.mutate(splitAmount.trim());
+  };
+  const redateClaim = () => {
+    setEditRefused(false);
+    change.reset();
+    defer.reset();
+    move.reset(); split.reset(); redate.reset();
+    redate.mutate(newDate.trim());
   };
   const reassign = () => {
     setEditRefused(false);
     defer.reset();
     change.reset();
-    move.reset(); split.reset();
+    move.reset(); split.reset(); redate.reset();
     const target = others.find((p) => String(p.id) === moveTo) ?? others[0];
     if (target !== undefined) move.mutate(target.id);
   };
@@ -171,7 +185,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
         data-testid="claim-defer-date"
         aria-label="Defer until"
         value={deferUntil}
-        onChange={(e) => { change.reset(); move.reset(); split.reset(); defer.reset(); setEditRefused(false); setDeferUntil(e.target.value); }}
+        onChange={(e) => { change.reset(); move.reset(); split.reset(); redate.reset(); defer.reset(); setEditRefused(false); setDeferUntil(e.target.value); }}
       />{' '}
       <button type="button" data-testid="claim-defer" disabled={defer.isPending} onClick={deferClaim}>Defer</button>{' '}
       <input
@@ -180,15 +194,23 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
         placeholder="split amount"
         inputMode="decimal"
         value={splitAmount}
-        onChange={(e) => { change.reset(); defer.reset(); move.reset(); split.reset(); setEditRefused(false); setSplitAmount(e.target.value); }}
+        onChange={(e) => { change.reset(); defer.reset(); move.reset(); split.reset(); redate.reset(); setEditRefused(false); setSplitAmount(e.target.value); }}
       />{' '}
       <button type="button" data-testid="claim-split" disabled={split.isPending} onClick={splitClaim}>Split</button>{' '}
+      <input
+        type="date"
+        data-testid="claim-date-new"
+        aria-label="New date"
+        value={newDate}
+        onChange={(e) => { change.reset(); defer.reset(); move.reset(); split.reset(); redate.reset(); setEditRefused(false); setNewDate(e.target.value); }}
+      />{' '}
+      <button type="button" data-testid="claim-redate" disabled={redate.isPending} onClick={redateClaim}>Re-date</button>{' '}
       <button type="button" data-testid="claim-void" disabled={change.isPending} onClick={act('void')}>Void</button>{' '}
       <select
         data-testid="claim-reassign-to"
         aria-label="Move claim to"
         value={moveTo}
-        onChange={(e) => { change.reset(); move.reset(); split.reset(); setEditRefused(false); setMoveTo(e.target.value); }}
+        onChange={(e) => { change.reset(); move.reset(); split.reset(); redate.reset(); setEditRefused(false); setMoveTo(e.target.value); }}
       >
         {others.map((p) => <option key={p.id} value={String(p.id)}>{p.name}</option>)}
       </select>{' '}
@@ -196,14 +218,14 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
         Move
       </button>{' '}
       {editing ? (
-        <button type="button" data-testid="claim-cancel" onClick={() => { change.reset(); move.reset(); split.reset(); defer.reset(); setEditRefused(false); onCancel(); }}>
+        <button type="button" data-testid="claim-cancel" onClick={() => { change.reset(); move.reset(); split.reset(); redate.reset(); defer.reset(); setEditRefused(false); onCancel(); }}>
           Cancel
         </button>
       ) : (
         <button type="button" data-testid="claim-edit" onClick={() => {
           change.reset();
           defer.reset();
-          move.reset(); split.reset();
+          move.reset(); split.reset(); redate.reset();
           if (claim.status !== 'DRAFT') {
             setEditRefused(true);
             return;
@@ -214,10 +236,14 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
           Edit
         </button>
       )}
-      {(change.isError || move.isError || defer.isError || split.isError || editRefused) && (
+      {(change.isError || move.isError || defer.isError || split.isError || redate.isError || editRefused) && (
         <span role="alert" data-testid="claim-error">
           {' '}
-          {split.isError
+          {redate.isError
+            ? (redate.error instanceof HttpError && redate.error.status === 403
+              ? 'Only a steward can re-date a claim.'
+              : 'Only an OPEN or PENDING claim can be re-dated, not one dated in a closed period, nor to a date in a closed period or after its person\'s retirement.')
+            : split.isError
             ? (split.error instanceof HttpError && split.error.status === 403
               ? 'Your role is not allowed to open a claim, so it cannot split one (see the permissions).'
               : 'Only an OPEN claim, not deferred nor dated in a closed period, can be split, by an amount above 0.00 and below its own.')

@@ -87,6 +87,10 @@ public class Claim {
     @Column(name = "split_from")
     private String splitFrom;
 
+    /** The numbers the claim gave up when re-dated into another period, comma-separated; never given out again. None when it gave up none. */
+    @Column(name = "former_numbers", length = 1000)
+    private String formerNumbers;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -182,6 +186,19 @@ public class Claim {
         boolean bound = stated && as != ClaimStatus.PENDING;
         // A hold covers only a claim that is open now (and was then): one since settled or voided is not held.
         return !(as.isOpen() && status.isOpen() && !bound && person.heldOn(date));
+    }
+
+    /** The numbers the claim gave up when re-dated into another period. */
+    public java.util.List<String> getFormerNumbers() {
+        return formerNumbers == null || formerNumbers.isEmpty() ? java.util.List.of() : java.util.List.of(formerNumbers.split(","));
+    }
+
+    /** Gives up its number for {@code next}: the old one is kept as a former number, never given out again. */
+    public void renumber(String next) {
+        if (number != null) {
+            formerNumbers = formerNumbers == null || formerNumbers.isEmpty() ? number : formerNumbers + "," + number;
+        }
+        number = next;
     }
 
     public String getSplitFrom() { return splitFrom; }

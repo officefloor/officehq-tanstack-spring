@@ -314,6 +314,47 @@ public class ClaimService {
     }
 
     /**
+     * A steward re-dates an OPEN or PENDING claim. Its due-by stays as it was fixed and a figure a
+     * statement bound it to stays bound; its period follows the new date. While period numbering is
+     * on and the new date falls in another period, it takes the next number of that period's
+     * sequence, and its old number is never given out again. Refused (403) to anyone but a steward,
+     * and (409) for any other status, a claim dated in a closed period, a new date inside one, or a
+     * new date after its person's retirement.
+     */
+    @Transactional
+    public Claim redate(String sheetId, String user, Long id, LocalDate date) {
+        sheets.lock(sheetId);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        String by = user.strip();
+        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
+            throw new ApprovalException(by + " is not a steward: only a steward can re-date a claim");
+        }
+        if (!claim.getStatus().isOpen()) {
+            throw new RedateException("A " + claim.getStatus() + " claim cannot be re-dated: only an OPEN or PENDING one can");
+        }
+        requireOpenPeriod(sheetId, claim.getDate());
+        requireOpenPeriod(sheetId, date);
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        if (person.getRetiredFrom() != null && date.isAfter(person.getRetiredFrom())) {
+            throw new RedateException(person.getName() + " is retired from " + person.getRetiredFrom()
+                    + ": no claim of theirs can be re-dated to " + date);
+        }
+        LocalDate old = claim.getDate();
+        boolean periodChanged = !periodPrefix(sheetId, old).equals(periodPrefix(sheetId, date));
+        claim.setDate(date);
+        if (claim.getNumber() != null && periodChanged && sheets.get(sheetId).periodNumberingOn()) {
+            claim.renumber(nextNumber(sheetId, claim));
+        }
+        claims.flush();
+        audit.recordOnCommit(record("CLAIM_REDATED", sheetId, user, person, claim) + " old=" + old + " new=" + date);
+        rollup.recordChanges(sheetId, user, before);
+        return claim;
+    }
+
+    /**
      * Defers an OPEN claim until {@code until}, a date after the sheet's today: until the sheet's
      * today reaches it the claim counts in no total, is not overdue, cannot be settled and is left
      * unbound by a statement. Refused (409) for a claim that is not OPEN, a date not after today, or
@@ -583,13 +624,10 @@ public class ClaimService {
         if (!sheet.periodNumberingOn()) {
             return String.valueOf(sheets.takeClaimNumber(sheetId));
         }
-        String prefix = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
-                .filter(p -> p.contains(claim.getDate()))
-                .map(Period::getName)
-                .findFirst()
-                .orElse(NO_PERIOD) + "-";
+        String prefix = periodPrefix(sheetId, claim.getDate());
         long last = claims.findBySheetIdOrderByListedDescIdDesc(sheetId).stream()
-                .map(Claim::getNumber)
+                .flatMap(c -> java.util.stream.Stream.concat(
+                        java.util.stream.Stream.ofNullable(c.getNumber()), c.getFormerNumbers().stream()))
                 .filter(n -> n != null && n.startsWith(prefix))
                 .map(n -> n.substring(prefix.length()))
                 .filter(n -> !n.isEmpty() && n.chars().allMatch(Character::isDigit))
@@ -597,6 +635,15 @@ public class ClaimService {
                 .max()
                 .orElse(0);
         return prefix + (last + 1);
+    }
+
+    /** The prefix of the numbers within the period containing {@code date}: {@code <period name>-}, or {@code X-} when none does. */
+    private String periodPrefix(String sheetId, LocalDate date) {
+        return periods.findBySheetIdOrderByFromAsc(sheetId).stream()
+                .filter(p -> p.contains(date))
+                .map(Period::getName)
+                .findFirst()
+                .orElse(NO_PERIOD) + "-";
     }
 
     /** The prefix of a claim numbered within no period. */
