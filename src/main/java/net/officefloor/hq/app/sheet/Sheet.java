@@ -71,6 +71,8 @@ public class Sheet {
     /** The maximum of OPEN or PENDING claims per person (not dated): a whole number; blank means none. */
     public static final String MAX_OPEN = "max-open";
     public static final String REVIEW_SLA = "review-sla";
+    /** The pending SLA (not dated): whole days; blank means none. */
+    public static final String PENDING_SLA = "pending-sla";
     /** The score thresholds (not dated): whole numbers; while both are set each person shows a band. */
     public static final String SCORE_MID = "score-mid";
     public static final String SCORE_HIGH = "score-high";
@@ -203,6 +205,14 @@ public class Sheet {
      *  today is late; null: none. Undated: the value recorded last is in force. */
     public Integer getReviewSla() {
         java.util.List<SheetSetting> recorded = history(REVIEW_SLA);
+        String v = recorded.isEmpty() ? null : recorded.get(recorded.size() - 1).getValue();
+        return v == null ? null : Integer.valueOf(v);
+    }
+
+    /** The pending SLA: a PENDING claim whose pending day plus these many days is before the sheet's
+     *  today is late; null: none. Undated: the value recorded last is in force. */
+    public Integer getPendingSla() {
+        java.util.List<SheetSetting> recorded = history(PENDING_SLA);
         String v = recorded.isEmpty() ? null : recorded.get(recorded.size() - 1).getValue();
         return v == null ? null : Integer.valueOf(v);
     }

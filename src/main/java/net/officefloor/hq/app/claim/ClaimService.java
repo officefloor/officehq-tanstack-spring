@@ -457,6 +457,9 @@ public class ClaimService {
         if (next == ClaimStatus.REVIEW) {
             claim.setReviewOn(sheet.getToday());
         }
+        if (next == ClaimStatus.PENDING) {
+            claim.setPendingOn(sheet.getToday());
+        }
         Claim saved = claims.saveAndFlush(claim);
         log(sheet, user, saved);
         String event = switch (next) {

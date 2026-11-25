@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { addClaim, addClaimComment, fetchClaimTimeline, addClaimLine, addClaimProof, remindClaim, assignClaimReview, waiveClaim, holdClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, shareClaim, redateClaim, splitClaim, settleClaimPart, claimDueCents, claimsKey, isOverdue, isReviewLate, tagsKey, updateClaim } from './claims';
+import { addClaim, addClaimComment, fetchClaimTimeline, addClaimLine, addClaimProof, remindClaim, assignClaimReview, waiveClaim, holdClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, shareClaim, redateClaim, splitClaim, settleClaimPart, claimDueCents, claimsKey, isOverdue, isPendingLate, isReviewLate, tagsKey, updateClaim } from './claims';
 import { useSheetToday } from '../sheet/sheet';
 import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
@@ -250,6 +250,7 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
   const steward = role === 'steward';
   const perms = useSettings(sheetId).data?.perms;
   const reviewSla = useSettings(sheetId).data?.reviewSla;
+  const pendingSla = useSettings(sheetId).data?.pendingSla;
   // The proof kinds the sheet asks of a claim above the proof threshold that this one lacks.
   const proofKinds = useSettings(sheetId).data?.proofKinds ?? '';
   const missingKinds = proofKinds.split(',').map((k) => k.trim()).filter((k) => k !== '')
@@ -459,6 +460,7 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
       <span data-testid="claim-status">{c.status}</span>{' '}
       review by <span data-testid="claim-review-assigned">{c.reviewAssignee ?? ''}</span>{' '}
       <span data-testid="claim-review-late">{isReviewLate(c, reviewSla, today) ? 'yes' : 'no'}</span>{' '}
+      <span data-testid="claim-pending-late">{isPendingLate(c, pendingSla, today) ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-batch">{c.settleBatch ?? ''}</span>{' '}
       <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
       <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}

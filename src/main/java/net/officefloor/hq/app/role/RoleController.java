@@ -48,7 +48,7 @@ public class RoleController {
             int fiscalStartMonth, String alertThreshold, String rounding, List<DatedValue> roundingFrom,
             String reviewThreshold, Integer escalateAfter, Integer reviewSla, String proofKinds,
             String defaultGrade, java.util.Map<String, String> gradeClerkLimit, Integer scoreMid, Integer scoreHigh,
-            String scoreLog, Integer maxOpen) {
+            String scoreLog, Integer maxOpen, Integer pendingSla) {
         static SettingsView of(Sheet s) {
             LocalDate today = s.getToday();
             java.util.Map<String, Integer> gradeTerms = new java.util.TreeMap<>();
@@ -75,7 +75,7 @@ public class RoleController {
                     s.reviewThresholdOn(today) == null ? null : s.reviewThresholdOn(today).setScale(2).toPlainString(),
                     s.getEscalateAfter(), s.getReviewSla(), s.getProofKindsValue(),
                     s.getDefaultGradeValue(), gradeClerkLimit(s), s.getScoreMid(), s.getScoreHigh(),
-                    s.getScoreLogValue(), s.getMaxOpen());
+                    s.getScoreLogValue(), s.getMaxOpen(), s.getPendingSla());
         }
 
         /** Each grade's own clerk limit in force on the sheet's today (a grade with none then is left out). */
@@ -193,6 +193,8 @@ public class RoleController {
     public record ScoreLogRequest(@Size(max = 10) @Pattern(regexp = "\\s*|\\s*on\\s*") String value) {}
 
     public record ReviewSlaRequest(@Min(0) @Max(36500) Integer value) {}
+
+    public record PendingSlaRequest(@Min(0) @Max(36500) Integer value) {}
 
     /** A grade's grace days: a whole number of days, 0 or more; null for blank (none). From a date (null: the sheet's today). */
     public record GradeGraceRequest(@Min(0) @Max(36500) Integer value, LocalDate from) {}
@@ -439,6 +441,14 @@ public class RoleController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid ReviewSlaRequest body) {
         return SettingsView.of(service.setReviewSla(sheetId, user.trim(), body.value()));
+    }
+
+    @PutMapping("/settings/pending-sla")
+    public SettingsView setPendingSla(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid PendingSlaRequest body) {
+        return SettingsView.of(service.setPendingSla(sheetId, user.trim(), body.value()));
     }
 
     @PutMapping("/settings/pot")

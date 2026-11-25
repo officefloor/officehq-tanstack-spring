@@ -46,7 +46,7 @@ public class ClaimController {
             int proofs, String splitFrom, String lockedBy, boolean lateEntry, LocalDate reminded, String ref, List<String> tags,
             String voidReason, List<String> comments, String editedBy, Long settleBatch, List<String> lines,
             Long addedSeq, LocalDate reviewOn, boolean waived, int proofReceipts, int proofPhotos, boolean held,
-            List<ClaimShareService.ShareView> shares, String reviewAssignee) {
+            List<ClaimShareService.ShareView> shares, String reviewAssignee, LocalDate pendingOn) {
         /** {@code today}: the sheet's today, which decides whether the claim is still deferred (its
          *  deferred-until date stays shown once it has passed). */
         static ClaimView of(Claim c, LocalDate roundingDate, List<String> log, LocalDate today,
@@ -67,7 +67,7 @@ public class ClaimController {
                     c.getTags().isEmpty() ? List.of() : List.of(c.getTags().split(",")),
                     c.getVoidReason(), comments, c.getEditedBy(), c.getSettleBatch(), lines,
                     c.getAddedSeq(), c.getReviewOn(), c.isWaived(), c.getProofReceipts(), c.getProofPhotos(), c.isHeld(),
-                    shares, c.getReviewAssignee());
+                    shares, c.getReviewAssignee(), c.getPendingOn());
         }
     }
 

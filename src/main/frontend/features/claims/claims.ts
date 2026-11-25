@@ -24,6 +24,15 @@ export function isReviewLate(c: { status: string; reviewOn?: string | null }, sl
   return d.toISOString().slice(0, 10) < today;
 }
 
+/** Whether a PENDING claim is late: its pending day plus the sheet's pending SLA days (null: none)
+ *  is before the sheet's today. */
+export function isPendingLate(c: { status: string; pendingOn?: string | null }, sla: number | null | undefined, today: string): boolean {
+  if (c.status !== 'PENDING' || sla == null || !c.pendingOn || today === '') return false;
+  const d = new Date(`${c.pendingOn}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + sla);
+  return d.toISOString().slice(0, 10) < today;
+}
+
 /** Whether a claim is open in every total: OPEN or PENDING (it goes overdue and bears the late charge). */
 export function isOpen(c: { status: string }): boolean {
   return c.status === 'OPEN' || c.status === 'PENDING';
@@ -81,6 +90,8 @@ export type Claim = {
   reminded: string | null;
   /** The sheet's today on which it last went to REVIEW (its review day, YYYY-MM-DD); null if never. */
   reviewOn?: string | null;
+  /** The sheet's today on which it last went to PENDING (its pending day, YYYY-MM-DD); null if never. */
+  pendingOn?: string | null;
   /** The user a steward assigned its review to; null if never assigned. */
   reviewAssignee?: string | null;
   /** Whether a steward waived its late charge: it then bears none, overdue or not. */

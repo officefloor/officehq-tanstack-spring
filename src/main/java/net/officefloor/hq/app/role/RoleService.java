@@ -334,6 +334,18 @@ public class RoleService {
         return sheet;
     }
 
+    /** Sets the sheet's pending SLA in days (null: none). Not dated: it replaces the value it had. */
+    @Transactional
+    public Sheet setPendingSla(String sheetId, String user, Integer days) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        String value = days == null ? null : Integer.toString(days);
+        sheet.forget(Sheet.PENDING_SLA);
+        sheet.record(Sheet.PENDING_SLA, Sheet.UNDATED, value);
+        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=" + Sheet.PENDING_SLA
+                + " value=" + (value == null ? "" : value));
+        return sheet;
+    }
+
     /** Sets the sheet's fiscal year start month, 1 to 12. Not dated: it replaces the value it had. */
     @Transactional
     public Sheet setFiscalStartMonth(String sheetId, String user, int month) {

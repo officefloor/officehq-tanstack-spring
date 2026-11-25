@@ -45,6 +45,9 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
   /** The review SLA: a REVIEW claim whose review day plus these many days is before the sheet's
    *  today is late; null when blank (none). Not dated. */
   reviewSla?: number | null;
+  /** The pending SLA: a PENDING claim whose pending day plus these many days is before the sheet's
+   *  today is late; null when blank (none). Not dated. */
+  pendingSla?: number | null;
   /** The score thresholds: whole numbers; null when blank. While both are set each person shows a
    *  band (see scoreBand). Not dated. */
   scoreMid?: number | null;
@@ -267,6 +270,12 @@ export function scoreBand(score: bigint, settings: Settings | undefined): string
 /** Sets the review SLA in days (not dated); blank: none. */
 export function setReviewSla(sheetId: string, value: string, user: string): Promise<Settings> {
   return putJson<Settings>(`${base(sheetId)}/settings/review-sla`,
+    { value: value.trim() === '' ? null : Number(value.trim()) }, asUser(user));
+}
+
+/** Sets the pending SLA in days (not dated); blank: none. */
+export function setPendingSla(sheetId: string, value: string, user: string): Promise<Settings> {
+  return putJson<Settings>(`${base(sheetId)}/settings/pending-sla`,
     { value: value.trim() === '' ? null : Number(value.trim()) }, asUser(user));
 }
 

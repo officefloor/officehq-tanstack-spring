@@ -130,6 +130,10 @@ public class Claim {
     @Column(name = "review_on")
     private LocalDate reviewOn;
 
+    /** The sheet's today on which the claim last went to PENDING (its pending day); none if never. */
+    @Column(name = "pending_on")
+    private LocalDate pendingOn;
+
     /** The user a steward assigned the claim's review to; none if never assigned. */
     @Column(name = "review_assignee", length = 100)
     private String reviewAssignee;
@@ -308,6 +312,10 @@ public class Claim {
     public LocalDate getReviewOn() { return reviewOn; }
 
     public void setReviewOn(LocalDate reviewOn) { this.reviewOn = reviewOn; }
+
+    public LocalDate getPendingOn() { return pendingOn; }
+
+    public void setPendingOn(LocalDate pendingOn) { this.pendingOn = pendingOn; }
 
     public String getReviewAssignee() { return reviewAssignee; }
 
