@@ -1,0 +1,68 @@
+{
+  "checkpoint": 232,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp232_grade-merge-retroactive",
+  "phase": "late",
+  "type": "mutative",
+  "mutates": [
+    225
+  ],
+  "replaced_tests": [
+    "cp225_grade-merge.spec.ts::grade merge"
+  ],
+  "request": {
+    "spec": "A grade merge is now retroactive: for every person it moves, every grade record of theirs on the\nmerged grade becomes the other grade, so all their claims, whatever their date, use the other\ngrade's rates (and its terms and thresholds) from then on. Frozen figures and figures bound by a\nstatement are unchanged.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA grade merge is now retroactive: for every person it moves, every grade record of theirs on the\nmerged grade becomes the other grade, so all their claims, whatever their date, use the other\ngrade's rates (and its terms and thresholds) from then on. Frozen figures and figures bound by a\nstatement are unchanged.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "820ee1dffec52a8ef1c9060478bf0bd696cc483a",
+  "reset_sha": "",
+  "preagent_sha": "69663cad535a252a4835a63fef77ab70588bfd42",
+  "prev_sha": "69663cad535a252a4835a63fef77ab70588bfd42",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5053072000000001,
+    "input_tokens": 28,
+    "output_tokens": 4943,
+    "cache_read_tokens": 491596,
+    "cache_creation_tokens": 38502,
+    "num_turns": 14,
+    "duration_ms": 497307,
+    "duration_api_ms": 53516,
+    "model": "claude-opus-5-5",
+    "session_id": "fdfb8c07-875b-4c9a-a615-742a0f3181da",
+    "stop_reason": "success",
+    "result_text": "A grade merge is now retroactive. `bin/e2e` passes all 4 tests in the spec.\n\n**What changed** (server only; the front end and stored schema didn't need changes):\n- **`GradeMergeService.java`**: the merge still moves each person to the other grade from the sheet's today, as before. It then also rewrites every grade record of theirs that is on the merged grade. So all their claims, whatever their date, now use the other grade's rates, terms and thresholds. I updated the class comment to say so.\n- **`Person.java`**: new `regradeAll(from, into)`, which switches every matching grade record and keeps each record's from-date and the day it was recorded.\n- **`PersonService.java`**: new `regradeAll(sheetId, id, from, into)`, which saves that change and writes no audit line of its own.\n\n**Audit records**: the merge writes the same lines as before. The final ROLLUP and TOTALS lines for the merge now show the figures after the retroactive change, which is what the spec expects.\n\nFrozen figures and figures bound by a statement are unchanged. That comes from the existing code, which already leaves them alone when a person's grade changes. I didn't add anything for it.\n\n**One choice to check:** each rewritten record keeps the day it was originally recorded, so \"as-of\" views of an earlier day will also show the new grade for those dates. The tests pass this way. If those views should keep showing the old grade, I'd need to change that.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5053072000000001,
+        "num_turns": 14,
+        "duration_ms": 497307,
+        "duration_api_ms": 53516,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp232.agent.jsonl",
+  "agent_diff_file": "cp232.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
