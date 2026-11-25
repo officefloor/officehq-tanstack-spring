@@ -9,7 +9,7 @@ import { useSheetToday } from '../sheet/useSheet';
 import { ClaimForm } from './ClaimForm';
 import { ClaimRow } from './ClaimRow';
 import { overdueOf, useSheetTotals } from './useSheetTotals';
-import { dueTotalOf, excessOf } from './dueTotal';
+import { agedDueOf, dueTotalOf, excessOf } from './dueTotal';
 import { useFloor, useLate } from '../settings/useSettings';
 import type { Claim } from './useClaims';
 import { claimedTotal, deferredOn, dueBy, overdue, peopleById, useClaims } from './useClaims';
@@ -32,6 +32,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   const excess = excessOf(person, claims, rates, today, floor, charges);
   const claimed = claimedTotal(claims, peopleById([person]), today);
   const late = overdueOf(person, claims, rates, today, floor, charges);
+  const aged = agedDueOf(person, claims, rates, today, floor, charges);
 
   return (
     <>
@@ -40,6 +41,9 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
       <td data-testid="person-excess">{showHundredths(excess)}</td>
       <td data-testid="person-overdue-count">{late.count}</td>
       <td data-testid="person-overdue-total">{showHundredths(late.total)}</td>
+      <td data-testid="person-aged-0-30">{showHundredths(aged.d0to30)}</td>
+      <td data-testid="person-aged-31-60">{showHundredths(aged.d31to60)}</td>
+      <td data-testid="person-aged-61">{showHundredths(aged.d61)}</td>
       <td>
         <ul data-testid="claim-list">
           {claims.map((c) => (
@@ -106,6 +110,9 @@ export const contributions = [
         <th>Excess</th>
         <th>Overdue</th>
         <th>Overdue total</th>
+        <th>Aged 0–30</th>
+        <th>Aged 31–60</th>
+        <th>Aged 61+</th>
         <th>Claims</th>
       </>
     ),

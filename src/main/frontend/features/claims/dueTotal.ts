@@ -5,7 +5,7 @@ import { rateOn } from '../rates/useRates';
 import type { FloorOn, Late } from './figure';
 import { claimDue } from './figure';
 import type { Claim } from './useClaims';
-import { counts, fixedFigure } from './useClaims';
+import { counts, fixedFigure, isOpen } from './useClaims';
 
 /**
  * A person's due-total in hundredths, as shown and added up: their figures' sum ({@link sumOfFigures})
@@ -39,4 +39,26 @@ function sumOfFigures(person: Person, claims: Claim[], rates: Rate[] | undefined
     return undefined;
   }
   return dues.reduce<bigint>((sum, d) => sum + (d ?? 0n), 0n);
+}
+
+/** A person's age buckets (hundredths): the due of their OPEN and PENDING claims that count, by days from the claim's date to today. */
+export type AgedDue = { d0to30: bigint; d31to60: bigint; d61: bigint };
+
+/**
+ * Splits the due ({@link claimDue}) of a person's OPEN and PENDING claims that count by the claim's age on the sheet's
+ * today: 0 to 30 days, 31 to 60, 61 or more. A claim dated after today (or with no today) is 0 to 30. Not capped.
+ */
+export function agedDueOf(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
+                          floor: FloorOn, charges: Late): AgedDue {
+  const aged: AgedDue = { d0to30: 0n, d31to60: 0n, d61: 0n };
+  for (const c of claims) {
+    if (c.personId !== person.id || !isOpen(c) || !counts(c, person, today)) continue;
+    const due = claimDue(c, person, rates, floor, charges) ?? 0n;
+    const age = today === undefined ? 0
+      : Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${c.date}T00:00:00Z`)) / 86_400_000);
+    if (age <= 30) aged.d0to30 += due;
+    else if (age <= 60) aged.d31to60 += due;
+    else aged.d61 += due;
+  }
+  return aged;
 }
