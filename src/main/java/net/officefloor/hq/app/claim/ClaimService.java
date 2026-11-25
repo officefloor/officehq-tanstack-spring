@@ -19,7 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Keeps the people's claims on a sheet: lists them (newest first), adds one to a person, edits
- * one and moves it through its statuses. A claim given no date takes the sheet's today.
+ * a DRAFT one (an OPEN claim is voided and added anew instead) and moves it through its statuses.
+ * A claim given no date takes the sheet's today.
  */
 @Service
 public class ClaimService {
@@ -67,6 +68,9 @@ public class ClaimService {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        if (claim.getStatus() != ClaimStatus.DRAFT) {
+            throw new ClaimNotEditableException(id, claim.getStatus());
+        }
         LocalDate on = dateOrToday(sheetId, date);
         requireOpenPeriod(sheetId, claim.getDate());
         requireOpenPeriod(sheetId, on);
@@ -101,13 +105,10 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED && by.equals(claim.getOpenedBy())) {
             throw new SelfSettleException(id, by);
         }
-        Long hadNumber = claim.getNumber();
         claim.setStatus(next);
         if (next == ClaimStatus.OPEN) {
             claim.setNumber(sheets.takeClaimNumber(sheetId));
             claim.setOpenedBy(by);
-        } else if (next == ClaimStatus.VOID) {
-            claim.setNumber(null);
         }
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
@@ -125,7 +126,6 @@ public class ClaimService {
             case DRAFT -> throw new IllegalStateException();
         };
         audit.recordOnCommit(record(event, sheetId, user, person, claim)
-                + (hadNumber != null && next == ClaimStatus.VOID ? " number=" + hadNumber : "")
                 + (next == ClaimStatus.SETTLED
                         ? " due=" + (claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString())
                         : ""));

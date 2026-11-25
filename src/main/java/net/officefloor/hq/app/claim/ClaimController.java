@@ -70,6 +70,7 @@ public class ClaimController {
         return ClaimView.of(service.add(sheetId, form.user(), personId, form.amount(), form.date(), form.note()));
     }
 
+    /** Edits a DRAFT claim; any other status is refused (409). */
     @PutMapping("/claims/{id}")
     public ClaimView edit(@PathVariable String sheetId, @PathVariable Long id,
                           @Valid @RequestBody ClaimForm form) {

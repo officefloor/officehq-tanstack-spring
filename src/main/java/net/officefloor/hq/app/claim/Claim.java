@@ -39,7 +39,7 @@ public class Claim {
     @Column(name = "status", nullable = false)
     private ClaimStatus status = ClaimStatus.DRAFT;
 
-    /** The sheet's number for this claim, given when it is opened; none while DRAFT or once VOID. */
+    /** The sheet's number for this claim, given when it is opened; none while DRAFT. A voided claim keeps it (never given out again). */
     @Column(name = "claim_number")
     private Long number;
 

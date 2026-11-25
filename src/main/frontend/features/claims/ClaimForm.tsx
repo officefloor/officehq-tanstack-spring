@@ -62,7 +62,7 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
       {save.isError && (
         <p role="alert" data-testid="claim-form-error">
           A claim needs an amount of 0.00 or more, with at most two decimals, and a valid date
-          outside any closed period.
+          outside any closed period.{editing && ' Only a DRAFT claim can be edited.'}
         </p>
       )}
     </form>

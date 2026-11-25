@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson } from '../../api/http';
 import { due } from '../rates/useRates';
@@ -19,7 +20,8 @@ type StatusAction = 'open' | 'settle' | 'void';
 /**
  * One claim in a person's list: its values, its status and the buttons that move it on. A change
  * its status does not allow is refused by the server (409), which shows the claim's error; the
- * error goes as soon as the next action on the claim is taken.
+ * error goes as soon as the next action on the claim is taken. Only a DRAFT claim can be edited:
+ * pressing Edit on any other shows the claim's error instead of opening its editor.
  */
 export function ClaimRow({ sheetId, user, claim, pct, period, editing, onEdit, onCancel }: {
   sheetId: string;
@@ -38,7 +40,9 @@ export function ClaimRow({ sheetId, user, claim, pct, period, editing, onEdit, o
       postJson<Claim>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${claim.id}/${action}`, { user }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
+  const [editRefused, setEditRefused] = useState(false);
   const act = (action: StatusAction) => () => {
+    setEditRefused(false);
     change.reset();
     change.mutate(action);
   };
@@ -58,18 +62,28 @@ export function ClaimRow({ sheetId, user, claim, pct, period, editing, onEdit, o
       <button type="button" data-testid="claim-settle" disabled={change.isPending} onClick={act('settle')}>Settle</button>{' '}
       <button type="button" data-testid="claim-void" disabled={change.isPending} onClick={act('void')}>Void</button>{' '}
       {editing ? (
-        <button type="button" data-testid="claim-cancel" onClick={() => { change.reset(); onCancel(); }}>
+        <button type="button" data-testid="claim-cancel" onClick={() => { change.reset(); setEditRefused(false); onCancel(); }}>
           Cancel
         </button>
       ) : (
-        <button type="button" data-testid="claim-edit" onClick={() => { change.reset(); onEdit(); }}>
+        <button type="button" data-testid="claim-edit" onClick={() => {
+          change.reset();
+          if (claim.status !== 'DRAFT') {
+            setEditRefused(true);
+            return;
+          }
+          setEditRefused(false);
+          onEdit();
+        }}>
           Edit
         </button>
       )}
-      {change.isError && (
+      {(change.isError || editRefused) && (
         <span role="alert" data-testid="claim-error">
           {' '}
-          {change.error instanceof HttpError && change.error.status === 403
+          {editRefused
+            ? `A ${claim.status} claim cannot be edited: only a DRAFT can. Void it and add a new one.`
+            : change.error instanceof HttpError && change.error.status === 403
             ? 'The user who opened a claim cannot settle it.'
             : `A ${claim.status} claim cannot be changed that way, nor one dated in a closed period.`}
         </span>
