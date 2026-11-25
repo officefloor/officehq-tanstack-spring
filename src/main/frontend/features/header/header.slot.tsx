@@ -28,6 +28,9 @@ function Header({ sheetId }: { sheetId: string }) {
   const me = findMe(people, user);
   const led = me ? crews.filter((c) => c.lead?.id === me.id) : [];
   const myCrewCents = led.length > 0 ? led.reduce((sum, c) => sum + crewDueCents(c, dueById), 0n) : undefined;
+  // The user's watched total: the due-totals of the people the user watches, added up (0.00 when
+  // watching no one).
+  const watchedCents = people.filter((p) => p.watched).reduce((sum, p) => sum + (dueById.get(p.id) ?? 0n), 0n);
   return (
     <header data-testid="header">
       <span>
@@ -53,6 +56,9 @@ function Header({ sheetId }: { sheetId: string }) {
       </span>
       <span>
         {' · '}My crews: <strong data-testid="my-crew-due-total"><Fig v={myCrewCents !== undefined ? fromCents(myCrewCents) : ''} /></strong>
+      </span>
+      <span>
+        {' · '}Watched due: <strong data-testid="watched-due-total"><Fig v={fromCents(watchedCents)} /></strong>
       </span>
       <span>
         {' · '}My reviews: <strong data-testid="my-reviews-count">{myReviews}</strong>
