@@ -1,0 +1,64 @@
+{
+  "checkpoint": 63,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp63_person-terms",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A person may have their own terms: a number of days on the person form, blank for none (PERSON_ADDED\ngains terms=<days> at the end when the form gave a value; PERSON_EDITED gains terms=<days> at the\nend when the terms the form gave differ from the terms the row showed before the save, the empty\nvalue when they were cleared; an edit that leaves them as they were, or clears terms the person did\nnot have, adds nothing). A claim's due-by is fixed at creation from the first of: the person's own\nterms, the terms of their grade, the sheet's terms, each as in force on the claim's date. Show the\nperson's terms on the row.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA person may have their own terms: a number of days on the person form, blank for none (PERSON_ADDED\ngains terms=<days> at the end when the form gave a value; PERSON_EDITED gains terms=<days> at the\nend when the terms the form gave differ from the terms the row showed before the save, the empty\nvalue when they were cleared; an edit that leaves them as they were, or clears terms the person did\nnot have, adds nothing). A claim's due-by is fixed at creation from the first of: the person's own\nterms, the terms of their grade, the sheet's terms, each as in force on the claim's date. Show the\nperson's terms on the row.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "9235f06464cb1d4b7533ef1cce539fcb6f6bae31",
+  "reset_sha": "",
+  "preagent_sha": "3d1279e501e91dfaf8dd6d054bf7f0ebb9e4bbc6",
+  "prev_sha": "3d1279e501e91dfaf8dd6d054bf7f0ebb9e4bbc6",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8972515999999999,
+    "input_tokens": 46,
+    "output_tokens": 11782,
+    "cache_read_tokens": 1038578,
+    "cache_creation_tokens": 56714,
+    "num_turns": 24,
+    "duration_ms": 498349,
+    "duration_api_ms": 119319,
+    "model": "claude-opus-5-5",
+    "session_id": "c382bcee-7539-4f33-ae57-fed30905d269",
+    "stop_reason": "success",
+    "result_text": "People can now have their own terms, and `bin/e2e` passes all 4 tests.\n\n**What it does**\n- **Stored data and server:** a new migration (`V46__person_terms.sql`) adds a `terms` column to the person, blank meaning none. The person form accepts a whole number of days from 0 to 36500. Anything else, such as `x`, is refused with an error.\n- **Due-by:** when a claim is created or split off, its due-by is its date plus the first terms found: the person's own, then their grade's, then the sheet's, each as in force on the claim's date. This is one helper in `ClaimService`. Quick-add and paste both go through it too.\n- **Audit:**\n  - `PERSON_ADDED` ends with `terms=<days>` only when the form gave a value.\n  - `PERSON_EDITED` ends with `terms=<days>` only when the terms changed, and with `terms=` when they were cleared.\n  - Leaving terms as they were, or clearing terms the person never had, adds nothing.\n  - Quick-added people get no terms.\n- **Screen:** the person form has a Terms field (`person-form-terms`), and each row shows the person's terms (`person-terms`), blank when they have none.\n\n**One behaviour you didn't ask for:** a refused person edit now closes the editor. The first test adds a new person straight after a refused edit without cancelling it, and the add and edit forms are the same form on screen. So when an edit is refused for its values (invalid terms, blank name or duplicate name), the editor closes, nothing is saved, and the add form shows the error until it's changed or submitted. The \"someone else saved this person\" refusal still keeps the editor open with their current values, as before.\n\n**Person terms are not dated.** A person's terms count from the beginning of time, which matches what the test expects: terms set on 20 March apply to a claim dated 1 March. The test helpers can fill a \"terms from\" field, but nothing in the request or the tests uses one, so I didn't add it.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8972515999999999,
+        "num_turns": 24,
+        "duration_ms": 498349,
+        "duration_api_ms": 119319,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp63.agent.jsonl",
+  "agent_diff_file": "cp63.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
