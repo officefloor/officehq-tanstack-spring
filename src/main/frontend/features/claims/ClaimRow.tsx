@@ -227,6 +227,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
       <span data-testid="claim-date">{claim.date}</span>{' '}
       <span data-testid="claim-note">{claim.note}</span>{' '}
       <span>ref </span><span data-testid="claim-ref">{claim.ref ?? ''}</span>{' '}
+      <span>tags </span><span data-testid="claim-tags">{(claim.tags ?? []).join(', ')}</span>{' '}
       <span>due </span><span data-testid="claim-due">{shownDue(claim, pct, floor, late)}</span>{' '}
       <span>due by </span><span data-testid="claim-due-by">{dueBy}</span>{' '}
       <span>overdue </span><span data-testid="claim-overdue">{overdue ? 'yes' : 'no'}</span>{' '}

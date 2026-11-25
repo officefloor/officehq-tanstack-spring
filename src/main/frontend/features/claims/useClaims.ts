@@ -44,6 +44,8 @@ export type Claim = {
   statedDue: string | null;
   /** Its external reference (unique on the sheet, without regard to case); null when none. */
   ref: string | null;
+  /** Its tags: trimmed, lower-cased, without repeats, sorted; empty when it has none. */
+  tags: string[];
   /** A correction (a negative amount): the number of the SETTLED claim it corrects; null otherwise. */
   corrects: string | null;
   /** The date its rounding follows: its own, or for a correction the date of the claim it corrects. */
@@ -125,6 +127,15 @@ export function peopleById<P extends { id: number }>(people: P[] | undefined): M
 }
 
 export const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'] as const;
+export const tagsKey = (sheetId: string) => ['sheet', sheetId, 'tags'] as const;
+
+/** Every tag ever used on the sheet's claims, in order. */
+export function useTags(sheetId: string) {
+  return useQuery({
+    queryKey: tagsKey(sheetId),
+    queryFn: () => getJson<string[]>(`/api/sheets/${encodeURIComponent(sheetId)}/tags`),
+  });
+}
 
 /** Every claim on the sheet, newest first. */
 export function useClaims(sheetId: string) {

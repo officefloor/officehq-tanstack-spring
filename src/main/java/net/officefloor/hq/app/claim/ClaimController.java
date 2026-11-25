@@ -39,6 +39,7 @@ public class ClaimController {
             @Size(max = 500) String note,
             @Size(max = 120) String corrects,
             @Size(max = 120) String ref,
+            @Size(max = 1000) String tags,
             @NotBlank @Size(max = 100) String user) {}
 
     /** Who is changing a claim's status. */
@@ -69,7 +70,7 @@ public class ClaimController {
                             String number, String settledDue, String openedBy, boolean stated, String statedDue,
                             String corrects, LocalDate roundsOn, LocalDate dueBy, List<String> log,
                             LocalDate deferredUntil, int proofs, String splitFrom, String lockedBy,
-                            boolean lateEntry, LocalDate reminded, String ref) {
+                            boolean lateEntry, LocalDate reminded, String ref, List<String> tags) {
         public static ClaimView of(Claim c, LocalDate roundsOn, List<String> log) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
@@ -77,7 +78,7 @@ public class ClaimController {
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().toPlainString(),
                     c.getCorrects(), roundsOn, c.getDueBy(), log, c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(), c.getLockedBy(),
-                    c.isLateEntry(), c.getReminded(), c.getRef());
+                    c.isLateEntry(), c.getReminded(), c.getRef(), c.getTags());
         }
     }
 
@@ -121,6 +122,12 @@ public class ClaimController {
         return bulkSettle.settle(sheetId, form.user(), form.ids());
     }
 
+    /** Every tag ever used on the sheet's claims, in order: the sheet shows a due-total for each. */
+    @GetMapping("/tags")
+    public List<String> tags(@PathVariable String sheetId) {
+        return service.tagsUsed(sheetId);
+    }
+
     @GetMapping("/claims")
     public List<ClaimView> list(@PathVariable String sheetId) {
         List<Claim> all = service.list(sheetId);
@@ -150,7 +157,7 @@ public class ClaimController {
                          @Valid @RequestBody ClaimForm form) {
         roles.requireEditor(sheetId, form.user());
         return view(service.add(sheetId, form.user(), personId, form.amount(), form.date(), form.note(),
-                form.corrects(), form.ref()));
+                form.corrects(), form.ref(), form.tags()));
     }
 
     /** Edits a DRAFT claim; any other status is refused (409). */
@@ -158,8 +165,9 @@ public class ClaimController {
     public ClaimView edit(@PathVariable String sheetId, @PathVariable Long id,
                           @Valid @RequestBody ClaimForm form) {
         roles.requireEditor(sheetId, form.user());
+        // A save that does not carry tags (the row's own amount) keeps the claim's tags.
         return view(service.edit(sheetId, form.user(), id, form.amount(), form.date(), form.note(),
-                form.corrects(), form.ref()));
+                form.corrects(), form.ref(), form.tags(), form.tags() != null));
     }
 
     /**

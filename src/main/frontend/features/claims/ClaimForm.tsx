@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
-import { claimsKey } from './useClaims';
+import { claimsKey, tagsKey } from './useClaims';
 import type { Claim } from './useClaims';
 
 /**
@@ -22,15 +22,19 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
   const [note, setNote] = useState(editing?.note ?? '');
   const [corrects, setCorrects] = useState(editing?.corrects != null ? String(editing.corrects) : '');
   const [ref, setRef] = useState(editing?.ref ?? '');
+  const [tags, setTags] = useState(editing?.tags?.join(', ') ?? '');
   const queryClient = useQueryClient();
   const sheet = `/api/sheets/${encodeURIComponent(sheetId)}`;
   const [save, submit] = useSubmitOnce({
-    mutationFn: (body: { amount: string; date: string | null; note: string; corrects: string | null; ref: string | null; user: string }) =>
+    mutationFn: (body: { amount: string; date: string | null; note: string; corrects: string | null; ref: string | null; tags: string; user: string }) =>
       editing
         ? putJson<Claim>(`${sheet}/claims/${editing.id}`, body)
         : postJson<Claim>(`${sheet}/people/${personId}/claims`, body),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: tagsKey(sheetId) }),
+      ]);
       if (editing) {
         onDone();
       } else {
@@ -39,6 +43,7 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
         setNote('');
         setCorrects('');
         setRef('');
+        setTags('');
       }
     },
   });
@@ -55,7 +60,7 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
         // An amount that is missing or with more than two decimals is refused (400) by the server,
         // as is a negative amount (a correction) that does not name, by number, a SETTLED claim of
         // the same person (422); the form then shows its error.
-        submit({ amount: amount.trim(), date: date.trim() || null, note, corrects: corrects.trim() || null, ref: ref.trim() || null, user });
+        submit({ amount: amount.trim(), date: date.trim() || null, note, corrects: corrects.trim() || null, ref: ref.trim() || null, tags, user });
       }}
     >
       <input data-testid="claim-form-amount" placeholder="Amount" inputMode="decimal" value={amount} onChange={field(setAmount)} />{' '}
@@ -63,6 +68,7 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
       <input data-testid="claim-form-note" placeholder="Note" value={note} onChange={field(setNote)} />{' '}
       <input data-testid="claim-form-corrects" placeholder="Corrects #" value={corrects} onChange={field(setCorrects)} />{' '}
       <input data-testid="claim-form-ref" placeholder="Reference" value={ref} onChange={field(setRef)} />{' '}
+      <input data-testid="claim-form-tags" placeholder="Tags (comma separated)" value={tags} onChange={field(setTags)} />{' '}
       <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
         {editing ? 'Save claim' : 'Add claim'}
       </button>

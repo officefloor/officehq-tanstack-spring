@@ -107,6 +107,10 @@ public class Claim {
     @Column(name = "ref", length = 120)
     private String ref;
 
+    /** Its tags: trimmed, lower-cased, repeats dropped, sorted and comma-separated; none when it has none. */
+    @Column(name = "tags", length = 1000)
+    private String tags;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -262,6 +266,16 @@ public class Claim {
     public String getRef() { return ref; }
 
     public void setRef(String ref) { this.ref = ref; }
+
+    /** Its tags, sorted; empty when it has none. */
+    public java.util.List<String> getTags() {
+        return tags == null || tags.isEmpty() ? java.util.List.of() : java.util.List.of(tags.split(","));
+    }
+
+    /** Sets its tags, already cleaned ({@link ClaimService#cleanTags}); empty is none. */
+    public void setTags(java.util.List<String> tags) {
+        this.tags = tags == null || tags.isEmpty() ? null : String.join(",", tags);
+    }
 
     public String getLockedBy() { return lockedBy; }
 

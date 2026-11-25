@@ -1,6 +1,7 @@
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { dueTotalOf } from '../claims/dueTotal';
-import { useClaims } from '../claims/useClaims';
+import { counts, useClaims, useTags } from '../claims/useClaims';
+import { claimDue } from '../claims/figure';
 import { STATUSES, statusCounts } from '../claims/useSheetTotals';
 import { GRADES, gradeOn, usePeople } from '../people/usePeople';
 import { periodDueTotal, usePeriods } from '../periods/usePeriods';
@@ -13,7 +14,8 @@ import { isActive } from '../active/active';
 /**
  * The sheet's summary, worked out from the same figures as the lists so it always agrees with them:
  * per grade, the people on it today (retired people left out) and their due-totals added up (an
- * n/a due-total adds nothing) and how many of them are active; per period, its due-total; per status, how many claims have it.
+ * n/a due-total adds nothing) and how many of them are active; per period, its due-total; per status, how many claims have it;
+ * per tag ever used on the sheet, the due of the claims that count which carry it (a claim with two tags counts in both).
  */
 function Summary({ sheetId }: { sheetId: string }) {
   const people = usePeople(sheetId).data ?? [];
@@ -31,6 +33,19 @@ function Summary({ sheetId }: { sheetId: string }) {
     const due = on.reduce((sum, p) => sum + (dueTotalOf(p, claims, rates, today, floor, late) ?? 0n), 0n);
     const activeCount = on.filter((p) => isActive(p, claims, today)).length;
     return { grade, count: on.length, due, active: activeCount };
+  });
+
+  const usedTags = useTags(sheetId).data ?? [];
+  const byId = new Map(people.map((p) => [p.id, p]));
+  const tags = [...new Set([...usedTags, ...claims.flatMap((c) => c.tags ?? [])])].sort();
+  const tagTotals = tags.map((tag) => {
+    let due = 0n;
+    for (const c of claims) {
+      const person = byId.get(c.personId);
+      if (person === undefined || !(c.tags ?? []).includes(tag) || !counts(c, person, today)) continue;
+      due += claimDue(c, person, rates, floor, late) ?? 0n;
+    }
+    return { tag, due };
   });
 
   return (
@@ -86,6 +101,22 @@ function Summary({ sheetId }: { sheetId: string }) {
             <tr key={s}>
               <td>{s}</td>
               <td data-testid={`summary-status-${s}-count`}>{byStatus[s]}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table data-testid="summary-tags">
+        <thead>
+          <tr>
+            <th>Tag</th>
+            <th>Due total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {tagTotals.map((t) => (
+            <tr key={t.tag}>
+              <td>{t.tag}</td>
+              <td data-testid={`tag-${t.tag}-due-total`}>{showHundredths(t.due)}</td>
             </tr>
           ))}
         </tbody>

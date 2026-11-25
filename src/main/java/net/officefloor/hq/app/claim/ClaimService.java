@@ -41,10 +41,13 @@ public class ClaimService {
     private final ClaimLogRepository log;
     private final WatchService watches;
     private final net.officefloor.hq.app.holiday.HolidayService holidays;
+    private final SheetTagRepository sheetTags;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
                         Audit audit, RollupService rollup, PeriodRepository periods, RoleService roles,
-                        ClaimLogRepository log, WatchService watches, net.officefloor.hq.app.holiday.HolidayService holidays) {
+                        ClaimLogRepository log, WatchService watches, net.officefloor.hq.app.holiday.HolidayService holidays,
+                        SheetTagRepository sheetTags) {
+        this.sheetTags = sheetTags;
         this.watches = watches;
         this.holidays = holidays;
         this.log = log;
@@ -74,6 +77,16 @@ public class ClaimService {
     @Transactional
     public Claim add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate date, String note,
                      String corrects, String ref) {
+        return add(sheetId, user, personId, amount, date, note, corrects, ref, null);
+    }
+
+    /**
+     * Adds a claim carrying {@code tags} (comma-separated: each trimmed and lower-cased, blanks and
+     * repeats dropped); CLAIM_ADDED names them, sorted, at its end when there are any.
+     */
+    @Transactional
+    public Claim add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate date, String note,
+                     String corrects, String ref, String tags) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
@@ -91,6 +104,7 @@ public class ClaimService {
         Claim fresh = new Claim(sheetId, personId, money(amount), on, clean(note));
         fresh.setCorrects(corrects);
         fresh.setRef(ref);
+        fresh.setTags(cleanTags(tags));
         // Added while its period (by its due-by) is soft-closed: a late entry.
         fresh.setLateEntry(periods.softClosedOn(sheetId, due));
         fresh.setDueBy(due);
@@ -98,7 +112,9 @@ public class ClaimService {
         Claim claim = claims.saveAndFlush(fresh);
         logStatus(claim, user, person);
         audit.recordOnCommit(record("CLAIM_ADDED", sheetId, user, person, claim)
-                + (claim.getRef() != null ? " ref=" + claim.getRef() : ""));
+                + (claim.getRef() != null ? " ref=" + claim.getRef() : "")
+                + (claim.getTags().isEmpty() ? "" : " tags=" + String.join(",", claim.getTags())));
+        useTags(sheetId, claim.getTags());
         if (claim.isLateEntry()) {
             audit.recordOnCommit(record("LATE_ENTRY", sheetId, user, person, claim));
         }
@@ -109,6 +125,16 @@ public class ClaimService {
     @Transactional
     public Claim edit(String sheetId, String user, Long id, BigDecimal amount, LocalDate date, String note,
                       String corrects, String ref) {
+        return edit(sheetId, user, id, amount, date, note, corrects, ref, null, false);
+    }
+
+    /**
+     * Edits a DRAFT claim; {@code tags} replaces its tags when {@code withTags} (an editor's save),
+     * else its tags are kept (a save that does not carry them, such as the row's own amount).
+     */
+    @Transactional
+    public Claim edit(String sheetId, String user, Long id, BigDecimal amount, LocalDate date, String note,
+                      String corrects, String ref, String tags, boolean withTags) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
@@ -129,6 +155,10 @@ public class ClaimService {
         ref = cleanRef(ref);
         requireUniqueRef(sheetId, claim.getId(), ref);
         claim.setRef(ref);
+        if (withTags) {
+            claim.setTags(cleanTags(tags));
+            useTags(sheetId, claim.getTags());
+        }
         claim.setAmount(money(amount));
         claim.setCorrects(corrects);
         claim.setDate(on);
@@ -493,6 +523,8 @@ public class ClaimService {
         fresh.setNumber(nextNumber(sheetId, fresh));
         fresh.setOpenedBy(by);
         fresh.setSplitFrom(claim.getNumber());
+        // The claim split off carries the original's tags.
+        fresh.setTags(claim.getTags());
         Claim created = claims.saveAndFlush(fresh);
         logStatus(created, by, person);
         audit.recordOnCommit(record("CLAIM_SPLIT", sheetId, user, person, claim) + " into=" + created.getNumber());
@@ -793,6 +825,31 @@ public class ClaimService {
     }
 
     /** An external reference as typed: trimmed; none when blank. */
+    /** The tags in {@code text}: comma-separated, each trimmed and lower-cased, blanks and repeats dropped, sorted. */
+    static List<String> cleanTags(String text) {
+        if (text == null) return List.of();
+        return java.util.Arrays.stream(text.split(","))
+                .map(t -> t.strip().toLowerCase(java.util.Locale.ROOT))
+                .filter(t -> !t.isEmpty())
+                .distinct().sorted().toList();
+    }
+
+    /** Keeps every tag in {@code tags} among those ever used on the sheet. */
+    private void useTags(String sheetId, List<String> tags) {
+        for (String t : tags) {
+            if (!sheetTags.existsBySheetIdAndTag(sheetId, t)) {
+                sheetTags.save(new SheetTag(sheetId, t));
+            }
+        }
+    }
+
+    /** Every tag ever used on the sheet's claims, in order. */
+    @Transactional(readOnly = true)
+    public List<String> tagsUsed(String sheetId) {
+        sheets.get(sheetId);
+        return sheetTags.findBySheetIdOrderByTagAsc(sheetId).stream().map(SheetTag::getTag).toList();
+    }
+
     private static String cleanRef(String ref) {
         return ref == null || ref.isBlank() ? null : ref.strip();
     }
