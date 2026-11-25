@@ -1,14 +1,13 @@
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { dueTotalOf } from '../claims/dueTotal';
 import { useClaims } from '../claims/useClaims';
+import { STATUSES, statusCounts } from '../claims/useSheetTotals';
 import { GRADES, gradeOn, usePeople } from '../people/usePeople';
 import { periodDueTotal, usePeriods } from '../periods/usePeriods';
 import { showHundredths, useRates } from '../rates/useRates';
 import { useFloor, useLate } from '../settings/useSettings';
 import { useSheetToday } from '../sheet/useSheet';
 
-/** Every status a claim can be in, in the order the summary lists them. */
-const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
 
 /**
  * The sheet's summary, worked out from the same figures as the lists so it always agrees with them:
@@ -24,6 +23,7 @@ function Summary({ sheetId }: { sheetId: string }) {
   const floor = useFloor(sheetId);
   const late = useLate(sheetId, today);
 
+  const byStatus = statusCounts(claims);
   const active = people.filter((p) => !p.retired);
   const grades = GRADES.map((grade) => {
     const on = active.filter((p) => gradeOn(p, today) === grade);
@@ -81,7 +81,7 @@ function Summary({ sheetId }: { sheetId: string }) {
           {STATUSES.map((s) => (
             <tr key={s}>
               <td>{s}</td>
-              <td data-testid={`summary-status-${s}-count`}>{claims.filter((c) => c.status === s).length}</td>
+              <td data-testid={`summary-status-${s}-count`}>{byStatus[s]}</td>
             </tr>
           ))}
         </tbody>

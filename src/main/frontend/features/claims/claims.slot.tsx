@@ -3,32 +3,16 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 import { asString, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/usePeople';
 import { gradeOn, usePeople } from '../people/usePeople';
-import type { Rate } from '../rates/useRates';
 import { rateOn, showHundredths, useRates } from '../rates/useRates';
 import { periodOf, usePeriods } from '../periods/usePeriods';
 import { useSheetToday } from '../sheet/useSheet';
 import { ClaimForm } from './ClaimForm';
 import { ClaimRow } from './ClaimRow';
-import type { Late } from './figure';
-import { claimDue } from './figure';
+import { overdueOf, useSheetTotals } from './useSheetTotals';
 import { dueTotalOf } from './dueTotal';
 import { useFloor, useLate } from '../settings/useSettings';
 import type { Claim } from './useClaims';
-import { claimedTotal, counts, dueBy, fixedFigure, overdue, peopleById, useClaims } from './useClaims';
-
-/**
- * A person's overdue claims that count (OPEN or PENDING, not within a hold unless bound, with their due-by
- * before the sheet's today): how many, and the sum of their dues (late charge included) in hundredths (a claim with no
- * figure adds nothing).
- */
-function overdueOf(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
-                   floor: bigint, charges: Late): { count: number; total: bigint } {
-  const late = claims.filter((c) => c.personId === person.id && counts(c, person) && overdue(c, today));
-  return {
-    count: late.length,
-    total: late.reduce((sum, c) => sum + (claimDue(c, person, rates, floor, charges) ?? 0n), 0n),
-  };
-}
+import { claimedTotal, dueBy, overdue, peopleById, useClaims } from './useClaims';
 
 /** A person's claims, newest first, with the form that adds or edits them. */
 function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
@@ -94,15 +78,8 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
 function ClaimedTotal({ sheetId }: { sheetId: string }) {
   const claims = useClaims(sheetId);
   const people = usePeople(sheetId).data ?? [];
-  const rates = useRates(sheetId).data;
-  const today = useSheetToday(sheetId);
-  const floor = useFloor(sheetId);
   const all = claims.data ?? [];
-  const charges = useLate(sheetId, today);
-  const dueTotal = people.reduce((sum, p) => sum + (dueTotalOf(p, all, rates, today, floor, charges) ?? 0n), 0n);
-  const late = people.map((p) => overdueOf(p, all, rates, today, floor, charges));
-  const overdueCount = late.reduce((n, o) => n + o.count, 0);
-  const overdueTotal = late.reduce((sum, o) => sum + o.total, 0n);
+  const { dueTotal, overdueCount, overdueTotal } = useSheetTotals(sheetId);
   return (
     <p>
       Claimed total: <strong data-testid="rollup-claimed-total">{claimedTotal(all, peopleById(people))}</strong>{' '}
