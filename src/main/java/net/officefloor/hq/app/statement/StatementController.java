@@ -24,10 +24,18 @@ public class StatementController {
     public record StatementForm(@NotBlank @Size(max = 100) String user, LocalDate asOf) {}
 
     /** A person's statements: how many, and the last one's due-total (null: n/a) and date. */
-    public record SummaryView(Long personId, int count, String lastDueTotal, LocalDate lastDate) {
+    public record SummaryView(Long personId, int count, String lastDueTotal, LocalDate lastDate, List<LineView> lines) {
         static SummaryView of(StatementService.Summary s) {
             return new SummaryView(s.personId(), s.count(),
-                    s.lastDueTotal() == null ? null : s.lastDueTotal().toPlainString(), s.lastDate());
+                    s.lastDueTotal() == null ? null : s.lastDueTotal().toPlainString(), s.lastDate(),
+                    s.lines().stream().map(LineView::of).toList());
+        }
+    }
+
+    /** One statement still standing, oldest first: its date and due-total (null: n/a). */
+    public record LineView(LocalDate date, String dueTotal) {
+        static LineView of(StatementService.Line l) {
+            return new LineView(l.date(), l.dueTotal() == null ? null : l.dueTotal().toPlainString());
         }
     }
 

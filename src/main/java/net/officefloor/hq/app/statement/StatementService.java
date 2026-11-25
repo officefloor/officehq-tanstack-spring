@@ -35,7 +35,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class StatementService {
 
     /** A person's statements: how many, and the last one's due-total (none: n/a) and date. */
-    public record Summary(Long personId, int count, BigDecimal lastDueTotal, LocalDate lastDate) {}
+    public record Summary(Long personId, int count, BigDecimal lastDueTotal, LocalDate lastDate, List<Line> lines) {}
+
+    /** One statement still standing: its date and due-total (none: n/a). */
+    public record Line(LocalDate date, BigDecimal dueTotal) {}
 
     private final StatementRepository statements;
     private final ClaimRepository claims;
@@ -73,7 +76,13 @@ public class StatementService {
         }
         return byPerson.entrySet().stream().map(e -> {
             Statement last = lastOf(e.getValue()).orElseThrow();
-            return new Summary(e.getKey(), e.getValue().size(), last.getDueTotal(), last.getStatedOn());
+            // Oldest first by date; on the same date, in the order taken (those brought over by a merge
+            // or a transfer fall in among the person's own by date).
+            List<Line> lines = e.getValue().stream()
+                    .sorted(java.util.Comparator.comparing(Statement::getStatedOn).thenComparing(Statement::getId))
+                    .map(s -> new Line(s.getStatedOn(), s.getDueTotal()))
+                    .toList();
+            return new Summary(e.getKey(), e.getValue().size(), last.getDueTotal(), last.getStatedOn(), lines);
         }).toList();
     }
 

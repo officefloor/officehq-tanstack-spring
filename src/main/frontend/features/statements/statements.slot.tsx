@@ -16,6 +16,8 @@ import { statementsKey, useStatements } from './useStatements';
  * the next action on the row is taken. A steward may cancel the person's last statement, freeing
  * the claims it bound. A date beside the button takes the statement as of that date (on or before
  * the sheet's today; blank: now): the claims are bound to their figures as they stood at its end.
+ * Each statement still standing is listed, oldest first, as its date and due-total; those a merge or
+ * a transfer brought over fall in among them by date.
  */
 function PersonStatements({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
   const shown = useColumnShown(sheetId, user);
@@ -52,6 +54,15 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
       {shown('statement-count') && <td data-testid="person-statement-count">{summary?.count ?? 0}</td>}
       {shown('stated-total') && <td data-testid="person-stated-total">{fig(summary ? (summary.lastDueTotal ?? 'n/a') : '')}</td>}
       {shown('statement-date') && <td data-testid="person-statement-date">{summary?.lastDate ?? ''}</td>}
+      <td>
+        <ul>
+          {(summary?.lines ?? []).map((l, i) => (
+            <li key={i} data-testid="person-statement-line-line">
+              {l.date} {fig(l.dueTotal ?? 'n/a')}
+            </li>
+          ))}
+        </ul>
+      </td>
       <td>
         <input
           type="date"
@@ -106,6 +117,7 @@ export const contributions = [
         {shown('statement-count') && <th>Statements</th>}
         {shown('stated-total') && <th>Stated total</th>}
         {shown('statement-date') && <th>Stated on</th>}
+        <th>Statement lines</th>
         <th />
       </>
       );

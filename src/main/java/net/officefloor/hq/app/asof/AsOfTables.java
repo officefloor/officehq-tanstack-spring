@@ -83,14 +83,25 @@ public class AsOfTables {
 
     /**
      * A scratch database holding only {@code rows} (from {@link #dump} or {@link #empty}), with the
-     * sheet's today set to {@code today} and its parent sheet as it stands now (the parent is not
-     * dated; the parent's own rows are not in the scratch). It lasts until it is closed.
+     * sheet's today set to {@code today} and its parent sheet as it stands now: the parent is not
+     * dated, and its rows (and its own parents', up the line) are copied in as they stand now, so
+     * what the sheet takes from its parents (their rates) reads as it does now. It lasts until it is
+     * closed.
      */
     public Scratch restore(String rows, String sheetId, LocalDate today) {
         List<String> ddl = schema();
         String parent = jdbc.query("SELECT PARENT_ID FROM SHEET WHERE ID = ?",
                 rs -> rs.next() ? rs.getString(1) : null, sheetId);
-        Map<String, List<LinkedHashMap<String, String>>> data = json.readValue(rows, ROWS);
+        List<Map<String, List<LinkedHashMap<String, String>>>> all = new ArrayList<>();
+        all.add(json.readValue(rows, ROWS));
+        List<String> seen = new ArrayList<>(List.of(sheetId));
+        for (String at = parent; at != null && !seen.contains(at); ) {
+            seen.add(at);
+            all.add(json.readValue(dump(at), ROWS));
+            String up = at;
+            at = jdbc.query("SELECT PARENT_ID FROM SHEET WHERE ID = ?",
+                    rs -> rs.next() ? rs.getString(1) : null, up);
+        }
         DriverManagerDataSource ds = new DriverManagerDataSource(
                 "jdbc:h2:mem:asof_" + UUID.randomUUID().toString().replace("-", ""), "sa", "");
         Connection keeper = null;
@@ -102,19 +113,28 @@ public class AsOfTables {
                 }
                 st.execute("SET REFERENTIAL_INTEGRITY FALSE");
             }
-            for (Map.Entry<String, List<LinkedHashMap<String, String>>> e : data.entrySet()) {
-                for (Map<String, String> row : e.getValue()) {
-                    List<String> cols = new ArrayList<>(row.keySet());
-                    String sql = "INSERT INTO " + quote(e.getKey()) + " ("
-                            + String.join(", ", cols.stream().map(AsOfTables::quote).toList()) + ") VALUES ("
-                            + String.join(", ", cols.stream().map(c -> "?").toList()) + ")";
-                    try (PreparedStatement ps = keeper.prepareStatement(sql)) {
-                        for (int i = 0; i < cols.size(); i++) {
-                            ps.setString(i + 1, row.get(cols.get(i)));
+            boolean own = true;
+            for (Map<String, List<LinkedHashMap<String, String>>> data : all) {
+                for (Map.Entry<String, List<LinkedHashMap<String, String>>> e : data.entrySet()) {
+                    for (Map<String, String> row : e.getValue()) {
+                        List<String> cols = new ArrayList<>(row.keySet());
+                        String sql = "INSERT INTO " + quote(e.getKey()) + " ("
+                                + String.join(", ", cols.stream().map(AsOfTables::quote).toList()) + ") VALUES ("
+                                + String.join(", ", cols.stream().map(c -> "?").toList()) + ")";
+                        try (PreparedStatement ps = keeper.prepareStatement(sql)) {
+                            for (int i = 0; i < cols.size(); i++) {
+                                ps.setString(i + 1, row.get(cols.get(i)));
+                            }
+                            try {
+                                ps.executeUpdate();
+                            } catch (SQLException dup) {
+                                // A parent's row the sheet already holds as it stood (moved since): the sheet's stands.
+                                if (own || !"23505".equals(dup.getSQLState())) throw dup;
+                            }
                         }
-                        ps.executeUpdate();
                     }
                 }
+                own = false;
             }
             try (PreparedStatement ps = keeper.prepareStatement("UPDATE SHEET SET TODAY = ?, PARENT_ID = ? WHERE ID = ?")) {
                 ps.setObject(1, today);
