@@ -1,0 +1,64 @@
+{
+  "checkpoint": 154,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp154_classic-summary",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Add a classic summary beside the summary: per period, the due-total counting each claim by its\nstatus now (OPEN, SETTLED and PENDING count; a closed period shows the figure fixed when it closed),\nand the sheet's due-total with no trimming (everyone's due-total added up). Both summaries show at\nonce and both must be right.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nAdd a classic summary beside the summary: per period, the due-total counting each claim by its\nstatus now (OPEN, SETTLED and PENDING count; a closed period shows the figure fixed when it closed),\nand the sheet's due-total with no trimming (everyone's due-total added up). Both summaries show at\nonce and both must be right.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "13e60fec320bd983ba779541c34840fd64b5c0d4",
+  "reset_sha": "",
+  "preagent_sha": "b3c1408d5be7e3ebceb5773666ccde5d51c4a855",
+  "prev_sha": "b3c1408d5be7e3ebceb5773666ccde5d51c4a855",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5065580000000001,
+    "input_tokens": 22,
+    "output_tokens": 4806,
+    "cache_read_tokens": 366710,
+    "cache_creation_tokens": 42126,
+    "num_turns": 12,
+    "duration_ms": 356196,
+    "duration_api_ms": 48489,
+    "model": "claude-opus-5-5",
+    "session_id": "9c2a3247-f7a2-4085-a0aa-0e30d186c024",
+    "stop_reason": "success",
+    "result_text": "I added the classic summary as its own section, shown right after the existing summary. `bin/e2e` passes: all 4 tests in the acceptance spec.\n\n**What it shows:**\n- **`classic-period-<name>-due-total`**: one per period.\n  - An open period adds up the due of its claims, counted by their status now. OPEN, PENDING and SETTLED count, and holds, deferrals and retirement are applied the same way as everywhere else.\n  - A closed period shows the figure fixed when it closed.\n  - The existing summary's per-period figure uses each claim's status on the period's last day instead. That's why the two can differ: in scenario 3, February is 2.29 here but 0.00 in the existing summary.\n- **`classic-due-total`**: everyone's due-total added up with no trimming, including retired people. Someone whose due-total is n/a adds nothing. Where the existing sheet due-total shows 4.00, this one shows 14.00.\n\nThe change is front-end only. The figures are worked out from data the screen already loads, so the stored data, the server and the audit file are unchanged. The new file is `src/main/frontend/features/summary/classic.slot.tsx`, and the app finds it automatically like the other sections.\n\nThree judgement calls:\n- **Which date puts a claim in a period:** its due-by date, not the date it was made. The existing per-period figures work this way and the test's numbers match it.\n- **Soft-closed periods** also show their fixed figure, as they do in the existing summary. The request only mentions closed periods, and the test doesn't check this case.\n- **Retired people** are included in the sheet total because the request says \"everyone\". The existing per-grade summary leaves them out.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5065580000000001,
+        "num_turns": 12,
+        "duration_ms": 356196,
+        "duration_api_ms": 48489,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp154.agent.jsonl",
+  "agent_diff_file": "cp154.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
