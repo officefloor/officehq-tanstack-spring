@@ -3,11 +3,31 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 import { asString, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/usePeople';
 import { usePeople } from '../people/usePeople';
-import { due, dueOf, hundredths, rateOn, showHundredths, useRates } from '../rates/useRates';
+import type { Rate } from '../rates/useRates';
+import { dueOf, hundredths, rateOn, showHundredths, useRates } from '../rates/useRates';
 import { useSheetToday } from '../sheet/useSheet';
 import { ClaimForm } from './ClaimForm';
 import { ClaimRow } from './ClaimRow';
-import { claimedTotal, useClaims } from './useClaims';
+import type { Claim } from './useClaims';
+import { claimedTotal, counts, useClaims } from './useClaims';
+
+/**
+ * A person's due-total in hundredths: the sum of the already-rounded figures of the claims that
+ * count (a settled claim's frozen figure, else its live due at the rate in force on its date; a
+ * claim with neither adds nothing). Undefined ("n/a") when the grade has no rate today and no
+ * settled claim keeps a figure.
+ */
+function dueTotalOf(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined): bigint | undefined {
+  const counting = claims.filter((c) => c.personId === person.id && counts(c));
+  if (rateOn(rates, person.grade, today) === undefined && !counting.some((c) => c.settledDue !== null)) {
+    return undefined;
+  }
+  return counting.reduce((sum, c) => {
+    if (c.settledDue !== null) return sum + hundredths(c.settledDue);
+    const pct = rateOn(rates, person.grade, c.date);
+    return pct === undefined ? sum : sum + dueOf(hundredths(c.amount), hundredths(pct));
+  }, 0n);
+}
 
 /** A person's claims, newest first, with the form that adds or edits them. */
 function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
@@ -16,15 +36,15 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   const [editId, setEditId] = useSearchParam('editClaim', asString);
   const editing = claims.find((c) => String(c.id) === editId);
   const rates = useRates(sheetId).data;
-  // The person's due-total is at the rate in force on the sheet's today; each claim's due at the
-  // rate in force on the claim's date.
-  const pct = rateOn(rates, person.grade, useSheetToday(sheetId));
+  // Each claim's due is at the rate in force on the claim's date; the person's due-total adds up
+  // those rounded figures.
+  const dueTotal = dueTotalOf(person, claims, rates, useSheetToday(sheetId));
   const claimed = claimedTotal(claims);
 
   return (
     <>
       <td data-testid="person-claimed">{claimed}</td>
-      <td data-testid="person-due-total">{due(claimed, pct)}</td>
+      <td data-testid="person-due-total">{dueTotal === undefined ? 'n/a' : showHundredths(dueTotal)}</td>
       <td>
         <ul data-testid="claim-list">
           {claims.map((c) => (
@@ -55,7 +75,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
 
 /**
  * The sheet's claimed-total (everyone's OPEN and SETTLED claims added up) and due-total (everyone's due-total added
- * up, skipping the people whose grade has no rate). These totals use the rates in force on the sheet's today; only a settled claim's own due is fixed.
+ * up, skipping the people whose due-total is n/a).
  */
 function ClaimedTotal({ sheetId }: { sheetId: string }) {
   const claims = useClaims(sheetId);
@@ -63,12 +83,7 @@ function ClaimedTotal({ sheetId }: { sheetId: string }) {
   const rates = useRates(sheetId).data;
   const today = useSheetToday(sheetId);
   const all = claims.data ?? [];
-  const dueTotal = people.reduce((sum, p) => {
-    const pct = rateOn(rates, p.grade, today);
-    if (pct === undefined) return sum;
-    const claimed = hundredths(claimedTotal(all.filter((c) => c.personId === p.id)));
-    return sum + dueOf(claimed, hundredths(pct));
-  }, 0n);
+  const dueTotal = people.reduce((sum, p) => sum + (dueTotalOf(p, all, rates, today) ?? 0n), 0n);
   return (
     <p>
       Claimed total: <strong data-testid="rollup-claimed-total">{claimedTotal(all)}</strong>{' '}

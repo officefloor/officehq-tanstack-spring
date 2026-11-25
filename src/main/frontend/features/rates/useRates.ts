@@ -46,14 +46,16 @@ export function showHundredths(n: bigint): string {
 }
 
 /**
- * An amount (in hundredths) times a rate (percent, in hundredths), divided by 100, rounded half up
- * (a half rounds away from zero) to hundredths.
+ * An amount (in hundredths) times a rate (percent, in hundredths), divided by 100, rounded half to
+ * even (a half rounds to the even hundredth: 1.025 to 1.02, 1.035 to 1.04).
  */
 export function dueOf(amount: bigint, pct: bigint): bigint {
   const exact = amount * pct;              // in units of 1/10000 of a hundredth
   const neg = exact < 0n;
   const abs = neg ? -exact : exact;
-  const rounded = (abs + 5000n) / 10000n;
+  let rounded = abs / 10000n;
+  const rest = abs % 10000n;
+  if (rest > 5000n || (rest === 5000n && rounded % 2n === 1n)) rounded += 1n;
   return neg ? -rounded : rounded;
 }
 

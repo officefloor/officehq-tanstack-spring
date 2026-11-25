@@ -121,9 +121,9 @@ public class ClaimService {
                 + (claim.getNumber() != null ? " number=" + claim.getNumber() : "");
     }
 
-    /** The amount times a percent rate, rounded half up to two decimals (as the screen works it out). */
+    /** The amount times a percent rate, rounded half to even to two decimals (as the screen works it out). */
     private static BigDecimal due(BigDecimal amount, BigDecimal pct) {
-        return amount.multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_UP);
+        return amount.multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN);
     }
 
     private LocalDate dateOrToday(String sheetId, LocalDate date) {
