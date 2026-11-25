@@ -46,7 +46,8 @@ type SaveBody = {
  *   a steward settles anything.
  * - the floor (starts at 1.00): a claim's live due is at least it. Figures already fixed (settled,
  *   bound by a statement, a closed period's total) are left as they are.
- * - the terms (starts at 14): a claim's due-by is its date plus this many days; an OPEN claim
+ * - the terms (starts at 14): a claim's due-by is the terms-th business day after its date (skipping
+ *   Saturdays, Sundays and the sheet's holidays); an OPEN claim
  *   whose due-by is before the sheet's today is overdue. A claim's due-by is fixed when it is
  *   created; changing the terms later leaves it as it is.
  * - the terms of each grade (blank: the grade uses the sheet's terms): take the sheet's terms'
@@ -236,7 +237,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         {field('clerk-limit', 'No limit')}{' '}
         Floor: <strong data-testid="setting-floor-current">{current['floor']}</strong>{' '}
         {field('floor', '1.00')}{' '}
-        Terms (days): <strong data-testid="setting-terms-current">{current['terms']}</strong>{' '}
+        Terms (business days): <strong data-testid="setting-terms-current">{current['terms']}</strong>{' '}
         {field('terms', '14', 'numeric')}{' '}
         {GRADE_TERMS.map(({ key, grade }) => (
           <span key={key}>

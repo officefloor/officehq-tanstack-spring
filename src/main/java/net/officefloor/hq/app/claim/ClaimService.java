@@ -801,12 +801,12 @@ public class ClaimService {
     }
 
     /**
-     * A claim's due-by: its date plus the person's own terms, else their grade's, else the sheet's, on
-     * that date; when that falls on one of the sheet's holidays (those on it now), the next day that is not.
+     * A claim's due-by: the terms-th business day after its date, by the person's own terms, else their
+     * grade's, else the sheet's, on that date; weekends and the sheet's holidays (those on it now) are skipped.
      */
     private LocalDate dueBy(String sheetId, Person person, LocalDate on) {
         Integer own = person.getTerms();
         int days = own != null ? own : sheets.get(sheetId).termsFor(person.gradeOn(on), on);
-        return holidays.pastHolidays(sheetId, on.plusDays(days));
+        return holidays.businessDaysAfter(sheetId, on, days);
     }
 }

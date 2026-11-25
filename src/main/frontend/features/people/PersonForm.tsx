@@ -31,7 +31,7 @@ export function PersonForm({ sheetId, user, editing, onDone, onRefused, refusal,
   // The date the grade is recorded from; blank takes the sheet's today. A save leaving the grade as
   // it is today, with this blank, records no grade. An add's grade applies from the beginning of time.
   const [gradeFrom, setGradeFrom] = useState('');
-  // The person's own terms in days; blank for none (their grade's or the sheet's terms apply).
+  // The person's own terms in business days; blank for none (their grade's or the sheet's terms apply).
   const [terms, setTerms] = useState(editing?.terms != null ? String(editing.terms) : '');
   const [version, setVersion] = useState(editing?.version);
   const queryClient = useQueryClient();
