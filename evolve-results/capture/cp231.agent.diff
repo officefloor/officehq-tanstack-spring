@@ -1,0 +1,61 @@
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index bb154aa6..8c76f1b0 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -217,6 +217,25 @@ function People({ sheetId }: { sheetId: string }) {
+     downloadCsv(lines, 'claims.csv');
+   };
+ 
++  // Downloads the period figures: one line per person and period, people in list order (retired
++  // people's included) and periods in the order added, with the figures as the rows show them.
++  const writePeriods = () => {
++    const lines = [['person', 'period', 'figure', 'carried']];
++    const added = [...periods].sort((a, b) => a.id - b.id);
++    for (const p of people.data ?? []) {
++      const own = (claims.data ?? []).filter((c) => c.personId === p.id);
++      for (const pd of added) {
++        lines.push([
++          p.name,
++          pd.name,
++          fromCents(personPeriodDueCents(pd, p, own, rates, floor, lateTerms, today)),
++          fromCents(personPeriodCarriedCents(pd, periods, p, own, rates, floor, lateTerms, today)),
++        ]);
++      }
++    }
++    downloadCsv(lines, 'periods.csv');
++  };
++
+   // Downloads the person's statement: their claims bound by their last statement, oldest first (the
+   // list holds them newest first), each with the bound figure as its row shows it.
+   const writeStatement = (personId: number) => {
+@@ -240,17 +259,19 @@ function People({ sheetId }: { sheetId: string }) {
+   // An export is written once every read on screen has its answer, so one taken just after the
+   // as-of date is set (or cleared) has the figures as of that date, not the ones being replaced.
+   const fetching = useIsFetching();
+-  const [pendingExport, setPendingExport] = useState<{ kind: 'people' | 'claims' | 'statement'; personId?: number } | undefined>();
++  const [pendingExport, setPendingExport] = useState<{ kind: 'people' | 'claims' | 'periods' | 'statement'; personId?: number } | undefined>();
+   useEffect(() => {
+     if (pendingExport === undefined || fetching > 0) return;
+     setPendingExport(undefined);
+     if (pendingExport.kind === 'people') writePeople();
++    else if (pendingExport.kind === 'periods') writePeriods();
+     else if (pendingExport.kind === 'statement') writeStatement(pendingExport.personId!);
+     else writeClaims();
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [pendingExport, fetching]);
+   const exportPeople = () => setPendingExport({ kind: 'people' });
+   const exportClaims = () => setPendingExport({ kind: 'claims' });
++  const exportPeriods = () => setPendingExport({ kind: 'periods' });
+   const exportStatement = (personId: number) => setPendingExport({ kind: 'statement', personId });
+ 
+   return (
+@@ -368,6 +389,9 @@ function People({ sheetId }: { sheetId: string }) {
+       </button>{' '}
+       <button type="button" data-testid="export-claims" onClick={exportClaims}>
+         Export claims
++      </button>{' '}
++      <button type="button" data-testid="export-periods" onClick={exportPeriods}>
++        Export periods
+       </button>
+       <BulkOpen sheetId={sheetId} selected={selectedClaims} onDone={() => setSelectedClaims(new Set())} />
+       <BulkSettle sheetId={sheetId} selected={selectedClaims} onDone={() => setSelectedClaims(new Set())} />
