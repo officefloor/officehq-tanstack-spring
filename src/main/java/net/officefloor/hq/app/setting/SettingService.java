@@ -18,7 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
  * many days; a grade's own terms, when set, take their place for its people) and its late
  * percent (an overdue claim's due gains it, of its figure, per full 30 days overdue) and its
  * policy date (none: its today; a claim dated before it rounds half up, on or after it half to even)
- * and its cap (none: no cap; a person's due-total is at most it).
+ * and its cap (none: no cap; a person's due-total is at most it) and its proof threshold (none: no
+ * threshold; a claim whose due is above the one in force on its date needs a proof to be settled).
  */
 @Service
 public class SettingService {
@@ -81,6 +82,9 @@ public class SettingService {
         if (change.cap()) {
             dated(sheet, prefix, Sheet.CAP, money(change.capValue()), change);
         }
+        if (change.proofThreshold()) {
+            dated(sheet, prefix, Sheet.PROOF_THRESHOLD, money(change.proofThresholdValue()), change);
+        }
         rollup.recordChanges(sheetId, user, before);
         return sheet;
     }
@@ -108,5 +112,6 @@ public class SettingService {
                                  boolean periodNumberingFrom, LocalDate periodNumberingFromValue,
                                  Map<String, Integer> gradeTerms,
                                  boolean cap, BigDecimal capValue,
+                                 boolean proofThreshold, BigDecimal proofThresholdValue,
                                  Map<String, LocalDate> from) {}
 }

@@ -21,7 +21,7 @@ const GRADE_TERMS: { key: GradeKey; grade: 'A' | 'B' | 'C' }[] = [
 type SaveBody = {
   clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null;
   policyDate: string | null; periodNumberingFrom: string | null;
-  termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; keys: Key[];
+  termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; keys: Key[];
   /** The from-date typed for each dated key saved (absent: the sheet's today). */
   from: Partial<Record<DatedKey, string>>; user: string;
 };
@@ -47,6 +47,8 @@ type SaveBody = {
  *   does). Claims opened before keep their sheet-wide numbers, which continue if it is cleared.
  * - the cap (blank: none): a person's due-total is at most it; what their figures add up to above
  *   it shows as their excess. Everything that adds up due-totals uses the capped figure.
+ * - the proof threshold (blank: none): a claim whose due is above the one in force on its date
+ *   cannot be settled or approved while it has no proof.
  * The figures (all but the policy date and period numbering from) are dated: each has a from-date
  * field (blank: the sheet's today), and a save records the value from that date, keeping the values
  * recorded from other dates (one already recorded from the same date is replaced). A claim's floor,
@@ -119,6 +121,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     termsB: d['terms-B']?.trim() || null,
     termsC: d['terms-C']?.trim() || null,
     cap: d.cap?.trim() || null,
+    proofThreshold: d['proof-threshold']?.trim() || null,
     keys: (Object.keys(d) as Key[]).filter((k) => d[k] !== undefined),
     from: Object.fromEntries((Object.keys(d) as Key[])
       .filter((k): k is DatedKey => d[k] !== undefined && isDated(k) && !!fromsRef.current[k]?.trim())
@@ -139,6 +142,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     'terms-B': inForce('terms-B'),
     'terms-C': inForce('terms-C'),
     cap: inForce('cap'),
+    'proof-threshold': inForce('proof-threshold'),
   };
   const type = (key: Key) => (e: { currentTarget: HTMLInputElement }) => {
     const value = e.currentTarget.value;
@@ -214,6 +218,8 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         {field('period-numbering-from', 'Off (yyyy-mm-dd)', 'text')}{' '}
         Cap: <strong data-testid="setting-cap-current">{current['cap']}</strong>{' '}
         {field('cap', 'No cap')}{' '}
+        Proof threshold: <strong data-testid="setting-proof-threshold-current">{current['proof-threshold']}</strong>{' '}
+        {field('proof-threshold', 'None')}{' '}
         <button type="submit" data-testid="settings-save">
           Save settings
         </button>
@@ -221,7 +227,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
           <p role="alert" data-testid="settings-error">
             The clerk limit is blank (no limit) or an amount of 0.00 or more; the floor and the late
             percent are amounts of 0.00 or more; each with at most two decimals. A from-date is blank (the sheet's today) or a date, yyyy-mm-dd. The terms are a whole number of days, 0
-            or more; a grade's terms are blank (the sheet's terms) or a whole number of days, 0 or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd; period numbering from is blank (off) or a date, yyyy-mm-dd. The cap is blank (no cap) or an amount of 0.00 or more, with at most two decimals.
+            or more; a grade's terms are blank (the sheet's terms) or a whole number of days, 0 or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd; period numbering from is blank (off) or a date, yyyy-mm-dd. The cap is blank (no cap) or an amount of 0.00 or more, with at most two decimals; so is the proof threshold (blank: none).
           </p>
         )}
       </form>
@@ -235,7 +241,7 @@ function sent(body: SaveBody, key: Key): string {
   const v = {
     'clerk-limit': body.clerkLimit, floor: body.floor, terms: body.terms, 'late-pct': body.latePct,
     'policy-date': body.policyDate, 'period-numbering-from': body.periodNumberingFrom,
-    'terms-A': body.termsA, 'terms-B': body.termsB, 'terms-C': body.termsC, cap: body.cap,
+    'terms-A': body.termsA, 'terms-B': body.termsB, 'terms-C': body.termsC, cap: body.cap, 'proof-threshold': body.proofThreshold,
   }[key];
   return v ?? '';
 }

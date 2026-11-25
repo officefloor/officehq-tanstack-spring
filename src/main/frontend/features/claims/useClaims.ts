@@ -52,6 +52,8 @@ export type Claim = {
   log: string[];
   /** The date it was last deferred until (yyyy-mm-dd); null when never deferred. */
   deferredUntil: string | null;
+  /** How many proofs the claim carries. */
+  proofs: number;
 };
 
 /**

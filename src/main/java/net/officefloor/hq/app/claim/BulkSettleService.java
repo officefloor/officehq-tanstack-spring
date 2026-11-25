@@ -38,7 +38,8 @@ public class BulkSettleService {
                 claimService.changeStatus(sheetId, user, id, ClaimStatus.SETTLED);
                 settled++;
             } catch (ClaimStatusChangeException | SelfSettleException | ClosedPeriodException
-                     | ClaimNotFoundException | PersonNotFoundException | DeferException e) {
+                     | ClaimNotFoundException | PersonNotFoundException | DeferException
+                     | ProofRequiredException e) {
                 refused++;
             }
         }

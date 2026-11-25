@@ -99,6 +99,7 @@ public class Sheet {
     public static final String TERMS = "terms";
     public static final String CLERK_LIMIT = "clerk-limit";
     public static final String CAP = "cap";
+    public static final String PROOF_THRESHOLD = "proof-threshold";
 
     /** The key of a grade's own terms. */
     public static String gradeTermsKey(String grade) { return "terms-" + grade; }
@@ -193,6 +194,15 @@ public class Sheet {
         String v = valueOn(CAP, today);
         return v == null ? null : new BigDecimal(v);
     }
+
+    /** The proof threshold in force on a date (a claim whose due is above it needs a proof to settle); none: no threshold. */
+    public BigDecimal proofThresholdOn(LocalDate date) {
+        String v = valueOn(PROOF_THRESHOLD, date);
+        return v == null ? null : new BigDecimal(v);
+    }
+
+    /** The proof threshold in force on the sheet's today; none: no threshold. */
+    public BigDecimal getProofThreshold() { return proofThresholdOn(today); }
 
     /** A due-total held to the cap: at most the cap in force today when one is; none stays none. */
     public BigDecimal capped(BigDecimal dueTotal) {

@@ -37,12 +37,13 @@ public class SettingController {
     static final String POLICY_DATE = "policy-date";
     static final String PERIOD_NUMBERING_FROM = "period-numbering-from";
     static final String CAP = "cap";
+    static final String PROOF_THRESHOLD = "proof-threshold";
     /** A grade's own terms: {@code terms-<grade>}. */
     static final String TERMS_A = "terms-A";
     static final String TERMS_B = "terms-B";
     static final String TERMS_C = "terms-C";
     /** The keys whose values are dated (recorded from a from-date). */
-    static final Set<String> DATED = Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, TERMS_A, TERMS_B, TERMS_C, CAP);
+    static final Set<String> DATED = Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD);
 
     /**
      * The settings as the form submits them. {@code keys} names the settings to save (when absent,
@@ -63,6 +64,7 @@ public class SettingController {
             @Min(0) @Max(36500) Integer termsB,
             @Min(0) @Max(36500) Integer termsC,
             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal cap,
+            @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal proofThreshold,
             Set<@NotBlank String> keys,
             Map<String, LocalDate> from,
             @NotBlank @Size(max = 100) String user) {
@@ -71,10 +73,10 @@ public class SettingController {
             return keys == null ? Set.of(CLERK_LIMIT) : keys;
         }
 
-        @AssertTrue(message = "only clerk-limit, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from and cap can be saved")
+        @AssertTrue(message = "only clerk-limit, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from, cap and proof-threshold can be saved")
         public boolean isKnownKeys() {
             return Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, POLICY_DATE, PERIOD_NUMBERING_FROM,
-                    TERMS_A, TERMS_B, TERMS_C, CAP).containsAll(saved());
+                    TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD).containsAll(saved());
         }
 
         /** The from-date given for each dated key (none: the sheet's today). */
@@ -88,7 +90,7 @@ public class SettingController {
             return out;
         }
 
-        @AssertTrue(message = "only the clerk limit, floor, terms, a grade's terms, late percent and cap take a from-date")
+        @AssertTrue(message = "only the clerk limit, floor, terms, a grade's terms, late percent, cap and proof threshold take a from-date")
         public boolean isDatedFroms() {
             return DATED.containsAll(froms().keySet());
         }
@@ -112,14 +114,14 @@ public class SettingController {
     /**
      * The settings; {@code clerkLimit} is null when there is no limit, {@code policyDate} null when
      * none is set (the sheet's today is the policy date); {@code gradeTerms} each grade's own terms
-     * (null: the grade uses the sheet's terms); {@code cap} null when there is no cap. Each figure is
+     * (null: the grade uses the sheet's terms); {@code cap} null when there is no cap; {@code proofThreshold} null when there is none. Each figure is
      * the value in force on the sheet's today; {@code dated} lists every recorded value of each dated
      * key, by from-date (before the first, the floor is 1.00, the late percent 0.00, the terms 14, the
      * others none).
      */
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, LocalDate policyDate,
                                LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
-                               Map<String, List<DatedValue>> dated) {
+                               String proofThreshold, Map<String, List<DatedValue>> dated) {
         static SettingsView of(Sheet sheet) {
             return new SettingsView(
                     sheet.getClerkLimit() == null ? null : sheet.getClerkLimit().toPlainString(),
@@ -130,6 +132,7 @@ public class SettingController {
                     sheet.getPeriodNumberingFrom(),
                     gradeTermsOf(sheet),
                     sheet.getCap() == null ? null : sheet.getCap().toPlainString(),
+                    sheet.getProofThreshold() == null ? null : sheet.getProofThreshold().toPlainString(),
                     datedOf(sheet));
         }
 
@@ -172,7 +175,8 @@ public class SettingController {
                 keys.contains(TERMS), form.terms(), keys.contains(LATE_PCT), form.latePct(),
                 keys.contains(POLICY_DATE), form.policyDate(),
                 keys.contains(PERIOD_NUMBERING_FROM), form.periodNumberingFrom(),
-                gradeTerms(keys, form), keys.contains(CAP), form.cap(), form.froms())));
+                gradeTerms(keys, form), keys.contains(CAP), form.cap(),
+                keys.contains(PROOF_THRESHOLD), form.proofThreshold(), form.froms())));
     }
 
     /** The grades whose own terms the save names, each with its value (null: use the sheet's terms). */

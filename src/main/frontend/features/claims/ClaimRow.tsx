@@ -29,7 +29,7 @@ function shownDue(claim: Claim, pct: string | undefined, floor: FloorOn, late: L
   return showHundredths(figure + lateCharge(claim, figure, late));
 }
 
-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
+type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle' | 'proof';
 
 /**
  * One claim in a person's list: its values, its status and the buttons that move it on. A change
@@ -38,7 +38,9 @@ type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettl
  * opened the claim (403); a clerk settling one whose due is above the clerk limit makes it PENDING.
  * A steward approves a PENDING claim (not one they opened) or rejects it with a reason (403 for
  * anyone else). A steward re-settles a SETTLED claim at the figure it would have today as an open
- * claim bound by no statement (403 for anyone else). Only a DRAFT claim can be edited:
+ * claim bound by no statement (403 for anyone else). Add proof raises the claim's proofs count by one
+ * (409 for a SETTLED or VOID claim); one whose due is above the proof threshold in force on its date
+ * cannot be settled or approved while it has none (422). Only a DRAFT claim can be edited:
  * pressing Edit on any other shows the claim's error instead of opening its editor.
  */
 export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy, overdue, deferred, editing, onEdit, onCancel }: {
@@ -133,7 +135,9 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
       <span>opened by </span><span data-testid="claim-opened-by">{claim.openedBy ?? ''}</span>{' '}
       <span>corrects #</span><span data-testid="claim-corrects">{claim.corrects ?? ''}</span>{' '}
       <span>deferred </span><span data-testid="claim-deferred">{deferred ? 'yes' : 'no'}</span>{' '}
-      <span>until </span><span data-testid="claim-deferred-until">{deferred ? claim.deferredUntil ?? '' : ''}</span>{' '}
+      <span>until </span><span data-testid="claim-deferred-until">{claim.deferredUntil ?? ''}</span>{' '}
+      <span>proofs </span><span data-testid="claim-proofs">{claim.proofs}</span>{' '}
+      <button type="button" data-testid="claim-proof" disabled={change.isPending} onClick={act('proof')}>Add proof</button>{' '}
       <ol data-testid="claim-log" aria-label="Status log">
         {claim.log.map((line, i) => <li key={i} data-testid="claim-log-line">{line}</li>)}
       </ol>{' '}
@@ -205,6 +209,10 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
               : change.variables === 'resettle'
               ? 'Only a steward can re-settle a claim.'
               : 'Only a steward can approve or reject a pending claim, and not one they opened.')
+            : change.variables === 'proof'
+            ? `A ${claim.status} claim cannot take a proof, nor one dated in a closed period.`
+            : change.error instanceof HttpError && change.error.status === 422
+            ? 'This claim\'s due is above the proof threshold on its date: add a proof before it is settled or approved.'
             : change.error instanceof HttpError && change.error.status === 400
             ? 'A rejection needs a reason.'
             : change.variables === 'settle' && deferred

@@ -19,8 +19,9 @@ function PasteClaims({ sheetId, user }: { sheetId: string; user: string }) {
   const [paste, submit] = useSubmitOnce({
     mutationFn: (body: { text: string; user: string }) =>
       postJson<Result>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/paste`, body),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    // The count shows as soon as the paste is answered; the rows it added follow once re-read.
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
     },
   });
 
