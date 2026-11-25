@@ -69,7 +69,9 @@ export type Claim = {
    *  "<STATUS> by <user> on <date> due=<due>" (the due as computed at that moment). */
   log: string[];
   /** Whether the claim is deferred on the sheet's today (OPEN, deferred to a date after it): it then
-   *  counts in no total, is not overdue and cannot be settled. */
+   *  counts in no total, is not overdue and cannot be settled. Never while a statement binds it: the
+   *  deferral takes effect only once the binding ends (a claim settled while bound is then deferred
+   *  again until its date). */
   deferred: boolean;
   /** The date it was last deferred until (YYYY-MM-DD), kept once passed; null if never deferred. */
   deferredUntil: string | null;

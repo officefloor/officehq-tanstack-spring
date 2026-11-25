@@ -276,9 +276,16 @@ public class Claim {
 
     /** Whether the claim is deferred on {@code today}: OPEN, with a deferred-until date after today.
      *  A deferred claim counts in no total, is not overdue, cannot be settled and is left unbound by
-     *  a statement; from its deferred-until date on it is an OPEN claim like any other. */
+     *  a statement; from its deferred-until date on it is an OPEN claim like any other.
+     *  <p>A claim a statement has bound is never deferred while bound: deferring it then takes effect
+     *  only once the binding ends (the statement is cancelled, or the next statement leaves it
+     *  unbound). Until then it counts, can go overdue and can be settled (or sent PENDING); a claim
+     *  so settled is deferred again once unbound, until its deferred-until date. */
     public boolean isDeferredOn(LocalDate today) {
-        return status == ClaimStatus.OPEN && deferredUntil != null && today != null && today.isBefore(deferredUntil);
+        // Only an OPEN claim is deferred, and an unbound one cannot be settled before its date, so a
+        // PENDING or SETTLED claim still before its deferred-until date was settled while bound.
+        return !stated && status != null && status.counts()
+                && deferredUntil != null && today != null && today.isBefore(deferredUntil);
     }
 
     public String getSplitFrom() { return splitFrom; }
