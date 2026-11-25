@@ -1,0 +1,72 @@
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 1730df1c..3683c32d 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -133,8 +133,14 @@ public class Sheet {
+ 
+     public void archive() { this.archived = true; }
+ 
+-    /** Gives out the sheet's next claim number. */
+-    public long takeClaimNumber() { return ++lastClaimNumber; }
++    /** The last claim number given out on this sheet (0 before the first). */
++    public long getLastClaimNumber() { return lastClaimNumber; }
++
++    /** Gives out the number after {@code last} (the last given anywhere in the sheet's tree). */
++    public long takeClaimNumberAfter(long last) {
++        lastClaimNumber = Math.max(lastClaimNumber, last) + 1;
++        return lastClaimNumber;
++    }
+ 
+     public Integer getLastSettleBatch() { return lastSettleBatch; }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 54bba56a..c3b4ea93 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -71,13 +71,43 @@ public class SheetService {
+     }
+ 
+     /**
+-     * Gives out the sheet's next claim number. The sheet stays locked until the calling transaction
+-     * ends, so two claims opened at the same moment get consecutive numbers.
++     * Gives out the next claim number of the sheet's tree (its root and all the root's
++     * descendants), which share one sheet-wide sequence: the number after the last given on any
++     * sheet of the tree. The sheet and the tree's root stay locked until the calling transaction
++     * ends, so two claims opened at the same moment anywhere in the tree get consecutive numbers.
+      */
+     @Transactional
+     public long takeClaimNumber(String id) {
+         Sheet sheet = sheets.findForUpdate(id).orElseThrow(() -> new SheetNotFoundException(id));
+-        return sheet.takeClaimNumber();
++        String root = root(id);
++        if (!root.equals(id)) {
++            sheets.findForUpdate(root).orElseThrow(() -> new SheetNotFoundException(root));
++        }
++        long last = 0;
++        for (String member : treeOf(root)) {
++            last = Math.max(last, member.equals(id) ? sheet.getLastClaimNumber()
++                    : sheets.findById(member).map(Sheet::getLastClaimNumber).orElse(0L));
++        }
++        return sheet.takeClaimNumberAfter(last);
++    }
++
++    /** The root of the sheet's tree: its parent's parent ... up to the sheet with none. */
++    private String root(String id) {
++        Set<String> seen = new LinkedHashSet<>();
++        String at = id;
++        while (seen.add(at)) {
++            String parent = sheets.findById(at).map(Sheet::getParentId).orElse(null);
++            if (parent == null || sheets.findById(parent).isEmpty()) break;
++            at = parent;
++        }
++        return at;
++    }
++
++    /** The root and all its descendants. */
++    private List<String> treeOf(String root) {
++        List<String> tree = new ArrayList<>(List.of(root));
++        tree.addAll(descendants(root));
++        return tree;
+     }
+ 
+     /**
