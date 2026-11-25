@@ -1,9 +1,15 @@
 package net.officefloor.hq.app.sheet;
 
+import java.time.LocalDate;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-/** Loads a sheet by id, starting an empty one the first time an id is used. */
+/**
+ * Loads a sheet by id, starting an empty one the first time an id is used, and keeps the sheet's
+ * today. Any feature that needs "today" (a decision that depends on the date, or a default date)
+ * asks {@link #today(String)}, never the real clock.
+ */
 @Service
 public class SheetService {
 
@@ -24,5 +30,23 @@ public class SheetService {
 
     private Sheet loadOrCreate(String id, String user) {
         return sheets.findById(id).orElseGet(() -> sheets.saveAndFlush(new Sheet(id, user)));
+    }
+
+    /** The sheet's today; a sheet never loaded has none. */
+    @Transactional(readOnly = true)
+    public LocalDate today(String id) {
+        return get(id).getToday();
+    }
+
+    @Transactional(readOnly = true)
+    public Sheet get(String id) {
+        return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id));
+    }
+
+    @Transactional
+    public Sheet setToday(String id, LocalDate today) {
+        Sheet sheet = get(id);
+        sheet.setToday(today);
+        return sheet;
     }
 }

@@ -2,14 +2,19 @@ package net.officefloor.hq.app.sheet;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Load a sheet by its id; an id never used before starts an empty sheet. */
+/** Load a sheet by its id (an id never used before starts an empty sheet), and set its today. */
 @RestController
 @RequestMapping("/api/sheets")
 public class SheetController {
@@ -18,7 +23,13 @@ public class SheetController {
             @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String id,
             @NotBlank @Size(max = 100) String user) {}
 
-    public record SheetView(String id) {}
+    public record SetToday(@NotNull LocalDate today, @NotBlank @Size(max = 100) String user) {}
+
+    public record SheetView(String id, LocalDate today) {
+        static SheetView of(Sheet sheet) {
+            return new SheetView(sheet.getId(), sheet.getToday());
+        }
+    }
 
     private final SheetService service;
 
@@ -28,6 +39,16 @@ public class SheetController {
 
     @PostMapping("/load")
     public SheetView load(@Valid @RequestBody LoadSheet request) {
-        return new SheetView(service.load(request.id(), request.user().trim()).getId());
+        return SheetView.of(service.load(request.id(), request.user().trim()));
+    }
+
+    @GetMapping("/{id}")
+    public SheetView get(@PathVariable String id) {
+        return SheetView.of(service.get(id));
+    }
+
+    @PutMapping("/{id}/today")
+    public SheetView setToday(@PathVariable String id, @Valid @RequestBody SetToday request) {
+        return SheetView.of(service.setToday(id, request.today()));
     }
 }
