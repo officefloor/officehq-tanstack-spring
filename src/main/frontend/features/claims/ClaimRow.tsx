@@ -31,7 +31,7 @@ function shownDue(claim: Claim, pct: string | undefined, floor: FloorOn, late: L
   return showHundredths(flooredDue(claim, figure + lateCharge(claim, figure, late), floor));
 }
 
-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle' | 'proof' | 'remind';
+type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle' | 'proof' | 'remind' | 'delete' | 'restore';
 
 /**
  * One claim in a person's list: its values, its status and the buttons that move it on. A change
@@ -332,6 +332,8 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
         </select>
       )}{' '}
       <button type="button" data-testid="claim-void" disabled={change.isPending} onClick={act('void')}>Void</button>{' '}
+      <button type="button" data-testid="claim-delete" disabled={change.isPending} onClick={act('delete')}>Delete</button>{' '}
+      <button type="button" data-testid="claim-restore" disabled={change.isPending} onClick={act('restore')}>Restore</button>{' '}
       <select
         data-testid="claim-reassign-to"
         aria-label="Move claim to"
@@ -415,6 +417,10 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
               : 'Only a steward can approve or reject a pending claim, and not one they opened.')
             : change.variables === 'void' && change.error instanceof HttpError && change.error.status === 422
             ? 'A void needs a reason chosen from the sheet\'s void reasons.'
+            : change.variables === 'delete'
+            ? 'Only a DRAFT claim can be deleted, and not one dated in a closed period.'
+            : change.variables === 'restore'
+            ? 'Only a DELETED claim can be restored, and only on the sheet\'s today it was deleted.'
             : change.variables === 'proof'
             ? `A ${claim.status} claim cannot take a proof, nor one dated in a closed period.`
             : change.error instanceof HttpError && change.error.status === 422

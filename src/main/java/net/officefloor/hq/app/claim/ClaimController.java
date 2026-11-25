@@ -230,6 +230,20 @@ public class ClaimController {
         return view(service.changeStatus(sheetId, form.user(), id, ClaimStatus.OPEN));
     }
 
+    /** Deletes a DRAFT claim; any other status, or a claim in a closed period, is refused (409). */
+    @PostMapping("/claims/{id}/delete")
+    public ClaimView delete(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return view(service.delete(sheetId, form.user(), id));
+    }
+
+    /** Restores a DELETED claim to DRAFT on the sheet-today it was deleted; refused (409) otherwise. */
+    @PostMapping("/claims/{id}/restore")
+    public ClaimView restore(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return view(service.restore(sheetId, form.user(), id));
+    }
+
     /**
      * Settles an OPEN claim; any other status is refused (409), as is the user who opened it (403).
      * A clerk settling one whose due is above the clerk limit makes it PENDING instead.

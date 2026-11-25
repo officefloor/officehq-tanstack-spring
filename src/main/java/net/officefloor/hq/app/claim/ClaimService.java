@@ -332,7 +332,7 @@ public class ClaimService {
             case PENDING -> "CLAIM_PENDING";
             case SETTLED -> "CLAIM_SETTLED";
             case VOID -> "CLAIM_VOIDED";
-            case DRAFT -> throw new IllegalStateException();
+            case DRAFT, DELETED -> throw new IllegalStateException();
         };
         audit.recordOnCommit(record(event, sheetId, user, person, claim)
                 + (next == ClaimStatus.SETTLED ? " due=" + shownSettledDue(claim) : "")
@@ -341,6 +341,71 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED) {
             watches.notifyWatchers(sheetId, by, person, claim.getNumber());
         }
+        rollup.recordChanges(sheetId, user, before);
+        return claim;
+    }
+
+    /**
+     * Deletes a DRAFT claim: it becomes DELETED, counts nowhere and can no longer be edited, opened or
+     * voided; its log gains a DELETED line and CLAIM_DELETED is written. Refused (409) for any other
+     * status or a claim whose due-by is in a closed period.
+     */
+    @Transactional
+    public Claim delete(String sheetId, String user, Long id) {
+        sheets.lock(sheetId);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        requireOpenPeriod(sheetId, claim.getDueBy());
+        if (claim.getStatus() != ClaimStatus.DRAFT) {
+            throw new ClaimStatusChangeException(id, claim.getStatus(), ClaimStatus.DELETED);
+        }
+        if (claim.isLockedAgainst(user.strip())) {
+            throw new ClaimLockedException(id, claim.getLockedBy());
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        claim.setStatus(ClaimStatus.DELETED);
+        claim.setLockedBy(null);
+        claims.flush();
+        logStatus(claim, user, person);
+        audit.recordOnCommit(record("CLAIM_DELETED", sheetId, user, person, claim));
+        rollup.recordChanges(sheetId, user, before);
+        return claim;
+    }
+
+    /**
+     * Restores a DELETED claim to DRAFT, only on the sheet-today it was deleted (as its log records
+     * it); its log gains a DRAFT line and CLAIM_RESTORED is written. Refused (409) for any other
+     * status, a later day, or a claim whose due-by is in a closed period.
+     */
+    @Transactional
+    public Claim restore(String sheetId, String user, Long id) {
+        sheets.lock(sheetId);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        requireOpenPeriod(sheetId, claim.getDueBy());
+        if (claim.getStatus() != ClaimStatus.DELETED) {
+            throw new ClaimStatusChangeException(id, claim.getStatus(), ClaimStatus.DRAFT);
+        }
+        List<ClaimLogEntry> entries = log.findByClaimIdOrderByIdAsc(claim.getId());
+        LocalDate deletedOn = null;
+        for (ClaimLogEntry e : entries) {
+            if (e.getStatus() == ClaimStatus.DELETED) {
+                deletedOn = e.getOn();
+            }
+        }
+        LocalDate today = sheets.today(sheetId);
+        if (deletedOn == null || !deletedOn.equals(today)) {
+            throw new ClaimStatusChangeException(id, ClaimStatus.DELETED, ClaimStatus.DRAFT);
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        claim.setStatus(ClaimStatus.DRAFT);
+        claims.flush();
+        logStatus(claim, user, person);
+        audit.recordOnCommit(record("CLAIM_RESTORED", sheetId, user, person, claim));
         rollup.recordChanges(sheetId, user, before);
         return claim;
     }
@@ -613,7 +678,8 @@ public class ClaimService {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
         requireOpenPeriod(sheetId, claim.getDueBy());
-        if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID) {
+        if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID
+                || claim.getStatus() == ClaimStatus.DELETED) {
             throw new ProofException("A " + claim.getStatus() + " claim cannot take a proof");
         }
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
