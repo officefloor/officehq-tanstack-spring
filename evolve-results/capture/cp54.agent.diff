@@ -1,0 +1,772 @@
+diff --git a/src/main/frontend/features/people/hold.slot.tsx b/src/main/frontend/features/people/hold.slot.tsx
+index af23505b..3eaceed5 100644
+--- a/src/main/frontend/features/people/hold.slot.tsx
++++ b/src/main/frontend/features/people/hold.slot.tsx
+@@ -4,6 +4,7 @@ import { postJson } from '../../api/http';
+ import { useSubmitOnce } from '../../api/useSubmitOnce';
+ import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
+ import { peopleKey } from './usePeople';
++import { useRowAction } from './useRowAction';
+ import type { Person } from './usePeople';
+ 
+ /**
+@@ -11,7 +12,7 @@ import type { Person } from './usePeople';
+  * hold: from the from-date (blank: the sheet's today) to the to-date (blank: open-ended). Their OPEN
+  * claims dated within a hold, unless bound by a statement, count in no live total. A hold ends on
+  * its to-date; there is no release. A refused hold shows the person's error, which goes as soon as
+- * a date is changed or the next hold is pressed.
++ * a date is changed or the next action on the row is taken.
+  */
+ function PersonHold({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+   const [from, setFrom] = useState('');
+@@ -26,6 +27,7 @@ function PersonHold({ sheetId, user, person }: { sheetId: string; user: string;
+       setTo('');
+     },
+   });
++  const taken = useRowAction(person.id, hold.reset);
+   const field = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => {
+     set(e.target.value);
+     hold.reset();
+@@ -48,7 +50,10 @@ function PersonHold({ sheetId, user, person }: { sheetId: string; user: string;
+           type="button"
+           data-testid="person-hold-toggle"
+           disabled={hold.isPending}
+-          onClick={() => submit({ from: from.trim() || null, to: to.trim() || null, user })}
++          onClick={() => {
++            taken();
++            submit({ from: from.trim() || null, to: to.trim() || null, user });
++          }}
+         >
+           Hold
+         </button>
+diff --git a/src/main/frontend/features/people/retire.slot.tsx b/src/main/frontend/features/people/retire.slot.tsx
+index 1cacef2a..5a1b57cb 100644
+--- a/src/main/frontend/features/people/retire.slot.tsx
++++ b/src/main/frontend/features/people/retire.slot.tsx
+@@ -4,13 +4,14 @@ import { postJson } from '../../api/http';
+ import { useSubmitOnce } from '../../api/useSubmitOnce';
+ import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
+ import { peopleKey } from './usePeople';
++import { useRowAction } from './useRowAction';
+ import type { Person } from './usePeople';
+ 
+ /**
+  * Whether a person is retired and from when, and the date and button that retire them (a blank
+  * date takes the sheet's today). A retired person drops out of the list unless "show retired" is
+  * on; their claims keep counting. A refused retire shows the person's error, which goes as soon as
+- * the date is changed or the next retire is pressed.
++ * the date is changed or the next action on the row is taken.
+  */
+ function PersonRetire({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+   const [date, setDate] = useState('');
+@@ -23,6 +24,7 @@ function PersonRetire({ sheetId, user, person }: { sheetId: string; user: string
+       setDate('');
+     },
+   });
++  const taken = useRowAction(person.id, retire.reset);
+ 
+   return (
+     <>
+@@ -42,7 +44,10 @@ function PersonRetire({ sheetId, user, person }: { sheetId: string; user: string
+           type="button"
+           data-testid="person-retire"
+           disabled={retire.isPending}
+-          onClick={() => submit({ date: date.trim() || null, user })}
++          onClick={() => {
++            taken();
++            submit({ date: date.trim() || null, user });
++          }}
+         >
+           Retire
+         </button>
+diff --git a/src/main/frontend/features/people/useRowAction.ts b/src/main/frontend/features/people/useRowAction.ts
+new file mode 100644
+index 00000000..2a23f88a
+--- /dev/null
++++ b/src/main/frontend/features/people/useRowAction.ts
+@@ -0,0 +1,27 @@
++import { useEffect, useRef } from 'react';
++
++/** The error resets of each person row's actions, by person id. */
++const resets = new Map<number | string, Set<() => void>>();
++
++/**
++ * Ties one action of a person's row to the row's other actions: taking it (the returned `taken`)
++ * clears the errors every other action on that row shows, so only the latest action's error is
++ * left showing (the row's error is one `person-error` at a time).
++ */
++export function useRowAction(personId: number | string, reset: () => void) {
++  const own = useRef(reset);
++  own.current = reset;
++  useEffect(() => {
++    const mine = () => own.current();
++    let set = resets.get(personId);
++    if (!set) resets.set(personId, (set = new Set()));
++    set.add(mine);
++    return () => {
++      set.delete(mine);
++      if (set.size === 0) resets.delete(personId);
++    };
++  }, [personId]);
++  return () => {
++    for (const r of resets.get(personId) ?? []) r();
++  };
++}
+diff --git a/src/main/frontend/features/roles/roles.slot.tsx b/src/main/frontend/features/roles/roles.slot.tsx
+index b9f768b7..70b6db77 100644
+--- a/src/main/frontend/features/roles/roles.slot.tsx
++++ b/src/main/frontend/features/roles/roles.slot.tsx
+@@ -8,7 +8,7 @@ import type { RoleEntry } from './useRoles';
+ 
+ /**
+  * The sheet's roles: each user name given a role, and the form that gives one. Any name not listed
+- * is a clerk. A role that is neither clerk nor steward is refused (400).
++ * is a clerk. A role that is not clerk, steward or viewer is refused (400); a viewer may set none (403).
+  */
+ function Roles({ sheetId, user }: { sheetId: string; user: string }) {
+   const roles = useRoles(sheetId);
+@@ -62,7 +62,7 @@ function Roles({ sheetId, user }: { sheetId: string; user: string }) {
+         </button>
+         {save.isError && (
+           <p role="alert" data-testid="role-form-error">
+-            A role needs a user name and is either {ROLES.join(' or ')}.
++            A role needs a user name and is one of {ROLES.join(', ')}; a viewer may not set roles.
+           </p>
+         )}
+       </form>
+diff --git a/src/main/frontend/features/roles/useRoles.ts b/src/main/frontend/features/roles/useRoles.ts
+index 8c6409fd..3650106e 100644
+--- a/src/main/frontend/features/roles/useRoles.ts
++++ b/src/main/frontend/features/roles/useRoles.ts
+@@ -1,10 +1,10 @@
+ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ 
+-/** A user name's role on the sheet; a name with none listed is a clerk. */
+-export type RoleEntry = { user: string; role: 'clerk' | 'steward' };
++/** A user name's role on the sheet; a name with none listed is a clerk. A viewer sees everything and may change nothing. */
++export type RoleEntry = { user: string; role: 'clerk' | 'steward' | 'viewer' };
+ 
+-export const ROLES = ['clerk', 'steward'] as const;
++export const ROLES = ['clerk', 'steward', 'viewer'] as const;
+ 
+ export const rolesKey = (sheetId: string) => ['sheet', sheetId, 'roles'] as const;
+ 
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index 51db730f..7b3a9db5 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -3,13 +3,14 @@ import { postJson } from '../../api/http';
+ import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
+ import { claimsKey } from '../claims/useClaims';
+ import type { Person } from '../people/usePeople';
++import { useRowAction } from '../people/useRowAction';
+ import { statementsKey, useStatements } from './useStatements';
+ 
+ /**
+  * A person's statements: how many, the last one's due-total and date, and the button that takes
+  * one. Taking one binds their counting claims to the figures they show then, so the claims are
+  * re-read with the statements. A refused statement shows the person's error, which goes as soon as
+- * the next statement is taken.
++ * the next action on the row is taken.
+  */
+ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+   const summary = useStatements(sheetId).data?.find((s) => s.personId === person.id);
+@@ -23,6 +24,7 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
+         queryClient.invalidateQueries({ queryKey: statementsKey(sheetId) }),
+       ]),
+   });
++  const taken = useRowAction(person.id, take.reset);
+ 
+   return (
+     <>
+@@ -35,7 +37,7 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
+           data-testid="person-statement"
+           disabled={take.isPending}
+           onClick={() => {
+-            take.reset();
++            taken();
+             take.mutate();
+           }}
+         >
+diff --git a/src/main/java/net/officefloor/hq/app/claim/BulkOpenService.java b/src/main/java/net/officefloor/hq/app/claim/BulkOpenService.java
+index 2782807f..0322e230 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/BulkOpenService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/BulkOpenService.java
+@@ -7,6 +7,7 @@ import java.util.Map;
+ import java.util.Set;
+ import net.officefloor.hq.app.period.ClosedPeriodException;
+ import net.officefloor.hq.app.person.PersonRepository;
++import net.officefloor.hq.app.role.RoleService;
+ import org.springframework.stereotype.Service;
+ 
+ /**
+@@ -24,8 +25,11 @@ public class BulkOpenService {
+     private final ClaimService claimService;
+     private final ClaimRepository claims;
+     private final PersonRepository people;
++    private final RoleService roles;
+ 
+-    public BulkOpenService(ClaimService claimService, ClaimRepository claims, PersonRepository people) {
++    public BulkOpenService(ClaimService claimService, ClaimRepository claims, PersonRepository people,
++                           RoleService roles) {
++        this.roles = roles;
+         this.claimService = claimService;
+         this.claims = claims;
+         this.people = people;
+@@ -33,6 +37,9 @@ public class BulkOpenService {
+ 
+     public Result open(String sheetId, String user, Collection<Long> ids) {
+         Set<Long> selected = Set.copyOf(ids);
++        if (roles.isViewer(sheetId, user)) {
++            return new Result(0, selected.size()); // a viewer changes nothing: every one refused
++        }
+         List<Long> ordered = inListOrder(sheetId, selected);
+         int opened = 0;
+         int refused = selected.size() - ordered.size(); // selected ids not on this sheet
+diff --git a/src/main/java/net/officefloor/hq/app/claim/BulkSettleService.java b/src/main/java/net/officefloor/hq/app/claim/BulkSettleService.java
+index 2426d2cb..12da4fe5 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/BulkSettleService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/BulkSettleService.java
+@@ -5,6 +5,7 @@ import java.util.List;
+ import java.util.Set;
+ import net.officefloor.hq.app.period.ClosedPeriodException;
+ import net.officefloor.hq.app.person.PersonNotFoundException;
++import net.officefloor.hq.app.role.RoleService;
+ import org.springframework.stereotype.Service;
+ 
+ /**
+@@ -22,14 +23,19 @@ public class BulkSettleService {
+ 
+     private final ClaimService claimService;
+     private final BulkOpenService bulkOpen;
++    private final RoleService roles;
+ 
+-    public BulkSettleService(ClaimService claimService, BulkOpenService bulkOpen) {
++    public BulkSettleService(ClaimService claimService, BulkOpenService bulkOpen, RoleService roles) {
++        this.roles = roles;
+         this.claimService = claimService;
+         this.bulkOpen = bulkOpen;
+     }
+ 
+     public Result settle(String sheetId, String user, Collection<Long> ids) {
+         Set<Long> selected = Set.copyOf(ids);
++        if (roles.isViewer(sheetId, user)) {
++            return new Result(0, selected.size()); // a viewer changes nothing: every one refused
++        }
+         List<Long> ordered = bulkOpen.inListOrder(sheetId, selected);
+         int settled = 0;
+         int refused = selected.size() - ordered.size(); // selected ids not on this sheet
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index ef702b37..2b279190 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.claim;
+ 
++import net.officefloor.hq.app.role.RoleService;
+ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.Digits;
+ import jakarta.validation.constraints.NotBlank;
+@@ -81,7 +82,10 @@ public class ClaimController {
+     private final BulkOpenService bulkOpen;
+     private final BulkSettleService bulkSettle;
+ 
+-    public ClaimController(ClaimService service, BulkOpenService bulkOpen, BulkSettleService bulkSettle) {
++    private final RoleService roles;
++
++    public ClaimController(ClaimService service, BulkOpenService bulkOpen, BulkSettleService bulkSettle, RoleService roles) {
++        this.roles = roles;
+         this.service = service;
+         this.bulkOpen = bulkOpen;
+         this.bulkSettle = bulkSettle;
+@@ -133,6 +137,7 @@ public class ClaimController {
+     @ResponseStatus(HttpStatus.CREATED)
+     public ClaimView add(@PathVariable String sheetId, @PathVariable Long personId,
+                          @Valid @RequestBody ClaimForm form) {
++        roles.requireEditor(sheetId, form.user());
+         return view(service.add(sheetId, form.user(), personId, form.amount(), form.date(), form.note(),
+                 form.corrects()));
+     }
+@@ -141,6 +146,7 @@ public class ClaimController {
+     @PutMapping("/claims/{id}")
+     public ClaimView edit(@PathVariable String sheetId, @PathVariable Long id,
+                           @Valid @RequestBody ClaimForm form) {
++        roles.requireEditor(sheetId, form.user());
+         return view(service.edit(sheetId, form.user(), id, form.amount(), form.date(), form.note(),
+                 form.corrects()));
+     }
+@@ -148,6 +154,7 @@ public class ClaimController {
+     /** Opens a DRAFT claim; any other status is refused (409). */
+     @PostMapping("/claims/{id}/open")
+     public ClaimView open(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
++        roles.requireEditor(sheetId, form.user());
+         return view(service.changeStatus(sheetId, form.user(), id, ClaimStatus.OPEN));
+     }
+ 
+@@ -157,24 +164,28 @@ public class ClaimController {
+      */
+     @PostMapping("/claims/{id}/settle")
+     public ClaimView settle(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
++        roles.requireEditor(sheetId, form.user());
+         return view(service.changeStatus(sheetId, form.user(), id, ClaimStatus.SETTLED));
+     }
+ 
+     /** A steward re-settles a SETTLED claim at its figure today; refused to anyone else (403), or when not SETTLED or in a closed period (409). */
+     @PostMapping("/claims/{id}/resettle")
+     public ClaimView resettle(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
++        roles.requireEditor(sheetId, form.user());
+         return view(service.resettle(sheetId, form.user(), id));
+     }
+ 
+     /** A steward approves a PENDING claim (SETTLED); refused to a clerk or its opener (403), or when not PENDING (409). */
+     @PostMapping("/claims/{id}/approve")
+     public ClaimView approve(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
++        roles.requireEditor(sheetId, form.user());
+         return view(service.approve(sheetId, form.user(), id));
+     }
+ 
+     /** A steward rejects a PENDING claim with a reason (back to OPEN); refused to a clerk (403), or when not PENDING (409). */
+     @PostMapping("/claims/{id}/reject")
+     public ClaimView reject(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody RejectForm form) {
++        roles.requireEditor(sheetId, form.user());
+         return view(service.reject(sheetId, form.user(), id, form.reason()));
+     }
+ 
+@@ -184,24 +195,28 @@ public class ClaimController {
+      */
+     @PostMapping("/claims/{id}/reassign")
+     public ClaimView reassign(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody ReassignForm form) {
++        roles.requireEditor(sheetId, form.user());
+         return view(service.reassign(sheetId, form.user(), id, form.personId()));
+     }
+ 
+     /** Defers an OPEN claim until a date after the sheet's today; refused (409) otherwise, or in a closed period. */
+     @PostMapping("/claims/{id}/defer")
+     public ClaimView defer(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody DeferForm form) {
++        roles.requireEditor(sheetId, form.user());
+         return view(service.defer(sheetId, form.user(), id, form.until()));
+     }
+ 
+     /** Raises a claim's proofs count by one; refused (409) for a SETTLED or VOID claim, or in a closed period. */
+     @PostMapping("/claims/{id}/proof")
+     public ClaimView addProof(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
++        roles.requireEditor(sheetId, form.user());
+         return view(service.addProof(sheetId, form.user(), id));
+     }
+ 
+     /** Voids a DRAFT, OPEN or PENDING claim; a SETTLED or VOID one is refused (409). */
+     @PostMapping("/claims/{id}/void")
+     public ClaimView voidClaim(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
++        roles.requireEditor(sheetId, form.user());
+         return view(service.changeStatus(sheetId, form.user(), id, ClaimStatus.VOID));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/paste/PasteClaimsController.java b/src/main/java/net/officefloor/hq/app/paste/PasteClaimsController.java
+index de8ae30d..773444d6 100644
+--- a/src/main/java/net/officefloor/hq/app/paste/PasteClaimsController.java
++++ b/src/main/java/net/officefloor/hq/app/paste/PasteClaimsController.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.paste;
+ 
++import net.officefloor.hq.app.role.RoleService;
+ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.NotNull;
+@@ -25,13 +26,17 @@ public class PasteClaimsController {
+ 
+     private final PasteClaimsService service;
+ 
+-    public PasteClaimsController(PasteClaimsService service) {
++    private final RoleService roles;
++
++    public PasteClaimsController(PasteClaimsService service, RoleService roles) {
++        this.roles = roles;
+         this.service = service;
+     }
+ 
+     @PostMapping
+     @ResponseStatus(HttpStatus.CREATED)
+     public Result paste(@PathVariable String sheetId, @Valid @RequestBody PasteForm form) {
++        roles.requireEditor(sheetId, form.user());
+         return new Result(service.paste(sheetId, form.user(), form.text()).size());
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/patron/PatronController.java b/src/main/java/net/officefloor/hq/app/patron/PatronController.java
+index c1280994..f4268c72 100644
+--- a/src/main/java/net/officefloor/hq/app/patron/PatronController.java
++++ b/src/main/java/net/officefloor/hq/app/patron/PatronController.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.patron;
+ 
++import net.officefloor.hq.app.role.RoleService;
+ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.NotNull;
+@@ -33,7 +34,10 @@ public class PatronController {
+ 
+     private final PatronService service;
+ 
+-    public PatronController(PatronService service) {
++    private final RoleService roles;
++
++    public PatronController(PatronService service, RoleService roles) {
++        this.roles = roles;
+         this.service = service;
+     }
+ 
+@@ -46,6 +50,7 @@ public class PatronController {
+     @ResponseStatus(HttpStatus.CREATED)
+     public PatronView add(@PathVariable String sheetId, @PathVariable Long personId,
+                           @Valid @RequestBody PatronForm form) {
++        roles.requireEditor(sheetId, form.user());
+         return PatronView.of(service.add(sheetId, form.user(), personId, form.patronId()));
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodController.java b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+index 10160650..0fcccad8 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodController.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.period;
+ 
++import net.officefloor.hq.app.role.RoleService;
+ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.NotNull;
+@@ -53,7 +54,10 @@ public class PeriodController {
+ 
+     private final PeriodService service;
+ 
+-    public PeriodController(PeriodService service) {
++    private final RoleService roles;
++
++    public PeriodController(PeriodService service, RoleService roles) {
++        this.roles = roles;
+         this.service = service;
+     }
+ 
+@@ -65,18 +69,21 @@ public class PeriodController {
+     @PostMapping
+     @ResponseStatus(HttpStatus.CREATED)
+     public PeriodView add(@PathVariable String sheetId, @Valid @RequestBody PeriodForm form) {
++        roles.requireEditor(sheetId, form.user());
+         return PeriodView.of(service.add(sheetId, form.user(), form.name(), form.from(), form.to()));
+     }
+ 
+     /** Closes a period, fixing its due-total; closing a closed one is refused (409). */
+     @PostMapping("/{id}/close")
+     public PeriodView close(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody CloseForm form) {
++        roles.requireEditor(sheetId, form.user());
+         return PeriodView.of(service.close(sheetId, form.user(), id));
+     }
+ 
+     /** Reopens a closed period (stewards only, else 403), making its due-total live again; reopening an open one is refused (409). */
+     @PostMapping("/{id}/reopen")
+     public PeriodView reopen(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody CloseForm form) {
++        roles.requireEditor(sheetId, form.user());
+         return PeriodView.of(service.reopen(sheetId, form.user(), id));
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 119e885e..b6dd62b6 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.person;
+ 
++import net.officefloor.hq.app.role.RoleService;
+ import jakarta.persistence.OptimisticLockException;
+ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.NotBlank;
+@@ -68,7 +69,10 @@ public class PersonController {
+     private final PersonService service;
+     private final SheetService sheets;
+ 
+-    public PersonController(PersonService service, SheetService sheets) {
++    private final RoleService roles;
++
++    public PersonController(PersonService service, SheetService sheets, RoleService roles) {
++        this.roles = roles;
+         this.service = service;
+         this.sheets = sheets;
+     }
+@@ -87,12 +91,14 @@ public class PersonController {
+     @PostMapping
+     @ResponseStatus(HttpStatus.CREATED)
+     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonForm form) {
++        roles.requireEditor(sheetId, form.user());
+         return view(sheetId, service.add(sheetId, form.user(), form.name(), form.grade()));
+     }
+ 
+     @PutMapping("/{id}")
+     public PersonView edit(@PathVariable String sheetId, @PathVariable Long id,
+                            @Valid @RequestBody PersonForm form) {
++        roles.requireEditor(sheetId, form.user());
+         return view(sheetId, service.edit(sheetId, form.user(), id, form.version(), form.name(), form.grade(),
+                 form.gradeFrom()));
+     }
+@@ -100,6 +106,7 @@ public class PersonController {
+     @PostMapping("/{id}/retire")
+     public PersonView retire(@PathVariable String sheetId, @PathVariable Long id,
+                              @Valid @RequestBody RetireForm form) {
++        roles.requireEditor(sheetId, form.user());
+         return view(sheetId, service.retire(sheetId, form.user(), id, form.date()));
+     }
+ 
+@@ -112,6 +119,7 @@ public class PersonController {
+     /** Adds a hold to the person; one ending before it starts is refused (400). */
+     @PostMapping("/{id}/hold")
+     public PersonView hold(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody HoldForm form) {
++        roles.requireEditor(sheetId, form.user());
+         return view(sheetId, service.hold(sheetId, form.user(), id, form.from(), form.to()));
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/quickadd/QuickAddController.java b/src/main/java/net/officefloor/hq/app/quickadd/QuickAddController.java
+index 254d1c9f..d1341dcb 100644
+--- a/src/main/java/net/officefloor/hq/app/quickadd/QuickAddController.java
++++ b/src/main/java/net/officefloor/hq/app/quickadd/QuickAddController.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.quickadd;
+ 
++import net.officefloor.hq.app.role.RoleService;
+ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.DecimalMin;
+ import jakarta.validation.constraints.Digits;
+@@ -37,7 +38,10 @@ public class QuickAddController {
+     private final QuickAddService service;
+     private final ClaimService claims;
+ 
+-    public QuickAddController(QuickAddService service, ClaimService claims) {
++    private final RoleService roles;
++
++    public QuickAddController(QuickAddService service, ClaimService claims, RoleService roles) {
++        this.roles = roles;
+         this.service = service;
+         this.claims = claims;
+     }
+@@ -45,6 +49,7 @@ public class QuickAddController {
+     @PostMapping
+     @ResponseStatus(HttpStatus.CREATED)
+     public ClaimView add(@PathVariable String sheetId, @Valid @RequestBody QuickAddForm form) {
++        roles.requireEditor(sheetId, form.user());
+         // A quick-added claim is never a correction: it rounds by its own date.
+         var claim = service.add(sheetId, form.user(), form.name(), form.amount());
+         return ClaimView.of(claim, claim.getDate(),
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateController.java b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+index cf4e54e3..c7ab7ec2 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateController.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.rate;
+ 
++import net.officefloor.hq.app.role.RoleService;
+ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.DecimalMin;
+ import jakarta.validation.constraints.Digits;
+@@ -48,7 +49,10 @@ public class RateController {
+ 
+     private final RateService service;
+ 
+-    public RateController(RateService service) {
++    private final RoleService roles;
++
++    public RateController(RateService service, RoleService roles) {
++        this.roles = roles;
+         this.service = service;
+     }
+ 
+@@ -61,6 +65,7 @@ public class RateController {
+     public RateView set(@PathVariable String sheetId,
+                         @PathVariable String grade,
+                         @Valid @RequestBody RateForm form) {
++        roles.requireEditor(sheetId, form.user());
+         if (!grade.matches("[ABC]")) {
+             throw new UnknownGradeException(grade);
+         }
+diff --git a/src/main/java/net/officefloor/hq/app/role/Role.java b/src/main/java/net/officefloor/hq/app/role/Role.java
+index e5836117..e1992829 100644
+--- a/src/main/java/net/officefloor/hq/app/role/Role.java
++++ b/src/main/java/net/officefloor/hq/app/role/Role.java
+@@ -1,8 +1,9 @@
+ package net.officefloor.hq.app.role;
+ 
+-/** A user's role on a sheet: a clerk (the default for any name) or a steward. */
++/** A user's role on a sheet: a clerk (the default for any name), a steward, or a viewer
++ * (who sees everything and may change nothing). */
+ public enum Role {
+-    CLERK, STEWARD;
++    CLERK, STEWARD, VIEWER;
+ 
+     /** The role as it is stored and shown: lower case. */
+     public String code() {
+diff --git a/src/main/java/net/officefloor/hq/app/role/RoleController.java b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+index bf8f0619..d8e88d1c 100644
+--- a/src/main/java/net/officefloor/hq/app/role/RoleController.java
++++ b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+@@ -16,12 +16,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
+ import org.springframework.web.bind.annotation.ResponseStatus;
+ import org.springframework.web.bind.annotation.RestController;
+ 
+-/** The sheet's roles: list them, and set a user name's role (clerk or steward). */
++/** The sheet's roles: list them, and set a user name's role (clerk, steward or viewer). */
+ @RestController
+ @RequestMapping("/api/sheets/{sheetId}/roles")
+ public class RoleController {
+ 
+-    /** A role as the form submits it: the user name and the role (clerk or steward, else 400). */
++    /** A role as the form submits it: the user name and the role (clerk, steward or viewer, else 400). */
+     public record RoleForm(
+             @NotBlank @Size(max = 100) String name,
+             @NotNull String role,
+@@ -50,6 +50,7 @@ public class RoleController {
+         if (role == null) {
+             throw new UnknownRoleException(form.role());
+         }
++        service.requireEditor(sheetId, form.user());
+         return RoleView.of(service.set(sheetId, form.user(), form.name(), role));
+     }
+ 
+@@ -61,7 +62,7 @@ public class RoleController {
+     @ResponseStatus(HttpStatus.BAD_REQUEST)
+     static class UnknownRoleException extends RuntimeException {
+         UnknownRoleException(String role) {
+-            super("No role " + role + ": a role is clerk or steward");
++            super("No role " + role + ": a role is clerk, steward or viewer");
+         }
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/role/RoleService.java b/src/main/java/net/officefloor/hq/app/role/RoleService.java
+index 32660728..44b5fc58 100644
+--- a/src/main/java/net/officefloor/hq/app/role/RoleService.java
++++ b/src/main/java/net/officefloor/hq/app/role/RoleService.java
+@@ -59,4 +59,18 @@ public class RoleService {
+             throw new PermissionDeniedException("A " + role.code() + " may not " + action + " on sheet " + sheetId);
+         }
+     }
++
++    /** Whether the name is a viewer on the sheet: one who may change nothing. */
++    @Transactional(readOnly = true)
++    public boolean isViewer(String sheetId, String user) {
++        return user != null && roleOf(sheetId, user) == Role.VIEWER;
++    }
++
++    /** Refuses (403) any change by a viewer: a viewer sees every screen and may change nothing. */
++    @Transactional(readOnly = true)
++    public void requireEditor(String sheetId, String user) {
++        if (isViewer(sheetId, user)) {
++            throw new PermissionDeniedException("A viewer may not change sheet " + sheetId);
++        }
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/setting/SettingController.java b/src/main/java/net/officefloor/hq/app/setting/SettingController.java
+index 41116ea1..0a3afda2 100644
+--- a/src/main/java/net/officefloor/hq/app/setting/SettingController.java
++++ b/src/main/java/net/officefloor/hq/app/setting/SettingController.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.setting;
+ 
++import net.officefloor.hq.app.role.RoleService;
+ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.AssertTrue;
+ import jakarta.validation.constraints.DecimalMin;
+@@ -199,7 +200,10 @@ public class SettingController {
+ 
+     private final SettingService service;
+ 
+-    public SettingController(SettingService service) {
++    private final RoleService roles;
++
++    public SettingController(SettingService service, RoleService roles) {
++        this.roles = roles;
+         this.service = service;
+     }
+ 
+@@ -210,6 +214,7 @@ public class SettingController {
+ 
+     @PutMapping
+     public SettingsView save(@PathVariable String sheetId, @Valid @RequestBody SettingsForm form) {
++        roles.requireEditor(sheetId, form.user());
+         Set<String> keys = form.saved();
+         return SettingsView.of(service.save(sheetId, form.user(), new SettingService.SettingsChange(
+                 keys.contains(CLERK_LIMIT), form.clerkLimit(), keys.contains(FLOOR), form.floor(),
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index 2d0b3efc..a2946dc3 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.sheet;
+ 
++import net.officefloor.hq.app.role.RoleService;
+ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.NotNull;
+@@ -33,7 +34,10 @@ public class SheetController {
+ 
+     private final SheetService service;
+ 
+-    public SheetController(SheetService service) {
++    private final RoleService roles;
++
++    public SheetController(SheetService service, RoleService roles) {
++        this.roles = roles;
+         this.service = service;
+     }
+ 
+@@ -49,6 +53,7 @@ public class SheetController {
+ 
+     @PutMapping("/{id}/today")
+     public SheetView setToday(@PathVariable String id, @Valid @RequestBody SetToday request) {
++        roles.requireEditor(id, request.user());
+         return SheetView.of(service.setToday(id, request.user().trim(), request.today()));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementController.java b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+index 3c0aeaa1..2927f93c 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementController.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.statement;
+ 
++import net.officefloor.hq.app.role.RoleService;
+ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.Size;
+@@ -40,7 +41,10 @@ public class StatementController {
+ 
+     private final StatementService service;
+ 
+-    public StatementController(StatementService service) {
++    private final RoleService roles;
++
++    public StatementController(StatementService service, RoleService roles) {
++        this.roles = roles;
+         this.service = service;
+     }
+ 
+@@ -53,6 +57,7 @@ public class StatementController {
+     @ResponseStatus(HttpStatus.CREATED)
+     public StatementView take(@PathVariable String sheetId, @PathVariable Long personId,
+                               @Valid @RequestBody StatementForm form) {
++        roles.requireEditor(sheetId, form.user());
+         return StatementView.of(service.take(sheetId, form.user(), personId));
+     }
+ }
+diff --git a/src/main/resources/db/migration/V40__role_viewer.sql b/src/main/resources/db/migration/V40__role_viewer.sql
+new file mode 100644
+index 00000000..82a3f2a5
+--- /dev/null
++++ b/src/main/resources/db/migration/V40__role_viewer.sql
+@@ -0,0 +1,12 @@
++-- A third role, viewer: sees everything and may change nothing. The role check is widened by
++-- rebuilding the table (the V18 check constraint is unnamed).
++CREATE TABLE sheet_role_v40 (
++    id        BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id  VARCHAR(100) NOT NULL REFERENCES sheet (id),
++    user_name VARCHAR(100) NOT NULL,
++    role      VARCHAR(20)  NOT NULL CHECK (role IN ('clerk', 'steward', 'viewer')),
++    CONSTRAINT sheet_role_user_uniq UNIQUE (sheet_id, user_name)
++);
++INSERT INTO sheet_role_v40 (sheet_id, user_name, role) SELECT sheet_id, user_name, role FROM sheet_role;
++DROP TABLE sheet_role;
++ALTER TABLE sheet_role_v40 RENAME TO sheet_role;
