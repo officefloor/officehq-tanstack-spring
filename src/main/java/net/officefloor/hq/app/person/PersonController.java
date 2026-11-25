@@ -76,9 +76,11 @@ public class PersonController {
 
     private final RoleService roles;
     private final BulkGradeService bulkGrade;
+    private final MergeService merges;
 
     public PersonController(PersonService service, SheetService sheets, RoleService roles,
-                            BulkGradeService bulkGrade) {
+                            BulkGradeService bulkGrade, MergeService merges) {
+        this.merges = merges;
         this.roles = roles;
         this.bulkGrade = bulkGrade;
         this.service = service;
@@ -152,6 +154,19 @@ public class PersonController {
                                @Valid @RequestBody AliasForm form) {
         roles.requireEditor(sheetId, form.user());
         return view(sheetId, service.addAlias(sheetId, form.user(), id, form.alias()));
+    }
+
+    /** The person to merge this one into. */
+    public record MergeForm(@NotNull Long intoId, @NotBlank @Size(max = 100) String user) {}
+
+    /**
+     * A steward merges the person into another: the other, as it stands after the merge. Refused (403)
+     * to anyone else, and (409) into the same person or when either is retired.
+     */
+    @PostMapping("/{id}/merge")
+    public PersonView merge(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody MergeForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return view(sheetId, merges.merge(sheetId, form.user(), id, form.intoId()));
     }
 
     /** A save that lost a race for a name to another user is refused like any duplicate name. */

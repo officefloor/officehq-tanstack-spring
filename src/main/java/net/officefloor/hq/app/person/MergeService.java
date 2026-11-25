@@ -1,0 +1,144 @@
+package net.officefloor.hq.app.person;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.patron.Patron;
+import net.officefloor.hq.app.patron.PatronRepository;
+import net.officefloor.hq.app.pool.Pool;
+import net.officefloor.hq.app.pool.PoolMember;
+import net.officefloor.hq.app.pool.PoolRepository;
+import net.officefloor.hq.app.role.PermissionDeniedException;
+import net.officefloor.hq.app.role.Role;
+import net.officefloor.hq.app.role.RoleService;
+import net.officefloor.hq.app.rollup.RollupService;
+import net.officefloor.hq.app.statement.StatementRepository;
+import net.officefloor.hq.app.watch.WatchRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * A steward merges one person into another: the merged person's claims, names, patrons and pool
+ * memberships go to the other, and the merged person leaves the sheet.
+ */
+@Service
+public class MergeService {
+
+    private final PersonRepository people;
+    private final ClaimRepository claims;
+    private final PatronRepository patrons;
+    private final PoolRepository pools;
+    private final StatementRepository statements;
+    private final WatchRepository watches;
+    private final RoleService roles;
+    private final RollupService rollup;
+    private final Audit audit;
+
+    public MergeService(PersonRepository people, ClaimRepository claims, PatronRepository patrons,
+                        PoolRepository pools, StatementRepository statements, WatchRepository watches,
+                        RoleService roles, RollupService rollup, Audit audit) {
+        this.people = people;
+        this.claims = claims;
+        this.patrons = patrons;
+        this.pools = pools;
+        this.statements = statements;
+        this.watches = watches;
+        this.roles = roles;
+        this.rollup = rollup;
+        this.audit = audit;
+    }
+
+    /**
+     * Merges person {@code id} into person {@code intoId}. The merged person's claims move to the
+     * other (numbers and dates kept, listed after the other's claims in the order they were added,
+     * each losing any figure a statement bound); their name and aliases become the other's aliases;
+     * their patrons are added to the other's (not the other themselves, no repeats), and anyone naming
+     * them as patron names the other instead (no repeats); their pool memberships move to the other
+     * (shares added when the other is already a member). Their statements, holds, watchers and
+     * contact are dropped, and they leave the sheet. Refused (403) to anyone but a steward, and (409)
+     * for a merge of a person into themselves or when either of them is retired.
+     */
+    @Transactional
+    public Person merge(String sheetId, String user, Long id, Long intoId) {
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        String by = user.strip();
+        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
+            throw new PermissionDeniedException(by + " is not a steward: only a steward may merge people");
+        }
+        Person from = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+        Person into = people.findByIdAndSheetId(intoId, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, intoId));
+        if (from.getId().equals(into.getId())) {
+            throw new BadMergeException(from.getName() + " cannot be merged into themselves");
+        }
+        if (from.isRetired() || into.isRetired()) {
+            throw new BadMergeException("A retired person cannot be merged, nor merged into");
+        }
+
+        // Claims: in the order they were added, each listed as the other's newest.
+        for (Claim c : claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, from.getId())) {
+            c.moveTo(into.getId(), claims.nextListed());
+            c.unbind();
+        }
+
+        // Names: the merged name and aliases become the other's aliases.
+        into.addAlias(from.getName());
+        from.getAliases().forEach(into::addAlias);
+
+        // Patrons: the merged person's go to the other; naming the merged person names the other.
+        List<Patron> all = patrons.findBySheetIdOrderByIdAsc(sheetId);
+        Set<List<Long>> kept = new HashSet<>();
+        List<Patron> involved = new ArrayList<>();
+        for (Patron p : all) {
+            if (p.getPersonId().equals(from.getId()) || p.getPatronId().equals(from.getId())) {
+                involved.add(p);
+            } else {
+                kept.add(List.of(p.getPersonId(), p.getPatronId()));
+            }
+        }
+        patrons.deleteAll(involved);
+        patrons.flush();
+        for (Patron p : involved) {
+            Long person = p.getPersonId().equals(from.getId()) ? into.getId() : p.getPersonId();
+            Long patron = p.getPatronId().equals(from.getId()) ? into.getId() : p.getPatronId();
+            if (!person.equals(patron) && kept.add(List.of(person, patron))) {
+                patrons.save(new Patron(sheetId, person, patron));
+            }
+        }
+
+        // Pools: the memberships move to the other, shares added where they are already a member.
+        for (Pool pool : pools.findBySheetIdOrderByIdAsc(sheetId)) {
+            PoolMember merged = null;
+            PoolMember other = null;
+            for (PoolMember m : pool.getMembers()) {
+                if (m.getPersonId().equals(from.getId())) merged = m;
+                if (m.getPersonId().equals(into.getId())) other = m;
+            }
+            if (merged == null) continue;
+            if (other != null) {
+                other.addShare(merged.getShare());
+                pool.getMembers().remove(merged);
+            } else {
+                merged.moveTo(into.getId());
+            }
+        }
+
+        // Statements and watchers are dropped; holds, aliases, grades and contact go with the person.
+        statements.deleteAll(statements.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .filter(s -> s.getPersonId().equals(from.getId())).toList());
+        watches.deleteAll(watches.findByPersonIdOrderByIdAsc(from.getId()));
+        people.flush();
+        people.delete(from);
+        people.flush();
+
+        audit.recordOnCommit("PERSON_MERGED sheet=" + sheetId + " by=" + by
+                + " from=" + from.getName() + " into=" + into.getName());
+        rollup.recordChanges(sheetId, user, before);
+        return into;
+    }
+}
