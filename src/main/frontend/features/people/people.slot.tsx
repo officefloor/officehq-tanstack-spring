@@ -17,6 +17,7 @@ import type { Crew } from '../crews/crews';
 import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkRedateClaims, bulkSettleClaims, bulkVoidClaims, cappedCents, claimDueCents, claimed, claimsKey, tagsKey, overdue, pasteClaims, personDueCents, quickAddClaim, personScore, settledOpenCents, shareMovesOf, useClaims } from '../claims/claims';
 import type { BulkOpenResult, BulkReassignResult, BulkRedateResult, BulkSettleResult, BulkVoidResult, PasteResult, QuickAddInput } from '../claims/claims';
 import { timelineLines } from './timeline';
+import { statusCounts } from '../claims/totals';
 import { PersonClaims } from '../claims/PersonClaims';
 import { useVoidReasons } from '../voidreasons/voidreasons';
 import { PersonPlans } from '../plans/PersonPlans';
@@ -450,6 +451,8 @@ function People({ sheetId }: { sheetId: string }) {
             <th>Aged 0–30</th>
             <th>Aged 31–60</th>
             <th>Aged 61+</th>
+            <th>Open claims</th>
+            <th>Settled claims</th>
             {shows('overdue-count') && <th>Overdue</th>}
             {shows('overdue-total') && <th>Overdue total</th>}
             {shows('retired') && <th>Retired</th>}
@@ -478,6 +481,8 @@ function People({ sheetId }: { sheetId: string }) {
             const moves = shareMovesOf(liveClaims(claims.data ?? [], people.data ?? [], today), people.data ?? [], rates, floor, lateTerms);
             return sortedPeople((people.data ?? []).filter((p) => (showRetired || !p.retired) && listed(p))).map((p) => {
             const own = (claims.data ?? []).filter((c) => c.personId === p.id);
+            // The person's claims per status, counted as the header counts the sheet's.
+            const byStatus = statusCounts(own);
             // A hold takes nothing out of the person's totals.
             const live = liveClaims(own, [p], today);
             // The due-total is the sum of the counted claims' rounded figures (see personDueCents).
@@ -530,6 +535,8 @@ function People({ sheetId }: { sheetId: string }) {
               <td data-testid="person-aged-0-30"><Fig v={fromCents(aged[0])} /></td>
               <td data-testid="person-aged-31-60"><Fig v={fromCents(aged[1])} /></td>
               <td data-testid="person-aged-61"><Fig v={fromCents(aged[2])} /></td>
+              <td data-testid="person-claims-OPEN-count">{byStatus.OPEN}</td>
+              <td data-testid="person-claims-SETTLED-count">{byStatus.SETTLED}</td>
               {shows('overdue-count') && <td data-testid="person-overdue-count">{late.count}</td>}
               {shows('overdue-total') && <td data-testid="person-overdue-total"><Fig v={fromCents(late.cents)} /></td>}
               {shows('retired') && <td data-testid="person-retired">{p.retired ? 'yes' : 'no'}</td>}
