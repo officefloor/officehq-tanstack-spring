@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import type { Person } from '../people/usePeople';
-import { heldOn } from '../people/usePeople';
+import { heldOn, retiredOn } from '../people/usePeople';
 
 /**
  * Where a claim is in its life: DRAFT -> OPEN -> SETTLED, and DRAFT, OPEN or PENDING -> VOID (and SETTLED -> VOID by a steward within 7 days of settling). A clerk
@@ -88,13 +88,14 @@ export function fixedFigure(claim: Claim): string | null {
 /**
  * Only OPEN, PENDING and SETTLED claims count toward claimed, due-total and every total; an open
  * claim not bound by a statement and dated within one of its person's holds does not, nor does one
- * deferred past the sheet's `today`.
+ * deferred past the sheet's `today`; nor, from the day its person's retirement date is reached
+ * (`today` on or after it), does any of their open claims not bound by a statement.
  */
-export function counts(claim: Claim, person: Pick<Person, 'holds'> | undefined, today: string | undefined): boolean {
+export function counts(claim: Claim, person: Pick<Person, 'holds' | 'retiredFrom'> | undefined, today: string | undefined): boolean {
   if (claim.status === 'SETTLED') return true;
   if (!isOpen(claim)) return false;
   if (deferredOn(claim, today)) return false;
-  return isBound(claim) || person === undefined || !heldOn(person, claim.date);
+  return isBound(claim) || person === undefined || !(heldOn(person, claim.date) || retiredOn(person, today));
 }
 
 /** A claim's due-by: fixed when it was created (later changes to the terms or its date leave it). */
@@ -134,7 +135,7 @@ function cents(amount: string): number {
  * The sum of the amounts of the claims that count (OPEN and SETTLED, less open ones within a hold
  * of their person and deferred ones), shown with two decimals.
  */
-export function claimedTotal(claims: Claim[], people: Map<number, Pick<Person, 'holds'>>, today: string | undefined): string {
+export function claimedTotal(claims: Claim[], people: Map<number, Pick<Person, 'holds' | 'retiredFrom'>>, today: string | undefined): string {
   const total = claims.filter((c) => counts(c, people.get(c.personId), today)).reduce((sum, c) => sum + cents(c.amount), 0);
   const abs = Math.abs(total);
   return `${total < 0 ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;

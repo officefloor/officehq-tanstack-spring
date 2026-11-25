@@ -19,6 +19,11 @@ export type Person = { id: number; name: string; grade: Grade; grades: DatedGrad
 /** One of a person's holds: from `from` to `to` (null: open-ended), both days included. */
 export type Hold = { from: string; to: string | null };
 
+/** Whether the person's retirement date has been reached on `today` (on or after it). */
+export function retiredOn(person: { retiredFrom: string | null }, today: string | undefined): boolean {
+  return person.retiredFrom !== null && today !== undefined && today >= person.retiredFrom;
+}
+
 /** Whether `date` falls within any of the person's holds. */
 export function heldOn(person: { holds: Hold[] }, date: string): boolean {
   return person.holds.some((h) => h.from <= date && (h.to === null || date <= h.to));

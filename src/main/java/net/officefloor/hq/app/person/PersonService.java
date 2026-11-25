@@ -87,10 +87,12 @@ public class PersonService {
 
     /**
      * Retires a person from a date (the sheet's today when none is given). From then on they count
-     * as retired, whatever the date; no claim dated after it can be added to them.
+     * as retired, whatever the date; no claim dated after it can be added to them. Once the sheet's
+     * today reaches it, their OPEN and PENDING claims not bound by a statement count in no live total.
      */
     @Transactional
     public Person retire(String sheetId, String user, Long id, LocalDate from) {
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
         LocalDate on = from != null ? from : sheets.today(sheetId);
@@ -98,6 +100,7 @@ public class PersonService {
         people.flush();
         audit.recordOnCommit("PERSON_RETIRED sheet=" + sheetId + " by=" + user.strip()
                 + " name=" + person.getName() + " from=" + on);
+        rollup.recordChanges(sheetId, user, before);
         return person;
     }
 

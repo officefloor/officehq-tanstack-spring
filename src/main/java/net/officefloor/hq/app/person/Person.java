@@ -113,6 +113,11 @@ public class Person {
 
     public boolean isRetired() { return retiredFrom != null; }
 
+    /** Whether the person's retirement date has been reached on {@code today} (on or after it). */
+    public boolean retiredOn(LocalDate today) {
+        return retiredFrom != null && today != null && !today.isBefore(retiredFrom);
+    }
+
     /** Whether the person has any hold at all. */
     public boolean isHeld() { return !holds.isEmpty(); }
 

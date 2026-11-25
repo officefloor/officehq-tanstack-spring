@@ -185,15 +185,16 @@ public class Claim {
 
     /**
      * Whether the claim would count, by the live rules, had it the status {@code as} (a status it
-     * had earlier, as its log records it); null (it did not exist yet) never counts. A hold excludes
-     * it only while it is open now as well.
+     * had earlier, as its log records it); null (it did not exist yet) never counts. A hold, or its
+     * person's retirement reached by {@code today}, excludes it only while it is open now as well.
      */
     public boolean countsAs(ClaimStatus as, Person person, LocalDate today) {
         if (as == null || !as.counts()) return false;
         if (as.isOpen() && deferredUntil != null && today != null && today.isBefore(deferredUntil)) return false;
         boolean bound = stated && as != ClaimStatus.PENDING;
         // A hold covers only a claim that is open now (and was then): one since settled or voided is not held.
-        return !(as.isOpen() && status.isOpen() && !bound && person.heldOn(date));
+        // So does a retirement reached by today: the person's open claims, unless bound, leave the live totals.
+        return !(as.isOpen() && status.isOpen() && !bound && (person.heldOn(date) || person.retiredOn(today)));
     }
 
     /** The numbers the claim gave up when re-dated into another period. */
