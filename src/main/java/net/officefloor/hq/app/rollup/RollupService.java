@@ -29,7 +29,9 @@ import org.springframework.transaction.annotation.Transactional;
  * so a change can audit the figures it moved: a change takes a {@link #snapshot} before it alters
  * anything and hands it to {@link #recordChanges} once done, which records (on commit) one ROLLUP
  * line per person whose figures moved, in the order they were added, then a TOTALS line when the
- * sheet's totals moved (its due-total and overdue-total trimmed: see {@link #trimmedSum}). The overdue-totals (the dues, late charge included, of each person's counting
+ * sheet's totals moved (its due-total and overdue-total trimmed: see {@link #trimmedSum}), then,
+ * when the sheet has an alert threshold, one ALERT line per person (in list order) whose due-total
+ * went from at or below it (or none) to above it. The overdue-totals (the dues, late charge included, of each person's counting
  * OPEN or PENDING claims past their due-by, uncapped) are among the figures: a change of today that
  * moves a claim into or out of overdue moves them.
  */
@@ -87,6 +89,16 @@ public class RollupService {
                 || !before.overdueTotal().equals(after.overdueTotal())) {
             audit.recordOnCommit("TOTALS" + prefix + " claimed-total=" + after.claimedTotal()
                     + " due-total=" + after.dueTotal() + " overdue-total=" + after.overdueTotal());
+        }
+        BigDecimal threshold = sheets.findById(sheetId).map(Sheet::getAlertThreshold).orElse(null);
+        if (threshold != null) {
+            for (Map.Entry<Long, Figures> e : after.people().entrySet()) {
+                Figures now = e.getValue();
+                Figures was = before.people().get(e.getKey());
+                if (above(now.dueTotal(), threshold) && (was == null || !above(was.dueTotal(), threshold))) {
+                    audit.recordOnCommit("ALERT" + prefix + " name=" + now.name() + " due-total=" + now.dueTotal());
+                }
+            }
         }
     }
 
@@ -178,6 +190,11 @@ public class RollupService {
         return rateToday || anyFixed || anyFigure ? sum : null;
     }
 
+
+    /** Whether a shown due-total (n/a: none) is above the threshold. */
+    private static boolean above(String dueTotal, BigDecimal threshold) {
+        return !"n/a".equals(dueTotal) && new BigDecimal(dueTotal).compareTo(threshold) > 0;
+    }
 
     private static BigDecimal money(BigDecimal value) {
         return value.setScale(2, RoundingMode.UNNECESSARY);

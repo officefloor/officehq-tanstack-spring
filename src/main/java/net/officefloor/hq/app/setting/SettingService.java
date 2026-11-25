@@ -119,6 +119,11 @@ public class SettingService {
             sheet.setPot(pot == null ? null : new BigDecimal(pot));
             audit.recordOnCommit(prefix + " key=pot value=" + (pot == null ? "" : pot));
         }
+        if (change.alertThreshold()) {
+            String threshold = money(change.alertThresholdValue());
+            sheet.setAlertThreshold(threshold == null ? null : new BigDecimal(threshold));
+            audit.recordOnCommit(prefix + " key=alert-threshold value=" + (threshold == null ? "" : threshold));
+        }
         if (change.parent()) {
             sheet.setParentId(change.parentValue());
             audit.recordOnCommit(prefix + " key=parent value=" + (change.parentValue() == null ? "" : change.parentValue()));
@@ -196,5 +201,6 @@ public class SettingService {
                                  Map<String, BigDecimal> gradeProofThreshold,
                                  boolean pot, BigDecimal potValue,
                                  boolean parent, String parentValue,
-                                 boolean fiscalStartMonth, Integer fiscalStartMonthValue) {}
+                                 boolean fiscalStartMonth, Integer fiscalStartMonthValue,
+                                 boolean alertThreshold, BigDecimal alertThresholdValue) {}
 }

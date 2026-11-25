@@ -41,6 +41,8 @@ export type Settings = {
   parent: string | null;
   /** The fiscal year's start month, 1 to 12 (1 unless set). */
   fiscalStartMonth: number;
+  /** The alert threshold, a two-decimal string: a person whose due-total rises above it is alerted; null: off. */
+  alertThreshold: string | null;
 };
 
 /**

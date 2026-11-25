@@ -88,6 +88,10 @@ public class Sheet {
     @Column(name = "pot", precision = 14, scale = 2)
     private java.math.BigDecimal pot;
 
+    /** The alert threshold (none: off): a person whose due-total rises above it is alerted. Not dated. */
+    @Column(name = "alert_threshold", precision = 14, scale = 2)
+    private java.math.BigDecimal alertThreshold;
+
     /** The fiscal year's start month, 1 to 12 (January unless set); not dated. */
     @Column(name = "fiscal_start_month", nullable = false)
     private int fiscalStartMonth = 1;
@@ -176,6 +180,10 @@ public class Sheet {
     public java.math.BigDecimal getPot() { return pot; }
 
     public void setPot(java.math.BigDecimal pot) { this.pot = pot; }
+
+    public java.math.BigDecimal getAlertThreshold() { return alertThreshold; }
+
+    public void setAlertThreshold(java.math.BigDecimal alertThreshold) { this.alertThreshold = alertThreshold; }
 
     public Integer getGraceDays() { return graceDays; }
 
