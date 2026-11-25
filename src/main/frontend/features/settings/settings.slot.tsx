@@ -6,11 +6,11 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 import { settingsKey, useSettings } from './useSettings';
 import type { Settings } from './useSettings';
 
-type Key = 'clerk-limit' | 'floor' | 'terms' | 'late-pct' | 'policy-date';
+type Key = 'clerk-limit' | 'floor' | 'terms' | 'late-pct' | 'policy-date' | 'period-numbering-from';
 
 type SaveBody = {
   clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null;
-  policyDate: string | null; keys: Key[]; user: string;
+  policyDate: string | null; periodNumberingFrom: string | null; keys: Key[]; user: string;
 };
 
 /**
@@ -26,6 +26,9 @@ type SaveBody = {
  * - the policy date (blank: the sheet's today): a claim dated before it rounds its live figures
  *   half up, one dated on or after it half to even (a correction by the date of the claim it
  *   corrects). Settled and stated figures are left as they are.
+ * - period numbering from (blank: off): while it is a date and the sheet's today is on or after it,
+ *   a claim opened is numbered within the period containing its date (<period>-<n>; X-<n> when none
+ *   does). Claims opened before keep their sheet-wide numbers, which continue if it is cleared.
  * Each field starts at the value in force; Save settings saves the fields that were typed in
  * (even when typed to the same value), and leaves the others as they are. A value below 0.00 or
  * with more than two decimals, a blank floor, or terms that are not a whole number of days (0 or
@@ -71,6 +74,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     terms: d.terms?.trim() || null,
     latePct: d['late-pct']?.trim() || null,
     policyDate: d['policy-date']?.trim() || null,
+    periodNumberingFrom: d['period-numbering-from']?.trim() || null,
     keys: (Object.keys(d) as Key[]).filter((k) => d[k] !== undefined),
     user,
   });
@@ -81,6 +85,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     terms: settings.data === undefined ? '' : String(settings.data.terms),
     'late-pct': settings.data?.latePct ?? '',
     'policy-date': settings.data?.policyDate ?? '',
+    'period-numbering-from': settings.data?.periodNumberingFrom ?? '',
   };
   const type = (key: Key) => (e: { currentTarget: HTMLInputElement }) => {
     const value = e.currentTarget.value;
@@ -127,6 +132,8 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         {field('late-pct', '0.00')}{' '}
         Policy date: <strong data-testid="setting-policy-date-current">{settings.data?.policyDate ?? ''}</strong>{' '}
         {field('policy-date', 'Today (yyyy-mm-dd)', 'text')}{' '}
+        Period numbering from: <strong data-testid="setting-period-numbering-from-current">{settings.data?.periodNumberingFrom ?? ''}</strong>{' '}
+        {field('period-numbering-from', 'Off (yyyy-mm-dd)', 'text')}{' '}
         <button type="submit" data-testid="settings-save">
           Save settings
         </button>
@@ -134,7 +141,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
           <p role="alert" data-testid="settings-error">
             The clerk limit is blank (no limit) or an amount of 0.00 or more; the floor and the late
             percent are amounts of 0.00 or more; each with at most two decimals. The terms are a whole number of days, 0
-            or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd.
+            or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd; period numbering from is blank (off) or a date, yyyy-mm-dd.
           </p>
         )}
       </form>
@@ -147,7 +154,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
 function sent(body: SaveBody, key: Key): string {
   const v = {
     'clerk-limit': body.clerkLimit, floor: body.floor, terms: body.terms, 'late-pct': body.latePct,
-    'policy-date': body.policyDate,
+    'policy-date': body.policyDate, 'period-numbering-from': body.periodNumberingFrom,
   }[key];
   return v ?? '';
 }

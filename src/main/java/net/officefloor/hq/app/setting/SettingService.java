@@ -68,6 +68,11 @@ public class SettingService {
             audit.recordOnCommit(prefix + " key=policy-date value="
                     + (change.policyDateValue() == null ? "" : change.policyDateValue()));
         }
+        if (change.periodNumberingFrom()) {
+            sheet.setPeriodNumberingFrom(change.periodNumberingFromValue());
+            audit.recordOnCommit(prefix + " key=period-numbering-from value="
+                    + (change.periodNumberingFromValue() == null ? "" : change.periodNumberingFromValue()));
+        }
         rollup.recordChanges(sheetId, user, before);
         return sheet;
     }
@@ -75,5 +80,6 @@ public class SettingService {
     /** Which settings to save, and their values (a clerk limit of null: no limit; a floor is never null). */
     public record SettingsChange(boolean clerkLimit, BigDecimal clerkLimitValue, boolean floor, BigDecimal floorValue,
                                  boolean terms, Integer termsValue, boolean latePct, BigDecimal latePctValue,
-                                 boolean policyDate, LocalDate policyDateValue) {}
+                                 boolean policyDate, LocalDate policyDateValue,
+                                 boolean periodNumberingFrom, LocalDate periodNumberingFromValue) {}
 }

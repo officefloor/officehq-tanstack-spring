@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.period.ClosedPeriodException;
+import net.officefloor.hq.app.period.Period;
 import net.officefloor.hq.app.period.PeriodRepository;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.person.Person;
@@ -15,6 +16,7 @@ import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateRepository;
 import net.officefloor.hq.app.role.Role;
 import net.officefloor.hq.app.role.RoleService;
+import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,13 +58,14 @@ public class ClaimService {
 
     @Transactional
     public Claim add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate date, String note,
-                     Long corrects) {
+                     String corrects) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
         LocalDate on = dateOrToday(sheetId, date);
         requireOpenPeriod(sheetId, on);
         requireNotRetired(person, on);
+        corrects = cleanNumber(corrects);
         requireValidCorrection(sheetId, personId, amount, corrects);
         Claim fresh = new Claim(sheetId, personId, money(amount), on, clean(note));
         fresh.setCorrects(corrects);
@@ -74,7 +77,7 @@ public class ClaimService {
 
     @Transactional
     public Claim edit(String sheetId, String user, Long id, BigDecimal amount, LocalDate date, String note,
-                      Long corrects) {
+                      String corrects) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
@@ -87,6 +90,7 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         requireNotRetired(person, on);
+        corrects = cleanNumber(corrects);
         requireValidCorrection(sheetId, person.getId(), amount, corrects);
         claim.setAmount(money(amount));
         claim.setCorrects(corrects);
@@ -127,7 +131,7 @@ public class ClaimService {
         BigDecimal settledDue = next == ClaimStatus.SETTLED ? due(claim, person) : null;
         claim.setStatus(next);
         if (next == ClaimStatus.OPEN) {
-            claim.setNumber(sheets.takeClaimNumber(sheetId));
+            claim.setNumber(nextNumber(sheetId, claim));
             claim.setOpenedBy(by);
         }
         if (next == ClaimStatus.SETTLED) {
@@ -208,7 +212,7 @@ public class ClaimService {
      * A negative amount is a correction: allowed only when it names, by number, a SETTLED claim of
      * the same person. A claim that is not a correction names none.
      */
-    private void requireValidCorrection(String sheetId, Long personId, BigDecimal amount, Long corrects) {
+    private void requireValidCorrection(String sheetId, Long personId, BigDecimal amount, String corrects) {
         if (amount.signum() >= 0) {
             if (corrects != null) {
                 throw new CorrectionException("Only a claim with a negative amount corrects another");
@@ -223,6 +227,52 @@ public class ClaimService {
         if (!settled) {
             throw new CorrectionException("Claim number " + corrects + " is not a settled claim of this person");
         }
+    }
+
+    /**
+     * The number a claim being opened takes. While the sheet's period numbering is on and its today
+     * is on or after the from-date, the claim is numbered within the period containing its date
+     * ({@code <period name>-<n>}, from 1 in each period), or {@code X-<n>} when no period does;
+     * otherwise it takes the sheet's next sheet-wide number. The sheet is locked by the caller.
+     */
+    private String nextNumber(String sheetId, Claim claim) {
+        Sheet sheet = sheets.get(sheetId);
+        if (!sheet.periodNumberingOn()) {
+            return String.valueOf(sheets.takeClaimNumber(sheetId));
+        }
+        String prefix = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
+                .filter(p -> p.contains(claim.getDate()))
+                .map(Period::getName)
+                .findFirst()
+                .orElse(NO_PERIOD) + "-";
+        long last = claims.findBySheetIdOrderByIdDesc(sheetId).stream()
+                .map(Claim::getNumber)
+                .filter(n -> n != null && n.startsWith(prefix))
+                .map(n -> n.substring(prefix.length()))
+                .filter(n -> !n.isEmpty() && n.chars().allMatch(Character::isDigit))
+                .mapToLong(Long::parseLong)
+                .max()
+                .orElse(0);
+        return prefix + (last + 1);
+    }
+
+    /** The prefix of a claim numbered within no period. */
+    private static final String NO_PERIOD = "X";
+
+    /** A claim number as typed: trimmed, a sheet-wide number without leading zeros; none when blank. */
+    private static String cleanNumber(String number) {
+        if (number == null || number.isBlank()) {
+            return null;
+        }
+        String n = number.strip();
+        if (n.chars().allMatch(Character::isDigit)) {
+            try {
+                return String.valueOf(Long.parseLong(n));
+            } catch (NumberFormatException tooLong) {
+                return n;
+            }
+        }
+        return n;
     }
 
     /** Refuses a change to a claim dated inside a closed period. */

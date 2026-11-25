@@ -59,7 +59,7 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
       <input data-testid="claim-form-amount" placeholder="Amount" inputMode="decimal" value={amount} onChange={field(setAmount)} />{' '}
       <input type="date" data-testid="claim-form-date" value={date} onChange={field(setDate)} />{' '}
       <input data-testid="claim-form-note" placeholder="Note" value={note} onChange={field(setNote)} />{' '}
-      <input data-testid="claim-form-corrects" placeholder="Corrects #" inputMode="numeric" value={corrects} onChange={field(setCorrects)} />{' '}
+      <input data-testid="claim-form-corrects" placeholder="Corrects #" value={corrects} onChange={field(setCorrects)} />{' '}
       <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
         {editing ? 'Save claim' : 'Add claim'}
       </button>

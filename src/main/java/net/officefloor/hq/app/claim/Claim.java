@@ -42,9 +42,9 @@ public class Claim {
     @Column(name = "status", nullable = false)
     private ClaimStatus status = ClaimStatus.DRAFT;
 
-    /** The sheet's number for this claim, given when it is opened; none while DRAFT. A voided claim keeps it (never given out again). */
+    /** The sheet's number for this claim (sheet-wide "7", or within its period "P1-2" / "X-1"), given when it is opened; none while DRAFT. A voided claim keeps it (never given out again). */
     @Column(name = "claim_number")
-    private Long number;
+    private String number;
 
     /** The due fixed when the claim was settled; none before then, or when the grade had no rate. */
     @Column(name = "settled_due", precision = 14, scale = 2)
@@ -64,7 +64,7 @@ public class Claim {
 
     /** The number of the SETTLED claim of the same person this correction corrects; none unless a correction. */
     @Column(name = "corrects")
-    private Long corrects;
+    private String corrects;
 
     protected Claim() {}
 
@@ -98,9 +98,9 @@ public class Claim {
 
     public void setStatus(ClaimStatus status) { this.status = status; }
 
-    public Long getNumber() { return number; }
+    public String getNumber() { return number; }
 
-    public void setNumber(Long number) { this.number = number; }
+    public void setNumber(String number) { this.number = number; }
 
     public BigDecimal getSettledDue() { return settledDue; }
 
@@ -110,9 +110,9 @@ public class Claim {
 
     public void setOpenedBy(String openedBy) { this.openedBy = openedBy; }
 
-    public Long getCorrects() { return corrects; }
+    public String getCorrects() { return corrects; }
 
-    public void setCorrects(Long corrects) { this.corrects = corrects; }
+    public void setCorrects(String corrects) { this.corrects = corrects; }
 
     /** Whether this claim is a correction (a negative amount): its due has no floor and no late charge. */
     public boolean isCorrection() { return amount.signum() < 0; }

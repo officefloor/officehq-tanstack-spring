@@ -4,7 +4,6 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -36,7 +35,7 @@ public class ClaimController {
             @NotNull @Digits(integer = 12, fraction = 2) BigDecimal amount,
             LocalDate date,
             @Size(max = 500) String note,
-            @Positive Long corrects,
+            @Size(max = 120) String corrects,
             @NotBlank @Size(max = 100) String user) {}
 
     /** Who is changing a claim's status. */
@@ -49,8 +48,8 @@ public class ClaimController {
      * own, or for a correction the date of the claim it corrects).
      */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
-                            Long number, String settledDue, String openedBy, boolean stated, String statedDue,
-                            Long corrects, LocalDate roundsOn) {
+                            String number, String settledDue, String openedBy, boolean stated, String statedDue,
+                            String corrects, LocalDate roundsOn) {
         public static ClaimView of(Claim c, LocalDate roundsOn) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),

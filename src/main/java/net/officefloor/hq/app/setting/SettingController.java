@@ -30,6 +30,7 @@ public class SettingController {
     static final String TERMS = "terms";
     static final String LATE_PCT = "late-pct";
     static final String POLICY_DATE = "policy-date";
+    static final String PERIOD_NUMBERING_FROM = "period-numbering-from";
 
     /**
      * The settings as the form submits them. {@code keys} names the settings to save (when absent,
@@ -44,6 +45,7 @@ public class SettingController {
             @Min(0) @Max(36500) Integer terms,
             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal latePct,
             LocalDate policyDate,
+            LocalDate periodNumberingFrom,
             Set<@NotBlank String> keys,
             @NotBlank @Size(max = 100) String user) {
 
@@ -51,9 +53,9 @@ public class SettingController {
             return keys == null ? Set.of(CLERK_LIMIT) : keys;
         }
 
-        @AssertTrue(message = "only clerk-limit, floor, terms, late-pct and policy-date can be saved")
+        @AssertTrue(message = "only clerk-limit, floor, terms, late-pct, policy-date and period-numbering-from can be saved")
         public boolean isKnownKeys() {
-            return Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, POLICY_DATE).containsAll(saved());
+            return Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, POLICY_DATE, PERIOD_NUMBERING_FROM).containsAll(saved());
         }
 
         @AssertTrue(message = "a saved late percent needs a value")
@@ -76,14 +78,16 @@ public class SettingController {
      * The settings; {@code clerkLimit} is null when there is no limit, {@code policyDate} null when
      * none is set (the sheet's today is the policy date).
      */
-    public record SettingsView(String clerkLimit, String floor, int terms, String latePct, LocalDate policyDate) {
+    public record SettingsView(String clerkLimit, String floor, int terms, String latePct, LocalDate policyDate,
+                               LocalDate periodNumberingFrom) {
         static SettingsView of(Sheet sheet) {
             return new SettingsView(
                     sheet.getClerkLimit() == null ? null : sheet.getClerkLimit().toPlainString(),
                     sheet.getFloor().toPlainString(),
                     sheet.getTerms(),
                     sheet.getLatePct().toPlainString(),
-                    sheet.getPolicyDate());
+                    sheet.getPolicyDate(),
+                    sheet.getPeriodNumberingFrom());
         }
     }
 
@@ -104,6 +108,7 @@ public class SettingController {
         return SettingsView.of(service.save(sheetId, form.user(), new SettingService.SettingsChange(
                 keys.contains(CLERK_LIMIT), form.clerkLimit(), keys.contains(FLOOR), form.floor(),
                 keys.contains(TERMS), form.terms(), keys.contains(LATE_PCT), form.latePct(),
-                keys.contains(POLICY_DATE), form.policyDate())));
+                keys.contains(POLICY_DATE), form.policyDate(),
+                keys.contains(PERIOD_NUMBERING_FROM), form.periodNumberingFrom())));
     }
 }

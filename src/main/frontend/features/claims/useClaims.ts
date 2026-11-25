@@ -16,7 +16,8 @@ export type Claim = {
   date: string;
   note: string;
   status: ClaimStatus;
-  number: number | null;
+  /** Its number once opened: sheet-wide ("7"), or within its period ("P1-2", "X-1" for no period). */
+  number: string | null;
   settledDue: string | null;
   /** The user who opened the claim; null while it is a draft. */
   openedBy: string | null;
@@ -24,7 +25,7 @@ export type Claim = {
   stated: boolean;
   statedDue: string | null;
   /** A correction (a negative amount): the number of the SETTLED claim it corrects; null otherwise. */
-  corrects: number | null;
+  corrects: string | null;
   /** The date its rounding follows: its own, or for a correction the date of the claim it corrects. */
   roundsOn: string;
 };

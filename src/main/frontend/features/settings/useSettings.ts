@@ -13,6 +13,8 @@ export type Settings = {
   clerkLimit: string | null; floor: string; terms: number; latePct: string;
   /** The rounding policy date (yyyy-mm-dd); null: none set, the sheet's today is the policy date. */
   policyDate: string | null;
+  /** Period numbering from (yyyy-mm-dd); null: off. */
+  periodNumberingFrom: string | null;
 };
 
 export const settingsKey = (sheetId: string) => ['sheet', sheetId, 'settings'] as const;
