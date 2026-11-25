@@ -1,0 +1,73 @@
+{
+  "checkpoint": 228,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp228_rollover-soft-closes",
+  "phase": "late",
+  "type": "mutative",
+  "mutates": [
+    207,
+    215,
+    219
+  ],
+  "replaced_tests": [
+    "cp207_year-end-rollover.spec.ts::year end rollover",
+    "cp215_sheet-comparison.spec.ts::sheet comparison scenario 2",
+    "cp219_rollover-undo.spec.ts::rollover undo",
+    "cp219_rollover-undo.spec.ts::rollover undo scenario 1"
+  ],
+  "request": {
+    "spec": "The rollover now also soft-closes every period of the old fiscal year that is still open, in\nstart-date order, each as a soft close would (PERIOD_SOFT_CLOSED), after the ROLLOVER line.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe rollover now also soft-closes every period of the old fiscal year that is still open, in\nstart-date order, each as a soft close would (PERIOD_SOFT_CLOSED), after the ROLLOVER line.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "055de6ed31141b55b0126df9d4513fb6940cbdda",
+  "reset_sha": "",
+  "preagent_sha": "428a69140a7f3d91a149750b3e68420ebc4bb4c0",
+  "prev_sha": "428a69140a7f3d91a149750b3e68420ebc4bb4c0",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.3907903999999999,
+    "input_tokens": 8,
+    "output_tokens": 777,
+    "cache_read_tokens": 112841,
+    "cache_creation_tokens": 1841,
+    "num_turns": 3,
+    "duration_ms": 8461,
+    "duration_api_ms": 40090,
+    "model": "claude-opus-5-5",
+    "session_id": "1eabccdb-d15e-4865-a106-fa6103e3d31b",
+    "stop_reason": "success",
+    "result_text": "<br>The rollover now soft-closes every period of the old fiscal year that is still open, and `bin/e2e` passes all 4 tests.\n\n**What changed** (server only):\n- **`PeriodService.java`**: I moved the soft-close work out of `softClose` into a new `softCloseNow(sheetId, user, period)`. It fixes the figures, freezes the pool cuts, saves the period and writes `PERIOD_SOFT_CLOSED`. `softClose` still locks the sheet and checks the role and the period's state first, then calls it.\n- **`RolloverService.java`**: after the `ROLLOVER` line is written, the rollover goes through the old year's periods in start-date order and calls `softCloseNow` on each one that isn't already closed or soft-closed. Each one writes its own `PERIOD_SOFT_CLOSED` line. I also updated the class comment.\n\n**Things to know:**\n- **Role check:** these soft-closes skip the normal \"may close\" check, because the rollover is already limited to stewards. If a steward should not always be allowed to close, this lets them soft-close through the rollover anyway.\n- **Undo doesn't reverse them:** undoing a rollover still removes the periods it made and takes back the opening balances, but the old year's periods stay soft-closed. The request didn't cover undo, so I left it alone.\n- **Repeat rollovers:** running the rollover again on a year already rolled over still soft-closes any of its periods that have been reopened since.\n\nThe front end needed no change: it already reloads the periods after a rollover, so the soft-closed state shows up straight away.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.3907903999999999,
+        "num_turns": 3,
+        "duration_ms": 8461,
+        "duration_api_ms": 40090,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp228.agent.jsonl",
+  "agent_diff_file": "cp228.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
