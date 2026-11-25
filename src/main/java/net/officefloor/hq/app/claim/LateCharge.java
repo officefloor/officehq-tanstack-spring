@@ -18,8 +18,16 @@ public final class LateCharge {
 
     /** The charge on {@code claim} whose figure is {@code figure} (none: no charge). */
     public static BigDecimal of(Claim claim, BigDecimal figure, Sheet sheet) {
+        if (!claim.getStatus().isOpen()) {
+            return BigDecimal.ZERO.setScale(2);
+        }
+        return ofAsOpen(claim, figure, sheet);
+    }
+
+    /** The charge {@code claim} would carry today were it OPEN, whatever its status. */
+    public static BigDecimal ofAsOpen(Claim claim, BigDecimal figure, Sheet sheet) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
-        if (figure == null || sheet == null || !claim.getStatus().isOpen() || claim.isCorrection() || sheet.getToday() == null) {
+        if (figure == null || sheet == null || claim.isCorrection() || sheet.getToday() == null) {
             return zero;
         }
         LocalDate dueBy = claim.getDueBy();
@@ -35,5 +43,10 @@ public final class LateCharge {
     /** The figure with its late charge on top; none stays none. */
     public static BigDecimal withCharge(Claim claim, BigDecimal figure, Sheet sheet) {
         return figure == null ? null : figure.add(of(claim, figure, sheet));
+    }
+
+    /** The figure with the charge it would carry were it OPEN on top; none stays none. */
+    public static BigDecimal withChargeAsOpen(Claim claim, BigDecimal figure, Sheet sheet) {
+        return figure == null ? null : figure.add(ofAsOpen(claim, figure, sheet));
     }
 }

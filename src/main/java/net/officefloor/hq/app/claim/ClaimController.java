@@ -155,6 +155,12 @@ public class ClaimController {
         return view(service.changeStatus(sheetId, form.user(), id, ClaimStatus.SETTLED));
     }
 
+    /** A steward re-settles a SETTLED claim at its figure today; refused to anyone else (403), or when not SETTLED or in a closed period (409). */
+    @PostMapping("/claims/{id}/resettle")
+    public ClaimView resettle(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
+        return view(service.resettle(sheetId, form.user(), id));
+    }
+
     /** A steward approves a PENDING claim (SETTLED); refused to a clerk or its opener (403), or when not PENDING (409). */
     @PostMapping("/claims/{id}/approve")
     public ClaimView approve(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {

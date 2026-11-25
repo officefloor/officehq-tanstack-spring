@@ -255,6 +255,39 @@ public class ClaimService {
         return claim;
     }
 
+    /**
+     * A steward re-settles a SETTLED claim: its due is frozen again at the figure it would have
+     * today as an open claim bound by no statement (today's rates, grades, floor and late charge).
+     * Refused (403) to anyone but a steward, and (409) for any other status or a claim dated in a
+     * closed period.
+     */
+    @Transactional
+    public Claim resettle(String sheetId, String user, Long id) {
+        sheets.lock(sheetId);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        String by = user.strip();
+        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
+            throw new ApprovalException(by + " is not a steward: only a steward can re-settle a claim");
+        }
+        requireOpenPeriod(sheetId, claim.getDate());
+        if (claim.getStatus() != ClaimStatus.SETTLED) {
+            throw new ClaimStatusChangeException(id, claim.getStatus(), ClaimStatus.SETTLED);
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        String old = shownSettledDue(claim);
+        BigDecimal figure = liveFigure(claim, person);
+        claim.setSettledDue(LateCharge.withChargeAsOpen(claim, figure, sheets.get(sheetId)));
+        claims.flush();
+        logStatus(claim, by, person);
+        audit.recordOnCommit(record("CLAIM_RESETTLED", sheetId, user, person, claim)
+                + " old=" + old + " new=" + shownSettledDue(claim));
+        rollup.recordChanges(sheetId, user, before);
+        return claim;
+    }
+
     /** The claim's status log, oldest first. */
     @Transactional(readOnly = true)
     public List<ClaimLogEntry> log(Long claimId) {
@@ -310,6 +343,15 @@ public class ClaimService {
         if (claim.isBound()) {
             return claim.getStatedDue();
         }
+        return liveFigure(claim, person);
+    }
+
+    /**
+     * The claim's live figure, bound by nothing: its due at the person's grade rate in force on its
+     * date (as the rates and grades stand now), raised to the sheet's floor (a correction has no
+     * floor). None when the grade has no rate.
+     */
+    private BigDecimal liveFigure(Claim claim, Person person) {
         var sheet = sheets.get(claim.getSheetId());
         BigDecimal floor = sheet.getFloor();
         RoundingMode mode = Rounding.modeFor(sheet, Rounding.dateOf(claim, claims));

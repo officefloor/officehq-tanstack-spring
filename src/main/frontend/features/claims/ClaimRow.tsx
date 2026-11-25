@@ -29,7 +29,7 @@ function shownDue(claim: Claim, pct: string | undefined, floor: bigint, late: La
   return showHundredths(figure + lateCharge(claim, figure, late));
 }
 
-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject';
+type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
 
 /**
  * One claim in a person's list: its values, its status and the buttons that move it on. A change
@@ -37,7 +37,8 @@ type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject';
  * error goes as soon as the next action on the claim is taken. Settling is refused to the user who
  * opened the claim (403); a clerk settling one whose due is above the clerk limit makes it PENDING.
  * A steward approves a PENDING claim (not one they opened) or rejects it with a reason (403 for
- * anyone else). Only a DRAFT claim can be edited:
+ * anyone else). A steward re-settles a SETTLED claim at the figure it would have today as an open
+ * claim bound by no statement (403 for anyone else). Only a DRAFT claim can be edited:
  * pressing Edit on any other shows the claim's error instead of opening its editor.
  */
 export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy, overdue, editing, onEdit, onCancel }: {
@@ -119,6 +120,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
       <button type="button" data-testid="claim-open" disabled={change.isPending} onClick={act('open')}>Open</button>{' '}
       <button type="button" data-testid="claim-settle" disabled={change.isPending} onClick={act('settle')}>Settle</button>{' '}
       <button type="button" data-testid="claim-approve" disabled={change.isPending} onClick={act('approve')}>Approve</button>{' '}
+      <button type="button" data-testid="claim-resettle" disabled={change.isPending} onClick={act('resettle')}>Re-settle</button>{' '}
       <input
         data-testid="claim-reject-reason"
         aria-label="Reason to reject"
@@ -169,6 +171,8 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
             : change.error instanceof HttpError && change.error.status === 403
             ? (change.variables === 'settle'
               ? 'The user who opened a claim cannot settle it.'
+              : change.variables === 'resettle'
+              ? 'Only a steward can re-settle a claim.'
               : 'Only a steward can approve or reject a pending claim, and not one they opened.')
             : change.error instanceof HttpError && change.error.status === 400
             ? 'A rejection needs a reason.'
