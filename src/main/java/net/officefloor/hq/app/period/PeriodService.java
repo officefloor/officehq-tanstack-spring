@@ -189,6 +189,13 @@ public class PeriodService {
         if (period.isFixed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the period is already closed");
         }
+        return softCloseNow(sheetId, user, period);
+    }
+
+    /** Soft-closes an open period (see {@link #softClose}) without the lock or role check: the caller
+     *  has done them. Writes PERIOD_SOFT_CLOSED. */
+    @Transactional
+    public Period softCloseNow(String sheetId, String user, Period period) {
         period.softClose(rollup.dueBetweenByPerson(sheetId, period.getFromDate(), period.getToDate()));
         period.fixCarried(carriedByPerson(sheetId, period));
         BigDecimal total = period.getClosedTotal();

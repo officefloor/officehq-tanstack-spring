@@ -26,7 +26,8 @@ import org.springframework.web.server.ResponseStatusException;
  *  count, belonging to a period of the old year, OPEN or PENDING at that period's end) is added to
  *  their opening balance for the new year's first period (an OPENING_SET line each, a person whose
  *  figure is 0.00 skipped; none when the rollover generated no period, the year having been rolled
- *  over already); then ROLLOVER is written. Refused when the old year has no periods,
+ *  over already); then ROLLOVER is written; then every period of the old year still open is
+ *  soft-closed in start-date order, as a soft close would (PERIOD_SOFT_CLOSED each). Refused when the old year has no periods,
  *  for anyone but a steward, or for a bad year; a refusal writes nothing.
  *
  *  <p>The sheet's last rollover is kept ({@link RolloverRecord}) so the steward who made it can undo
@@ -108,6 +109,12 @@ public class RolloverService {
                 made.stream().map(Period::getId).toList(), first.getId(), set));
         audit.recordChange("ROLLOVER sheet=" + sheetId + " by=" + user
                 + String.format(" fy=FY%04d", year) + " periods=" + made.size());
+        // Every period of the old year still open is soft-closed, in start-date order.
+        for (Period p : old) {
+            if (!p.isFixed()) {
+                periodService.softCloseNow(sheetId, user, p);
+            }
+        }
         return new Result(made.size());
     }
 
