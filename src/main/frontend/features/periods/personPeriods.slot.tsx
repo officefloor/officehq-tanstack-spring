@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { useFigure } from '../locale/useLocale';
 import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import { useClaims } from '../claims/useClaims';
@@ -5,7 +6,7 @@ import type { Person } from '../people/usePeople';
 import { showHundredths, useRates } from '../rates/useRates';
 import { useFloor, useLate } from '../settings/useSettings';
 import { useSheetToday } from '../sheet/useSheet';
-import { personPeriodDue, usePeriods } from './usePeriods';
+import { personPeriodCarried, personPeriodDue, usePeriods } from './usePeriods';
 
 /** A header cell per period on the sheet. */
 function PeriodHeaders({ sheetId }: { sheetId: string }) {
@@ -13,7 +14,10 @@ function PeriodHeaders({ sheetId }: { sheetId: string }) {
   return (
     <>
       {periods.map((p) => (
-        <th key={p.id}>{p.name} due</th>
+        <Fragment key={p.id}>
+          <th>{p.name} due</th>
+          <th>{p.name} carried</th>
+        </Fragment>
       ))}
     </>
   );
@@ -21,7 +25,8 @@ function PeriodHeaders({ sheetId }: { sheetId: string }) {
 
 /**
  * The person's due-total for every period on the sheet: live while the period is open, the figure
- * fixed when it was closed otherwise (0.00 for someone added since).
+ * fixed when it was closed otherwise (0.00 for someone added since); and beside it, what is carried
+ * into the period from earlier periods (always live).
  */
 function PersonPeriods({ sheetId, person }: { sheetId: string; person: Person }) {
   const fig = useFigure();
@@ -33,9 +38,14 @@ function PersonPeriods({ sheetId, person }: { sheetId: string; person: Person })
   return (
     <>
       {periods.map((p) => (
-        <td key={p.id} data-testid={`person-period-${p.name}-due-total`}>
-          {fig(showHundredths(personPeriodDue(p, person, claims, rates, floor, late)))}
-        </td>
+        <Fragment key={p.id}>
+          <td data-testid={`person-period-${p.name}-due-total`}>
+            {fig(showHundredths(personPeriodDue(p, person, claims, rates, floor, late)))}
+          </td>
+          <td data-testid={`person-period-${p.name}-carried`}>
+            {fig(showHundredths(personPeriodCarried(p, periods, person, claims, rates, floor, late)))}
+          </td>
+        </Fragment>
       ))}
     </>
   );

@@ -85,3 +85,22 @@ export function periodDueTotal(period: Period, claims: Claim[], people: Person[]
                                floor: FloorOn, late: Late): string {
   return showHundredths(periodDueHundredths(period, claims, people, rates, floor, late));
 }
+
+/**
+ * A person's carried figure for a period, in hundredths: the live figures (late charge included) of
+ * their claims that count which belong to a period ending before this one starts and were still
+ * OPEN or PENDING at the end of this period's last day (by the status log).
+ */
+export function personPeriodCarried(period: Period, periods: Period[], person: Person, claims: Claim[],
+                                    rates: Rate[] | undefined, floor: FloorOn, late: Late): bigint {
+  const earlier = periods.filter((q) => q.to < period.from);
+  return claims
+    .filter((c) => {
+      if (c.personId !== person.id) return false;
+      if (!earlier.some((q) => q.from <= c.dueBy && c.dueBy <= q.to)) return false;
+      const status = statusAt(c, period.to);
+      if (status !== 'OPEN' && status !== 'PENDING') return false;
+      return countsInPeriod(period, c, person, late.today);
+    })
+    .reduce((sum, c) => sum + (claimDue(c, person, rates, floor, late) ?? 0n), 0n);
+}
