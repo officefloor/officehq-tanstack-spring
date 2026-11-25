@@ -1,0 +1,262 @@
+diff --git a/src/main/frontend/features/claims/PersonClaims.tsx b/src/main/frontend/features/claims/PersonClaims.tsx
+index a55e0885..70894740 100644
+--- a/src/main/frontend/features/claims/PersonClaims.tsx
++++ b/src/main/frontend/features/claims/PersonClaims.tsx
+@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { useSubmitOnce } from '../../api/once';
+ import { useCurrentUser } from '../session/session';
+-import { addClaim, addClaimComment, fetchClaimTimeline, addClaimLine, addClaimProof, remindClaim, waiveClaim, holdClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, shareClaim, redateClaim, splitClaim, settleClaimPart, claimDueCents, claimsKey, isOverdue, isReviewLate, tagsKey, updateClaim } from './claims';
++import { addClaim, addClaimComment, fetchClaimTimeline, addClaimLine, addClaimProof, remindClaim, assignClaimReview, waiveClaim, holdClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, shareClaim, redateClaim, splitClaim, settleClaimPart, claimDueCents, claimsKey, isOverdue, isReviewLate, tagsKey, updateClaim } from './claims';
+ import { useSheetToday } from '../sheet/sheet';
+ import type { Claim, ClaimAction, ClaimInput } from './claims';
+ import { showDue, type Rate } from '../rates/rates';
+@@ -356,6 +356,15 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
+       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+     },
+   });
++  // The user a steward assigns a REVIEW claim's review to.
++  const [reviewUser, setReviewUser] = useState('');
++  const assignReview = useMutation({
++    mutationFn: (assignee: string) => assignClaimReview(sheetId, c.id, assignee, user),
++    onSuccess: async () => {
++      setReviewUser('');
++      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
++    },
++  });
+   // A steward waiving the claim's late charge (an OPEN or PENDING claim, once).
+   const waive = useMutation({
+     mutationFn: () => waiveClaim(sheetId, c.id, user),
+@@ -412,6 +421,7 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
+     status.reset();
+     remind.reset();
+     waive.reset();
++    assignReview.reset();
+     hold.reset();
+     comment.reset();
+     line.reset();
+@@ -447,6 +457,7 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
+       <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
+       <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
+       <span data-testid="claim-status">{c.status}</span>{' '}
++      review by <span data-testid="claim-review-assigned">{c.reviewAssignee ?? ''}</span>{' '}
+       <span data-testid="claim-review-late">{isReviewLate(c, reviewSla, today) ? 'yes' : 'no'}</span>{' '}
+       <span data-testid="claim-batch">{c.settleBatch ?? ''}</span>{' '}
+       <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
+@@ -764,6 +775,26 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
+       >
+         Remind
+       </button>{' '}
++      <input
++        data-testid="claim-review-user"
++        aria-label="Assign review to"
++        value={reviewUser}
++        onChange={(e) => {
++          setReviewUser(e.target.value);
++          assignReview.reset();
++        }}
++      />{' '}
++      <button
++        type="button"
++        data-testid="claim-review-assign"
++        disabled={assignReview.isPending}
++        onClick={() => {
++          resetAll();
++          assignReview.mutate(reviewUser);
++        }}
++      >
++        Assign review
++      </button>{' '}
+       <button
+         type="button"
+         data-testid="claim-waive"
+@@ -872,7 +903,7 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
+       >
+         Settle part
+       </button>
+-      {(status.isError || reassign.isError || share.isError || defer.isError || redate.isError || proof.isError || remind.isError || waive.isError || hold.isError || comment.isError || line.isError || split.isError || settlePart.isError || editRefused || inline.isError) && (
++      {(status.isError || reassign.isError || share.isError || defer.isError || redate.isError || proof.isError || remind.isError || waive.isError || assignReview.isError || hold.isError || comment.isError || line.isError || split.isError || settlePart.isError || editRefused || inline.isError) && (
+         <span data-testid="claim-error" role="alert">
+           {inline.isError
+             ? role === 'viewer'
+@@ -930,6 +961,12 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
+               : c.held
+               ? 'This claim could not be released.'
+               : 'This claim could not be held.'
++            : assignReview.isError
++            ? !steward
++              ? 'Only a steward can assign a review.'
++              : c.status !== 'REVIEW'
++              ? `Only a REVIEW claim's review can be assigned; this one is ${c.status}.`
++              : 'A review is assigned to a user: enter one.'
+             : waive.isError
+             ? !steward
+               ? 'Only a steward can waive a late charge.'
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index bcfd6e7c..da065c10 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -81,6 +81,8 @@ export type Claim = {
+   reminded: string | null;
+   /** The sheet's today on which it last went to REVIEW (its review day, YYYY-MM-DD); null if never. */
+   reviewOn?: string | null;
++  /** The user a steward assigned its review to; null if never assigned. */
++  reviewAssignee?: string | null;
+   /** Whether a steward waived its late charge: it then bears none, overdue or not. */
+   waived?: boolean;
+   /** Whether the claim is held: while OPEN or PENDING and not bound by a statement it counts in no
+@@ -188,6 +190,11 @@ export function waiveClaim(sheetId: string, id: number, user: string): Promise<C
+   return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/waive`, {}, asUser(user));
+ }
+ 
++/** A steward assigns a REVIEW claim's review to a user (blank is refused by the server). */
++export function assignClaimReview(sheetId: string, id: number, assignee: string, user: string): Promise<Claim> {
++  return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/review-assign`, { user: assignee }, asUser(user));
++}
++
+ export function remindClaim(sheetId: string, id: number, user: string): Promise<Claim> {
+   return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/remind`, {}, asUser(user));
+ }
+diff --git a/src/main/frontend/features/header/header.slot.tsx b/src/main/frontend/features/header/header.slot.tsx
+index 43aa6933..bd011bb8 100644
+--- a/src/main/frontend/features/header/header.slot.tsx
++++ b/src/main/frontend/features/header/header.slot.tsx
+@@ -13,11 +13,14 @@ import { usePeopleDue } from '../people/due';
+ // status (as the summary counts them), and the sheet's due- and overdue-totals (as the rollup).
+ function Header({ sheetId }: { sheetId: string }) {
+   const people = usePeople(sheetId).data ?? [];
+-  const byStatus = statusCounts(useClaims(sheetId).data ?? []);
++  const claims = useClaims(sheetId).data ?? [];
++  const byStatus = statusCounts(claims);
+   const totals = useSheetTotals(sheetId);
+   // The signed-in user's own figures: blank when no person on the sheet has their name.
+   const [user] = useCurrentUser();
+   const mine = useMyFigures(sheetId, user);
++  // The REVIEW claims whose review is assigned to the signed-in user.
++  const myReviews = claims.filter((c) => c.status === 'REVIEW' && c.reviewAssignee === user.trim()).length;
+   // The user's crew total: the due-totals of the crews led by the person with the user's name, added
+   // up (as each crew's row shows it); blank when that person leads no crew.
+   const crews = useCrews(sheetId).data ?? [];
+@@ -51,6 +54,9 @@ function Header({ sheetId }: { sheetId: string }) {
+       <span>
+         {' · '}My crews: <strong data-testid="my-crew-due-total"><Fig v={myCrewCents !== undefined ? fromCents(myCrewCents) : ''} /></strong>
+       </span>
++      <span>
++        {' · '}My reviews: <strong data-testid="my-reviews-count">{myReviews}</strong>
++      </span>
+     </header>
+   );
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index de08a797..5decfea7 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -130,6 +130,10 @@ public class Claim {
+     @Column(name = "review_on")
+     private LocalDate reviewOn;
+ 
++    /** The user a steward assigned the claim's review to; none if never assigned. */
++    @Column(name = "review_assignee", length = 100)
++    private String reviewAssignee;
++
+     /** Whether the claim has been escalated (once per claim ever, see the sheet's escalate-after). */
+     @Column(name = "escalated", nullable = false)
+     private boolean escalated;
+@@ -305,6 +309,10 @@ public class Claim {
+ 
+     public void setReviewOn(LocalDate reviewOn) { this.reviewOn = reviewOn; }
+ 
++    public String getReviewAssignee() { return reviewAssignee; }
++
++    public void setReviewAssignee(String reviewAssignee) { this.reviewAssignee = reviewAssignee; }
++
+     public boolean isEscalated() { return escalated; }
+ 
+     public void setEscalated(boolean escalated) { this.escalated = escalated; }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 66f3add9..8d128758 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -46,7 +46,7 @@ public class ClaimController {
+             int proofs, String splitFrom, String lockedBy, boolean lateEntry, LocalDate reminded, String ref, List<String> tags,
+             String voidReason, List<String> comments, String editedBy, Long settleBatch, List<String> lines,
+             Long addedSeq, LocalDate reviewOn, boolean waived, int proofReceipts, int proofPhotos, boolean held,
+-            List<ClaimShareService.ShareView> shares) {
++            List<ClaimShareService.ShareView> shares, String reviewAssignee) {
+         /** {@code today}: the sheet's today, which decides whether the claim is still deferred (its
+          *  deferred-until date stays shown once it has passed). */
+         static ClaimView of(Claim c, LocalDate roundingDate, List<String> log, LocalDate today,
+@@ -67,7 +67,7 @@ public class ClaimController {
+                     c.getTags().isEmpty() ? List.of() : List.of(c.getTags().split(",")),
+                     c.getVoidReason(), comments, c.getEditedBy(), c.getSettleBatch(), lines,
+                     c.getAddedSeq(), c.getReviewOn(), c.isWaived(), c.getProofReceipts(), c.getProofPhotos(), c.isHeld(),
+-                    shares);
++                    shares, c.getReviewAssignee());
+         }
+     }
+ 
+@@ -398,6 +398,19 @@ public class ClaimController {
+         return view(sheetId, user.trim(), service.toggleHold(sheetId, user.trim(), id));
+     }
+ 
++    /** The user a REVIEW claim's review is assigned to. */
++    public record AssignReviewRequest(@Size(max = 100) String user) {}
++
++    /** A steward assigns a REVIEW claim's review to a user. */
++    @PostMapping("/claims/{id}/review-assign")
++    public ClaimView assignReview(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
++            @PathVariable long id,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
++            @RequestBody(required = false) @Valid AssignReviewRequest body) {
++        return view(sheetId, user.trim(), service.assignReview(sheetId, user.trim(), id, body == null ? null : body.user()));
++    }
++
+     /** A steward waives an OPEN or PENDING claim's late charge. */
+     @PostMapping("/claims/{id}/waive")
+     public ClaimView waive(
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index ebda4dda..bdec2513 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -693,6 +693,32 @@ public class ClaimService {
+         return saved;
+     }
+ 
++    /** A steward assigns a REVIEW claim's review to a user (trimmed). Refuses (409) a blank user, a
++     *  claim not in REVIEW and a user who is not a steward. */
++    @Transactional
++    public Claim assignReview(String sheetId, String user, long id, String assignee) {
++        String to = assignee == null ? "" : assignee.strip();
++        if (to.isEmpty()) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "a review is assigned to a user");
++        }
++        sheets.lock(sheetId, user);
++        Claim claim = claims.findForUpdate(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
++        if (claim.getStatus() != ClaimStatus.REVIEW) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT,
++                    "a " + claim.getStatus() + " claim's review cannot be assigned");
++        }
++        if (!roles.isSteward(sheetId, user)) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward can assign a review");
++        }
++        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        claim.setReviewAssignee(to);
++        Claim saved = claims.saveAndFlush(claim);
++        audit.recordChange(entry("REVIEW_ASSIGNED", sheetId, user, person, saved) + " user=" + to);
++        return saved;
++    }
++
+     /** A steward waives an OPEN or PENDING claim's late charge: it bears none from then on, whatever
+      *  its overdue state. Refuses (409) a user who is not a steward, a claim in any other status, and
+      *  a claim already waived. */
+diff --git a/src/main/resources/db/migration/V108__claim_review_assignee.sql b/src/main/resources/db/migration/V108__claim_review_assignee.sql
+new file mode 100644
+index 00000000..4c1b9f4d
+--- /dev/null
++++ b/src/main/resources/db/migration/V108__claim_review_assignee.sql
+@@ -0,0 +1,2 @@
++-- The user a steward assigned the claim's review to; none if never assigned.
++ALTER TABLE claim ADD COLUMN review_assignee VARCHAR(100);
