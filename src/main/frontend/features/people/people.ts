@@ -163,6 +163,12 @@ export function mergePerson(sheetId: string, id: number, intoId: number, user: s
   return postJson<Person>(`${base(sheetId)}/${id}/merge`, { intoId }, asUser(user));
 }
 
+/** Undoes the last merge into the person (only the steward who made it, on the same sheet-today): the
+ *  merged person is back at the end of the list with the claims and aliases that came from them. */
+export function undoMergePerson(sheetId: string, id: number, user: string): Promise<Person> {
+  return postJson<Person>(`${base(sheetId)}/${id}/merge-undo`, {}, asUser(user));
+}
+
 /** Transfers the person to another sheet by id (a steward only): they leave this sheet with their
  *  grades, terms, contact, aliases and claims. */
 export function transferPerson(sheetId: string, id: number, toSheetId: string, user: string): Promise<void> {

@@ -355,6 +355,17 @@ public class PersonController {
         return view(sheetId, user.trim(), saved);
     }
 
+    /** The steward who made the last merge into the person undoes it on the same sheet-today; returns
+     *  the person merged, back on the sheet. */
+    @PostMapping("/{id}/merge-undo")
+    public PersonView mergeUndo(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        Person back = merges.undo(sheetId, user.trim(), id);
+        return view(sheetId, user.trim(), back);
+    }
+
     /** A steward transfers the person to another sheet by id; returns them as they are there. */
     @PostMapping("/{id}/transfer")
     @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)

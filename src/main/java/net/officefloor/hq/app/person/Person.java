@@ -157,6 +157,20 @@ public class Person {
         this.holds.clear();
     }
 
+    /** Parks a merged person on a sheet of their own (no user can load it) until the merge is undone:
+     *  their holds and contact are dropped, as a merge drops them. */
+    void park(String parkedSheetId) {
+        this.sheetId = parkedSheetId;
+        this.holds.clear();
+        this.contact = null;
+    }
+
+    /** Brings a parked person back to the sheet at the position given (the end of its list). */
+    void unpark(String sheetId, int position) {
+        this.sheetId = sheetId;
+        this.position = position;
+    }
+
     public String getName() { return name; }
 
     public void setName(String name) { this.name = name; }

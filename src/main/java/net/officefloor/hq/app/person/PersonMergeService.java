@@ -17,6 +17,7 @@ import net.officefloor.hq.app.pool.PoolMember;
 import net.officefloor.hq.app.pool.PoolMemberRepository;
 import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.rollup.RollupService;
+import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
 import net.officefloor.hq.app.statement.Statement;
 import net.officefloor.hq.app.statement.StatementBinding;
@@ -36,7 +37,9 @@ import org.springframework.web.server.ResponseStatusException;
  * patrons are added to the other's (never the other themselves, no repeats); anyone naming them as patron
  * names the other instead (no repeats); their pool memberships move to the other (shares added where the
  * other is already a member); a closed period's fixed due-total for them is added to the other's. Their
- * holds, watchers and contact are dropped, and they leave the sheet.
+ * holds, watchers and contact are dropped, and they leave the sheet (kept parked, with their grades
+ * and terms, so the steward who merged them can undo the last merge into the other on the same
+ * sheet-today: they come back at the end of the list with the claims and aliases that came from them).
  */
 @Service
 public class PersonMergeService {
@@ -55,13 +58,15 @@ public class PersonMergeService {
     private final PoolMemberRepository poolMembers;
     private final PeriodRepository periods;
     private final net.officefloor.hq.app.crew.CrewService crews;
+    private final PersonMergeRepository merges;
 
     public PersonMergeService(PersonRepository people, SheetService sheets, RoleService roles, RollupService rollup,
             Audit audit, ClaimRepository claims, PersonAliasRepository aliases, PatronRepository patrons,
             PersonWatchRepository watches, StatementRepository statements, StatementBindingRepository bindings,
             PoolMemberRepository poolMembers, PeriodRepository periods,
-            net.officefloor.hq.app.crew.CrewService crews) {
+            net.officefloor.hq.app.crew.CrewService crews, PersonMergeRepository merges) {
         this.crews = crews;
+        this.merges = merges;
         this.people = people;
         this.sheets = sheets;
         this.roles = roles;
@@ -81,7 +86,7 @@ public class PersonMergeService {
      *  merge into the same person, and either of them retired; a refusal writes nothing. */
     @Transactional
     public Person merge(String sheetId, String user, long id, long intoId) {
-        sheets.lock(sheetId, user);
+        Sheet here = sheets.lock(sheetId, user);
         if (!roles.isSteward(sheetId, user)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward may merge people");
         }
@@ -108,6 +113,9 @@ public class PersonMergeService {
             claim.setListOrder(++order);
         }
         claims.saveAllAndFlush(moved);
+        PersonMerge record = new PersonMerge(sheetId, fromId, toId, from.getName(), user, here.getToday(),
+                PARKED + fromId);
+        record.setClaimIds(moved.stream().map(Claim::getId).toList());
 
         // Statements are carried to the other; the claims they bind stay bound, now as the other's.
         List<Statement> carried = statements.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, fromId);
@@ -125,13 +133,16 @@ public class PersonMergeService {
         watches.flush();
 
         // The merged name and aliases become the other's aliases.
+        List<Long> ownAliases = new ArrayList<>();
         for (PersonAlias a : aliases.findBySheetIdOrderByIdAsc(sheetId)) {
             if (a.getPersonId().equals(fromId)) {
                 a.setPersonId(toId);
+                ownAliases.add(a.getId());
             }
         }
         aliases.flush();
-        aliases.saveAndFlush(new PersonAlias(sheetId, toId, from.getName()));
+        record.setAliasIds(ownAliases);
+        record.setNameAliasId(aliases.saveAndFlush(new PersonAlias(sheetId, toId, from.getName())).getId());
 
         // Patrons: the merged person's become the other's, and naming the merged person names the other;
         // never oneself, no repeats.
@@ -200,13 +211,89 @@ public class PersonMergeService {
         }
         periods.flush();
 
-        // The merged person (with their holds, grades and contact) leaves the sheet.
-        people.delete(from);
-        people.flush();
+        // The merged person leaves the sheet (their holds and contact dropped), parked on a sheet of their
+        // own with their grades and terms until the merge is undone.
+        sheets.load(record.getParkedSheetId(), user);
+        from.park(record.getParkedSheetId());
+        people.saveAndFlush(from);
+        merges.saveAndFlush(record);
 
         audit.recordChange("PERSON_MERGED sheet=" + sheetId + " by=" + user
                 + " from=" + from.getName() + " into=" + into.getName());
         rollup.recordMoves(sheetId, user, before);
         return into;
     }
+
+    /** Undoes the last merge into the person and returns the person merged: only the steward who made
+     *  it, on the same sheet-today (409 otherwise, and for a person with no merge to undo, writing
+     *  nothing). The merged person comes back at the end of the list, with the claims that came from
+     *  them (as they are now) and their own aliases, which leave the other's; the alias their name
+     *  became is dropped. Patron, pool, crew, statement and period changes stay. */
+    @Transactional
+    public Person undo(String sheetId, String user, long id) {
+        Sheet here = sheets.lock(sheetId, user);
+        if (!roles.isSteward(sheetId, user)) {
+            throw conflict("only a steward may undo a merge");
+        }
+        Person into = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        Long intoId = into.getId();
+        PersonMerge last = merges.findFirstBySheetIdAndIntoIdOrderByIdDesc(sheetId, intoId)
+                .filter(m -> !m.isUndone())
+                .orElseThrow(() -> conflict("no merge into the person to undo"));
+        if (!last.getMergedBy().equals(user)) {
+            throw conflict("only the steward who made the merge may undo it");
+        }
+        if (!last.getMergedOn().equals(here.getToday())) {
+            throw conflict("a merge can only be undone on the day it was made");
+        }
+        Person from = people.findByIdAndSheetId(last.getFromId(), last.getParkedSheetId())
+                .orElseThrow(() -> conflict("the merged person is no longer kept"));
+        String name = from.getName().strip();
+        Long nameAliasId = last.getNameAliasId();
+        if (people.existsBySheetIdAndNameIgnoreCase(sheetId, name)
+                || aliases.findBySheetIdOrderByIdAsc(sheetId).stream()
+                        .anyMatch(a -> !a.getId().equals(nameAliasId) && a.getAlias().strip().equalsIgnoreCase(name))) {
+            throw conflict("the merged person's name is in use on the sheet");
+        }
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Long fromId = from.getId();
+
+        // The alias their name became is dropped; their own aliases leave the other's.
+        if (nameAliasId != null) {
+            aliases.findById(nameAliasId)
+                    .filter(a -> sheetId.equals(a.getSheetId()) && intoId.equals(a.getPersonId()))
+                    .ifPresent(aliases::delete);
+            aliases.flush();
+        }
+        List<PersonAlias> own = aliases.findAllById(last.getAliasIds()).stream()
+                .filter(a -> sheetId.equals(a.getSheetId()) && intoId.equals(a.getPersonId())).toList();
+        own.forEach(a -> a.setPersonId(fromId));
+        aliases.saveAllAndFlush(own);
+
+        // The person is back at the end of the list.
+        from.unpark(sheetId, people.maxPosition(sheetId) + 1);
+        people.saveAndFlush(from);
+
+        // The claims that came from them, as they are now, are theirs again.
+        List<Claim> back = claims.findAllById(last.getClaimIds()).stream()
+                .filter(c -> sheetId.equals(c.getSheetId()) && intoId.equals(c.getPersonId())).toList();
+        back.forEach(c -> c.setPersonId(fromId));
+        claims.saveAllAndFlush(back);
+
+        last.markUndone();
+        merges.saveAndFlush(last);
+
+        audit.recordChange("PERSON_MERGE_UNDONE sheet=" + sheetId + " by=" + user
+                + " name=" + from.getName() + " from=" + into.getName());
+        rollup.recordMoves(sheetId, user, before);
+        return from;
+    }
+
+    private static ResponseStatusException conflict(String reason) {
+        return new ResponseStatusException(HttpStatus.CONFLICT, reason);
+    }
+
+    /** The prefix of the sheet a merged person is parked on (not a sheet id a user can load). */
+    private static final String PARKED = "~merged-";
 }

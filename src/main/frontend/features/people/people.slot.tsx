@@ -9,7 +9,7 @@ import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { sheetKey, useRealToday, useSheet, useSheetToday } from '../sheet/sheet';
 import { downloadCsv } from '../../api/csv';
-import { compareNames, addAlias, mergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, bulkHoldPeople, backingCents, patronShares, isActive, gradeOn, nameWithGrade, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, flagPerson, flagShown, setPersonApprover, movePerson, addHold, updatePerson, usePeople, importPeople, claimedClaims } from './people';
+import { compareNames, addAlias, mergePerson, undoMergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, bulkHoldPeople, backingCents, patronShares, isActive, gradeOn, nameWithGrade, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, flagPerson, flagShown, setPersonApprover, movePerson, addHold, updatePerson, usePeople, importPeople, claimedClaims } from './people';
 import type { BulkGradeResult, BulkHoldResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
 import { scoreBand, useActingRole, useCapCents, useFloorCents, useLateTerms, useRoles, useSettings } from '../settings/settings';
 import { useCrews } from '../crews/crews';
@@ -577,6 +577,9 @@ function People({ sheetId }: { sheetId: string }) {
               </td>
               <td>
                 <PersonMerge sheetId={sheetId} person={p} people={people.data ?? []} lastAction={lastAction[p.id]}
+                  onAction={(k) => takeAction(p.id, k)} />
+                {' '}
+                <PersonMergeUndo sheetId={sheetId} person={p} lastAction={lastAction[p.id]}
                   onAction={(k) => takeAction(p.id, k)} />
               </td>
               <td>
@@ -1697,6 +1700,43 @@ function PersonMerge({ sheetId, person: p, people, lastAction, onAction }:
           {merge.error instanceof HttpError && merge.error.status === 409
             ? 'The person cannot be merged (only a steward may, not into themselves, and neither may be retired).'
             : 'The person could not be merged.'}
+        </span>
+      )}
+    </>
+  );
+}
+
+// Undoes the last merge into the person (only the steward who made it, on the same sheet-today): the
+// merged person comes back at the end of the list with the claims and aliases that came from them. The
+// server refuses anyone else, a later day, or a person with no merge to undo, which shows the row's error.
+function PersonMergeUndo({ sheetId, person: p, lastAction, onAction }: { sheetId: string; person: Person } & RowAction) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const undo = useMutation({
+    mutationFn: () => undoMergePerson(sheetId, p.id, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
+    },
+  });
+  return (
+    <>
+      <button
+        type="button"
+        data-testid="person-merge-undo"
+        disabled={undo.isPending}
+        onClick={() => {
+          onAction('merge-undo');
+          undo.reset();
+          undo.mutate();
+        }}
+      >
+        Undo merge
+      </button>
+      {undo.isError && lastAction === 'merge-undo' && (
+        <span data-testid="person-error" role="alert">
+          {undo.error instanceof HttpError && undo.error.status === 409
+            ? 'The merge cannot be undone (only by the steward who made it, only on the day it was made, and only for a person a merge went into).'
+            : 'The merge could not be undone.'}
         </span>
       )}
     </>
