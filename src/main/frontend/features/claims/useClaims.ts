@@ -56,6 +56,8 @@ export type Claim = {
   dueBy: string;
   /** Its status log, oldest first: one line per status it has had, `<STATUS> by <user> on <date> due=<due>`. */
   log: string[];
+  /** Its comments, oldest first: one line each, `<user> on <date>: <text>`. */
+  comments: string[];
   /** The date it was last deferred until (yyyy-mm-dd); null when never deferred. */
   deferredUntil: string | null;
   /** The last sheet-today on which a reminder was written for it (yyyy-mm-dd); null when never reminded. */

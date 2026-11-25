@@ -73,17 +73,26 @@ public class ClaimController {
                             String number, String settledDue, String openedBy, boolean stated, String statedDue,
                             String corrects, LocalDate roundsOn, LocalDate dueBy, List<String> log,
                             LocalDate deferredUntil, int proofs, String splitFrom, String lockedBy,
-                            boolean lateEntry, LocalDate reminded, String ref, List<String> tags, String voidReason) {
+                            boolean lateEntry, LocalDate reminded, String ref, List<String> tags, String voidReason,
+                            List<String> comments) {
         public static ClaimView of(Claim c, LocalDate roundsOn, List<String> log) {
+            return of(c, roundsOn, log, List.of());
+        }
+
+        /** {@code comments}: its comments, oldest first, each {@code <user> on <date>: <text>}. */
+        public static ClaimView of(Claim c, LocalDate roundsOn, List<String> log, List<String> comments) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(),
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().toPlainString(),
                     c.getCorrects(), roundsOn, c.getDueBy(), log, c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(), c.getLockedBy(),
-                    c.isLateEntry(), c.getReminded(), c.getRef(), c.getTags(), c.getVoidReason());
+                    c.isLateEntry(), c.getReminded(), c.getRef(), c.getTags(), c.getVoidReason(), comments);
         }
     }
+
+    /** Who comments on a claim, and the comment (refused, 422, when empty). */
+    public record CommentForm(@NotBlank @Size(max = 100) String user, @Size(max = 1000) String text) {}
 
     /** Who splits a claim, and the amount (above 0.00, below the claim's) split off it. */
     public record SplitForm(@NotBlank @Size(max = 100) String user,
@@ -144,14 +153,20 @@ public class ClaimController {
         for (ClaimLogEntry e : service.sheetLog(sheetId)) {
             logs.computeIfAbsent(e.getClaimId(), k -> new ArrayList<>()).add(e.line());
         }
+        Map<Long, List<String>> comments = new HashMap<>();
+        for (ClaimComment cc : service.sheetComments(sheetId)) {
+            comments.computeIfAbsent(cc.getClaimId(), k -> new ArrayList<>()).add(cc.line());
+        }
         return all.stream().map(c -> ClaimView.of(c, c.isCorrection() && c.getCorrects() != null
                 ? dates.getOrDefault(c.getPersonId() + "#" + c.getCorrects(), c.getDate())
-                : c.getDate(), logs.getOrDefault(c.getId(), List.of()))).toList();
+                : c.getDate(), logs.getOrDefault(c.getId(), List.of()),
+                comments.getOrDefault(c.getId(), List.of()))).toList();
     }
 
     private ClaimView view(Claim c) {
         return ClaimView.of(c, service.roundsOn(c),
-                service.log(c.getId()).stream().map(ClaimLogEntry::line).toList());
+                service.log(c.getId()).stream().map(ClaimLogEntry::line).toList(),
+                service.comments(c.getId()).stream().map(ClaimComment::line).toList());
     }
 
     @PostMapping("/people/{personId}/claims")
@@ -272,6 +287,13 @@ public class ClaimController {
     public ClaimView split(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody SplitForm form) {
         roles.requireEditor(sheetId, form.user());
         return view(service.split(sheetId, form.user(), id, form.amount()));
+    }
+
+    /** Comments on a claim; refused (422) when empty, (403) to a viewer, (409) on an archived sheet. */
+    @PostMapping("/claims/{id}/comments")
+    public ClaimView comment(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody CommentForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return view(service.comment(sheetId, form.user(), id, form.text()));
     }
 
     /** Reminds an OPEN or PENDING claim once per sheet-today; refused (409) otherwise, (403) to a viewer. */

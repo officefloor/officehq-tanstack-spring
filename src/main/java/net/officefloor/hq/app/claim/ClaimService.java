@@ -43,11 +43,14 @@ public class ClaimService {
     private final net.officefloor.hq.app.holiday.HolidayService holidays;
     private final SheetTagRepository sheetTags;
     private final net.officefloor.hq.app.voidreason.VoidReasonService voidReasons;
+    private final ClaimCommentRepository comments;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
                         Audit audit, RollupService rollup, PeriodRepository periods, RoleService roles,
                         ClaimLogRepository log, WatchService watches, net.officefloor.hq.app.holiday.HolidayService holidays,
-                        SheetTagRepository sheetTags, net.officefloor.hq.app.voidreason.VoidReasonService voidReasons) {
+                        SheetTagRepository sheetTags, net.officefloor.hq.app.voidreason.VoidReasonService voidReasons,
+                        ClaimCommentRepository comments) {
+        this.comments = comments;
         this.voidReasons = voidReasons;
         this.sheetTags = sheetTags;
         this.watches = watches;
@@ -624,6 +627,38 @@ public class ClaimService {
             throw new NoteRequiredException("Claim " + claim.getId() + " has a due of " + due.toPlainString()
                     + ", above the note threshold " + threshold.toPlainString() + ": it needs a note to be opened");
         }
+    }
+
+    /**
+     * Comments on a claim: kept with the user who wrote it and the sheet's today, and written as
+     * COMMENT_ADDED ending text=<text>. An empty comment (blank once trimmed) is refused (422).
+     */
+    @Transactional
+    public Claim comment(String sheetId, String user, Long id, String text) {
+        sheets.lock(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        String clean = text == null ? "" : text.strip();
+        if (clean.isEmpty()) {
+            throw new CommentException("A comment cannot be empty");
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        comments.save(new ClaimComment(sheetId, claim.getId(), user.strip(), sheets.today(sheetId), clean));
+        audit.recordOnCommit(record("COMMENT_ADDED", sheetId, user, person, claim) + " text=" + clean);
+        return claim;
+    }
+
+    /** A claim's comments, oldest first. */
+    @Transactional(readOnly = true)
+    public List<ClaimComment> comments(Long claimId) {
+        return comments.findByClaimIdOrderByIdAsc(claimId);
+    }
+
+    /** Every comment on the sheet, oldest first. */
+    @Transactional(readOnly = true)
+    public List<ClaimComment> sheetComments(String sheetId) {
+        return comments.findBySheetIdOrderByIdAsc(sheetId);
     }
 
     /** The claim's status log, oldest first. */
