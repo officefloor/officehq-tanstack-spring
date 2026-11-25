@@ -1,0 +1,433 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 219ec375..698294c0 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -5,6 +5,7 @@ import java.math.RoundingMode;
+ import java.time.LocalDate;
+ import java.util.List;
+ import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.rollup.RollupService;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonNotFoundException;
+ import net.officefloor.hq.app.person.PersonRepository;
+@@ -26,14 +27,16 @@ public class ClaimService {
+     private final RateRepository rates;
+     private final SheetService sheets;
+     private final Audit audit;
++    private final RollupService rollup;
+ 
+     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
+-                        Audit audit) {
++                        Audit audit, RollupService rollup) {
+         this.claims = claims;
+         this.people = people;
+         this.rates = rates;
+         this.sheets = sheets;
+         this.audit = audit;
++        this.rollup = rollup;
+     }
+ 
+     @Transactional(readOnly = true)
+@@ -44,16 +47,19 @@ public class ClaimService {
+ 
+     @Transactional
+     public Claim add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate date, String note) {
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
+         Person person = people.findByIdAndSheetId(personId, sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
+         Claim claim = claims.saveAndFlush(
+                 new Claim(sheetId, personId, money(amount), dateOrToday(sheetId, date), clean(note)));
+         audit.recordOnCommit(record("CLAIM_ADDED", sheetId, user, person, claim));
++        rollup.recordChanges(sheetId, user, before);
+         return claim;
+     }
+ 
+     @Transactional
+     public Claim edit(String sheetId, String user, Long id, BigDecimal amount, LocalDate date, String note) {
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+         claim.setAmount(money(amount));
+@@ -63,6 +69,7 @@ public class ClaimService {
+         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+         audit.recordOnCommit(record("CLAIM_EDITED", sheetId, user, person, claim));
++        rollup.recordChanges(sheetId, user, before);
+         return claim;
+     }
+ 
+@@ -75,6 +82,7 @@ public class ClaimService {
+         // Lock the sheet first: claims on it change status one at a time, so its numbers are given
+         // out in order, with no gaps, and a claim is never opened (numbered) twice.
+         sheets.lock(sheetId);
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+         if (!claim.getStatus().canBecome(next)) {
+@@ -112,6 +120,7 @@ public class ClaimService {
+                 + (next == ClaimStatus.SETTLED
+                         ? " due=" + (claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString())
+                         : ""));
++        rollup.recordChanges(sheetId, user, before);
+         return claim;
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index b4588794..ef56ae1c 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -4,6 +4,7 @@ import jakarta.persistence.EntityManager;
+ import jakarta.persistence.LockModeType;
+ import java.util.List;
+ import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.rollup.RollupService;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+@@ -16,12 +17,15 @@ public class PersonService {
+     private final SheetService sheets;
+     private final Audit audit;
+     private final EntityManager entityManager;
++    private final RollupService rollup;
+ 
+-    public PersonService(PersonRepository people, SheetService sheets, Audit audit, EntityManager entityManager) {
++    public PersonService(PersonRepository people, SheetService sheets, Audit audit, EntityManager entityManager,
++                         RollupService rollup) {
+         this.people = people;
+         this.sheets = sheets;
+         this.audit = audit;
+         this.entityManager = entityManager;
++        this.rollup = rollup;
+     }
+ 
+     @Transactional(readOnly = true)
+@@ -33,10 +37,12 @@ public class PersonService {
+     @Transactional
+     public Person add(String sheetId, String user, String name, String grade) {
+         sheets.get(sheetId);
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
+         String trimmed = name.strip();
+         requireUnique(sheetId, null, trimmed);
+         Person person = people.saveAndFlush(new Person(sheetId, trimmed, grade));
+         audit.recordOnCommit(record("PERSON_ADDED", sheetId, user, person));
++        rollup.recordChanges(sheetId, user, before);
+         return person;
+     }
+ 
+@@ -46,6 +52,7 @@ public class PersonService {
+      */
+     @Transactional
+     public Person edit(String sheetId, String user, Long id, Long version, String name, String grade) {
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
+         Person person = people.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+         if (version != null && version != person.getVersion()) {
+@@ -60,6 +67,7 @@ public class PersonService {
+         person.setGrade(grade);
+         people.flush();
+         audit.recordOnCommit(record("PERSON_EDITED", sheetId, user, person));
++        rollup.recordChanges(sheetId, user, before);
+         return person;
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateService.java b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+index 1d8c77d3..e4bcfd7c 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateService.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+@@ -5,6 +5,7 @@ import java.math.RoundingMode;
+ import java.time.LocalDate;
+ import java.util.List;
+ import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.rollup.RollupService;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+@@ -19,11 +20,13 @@ public class RateService {
+     private final RateRepository rates;
+     private final SheetService sheets;
+     private final Audit audit;
++    private final RollupService rollup;
+ 
+-    public RateService(RateRepository rates, SheetService sheets, Audit audit) {
++    public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup) {
+         this.rates = rates;
+         this.sheets = sheets;
+         this.audit = audit;
++        this.rollup = rollup;
+     }
+ 
+     @Transactional(readOnly = true)
+@@ -35,6 +38,7 @@ public class RateService {
+     @Transactional
+     public Rate set(String sheetId, String user, String grade, LocalDate from, BigDecimal pct) {
+         sheets.get(sheetId);
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
+         BigDecimal scaled = pct.setScale(2, RoundingMode.UNNECESSARY);
+         Rate rate = (from == null
+                         ? rates.findBySheetIdAndGradeAndFromIsNull(sheetId, grade)
+@@ -48,6 +52,7 @@ public class RateService {
+         audit.recordOnCommit("RATE_SET sheet=" + sheetId + " by=" + user.strip()
+                 + " grade=" + grade + " rate=" + rate.getPct().toPlainString()
+                 + (from != null ? " from=" + from : ""));
++        rollup.recordChanges(sheetId, user, before);
+         return rate;
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+new file mode 100644
+index 00000000..717eb7a5
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -0,0 +1,152 @@
++package net.officefloor.hq.app.rollup;
++
++import java.math.BigDecimal;
++import java.math.RoundingMode;
++import java.time.LocalDate;
++import java.util.ArrayList;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.Objects;
++import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.claim.Claim;
++import net.officefloor.hq.app.claim.ClaimRepository;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonRepository;
++import net.officefloor.hq.app.rate.Rate;
++import net.officefloor.hq.app.rate.RateRepository;
++import net.officefloor.hq.app.sheet.Sheet;
++import net.officefloor.hq.app.sheet.SheetRepository;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Propagation;
++import org.springframework.transaction.annotation.Transactional;
++
++/**
++ * Works out each person's claimed and due-total, and the sheet's totals, as the screen shows them,
++ * so a change can audit the figures it moved: a change takes a {@link #snapshot} before it alters
++ * anything and hands it to {@link #recordChanges} once done, which records (on commit) one ROLLUP
++ * line per person whose figures moved, in the order they were added, then a TOTALS line when the
++ * sheet's totals moved.
++ */
++@Service
++public class RollupService {
++
++    /** A person's figures, as shown: two decimals, a due-total of none shown as n/a. */
++    public record Figures(String name, String claimed, String dueTotal) {}
++
++    /** Everyone's figures (by person id, in the order they were added) and the sheet's totals. */
++    public record Snapshot(Map<Long, Figures> people, String claimedTotal, String dueTotal) {}
++
++    private final PersonRepository people;
++    private final ClaimRepository claims;
++    private final RateRepository rates;
++    private final SheetRepository sheets;
++    private final Audit audit;
++
++    public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
++                         SheetRepository sheets, Audit audit) {
++        this.people = people;
++        this.claims = claims;
++        this.rates = rates;
++        this.sheets = sheets;
++        this.audit = audit;
++    }
++
++    /**
++     * Locks the sheet (so changes to it, and so their figures, follow one another) and takes its
++     * figures as they stand. Call it before the change alters anything.
++     */
++    @Transactional(propagation = Propagation.MANDATORY)
++    public Snapshot snapshot(String sheetId) {
++        sheets.findForUpdate(sheetId);
++        return take(sheetId);
++    }
++
++    /** Records the figures the change moved since {@code before}, after the change's own lines. */
++    @Transactional(propagation = Propagation.MANDATORY)
++    public void recordChanges(String sheetId, String user, Snapshot before) {
++        people.flush();
++        Snapshot after = take(sheetId);
++        String prefix = " sheet=" + sheetId + " by=" + user.strip();
++        for (Map.Entry<Long, Figures> e : after.people().entrySet()) {
++            Figures now = e.getValue();
++            Figures was = before.people().get(e.getKey());
++            if (was == null || !was.claimed().equals(now.claimed()) || !was.dueTotal().equals(now.dueTotal())) {
++                audit.recordOnCommit("ROLLUP" + prefix + " person=" + now.name()
++                        + " claimed=" + now.claimed() + " due-total=" + now.dueTotal());
++            }
++        }
++        if (!before.claimedTotal().equals(after.claimedTotal()) || !before.dueTotal().equals(after.dueTotal())) {
++            audit.recordOnCommit("TOTALS" + prefix + " claimed-total=" + after.claimedTotal()
++                    + " due-total=" + after.dueTotal());
++        }
++    }
++
++    private Snapshot take(String sheetId) {
++        LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
++        List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
++        Map<Long, Figures> figures = new LinkedHashMap<>();
++        BigDecimal claimedTotal = money(BigDecimal.ZERO);
++        BigDecimal dueTotal = money(BigDecimal.ZERO);
++        for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
++            List<Claim> counting = new ArrayList<>();
++            for (Claim c : all) {
++                if (Objects.equals(c.getPersonId(), person.getId()) && c.getStatus().counts()) {
++                    counting.add(c);
++                }
++            }
++            BigDecimal claimed = money(BigDecimal.ZERO);
++            for (Claim c : counting) {
++                claimed = claimed.add(c.getAmount());
++            }
++            BigDecimal due = dueTotalOf(sheetId, person, counting, today);
++            claimedTotal = claimedTotal.add(claimed);
++            if (due != null) {
++                dueTotal = dueTotal.add(due);
++            }
++            figures.put(person.getId(), new Figures(person.getName(), show(claimed),
++                    due == null ? "n/a" : show(due)));
++        }
++        return new Snapshot(figures, show(claimedTotal), show(dueTotal));
++    }
++
++    /**
++     * A person's due-total: the sum of their counting claims' figures (settled, else stated, else
++     * live at the rate in force on the claim's date; none adds nothing). None (n/a) when the grade
++     * has no rate today and no counting claim keeps a fixed figure.
++     */
++    private BigDecimal dueTotalOf(String sheetId, Person person, List<Claim> counting, LocalDate today) {
++        boolean rateToday = today != null && rates.inForce(sheetId, person.getGrade(), today).isPresent();
++        boolean anyFixed = counting.stream().anyMatch(c -> c.getSettledDue() != null
++                || (c.isStated() && c.getStatedDue() != null));
++        if (!rateToday && !anyFixed) {
++            return null;
++        }
++        BigDecimal sum = money(BigDecimal.ZERO);
++        for (Claim c : counting) {
++            BigDecimal figure;
++            if (c.getSettledDue() != null) {
++                figure = c.getSettledDue();
++            } else if (c.isStated()) {
++                figure = c.getStatedDue();
++            } else {
++                figure = rates.inForce(sheetId, person.getGrade(), c.getDate())
++                        .map(Rate::getPct)
++                        .map(pct -> c.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
++                        .orElse(null);
++            }
++            if (figure != null) {
++                sum = sum.add(figure);
++            }
++        }
++        return sum;
++    }
++
++    private static BigDecimal money(BigDecimal value) {
++        return value.setScale(2, RoundingMode.UNNECESSARY);
++    }
++
++    private static String show(BigDecimal value) {
++        return value.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index ddfe6fce..2d0b3efc 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -49,6 +49,6 @@ public class SheetController {
+ 
+     @PutMapping("/{id}/today")
+     public SheetView setToday(@PathVariable String id, @Valid @RequestBody SetToday request) {
+-        return SheetView.of(service.setToday(id, request.today()));
++        return SheetView.of(service.setToday(id, request.user().trim(), request.today()));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 5b5ab1d2..f4b4aab4 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -1,6 +1,7 @@
+ package net.officefloor.hq.app.sheet;
+ 
+ import java.time.LocalDate;
++import net.officefloor.hq.app.rollup.RollupService;
+ import org.springframework.dao.DataIntegrityViolationException;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+@@ -14,9 +15,11 @@ import org.springframework.transaction.annotation.Transactional;
+ public class SheetService {
+ 
+     private final SheetRepository sheets;
++    private final RollupService rollup;
+ 
+-    public SheetService(SheetRepository sheets) {
++    public SheetService(SheetRepository sheets, RollupService rollup) {
+         this.sheets = sheets;
++        this.rollup = rollup;
+     }
+ 
+     public Sheet load(String id, String user) {
+@@ -60,9 +63,12 @@ public class SheetService {
+     }
+ 
+     @Transactional
+-    public Sheet setToday(String id, LocalDate today) {
++    public Sheet setToday(String id, String user, LocalDate today) {
+         Sheet sheet = get(id);
++        RollupService.Snapshot before = rollup.snapshot(id);
+         sheet.setToday(today);
++        sheets.flush();
++        rollup.recordChanges(id, user, before);
+         return sheet;
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index d27e88e2..6bc70687 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Map;
+ import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.rollup.RollupService;
+ import net.officefloor.hq.app.claim.Claim;
+ import net.officefloor.hq.app.claim.ClaimRepository;
+ import net.officefloor.hq.app.claim.ClaimService;
+@@ -35,9 +36,11 @@ public class StatementService {
+     private final RateRepository rates;
+     private final SheetService sheets;
+     private final Audit audit;
++    private final RollupService rollup;
+ 
+     public StatementService(StatementRepository statements, ClaimRepository claims, ClaimService claimService,
+-                            PersonRepository people, RateRepository rates, SheetService sheets, Audit audit) {
++                            PersonRepository people, RateRepository rates, SheetService sheets, Audit audit,
++                            RollupService rollup) {
+         this.statements = statements;
+         this.claims = claims;
+         this.claimService = claimService;
+@@ -45,6 +48,7 @@ public class StatementService {
+         this.rates = rates;
+         this.sheets = sheets;
+         this.audit = audit;
++        this.rollup = rollup;
+     }
+ 
+     /** Each person with a statement on the sheet, with their statements summed up. */
+@@ -63,6 +67,7 @@ public class StatementService {
+     public Statement take(String sheetId, String user, Long personId) {
+         // One change at a time on the sheet, so a claim's status cannot move while it is being bound.
+         sheets.lock(sheetId);
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
+         Person person = people.findByIdAndSheetId(personId, sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
+         LocalDate today = sheets.today(sheetId);
+@@ -94,6 +99,7 @@ public class StatementService {
+                 + " name=" + person.getName()
+                 + " due-total=" + (dueTotal == null ? "n/a" : dueTotal.toPlainString())
+                 + " claims=" + counted);
++        rollup.recordChanges(sheetId, user, before);
+         return statement;
+     }
+ }
