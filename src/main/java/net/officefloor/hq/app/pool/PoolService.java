@@ -34,8 +34,9 @@ import org.springframework.transaction.annotation.Transactional;
  * half to even to two decimals. A retired member's cut is 0.00, and so is that of a person with a
  * hold in force on the sheet's today (their share still counts in the total), so their share is
  * spread over the others in proportion to their shares; when no member is left with a cut, each is
- * 0.00, except that when every member (in its dates) is retired, none has a cut (null). The remainder (the pot less the cuts) goes to the member with the largest share,
- * the earliest added on a tie, so the cuts total exactly the pot.
+ * 0.00, except that when every member (in its dates) is retired, none has a cut (null). The remainder (the pot less the cuts) goes to the member with the smallest non-zero
+ * cut, the latest added on a tie (a member with no cut gets none); when no cut is non-zero it goes to
+ * the last member with a share, so the cuts total exactly the pot.
  * <p>
  * A membership may carry a from-date and a to-date (both optional, both days included; a to-date
  * before the from-date is refused). A member whose dates do not include the sheet's today is left out
@@ -171,8 +172,8 @@ public class PoolService {
     /**
      * Each member's cut of the pot (members in the order added): the pot times their share over the
      * shares of the members with a cut (neither retired nor held today) added up, half to even to two
-     * decimals, a retired or held member's 0.00; the remainder goes to the member with a cut with the
-     * largest share, the earliest added on a tie. With no member left with a cut, each is 0.00, unless
+     * decimals, a retired or held member's 0.00; the remainder goes to the member with the smallest
+     * non-zero cut, the latest added on a tie, or with no non-zero cut to the last member with a share. With no member left with a cut, each is 0.00, unless
      * every member is retired, when none has a cut (null). A member out of its dates today has no cut (null).
      */
     private static BigDecimal[] cuts(List<PoolMember> all, boolean[] retired, boolean[] held, boolean[] out,
@@ -188,7 +189,8 @@ public class PoolService {
             if (!out[i] && !retired[i]) anyActive = true;
         }
         if (!anyActive) return cuts;
-        int largest = -1;
+        int smallest = -1;
+        int lastShared = -1;
         for (int i = 0; i < all.size(); i++) {
             if (out[i]) continue;
             BigDecimal share = all.get(i).getShare();
@@ -196,14 +198,17 @@ public class PoolService {
                 cuts[i] = BigDecimal.ZERO.setScale(2);
             } else {
                 cuts[i] = pot.multiply(share).divide(shares, 2, RoundingMode.HALF_EVEN);
-                if (largest < 0 || share.compareTo(all.get(largest).getShare()) > 0) {
-                    largest = i;
+                if (share.signum() != 0) lastShared = i;
+                if (cuts[i].signum() != 0
+                        && (smallest < 0 || cuts[i].abs().compareTo(cuts[smallest].abs()) <= 0)) {
+                    smallest = i;
                 }
             }
             sum = sum.add(cuts[i]);
         }
-        if (largest >= 0) {
-            cuts[largest] = cuts[largest].add(pot.setScale(2, RoundingMode.HALF_EVEN).subtract(sum));
+        int to = smallest >= 0 ? smallest : lastShared;
+        if (to >= 0) {
+            cuts[to] = cuts[to].add(pot.setScale(2, RoundingMode.HALF_EVEN).subtract(sum));
         }
         return cuts;
     }
