@@ -1,0 +1,198 @@
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 2d88fedd..31db6d5b 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -60,6 +60,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
+             <th>Grade</th>
+             <th>Terms</th>
+             <th>Contact</th>
++            <th>From sheet</th>
+             <th />
+             <PersonColumns.Slot sheetId={sheetId} />
+           </tr>
+@@ -71,6 +72,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
+               <td data-testid="person-grade">{gradeOn(p, today)}</td>
+               <td data-testid="person-terms">{p.terms ?? ''}</td>
+               <td data-testid="person-contact">{p.contact ?? ''}</td>
++              <td data-testid="person-origin">{p.originSheetId ?? ''}</td>
+               <td>
+                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => {
+                     setOpened((n) => n + 1);
+diff --git a/src/main/frontend/features/people/usePeople.ts b/src/main/frontend/features/people/usePeople.ts
+index 3b2a7086..44767080 100644
+--- a/src/main/frontend/features/people/usePeople.ts
++++ b/src/main/frontend/features/people/usePeople.ts
+@@ -15,7 +15,7 @@ export type DatedGrade = { from: string | null; grade: Grade };
+  * hold; their OPEN claims dated within one of their `holds` (and not bound by a statement) count in
+  * no live total.
+  */
+-export type Person = { id: number; name: string; grade: Grade; grades: DatedGrade[]; version: number; retired: boolean; retiredFrom: string | null; held: boolean; holds: Hold[]; terms: number | null; contact: string | null; aliases: string[]; clashing?: boolean };
++export type Person = { id: number; name: string; grade: Grade; grades: DatedGrade[]; version: number; retired: boolean; retiredFrom: string | null; held: boolean; holds: Hold[]; terms: number | null; contact: string | null; aliases: string[]; clashing?: boolean; originSheetId?: string | null };
+ 
+ /** One of a person's holds: from `from` to `to` (null: open-ended), both days included. */
+ export type Hold = { from: string; to: string | null };
+diff --git a/src/main/java/net/officefloor/hq/app/audit/AuditController.java b/src/main/java/net/officefloor/hq/app/audit/AuditController.java
+index 999bcd19..19f3d6fa 100644
+--- a/src/main/java/net/officefloor/hq/app/audit/AuditController.java
++++ b/src/main/java/net/officefloor/hq/app/audit/AuditController.java
+@@ -1,7 +1,6 @@
+ package net.officefloor.hq.app.audit;
+ 
+ import java.util.List;
+-import net.officefloor.hq.app.Audit;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+ import org.springframework.web.bind.annotation.RequestMapping;
+@@ -13,16 +12,19 @@ import org.springframework.web.bind.annotation.RestController;
+ @RequestMapping("/api/sheets/{sheetId}/audit")
+ public class AuditController {
+ 
+-    private final Audit audit;
++    private final AuditViewService audit;
+ 
+-    public AuditController(Audit audit) {
++    public AuditController(AuditViewService audit) {
+         this.audit = audit;
+     }
+ 
+-    /** Every line of the sheet, or with {@code person} only the lines about that person. */
++    /**
++     * Every line of the sheet, or with {@code person} only the lines about that person (then, for a
++     * person transferred in, the lines about them from the sheet they came from).
++     */
+     @GetMapping
+     public List<String> list(@PathVariable String sheetId,
+             @RequestParam(name = "person", required = false) String person) {
+-        return audit.read(sheetId, person);
++        return audit.list(sheetId, person);
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/audit/AuditViewService.java b/src/main/java/net/officefloor/hq/app/audit/AuditViewService.java
+new file mode 100644
+index 00000000..ad18e6c4
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/audit/AuditViewService.java
+@@ -0,0 +1,54 @@
++package net.officefloor.hq.app.audit;
++
++import java.util.ArrayList;
++import java.util.List;
++import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonRepository;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++/**
++ * The audit viewer's lines: the sheet's lines as the file holds them, newest first. Filtered by the
++ * name of a person transferred in, the lines about them on the sheet they came from follow, newest
++ * first and as that sheet's file holds them, up to their transfer here.
++ */
++@Service
++public class AuditViewService {
++
++    private final Audit audit;
++    private final PersonRepository people;
++
++    public AuditViewService(Audit audit, PersonRepository people) {
++        this.audit = audit;
++        this.people = people;
++    }
++
++    @Transactional(readOnly = true)
++    public List<String> list(String sheetId, String person) {
++        List<String> out = new ArrayList<>(audit.read(sheetId, person));
++        if (person == null || person.isBlank()) {
++            return out;
++        }
++        Person here = people.findBySheetIdAndNameIgnoreCase(sheetId, person.strip()).stream()
++                .filter(p -> p.getOriginSheetId() != null).findFirst().orElse(null);
++        if (here == null) {
++            return out;
++        }
++        String origin = here.getOriginSheetId();
++        List<String> there = audit.read(origin, here.getName());
++        // Newest first: start at their (latest) transfer here, leaving out what the other sheet did since.
++        String left = "PERSON_TRANSFERRED sheet=" + origin + " ";
++        String toHere = " name=" + here.getName() + " to=" + sheetId;
++        int start = 0;
++        for (int i = 0; i < there.size(); i++) {
++            String line = there.get(i);
++            if (line.startsWith(left) && (line.endsWith(toHere) || line.contains(toHere + " "))) {
++                start = i;
++                break;
++            }
++        }
++        out.addAll(there.subList(start, there.size()));
++        return out;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index 7af82af4..93f9eaee 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -76,6 +76,10 @@ public class Person {
+     @Column(name = "alias", nullable = false)
+     private java.util.Set<String> aliases = new java.util.HashSet<>();
+ 
++    /** The sheet the person was transferred from; null for anyone not transferred in. */
++    @Column(name = "origin_sheet_id")
++    private String originSheetId;
++
+     /** The person's place in the sheet's list, lowest first: only the order matters, not the value. */
+     // Moving a person in the list is not an edit of them: an editor open on them may still save.
+     @org.hibernate.annotations.OptimisticLock(excluded = true)
+@@ -161,6 +165,11 @@ public class Person {
+ 
+     public void addAlias(String alias) { aliases.add(alias); }
+ 
++    /** The sheet the person was transferred from; null for anyone not transferred in. */
++    public String getOriginSheetId() { return originSheetId; }
++
++    public void setOriginSheetId(String originSheetId) { this.originSheetId = originSheetId; }
++
+     public long getVersion() { return version; }
+ 
+     /** The person's place in the sheet's list, lowest first. */
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 1ae375bc..3f554a3e 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -60,7 +60,7 @@ public class PersonController {
+     public record PersonView(Long id, String name, String grade, List<GradeView> grades, long version,
+                              boolean retired, LocalDate retiredFrom, boolean held,
+                              List<HoldView> holds, Integer terms, String contact, List<String> aliases,
+-                             boolean clashing) {
++                             boolean clashing, String originSheetId) {
+         static PersonView of(Person p, LocalDate today) {
+             return of(p, today, false);
+         }
+@@ -73,7 +73,7 @@ public class PersonController {
+             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), grades, p.getVersion(), p.isRetired(),
+                     p.getRetiredFrom(), p.isHeld(),
+                     p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), p.getTerms(),
+-                    p.getContact(), p.getAliases(), clashing);
++                    p.getContact(), p.getAliases(), clashing, p.getOriginSheetId());
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/person/TransferService.java b/src/main/java/net/officefloor/hq/app/person/TransferService.java
+index eb11d9a6..8659c176 100644
+--- a/src/main/java/net/officefloor/hq/app/person/TransferService.java
++++ b/src/main/java/net/officefloor/hq/app/person/TransferService.java
+@@ -132,6 +132,7 @@ public class TransferService {
+         arrived.setContact(from.getContact());
+         from.getAliases().forEach(arrived::addAlias);
+         arrived.setPosition(people.nextPosition(to));
++        arrived.setOriginSheetId(sheetId);
+         arrived = people.saveAndFlush(arrived);
+ 
+         // Their claims, in the order they were added, listed in that order (the newest still first).
+diff --git a/src/main/resources/db/migration/V72__person_origin.sql b/src/main/resources/db/migration/V72__person_origin.sql
+new file mode 100644
+index 00000000..c48178fc
+--- /dev/null
++++ b/src/main/resources/db/migration/V72__person_origin.sql
+@@ -0,0 +1,2 @@
++-- The sheet a transferred person came from; null for anyone not transferred in.
++ALTER TABLE person ADD COLUMN origin_sheet_id VARCHAR(255);
