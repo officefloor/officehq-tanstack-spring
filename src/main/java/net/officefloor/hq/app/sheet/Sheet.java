@@ -214,6 +214,7 @@ public class Sheet {
     public static final String CAP = "cap";
     public static final String PROOF_THRESHOLD = "proof-threshold";
     public static final String NOTE_THRESHOLD = "note-threshold";
+    public static final String REVIEW_THRESHOLD = "review-threshold";
     /** The rounding mode: half-up or half-even (none: the policy date decides). */
     public static final String ROUNDING = "rounding";
 
@@ -354,6 +355,15 @@ public class Sheet {
         String v = valueOn(NOTE_THRESHOLD, date);
         return v == null ? null : new BigDecimal(v);
     }
+
+    /** The review threshold in force on a date (a claim whose due is above it goes to REVIEW when opened); none: no threshold. */
+    public BigDecimal reviewThresholdOn(LocalDate date) {
+        String v = valueOn(REVIEW_THRESHOLD, date);
+        return v == null ? null : new BigDecimal(v);
+    }
+
+    /** The review threshold in force on the sheet's today; none: no threshold. */
+    public BigDecimal getReviewThreshold() { return reviewThresholdOn(today); }
 
     /** The note threshold in force on the sheet's today; none: no threshold. */
     public BigDecimal getNoteThreshold() { return noteThresholdOn(today); }

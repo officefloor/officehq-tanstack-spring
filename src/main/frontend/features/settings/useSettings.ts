@@ -27,6 +27,8 @@ export type Settings = {
   proofThreshold: string | null;
   /** The note threshold in force on the sheet's today, a two-decimal string; null: none. */
   noteThreshold: string | null;
+  /** The review threshold in force on the sheet's today, a two-decimal string; null: none. */
+  reviewThreshold?: string | null;
   /** Every recorded value of each dated key, by from-date. */
   dated: Partial<Record<DatedKey, DatedValue[]>>;
   /** The permission matrix: each action's roles, comma separated; null: blank, the standing rule. */
@@ -74,7 +76,7 @@ export type DatedValue = { from: string; value: string | null };
 
 /** The keys whose values are dated. */
 export type DatedKey = 'clerk-limit' | 'floor' | 'terms' | 'late-pct' | 'terms-A' | 'terms-B' | 'terms-C' | 'cap' | 'proof-threshold' | 'note-threshold'
-  | 'grace-A' | 'grace-B' | 'grace-C' | 'proof-threshold-A' | 'proof-threshold-B' | 'proof-threshold-C' | 'rounding';
+  | 'grace-A' | 'grace-B' | 'grace-C' | 'proof-threshold-A' | 'proof-threshold-B' | 'proof-threshold-C' | 'rounding' | 'review-threshold';
 
 /** The value each dated key starts with, before its first from-date (none for the others). */
 const START: Partial<Record<DatedKey, string>> = { floor: '1.00', 'late-pct': '0.00', terms: '14' };

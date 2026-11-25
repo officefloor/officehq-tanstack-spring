@@ -47,7 +47,7 @@ type SaveBody = {
   policyDate: string | null; periodNumberingFrom: string | null;
   termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; graceDays: string | null; entryDate: string | null; pot: string | null; parent: string | null; fiscalStartMonth: string | null; alertThreshold: string | null;
   graceA: string | null; graceB: string | null; graceC: string | null;
-  proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; rounding: string | null; keys: Key[];
+  proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; rounding: string | null; reviewThreshold: string | null; keys: Key[];
   /** The from-date typed for each dated key saved (absent: the sheet's today). */
   from: Partial<Record<DatedKey, string>>;
   /** Each permission entry typed, by action (null: blank, the standing rule). */
@@ -82,6 +82,9 @@ type SaveBody = {
  *   on the claim's date, the one in force on the claim's date takes the sheet's proof threshold's place.
  * - the note threshold (blank: none): a claim whose due is above the one in force on its date
  *   cannot be opened (alone or in bulk) while its note is empty.
+ * - the review threshold (blank: none; dated): a claim whose due is above the one in force on its
+ *   date goes to REVIEW when opened (alone or in bulk) instead of OPEN, numbered only once a
+ *   steward reviews it; until then it counts in no total.
  * - the rounding mode (blank: none; dated): half-up or half-even. A claim with one in force on its
  *   date (a correction: the corrected claim's) rounds its live figures that way; one with none
  *   rounds by the policy date.
@@ -196,6 +199,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     proofThresholdB: d['proof-threshold-B']?.trim() || null,
     proofThresholdC: d['proof-threshold-C']?.trim() || null,
     rounding: d.rounding?.trim() || null,
+    reviewThreshold: d['review-threshold']?.trim() || null,
     permissions: Object.fromEntries((Object.keys(d) as Key[])
       .filter((k): k is PermKey => d[k] !== undefined && isPerm(k))
       .map((k) => [actionOf(k), d[k]!.trim() || null])),
@@ -234,6 +238,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     'proof-threshold-B': inForce('proof-threshold-B'),
     'proof-threshold-C': inForce('proof-threshold-C'),
     rounding: inForce('rounding'),
+    'review-threshold': inForce('review-threshold'),
     ...(Object.fromEntries(PERM_ACTIONS.map((a) => [`perm-${a}`, settings.data?.permissions?.[a] ?? ''])) as Record<PermKey, string>),
   };
   const type = (key: Key) => (e: { currentTarget: HTMLInputElement }) => {
@@ -320,6 +325,8 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         ))}
         Note threshold: <strong data-testid="setting-note-threshold-current">{current['note-threshold']}</strong>{' '}
         {field('note-threshold', 'None')}{' '}
+        Review threshold: <strong data-testid="setting-review-threshold-current">{current['review-threshold']}</strong>{' '}
+        {field('review-threshold', 'None')}{' '}
         Rounding: <strong data-testid="setting-rounding-current">{current.rounding}</strong>{' '}
         {field('rounding', 'None (policy date)', 'text')}{' '}
         Grace days: <strong data-testid="setting-grace-days-current">{current['grace-days']}</strong>{' '}
@@ -356,7 +363,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
           <p role="alert" data-testid="settings-error">
             The clerk limit is blank (no limit) or an amount of 0.00 or more; the floor and the late
             percent are amounts of 0.00 or more; each with at most two decimals. A from-date is blank (the sheet's today) or a date, yyyy-mm-dd. The terms are a whole number of days, 0
-            or more; a grade's terms are blank (the sheet's terms) or a whole number of days, 0 or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd; period numbering from is blank (off) or a date, yyyy-mm-dd. The cap is blank (no cap) or an amount of 0.00 or more, with at most two decimals; so are the proof threshold, a grade's proof threshold and the note threshold (blank: none). The grace days, and a grade's grace days, are blank (off) or a whole number of days, 0 or more. The entry date is blank (off) or a date, yyyy-mm-dd. The pot is blank (none) or an amount of 0.00 or more, with at most two decimals; so is the alert threshold (blank: off). The parent sheet is blank (none) or the id of a sheet that has been loaded, not this sheet nor one that has this sheet as a parent (or further up). The fiscal year start month is blank (1) or a whole number from 1 to 12. The rounding mode is blank (none: the policy date decides), half-up or half-even. A permission is blank (the standing rule) or a comma separated list of the roles clerk and steward.
+            or more; a grade's terms are blank (the sheet's terms) or a whole number of days, 0 or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd; period numbering from is blank (off) or a date, yyyy-mm-dd. The cap is blank (no cap) or an amount of 0.00 or more, with at most two decimals; so are the proof threshold, a grade's proof threshold, the note threshold and the review threshold (blank: none). The grace days, and a grade's grace days, are blank (off) or a whole number of days, 0 or more. The entry date is blank (off) or a date, yyyy-mm-dd. The pot is blank (none) or an amount of 0.00 or more, with at most two decimals; so is the alert threshold (blank: off). The parent sheet is blank (none) or the id of a sheet that has been loaded, not this sheet nor one that has this sheet as a parent (or further up). The fiscal year start month is blank (1) or a whole number from 1 to 12. The rounding mode is blank (none: the policy date decides), half-up or half-even. A permission is blank (the standing rule) or a comma separated list of the roles clerk and steward.
           </p>
         )}
       </form>
@@ -381,6 +388,7 @@ function sent(body: SaveBody, key: Key): string {
     'grace-A': body.graceA, 'grace-B': body.graceB, 'grace-C': body.graceC,
     'proof-threshold-A': body.proofThresholdA, 'proof-threshold-B': body.proofThresholdB, 'proof-threshold-C': body.proofThresholdC,
     rounding: body.rounding,
+    'review-threshold': body.reviewThreshold,
   }[key];
   return v ?? '';
 }

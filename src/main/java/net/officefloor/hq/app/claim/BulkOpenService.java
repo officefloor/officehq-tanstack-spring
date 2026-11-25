@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
  * transaction, in list order: people in the order the sheet lists them, newest claim first within a
  * person; so they are numbered in that order. A claim that cannot be opened (not a DRAFT, dated in a
  * closed period, not on the sheet, needing a note it lacks, or over its period's claim cap) is left as it is and counted as refused.
+ * One that goes to REVIEW (its due above the review threshold on its date) counts as opened.
  */
 @Service
 public class BulkOpenService {

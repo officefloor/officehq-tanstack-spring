@@ -7,9 +7,11 @@ import { heldOn, retiredOn } from '../people/usePeople';
 /**
  * Where a claim is in its life: DRAFT -> OPEN -> SETTLED, and DRAFT, OPEN or PENDING -> VOID (and SETTLED -> VOID by a steward within 7 days of settling). A clerk
  * settling above the clerk limit makes it PENDING; a steward approves it (SETTLED) or rejects it (OPEN).
+ * Opening one whose due is above the review threshold on its date makes it REVIEW (counting nowhere,
+ * voidable); a steward's review makes it OPEN.
  * A DRAFT may be DELETED (counting nowhere), and restored to DRAFT on the sheet-today it was deleted.
  */
-export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID' | 'DELETED';
+export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID' | 'DELETED' | 'REVIEW';
 
 /** Whether the claim is open: OPEN, or PENDING (handled like OPEN: it counts, goes overdue, bears the late charge). */
 export function isOpen(claim: Claim): boolean {

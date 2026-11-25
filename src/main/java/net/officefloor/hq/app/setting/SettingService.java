@@ -102,6 +102,9 @@ public class SettingService {
         if (change.noteThreshold()) {
             dated(sheet, prefix, Sheet.NOTE_THRESHOLD, money(change.noteThresholdValue()), change);
         }
+        if (change.reviewThreshold()) {
+            dated(sheet, prefix, Sheet.REVIEW_THRESHOLD, money(change.reviewThresholdValue()), change);
+        }
         change.gradeProofThreshold().forEach((grade, value) ->
                 dated(sheet, prefix, Sheet.gradeProofThresholdKey(grade), money(value), change));
         change.permissions().forEach((action, roles) -> {
@@ -207,5 +210,6 @@ public class SettingService {
                                  boolean parent, String parentValue,
                                  boolean fiscalStartMonth, Integer fiscalStartMonthValue,
                                  boolean alertThreshold, BigDecimal alertThresholdValue,
-                                 boolean rounding, String roundingValue) {}
+                                 boolean rounding, String roundingValue,
+                                 boolean reviewThreshold, BigDecimal reviewThresholdValue) {}
 }

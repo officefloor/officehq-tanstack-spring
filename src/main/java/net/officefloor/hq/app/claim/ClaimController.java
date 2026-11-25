@@ -310,6 +310,13 @@ public class ClaimController {
         return view(service.approve(sheetId, form.user(), id));
     }
 
+    /** A steward reviews a REVIEW claim (OPEN, numbered); refused to anyone else (403), or when not REVIEW (409). */
+    @PostMapping("/claims/{id}/review")
+    public ClaimView review(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return view(service.review(sheetId, form.user(), id));
+    }
+
     /** A steward rejects a PENDING claim with a reason (back to OPEN); refused to a clerk (403), or when not PENDING (409). */
     @PostMapping("/claims/{id}/reject")
     public ClaimView reject(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody RejectForm form) {

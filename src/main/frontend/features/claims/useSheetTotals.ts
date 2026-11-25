@@ -11,7 +11,7 @@ import type { Claim } from './useClaims';
 import { counts, overdue, useClaims } from './useClaims';
 
 /** Every status a claim can be in, in the order they are listed. */
-export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
+export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'] as const;
 export type Status = (typeof STATUSES)[number];
 
 /** How many of the claims are in each status. */

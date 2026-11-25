@@ -31,13 +31,15 @@ export function shownDue(claim: Claim, pct: string | undefined, floor: FloorOn, 
   return showHundredths(flooredDue(claim, figure + lateCharge(claim, figure, late), floor));
 }
 
-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle' | 'proof' | 'remind' | 'delete' | 'restore';
+type StatusAction = 'open' | 'review' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle' | 'proof' | 'remind' | 'delete' | 'restore';
 
 /**
  * One claim in a person's list: its values, its status and the buttons that move it on. A change
  * its status does not allow is refused by the server (409), which shows the claim's error; the
  * error goes as soon as the next action on the claim is taken. Settling is refused to the user who
  * opened the claim (403); a clerk settling one whose due is above the clerk limit makes it PENDING.
+ * Opening a claim whose due is above the review threshold on its date makes it REVIEW instead: a
+ * steward's Review makes it OPEN (403 for anyone else).
  * A steward approves a PENDING claim (not one they opened) or rejects it with a reason (403 for
  * anyone else). A steward re-settles a SETTLED claim at the figure it would have today as an open
  * claim bound by no statement (403 for anyone else). Add proof raises the claim's proofs count by one
@@ -317,6 +319,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
       />{' '}
       <button type="button" data-testid="claim-comment-add" disabled={comment.isPending} onClick={addComment}>Comment</button>{' '}
       <button type="button" data-testid="claim-open" disabled={change.isPending} onClick={act('open')}>Open</button>{' '}
+      <button type="button" data-testid="claim-review" disabled={change.isPending} onClick={act('review')}>Review</button>{' '}
       <button type="button" data-testid="claim-settle" disabled={change.isPending} onClick={act('settle')}>Settle</button>{' '}
       <button type="button" data-testid="claim-approve" disabled={change.isPending} onClick={act('approve')}>Approve</button>{' '}
       <button type="button" data-testid="claim-resettle" disabled={change.isPending} onClick={act('resettle')}>Re-settle</button>{' '}
@@ -457,6 +460,8 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
               ? `Your role is not allowed to ${change.variables} a claim (see the permissions).`
               : change.variables === 'resettle'
               ? 'Only a steward can re-settle a claim.'
+              : change.variables === 'review'
+              ? 'Only a steward can review a claim.'
               : 'Only a steward can approve or reject a pending claim, and not one they opened.')
             : change.variables === 'void' && change.error instanceof HttpError && change.error.status === 422
             ? 'A void needs a reason chosen from the sheet\'s void reasons.'
