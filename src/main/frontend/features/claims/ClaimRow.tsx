@@ -7,6 +7,7 @@ import { halfOf, lateCharge } from './figure';
 import type { Claim } from './useClaims';
 import { claimsKey, isBound, isCorrection } from './useClaims';
 import { setClaimSelected, useClaimSelection } from './useClaimSelection';
+import { usePeople } from '../people/usePeople';
 
 /**
  * The due a claim shows: its settled figure, else the figure its person's last statement bound it
@@ -65,13 +66,30 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
         action === 'reject' ? { user, reason } : { user }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
+  // A steward moves a DRAFT, OPEN or PENDING claim to another person (403 for a clerk, 409 otherwise).
+  const people = usePeople(sheetId).data ?? [];
+  const others = people.filter((p) => p.id !== claim.personId);
+  const [moveTo, setMoveTo] = useState('');
+  const move = useMutation({
+    mutationFn: (personId: number) =>
+      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${claim.id}/reassign`, { user, personId }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+  });
   const [editRefused, setEditRefused] = useState(false);
   const [reason, setReason] = useState('');
   const selected = useClaimSelection(sheetId).has(claim.id);
   const act = (action: StatusAction) => () => {
     setEditRefused(false);
+    move.reset();
     change.reset();
     change.mutate(action);
+  };
+  const reassign = () => {
+    setEditRefused(false);
+    change.reset();
+    move.reset();
+    const target = others.find((p) => String(p.id) === moveTo) ?? others[0];
+    if (target !== undefined) move.mutate(target.id);
   };
 
   return (
@@ -107,13 +125,25 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
       />{' '}
       <button type="button" data-testid="claim-reject" disabled={change.isPending} onClick={act('reject')}>Reject</button>{' '}
       <button type="button" data-testid="claim-void" disabled={change.isPending} onClick={act('void')}>Void</button>{' '}
+      <select
+        data-testid="claim-reassign-to"
+        aria-label="Move claim to"
+        value={moveTo}
+        onChange={(e) => { change.reset(); move.reset(); setEditRefused(false); setMoveTo(e.target.value); }}
+      >
+        {others.map((p) => <option key={p.id} value={String(p.id)}>{p.name}</option>)}
+      </select>{' '}
+      <button type="button" data-testid="claim-reassign" disabled={move.isPending || others.length === 0} onClick={reassign}>
+        Move
+      </button>{' '}
       {editing ? (
-        <button type="button" data-testid="claim-cancel" onClick={() => { change.reset(); setEditRefused(false); onCancel(); }}>
+        <button type="button" data-testid="claim-cancel" onClick={() => { change.reset(); move.reset(); setEditRefused(false); onCancel(); }}>
           Cancel
         </button>
       ) : (
         <button type="button" data-testid="claim-edit" onClick={() => {
           change.reset();
+          move.reset();
           if (claim.status !== 'DRAFT') {
             setEditRefused(true);
             return;
@@ -124,10 +154,14 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
           Edit
         </button>
       )}
-      {(change.isError || editRefused) && (
+      {(change.isError || move.isError || editRefused) && (
         <span role="alert" data-testid="claim-error">
           {' '}
-          {editRefused
+          {move.isError
+            ? (move.error instanceof HttpError && move.error.status === 403
+              ? 'Only a steward can move a claim to another person.'
+              : `A ${claim.status} claim cannot move to another person, nor one dated in a closed period.`)
+            : editRefused
             ? `A ${claim.status} claim cannot be edited: only a DRAFT can. Void it and add a new one.`
             : change.error instanceof HttpError && change.error.status === 403
             ? (change.variables === 'settle'

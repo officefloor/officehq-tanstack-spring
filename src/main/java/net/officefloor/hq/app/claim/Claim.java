@@ -66,6 +66,10 @@ public class Claim {
     @Column(name = "corrects")
     private String corrects;
 
+    /** Its place in the list, newest first: taken when added, and again when moved to another person. */
+    @Column(name = "listed", nullable = false)
+    private Long listed;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -81,6 +85,16 @@ public class Claim {
     public String getSheetId() { return sheetId; }
 
     public Long getPersonId() { return personId; }
+
+    /** Moves the claim to another person, listed as {@code listed} (their newest). */
+    public void moveTo(Long personId, long listed) {
+        this.personId = personId;
+        this.listed = listed;
+    }
+
+    public Long getListed() { return listed; }
+
+    public void setListed(Long listed) { this.listed = listed; }
 
     public BigDecimal getAmount() { return amount; }
 

@@ -53,7 +53,7 @@ public class ClaimService {
     @Transactional(readOnly = true)
     public List<Claim> list(String sheetId) {
         sheets.get(sheetId);
-        return claims.findBySheetIdOrderByIdDesc(sheetId);
+        return claims.findBySheetIdOrderByListedDescIdDesc(sheetId);
     }
 
     @Transactional
@@ -69,6 +69,7 @@ public class ClaimService {
         requireValidCorrection(sheetId, personId, amount, corrects);
         Claim fresh = new Claim(sheetId, personId, money(amount), on, clean(note));
         fresh.setCorrects(corrects);
+        fresh.setListed(claims.nextListed());
         Claim claim = claims.saveAndFlush(fresh);
         audit.recordOnCommit(record("CLAIM_ADDED", sheetId, user, person, claim));
         rollup.recordChanges(sheetId, user, before);
@@ -203,6 +204,47 @@ public class ClaimService {
         return claim;
     }
 
+    /**
+     * A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. It keeps its
+     * number and date, loses any figure a statement bound it to (live again until its new person's
+     * next statement), and is listed as its new person's newest claim. Refused (403) to a clerk, and
+     * (409) for a SETTLED or VOID claim, one dated in a closed period, a move to the person it is
+     * already on, or to a person retired before its date.
+     */
+    @Transactional
+    public Claim reassign(String sheetId, String user, Long id, Long toPersonId) {
+        sheets.lock(sheetId);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        String by = user.strip();
+        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
+            throw new ApprovalException(by + " is not a steward: only a steward can move a claim");
+        }
+        if (claim.getStatus() != ClaimStatus.DRAFT && !claim.getStatus().isOpen()) {
+            throw new ReassignException("A " + claim.getStatus() + " claim cannot move to another person");
+        }
+        requireOpenPeriod(sheetId, claim.getDate());
+        Person from = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        Person to = people.findByIdAndSheetId(toPersonId, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, toPersonId));
+        if (from.getId().equals(to.getId())) {
+            throw new ReassignException("Claim " + id + " is already " + to.getName() + "'s");
+        }
+        if (to.getRetiredFrom() != null && claim.getDate().isAfter(to.getRetiredFrom())) {
+            throw new ReassignException(to.getName() + " is retired from " + to.getRetiredFrom()
+                    + ": no claim dated " + claim.getDate() + " can move to them");
+        }
+        claim.moveTo(to.getId(), claims.nextListed());
+        claim.unbind();
+        claims.flush();
+        audit.recordOnCommit(record("CLAIM_REASSIGNED", sheetId, user, to, claim)
+                + " from=" + from.getName() + " to=" + to.getName());
+        rollup.recordChanges(sheetId, user, before);
+        return claim;
+    }
+
     /** The PENDING claim a steward decides on; any other status is refused, as is one in a closed period. */
     private Claim pending(String sheetId, Long id, ClaimStatus next) {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
@@ -312,7 +354,7 @@ public class ClaimService {
                 .map(Period::getName)
                 .findFirst()
                 .orElse(NO_PERIOD) + "-";
-        long last = claims.findBySheetIdOrderByIdDesc(sheetId).stream()
+        long last = claims.findBySheetIdOrderByListedDescIdDesc(sheetId).stream()
                 .map(Claim::getNumber)
                 .filter(n -> n != null && n.startsWith(prefix))
                 .map(n -> n.substring(prefix.length()))

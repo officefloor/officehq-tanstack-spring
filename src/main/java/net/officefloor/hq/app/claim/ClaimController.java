@@ -44,6 +44,9 @@ public class ClaimController {
     /** A steward rejecting a PENDING claim, and why (required). */
     public record RejectForm(@NotBlank @Size(max = 100) String user, @NotBlank @Size(max = 200) String reason) {}
 
+    /** A steward moving a claim to another person on the sheet. */
+    public record ReassignForm(@NotBlank @Size(max = 100) String user, @NotNull Long personId) {}
+
     /**
      * A claim; {@code settledDue} is the due fixed when it was settled (null when not fixed);
      * {@code stated} whether the person's last statement bound it, to {@code statedDue}; {@code corrects}
@@ -143,6 +146,15 @@ public class ClaimController {
     @PostMapping("/claims/{id}/reject")
     public ClaimView reject(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody RejectForm form) {
         return view(service.reject(sheetId, form.user(), id, form.reason()));
+    }
+
+    /**
+     * A steward moves a DRAFT, OPEN or PENDING claim to another person; refused to a clerk (403), and
+     * for a SETTLED or VOID claim (409).
+     */
+    @PostMapping("/claims/{id}/reassign")
+    public ClaimView reassign(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody ReassignForm form) {
+        return view(service.reassign(sheetId, form.user(), id, form.personId()));
     }
 
     /** Voids a DRAFT, OPEN or PENDING claim; a SETTLED or VOID one is refused (409). */

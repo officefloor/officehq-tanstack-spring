@@ -62,7 +62,7 @@ public class PeriodService {
             byId.put(p.getId(), p);
         }
         BigDecimal total = BigDecimal.ZERO.setScale(2);
-        for (Claim c : claims.findBySheetIdOrderByIdDesc(sheetId)) {
+        for (Claim c : claims.findBySheetIdOrderByListedDescIdDesc(sheetId)) {
             Person person = byId.get(c.getPersonId());
             if (person == null || !c.getStatus().countsFor(person.isHeld()) || !period.contains(c.getDate())) {
                 continue;

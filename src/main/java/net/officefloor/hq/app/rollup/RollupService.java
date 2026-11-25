@@ -88,7 +88,7 @@ public class RollupService {
         LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
         Sheet sheet = sheets.findById(sheetId).orElse(null);
         BigDecimal floor = sheet == null ? BigDecimal.ZERO : sheet.getFloor();
-        List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
+        List<Claim> all = claims.findBySheetIdOrderByListedDescIdDesc(sheetId);
         Map<Long, Figures> figures = new LinkedHashMap<>();
         BigDecimal claimedTotal = money(BigDecimal.ZERO);
         BigDecimal dueTotal = money(BigDecimal.ZERO);
