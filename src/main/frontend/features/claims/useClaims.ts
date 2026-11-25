@@ -52,6 +52,8 @@ export type Claim = {
   log: string[];
   /** The date it was last deferred until (yyyy-mm-dd); null when never deferred. */
   deferredUntil: string | null;
+  /** The last sheet-today on which a reminder was written for it (yyyy-mm-dd); null when never reminded. */
+  reminded: string | null;
   /** How many proofs the claim carries. */
   proofs: number;
   /** The number of the claim it was split off; null unless it was split from another. */

@@ -68,7 +68,7 @@ public class ClaimController {
                             String number, String settledDue, String openedBy, boolean stated, String statedDue,
                             String corrects, LocalDate roundsOn, LocalDate dueBy, List<String> log,
                             LocalDate deferredUntil, int proofs, String splitFrom, String lockedBy,
-                            boolean lateEntry) {
+                            boolean lateEntry, LocalDate reminded) {
         public static ClaimView of(Claim c, LocalDate roundsOn, List<String> log) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
@@ -76,7 +76,7 @@ public class ClaimController {
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().toPlainString(),
                     c.getCorrects(), roundsOn, c.getDueBy(), log, c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(), c.getLockedBy(),
-                    c.isLateEntry());
+                    c.isLateEntry(), c.getReminded());
         }
     }
 
@@ -260,6 +260,13 @@ public class ClaimController {
     public ClaimView split(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody SplitForm form) {
         roles.requireEditor(sheetId, form.user());
         return view(service.split(sheetId, form.user(), id, form.amount()));
+    }
+
+    /** Reminds an OPEN or PENDING claim once per sheet-today; refused (409) otherwise, (403) to a viewer. */
+    @PostMapping("/claims/{id}/remind")
+    public ClaimView remind(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return view(service.remind(sheetId, form.user(), id));
     }
 
     /** Voids a DRAFT, OPEN or PENDING claim; a SETTLED or VOID one is refused (409). */

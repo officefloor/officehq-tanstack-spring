@@ -30,7 +30,7 @@ function shownDue(claim: Claim, pct: string | undefined, floor: FloorOn, late: L
   return showHundredths(flooredDue(claim, figure + lateCharge(claim, figure, late), floor));
 }
 
-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle' | 'proof';
+type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle' | 'proof' | 'remind';
 
 /**
  * One claim in a person's list: its values, its status and the buttons that move it on. A change
@@ -219,6 +219,8 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
       <span>late entry </span><span data-testid="claim-late-entry">{claim.lateEntry ? 'yes' : 'no'}</span>{' '}
       <span>proofs </span><span data-testid="claim-proofs">{claim.proofs}</span>{' '}
       <button type="button" data-testid="claim-proof" disabled={change.isPending} onClick={act('proof')}>Add proof</button>{' '}
+      <span>reminded </span><span data-testid="claim-reminded">{claim.reminded ?? ''}</span>{' '}
+      <button type="button" data-testid="claim-remind" disabled={change.isPending} onClick={act('remind')}>Remind</button>{' '}
       <ol data-testid="claim-log" aria-label="Status log">
         {claim.log.map((line, i) => <li key={i} data-testid="claim-log-line">{line}</li>)}
       </ol>{' '}
