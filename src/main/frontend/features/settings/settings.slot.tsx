@@ -987,7 +987,7 @@ function Settings({ sheetId }: { sheetId: string }) {
                 {a}{' '}
                 <input
                   data-testid={`setting-perm-${a}`}
-                  placeholder={`blank: ${a === 'reassign' || a === 'reopen' ? 'steward' : 'clerk,steward'}`}
+                  placeholder={`blank: ${a === 'today' ? 'anyone but a viewer' : a === 'reassign' || a === 'reopen' ? 'steward' : 'clerk,steward'}`}
                   value={perms[a] ?? settings.data?.perms?.[a] ?? ''}
                   onChange={(e) => {
                     const value = e.target.value;

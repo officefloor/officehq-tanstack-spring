@@ -91,13 +91,13 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
   roundingFrom: DatedValue[] };
 
 /** The actions the permission matrix covers. */
-export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
+export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen', 'today'] as const;
 export type PermAction = (typeof PERM_ACTIONS)[number];
 
 /** The roles an action is by when its entry in the permission matrix is blank. */
 export const STANDING_ROLES: Record<PermAction, string> = {
   open: 'clerk,steward', settle: 'clerk,steward', void: 'clerk,steward', close: 'clerk,steward',
-  reassign: 'steward', reopen: 'steward',
+  reassign: 'steward', reopen: 'steward', today: 'clerk,steward,restricted',
 };
 
 /** Whether a role may take an action under the matrix (its entry, or the standing rule when blank). */

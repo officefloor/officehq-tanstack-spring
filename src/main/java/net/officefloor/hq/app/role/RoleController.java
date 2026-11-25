@@ -502,7 +502,7 @@ public class RoleController {
     @PutMapping("/settings/perm/{action}")
     public SettingsView setPermission(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
-            @PathVariable @NotNull @Pattern(regexp = "open|settle|void|reassign|close|reopen") String action,
+            @PathVariable @NotNull @Pattern(regexp = "open|settle|void|reassign|close|reopen|today") String action,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid PermissionRequest body) {
         return SettingsView.of(service.setPermission(sheetId, user.trim(), action, body.value()));

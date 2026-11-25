@@ -40,9 +40,11 @@ public class SheetController {
     private final SheetArchiveService archive;
     private final SheetCloneService clones;
     private final net.officefloor.hq.app.asof.SheetHistory history;
+    private final net.officefloor.hq.app.role.RoleService roles;
 
     public SheetController(SheetService service, SheetArchiveService archive, SheetCloneService clones,
-            net.officefloor.hq.app.asof.SheetHistory history) {
+            net.officefloor.hq.app.asof.SheetHistory history, net.officefloor.hq.app.role.RoleService roles) {
+        this.roles = roles;
         this.service = service;
         this.archive = archive;
         this.clones = clones;
@@ -93,6 +95,8 @@ public class SheetController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String id,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid TodayRequest body) {
+        // The permission matrix's today entry: a role it does not allow is refused, nothing changed.
+        roles.requireAllowed(service.load(id, user.trim()), user.trim(), "today");
         return SheetView.of(service.setToday(id, user.trim(), body.today()));
     }
 

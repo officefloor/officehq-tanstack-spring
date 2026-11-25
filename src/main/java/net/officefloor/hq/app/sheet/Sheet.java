@@ -92,7 +92,7 @@ public class Sheet {
     public static final int DEFAULT_FISCAL_START_MONTH = 1;
 
     /** The actions the permission matrix covers. */
-    public static final java.util.List<String> PERM_ACTIONS = java.util.List.of("open", "settle", "void", "reassign", "close", "reopen");
+    public static final java.util.List<String> PERM_ACTIONS = java.util.List.of("open", "settle", "void", "reassign", "close", "reopen", "today");
 
     /** The from-date an undated setting is kept under: it applies from the beginning of time. */
     public static final LocalDate UNDATED = LocalDate.of(1, 1, 1);
@@ -104,6 +104,10 @@ public class Sheet {
 
     /** The roles an action is by when its entry in the permission matrix is blank. */
     public static String standingRoles(String action) {
+        if (action.equals("today")) {
+            // Changing the sheet's today: anyone but a viewer.
+            return "clerk,steward,restricted";
+        }
         return action.equals("reassign") || action.equals("reopen") ? "steward" : "clerk,steward";
     }
 
