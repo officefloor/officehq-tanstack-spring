@@ -41,6 +41,10 @@ public class Plan {
     @Column(name = "end_date", nullable = false)
     private LocalDate end;
 
+    /** The descendant sheet the plan's claims are generated on; null for the plan's own sheet. */
+    @Column(name = "target_sheet_id")
+    private String targetSheet;
+
     protected Plan() {}
 
     public Plan(String sheetId, long personId, BigDecimal amount, LocalDate start, Integer every, Integer day,
@@ -55,6 +59,11 @@ public class Plan {
     }
 
     public Long getId() { return id; }
+
+    /** The descendant sheet the plan's claims are generated on; null for the plan's own sheet. */
+    public String getTargetSheet() { return targetSheet; }
+
+    public void setTargetSheet(String targetSheet) { this.targetSheet = targetSheet; }
 
     public String getSheetId() { return sheetId; }
 

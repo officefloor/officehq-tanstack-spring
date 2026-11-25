@@ -141,10 +141,11 @@ public class PlanService {
     /** Adds a plan for a person on the sheet; a blank start takes the sheet's today. It repeats either
      *  every N days or monthly on a day of the month, exactly one of the two. Refused (409) when the end
      *  is before the start, the interval is under 1 day, the day is not 1 to 31, or neither or both
-     *  are given. */
+     *  are given, or when a sheet is named (trimmed; blank is none) that is not one of the sheet's
+     *  descendants. */
     @Transactional
     public Plan add(String sheetId, String user, long personId, BigDecimal amount, LocalDate start, Integer every,
-            Integer day, LocalDate end) {
+            Integer day, LocalDate end, String targetSheet) {
         LocalDate today = sheets.lock(sheetId, user).getToday();
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
@@ -162,11 +163,18 @@ public class PlanService {
         if (end.isBefore(from)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "a plan's end may not be before its start");
         }
-        Plan saved = plans.saveAndFlush(new Plan(sheetId, personId, amount.setScale(2), from, every, day, end));
+        String target = targetSheet == null || targetSheet.isBlank() ? null : targetSheet.trim();
+        if (target != null && sheets.descendants(sheetId).stream().noneMatch(s -> s.getId().equals(target))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a plan's sheet must be a descendant of this sheet");
+        }
+        Plan plan = new Plan(sheetId, personId, amount.setScale(2), from, every, day, end);
+        plan.setTargetSheet(target);
+        Plan saved = plans.saveAndFlush(plan);
         audit.recordChange("PLAN_ADDED sheet=" + sheetId + " by=" + user + " name=" + person.getName()
                 + " amount=" + saved.getAmount().setScale(2).toPlainString() + " start=" + saved.getStart()
                 + (saved.getDay() != null ? " day=" + saved.getDay() : " every=" + saved.getEvery())
-                + " end=" + saved.getEnd());
+                + " end=" + saved.getEnd()
+                + (saved.getTargetSheet() != null ? " sheet=" + saved.getTargetSheet() : ""));
         return saved;
     }
 
@@ -180,6 +188,8 @@ public class PlanService {
      * the plan's end and the sheet's today that has no claim from the plan yet. Each claim is added
      * as the claim form would, in its own change: a date the form refuses is skipped (writing
      * nothing) and tried again next time. A date in one of the plan's pauses is skipped for good.
+     * A plan naming a descendant sheet makes its claims there instead, for the person of the same
+     * name on that sheet (none while there is no such person), by that sheet's rules and audit.
      */
     public Result generate(String sheetId, String user) {
         if (roles.isViewer(sheetId, user) || roles.isArchived(sheetId)) {
@@ -189,6 +199,14 @@ public class PlanService {
         LocalDate today = sheets.today(sheetId, user);
         int made = 0;
         for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {
+            String target = plan.getTargetSheet() != null ? plan.getTargetSheet() : sheetId;
+            Long targetPerson = plan.getTargetSheet() == null ? Long.valueOf(plan.getPersonId())
+                    : people.findByIdAndSheetId(plan.getPersonId(), sheetId)
+                            .flatMap(p -> people.findFirstBySheetIdAndNameIgnoreCase(target, p.getName()))
+                            .map(Person::getId).orElse(null);
+            if (targetPerson == null) {
+                continue;
+            }
             LocalDate last = plan.getEnd().isBefore(today) ? plan.getEnd() : today;
             List<PlanPause> planPauses = pauses.findByPlanIdOrderByIdAsc(plan.getId());
             for (LocalDate d : plan.dates(last)) {
@@ -206,7 +224,7 @@ public class PlanService {
                         if (planClaims.existsByPlanIdAndDate(plan.getId(), date)) {
                             return false;
                         }
-                        Claim claim = claimService.add(sheetId, user, plan.getPersonId(), plan.getAmount(), date, "");
+                        Claim claim = claimService.add(target, user, targetPerson, plan.getAmount(), date, "");
                         planClaims.saveAndFlush(new PlanClaim(plan.getId(), date, claim.getId()));
                         return true;
                     });

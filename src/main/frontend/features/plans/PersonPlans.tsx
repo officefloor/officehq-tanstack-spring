@@ -6,12 +6,13 @@ import { useCurrentUser } from '../session/session';
 import { addPlan, changePlanAmount, pausePlan, plansKey, usePlans } from './plans';
 import type { PlanInput } from './plans';
 
-const EMPTY: PlanInput = { amount: '', start: '', every: '', day: '', end: '' };
+const EMPTY: PlanInput = { amount: '', start: '', every: '', day: '', end: '', sheet: '' };
 
 // A person's plans, each with how many claims it has made so far, and a form adding one: an
 // amount, a start (blank: the sheet's today), every N days or a day of the month, and an end. A bad
-// amount, interval or day, neither or both of an interval and a day, or an end before the start, is
-// refused with the error beside the form.
+// amount, interval or day, neither or both of an interval and a day, an end before the start, or a
+// sheet that is not one of this sheet's descendants, is refused with the error beside the form. A
+// plan naming a sheet makes its claims there, for the person of the same name.
 export function PersonPlans({ sheetId, personId }: { sheetId: string; personId: number }) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
@@ -74,7 +75,9 @@ export function PersonPlans({ sheetId, personId }: { sheetId: string; personId: 
             ) : (
               <>{' every '}<span data-testid="plan-every">{p.every}</span>{' days to '}</>
             )}
-            <span data-testid="plan-end">{p.end}</span>{' · made '}
+            <span data-testid="plan-end">{p.end}</span>
+            {p.sheet != null && <>{' on sheet '}<span data-testid="plan-sheet">{p.sheet}</span></>}
+            {' · made '}
             <span data-testid="plan-generated">{p.generated}</span>{' · next '}
             <span data-testid="plan-next-dates">{p.nextDates.join(', ')}</span>{' · paused '}
             <span data-testid="plan-paused">{p.paused ? 'yes' : 'no'}</span>{' '}
@@ -131,13 +134,16 @@ export function PersonPlans({ sheetId, personId }: { sheetId: string; personId: 
           onChange={(e) => change({ day: e.target.value })} />{' '}
         <input data-testid="plan-form-end" type="date" aria-label="Plan end" value={form.end}
           onChange={(e) => change({ end: e.target.value })} />{' '}
+        <input data-testid="plan-form-sheet" placeholder="Sheet (optional)" aria-label="Plan sheet" value={form.sheet}
+          onChange={(e) => change({ sheet: e.target.value })} />{' '}
         <button type="submit" data-testid="plan-form-submit" disabled={add.isPending}>
           Add plan
         </button>
         {add.isError && (
           <span data-testid="plan-error" role="alert">
             A plan needs an amount of 0.00 or more with up to two decimals, either every N days as a whole
-            number of at least 1 or a day of the month from 1 to 31, and an end not before its start.
+            number of at least 1 or a day of the month from 1 to 31, an end not before its start, and any sheet
+            named must be one of this sheet's descendants.
           </span>
         )}
       </form>

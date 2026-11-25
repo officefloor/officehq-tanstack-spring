@@ -32,7 +32,8 @@ public class PlanController {
      *  sheet's today and on or before the end, leaving out those its pauses skip; and whether it is
      *  paused now. */
     public record PlanView(long id, long personId, String amount, LocalDate start, Integer every, Integer day,
-            LocalDate end, long generated, List<LocalDate> nextDates, boolean paused, List<ChangeView> changes) {}
+            LocalDate end, long generated, List<LocalDate> nextDates, boolean paused, List<ChangeView> changes,
+            String sheet) {}
 
     /** A change of a plan's amount: the day it was made and the new amount with two decimals. */
     public record ChangeView(LocalDate on, String amount) {}
@@ -41,13 +42,15 @@ public class PlanController {
     public record AmountRequest(@NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal amount) {}
 
     /** The amount (as for a claim, not negative), the start (blank: the sheet's today), either the
-     *  interval in whole days (1 or more) or the day of the month (1 to 31), and the end (required). */
+     *  interval in whole days (1 or more) or the day of the month (1 to 31), the end (required), and
+     *  optionally a descendant sheet the plan's claims are made on (blank: this sheet). */
     public record PlanRequest(
             @NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal amount,
             LocalDate start,
             @Min(1) @Max(100000) Integer every,
             @Min(1) @Max(31) Integer day,
-            @NotNull LocalDate end) {}
+            @NotNull LocalDate end,
+            @Size(max = 100) String sheet) {}
 
     private final PlanService service;
 
@@ -62,7 +65,8 @@ public class PlanController {
                 p.nextDates(today, PlanService.NEXT_DATES, d -> PlanService.skipped(pauses, d)),
                 PlanService.paused(pauses),
                 service.changes(p.getId()).stream()
-                        .map(c -> new ChangeView(c.getChangedOn(), c.getAmount().setScale(2).toPlainString())).toList());
+                        .map(c -> new ChangeView(c.getChangedOn(), c.getAmount().setScale(2).toPlainString())).toList(),
+                p.getTargetSheet());
     }
 
     @GetMapping("/plans")
@@ -80,7 +84,7 @@ public class PlanController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid PlanRequest body) {
         Plan added = service.add(sheetId, user.trim(), personId, body.amount(), body.start(), body.every(),
-                body.day(), body.end());
+                body.day(), body.end(), body.sheet());
         return view(added, service.today(sheetId, user.trim()));
     }
 

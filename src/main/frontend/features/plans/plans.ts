@@ -11,12 +11,14 @@ import { sheetKey } from '../sheet/sheet';
 export type Plan = {
   id: number; personId: number; amount: string; start: string; every: number | null; day: number | null;
   end: string; generated: number; nextDates: string[]; paused: boolean; changes: PlanChange[];
+  /** The descendant sheet the plan's claims are made on; null for this sheet. */
+  sheet: string | null;
 };
 
 /** A change of a plan's amount, oldest first: the day it was made and the new amount. */
 export type PlanChange = { on: string; amount: string };
 
-export type PlanInput = { amount: string; start: string; every: string; day: string; end: string };
+export type PlanInput = { amount: string; start: string; every: string; day: string; end: string; sheet: string };
 
 /** Under the sheet's key, so loading the sheet re-reads its plans. */
 export const plansKey = (sheetId: string) => [...sheetKey(sheetId), 'plans'] as const;
@@ -26,10 +28,10 @@ const base = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
 const blankNull = (v: string) => (v.trim() === '' ? null : v.trim());
 
 /** Adds a plan for the person; the server refuses a bad amount, interval or day, neither or both of
- *  an interval and a day, or an end before the start. */
+ *  an interval and a day, an end before the start, or a sheet that is not a descendant. */
 export function addPlan(sheetId: string, personId: number, p: PlanInput, user: string): Promise<Plan> {
   return postJson<Plan>(`${base(sheetId)}/people/${personId}/plans`,
-    { amount: blankNull(p.amount), start: blankNull(p.start), every: blankNull(p.every), day: blankNull(p.day), end: blankNull(p.end) },
+    { amount: blankNull(p.amount), start: blankNull(p.start), every: blankNull(p.every), day: blankNull(p.day), end: blankNull(p.end), sheet: blankNull(p.sheet) },
     asUser(user));
 }
 
