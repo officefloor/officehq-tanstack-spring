@@ -1,0 +1,394 @@
+diff --git a/src/main/frontend/api/http.ts b/src/main/frontend/api/http.ts
+index 93563c93..9c3ef28f 100644
+--- a/src/main/frontend/api/http.ts
++++ b/src/main/frontend/api/http.ts
+@@ -9,8 +9,8 @@ export class HttpError extends Error {
+   }
+ }
+ 
+-async function send<T>(path: string, init?: RequestInit): Promise<T> {
+-  const asOf = currentAsOf();
++async function send<T>(path: string, init?: RequestInit, live = false): Promise<T> {
++  const asOf = live ? '' : currentAsOf();
+   const headers = new Headers(init?.headers);
+   if (asOf) headers.set(AS_OF_HEADER, asOf);
+   const res = await fetch(path, { ...init, headers });
+@@ -20,8 +20,9 @@ async function send<T>(path: string, init?: RequestInit): Promise<T> {
+   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+ }
+ 
+-export function getJson<T>(path: string): Promise<T> {
+-  return send<T>(path);
++/** Reads `path`; a `live` read ignores the screen's as-of date (see api/liveReads). */
++export function getJson<T>(path: string, options?: { live?: boolean }): Promise<T> {
++  return send<T>(path, undefined, options?.live ?? false);
+ }
+ 
+ export function postJson<T>(path: string, body: unknown): Promise<T> {
+diff --git a/src/main/frontend/api/liveReads.ts b/src/main/frontend/api/liveReads.ts
+new file mode 100644
+index 00000000..d60fe023
+--- /dev/null
++++ b/src/main/frontend/api/liveReads.ts
+@@ -0,0 +1,14 @@
++import { createContext, useContext } from 'react';
++
++/**
++ * Whether the reads below ignore this screen's as-of date and read the sheet as it stands now (the
++ * consolidated figures do). Such reads are cached apart from the as-of ones: their query keys end
++ * in 'live', so invalidating a sheet's key still reaches them.
++ */
++export const LiveReads = createContext(false);
++
++/** The read options and key suffix for the reads under {@link LiveReads}. */
++export function useLiveReads(): { live: boolean; suffix: readonly string[] } {
++  const live = useContext(LiveReads);
++  return { live, suffix: live ? ['live'] : [] };
++}
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index 84341a90..1bf72bfe 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -1,3 +1,4 @@
++import { useLiveReads } from '../../api/liveReads';
+ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ import type { Person } from '../people/usePeople';
+@@ -145,9 +146,10 @@ export function useTags(sheetId: string) {
+ 
+ /** Every claim on the sheet, newest first. */
+ export function useClaims(sheetId: string) {
++  const { live, suffix } = useLiveReads();
+   return useQuery({
+-    queryKey: claimsKey(sheetId),
+-    queryFn: () => getJson<Claim[]>(`/api/sheets/${encodeURIComponent(sheetId)}/claims`),
++    queryKey: [...claimsKey(sheetId), ...suffix],
++    queryFn: () => getJson<Claim[]>(`/api/sheets/${encodeURIComponent(sheetId)}/claims`, { live }),
+   });
+ }
+ 
+diff --git a/src/main/frontend/features/consolidated/consolidated.slot.tsx b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+index c71d4352..fdab9fbc 100644
+--- a/src/main/frontend/features/consolidated/consolidated.slot.tsx
++++ b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+@@ -7,6 +7,7 @@ import { useSettings } from '../settings/useSettings';
+ import { useSheet } from '../sheet/useSheet';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { useDescendants } from './useDescendants';
++import { LiveReads } from '../../api/liveReads';
+ 
+ /** One sheet's own figures, as its header shows them (hundredths for the totals). */
+ type Figures = { people: number; dueTotal: bigint; overdueTotal: bigint };
+@@ -42,7 +43,7 @@ function DescendantFigures({ sheetId, report }: { sheetId: string; report: (id:
+  * parent, their children, and so on): the number of people, and the due-total and overdue-total,
+  * each sheet's as its own header shows it, added up. A sheet with no children shows its own figures.
+  */
+-function Consolidated({ sheetId }: { sheetId: string }) {
++function ConsolidatedFigures({ sheetId }: { sheetId: string }) {
+   const own = useOwnFigures(sheetId);
+   const descendants = useDescendants(sheetId).data;
+   const [reported, setReported] = useState<Record<string, Figures | undefined>>({});
+@@ -75,4 +76,13 @@ function Consolidated({ sheetId }: { sheetId: string }) {
+   );
+ }
+ 
++/** The consolidated figures are always of the sheets as they stand now, whatever the as-of date. */
++function Consolidated({ sheetId }: { sheetId: string }) {
++  return (
++    <LiveReads.Provider value={true}>
++      <ConsolidatedFigures sheetId={sheetId} />
++    </LiveReads.Provider>
++  );
++}
++
+ export const contribution = SheetBody.fill({ order: -9, Component: Consolidated });
+diff --git a/src/main/frontend/features/consolidated/useDescendants.ts b/src/main/frontend/features/consolidated/useDescendants.ts
+index 91e3f085..b1e932bc 100644
+--- a/src/main/frontend/features/consolidated/useDescendants.ts
++++ b/src/main/frontend/features/consolidated/useDescendants.ts
+@@ -1,3 +1,4 @@
++import { useLiveReads } from '../../api/liveReads';
+ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ 
+@@ -5,8 +6,9 @@ export const descendantsKey = (sheetId: string) => ['sheet', sheetId, 'descendan
+ 
+ /** The ids of the sheet's descendants: the sheets naming it as their parent, their children, and so on. */
+ export function useDescendants(sheetId: string) {
++  const { live, suffix } = useLiveReads();
+   return useQuery({
+-    queryKey: descendantsKey(sheetId),
+-    queryFn: () => getJson<string[]>(`/api/sheets/${encodeURIComponent(sheetId)}/descendants`),
++    queryKey: [...descendantsKey(sheetId), ...suffix],
++    queryFn: () => getJson<string[]>(`/api/sheets/${encodeURIComponent(sheetId)}/descendants`, { live }),
+   });
+ }
+diff --git a/src/main/frontend/features/people/clashing.slot.tsx b/src/main/frontend/features/people/clashing.slot.tsx
+new file mode 100644
+index 00000000..b0117db9
+--- /dev/null
++++ b/src/main/frontend/features/people/clashing.slot.tsx
+@@ -0,0 +1,16 @@
++import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
++import type { Person } from './usePeople';
++
++/**
++ * Whether the person clashes: their name or an alias is in use on another sheet of the sheet's tree
++ * (its ancestors and descendants). Every edit of a clashing person is refused until it renames them
++ * to a name that does not clash.
++ */
++function PersonClashing({ person }: { sheetId: string; user: string; person: Person }) {
++  return <td data-testid="person-clashing">{person.clashing ? 'yes' : 'no'}</td>;
++}
++
++export const contributions = [
++  PersonColumns.fill({ order: 6, Component: () => <th>Clashing</th> }),
++  PersonCells.fill({ order: 6, Component: PersonClashing }),
++];
+diff --git a/src/main/frontend/features/people/usePeople.ts b/src/main/frontend/features/people/usePeople.ts
+index 2e9c8ee8..21a41ba9 100644
+--- a/src/main/frontend/features/people/usePeople.ts
++++ b/src/main/frontend/features/people/usePeople.ts
+@@ -1,3 +1,4 @@
++import { useLiveReads } from '../../api/liveReads';
+ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ 
+@@ -14,7 +15,7 @@ export type DatedGrade = { from: string | null; grade: Grade };
+  * hold; their OPEN claims dated within one of their `holds` (and not bound by a statement) count in
+  * no live total.
+  */
+-export type Person = { id: number; name: string; grade: Grade; grades: DatedGrade[]; version: number; retired: boolean; retiredFrom: string | null; held: boolean; holds: Hold[]; terms: number | null; contact: string | null; aliases: string[] };
++export type Person = { id: number; name: string; grade: Grade; grades: DatedGrade[]; version: number; retired: boolean; retiredFrom: string | null; held: boolean; holds: Hold[]; terms: number | null; contact: string | null; aliases: string[]; clashing?: boolean };
+ 
+ /** One of a person's holds: from `from` to `to` (null: open-ended), both days included. */
+ export type Hold = { from: string; to: string | null };
+@@ -44,8 +45,9 @@ export const peopleKey = (sheetId: string) => ['sheet', sheetId, 'people'] as co
+ 
+ /** The people on the sheet, in the order they were added. */
+ export function usePeople(sheetId: string) {
++  const { live, suffix } = useLiveReads();
+   return useQuery({
+-    queryKey: peopleKey(sheetId),
+-    queryFn: () => getJson<Person[]>(`/api/sheets/${encodeURIComponent(sheetId)}/people`),
++    queryKey: [...peopleKey(sheetId), ...suffix],
++    queryFn: () => getJson<Person[]>(`/api/sheets/${encodeURIComponent(sheetId)}/people`, { live }),
+   });
+ }
+diff --git a/src/main/frontend/features/rates/useRates.ts b/src/main/frontend/features/rates/useRates.ts
+index 8c23bd70..3f12c6c7 100644
+--- a/src/main/frontend/features/rates/useRates.ts
++++ b/src/main/frontend/features/rates/useRates.ts
+@@ -1,3 +1,4 @@
++import { useLiveReads } from '../../api/liveReads';
+ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ import type { Grade } from '../people/usePeople';
+@@ -20,9 +21,10 @@ export const ratesKey = (sheetId: string) => ['sheet', sheetId, 'rates'] as cons
+  * each sheet's by grade then from-date (the one with none first).
+  */
+ export function useRates(sheetId: string) {
++  const { live, suffix } = useLiveReads();
+   return useQuery({
+-    queryKey: ratesKey(sheetId),
+-    queryFn: () => getJson<Rate[]>(`/api/sheets/${encodeURIComponent(sheetId)}/rates`),
++    queryKey: [...ratesKey(sheetId), ...suffix],
++    queryFn: () => getJson<Rate[]>(`/api/sheets/${encodeURIComponent(sheetId)}/rates`, { live }),
+   });
+ }
+ 
+diff --git a/src/main/frontend/features/settings/useSettings.ts b/src/main/frontend/features/settings/useSettings.ts
+index 0e38ac70..65862900 100644
+--- a/src/main/frontend/features/settings/useSettings.ts
++++ b/src/main/frontend/features/settings/useSettings.ts
+@@ -1,3 +1,4 @@
++import { useLiveReads } from '../../api/liveReads';
+ import { useCallback, useMemo } from 'react';
+ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+@@ -47,9 +48,10 @@ export type PermAction = (typeof PERM_ACTIONS)[number];
+ export const settingsKey = (sheetId: string) => ['sheet', sheetId, 'settings'] as const;
+ 
+ export function useSettings(sheetId: string) {
++  const { live, suffix } = useLiveReads();
+   return useQuery({
+-    queryKey: settingsKey(sheetId),
+-    queryFn: () => getJson<Settings>(`/api/sheets/${encodeURIComponent(sheetId)}/settings`),
++    queryKey: [...settingsKey(sheetId), ...suffix],
++    queryFn: () => getJson<Settings>(`/api/sheets/${encodeURIComponent(sheetId)}/settings`, { live }),
+   });
+ }
+ 
+diff --git a/src/main/frontend/features/sheet/useSheet.ts b/src/main/frontend/features/sheet/useSheet.ts
+index 8ce98a25..510aeff5 100644
+--- a/src/main/frontend/features/sheet/useSheet.ts
++++ b/src/main/frontend/features/sheet/useSheet.ts
+@@ -1,3 +1,4 @@
++import { useLiveReads } from '../../api/liveReads';
+ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ 
+@@ -9,9 +10,10 @@ export type SheetView = { id: string; today: string; archived: boolean; lastSett
+ 
+ /** The loaded sheet itself, its today included. Every date-dependent feature reads today here. */
+ export function useSheet(sheetId: string) {
++  const { live, suffix } = useLiveReads();
+   return useQuery({
+-    queryKey: ['sheet', sheetId],
+-    queryFn: () => getJson<SheetView>(`/api/sheets/${encodeURIComponent(sheetId)}`),
++    queryKey: ['sheet', sheetId, ...suffix],
++    queryFn: () => getJson<SheetView>(`/api/sheets/${encodeURIComponent(sheetId)}`, { live }),
+   });
+ }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 93136ba9..e0af2118 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -59,15 +59,21 @@ public class PersonController {
+      */
+     public record PersonView(Long id, String name, String grade, List<GradeView> grades, long version,
+                              boolean retired, LocalDate retiredFrom, boolean held,
+-                             List<HoldView> holds, Integer terms, String contact, List<String> aliases) {
++                             List<HoldView> holds, Integer terms, String contact, List<String> aliases,
++                             boolean clashing) {
+         static PersonView of(Person p, LocalDate today) {
++            return of(p, today, false);
++        }
++
++        /** {@code clashing}: the person's name or an alias is in use on another sheet of the tree. */
++        static PersonView of(Person p, LocalDate today, boolean clashing) {
+             List<GradeView> grades = new ArrayList<>();
+             grades.add(new GradeView(null, p.getFirstGrade()));
+             p.getGradesFrom().forEach((from, grade) -> grades.add(new GradeView(from, grade)));
+             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), grades, p.getVersion(), p.isRetired(),
+                     p.getRetiredFrom(), p.isHeld(),
+                     p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), p.getTerms(),
+-                    p.getContact(), p.getAliases());
++                    p.getContact(), p.getAliases(), clashing);
+         }
+     }
+ 
+@@ -90,14 +96,15 @@ public class PersonController {
+     }
+ 
+     private PersonView view(String sheetId, Person p) {
+-        return PersonView.of(p, sheets.today(sheetId));
++        return PersonView.of(p, sheets.today(sheetId), PersonService.clashes(p, service.treeNames(sheetId)));
+     }
+ 
+     @GetMapping
+     public List<PersonView> list(@PathVariable String sheetId) {
+         List<Person> people = service.list(sheetId);
+         LocalDate today = sheets.today(sheetId);
+-        return people.stream().map(p -> PersonView.of(p, today)).toList();
++        java.util.Set<String> treeNames = service.treeNames(sheetId);
++        return people.stream().map(p -> PersonView.of(p, today, PersonService.clashes(p, treeNames))).toList();
+     }
+ 
+     @PostMapping
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 1ffa38b1..80863293 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -6,6 +6,8 @@ import java.time.LocalDate;
+ import java.util.List;
+ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.rollup.RollupService;
++import net.officefloor.hq.app.sheet.Sheet;
++import net.officefloor.hq.app.sheet.SheetRepository;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+@@ -19,9 +21,11 @@ public class PersonService {
+     private final Audit audit;
+     private final EntityManager entityManager;
+     private final RollupService rollup;
++    private final SheetRepository sheetRepository;
+ 
+     public PersonService(PersonRepository people, SheetService sheets, Audit audit, EntityManager entityManager,
+-                         RollupService rollup) {
++                         RollupService rollup, SheetRepository sheetRepository) {
++        this.sheetRepository = sheetRepository;
+         this.people = people;
+         this.sheets = sheets;
+         this.audit = audit;
+@@ -75,6 +79,17 @@ public class PersonService {
+         entityManager.lock(person, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+         String trimmed = name.strip();
+         requireUnique(sheetId, id, trimmed);
++        // A person clashing with the sheet's tree may only be saved under a name that no longer
++        // clashes, with none of their aliases clashing either.
++        java.util.Set<String> treeNames = treeNames(sheetId);
++        if (treeNames.contains(key(trimmed))) {
++            throw new DuplicatePersonNameException(sheetId, trimmed);
++        }
++        for (String alias : person.getAliases()) {
++            if (treeNames.contains(key(alias))) {
++                throw new DuplicatePersonNameException(sheetId, alias);
++            }
++        }
+         String contactValue = normalContact(contact);
+         requireUniqueContact(sheetId, id, contactValue);
+         person.setName(trimmed);
+@@ -186,9 +201,59 @@ public class PersonService {
+     private void requireUnique(String sheetId, Long self, String name) {
+         boolean taken = people.findBySheetIdAndNameIgnoreCase(sheetId, name).stream()
+                 .anyMatch(p -> !p.getId().equals(self))
+-                || !people.findBySheetIdAndAlias(sheetId, name).isEmpty();
++                || !people.findBySheetIdAndAlias(sheetId, name).isEmpty()
++                || treeSheetIds(sheetId).stream().anyMatch(other ->
++                        !people.findBySheetIdAndNameOrAlias(other, name).isEmpty());
+         if (taken) {
+             throw new DuplicatePersonNameException(sheetId, name);
+         }
+     }
++
++    /**
++     * The other sheets of the sheet's tree, among those that exist: its ancestors (its parent, the
++     * parent's parent, ...), and its descendants (its children, their children, ...).
++     */
++    public java.util.Set<String> treeSheetIds(String sheetId) {
++        java.util.Set<String> out = new java.util.LinkedHashSet<>();
++        String at = sheetRepository.findById(sheetId).map(Sheet::getParentId).orElse(null);
++        while (at != null && !at.equals(sheetId) && !out.contains(at)) {
++            java.util.Optional<Sheet> parent = sheetRepository.findById(at);
++            if (parent.isEmpty()) break;
++            out.add(at);
++            at = parent.get().getParentId();
++        }
++        java.util.Deque<String> todo = new java.util.ArrayDeque<>(sheetRepository.childIdsOf(sheetId));
++        java.util.Set<String> seen = new java.util.HashSet<>();
++        seen.add(sheetId);
++        while (!todo.isEmpty()) {
++            String child = todo.pop();
++            if (!seen.add(child)) continue;
++            out.add(child);
++            todo.addAll(sheetRepository.childIdsOf(child));
++        }
++        out.remove(sheetId);
++        return out;
++    }
++
++    /** Every name and alias used on the other sheets of the sheet's tree, as compared (lower-cased). */
++    public java.util.Set<String> treeNames(String sheetId) {
++        java.util.Set<String> names = new java.util.HashSet<>();
++        for (String other : treeSheetIds(sheetId)) {
++            for (Person p : people.findBySheetIdOrderByIdAsc(other)) {
++                names.add(key(p.getName()));
++                p.getAliases().forEach(a -> names.add(key(a)));
++            }
++        }
++        return names;
++    }
++
++    /** Whether the person's name or any alias is in use on another sheet of their sheet's tree. */
++    public static boolean clashes(Person p, java.util.Set<String> treeNames) {
++        return treeNames.contains(key(p.getName()))
++                || p.getAliases().stream().anyMatch(a -> treeNames.contains(key(a)));
++    }
++
++    private static String key(String name) {
++        return name.strip().toLowerCase(java.util.Locale.ROOT);
++    }
+ }
