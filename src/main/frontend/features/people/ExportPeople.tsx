@@ -1,8 +1,8 @@
 import { dueTotalOf } from '../claims/dueTotal';
 import { useClaims } from '../claims/useClaims';
 import { showHundredths, useRates } from '../rates/useRates';
-import { useFloor, useLate } from '../settings/useSettings';
-import { useSheetToday } from '../sheet/useSheet';
+import { useFloor, useLate, useSettings } from '../settings/useSettings';
+import { useSheet } from '../sheet/useSheet';
 import { gradeOn, usePeople } from './usePeople';
 
 /** One CSV value: wrapped in double quotes (inner quotes doubled) when it holds a comma, quote or line break. */
@@ -15,10 +15,18 @@ function csvValue(value: string): string {
  * force on the sheet's today, the retired-from date (or nothing) and the due-total as shown.
  */
 export function ExportPeople({ sheetId }: { sheetId: string }) {
-  const people = usePeople(sheetId).data ?? [];
-  const claims = useClaims(sheetId).data ?? [];
-  const rates = useRates(sheetId).data;
-  const today = useSheetToday(sheetId);
+  const peopleQuery = usePeople(sheetId);
+  const claimsQuery = useClaims(sheetId);
+  const ratesQuery = useRates(sheetId);
+  const sheetQuery = useSheet(sheetId);
+  const settingsQuery = useSettings(sheetId);
+  const people = peopleQuery.data ?? [];
+  const claims = claimsQuery.data ?? [];
+  const rates = ratesQuery.data;
+  const today = sheetQuery.data?.today;
+  // Not until every read it uses has (re)loaded — e.g. as of a newly set date — so the export
+  // always holds the figures the screen reads now.
+  const ready = [peopleQuery, claimsQuery, ratesQuery, sheetQuery, settingsQuery].every((q) => q.isSuccess && !q.isFetching);
   const floor = useFloor(sheetId);
   const charges = useLate(sheetId, today);
 
@@ -40,7 +48,7 @@ export function ExportPeople({ sheetId }: { sheetId: string }) {
   };
 
   return (
-    <button type="button" data-testid="export-people" onClick={download}>
+    <button type="button" data-testid="export-people" disabled={!ready} onClick={download}>
       Export CSV
     </button>
   );

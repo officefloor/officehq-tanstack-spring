@@ -1,8 +1,8 @@
 import { gradeOn, usePeople } from '../people/usePeople';
 import { periodOf, usePeriods } from '../periods/usePeriods';
 import { rateForClaim, useRates } from '../rates/useRates';
-import { useFloor, useLate } from '../settings/useSettings';
-import { useSheetToday } from '../sheet/useSheet';
+import { useFloor, useLate, useSettings } from '../settings/useSettings';
+import { useSheet } from '../sheet/useSheet';
 import { shownDue } from './ClaimRow';
 import { useClaims } from './useClaims';
 
@@ -17,11 +17,20 @@ function csvValue(value: string): string {
  * claim's row shows them.
  */
 export function ExportClaims({ sheetId }: { sheetId: string }) {
-  const people = usePeople(sheetId).data ?? [];
-  const claims = useClaims(sheetId).data ?? [];
-  const rates = useRates(sheetId).data;
-  const periods = usePeriods(sheetId).data;
-  const today = useSheetToday(sheetId);
+  const peopleQuery = usePeople(sheetId);
+  const claimsQuery = useClaims(sheetId);
+  const ratesQuery = useRates(sheetId);
+  const periodsQuery = usePeriods(sheetId);
+  const sheetQuery = useSheet(sheetId);
+  const settingsQuery = useSettings(sheetId);
+  const people = peopleQuery.data ?? [];
+  const claims = claimsQuery.data ?? [];
+  const rates = ratesQuery.data;
+  const periods = periodsQuery.data;
+  const today = sheetQuery.data?.today;
+  // Not until every read it uses has (re)loaded — e.g. as of a newly set date — so the export
+  // always holds the figures the screen reads now.
+  const ready = [peopleQuery, claimsQuery, ratesQuery, periodsQuery, sheetQuery, settingsQuery].every((q) => q.isSuccess && !q.isFetching);
   const floor = useFloor(sheetId);
   const charges = useLate(sheetId, today);
 
@@ -54,7 +63,7 @@ export function ExportClaims({ sheetId }: { sheetId: string }) {
   };
 
   return (
-    <button type="button" data-testid="export-claims" onClick={download}>
+    <button type="button" data-testid="export-claims" disabled={!ready} onClick={download}>
       Export claims CSV
     </button>
   );
