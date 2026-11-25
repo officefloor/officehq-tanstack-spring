@@ -80,7 +80,10 @@ public class TransferService {
      * statement bound are lost, and references, statements and holds are not carried. Here the person
      * leaves entirely: patron links, pool memberships, statements and watches are dropped.
      * Refused (403) to anyone but a steward, and (409) for a retired person, a transfer to this sheet,
-     * or when the person's name, an alias or their contact is already on the other sheet.
+     * or when their contact is already on the other sheet. When their name or an alias is already
+     * on the other sheet (as names are compared), they are merged into that person there exactly as a
+     * merge does (claims listed after theirs, figures a statement bound lost, name and aliases joined),
+     * refused (409) when that person is retired or more than one person there matches.
      */
     @Transactional
     public Person transfer(String sheetId, String user, Long id, String toSheetId) {
@@ -111,36 +114,57 @@ public class TransferService {
             beforeHere = rollup.snapshot(sheetId);
         }
 
-        // No name, alias or contact of theirs may already be on the other sheet.
+        // A person on the other sheet going by their name or an alias (as names are compared) takes
+        // them in, exactly as a merge does; otherwise no contact of theirs may already be there.
         List<String> names = new ArrayList<>();
         names.add(from.getName());
         names.addAll(from.getAliases());
+        Person into = null;
         for (String name : names) {
-            if (!people.findBySheetIdAndNameIgnoreCase(to, name).isEmpty()
-                    || !people.findBySheetIdAndAlias(to, name).isEmpty()) {
-                throw new DuplicatePersonNameException(to, name);
+            List<Person> found = new ArrayList<>(people.findBySheetIdAndNameIgnoreCase(to, name.strip()));
+            found.addAll(people.findBySheetIdAndAlias(to, name.strip()));
+            for (Person p : found) {
+                if (into != null && !into.getId().equals(p.getId())) {
+                    throw new BadTransferException(from.getName() + " matches more than one person on sheet " + to);
+                }
+                into = p;
             }
         }
-        if (from.getContact() != null && !people.findBySheetIdAndContact(to, from.getContact()).isEmpty()) {
+        if (into != null && into.isRetired()) {
+            throw new BadTransferException(from.getName() + " cannot be merged into retired " + into.getName());
+        }
+        if (into == null && from.getContact() != null
+                && !people.findBySheetIdAndContact(to, from.getContact()).isEmpty()) {
             throw new DuplicateContactException(to, from.getContact());
         }
 
-        // The person, on the other sheet.
-        Person arrived = new Person(to, from.getName(), from.getFirstGrade());
-        from.getGradesFrom().forEach(arrived::setGradeFrom);
-        arrived.setTerms(from.getTerms());
-        arrived.setContact(from.getContact());
-        from.getAliases().forEach(arrived::addAlias);
-        arrived.setPosition(people.nextPosition(to));
-        arrived.setOriginSheetId(sheetId);
-        arrived = people.saveAndFlush(arrived);
+        // The person, on the other sheet: merged into the one already there (their name and aliases
+        // becoming that person's aliases; grades, terms and contact dropped), or arriving afresh.
+        Person arrived;
+        if (into != null) {
+            arrived = into;
+            arrived.addAlias(from.getName());
+            from.getAliases().forEach(arrived::addAlias);
+            people.saveAndFlush(arrived);
+        } else {
+            arrived = new Person(to, from.getName(), from.getFirstGrade());
+            from.getGradesFrom().forEach(arrived::setGradeFrom);
+            arrived.setTerms(from.getTerms());
+            arrived.setContact(from.getContact());
+            from.getAliases().forEach(arrived::addAlias);
+            arrived.setPosition(people.nextPosition(to));
+            arrived.setOriginSheetId(sheetId);
+            arrived = people.saveAndFlush(arrived);
+        }
 
         // Their claims, in the order they were added, listed in that order (the newest still first).
         List<Claim> theirs = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, from.getId());
         List<Claim> copies = new ArrayList<>();
         List<LocalDate> openedOn = new ArrayList<>();
         for (Claim c : theirs) {
-            Claim copy = claims.saveAndFlush(c.copyFor(to, arrived.getId(), claims.nextListed()));
+            Claim fresh = c.copyFor(to, arrived.getId(), claims.nextListed());
+            if (into != null) fresh.unbind();
+            Claim copy = claims.saveAndFlush(fresh);
             copies.add(copy);
             List<ClaimLogEntry> log = logs.findByClaimIdOrderByIdAsc(c.getId());
             openedOn.add(log.stream().filter(e -> e.getStatus() == ClaimStatus.OPEN)
@@ -192,7 +216,11 @@ public class TransferService {
                 + " name=" + from.getName() + " to=" + to);
         rollup.recordChanges(sheetId, user, beforeHere);
         audit.recordOnCommit("PERSON_TRANSFERRED sheet=" + to + " by=" + by
-                + " name=" + arrived.getName() + " from=" + sheetId);
+                + " name=" + from.getName() + " from=" + sheetId);
+        if (into != null) {
+            audit.recordOnCommit("PERSON_MERGED sheet=" + to + " by=" + by
+                    + " from=" + from.getName() + " into=" + into.getName());
+        }
         rollup.recordChanges(to, user, beforeThere);
         return arrived;
     }

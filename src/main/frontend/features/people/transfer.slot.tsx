@@ -9,8 +9,9 @@ import type { Person } from './usePeople';
 /**
  * The entry of another sheet's id and the button that transfer this person there (a steward only).
  * The person, with their claims, leaves this sheet entirely, so the whole sheet is read again. A
- * refused transfer (not a steward, a retired person, this sheet's own id, or a name, alias or
- * contact already on the other sheet) shows the person's error, which goes as soon as the entry is
+ * person whose name or alias is already on the other sheet is merged into that person there. A
+ * refused transfer (not a steward, a retired person, this sheet's own id, or a contact already on
+ * the other sheet) shows the person's error, which goes as soon as the entry is
  * changed or the next action on the row is taken.
  */
 function PersonTransfer({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
