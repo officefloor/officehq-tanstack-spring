@@ -1,0 +1,560 @@
+diff --git a/src/main/frontend/features/claims/PersonClaims.tsx b/src/main/frontend/features/claims/PersonClaims.tsx
+index 870acbd1..48dae373 100644
+--- a/src/main/frontend/features/claims/PersonClaims.tsx
++++ b/src/main/frontend/features/claims/PersonClaims.tsx
+@@ -11,7 +11,7 @@ import { usePeople, type GradeFrom } from '../people/people';
+ import { periodOf, usePeriods } from '../periods/periods';
+ import { useVoidReasons } from '../voidreasons/voidreasons';
+ import { addClaimFromTemplate, useTemplates } from '../templates/templates';
+-import { allows, useActingRole, useFloorCents, useLateTerms, useSettings } from '../settings/settings';
++import { allows, policyVersionOn, useActingRole, useFloorCents, useLateTerms, useSettings } from '../settings/settings';
+ 
+ const EMPTY: ClaimInput = { amount: '', date: '', note: '', corrects: '', ref: '', tags: '' };
+ 
+@@ -262,6 +262,8 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
+   const perms = useSettings(sheetId).data?.perms;
+   const reviewSla = useSettings(sheetId).data?.reviewSla;
+   const pendingSla = useSettings(sheetId).data?.pendingSla;
++  // The policy version in force on the claim's date.
++  const policy = policyVersionOn(useSettings(sheetId).data, c.date);
+   // The proof kinds the sheet asks of a claim above the proof threshold that this one lacks.
+   const proofKinds = useSettings(sheetId).data?.proofKinds ?? '';
+   const missingKinds = proofKinds.split(',').map((k) => k.trim()).filter((k) => k !== '')
+@@ -470,6 +472,7 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
+       <span data-testid="claim-date">{c.date}</span>{' '}
+       <span data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</span>{' '}
+       <span data-testid="claim-due"><Fig v={showDue(due)} /></span>{' '}
++      <span>policy v<span data-testid="claim-policy">{policy}</span></span>{' '}
+       <span data-testid="claim-due-by">{c.dueBy}</span>{' '}
+       <span data-testid="claim-overdue">{isOverdue(c, grades, lateTerms) ? 'yes' : 'no'}</span>{' '}
+       <span data-testid="claim-period">{periodOf(periods, c.dueBy)?.name ?? ''}</span>{' '}
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index f9ca193d..ea176210 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -444,8 +444,25 @@ export function overdue(claims: Claim[], terms: LateTerms, gradesOf: (c: Claim)
+   return { count: late.length, cents: late.reduce((sum, c) => sum + (dueOf(c) ?? 0n), 0n) };
+ }
+ 
+-/** A due-total as it counts: at most the cap (none: no cap); n/a (undefined) is not capped. */
+-export function cappedCents(due: bigint | undefined, cap: bigint | undefined, cutCents: bigint = 0n): bigint | undefined {
++/** The cap in force on a date in cents (undefined: no cap then), and the sheet's today. */
++export type DatedCap = { on: (date: string) => bigint | undefined; today: string };
++
++/** A person's cap: the one in force on the date of their latest claim that counts (none: the
++ *  sheet's today). Pass their claims that count (see liveClaims). */
++export function personCapCents(cap: DatedCap | undefined, own: Claim[]): bigint | undefined {
++  if (cap === undefined) return undefined;
++  let latest: string | undefined;
++  for (const c of own) {
++    if (counts(c) && (latest === undefined || c.date > latest)) latest = c.date;
++  }
++  return cap.on(latest ?? cap.today);
++}
++
++/** A due-total as it counts: at most the person's cap (see personCapCents; none: no cap); n/a
++ *  (undefined) is not capped. */
++export function cappedCents(due: bigint | undefined, datedCap: DatedCap | undefined, cutCents: bigint = 0n,
++  own: Claim[] = []): bigint | undefined {
++  const cap = personCapCents(datedCap, own);
+   if (due === undefined || cap === undefined) return due;
+   // The cap covers the due-total plus the cut total: the due-total is held to the cap less the cut
+   // total, not below 0.00.
+diff --git a/src/main/frontend/features/claims/totals.ts b/src/main/frontend/features/claims/totals.ts
+index 31013e5c..fe92bd46 100644
+--- a/src/main/frontend/features/claims/totals.ts
++++ b/src/main/frontend/features/claims/totals.ts
+@@ -6,7 +6,7 @@ import { useSheetToday } from '../sheet/sheet';
+ import { capCents, floorCents, lateTerms as lateTermsOf, useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
+ import type { Settings } from '../settings/settings';
+ import { agedDueCents, cappedCents, claimDueCents, counts, overdue, personDueCents, settledOpenCents, shareMovesOf, useClaims, useSheetTags } from './claims';
+-import type { Claim } from './claims';
++import type { Claim, DatedCap } from './claims';
+ import { personCutCents, usePools } from '../pools/pools';
+ import type { Pool } from '../pools/pools';
+ 
+@@ -35,10 +35,13 @@ export function trimmedSum(figures: bigint[]): bigint {
+ // A sheet's due-total and overdue-total from the claims that count: everyone's capped due-total
+ // added up (n/a skipped), and everyone's overdue-total added up, each trimmed (see trimmedSum).
+ function dueAndOverdue(people: Person[], claims: Claim[], rates: Rate[] | undefined, today: string,
+-  floor: ReturnType<typeof floorCents>, lateTerms: ReturnType<typeof lateTermsOf>, cap: bigint | undefined, pools: Pool[]) {
++  floor: ReturnType<typeof floorCents>, lateTerms: ReturnType<typeof lateTermsOf>, cap: DatedCap, pools: Pool[]) {
+   const moves = shareMovesOf(claims, people, rates, floor, lateTerms);
+   const dues = people
+-    .map((p) => cappedCents(personDueCents(claims.filter((c) => c.personId === p.id), rates, p.grades, today, floor, lateTerms, moves.get(p.id)), cap, personCutCents(pools, p.id)))
++    .map((p) => {
++      const own = claims.filter((c) => c.personId === p.id);
++      return cappedCents(personDueCents(own, rates, p.grades, today, floor, lateTerms, moves.get(p.id)), cap, personCutCents(pools, p.id), own);
++    })
+     .filter((d): d is bigint => d !== undefined);
+   const dueCents = trimmedSum(dues);
+   // Every person's overdue-total is a figure (0 with nothing overdue).
+@@ -53,12 +56,12 @@ function dueAndOverdue(people: Person[], claims: Claim[], rates: Rate[] | undefi
+ export function sheetFigures(data: { today: string; people: Person[]; claims: Claim[]; rates: Rate[]; settings: Settings; pools: Pool[] }) {
+   const claims = liveClaims(data.claims, data.people, data.today);
+   const { dueCents, overdueCents, dueFigures, overdueFigures } = dueAndOverdue(data.people, claims, data.rates, data.today,
+-    floorCents(data.settings), lateTermsOf(data.settings, data.today), capCents(data.settings), data.pools);
++    floorCents(data.settings), lateTermsOf(data.settings, data.today), capCents(data.settings, data.today), data.pools);
+   // Per grade, as the sheet's summary shows it: the due-totals of the people on it on the sheet's
+   // today (retired people left out), added up (n/a skipped); per status, how many claims have it.
+   const floor = floorCents(data.settings);
+   const lateTerms = lateTermsOf(data.settings, data.today);
+-  const cap = capCents(data.settings);
++  const cap = capCents(data.settings, data.today);
+   const moves = shareMovesOf(claims, data.people, data.rates, floor, lateTerms);
+   const gradeCents: Record<string, bigint> = { A: 0n, B: 0n, C: 0n };
+   for (const p of data.people) {
+@@ -66,7 +69,7 @@ export function sheetFigures(data: { today: string; people: Person[]; claims: Cl
+     const grade = data.today !== '' ? gradeOn(p.grades, data.today) : p.grade;
+     if (!grade) continue;
+     const live = liveClaims(data.claims.filter((c) => c.personId === p.id), [p], data.today);
+-    gradeCents[grade] = (gradeCents[grade] ?? 0n) + (cappedCents(personDueCents(live, data.rates, p.grades, data.today, floor, lateTerms, moves.get(p.id)), cap, personCutCents(data.pools, p.id)) ?? 0n);
++    gradeCents[grade] = (gradeCents[grade] ?? 0n) + (cappedCents(personDueCents(live, data.rates, p.grades, data.today, floor, lateTerms, moves.get(p.id)), cap, personCutCents(data.pools, p.id), live) ?? 0n);
+   }
+   // Each person's names (their name and aliases), so people can be matched across sheets.
+   const names = data.people.map((p) => [p.name, ...(p.aliases ?? [])]);
+@@ -201,7 +204,7 @@ export function useMyFigures(sheetId: string, user: string) {
+   if (!me) return undefined;
+   const live = liveClaims(allClaims.filter((c) => c.personId === me.id), [me], today);
+   const moves = shareMovesOf(liveClaims(allClaims, people, today), people, rates, floor, lateTerms);
+-  const dueCents = cappedCents(personDueCents(live, rates, me.grades, today, floor, lateTerms, moves.get(me.id)), cap, personCutCents(pools, me.id));
++  const dueCents = cappedCents(personDueCents(live, rates, me.grades, today, floor, lateTerms, moves.get(me.id)), cap, personCutCents(pools, me.id), live);
+   const overdueCents = overdue(live, lateTerms, () => me.grades, (c) => claimDueCents(c, rates, me.grades, floor, lateTerms)).cents;
+   return { dueCents, overdueCents };
+ }
+diff --git a/src/main/frontend/features/people/due.ts b/src/main/frontend/features/people/due.ts
+index 73b0b353..6c42ebf0 100644
+--- a/src/main/frontend/features/people/due.ts
++++ b/src/main/frontend/features/people/due.ts
+@@ -22,7 +22,7 @@ export function usePeopleDue(sheetId: string): { dueById: Map<number, bigint | u
+   for (const q of people.data ?? []) {
+     const live = liveClaims((claims.data ?? []).filter((c) => c.personId === q.id), [q], today);
+     const sum = personDueCents(live, rates, q.grades, today, floor, lateTerms, moves.get(q.id));
+-    const due = cappedCents(sum, cap, personCutCents(pools, q.id));
++    const due = cappedCents(sum, cap, personCutCents(pools, q.id), live);
+     dueById.set(q.id, due);
+     excessById.set(q.id, sum === undefined || due === undefined ? 0n : sum - due);
+   }
+diff --git a/src/main/frontend/features/search/search.ts b/src/main/frontend/features/search/search.ts
+index 196a650b..ae215aae 100644
+--- a/src/main/frontend/features/search/search.ts
++++ b/src/main/frontend/features/search/search.ts
+@@ -31,11 +31,11 @@ async function linesOf(sheet: Sheet, text: string, user: string): Promise<string
+   ]);
+   const floor = floorCents(settings);
+   const late = lateTerms(settings, sheet.today);
+-  const cap = capCents(settings);
++  const cap = capCents(settings, sheet.today);
+   const moves = shareMovesOf(liveClaims(claims, people, sheet.today), people, rates, floor, late);
+   return people.filter((p) => matches(p, text)).map((p) => {
+     const live = liveClaims(claims.filter((c) => c.personId === p.id), [p], sheet.today);
+-    const due = cappedCents(personDueCents(live, rates, p.grades, sheet.today, floor, late, moves.get(p.id)), cap, personCutCents(pools, p.id));
++    const due = cappedCents(personDueCents(live, rates, p.grades, sheet.today, floor, late, moves.get(p.id)), cap, personCutCents(pools, p.id), live);
+     return `${sheet.id} ${nameWithGrade(p, sheet.today)} ${showDue(due)}`;
+   });
+ }
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index 12338a21..7acf873c 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -236,6 +236,9 @@ function Settings({ sheetId }: { sheetId: string }) {
+   return (
+     <section data-testid="settings">
+       <h2>Settings</h2>
++      <p>
++        Policy version: <span data-testid="policy-version">{settings.data?.policyVersion ?? 0}</span>
++      </p>
+       <form
+         data-testid="settings-form"
+         onSubmit={(e) => {
+diff --git a/src/main/frontend/features/settings/settings.ts b/src/main/frontend/features/settings/settings.ts
+index 046cd23b..f296ff6a 100644
+--- a/src/main/frontend/features/settings/settings.ts
++++ b/src/main/frontend/features/settings/settings.ts
+@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
+ import { asUser, getJson, postJson, putJson } from '../../api/http';
+ import { useCurrentUser } from '../session/session';
+ import { sheetKey, useSheetToday } from '../sheet/sheet';
+-import type { DatedCents, LateTerms } from '../claims/claims';
++import type { DatedCap, DatedCents, LateTerms } from '../claims/claims';
+ import { hundredths } from '../rates/rates';
+ 
+ /** The sheet's settings: the clerk limit with two decimals ("1.50"); null when there is no limit.
+@@ -88,7 +88,20 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
+   /** The rounding mode in force on the sheet's today ('half-up' or 'half-even'); null: none. */
+   rounding: string | null;
+   /** The rounding modes recorded, by from-date (earliest first; a null value: none from then). */
+-  roundingFrom: DatedValue[] };
++  roundingFrom: DatedValue[];
++  /** The caps recorded, by from-date (earliest first; a null value: no cap from then). */
++  capFrom?: DatedValue[];
++  /** The current policy version (0: none made yet): every change of the rounding mode, floor, cap,
++   *  terms, late percent or clerk limit is a new one. */
++  policyVersion?: number;
++  /** Each policy version's from-date, in the order made (null: none, it counts always). */
++  policyFrom?: (string | null)[] };
++
++/** The policy version in force on a date: how many versions have a from-date on or before it (a
++ *  version with no from-date counts always). */
++export function policyVersionOn(settings: Settings | undefined, date: string): number {
++  return (settings?.policyFrom ?? []).filter((f) => f == null || f <= date).length;
++}
+ 
+ /** The actions the permission matrix covers. */
+ export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen', 'today'] as const;
+@@ -355,15 +368,28 @@ export function floorCents(settings: Settings | undefined): DatedCents {
+   return (date) => hundredths(valueOn(floors, date, DEFAULT_FLOOR));
+ }
+ 
+-/** The sheet's cap in cents; undefined when there is none. */
+-export function useCapCents(sheetId: string): bigint | undefined {
+-  return capCents(useSettings(sheetId).data);
++/** The sheet's cap in cents in force on a date (undefined: none then). */
++export function useCapCents(sheetId: string): DatedCap {
++  return capCents(useSettings(sheetId).data, useSheetToday());
+ }
+ 
+-/** The cap in cents from a sheet's settings; undefined when there is none. */
+-export function capCents(settings: Settings | undefined): bigint | undefined {
+-  const cap = settings?.cap;
+-  return cap == null ? undefined : hundredths(cap);
++/** The cap in cents in force on a date from a sheet's settings (undefined: none then), with that
++ *  sheet's today. */
++export function capCents(settings: Settings | undefined, today: string): DatedCap {
++  return {
++    today,
++    on: (date) => {
++      if (settings?.capFrom === undefined) {
++        const cap = settings?.cap;
++        return cap == null ? undefined : hundredths(cap);
++      }
++      let best: DatedValue | undefined;
++      for (const v of settings.capFrom) {
++        if (v.from <= date && (best === undefined || v.from > best.from)) best = v;
++      }
++      return best?.value == null ? undefined : hundredths(best.value);
++    },
++  };
+ }
+ 
+ /** What an OPEN claim's late charge depends on: the sheet's today and the late percent in force on
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index 2957f089..5d58d653 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -43,7 +43,7 @@ function Summary({ sheetId }: { sheetId: string }) {
+     const live = liveClaims(allClaims.filter((c) => c.personId === p.id), [p], today);
+     entry.count += 1;
+     if (isActive(p, allClaims, today)) entry.active += 1;
+-    entry.cents += cappedCents(personDueCents(live, rates, p.grades, today, floor, lateTerms, moves.get(p.id)), cap, personCutCents(pools, p.id)) ?? 0n;
++    entry.cents += cappedCents(personDueCents(live, rates, p.grades, today, floor, lateTerms, moves.get(p.id)), cap, personCutCents(pools, p.id), live) ?? 0n;
+   }
+ 
+   // Each period's due-total, and its change from the period before it by start date (ties kept in
+@@ -59,8 +59,10 @@ function Summary({ sheetId }: { sheetId: string }) {
+   // sheet's due-total untrimmed (everyone's capped due-total added up, n/a skipped).
+   const classicPeriodCents = new Map(periods.map((p) => [p.id, classicPeriodDueCents(p, allClaims, people, rates, floor, lateTerms, today)]));
+   const liveAll = liveClaims(allClaims, people, today);
+-  const classicDueCents = people.reduce((sum, p) => sum
+-    + (cappedCents(personDueCents(liveAll.filter((c) => c.personId === p.id), rates, p.grades, today, floor, lateTerms, moves.get(p.id)), cap, personCutCents(pools, p.id)) ?? 0n), 0n);
++  const classicDueCents = people.reduce((sum, p) => {
++    const own = liveAll.filter((c) => c.personId === p.id);
++    return sum + (cappedCents(personDueCents(own, rates, p.grades, today, floor, lateTerms, moves.get(p.id)), cap, personCutCents(pools, p.id), own) ?? 0n);
++  }, 0n);
+ 
+   return (
+     <>
+diff --git a/src/main/frontend/features/treeexport/treeexport.ts b/src/main/frontend/features/treeexport/treeexport.ts
+index dd79688b..30916063 100644
+--- a/src/main/frontend/features/treeexport/treeexport.ts
++++ b/src/main/frontend/features/treeexport/treeexport.ts
+@@ -28,11 +28,11 @@ async function sheetLines(sheet: Sheet, user: string, asOf: string): Promise<str
+   const today = asOf !== '' ? asOf : sheet.today;
+   const floor = floorCents(settings);
+   const lateTerms = lateTermsOf(settings, today);
+-  const cap = capCents(settings);
++  const cap = capCents(settings, today);
+   const moves = shareMovesOf(liveClaims(claims, people, today), people, rates, floor, lateTerms);
+   return people.map((p) => {
+     const live = liveClaims(claims.filter((c) => c.personId === p.id), [p], today);
+-    const due = cappedCents(personDueCents(live, rates, p.grades, today, floor, lateTerms, moves.get(p.id)), cap, personCutCents(pools, p.id));
++    const due = cappedCents(personDueCents(live, rates, p.grades, today, floor, lateTerms, moves.get(p.id)), cap, personCutCents(pools, p.id), live);
+     return [id, p.name, today !== '' ? gradeOn(p.grades, today) : p.grade, showDue(due)];
+   });
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 5c85916a..2b54c887 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -434,7 +434,7 @@ public class ClaimService {
+         }
+         // A clerk settles outright only a claim whose due is within the sheet's clerk limit; above it
+         // the claim goes to PENDING for a steward to approve.
+-        if (next == ClaimStatus.SETTLED && !roles.maySettle(sheet, user, settledDue, person.gradeOn(sheet.getToday()))) {
++        if (next == ClaimStatus.SETTLED && !roles.maySettle(sheet, user, settledDue, person.gradeOn(sheet.getToday()), claim.getDate())) {
+             next = ClaimStatus.PENDING;
+             settledDue = null;
+         }
+diff --git a/src/main/java/net/officefloor/hq/app/role/RoleController.java b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+index 338cd879..72869add 100644
+--- a/src/main/java/net/officefloor/hq/app/role/RoleController.java
++++ b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+@@ -48,7 +48,8 @@ public class RoleController {
+             int fiscalStartMonth, String alertThreshold, String rounding, List<DatedValue> roundingFrom,
+             String reviewThreshold, Integer escalateAfter, Integer reviewSla, String proofKinds,
+             String defaultGrade, java.util.Map<String, String> gradeClerkLimit, Integer scoreMid, Integer scoreHigh,
+-            String scoreLog, Integer maxOpen, Integer pendingSla) {
++            String scoreLog, Integer maxOpen, Integer pendingSla, List<DatedValue> capFrom,
++            int policyVersion, List<LocalDate> policyFrom) {
+         static SettingsView of(Sheet s) {
+             LocalDate today = s.getToday();
+             java.util.Map<String, Integer> gradeTerms = new java.util.TreeMap<>();
+@@ -75,7 +76,8 @@ public class RoleController {
+                     s.reviewThresholdOn(today) == null ? null : s.reviewThresholdOn(today).setScale(2).toPlainString(),
+                     s.getEscalateAfter(), s.getReviewSla(), s.getProofKindsValue(),
+                     s.getDefaultGradeValue(), gradeClerkLimit(s), s.getScoreMid(), s.getScoreHigh(),
+-                    s.getScoreLogValue(), s.getMaxOpen(), s.getPendingSla());
++                    s.getScoreLogValue(), s.getMaxOpen(), s.getPendingSla(), history(s, Sheet.CAP),
++                    s.policyVersion(), s.policyVersions());
+         }
+ 
+         /** Each grade's own clerk limit in force on the sheet's today (a grade with none then is left out). */
+diff --git a/src/main/java/net/officefloor/hq/app/role/RoleService.java b/src/main/java/net/officefloor/hq/app/role/RoleService.java
+index 1c510996..1087586a 100644
+--- a/src/main/java/net/officefloor/hq/app/role/RoleService.java
++++ b/src/main/java/net/officefloor/hq/app/role/RoleService.java
+@@ -473,8 +473,9 @@ public class RoleService {
+      *  limit, and a steward settles anything; a clerk's settle above the clerk limit is left PENDING
+      *  for a steward to approve instead. */
+     @Transactional
+-    public boolean maySettle(Sheet sheet, String user, BigDecimal due, String grade) {
+-        BigDecimal limit = sheet.clerkLimitFor(grade);
++    public boolean maySettle(Sheet sheet, String user, BigDecimal due, String grade, java.time.LocalDate claimDate) {
++        // The clerk limit in force on the claim's own date.
++        BigDecimal limit = sheet.clerkLimitFor(grade, claimDate);
+         if (limit == null || due == null || due.compareTo(limit) <= 0) {
+             return true;
+         }
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index f3b21a04..4e364620 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -124,7 +124,7 @@ public class RollupService {
+         Map<Long, Person> peopleById = new java.util.HashMap<>();
+         sheetPeople.forEach(p -> peopleById.put(p.getId(), p));
+         record Own(Person person, BigDecimal claimed, BigDecimal due, BigDecimal overdue, BigDecimal settled,
+-                BigDecimal scoreSettled, int overdueCount, boolean anyFigure) {}
++                BigDecimal scoreSettled, int overdueCount, boolean anyFigure, LocalDate capDate) {}
+         List<Own> owns = new ArrayList<>();
+         for (Person person : sheetPeople) {
+             BigDecimal claimed = ZERO;
+@@ -134,6 +134,8 @@ public class RollupService {
+             BigDecimal scoreSettled = ZERO;
+             int overdueCount = 0;
+             boolean anyFigure = false;
++            // The date of the person's latest claim that counts: the cap in force on it is theirs.
++            LocalDate capDate = null;
+             for (Claim claim : sheetClaims) {
+                 if (!claim.getPersonId().equals(person.getId()) || !person.countsClaimed(claim, today.orElse(null))
+                         || claim.isDeferredOn(today.orElse(null))) {
+@@ -147,6 +149,9 @@ public class RollupService {
+                 if (!person.countsLive(claim, today.orElse(null))) {
+                     continue;
+                 }
++                if (claim.getStatus().counts() && (capDate == null || claim.getDate().isAfter(capDate))) {
++                    capDate = claim.getDate();
++                }
+                 BigDecimal figure = due(sheet.orElse(null), sheetRates, person.gradeOn(claim.getDate()), claim,
+                         rounding(sheet.orElse(null), claim, sheetClaims));
+                 LocalDate lateFrom = sheet.map(sh -> sh.lateFrom(person.gradeOn(claim.getDate()), claim.getDate(),
+@@ -197,7 +202,7 @@ public class RollupService {
+                     }
+                 }
+             }
+-            owns.add(new Own(person, claimed, due, overdue, settled, scoreSettled, overdueCount, anyFigure));
++            owns.add(new Own(person, claimed, due, overdue, settled, scoreSettled, overdueCount, anyFigure, capDate));
+         }
+         // Each person's cut total: the cap covers it along with their due-total.
+         Map<Long, BigDecimal> cutTotals = sheet.map(poolCuts::cutTotals).orElse(Map.of());
+@@ -212,7 +217,7 @@ public class RollupService {
+             // The due-total is at most the sheet's cap less their cut total (n/a is not capped).
+             BigDecimal dueTotal = own.anyFigure() || held != null || rateToday ? due.setScale(2) : null;
+             figures.put(person.getId(), new Figures(person.getName(), own.claimed().setScale(2),
+-                    sheet.map(sh -> sh.capped(dueTotal, cutTotals.get(person.getId()))).orElse(dueTotal), own.overdue().setScale(2),
++                    sheet.map(sh -> sh.capped(dueTotal, cutTotals.get(person.getId()), own.capDate())).orElse(dueTotal), own.overdue().setScale(2),
+                     settled.setScale(2), own.overdueCount(), own.scoreSettled().setScale(2)));
+         }
+         return new Snapshot(figures);
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index acff2d5e..3b9f07f2 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -356,6 +356,11 @@ public class Sheet {
+         copy.parent = parent;
+         copy.lastClaimNumber = lastClaimNumber;
+         copy.lastSettleBatch = lastSettleBatch;
++        for (SheetSettingChange c : settingLog) {
++            if (!c.getRecordedOn().isAfter(date)) {
++                copy.settingLog.add(c);
++            }
++        }
+         if (settingLog.isEmpty()) {
+             // Settings recorded before changes were kept count on every date.
+             copy.settings = new java.util.ArrayList<>(settings);
+@@ -375,6 +380,30 @@ public class Sheet {
+         return copy;
+     }
+ 
++    /** The settings versioned together as the policy: every change of one of them is a new policy version. */
++    public static final java.util.Set<String> POLICY_KEYS = java.util.Set.of(ROUNDING, FLOOR, CAP, TERMS, LATE_PCT, CLERK_LIMIT);
++
++    /** The policy versions, numbered from 1 in the order made: each one's from-date (null: none, it
++     *  counts on every date). */
++    public java.util.List<LocalDate> policyVersions() {
++        java.util.List<LocalDate> versions = new java.util.ArrayList<>();
++        for (SheetSettingChange c : settingLog) {
++            if (!c.isForgotten() && POLICY_KEYS.contains(c.getKey())) {
++                versions.add(c.getFromDate() == null || c.getFromDate().equals(UNDATED) ? null : c.getFromDate());
++            }
++        }
++        return versions;
++    }
++
++    /** The current policy version: how many have been made (0: none). */
++    public int policyVersion() { return policyVersions().size(); }
++
++    /** The policy version in force on the date: the number of versions whose from-date is on or
++     *  before it (a version with no from-date counts always). */
++    public int policyVersionOn(LocalDate date) {
++        return (int) policyVersions().stream().filter(f -> f == null || (date != null && !f.isAfter(date))).count();
++    }
++
+     /** The value of the setting in force on the date: the one with the latest from-date on or before it. */
+     public java.util.Optional<SheetSetting> inForce(String key, LocalDate date) {
+         SheetSetting best = null;
+@@ -399,7 +428,10 @@ public class Sheet {
+ 
+     /** The clerk limit in force on the sheet's today: the highest due a clerk may settle (two
+      *  decimals); null when there is no limit. */
+-    public BigDecimal getClerkLimit() { return amountOn(CLERK_LIMIT, today, null); }
++    public BigDecimal getClerkLimit() { return clerkLimitOn(today); }
++
++    /** The clerk limit in force on the date; null when there is no limit then. */
++    public BigDecimal clerkLimitOn(LocalDate date) { return amountOn(CLERK_LIMIT, date, null); }
+ 
+     /** The key of a grade's own clerk limit (dated; a blank value: none). */
+     public static String gradeClerkLimitKey(String grade) {
+@@ -408,21 +440,36 @@ public class Sheet {
+ 
+     /** A grade's own clerk limit in force on the sheet's today; null when it has none then. */
+     public BigDecimal gradeClerkLimit(String grade) {
+-        return grade == null ? null : amountOn(gradeClerkLimitKey(grade), today, null);
++        return gradeClerkLimitOn(grade, today);
++    }
++
++    /** A grade's own clerk limit in force on the date; null when it has none then. */
++    public BigDecimal gradeClerkLimitOn(String grade, LocalDate date) {
++        return grade == null ? null : amountOn(gradeClerkLimitKey(grade), date, null);
+     }
+ 
+     /** The clerk limit for a claim whose person's grade is {@code grade}: the grade's own in force on
+      *  the sheet's today when it has one, else the sheet's. */
+     public BigDecimal clerkLimitFor(String grade) {
+-        BigDecimal own = gradeClerkLimit(grade);
+-        return own != null ? own : getClerkLimit();
++        return clerkLimitFor(grade, today);
++    }
++
++    /** The clerk limit for a claim of the date whose person's grade is {@code grade}: the grade's own
++     *  in force on the date when it has one, else the sheet's in force on the date. */
++    public BigDecimal clerkLimitFor(String grade, LocalDate date) {
++        LocalDate on = date != null ? date : today;
++        BigDecimal own = gradeClerkLimitOn(grade, on);
++        return own != null ? own : clerkLimitOn(on);
+     }
+ 
+     /** The floor in force on the date: a live due of a claim of that date is at least it. */
+     public BigDecimal floorOn(LocalDate date) { return amountOn(FLOOR, date, DEFAULT_FLOOR); }
+ 
+     /** The cap in force on the sheet's today: a person's due-total is at most it; null: no cap. */
+-    public BigDecimal getCap() { return amountOn(CAP, today, null); }
++    public BigDecimal getCap() { return capOn(today); }
++
++    /** The cap in force on the date; null: no cap then. */
++    public BigDecimal capOn(LocalDate date) { return amountOn(CAP, date, null); }
+ 
+     /** The pot (not dated): what a balanced pool splits among its members by share; null: none. */
+     public BigDecimal getPot() {
+@@ -496,7 +543,13 @@ public class Sheet {
+      *  so the due-total is at most the cap less the cut total, not below 0.00 (null stays null: n/a is
+      *  not capped; a null cut total is 0.00). */
+     public BigDecimal capped(BigDecimal dueTotal, BigDecimal cutTotal) {
+-        BigDecimal cap = getCap();
++        return capped(dueTotal, cutTotal, null);
++    }
++
++    /** As {@link #capped(BigDecimal, BigDecimal)}, by the cap in force on {@code capDate}: the date of
++     *  the person's latest claim that counts (null: none, the sheet's today). */
++    public BigDecimal capped(BigDecimal dueTotal, BigDecimal cutTotal, LocalDate capDate) {
++        BigDecimal cap = capOn(capDate != null ? capDate : today);
+         if (dueTotal == null || cap == null) {
+             return dueTotal;
+         }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index c32b8421..bad93259 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -101,6 +101,7 @@ public class StatementService {
+         BigDecimal total = BigDecimal.ZERO.setScale(2);
+         boolean anyFigure = false;
+         int count = 0;
++        LocalDate capDate = null;
+         for (Claim claim : own) {
+             // A retired (from the retirement date) person's OPEN and PENDING claims count in no total, so the statement neither counts nor binds them.
+             // A deferred claim counts in no total either, and is left unbound (a claim bound now is not
+@@ -110,6 +111,9 @@ public class StatementService {
+                 claim.setStatedDue(null);
+                 continue;
+             }
++            if (claim.getStatus().counts() && (capDate == null || claim.getDate().isAfter(capDate))) {
++                capDate = claim.getDate();
++            }
+             RoundingMode rounding = sheet.roundingFor(Claim.roundingDate(claim, own));
+             Optional<BigDecimal> figure = figure(sheetId, person, claim, rounding);
+             if (figure.isPresent()) {
+@@ -164,7 +168,7 @@ public class StatementService {
+         }
+         // As on screen: n/a when the grade in force today has no rate today, unless a counted claim has a figure.
+         BigDecimal dueTotal = anyFigure || anyHeld || rateChain.inForce(sheetId, person.gradeOn(today), today).isPresent()
+-                ? sheet.capped(total, poolCuts.cutTotals(sheet).get(person.getId())) : null;
++                ? sheet.capped(total, poolCuts.cutTotals(sheet).get(person.getId()), capDate) : null;
+         claims.saveAllAndFlush(own);
+         bind(sheetId, person, today, own);
+         Statement saved = statements.saveAndFlush(new Statement(sheetId, personId, today, dueTotal, count, user));
+@@ -233,6 +237,7 @@ public class StatementService {
+         BigDecimal total = BigDecimal.ZERO.setScale(2);
+         boolean anyFigure = false;
+         int count = 0;
++        LocalDate capDate = null;
+         for (Claim claim : own) {
+             ClaimLog line = statusThen.get(claim.getId());
+             ClaimStatus status = line == null ? null : line.getStatus();
+@@ -248,6 +253,9 @@ public class StatementService {
+                 claim.setStatedDue(null);
+                 continue;
+             }
++            if (capDate == null || claim.getDate().isAfter(capDate)) {
++                capDate = claim.getDate();
++            }
+             RoundingMode rounding = then.roundingFor(Claim.roundingDate(claim, own));
+             BigDecimal figure;
+             if (status == ClaimStatus.SETTLED) {
+@@ -274,7 +282,7 @@ public class StatementService {
+             count++;
+         }
+         BigDecimal dueTotal = anyFigure || RollupService.rateOn(ratesThen, person.gradeOn(asOf, asOf), asOf) != null
+-                ? then.capped(total, poolCuts.cutTotals(then).get(person.getId())) : null;
++                ? then.capped(total, poolCuts.cutTotals(then).get(person.getId()), capDate) : null;
+         claims.saveAllAndFlush(own);
+         bind(sheetId, person, sheet.getToday(), own);
+         Statement saved = statements.saveAndFlush(
