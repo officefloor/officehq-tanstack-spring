@@ -4,6 +4,7 @@ import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import { peopleKey } from './usePeople';
+import { poolsKey } from '../pools/usePools';
 import { useRowAction } from './useRowAction';
 import type { Person } from './usePeople';
 
@@ -22,7 +23,10 @@ function PersonHold({ sheetId, user, person }: { sheetId: string; user: string; 
     mutationFn: (body: { from: string | null; to: string | null; user: string }) =>
       postJson<Person>(`/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/hold`, body),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) }),
+      ]);
       setFrom('');
       setTo('');
     },
