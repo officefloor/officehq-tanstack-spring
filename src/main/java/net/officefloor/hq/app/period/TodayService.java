@@ -3,6 +3,7 @@ package net.officefloor.hq.app.period;
 import java.time.LocalDate;
 import java.util.Objects;
 import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.history.HistoryService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -21,8 +22,11 @@ public class TodayService {
     private final PeriodService periods;
     private final RollupService rollup;
     private final ClaimRepository claims;
+    private final HistoryService history;
 
-    public TodayService(SheetService sheets, PeriodService periods, RollupService rollup, ClaimRepository claims) {
+    public TodayService(SheetService sheets, PeriodService periods, RollupService rollup, ClaimRepository claims,
+                        HistoryService history) {
+        this.history = history;
         this.claims = claims;
         this.sheets = sheets;
         this.periods = periods;
@@ -33,6 +37,10 @@ public class TodayService {
     public Sheet setToday(String id, String user, LocalDate today) {
         RollupService.Snapshot before = rollup.snapshot(id);
         boolean changed = !Objects.equals(sheets.today(id), today);
+        if (changed) {
+            // The changes made under the old today are done: keep the state they left (see HistoryService).
+            history.recordEndOfToday(id);
+        }
         Sheet sheet = sheets.setTodayOnly(id, today);
         periods.autoClose(id, user);
         rollup.recordChanges(id, user, before);

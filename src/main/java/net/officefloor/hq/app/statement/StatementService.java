@@ -10,6 +10,11 @@ import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.claim.ClaimService;
+import net.officefloor.hq.app.claim.LateCharge;
+import net.officefloor.hq.app.claim.Rounding;
+import net.officefloor.hq.app.history.HistoryService;
+import net.officefloor.hq.app.history.SheetState;
+import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonNotFoundException;
 import net.officefloor.hq.app.person.PersonRepository;
@@ -41,10 +46,12 @@ public class StatementService {
     private final Audit audit;
     private final RollupService rollup;
     private final RoleService roles;
+    private final HistoryService history;
 
     public StatementService(StatementRepository statements, ClaimRepository claims, ClaimService claimService,
                             PersonRepository people, RateRepository rates, SheetService sheets, Audit audit,
-                            RollupService rollup, RoleService roles) {
+                            RollupService rollup, RoleService roles, HistoryService history) {
+        this.history = history;
         this.roles = roles;
         this.statements = statements;
         this.claims = claims;
@@ -110,6 +117,94 @@ public class StatementService {
                 + " claims=" + counted);
         rollup.recordChanges(sheetId, user, before);
         return statement;
+    }
+
+    /**
+     * Takes the person's statement as of {@code asOf}, a date on or before the sheet's today. It binds
+     * the person's claims that counted at the end of that date to their figures as they stood then
+     * (the changes made while the sheet's today was on or before it count, later ones do not), with
+     * that date standing in for the sheet's today in every figure; every other claim of theirs is left
+     * unbound. The statement is dated {@code asOf} and records that day's due-total. Refused (409) for
+     * a date after the sheet's today, or one when the person was not on the sheet yet.
+     */
+    @Transactional
+    public Statement takeAsOf(String sheetId, String user, Long personId, LocalDate asOf) {
+        sheets.lock(sheetId);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Person person = people.findByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
+        LocalDate today = sheets.today(sheetId);
+        if (today != null && asOf.isAfter(today)) {
+            throw new StatementDateException("A statement cannot be taken as of " + asOf
+                    + ": it is after the sheet's today (" + today + ")");
+        }
+        SheetState state = history.asOf(sheetId, asOf);
+        Person then = state.person(personId)
+                .orElseThrow(() -> new StatementDateException(person.getName() + " was not on the sheet on " + asOf))
+                .toPerson(sheetId);
+        Sheet sheetThen = state.toSheet(sheetId, asOf);
+        Map<Long, Claim> claimsThen = new LinkedHashMap<>();
+        state.claims().stream()
+                .filter(c -> personId.equals(c.personId()))
+                .forEach(c -> claimsThen.put(c.id(), c.toClaim(sheetId)));
+        BigDecimal total = BigDecimal.ZERO.setScale(2);
+        boolean anyFixed = false;
+        int counted = 0;
+        for (Claim claim : claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId)) {
+            Claim was = claimsThen.get(claim.getId());
+            if (was == null || !was.countsFor(then, asOf)) {
+                claim.unbind();
+                continue;
+            }
+            BigDecimal figure = figureThen(was, then, sheetThen, state, claimsThen);
+            if (was.getSettledDue() != null || (was.isBound() && was.getStatedDue() != null)) {
+                anyFixed = true;
+            }
+            claim.bind(figure);
+            counted++;
+            if (figure != null) {
+                anyFixed = true;
+                total = total.add(LateCharge.withCharge(was, figure, sheetThen));
+            }
+        }
+        boolean noRate = state.rateInForce(then.gradeOn(asOf), asOf).isEmpty();
+        BigDecimal dueTotal = sheetThen.capped(noRate && !anyFixed ? null : total);
+        claims.flush();
+        Statement statement = statements.saveAndFlush(
+                new Statement(sheetId, personId, dueTotal, asOf, user.strip()));
+        audit.recordOnCommit("STATEMENT sheet=" + sheetId + " by=" + user.strip()
+                + " name=" + person.getName()
+                + " due-total=" + (dueTotal == null ? "n/a" : dueTotal.toPlainString())
+                + " claims=" + counted
+                + " asof=" + asOf);
+        rollup.recordChanges(sheetId, user, before);
+        return statement;
+    }
+
+    /**
+     * A claim's figure as it stood: its settled figure, else the one a statement bound it to, else its
+     * rate figure at the grade and rate in force on its date as they stood. None when it had none.
+     */
+    private static BigDecimal figureThen(Claim claim, Person person, Sheet sheet, SheetState state,
+                                         Map<Long, Claim> claimsThen) {
+        if (claim.getSettledDue() != null) {
+            return claim.getSettledDue();
+        }
+        if (claim.isBound()) {
+            return claim.getStatedDue();
+        }
+        LocalDate roundsOn = claim.getDate();
+        if (claim.isCorrection() && claim.getCorrects() != null) {
+            roundsOn = claimsThen.values().stream()
+                    .filter(c -> claim.getCorrects().equals(c.getNumber()))
+                    .map(Claim::getDate)
+                    .findFirst()
+                    .orElse(claim.getDate());
+        }
+        java.math.RoundingMode mode = Rounding.modeFor(sheet, roundsOn);
+        return state.rateInForce(person.gradeOn(claim.getDate()), claim.getDate())
+                .map(pct -> Rounding.due(claim.getAmount(), pct, mode))
+                .orElse(null);
     }
 
     /**

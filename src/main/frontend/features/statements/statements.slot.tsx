@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
@@ -11,19 +12,23 @@ import { statementsKey, useStatements } from './useStatements';
  * one. Taking one binds their counting claims to the figures they show then, so the claims are
  * re-read with the statements. A refused statement shows the person's error, which goes as soon as
  * the next action on the row is taken. A steward may cancel the person's last statement, freeing
- * the claims it bound.
+ * the claims it bound. A date beside the button takes the statement as of that date (on or before
+ * the sheet's today; blank: now): the claims are bound to their figures as they stood at its end.
  */
 function PersonStatements({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
   const summary = useStatements(sheetId).data?.find((s) => s.personId === person.id);
+  const [asOf, setAsOf] = useState('');
   const queryClient = useQueryClient();
   const take = useMutation({
-    mutationFn: () =>
-      postJson(`/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/statements`, { user }),
-    onSuccess: () =>
-      Promise.all([
+    mutationFn: (body: { user: string; asOf: string | null }) =>
+      postJson(`/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/statements`, body),
+    onSuccess: async () => {
+      await Promise.all([
         queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
         queryClient.invalidateQueries({ queryKey: statementsKey(sheetId) }),
-      ]),
+      ]);
+      setAsOf('');
+    },
   });
   const taken = useRowAction(person.id, take.reset);
   const cancel = useMutation({
@@ -43,13 +48,23 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
       <td data-testid="person-stated-total">{summary ? (summary.lastDueTotal ?? 'n/a') : ''}</td>
       <td data-testid="person-statement-date">{summary?.lastDate ?? ''}</td>
       <td>
+        <input
+          type="date"
+          data-testid="person-statement-asof"
+          aria-label="Statement as of"
+          value={asOf}
+          onChange={(e) => {
+            setAsOf(e.target.value);
+            take.reset();
+          }}
+        />{' '}
         <button
           type="button"
           data-testid="person-statement"
           disabled={take.isPending}
           onClick={() => {
             taken();
-            take.mutate();
+            take.mutate({ user, asOf: asOf.trim() || null });
           }}
         >
           Statement

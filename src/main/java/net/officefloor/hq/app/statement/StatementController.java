@@ -20,8 +20,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/sheets/{sheetId}")
 public class StatementController {
 
-    /** Who is taking the statement. */
-    public record StatementForm(@NotBlank @Size(max = 100) String user) {}
+    /** Who is taking the statement, and the date it is taken as of (none: now). */
+    public record StatementForm(@NotBlank @Size(max = 100) String user, LocalDate asOf) {}
 
     /** A person's statements: how many, and the last one's due-total (null: n/a) and date. */
     public record SummaryView(Long personId, int count, String lastDueTotal, LocalDate lastDate) {
@@ -58,7 +58,9 @@ public class StatementController {
     public StatementView take(@PathVariable String sheetId, @PathVariable Long personId,
                               @Valid @RequestBody StatementForm form) {
         roles.requireEditor(sheetId, form.user());
-        return StatementView.of(service.take(sheetId, form.user(), personId));
+        return StatementView.of(form.asOf() == null
+                ? service.take(sheetId, form.user(), personId)
+                : service.takeAsOf(sheetId, form.user(), personId, form.asOf()));
     }
 
     @PostMapping("/people/{personId}/statements/cancel")
