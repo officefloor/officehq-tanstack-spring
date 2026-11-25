@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.setting;
 
+import net.officefloor.hq.app.role.RoleService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.DecimalMin;
@@ -199,7 +200,10 @@ public class SettingController {
 
     private final SettingService service;
 
-    public SettingController(SettingService service) {
+    private final RoleService roles;
+
+    public SettingController(SettingService service, RoleService roles) {
+        this.roles = roles;
         this.service = service;
     }
 
@@ -210,6 +214,7 @@ public class SettingController {
 
     @PutMapping
     public SettingsView save(@PathVariable String sheetId, @Valid @RequestBody SettingsForm form) {
+        roles.requireEditor(sheetId, form.user());
         Set<String> keys = form.saved();
         return SettingsView.of(service.save(sheetId, form.user(), new SettingService.SettingsChange(
                 keys.contains(CLERK_LIMIT), form.clerkLimit(), keys.contains(FLOOR), form.floor(),

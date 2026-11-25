@@ -3,13 +3,14 @@ import { postJson } from '../../api/http';
 import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import { claimsKey } from '../claims/useClaims';
 import type { Person } from '../people/usePeople';
+import { useRowAction } from '../people/useRowAction';
 import { statementsKey, useStatements } from './useStatements';
 
 /**
  * A person's statements: how many, the last one's due-total and date, and the button that takes
  * one. Taking one binds their counting claims to the figures they show then, so the claims are
  * re-read with the statements. A refused statement shows the person's error, which goes as soon as
- * the next statement is taken.
+ * the next action on the row is taken.
  */
 function PersonStatements({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
   const summary = useStatements(sheetId).data?.find((s) => s.personId === person.id);
@@ -23,6 +24,7 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
         queryClient.invalidateQueries({ queryKey: statementsKey(sheetId) }),
       ]),
   });
+  const taken = useRowAction(person.id, take.reset);
 
   return (
     <>
@@ -35,7 +37,7 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
           data-testid="person-statement"
           disabled={take.isPending}
           onClick={() => {
-            take.reset();
+            taken();
             take.mutate();
           }}
         >

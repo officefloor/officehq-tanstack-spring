@@ -8,7 +8,7 @@ import type { RoleEntry } from './useRoles';
 
 /**
  * The sheet's roles: each user name given a role, and the form that gives one. Any name not listed
- * is a clerk. A role that is neither clerk nor steward is refused (400).
+ * is a clerk. A role that is not clerk, steward or viewer is refused (400); a viewer may set none (403).
  */
 function Roles({ sheetId, user }: { sheetId: string; user: string }) {
   const roles = useRoles(sheetId);
@@ -62,7 +62,7 @@ function Roles({ sheetId, user }: { sheetId: string; user: string }) {
         </button>
         {save.isError && (
           <p role="alert" data-testid="role-form-error">
-            A role needs a user name and is either {ROLES.join(' or ')}.
+            A role needs a user name and is one of {ROLES.join(', ')}; a viewer may not set roles.
           </p>
         )}
       </form>

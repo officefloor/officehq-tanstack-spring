@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.period;
 
+import net.officefloor.hq.app.role.RoleService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -53,7 +54,10 @@ public class PeriodController {
 
     private final PeriodService service;
 
-    public PeriodController(PeriodService service) {
+    private final RoleService roles;
+
+    public PeriodController(PeriodService service, RoleService roles) {
+        this.roles = roles;
         this.service = service;
     }
 
@@ -65,18 +69,21 @@ public class PeriodController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public PeriodView add(@PathVariable String sheetId, @Valid @RequestBody PeriodForm form) {
+        roles.requireEditor(sheetId, form.user());
         return PeriodView.of(service.add(sheetId, form.user(), form.name(), form.from(), form.to()));
     }
 
     /** Closes a period, fixing its due-total; closing a closed one is refused (409). */
     @PostMapping("/{id}/close")
     public PeriodView close(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody CloseForm form) {
+        roles.requireEditor(sheetId, form.user());
         return PeriodView.of(service.close(sheetId, form.user(), id));
     }
 
     /** Reopens a closed period (stewards only, else 403), making its due-total live again; reopening an open one is refused (409). */
     @PostMapping("/{id}/reopen")
     public PeriodView reopen(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody CloseForm form) {
+        roles.requireEditor(sheetId, form.user());
         return PeriodView.of(service.reopen(sheetId, form.user(), id));
     }
 

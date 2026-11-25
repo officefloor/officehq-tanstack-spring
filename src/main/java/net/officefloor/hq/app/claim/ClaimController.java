@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.claim;
 
+import net.officefloor.hq.app.role.RoleService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
@@ -81,7 +82,10 @@ public class ClaimController {
     private final BulkOpenService bulkOpen;
     private final BulkSettleService bulkSettle;
 
-    public ClaimController(ClaimService service, BulkOpenService bulkOpen, BulkSettleService bulkSettle) {
+    private final RoleService roles;
+
+    public ClaimController(ClaimService service, BulkOpenService bulkOpen, BulkSettleService bulkSettle, RoleService roles) {
+        this.roles = roles;
         this.service = service;
         this.bulkOpen = bulkOpen;
         this.bulkSettle = bulkSettle;
@@ -133,6 +137,7 @@ public class ClaimController {
     @ResponseStatus(HttpStatus.CREATED)
     public ClaimView add(@PathVariable String sheetId, @PathVariable Long personId,
                          @Valid @RequestBody ClaimForm form) {
+        roles.requireEditor(sheetId, form.user());
         return view(service.add(sheetId, form.user(), personId, form.amount(), form.date(), form.note(),
                 form.corrects()));
     }
@@ -141,6 +146,7 @@ public class ClaimController {
     @PutMapping("/claims/{id}")
     public ClaimView edit(@PathVariable String sheetId, @PathVariable Long id,
                           @Valid @RequestBody ClaimForm form) {
+        roles.requireEditor(sheetId, form.user());
         return view(service.edit(sheetId, form.user(), id, form.amount(), form.date(), form.note(),
                 form.corrects()));
     }
@@ -148,6 +154,7 @@ public class ClaimController {
     /** Opens a DRAFT claim; any other status is refused (409). */
     @PostMapping("/claims/{id}/open")
     public ClaimView open(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
+        roles.requireEditor(sheetId, form.user());
         return view(service.changeStatus(sheetId, form.user(), id, ClaimStatus.OPEN));
     }
 
@@ -157,24 +164,28 @@ public class ClaimController {
      */
     @PostMapping("/claims/{id}/settle")
     public ClaimView settle(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
+        roles.requireEditor(sheetId, form.user());
         return view(service.changeStatus(sheetId, form.user(), id, ClaimStatus.SETTLED));
     }
 
     /** A steward re-settles a SETTLED claim at its figure today; refused to anyone else (403), or when not SETTLED or in a closed period (409). */
     @PostMapping("/claims/{id}/resettle")
     public ClaimView resettle(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
+        roles.requireEditor(sheetId, form.user());
         return view(service.resettle(sheetId, form.user(), id));
     }
 
     /** A steward approves a PENDING claim (SETTLED); refused to a clerk or its opener (403), or when not PENDING (409). */
     @PostMapping("/claims/{id}/approve")
     public ClaimView approve(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
+        roles.requireEditor(sheetId, form.user());
         return view(service.approve(sheetId, form.user(), id));
     }
 
     /** A steward rejects a PENDING claim with a reason (back to OPEN); refused to a clerk (403), or when not PENDING (409). */
     @PostMapping("/claims/{id}/reject")
     public ClaimView reject(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody RejectForm form) {
+        roles.requireEditor(sheetId, form.user());
         return view(service.reject(sheetId, form.user(), id, form.reason()));
     }
 
@@ -184,24 +195,28 @@ public class ClaimController {
      */
     @PostMapping("/claims/{id}/reassign")
     public ClaimView reassign(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody ReassignForm form) {
+        roles.requireEditor(sheetId, form.user());
         return view(service.reassign(sheetId, form.user(), id, form.personId()));
     }
 
     /** Defers an OPEN claim until a date after the sheet's today; refused (409) otherwise, or in a closed period. */
     @PostMapping("/claims/{id}/defer")
     public ClaimView defer(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody DeferForm form) {
+        roles.requireEditor(sheetId, form.user());
         return view(service.defer(sheetId, form.user(), id, form.until()));
     }
 
     /** Raises a claim's proofs count by one; refused (409) for a SETTLED or VOID claim, or in a closed period. */
     @PostMapping("/claims/{id}/proof")
     public ClaimView addProof(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
+        roles.requireEditor(sheetId, form.user());
         return view(service.addProof(sheetId, form.user(), id));
     }
 
     /** Voids a DRAFT, OPEN or PENDING claim; a SETTLED or VOID one is refused (409). */
     @PostMapping("/claims/{id}/void")
     public ClaimView voidClaim(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
+        roles.requireEditor(sheetId, form.user());
         return view(service.changeStatus(sheetId, form.user(), id, ClaimStatus.VOID));
     }
 }

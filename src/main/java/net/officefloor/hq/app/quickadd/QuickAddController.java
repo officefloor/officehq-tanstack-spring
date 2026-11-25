@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.quickadd;
 
+import net.officefloor.hq.app.role.RoleService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -37,7 +38,10 @@ public class QuickAddController {
     private final QuickAddService service;
     private final ClaimService claims;
 
-    public QuickAddController(QuickAddService service, ClaimService claims) {
+    private final RoleService roles;
+
+    public QuickAddController(QuickAddService service, ClaimService claims, RoleService roles) {
+        this.roles = roles;
         this.service = service;
         this.claims = claims;
     }
@@ -45,6 +49,7 @@ public class QuickAddController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ClaimView add(@PathVariable String sheetId, @Valid @RequestBody QuickAddForm form) {
+        roles.requireEditor(sheetId, form.user());
         // A quick-added claim is never a correction: it rounds by its own date.
         var claim = service.add(sheetId, form.user(), form.name(), form.amount());
         return ClaimView.of(claim, claim.getDate(),

@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.paste;
 
+import net.officefloor.hq.app.role.RoleService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -25,13 +26,17 @@ public class PasteClaimsController {
 
     private final PasteClaimsService service;
 
-    public PasteClaimsController(PasteClaimsService service) {
+    private final RoleService roles;
+
+    public PasteClaimsController(PasteClaimsService service, RoleService roles) {
+        this.roles = roles;
         this.service = service;
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Result paste(@PathVariable String sheetId, @Valid @RequestBody PasteForm form) {
+        roles.requireEditor(sheetId, form.user());
         return new Result(service.paste(sheetId, form.user(), form.text()).size());
     }
 }

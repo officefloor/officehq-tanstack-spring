@@ -4,6 +4,7 @@ import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import { peopleKey } from './usePeople';
+import { useRowAction } from './useRowAction';
 import type { Person } from './usePeople';
 
 /**
@@ -11,7 +12,7 @@ import type { Person } from './usePeople';
  * hold: from the from-date (blank: the sheet's today) to the to-date (blank: open-ended). Their OPEN
  * claims dated within a hold, unless bound by a statement, count in no live total. A hold ends on
  * its to-date; there is no release. A refused hold shows the person's error, which goes as soon as
- * a date is changed or the next hold is pressed.
+ * a date is changed or the next action on the row is taken.
  */
 function PersonHold({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
   const [from, setFrom] = useState('');
@@ -26,6 +27,7 @@ function PersonHold({ sheetId, user, person }: { sheetId: string; user: string; 
       setTo('');
     },
   });
+  const taken = useRowAction(person.id, hold.reset);
   const field = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => {
     set(e.target.value);
     hold.reset();
@@ -48,7 +50,10 @@ function PersonHold({ sheetId, user, person }: { sheetId: string; user: string; 
           type="button"
           data-testid="person-hold-toggle"
           disabled={hold.isPending}
-          onClick={() => submit({ from: from.trim() || null, to: to.trim() || null, user })}
+          onClick={() => {
+            taken();
+            submit({ from: from.trim() || null, to: to.trim() || null, user });
+          }}
         >
           Hold
         </button>

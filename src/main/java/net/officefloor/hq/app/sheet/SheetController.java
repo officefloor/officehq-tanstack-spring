@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.sheet;
 
+import net.officefloor.hq.app.role.RoleService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -33,7 +34,10 @@ public class SheetController {
 
     private final SheetService service;
 
-    public SheetController(SheetService service) {
+    private final RoleService roles;
+
+    public SheetController(SheetService service, RoleService roles) {
+        this.roles = roles;
         this.service = service;
     }
 
@@ -49,6 +53,7 @@ public class SheetController {
 
     @PutMapping("/{id}/today")
     public SheetView setToday(@PathVariable String id, @Valid @RequestBody SetToday request) {
+        roles.requireEditor(id, request.user());
         return SheetView.of(service.setToday(id, request.user().trim(), request.today()));
     }
 }

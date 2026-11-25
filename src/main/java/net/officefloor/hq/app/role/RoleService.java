@@ -59,4 +59,18 @@ public class RoleService {
             throw new PermissionDeniedException("A " + role.code() + " may not " + action + " on sheet " + sheetId);
         }
     }
+
+    /** Whether the name is a viewer on the sheet: one who may change nothing. */
+    @Transactional(readOnly = true)
+    public boolean isViewer(String sheetId, String user) {
+        return user != null && roleOf(sheetId, user) == Role.VIEWER;
+    }
+
+    /** Refuses (403) any change by a viewer: a viewer sees every screen and may change nothing. */
+    @Transactional(readOnly = true)
+    public void requireEditor(String sheetId, String user) {
+        if (isViewer(sheetId, user)) {
+            throw new PermissionDeniedException("A viewer may not change sheet " + sheetId);
+        }
+    }
 }

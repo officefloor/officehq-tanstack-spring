@@ -16,12 +16,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The sheet's roles: list them, and set a user name's role (clerk or steward). */
+/** The sheet's roles: list them, and set a user name's role (clerk, steward or viewer). */
 @RestController
 @RequestMapping("/api/sheets/{sheetId}/roles")
 public class RoleController {
 
-    /** A role as the form submits it: the user name and the role (clerk or steward, else 400). */
+    /** A role as the form submits it: the user name and the role (clerk, steward or viewer, else 400). */
     public record RoleForm(
             @NotBlank @Size(max = 100) String name,
             @NotNull String role,
@@ -50,6 +50,7 @@ public class RoleController {
         if (role == null) {
             throw new UnknownRoleException(form.role());
         }
+        service.requireEditor(sheetId, form.user());
         return RoleView.of(service.set(sheetId, form.user(), form.name(), role));
     }
 
@@ -61,7 +62,7 @@ public class RoleController {
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     static class UnknownRoleException extends RuntimeException {
         UnknownRoleException(String role) {
-            super("No role " + role + ": a role is clerk or steward");
+            super("No role " + role + ": a role is clerk, steward or viewer");
         }
     }
 }

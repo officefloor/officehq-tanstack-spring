@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Set;
 import net.officefloor.hq.app.period.ClosedPeriodException;
 import net.officefloor.hq.app.person.PersonNotFoundException;
+import net.officefloor.hq.app.role.RoleService;
 import org.springframework.stereotype.Service;
 
 /**
@@ -22,14 +23,19 @@ public class BulkSettleService {
 
     private final ClaimService claimService;
     private final BulkOpenService bulkOpen;
+    private final RoleService roles;
 
-    public BulkSettleService(ClaimService claimService, BulkOpenService bulkOpen) {
+    public BulkSettleService(ClaimService claimService, BulkOpenService bulkOpen, RoleService roles) {
+        this.roles = roles;
         this.claimService = claimService;
         this.bulkOpen = bulkOpen;
     }
 
     public Result settle(String sheetId, String user, Collection<Long> ids) {
         Set<Long> selected = Set.copyOf(ids);
+        if (roles.isViewer(sheetId, user)) {
+            return new Result(0, selected.size()); // a viewer changes nothing: every one refused
+        }
         List<Long> ordered = bulkOpen.inListOrder(sheetId, selected);
         int settled = 0;
         int refused = selected.size() - ordered.size(); // selected ids not on this sheet

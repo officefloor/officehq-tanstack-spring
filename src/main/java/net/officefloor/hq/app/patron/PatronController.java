@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.patron;
 
+import net.officefloor.hq.app.role.RoleService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -33,7 +34,10 @@ public class PatronController {
 
     private final PatronService service;
 
-    public PatronController(PatronService service) {
+    private final RoleService roles;
+
+    public PatronController(PatronService service, RoleService roles) {
+        this.roles = roles;
         this.service = service;
     }
 
@@ -46,6 +50,7 @@ public class PatronController {
     @ResponseStatus(HttpStatus.CREATED)
     public PatronView add(@PathVariable String sheetId, @PathVariable Long personId,
                           @Valid @RequestBody PatronForm form) {
+        roles.requireEditor(sheetId, form.user());
         return PatronView.of(service.add(sheetId, form.user(), personId, form.patronId()));
     }
 

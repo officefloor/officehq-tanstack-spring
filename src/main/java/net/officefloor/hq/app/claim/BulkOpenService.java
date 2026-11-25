@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Set;
 import net.officefloor.hq.app.period.ClosedPeriodException;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.role.RoleService;
 import org.springframework.stereotype.Service;
 
 /**
@@ -24,8 +25,11 @@ public class BulkOpenService {
     private final ClaimService claimService;
     private final ClaimRepository claims;
     private final PersonRepository people;
+    private final RoleService roles;
 
-    public BulkOpenService(ClaimService claimService, ClaimRepository claims, PersonRepository people) {
+    public BulkOpenService(ClaimService claimService, ClaimRepository claims, PersonRepository people,
+                           RoleService roles) {
+        this.roles = roles;
         this.claimService = claimService;
         this.claims = claims;
         this.people = people;
@@ -33,6 +37,9 @@ public class BulkOpenService {
 
     public Result open(String sheetId, String user, Collection<Long> ids) {
         Set<Long> selected = Set.copyOf(ids);
+        if (roles.isViewer(sheetId, user)) {
+            return new Result(0, selected.size()); // a viewer changes nothing: every one refused
+        }
         List<Long> ordered = inListOrder(sheetId, selected);
         int opened = 0;
         int refused = selected.size() - ordered.size(); // selected ids not on this sheet

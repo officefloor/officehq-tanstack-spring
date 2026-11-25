@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.rate;
 
+import net.officefloor.hq.app.role.RoleService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -48,7 +49,10 @@ public class RateController {
 
     private final RateService service;
 
-    public RateController(RateService service) {
+    private final RoleService roles;
+
+    public RateController(RateService service, RoleService roles) {
+        this.roles = roles;
         this.service = service;
     }
 
@@ -61,6 +65,7 @@ public class RateController {
     public RateView set(@PathVariable String sheetId,
                         @PathVariable String grade,
                         @Valid @RequestBody RateForm form) {
+        roles.requireEditor(sheetId, form.user());
         if (!grade.matches("[ABC]")) {
             throw new UnknownGradeException(grade);
         }

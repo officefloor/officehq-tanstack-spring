@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.statement;
 
+import net.officefloor.hq.app.role.RoleService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -40,7 +41,10 @@ public class StatementController {
 
     private final StatementService service;
 
-    public StatementController(StatementService service) {
+    private final RoleService roles;
+
+    public StatementController(StatementService service, RoleService roles) {
+        this.roles = roles;
         this.service = service;
     }
 
@@ -53,6 +57,7 @@ public class StatementController {
     @ResponseStatus(HttpStatus.CREATED)
     public StatementView take(@PathVariable String sheetId, @PathVariable Long personId,
                               @Valid @RequestBody StatementForm form) {
+        roles.requireEditor(sheetId, form.user());
         return StatementView.of(service.take(sheetId, form.user(), personId));
     }
 }

@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.person;
 
+import net.officefloor.hq.app.role.RoleService;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -68,7 +69,10 @@ public class PersonController {
     private final PersonService service;
     private final SheetService sheets;
 
-    public PersonController(PersonService service, SheetService sheets) {
+    private final RoleService roles;
+
+    public PersonController(PersonService service, SheetService sheets, RoleService roles) {
+        this.roles = roles;
         this.service = service;
         this.sheets = sheets;
     }
@@ -87,12 +91,14 @@ public class PersonController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonForm form) {
+        roles.requireEditor(sheetId, form.user());
         return view(sheetId, service.add(sheetId, form.user(), form.name(), form.grade()));
     }
 
     @PutMapping("/{id}")
     public PersonView edit(@PathVariable String sheetId, @PathVariable Long id,
                            @Valid @RequestBody PersonForm form) {
+        roles.requireEditor(sheetId, form.user());
         return view(sheetId, service.edit(sheetId, form.user(), id, form.version(), form.name(), form.grade(),
                 form.gradeFrom()));
     }
@@ -100,6 +106,7 @@ public class PersonController {
     @PostMapping("/{id}/retire")
     public PersonView retire(@PathVariable String sheetId, @PathVariable Long id,
                              @Valid @RequestBody RetireForm form) {
+        roles.requireEditor(sheetId, form.user());
         return view(sheetId, service.retire(sheetId, form.user(), id, form.date()));
     }
 
@@ -112,6 +119,7 @@ public class PersonController {
     /** Adds a hold to the person; one ending before it starts is refused (400). */
     @PostMapping("/{id}/hold")
     public PersonView hold(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody HoldForm form) {
+        roles.requireEditor(sheetId, form.user());
         return view(sheetId, service.hold(sheetId, form.user(), id, form.from(), form.to()));
     }
 
