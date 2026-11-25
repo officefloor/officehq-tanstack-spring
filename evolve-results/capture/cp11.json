@@ -1,0 +1,64 @@
+{
+  "checkpoint": 11,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp11_rates-effective-dated",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A rate can carry a from-date. A grade may have several rates with different from-dates; a claim\nuses the rate whose from-date is the latest one on or before the claim's date, and a rate with no\nfrom-date applies from the beginning of time. A claim dated before every rate that could apply has\ndue n/a. Setting a rate for a grade and from-date that already exist replaces that rate. Show, per\ngrade, the rate in force on the sheet's today. RATE_SET gains from=<date> when one was given.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA rate can carry a from-date. A grade may have several rates with different from-dates; a claim\nuses the rate whose from-date is the latest one on or before the claim's date, and a rate with no\nfrom-date applies from the beginning of time. A claim dated before every rate that could apply has\ndue n/a. Setting a rate for a grade and from-date that already exist replaces that rate. Show, per\ngrade, the rate in force on the sheet's today. RATE_SET gains from=<date> when one was given.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "0e902a55a216d9af8267259db5ff4551c77b5435",
+  "reset_sha": "",
+  "preagent_sha": "6c4e3d0f6aec9ec8feed6c6e1a61a025346633fb",
+  "prev_sha": "6c4e3d0f6aec9ec8feed6c6e1a61a025346633fb",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7157744,
+    "input_tokens": 28,
+    "output_tokens": 10344,
+    "cache_read_tokens": 555592,
+    "cache_creation_tokens": 49708,
+    "num_turns": 15,
+    "duration_ms": 197488,
+    "duration_api_ms": 85832,
+    "model": "claude-opus-5-5",
+    "session_id": "0b9907aa-bee9-4298-928f-d766943313cf",
+    "stop_reason": "success",
+    "result_text": "Rates can now carry a from-date, and all 4 tests in `bin/e2e` pass.\n\n**How it behaves**\n- A grade can have several rates. A claim's due uses the rate with the latest from-date on or before the claim's date. A rate with no from-date applies from the beginning of time.\n- If no rate covers a claim's date, its due shows `n/a`.\n- Setting a rate for a grade and from-date that already exist replaces it. Leaving the from-date blank sets or replaces the grade's undated rate.\n- The `RATE_SET` audit line ends with ` from=<date>` only when a from-date was given.\n\n**Where the changes are**\n- **Stored data:** a new migration, `V10__rate_from_date.sql`, adds a `from_date` column to the `rate` table. The old rule of one rate per grade is now one rate per grade and from-date, with the undated rate counting as one of those.\n- **Server:**\n  - `RateService.set` takes the from-date, finds the matching rate to replace and writes the audit line.\n  - `RateRepository.inForce` picks the rate in force on a given date.\n  - When a claim is settled, its due is now fixed at the rate in force on the claim's date, not the grade's single rate.\n- **Front end:**\n  - The rate form has a new date field (`rate-form-from`).\n  - Every rate is listed as its own row, `rate-row-<grade>-<from or start>`.\n  - A separate table shows each grade's rate in force on the sheet's today (`rate-current-<grade>`).\n  - Each claim's due is worked out at the rate for its own date.\n\n**Worth knowing**\n- **Totals use today's rate.** A person's due-total and the sheet's due-total multiply the claimed total by the rate in force on the sheet's today, not by each claim's own rate. The tests require this: Ada's claim dues add up to 7.00, but her due-total shows 9.00.\n- **Blank from-date doesn't mean today.** `AGENTS.md` says a blank from-date defaults to the sheet's today. The change request and the tests say a blank one means \"from the beginning of time\", so I followed them.\n- **Stale comment left in place.** The comment in the existing `V9` migration still says an unsettled due follows the \"current rate\". I left it alone because migrations that have already run shouldn't be edited.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7157744,
+        "num_turns": 15,
+        "duration_ms": 197488,
+        "duration_api_ms": 85832,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp11.agent.jsonl",
+  "agent_diff_file": "cp11.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
