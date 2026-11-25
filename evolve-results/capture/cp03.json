@@ -1,0 +1,64 @@
+{
+  "checkpoint": 3,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp03_people",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Keep a list of people on the sheet. Each has a name (required; an empty name is refused with an\nerror on the form) and a grade, one of A, B or C. People are added through a form, and an\nexisting person can be edited through the same form (opening a person's editor fills the form\nwith their values). Show all the people in the order they were added, each with their name and\ngrade.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nKeep a list of people on the sheet. Each has a name (required; an empty name is refused with an\nerror on the form) and a grade, one of A, B or C. People are added through a form, and an\nexisting person can be edited through the same form (opening a person's editor fills the form\nwith their values). Show all the people in the order they were added, each with their name and\ngrade.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "678998a9b5ed3a345d4695c78ce88718c61b85af",
+  "reset_sha": "",
+  "preagent_sha": "cb07fe0ead1dc7562665880e574ec46ef7f1a251",
+  "prev_sha": "cb07fe0ead1dc7562665880e574ec46ef7f1a251",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5702008000000001,
+    "input_tokens": 20,
+    "output_tokens": 8094,
+    "cache_read_tokens": 316404,
+    "cache_creation_tokens": 43120,
+    "num_turns": 11,
+    "duration_ms": 152786,
+    "duration_api_ms": 68542,
+    "model": "claude-opus-5-5",
+    "session_id": "5bd79375-94b1-4b76-9480-861b6548bbfe",
+    "stop_reason": "success",
+    "result_text": "The people list is in place, and `bin/e2e` passes (1 test passed).\n\n**What it does**\n- Each sheet has its own list of people, each with a name and a grade (A, B or C), shown in the order they were added.\n- One form adds people. Pressing a person's Edit button fills the same form with their values, and Save stores the changes. The form also gets a Cancel button while editing.\n- An empty or all-spaces name is refused: the form shows its error and nothing is saved. The error goes away as soon as the form is changed or submitted again.\n- Names are stored exactly as typed, so `\" ada \"` keeps its spaces.\n\n**Where the changes are**\n- **Database:** a new `person` table in `V3__people.sql`. It belongs to a sheet, and the database only accepts grade A, B or C.\n- **Server:** new code in `src/main/java/net/officefloor/hq/app/person/` that lists, adds and edits people under `/api/sheets/{sheetId}/people`. The server is what refuses a blank name or an invalid grade.\n- **Front end:** a People panel in `src/main/frontend/features/people/`, added to the sheet screen in the same way as the existing today control. Reloading a sheet re-reads its people.\n- **URL:** which person is being edited is kept in the URL as `editPerson`, following the app's rule that screen state lives there.\n\nThe test doesn't expect any audit records for this change, so adding or editing a person doesn't write to the audit file.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5702008000000001,
+        "num_turns": 11,
+        "duration_ms": 152786,
+        "duration_api_ms": 68542,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp03.agent.jsonl",
+  "agent_diff_file": "cp03.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
