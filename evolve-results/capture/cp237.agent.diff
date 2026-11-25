@@ -1,0 +1,96 @@
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index ae383a16..12338a21 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -987,7 +987,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+                 {a}{' '}
+                 <input
+                   data-testid={`setting-perm-${a}`}
+-                  placeholder={`blank: ${a === 'reassign' || a === 'reopen' ? 'steward' : 'clerk,steward'}`}
++                  placeholder={`blank: ${a === 'today' ? 'anyone but a viewer' : a === 'reassign' || a === 'reopen' ? 'steward' : 'clerk,steward'}`}
+                   value={perms[a] ?? settings.data?.perms?.[a] ?? ''}
+                   onChange={(e) => {
+                     const value = e.target.value;
+diff --git a/src/main/frontend/features/settings/settings.ts b/src/main/frontend/features/settings/settings.ts
+index e6c9be80..046cd23b 100644
+--- a/src/main/frontend/features/settings/settings.ts
++++ b/src/main/frontend/features/settings/settings.ts
+@@ -91,13 +91,13 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
+   roundingFrom: DatedValue[] };
+ 
+ /** The actions the permission matrix covers. */
+-export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
++export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen', 'today'] as const;
+ export type PermAction = (typeof PERM_ACTIONS)[number];
+ 
+ /** The roles an action is by when its entry in the permission matrix is blank. */
+ export const STANDING_ROLES: Record<PermAction, string> = {
+   open: 'clerk,steward', settle: 'clerk,steward', void: 'clerk,steward', close: 'clerk,steward',
+-  reassign: 'steward', reopen: 'steward',
++  reassign: 'steward', reopen: 'steward', today: 'clerk,steward,restricted',
+ };
+ 
+ /** Whether a role may take an action under the matrix (its entry, or the standing rule when blank). */
+diff --git a/src/main/java/net/officefloor/hq/app/role/RoleController.java b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+index 5b01907e..338cd879 100644
+--- a/src/main/java/net/officefloor/hq/app/role/RoleController.java
++++ b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+@@ -502,7 +502,7 @@ public class RoleController {
+     @PutMapping("/settings/perm/{action}")
+     public SettingsView setPermission(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+-            @PathVariable @NotNull @Pattern(regexp = "open|settle|void|reassign|close|reopen") String action,
++            @PathVariable @NotNull @Pattern(regexp = "open|settle|void|reassign|close|reopen|today") String action,
+             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+             @RequestBody @Valid PermissionRequest body) {
+         return SettingsView.of(service.setPermission(sheetId, user.trim(), action, body.value()));
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 438caa70..acff2d5e 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -92,7 +92,7 @@ public class Sheet {
+     public static final int DEFAULT_FISCAL_START_MONTH = 1;
+ 
+     /** The actions the permission matrix covers. */
+-    public static final java.util.List<String> PERM_ACTIONS = java.util.List.of("open", "settle", "void", "reassign", "close", "reopen");
++    public static final java.util.List<String> PERM_ACTIONS = java.util.List.of("open", "settle", "void", "reassign", "close", "reopen", "today");
+ 
+     /** The from-date an undated setting is kept under: it applies from the beginning of time. */
+     public static final LocalDate UNDATED = LocalDate.of(1, 1, 1);
+@@ -104,6 +104,10 @@ public class Sheet {
+ 
+     /** The roles an action is by when its entry in the permission matrix is blank. */
+     public static String standingRoles(String action) {
++        if (action.equals("today")) {
++            // Changing the sheet's today: anyone but a viewer.
++            return "clerk,steward,restricted";
++        }
+         return action.equals("reassign") || action.equals("reopen") ? "steward" : "clerk,steward";
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index 638920ac..988fed77 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -40,9 +40,11 @@ public class SheetController {
+     private final SheetArchiveService archive;
+     private final SheetCloneService clones;
+     private final net.officefloor.hq.app.asof.SheetHistory history;
++    private final net.officefloor.hq.app.role.RoleService roles;
+ 
+     public SheetController(SheetService service, SheetArchiveService archive, SheetCloneService clones,
+-            net.officefloor.hq.app.asof.SheetHistory history) {
++            net.officefloor.hq.app.asof.SheetHistory history, net.officefloor.hq.app.role.RoleService roles) {
++        this.roles = roles;
+         this.service = service;
+         this.archive = archive;
+         this.clones = clones;
+@@ -93,6 +95,8 @@ public class SheetController {
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String id,
+             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+             @RequestBody @Valid TodayRequest body) {
++        // The permission matrix's today entry: a role it does not allow is refused, nothing changed.
++        roles.requireAllowed(service.load(id, user.trim()), user.trim(), "today");
+         return SheetView.of(service.setToday(id, user.trim(), body.today()));
+     }
+ 
