@@ -18,7 +18,7 @@ import { useVoidReasons } from '../voidReasons/useVoidReasons';
  * to, else its rate figure at the rate in force on its date; with the late charge (on that figure) on
  * top while it is OPEN and overdue, then at least the floor in force on its date (applied last). A correction has neither floor nor late charge.
  */
-function shownDue(claim: Claim, pct: string | undefined, floor: FloorOn, late: Late): string {
+export function shownDue(claim: Claim, pct: string | undefined, floor: FloorOn, late: Late): string {
   if (claim.settledDue !== null) return claim.settledDue;
   let figure: bigint;
   if (isBound(claim)) {

@@ -8,6 +8,7 @@ import { periodOf, usePeriods } from '../periods/usePeriods';
 import { useSheetToday } from '../sheet/useSheet';
 import { ClaimForm } from './ClaimForm';
 import { ClaimRow } from './ClaimRow';
+import { ExportClaims } from './ExportClaims';
 import { overdueOf, useSheetTotals } from './useSheetTotals';
 import { agedDueOf, dueTotalOf, excessOf, splitDueOf } from './dueTotal';
 import { useFloor, useLate } from '../settings/useSettings';
@@ -100,7 +101,8 @@ function ClaimedTotal({ sheetId }: { sheetId: string }) {
       Overdue: <strong data-testid="rollup-overdue-count">{overdueCount}</strong>{' '}
       Overdue total: <strong data-testid="rollup-overdue-total">{showHundredths(overdueTotal)}</strong>{' '}
       Settled total: <strong data-testid="rollup-settled-total">{showHundredths(settledTotal)}</strong>{' '}
-      Open total: <strong data-testid="rollup-open-total">{showHundredths(openTotal)}</strong>
+      Open total: <strong data-testid="rollup-open-total">{showHundredths(openTotal)}</strong>{' '}
+      <ExportClaims sheetId={sheetId} />
       {claims.isError && <span role="alert" data-testid="claims-error"> The claims could not be read.</span>}
     </p>
   );
