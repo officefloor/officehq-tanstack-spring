@@ -1,0 +1,164 @@
+diff --git a/src/main/frontend/features/claims/ClaimForm.tsx b/src/main/frontend/features/claims/ClaimForm.tsx
+index 052c6f04..c9ee4dd3 100644
+--- a/src/main/frontend/features/claims/ClaimForm.tsx
++++ b/src/main/frontend/features/claims/ClaimForm.tsx
+@@ -62,7 +62,7 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
+       {save.isError && (
+         <p role="alert" data-testid="claim-form-error">
+           A claim needs an amount of 0.00 or more, with at most two decimals, and a valid date
+-          outside any closed period.
++          outside any closed period.{editing && ' Only a DRAFT claim can be edited.'}
+         </p>
+       )}
+     </form>
+diff --git a/src/main/frontend/features/claims/ClaimRow.tsx b/src/main/frontend/features/claims/ClaimRow.tsx
+index 723f02a2..59b9b4c6 100644
+--- a/src/main/frontend/features/claims/ClaimRow.tsx
++++ b/src/main/frontend/features/claims/ClaimRow.tsx
+@@ -1,3 +1,4 @@
++import { useState } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { HttpError, postJson } from '../../api/http';
+ import { due } from '../rates/useRates';
+@@ -19,7 +20,8 @@ type StatusAction = 'open' | 'settle' | 'void';
+ /**
+  * One claim in a person's list: its values, its status and the buttons that move it on. A change
+  * its status does not allow is refused by the server (409), which shows the claim's error; the
+- * error goes as soon as the next action on the claim is taken.
++ * error goes as soon as the next action on the claim is taken. Only a DRAFT claim can be edited:
++ * pressing Edit on any other shows the claim's error instead of opening its editor.
+  */
+ export function ClaimRow({ sheetId, user, claim, pct, period, editing, onEdit, onCancel }: {
+   sheetId: string;
+@@ -38,7 +40,9 @@ export function ClaimRow({ sheetId, user, claim, pct, period, editing, onEdit, o
+       postJson<Claim>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${claim.id}/${action}`, { user }),
+     onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+   });
++  const [editRefused, setEditRefused] = useState(false);
+   const act = (action: StatusAction) => () => {
++    setEditRefused(false);
+     change.reset();
+     change.mutate(action);
+   };
+@@ -58,18 +62,28 @@ export function ClaimRow({ sheetId, user, claim, pct, period, editing, onEdit, o
+       <button type="button" data-testid="claim-settle" disabled={change.isPending} onClick={act('settle')}>Settle</button>{' '}
+       <button type="button" data-testid="claim-void" disabled={change.isPending} onClick={act('void')}>Void</button>{' '}
+       {editing ? (
+-        <button type="button" data-testid="claim-cancel" onClick={() => { change.reset(); onCancel(); }}>
++        <button type="button" data-testid="claim-cancel" onClick={() => { change.reset(); setEditRefused(false); onCancel(); }}>
+           Cancel
+         </button>
+       ) : (
+-        <button type="button" data-testid="claim-edit" onClick={() => { change.reset(); onEdit(); }}>
++        <button type="button" data-testid="claim-edit" onClick={() => {
++          change.reset();
++          if (claim.status !== 'DRAFT') {
++            setEditRefused(true);
++            return;
++          }
++          setEditRefused(false);
++          onEdit();
++        }}>
+           Edit
+         </button>
+       )}
+-      {change.isError && (
++      {(change.isError || editRefused) && (
+         <span role="alert" data-testid="claim-error">
+           {' '}
+-          {change.error instanceof HttpError && change.error.status === 403
++          {editRefused
++            ? `A ${claim.status} claim cannot be edited: only a DRAFT can. Void it and add a new one.`
++            : change.error instanceof HttpError && change.error.status === 403
+             ? 'The user who opened a claim cannot settle it.'
+             : `A ${claim.status} claim cannot be changed that way, nor one dated in a closed period.`}
+         </span>
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 984422ad..c7fb43e0 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -39,7 +39,7 @@ public class Claim {
+     @Column(name = "status", nullable = false)
+     private ClaimStatus status = ClaimStatus.DRAFT;
+ 
+-    /** The sheet's number for this claim, given when it is opened; none while DRAFT or once VOID. */
++    /** The sheet's number for this claim, given when it is opened; none while DRAFT. A voided claim keeps it (never given out again). */
+     @Column(name = "claim_number")
+     private Long number;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index d1089f19..aab3d801 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -70,6 +70,7 @@ public class ClaimController {
+         return ClaimView.of(service.add(sheetId, form.user(), personId, form.amount(), form.date(), form.note()));
+     }
+ 
++    /** Edits a DRAFT claim; any other status is refused (409). */
+     @PutMapping("/claims/{id}")
+     public ClaimView edit(@PathVariable String sheetId, @PathVariable Long id,
+                           @Valid @RequestBody ClaimForm form) {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimNotEditableException.java b/src/main/java/net/officefloor/hq/app/claim/ClaimNotEditableException.java
+new file mode 100644
+index 00000000..102bf53a
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimNotEditableException.java
+@@ -0,0 +1,12 @@
++package net.officefloor.hq.app.claim;
++
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.ResponseStatus;
++
++/** An edit of a claim that is no longer a DRAFT: an OPEN claim is voided and added anew instead. */
++@ResponseStatus(HttpStatus.CONFLICT)
++public class ClaimNotEditableException extends RuntimeException {
++    public ClaimNotEditableException(Long id, ClaimStatus status) {
++        super("Claim " + id + " is " + status + "; only a DRAFT claim can be edited");
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 6a0c9509..596728e0 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -19,7 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
+ 
+ /**
+  * Keeps the people's claims on a sheet: lists them (newest first), adds one to a person, edits
+- * one and moves it through its statuses. A claim given no date takes the sheet's today.
++ * a DRAFT one (an OPEN claim is voided and added anew instead) and moves it through its statuses.
++ * A claim given no date takes the sheet's today.
+  */
+ @Service
+ public class ClaimService {
+@@ -67,6 +68,9 @@ public class ClaimService {
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
++        if (claim.getStatus() != ClaimStatus.DRAFT) {
++            throw new ClaimNotEditableException(id, claim.getStatus());
++        }
+         LocalDate on = dateOrToday(sheetId, date);
+         requireOpenPeriod(sheetId, claim.getDate());
+         requireOpenPeriod(sheetId, on);
+@@ -101,13 +105,10 @@ public class ClaimService {
+         if (next == ClaimStatus.SETTLED && by.equals(claim.getOpenedBy())) {
+             throw new SelfSettleException(id, by);
+         }
+-        Long hadNumber = claim.getNumber();
+         claim.setStatus(next);
+         if (next == ClaimStatus.OPEN) {
+             claim.setNumber(sheets.takeClaimNumber(sheetId));
+             claim.setOpenedBy(by);
+-        } else if (next == ClaimStatus.VOID) {
+-            claim.setNumber(null);
+         }
+         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+@@ -125,7 +126,6 @@ public class ClaimService {
+             case DRAFT -> throw new IllegalStateException();
+         };
+         audit.recordOnCommit(record(event, sheetId, user, person, claim)
+-                + (hadNumber != null && next == ClaimStatus.VOID ? " number=" + hadNumber : "")
+                 + (next == ClaimStatus.SETTLED
+                         ? " due=" + (claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString())
+                         : ""));
