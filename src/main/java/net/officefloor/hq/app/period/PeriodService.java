@@ -181,7 +181,7 @@ public class PeriodService {
     }
 
     @Transactional
-    public Period add(String sheetId, String user, String name, LocalDate from, LocalDate to) {
+    public Period add(String sheetId, String user, String name, LocalDate from, LocalDate to, Integer cap) {
         // Locked, so two periods added at once are checked against each other.
         sheets.lock(sheetId);
         String trimmed = name.strip();
@@ -194,7 +194,10 @@ public class PeriodService {
         if (periods.findBySheetIdOrderByFromAsc(sheetId).stream().anyMatch(p -> p.overlaps(from, to))) {
             throw new BadPeriodException("The period overlaps another on sheet " + sheetId);
         }
-        return save(sheetId, user, trimmed, from, to);
+        if (cap != null && cap < 1) {
+            throw new BadPeriodException("A period's claim cap must be at least 1");
+        }
+        return save(sheetId, user, trimmed, from, to, cap);
     }
 
     /**
@@ -223,7 +226,7 @@ public class PeriodService {
             boolean taken = existing.stream().anyMatch(p -> p.getName().strip().equalsIgnoreCase(name)
                     || p.overlaps(first, last));
             if (taken) continue;
-            Period period = save(sheetId, user, name, first, last);
+            Period period = save(sheetId, user, name, first, last, null);
             existing.add(period);
             made.add(period);
         }
@@ -241,10 +244,11 @@ public class PeriodService {
     }
 
     /** Stores a checked period and records it. */
-    private Period save(String sheetId, String user, String name, LocalDate from, LocalDate to) {
-        Period period = periods.saveAndFlush(new Period(sheetId, name, from, to));
+    private Period save(String sheetId, String user, String name, LocalDate from, LocalDate to, Integer cap) {
+        Period period = periods.saveAndFlush(new Period(sheetId, name, from, to, cap));
         audit.recordOnCommit("PERIOD_ADDED sheet=" + sheetId + " by=" + user.strip()
-                + " period=" + period.getName() + " from=" + period.getFrom() + " to=" + period.getTo());
+                + " period=" + period.getName() + " from=" + period.getFrom() + " to=" + period.getTo()
+                + (period.getCap() == null ? "" : " cap=" + period.getCap()));
         return period;
     }
 }

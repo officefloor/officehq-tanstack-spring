@@ -26,15 +26,17 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
   const [name, setName] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [cap, setCap] = useState('');
   const queryClient = useQueryClient();
   const [save, submit] = useSubmitOnce({
-    mutationFn: (body: { name: string; from: string | null; to: string | null; user: string }) =>
+    mutationFn: (body: { name: string; from: string | null; to: string | null; cap: string | null; user: string }) =>
       postJson<Period>(`/api/sheets/${encodeURIComponent(sheetId)}/periods`, body),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
       setName('');
       setFrom('');
       setTo('');
+      setCap('');
     },
   });
 
@@ -48,8 +50,9 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
         onSubmit={(e) => {
           e.preventDefault();
           // A blank name or a missing date is refused (400); a name in use, a from-date after the
-          // to-date, or an overlap with another period is refused (409).
-          submit({ name: name.trim(), from: from.trim() || null, to: to.trim() || null, user });
+          // to-date, or an overlap with another period is refused (409). A cap is blank (none) or a
+          // whole number of at least 1 (else 400).
+          submit({ name: name.trim(), from: from.trim() || null, to: to.trim() || null, cap: cap.trim() || null, user });
         }}
       >
         <input
@@ -81,13 +84,24 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
             save.reset();
           }}
         />{' '}
+        <input
+          data-testid="period-form-cap"
+          aria-label="Open claims cap per person"
+          placeholder="Cap (optional)"
+          inputMode="numeric"
+          value={cap}
+          onChange={(e) => {
+            setCap(e.target.value);
+            save.reset();
+          }}
+        />{' '}
         <button type="submit" data-testid="period-form-submit" disabled={save.isPending}>
           Add period
         </button>
         {save.isError && (
           <p role="alert" data-testid="period-form-error">
             A period needs a name not already used, a from-date on or before its to-date, and must not
-            overlap another period.
+            overlap another period; a cap, if given, must be a whole number of at least 1.
           </p>
         )}
       </form>
@@ -101,6 +115,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
             <th>To</th>
             <th>Due total</th>
             <th>Fiscal year</th>
+            <th>Cap</th>
             <th>Closed</th>
             <th />
           </tr>
@@ -113,6 +128,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
               <td data-testid="period-to">{p.to}</td>
               <td data-testid="period-due-total">{dueTotal(p)}</td>
               <td data-testid="period-fy">{fiscalYearOf(p.from, fiscalStart)}</td>
+              <td data-testid="period-cap">{p.cap ?? ''}</td>
               <PeriodClose sheetId={sheetId} user={user} period={p} />
             </tr>
           ))}

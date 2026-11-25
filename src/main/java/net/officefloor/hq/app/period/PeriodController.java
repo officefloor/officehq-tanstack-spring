@@ -26,13 +26,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class PeriodController {
 
     /**
-     * A period as the form submits it: a name and both dates are required (else 400); a name in
+     * A period as the form submits it: a name and both dates are required (else 400), a cap is
+     * blank or a whole number of at least 1 (else 400); a name in
      * use, dates the wrong way round or an overlap with another period is refused (409).
      */
     public record PeriodForm(
             @NotBlank @Size(max = 100) String name,
             @NotNull LocalDate from,
             @NotNull LocalDate to,
+            @jakarta.validation.constraints.Min(1) Integer cap,
             @NotBlank @Size(max = 100) String user) {}
 
     /** Who is closing a period. */
@@ -44,13 +46,13 @@ public class PeriodController {
      * open), and {@code softClosed} whether it is soft-closed (figures fixed, claims still changeable).
      */
     public record PeriodView(Long id, String name, LocalDate from, LocalDate to, boolean closed, String closedTotal,
-                             Map<Long, String> personTotals, boolean softClosed) {
+                             Map<Long, String> personTotals, boolean softClosed, Integer cap) {
         static PeriodView of(Period p) {
             Map<Long, String> perPerson = new TreeMap<>();
             p.getPersonTotals().forEach((person, total) -> perPerson.put(person, total.toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFrom(), p.getTo(), p.isClosed(),
                     p.getClosedTotal() == null ? null : p.getClosedTotal().toPlainString(), perPerson,
-                    p.isSoftClosed());
+                    p.isSoftClosed(), p.getCap());
         }
     }
 
@@ -72,7 +74,7 @@ public class PeriodController {
     @ResponseStatus(HttpStatus.CREATED)
     public PeriodView add(@PathVariable String sheetId, @Valid @RequestBody PeriodForm form) {
         roles.requireEditor(sheetId, form.user());
-        return PeriodView.of(service.add(sheetId, form.user(), form.name(), form.from(), form.to()));
+        return PeriodView.of(service.add(sheetId, form.user(), form.name(), form.from(), form.to(), form.cap()));
     }
 
     /** The months to generate periods for: a blank date is the sheet's today. */

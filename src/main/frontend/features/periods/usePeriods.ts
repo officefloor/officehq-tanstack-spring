@@ -12,10 +12,11 @@ import { hundredths, showHundredths } from '../rates/useRates';
  * One of the sheet's periods: a name and a from and to date (yyyy-mm-dd), both inclusive. A closed
  * period keeps the due-total fixed when it was closed (`closedTotal`, a two-decimal string) and each
  * person's due-total for it (`personTotals`, by person id). A soft-closed period (`softClosed`) keeps
- * them fixed the same way, while claims dated in it can still be added and changed.
+ * them fixed the same way, while claims dated in it can still be added and changed. `cap`, when set,
+ * is the most open (OPEN or PENDING) claims a person may have in it.
  */
 export type Period = { id: number; name: string; from: string; to: string; closed: boolean; closedTotal: string | null;
-  personTotals?: Record<string, string>; softClosed?: boolean };
+  personTotals?: Record<string, string>; softClosed?: boolean; cap?: number | null };
 
 export const periodsKey = (sheetId: string) => ['sheet', sheetId, 'periods'] as const;
 

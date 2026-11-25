@@ -313,6 +313,7 @@ public class ClaimService {
         }
         if (next == ClaimStatus.OPEN) {
             requireNote(sheetId, claim, person);
+            requireUnderCap(sheetId, claim);
         }
         if (next == ClaimStatus.SETTLED && aboveClerkLimit(sheetId, by, claim, person)) {
             next = ClaimStatus.PENDING;
@@ -743,6 +744,26 @@ public class ClaimService {
      * Refuses opening a claim with an empty note whose due is above the note threshold in force on
      * the claim's date (no threshold, or a due of n/a: no note needed).
      */
+    /**
+     * Refuses opening a claim whose period (that containing its due-by) caps open claims per person
+     * when its person already has that many OPEN or PENDING claims in the period.
+     */
+    private void requireUnderCap(String sheetId, Claim claim) {
+        Period period = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
+                .filter(p -> p.contains(claim.getDueBy()))
+                .findFirst().orElse(null);
+        if (period == null || period.getCap() == null) {
+            return;
+        }
+        long open = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, claim.getPersonId()).stream()
+                .filter(c -> !c.getId().equals(claim.getId()) && c.getStatus().isOpen() && period.contains(c.getDueBy()))
+                .count();
+        if (open >= period.getCap()) {
+            throw new ClaimCapException("The period '" + period.getName() + "' caps open claims at "
+                    + period.getCap() + " per person: claim " + claim.getId() + " cannot be opened");
+        }
+    }
+
     private void requireNote(String sheetId, Claim claim, Person person) {
         if (claim.getNote() != null && !claim.getNote().isBlank()) {
             return;

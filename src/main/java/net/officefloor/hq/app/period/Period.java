@@ -59,6 +59,10 @@ public class Period {
     @Column(name = "total", precision = 16, scale = 2, nullable = false)
     private Map<Long, BigDecimal> personTotals = new HashMap<>();
 
+    /** The most open (OPEN or PENDING) claims a person may have in the period; null for no cap. */
+    @Column(name = "claim_cap")
+    private Integer cap;
+
     protected Period() {}
 
     public Period(String sheetId, String name, LocalDate from, LocalDate to) {
@@ -68,7 +72,14 @@ public class Period {
         this.to = to;
     }
 
+    public Period(String sheetId, String name, LocalDate from, LocalDate to, Integer cap) {
+        this(sheetId, name, from, to);
+        this.cap = cap;
+    }
+
     public Long getId() { return id; }
+
+    public Integer getCap() { return cap; }
 
     public String getSheetId() { return sheetId; }
 
