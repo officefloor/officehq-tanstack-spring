@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { postJson, putJson } from '../../api/http';
+import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { claimsKey } from './useClaims';
 import type { Claim } from './useClaims';
 
@@ -21,7 +22,7 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
   const [note, setNote] = useState(editing?.note ?? '');
   const queryClient = useQueryClient();
   const sheet = `/api/sheets/${encodeURIComponent(sheetId)}`;
-  const save = useMutation({
+  const [save, submit] = useSubmitOnce({
     mutationFn: (body: { amount: string; date: string | null; note: string; user: string }) =>
       editing
         ? putJson<Claim>(`${sheet}/claims/${editing.id}`, body)
@@ -47,10 +48,9 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
       data-testid="claim-form"
       onSubmit={(e) => {
         e.preventDefault();
-        save.reset();
         // An amount that is missing, below 0.00 or with more than two decimals is refused (400) by
         // the server, which shows the form's error.
-        save.mutate({ amount: amount.trim(), date: date.trim() || null, note, user });
+        submit({ amount: amount.trim(), date: date.trim() || null, note, user });
       }}
     >
       <input data-testid="claim-form-amount" placeholder="Amount" inputMode="decimal" value={amount} onChange={field(setAmount)} />{' '}

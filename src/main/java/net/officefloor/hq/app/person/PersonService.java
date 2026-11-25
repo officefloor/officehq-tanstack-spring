@@ -1,5 +1,7 @@
 package net.officefloor.hq.app.person;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -13,11 +15,13 @@ public class PersonService {
     private final PersonRepository people;
     private final SheetService sheets;
     private final Audit audit;
+    private final EntityManager entityManager;
 
-    public PersonService(PersonRepository people, SheetService sheets, Audit audit) {
+    public PersonService(PersonRepository people, SheetService sheets, Audit audit, EntityManager entityManager) {
         this.people = people;
         this.sheets = sheets;
         this.audit = audit;
+        this.entityManager = entityManager;
     }
 
     @Transactional(readOnly = true)
@@ -36,10 +40,20 @@ public class PersonService {
         return person;
     }
 
+    /**
+     * Saves a person's name and grade. {@code version} is the version the editor loaded: when the
+     * person has been saved since, the save is refused and nothing is stored.
+     */
     @Transactional
-    public Person edit(String sheetId, String user, Long id, String name, String grade) {
+    public Person edit(String sheetId, String user, Long id, Long version, String name, String grade) {
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+        if (version != null && version != person.getVersion()) {
+            throw new StalePersonException(sheetId, id);
+        }
+        // Every save makes a new version, even one that changes nothing, and a save racing this
+        // one from the same loaded version fails here rather than overwriting it.
+        entityManager.lock(person, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
         String trimmed = name.strip();
         requireUnique(sheetId, id, trimmed);
         person.setName(trimmed);

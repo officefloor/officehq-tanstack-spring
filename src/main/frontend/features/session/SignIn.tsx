@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
+import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { useCurrentUser } from './useSession';
 
 /** Sign in by typing a name; there is no password. */
 export function SignIn() {
   const [, setUser] = useCurrentUser();
   const [name, setName] = useState('');
-  const signIn = useMutation({
+  const [signIn, submit] = useSubmitOnce({
     mutationFn: (n: string) => postJson<{ name: string }>('/api/session', { name: n }),
     onSuccess: (res) => setUser(res.name),
   });
@@ -17,8 +17,7 @@ export function SignIn() {
       data-testid="signin-form"
       onSubmit={(e) => {
         e.preventDefault();
-        signIn.reset();
-        signIn.mutate(name);
+        submit(name);
       }}
     >
       <label>

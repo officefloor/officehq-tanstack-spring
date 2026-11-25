@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { asString, useSearchParam } from '../../url/useSearchParam';
@@ -10,12 +11,14 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
   // Which person's editor is open lives in the URL (`editPerson`).
   const [editId, setEditId] = useSearchParam('editPerson', asString);
   const editing = people.data?.find((p) => String(p.id) === editId);
+  // Each press of Edit opens the editor afresh, with the person as last read from the store.
+  const [opened, setOpened] = useState(0);
 
   return (
     <section data-testid="people">
       <h2>People</h2>
       <PersonForm
-        key={editing ? `edit-${editing.id}` : 'add'}
+        key={editing ? `edit-${editing.id}-${opened}` : 'add'}
         sheetId={sheetId}
         user={user}
         editing={editing}
@@ -37,7 +40,10 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
               <td data-testid="person-name">{p.name}</td>
               <td data-testid="person-grade">{p.grade}</td>
               <td>
-                <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => setEditId(String(p.id))}>
+                <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => {
+                    setOpened((n) => n + 1);
+                    setEditId(String(p.id));
+                  }}>
                   Edit
                 </button>
               </td>

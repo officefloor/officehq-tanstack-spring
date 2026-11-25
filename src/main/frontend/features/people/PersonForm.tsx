@@ -1,12 +1,16 @@
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
+import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { GRADES, peopleKey } from './usePeople';
 import type { Grade, Person } from './usePeople';
 
 /**
  * The person form: adds a person, or — given `editing` — saves that person's changes. Opening a
- * person's editor fills the form with their values (the form is keyed by who it edits).
+ * person's editor fills the form with their values (the form is keyed by who it edits) and
+ * remembers the version of the person it loaded. When someone else has saved the person since,
+ * the save is refused (412): the form shows its error and the person's current values, and holds
+ * their current version, so the next save is judged against what is stored now.
  */
 export function PersonForm({ sheetId, user, editing, onDone }: {
   sheetId: string;
@@ -16,11 +20,25 @@ export function PersonForm({ sheetId, user, editing, onDone }: {
 }) {
   const [name, setName] = useState(editing?.name ?? '');
   const [grade, setGrade] = useState<Grade>(editing?.grade ?? 'A');
+  const [version, setVersion] = useState(editing?.version);
   const queryClient = useQueryClient();
   const base = `/api/sheets/${encodeURIComponent(sheetId)}/people`;
-  const save = useMutation({
+  const [save, submit] = useSubmitOnce({
     mutationFn: (body: { name: string; grade: Grade; user: string }) =>
-      editing ? putJson<Person>(`${base}/${editing.id}`, body) : postJson<Person>(base, body),
+      editing
+        ? putJson<Person>(`${base}/${editing.id}`, { ...body, version })
+        : postJson<Person>(base, body),
+    onError: async (error) => {
+      if (!editing || !(error instanceof HttpError && error.status === 412)) return;
+      // Someone else saved this person: show what is stored now (the error shows once it is read).
+      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+      const current = queryClient.getQueryData<Person[]>(peopleKey(sheetId))?.find((p) => p.id === editing.id);
+      if (current) {
+        setName(current.name);
+        setGrade(current.grade);
+        setVersion(current.version);
+      }
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
       if (editing) {
@@ -36,10 +54,9 @@ export function PersonForm({ sheetId, user, editing, onDone }: {
       data-testid="person-form"
       onSubmit={(e) => {
         e.preventDefault();
-        save.reset();
-        // A blank name (400) or one already in use on the sheet (409) is refused by the server,
-        // which shows the form's error.
-        save.mutate({ name, grade, user });
+        // A blank name (400), one already in use on the sheet (409) or a save of a version someone
+        // else has replaced (412) is refused by the server, which shows the form's error.
+        submit({ name, grade, user });
       }}
     >
       <h3>{editing ? 'Edit person' : 'Add a person'}</h3>
@@ -84,9 +101,11 @@ export function PersonForm({ sheetId, user, editing, onDone }: {
       )}
       {save.isError && (
         <p role="alert" data-testid="person-form-error">
-          {save.error instanceof HttpError && save.error.status === 409
-            ? 'That name is already in use on this sheet.'
-            : 'A person needs a name.'}
+          {save.error instanceof HttpError && save.error.status === 412
+            ? 'Someone else saved this person while you were editing. Their values are shown; save again to replace them.'
+            : save.error instanceof HttpError && save.error.status === 409
+              ? 'That name is already in use on this sheet.'
+              : 'A person needs a name.'}
         </p>
       )}
     </form>

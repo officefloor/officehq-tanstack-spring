@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { putJson } from '../../api/http';
+import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { useSheet } from './useSheet';
 import type { SheetView } from './useSheet';
@@ -10,7 +11,7 @@ function SheetToday({ sheetId, user }: { sheetId: string; user: string }) {
   const sheet = useSheet(sheetId);
   const [date, setDate] = useState('');
   const queryClient = useQueryClient();
-  const save = useMutation({
+  const [save, submit] = useSubmitOnce({
     mutationFn: (today: string) =>
       putJson<SheetView>(`/api/sheets/${encodeURIComponent(sheetId)}/today`, { today, user }),
     onSuccess: async () => {
@@ -24,8 +25,7 @@ function SheetToday({ sheetId, user }: { sheetId: string; user: string }) {
       data-testid="sheet-today-form"
       onSubmit={(e) => {
         e.preventDefault();
-        save.reset();
-        save.mutate(date.trim());
+        submit(date.trim());
       }}
     >
       Today: <strong data-testid="sheet-today">{sheet.data?.today ?? ''}</strong>{' '}

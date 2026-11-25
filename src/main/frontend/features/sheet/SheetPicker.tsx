@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
+import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { useCurrentSheet, useCurrentUser } from '../session/useSession';
 
 /** Choose a sheet by typing its id and loading it. Loading re-reads everything kept for it. */
@@ -9,7 +10,7 @@ export function SheetPicker() {
   const [sheet, setSheet] = useCurrentSheet();
   const [id, setId] = useState('');
   const queryClient = useQueryClient();
-  const load = useMutation({
+  const [load, submit] = useSubmitOnce({
     mutationFn: (sheetId: string) => postJson<{ id: string }>('/api/sheets/load', { id: sheetId, user }),
     onSuccess: async (res) => {
       // Everything on screen for a sheet is re-read from the store when it is loaded.
@@ -23,8 +24,7 @@ export function SheetPicker() {
       data-testid="sheet-form"
       onSubmit={(e) => {
         e.preventDefault();
-        load.reset();
-        load.mutate(id.trim());
+        submit(id.trim());
       }}
     >
       <label>

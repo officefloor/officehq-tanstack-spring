@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { putJson } from '../../api/http';
+import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { GRADES } from '../people/usePeople';
 import type { Grade } from '../people/usePeople';
@@ -19,7 +20,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
   const [pct, setPct] = useState('');
   const [from, setFrom] = useState('');
   const queryClient = useQueryClient();
-  const save = useMutation({
+  const [save, submit] = useSubmitOnce({
     mutationFn: (body: { grade: Grade; pct: string; from: string | null; user: string }) =>
       putJson<Rate>(`/api/sheets/${encodeURIComponent(sheetId)}/rates/${body.grade}`,
         { pct: body.pct, from: body.from, user: body.user }),
@@ -37,10 +38,9 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
         data-testid="rate-form"
         onSubmit={(e) => {
           e.preventDefault();
-          save.reset();
           // A rate that is missing, below 0.00 or with more than two decimals, or a from-date that
           // is not a date, is refused (400).
-          save.mutate({ grade, pct: pct.trim(), from: from.trim() || null, user });
+          submit({ grade, pct: pct.trim(), from: from.trim() || null, user });
         }}
       >
         <select

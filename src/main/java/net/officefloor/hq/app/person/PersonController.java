@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.person;
 
+import jakarta.persistence.OptimisticLockException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -8,6 +9,7 @@ import jakarta.validation.constraints.Size;
 import java.util.List;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,16 +27,19 @@ public class PersonController {
 
     /**
      * A person's fields as the form submits them. A blank name is refused (400); a name already in
-     * use on the sheet, ignoring case and surrounding spaces, is refused (409).
+     * use on the sheet, ignoring case and surrounding spaces, is refused (409). An edit carries the
+     * version the editor loaded; when someone else has saved the person since, it is refused (412).
      */
     public record PersonForm(
             @NotBlank @Size(max = 100) String name,
             @NotNull @Pattern(regexp = "[ABC]") String grade,
-            @NotBlank @Size(max = 100) String user) {}
+            @NotBlank @Size(max = 100) String user,
+            Long version) {}
 
-    public record PersonView(Long id, String name, String grade) {
+    /** A person as shown; {@code version} is what an editor sends back when it saves. */
+    public record PersonView(Long id, String name, String grade, long version) {
         static PersonView of(Person p) {
-            return new PersonView(p.getId(), p.getName(), p.getGrade());
+            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion());
         }
     }
 
@@ -58,11 +63,16 @@ public class PersonController {
     @PutMapping("/{id}")
     public PersonView edit(@PathVariable String sheetId, @PathVariable Long id,
                            @Valid @RequestBody PersonForm form) {
-        return PersonView.of(service.edit(sheetId, form.user(), id, form.name(), form.grade()));
+        return PersonView.of(service.edit(sheetId, form.user(), id, form.version(), form.name(), form.grade()));
     }
 
     /** A save that lost a race for a name to another user is refused like any duplicate name. */
     @ExceptionHandler(DataIntegrityViolationException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
     public void nameTaken() {}
+
+    /** A save that lost a race with another user's save of the same person (see {@link Person#getVersion()}). */
+    @ExceptionHandler({ObjectOptimisticLockingFailureException.class, OptimisticLockException.class})
+    @ResponseStatus(HttpStatus.PRECONDITION_FAILED)
+    public void stale() {}
 }
