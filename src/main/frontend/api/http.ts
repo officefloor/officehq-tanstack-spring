@@ -9,8 +9,8 @@ export class HttpError extends Error {
   }
 }
 
-async function send<T>(path: string, init?: RequestInit): Promise<T> {
-  const asOf = currentAsOf();
+async function send<T>(path: string, init?: RequestInit, live = false): Promise<T> {
+  const asOf = live ? '' : currentAsOf();
   const headers = new Headers(init?.headers);
   if (asOf) headers.set(AS_OF_HEADER, asOf);
   const res = await fetch(path, { ...init, headers });
@@ -20,8 +20,9 @@ async function send<T>(path: string, init?: RequestInit): Promise<T> {
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
 
-export function getJson<T>(path: string): Promise<T> {
-  return send<T>(path);
+/** Reads `path`; a `live` read ignores the screen's as-of date (see api/liveReads). */
+export function getJson<T>(path: string, options?: { live?: boolean }): Promise<T> {
+  return send<T>(path, undefined, options?.live ?? false);
 }
 
 export function postJson<T>(path: string, body: unknown): Promise<T> {

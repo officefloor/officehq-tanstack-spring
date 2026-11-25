@@ -1,3 +1,4 @@
+import { useLiveReads } from '../../api/liveReads';
 import { useCallback, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
@@ -47,9 +48,10 @@ export type PermAction = (typeof PERM_ACTIONS)[number];
 export const settingsKey = (sheetId: string) => ['sheet', sheetId, 'settings'] as const;
 
 export function useSettings(sheetId: string) {
+  const { live, suffix } = useLiveReads();
   return useQuery({
-    queryKey: settingsKey(sheetId),
-    queryFn: () => getJson<Settings>(`/api/sheets/${encodeURIComponent(sheetId)}/settings`),
+    queryKey: [...settingsKey(sheetId), ...suffix],
+    queryFn: () => getJson<Settings>(`/api/sheets/${encodeURIComponent(sheetId)}/settings`, { live }),
   });
 }
 

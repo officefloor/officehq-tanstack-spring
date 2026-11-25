@@ -1,3 +1,4 @@
+import { useLiveReads } from '../../api/liveReads';
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 
@@ -9,9 +10,10 @@ export type SheetView = { id: string; today: string; archived: boolean; lastSett
 
 /** The loaded sheet itself, its today included. Every date-dependent feature reads today here. */
 export function useSheet(sheetId: string) {
+  const { live, suffix } = useLiveReads();
   return useQuery({
-    queryKey: ['sheet', sheetId],
-    queryFn: () => getJson<SheetView>(`/api/sheets/${encodeURIComponent(sheetId)}`),
+    queryKey: ['sheet', sheetId, ...suffix],
+    queryFn: () => getJson<SheetView>(`/api/sheets/${encodeURIComponent(sheetId)}`, { live }),
   });
 }
 

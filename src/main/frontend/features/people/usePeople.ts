@@ -1,3 +1,4 @@
+import { useLiveReads } from '../../api/liveReads';
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 
@@ -14,7 +15,7 @@ export type DatedGrade = { from: string | null; grade: Grade };
  * hold; their OPEN claims dated within one of their `holds` (and not bound by a statement) count in
  * no live total.
  */
-export type Person = { id: number; name: string; grade: Grade; grades: DatedGrade[]; version: number; retired: boolean; retiredFrom: string | null; held: boolean; holds: Hold[]; terms: number | null; contact: string | null; aliases: string[] };
+export type Person = { id: number; name: string; grade: Grade; grades: DatedGrade[]; version: number; retired: boolean; retiredFrom: string | null; held: boolean; holds: Hold[]; terms: number | null; contact: string | null; aliases: string[]; clashing?: boolean };
 
 /** One of a person's holds: from `from` to `to` (null: open-ended), both days included. */
 export type Hold = { from: string; to: string | null };
@@ -44,8 +45,9 @@ export const peopleKey = (sheetId: string) => ['sheet', sheetId, 'people'] as co
 
 /** The people on the sheet, in the order they were added. */
 export function usePeople(sheetId: string) {
+  const { live, suffix } = useLiveReads();
   return useQuery({
-    queryKey: peopleKey(sheetId),
-    queryFn: () => getJson<Person[]>(`/api/sheets/${encodeURIComponent(sheetId)}/people`),
+    queryKey: [...peopleKey(sheetId), ...suffix],
+    queryFn: () => getJson<Person[]>(`/api/sheets/${encodeURIComponent(sheetId)}/people`, { live }),
   });
 }

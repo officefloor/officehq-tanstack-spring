@@ -59,15 +59,21 @@ public class PersonController {
      */
     public record PersonView(Long id, String name, String grade, List<GradeView> grades, long version,
                              boolean retired, LocalDate retiredFrom, boolean held,
-                             List<HoldView> holds, Integer terms, String contact, List<String> aliases) {
+                             List<HoldView> holds, Integer terms, String contact, List<String> aliases,
+                             boolean clashing) {
         static PersonView of(Person p, LocalDate today) {
+            return of(p, today, false);
+        }
+
+        /** {@code clashing}: the person's name or an alias is in use on another sheet of the tree. */
+        static PersonView of(Person p, LocalDate today, boolean clashing) {
             List<GradeView> grades = new ArrayList<>();
             grades.add(new GradeView(null, p.getFirstGrade()));
             p.getGradesFrom().forEach((from, grade) -> grades.add(new GradeView(from, grade)));
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), grades, p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.isHeld(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), p.getTerms(),
-                    p.getContact(), p.getAliases());
+                    p.getContact(), p.getAliases(), clashing);
         }
     }
 
@@ -90,14 +96,15 @@ public class PersonController {
     }
 
     private PersonView view(String sheetId, Person p) {
-        return PersonView.of(p, sheets.today(sheetId));
+        return PersonView.of(p, sheets.today(sheetId), PersonService.clashes(p, service.treeNames(sheetId)));
     }
 
     @GetMapping
     public List<PersonView> list(@PathVariable String sheetId) {
         List<Person> people = service.list(sheetId);
         LocalDate today = sheets.today(sheetId);
-        return people.stream().map(p -> PersonView.of(p, today)).toList();
+        java.util.Set<String> treeNames = service.treeNames(sheetId);
+        return people.stream().map(p -> PersonView.of(p, today, PersonService.clashes(p, treeNames))).toList();
     }
 
     @PostMapping

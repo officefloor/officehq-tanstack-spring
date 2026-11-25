@@ -6,6 +6,8 @@ import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
+import net.officefloor.hq.app.sheet.Sheet;
+import net.officefloor.hq.app.sheet.SheetRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,9 +21,11 @@ public class PersonService {
     private final Audit audit;
     private final EntityManager entityManager;
     private final RollupService rollup;
+    private final SheetRepository sheetRepository;
 
     public PersonService(PersonRepository people, SheetService sheets, Audit audit, EntityManager entityManager,
-                         RollupService rollup) {
+                         RollupService rollup, SheetRepository sheetRepository) {
+        this.sheetRepository = sheetRepository;
         this.people = people;
         this.sheets = sheets;
         this.audit = audit;
@@ -75,6 +79,17 @@ public class PersonService {
         entityManager.lock(person, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
         String trimmed = name.strip();
         requireUnique(sheetId, id, trimmed);
+        // A person clashing with the sheet's tree may only be saved under a name that no longer
+        // clashes, with none of their aliases clashing either.
+        java.util.Set<String> treeNames = treeNames(sheetId);
+        if (treeNames.contains(key(trimmed))) {
+            throw new DuplicatePersonNameException(sheetId, trimmed);
+        }
+        for (String alias : person.getAliases()) {
+            if (treeNames.contains(key(alias))) {
+                throw new DuplicatePersonNameException(sheetId, alias);
+            }
+        }
         String contactValue = normalContact(contact);
         requireUniqueContact(sheetId, id, contactValue);
         person.setName(trimmed);
@@ -186,9 +201,59 @@ public class PersonService {
     private void requireUnique(String sheetId, Long self, String name) {
         boolean taken = people.findBySheetIdAndNameIgnoreCase(sheetId, name).stream()
                 .anyMatch(p -> !p.getId().equals(self))
-                || !people.findBySheetIdAndAlias(sheetId, name).isEmpty();
+                || !people.findBySheetIdAndAlias(sheetId, name).isEmpty()
+                || treeSheetIds(sheetId).stream().anyMatch(other ->
+                        !people.findBySheetIdAndNameOrAlias(other, name).isEmpty());
         if (taken) {
             throw new DuplicatePersonNameException(sheetId, name);
         }
+    }
+
+    /**
+     * The other sheets of the sheet's tree, among those that exist: its ancestors (its parent, the
+     * parent's parent, ...), and its descendants (its children, their children, ...).
+     */
+    public java.util.Set<String> treeSheetIds(String sheetId) {
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        String at = sheetRepository.findById(sheetId).map(Sheet::getParentId).orElse(null);
+        while (at != null && !at.equals(sheetId) && !out.contains(at)) {
+            java.util.Optional<Sheet> parent = sheetRepository.findById(at);
+            if (parent.isEmpty()) break;
+            out.add(at);
+            at = parent.get().getParentId();
+        }
+        java.util.Deque<String> todo = new java.util.ArrayDeque<>(sheetRepository.childIdsOf(sheetId));
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        seen.add(sheetId);
+        while (!todo.isEmpty()) {
+            String child = todo.pop();
+            if (!seen.add(child)) continue;
+            out.add(child);
+            todo.addAll(sheetRepository.childIdsOf(child));
+        }
+        out.remove(sheetId);
+        return out;
+    }
+
+    /** Every name and alias used on the other sheets of the sheet's tree, as compared (lower-cased). */
+    public java.util.Set<String> treeNames(String sheetId) {
+        java.util.Set<String> names = new java.util.HashSet<>();
+        for (String other : treeSheetIds(sheetId)) {
+            for (Person p : people.findBySheetIdOrderByIdAsc(other)) {
+                names.add(key(p.getName()));
+                p.getAliases().forEach(a -> names.add(key(a)));
+            }
+        }
+        return names;
+    }
+
+    /** Whether the person's name or any alias is in use on another sheet of their sheet's tree. */
+    public static boolean clashes(Person p, java.util.Set<String> treeNames) {
+        return treeNames.contains(key(p.getName()))
+                || p.getAliases().stream().anyMatch(a -> treeNames.contains(key(a)));
+    }
+
+    private static String key(String name) {
+        return name.strip().toLowerCase(java.util.Locale.ROOT);
     }
 }

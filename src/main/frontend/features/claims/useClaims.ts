@@ -1,3 +1,4 @@
+import { useLiveReads } from '../../api/liveReads';
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import type { Person } from '../people/usePeople';
@@ -145,9 +146,10 @@ export function useTags(sheetId: string) {
 
 /** Every claim on the sheet, newest first. */
 export function useClaims(sheetId: string) {
+  const { live, suffix } = useLiveReads();
   return useQuery({
-    queryKey: claimsKey(sheetId),
-    queryFn: () => getJson<Claim[]>(`/api/sheets/${encodeURIComponent(sheetId)}/claims`),
+    queryKey: [...claimsKey(sheetId), ...suffix],
+    queryFn: () => getJson<Claim[]>(`/api/sheets/${encodeURIComponent(sheetId)}/claims`, { live }),
   });
 }
 

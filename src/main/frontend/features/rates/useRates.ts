@@ -1,3 +1,4 @@
+import { useLiveReads } from '../../api/liveReads';
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import type { Grade } from '../people/usePeople';
@@ -20,9 +21,10 @@ export const ratesKey = (sheetId: string) => ['sheet', sheetId, 'rates'] as cons
  * each sheet's by grade then from-date (the one with none first).
  */
 export function useRates(sheetId: string) {
+  const { live, suffix } = useLiveReads();
   return useQuery({
-    queryKey: ratesKey(sheetId),
-    queryFn: () => getJson<Rate[]>(`/api/sheets/${encodeURIComponent(sheetId)}/rates`),
+    queryKey: [...ratesKey(sheetId), ...suffix],
+    queryFn: () => getJson<Rate[]>(`/api/sheets/${encodeURIComponent(sheetId)}/rates`, { live }),
   });
 }
 

@@ -7,6 +7,7 @@ import { useSettings } from '../settings/useSettings';
 import { useSheet } from '../sheet/useSheet';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { useDescendants } from './useDescendants';
+import { LiveReads } from '../../api/liveReads';
 
 /** One sheet's own figures, as its header shows them (hundredths for the totals). */
 type Figures = { people: number; dueTotal: bigint; overdueTotal: bigint };
@@ -42,7 +43,7 @@ function DescendantFigures({ sheetId, report }: { sheetId: string; report: (id: 
  * parent, their children, and so on): the number of people, and the due-total and overdue-total,
  * each sheet's as its own header shows it, added up. A sheet with no children shows its own figures.
  */
-function Consolidated({ sheetId }: { sheetId: string }) {
+function ConsolidatedFigures({ sheetId }: { sheetId: string }) {
   const own = useOwnFigures(sheetId);
   const descendants = useDescendants(sheetId).data;
   const [reported, setReported] = useState<Record<string, Figures | undefined>>({});
@@ -72,6 +73,15 @@ function Consolidated({ sheetId }: { sheetId: string }) {
       Consolidated overdue total:{' '}
       <strong data-testid="consolidated-overdue-total">{sum ? showHundredths(sum.overdueTotal) : ''}</strong>
     </section>
+  );
+}
+
+/** The consolidated figures are always of the sheets as they stand now, whatever the as-of date. */
+function Consolidated({ sheetId }: { sheetId: string }) {
+  return (
+    <LiveReads.Provider value={true}>
+      <ConsolidatedFigures sheetId={sheetId} />
+    </LiveReads.Provider>
   );
 }
 
