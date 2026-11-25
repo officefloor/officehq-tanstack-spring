@@ -1,0 +1,188 @@
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index 7b3a9db5..4e7b0ad6 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -10,7 +10,8 @@ import { statementsKey, useStatements } from './useStatements';
+  * A person's statements: how many, the last one's due-total and date, and the button that takes
+  * one. Taking one binds their counting claims to the figures they show then, so the claims are
+  * re-read with the statements. A refused statement shows the person's error, which goes as soon as
+- * the next action on the row is taken.
++ * the next action on the row is taken. A steward may cancel the person's last statement, freeing
++ * the claims it bound.
+  */
+ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+   const summary = useStatements(sheetId).data?.find((s) => s.personId === person.id);
+@@ -25,6 +26,16 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
+       ]),
+   });
+   const taken = useRowAction(person.id, take.reset);
++  const cancel = useMutation({
++    mutationFn: () =>
++      postJson(`/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/statements/cancel`, { user }),
++    onSuccess: () =>
++      Promise.all([
++        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
++        queryClient.invalidateQueries({ queryKey: statementsKey(sheetId) }),
++      ]),
++  });
++  const cancelled = useRowAction(person.id, cancel.reset);
+ 
+   return (
+     <>
+@@ -43,9 +54,23 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
+         >
+           Statement
+         </button>
++        <button
++          type="button"
++          data-testid="person-unstate"
++          disabled={cancel.isPending}
++          onClick={() => {
++            cancelled();
++            cancel.mutate();
++          }}
++        >
++          Cancel statement
++        </button>
+         {take.isError && (
+           <span role="alert" data-testid="person-error"> The statement could not be taken.</span>
+         )}
++        {cancel.isError && (
++          <span role="alert" data-testid="person-error"> The statement could not be cancelled.</span>
++        )}
+       </td>
+     </>
+   );
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodService.java b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+index 06ac26b4..ea1fbaa3 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+@@ -77,7 +77,7 @@ public class PeriodService {
+         if (grace == null) return;
+         LocalDate today = sheets.today(sheetId);
+         List<Period> due = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
+-                .filter(p -> !p.isClosed() && p.getTo().plusDays(grace).isBefore(today))
++                .filter(p -> !p.isFixed() && p.getTo().plusDays(grace).isBefore(today))
+                 .sorted(java.util.Comparator.comparing(Period::getTo))
+                 .toList();
+         for (Period p : due) {
+diff --git a/src/main/java/net/officefloor/hq/app/statement/NoStatementException.java b/src/main/java/net/officefloor/hq/app/statement/NoStatementException.java
+new file mode 100644
+index 00000000..9c46df4b
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/statement/NoStatementException.java
+@@ -0,0 +1,13 @@
++package net.officefloor.hq.app.statement;
++
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.ResponseStatus;
++
++/** A statement cancelled for a person who has none. */
++@ResponseStatus(HttpStatus.CONFLICT)
++public class NoStatementException extends RuntimeException {
++
++    public NoStatementException(String message) {
++        super(message);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementController.java b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+index 2927f93c..6160f442 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementController.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+@@ -60,4 +60,12 @@ public class StatementController {
+         roles.requireEditor(sheetId, form.user());
+         return StatementView.of(service.take(sheetId, form.user(), personId));
+     }
++
++    @PostMapping("/people/{personId}/statements/cancel")
++    @ResponseStatus(HttpStatus.NO_CONTENT)
++    public void cancel(@PathVariable String sheetId, @PathVariable Long personId,
++                       @Valid @RequestBody StatementForm form) {
++        roles.requireEditor(sheetId, form.user());
++        service.cancelLast(sheetId, form.user(), personId);
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java b/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java
+index 41bf3319..181e6caf 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java
+@@ -1,10 +1,14 @@
+ package net.officefloor.hq.app.statement;
+ 
+ import java.util.List;
++import java.util.Optional;
+ import org.springframework.data.jpa.repository.JpaRepository;
+ 
+ public interface StatementRepository extends JpaRepository<Statement, Long> {
+ 
+     /** The sheet's statements, in the order they were taken. */
+     List<Statement> findBySheetIdOrderByIdAsc(String sheetId);
++
++    /** The person's last statement on the sheet, if they have one. */
++    Optional<Statement> findFirstBySheetIdAndPersonIdOrderByIdDesc(String sheetId, Long personId);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index c79c45ab..67cb85bd 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -14,6 +14,9 @@ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonNotFoundException;
+ import net.officefloor.hq.app.person.PersonRepository;
+ import net.officefloor.hq.app.rate.RateRepository;
++import net.officefloor.hq.app.role.PermissionDeniedException;
++import net.officefloor.hq.app.role.Role;
++import net.officefloor.hq.app.role.RoleService;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+@@ -37,10 +40,12 @@ public class StatementService {
+     private final SheetService sheets;
+     private final Audit audit;
+     private final RollupService rollup;
++    private final RoleService roles;
+ 
+     public StatementService(StatementRepository statements, ClaimRepository claims, ClaimService claimService,
+                             PersonRepository people, RateRepository rates, SheetService sheets, Audit audit,
+-                            RollupService rollup) {
++                            RollupService rollup, RoleService roles) {
++        this.roles = roles;
+         this.statements = statements;
+         this.claims = claims;
+         this.claimService = claimService;
+@@ -106,4 +111,36 @@ public class StatementService {
+         rollup.recordChanges(sheetId, user, before);
+         return statement;
+     }
++
++    /**
++     * A steward cancels the person's last statement: the claims it bound are live again (a figure
++     * bound by an earlier statement is not restored), and the statement is removed. Refused (403) to
++     * anyone but a steward, and (409) when the person has no statement.
++     */
++    @Transactional
++    public void cancelLast(String sheetId, String user, Long personId) {
++        sheets.lock(sheetId);
++        String name = user.strip();
++        if (roles.roleOf(sheetId, name) != Role.STEWARD) {
++            throw new PermissionDeniedException(name + " is not a steward: only a steward may cancel a statement");
++        }
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
++        Person person = people.findByIdAndSheetId(personId, sheetId)
++                .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
++        Statement last = statements.findFirstBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId)
++                .orElseThrow(() -> new NoStatementException(person.getName() + " has no statement to cancel"));
++        // Only the last statement binds claims: each statement rebinds or frees every claim of the person.
++        for (Claim claim : claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId)) {
++            if (claim.isStated()) {
++                claim.unbind();
++            }
++        }
++        claims.flush();
++        statements.delete(last);
++        statements.flush();
++        audit.recordOnCommit("STATEMENT_CANCELLED sheet=" + sheetId + " by=" + name
++                + " name=" + person.getName()
++                + " due-total=" + (last.getDueTotal() == null ? "n/a" : last.getDueTotal().toPlainString()));
++        rollup.recordChanges(sheetId, user, before);
++    }
+ }
