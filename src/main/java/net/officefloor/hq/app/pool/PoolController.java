@@ -8,6 +8,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.role.RoleService;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -31,15 +32,17 @@ public class PoolController {
 
     /**
      * A member as its pool's row submits it: a person, or another pool by name, and a share, two
-     * decimals, above 0.00 and at most 100.00.
+     * decimals, above 0.00 and at most 100.00, and optionally the membership's from- and to-dates.
      */
     public record MemberForm(Long personId, @Size(max = 100) String poolName,
                              @NotNull @DecimalMin(value = "0.00", inclusive = false) @DecimalMax("100.00")
                              @Digits(integer = 3, fraction = 2) BigDecimal share,
+                             LocalDate from, LocalDate to,
                              @NotBlank @Size(max = 100) String user) {}
 
     /** A member as shown, a person or (with {@code poolName}) a pool; {@code cut} is their cut of the pot (null: none). */
-    public record MemberView(Long personId, String poolName, String name, String share, boolean retired, String cut) {}
+    public record MemberView(Long personId, String poolName, String name, String share, boolean retired, String cut,
+                             LocalDate from, LocalDate to, boolean inForce) {}
 
     public record PoolView(Long id, String name, List<MemberView> members, String totalShare, boolean balanced) {
         static PoolView of(PoolService.PoolLine p) {
@@ -47,7 +50,8 @@ public class PoolController {
                     p.members().stream().map(m -> new MemberView(m.personId(),
                             m.poolId() == null ? null : m.name(), m.name(),
                             m.share().toPlainString(), m.retired(),
-                            m.cut() == null ? null : m.cut().toPlainString())).toList(),
+                            m.cut() == null ? null : m.cut().toPlainString(),
+                            m.from(), m.to(), m.inForce())).toList(),
                     p.total().toPlainString(), p.balanced());
         }
     }
@@ -81,8 +85,8 @@ public class PoolController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a person or a pool");
         }
         return PoolView.of(isPool
-                ? service.addPoolMember(sheetId, form.user(), pool, form.poolName(), form.share())
-                : service.addMember(sheetId, form.user(), pool, form.personId(), form.share()));
+                ? service.addPoolMember(sheetId, form.user(), pool, form.poolName(), form.share(), form.from(), form.to())
+                : service.addMember(sheetId, form.user(), pool, form.personId(), form.share(), form.from(), form.to()));
     }
 
     /** The same pool or member added twice at once by two users: the second is refused like any repeat. */

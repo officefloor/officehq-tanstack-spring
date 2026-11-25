@@ -13,7 +13,9 @@ import { poolsKey, usePools } from './usePools';
  * and the entry that adds a member: a person, or another pool (chosen as pool:<name>). A person already
  * in the pool, a pool already a member of a pool, one that would contain itself through a chain or make
  * a chain of pools more than three deep, a share that is not above 0.00 and
- * at most 100.00 with two decimals, or a user who may not edit is refused with the pool's error,
+ * at most 100.00 with two decimals, a to-date before the from-date (both optional: the membership's
+ * dates; a member out of them on the sheet's today is left out of the pool entirely),
+ * or a user who may not edit is refused with the pool's error,
  * which goes as soon as the entry is changed or submitted again.
  */
 function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string; pool: Pool; pools: Pool[] }) {
@@ -21,8 +23,17 @@ function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string
   const queryClient = useQueryClient();
   const [chosen, setChosen] = useState('');
   const [share, setShare] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [add, submit] = useSubmitOnce({
-    mutationFn: (body: { personId: number | null; poolName: string | null; share: string; user: string }) =>
+    mutationFn: (body: {
+      personId: number | null;
+      poolName: string | null;
+      share: string;
+      from: string | null;
+      to: string | null;
+      user: string;
+    }) =>
       postJson(
         `/api/sheets/${encodeURIComponent(sheetId)}/pools/${encodeURIComponent(pool.name)}/members`,
         body,
@@ -31,6 +42,8 @@ function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string
       await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
       setChosen('');
       setShare('');
+      setFrom('');
+      setTo('');
     },
   });
 
@@ -51,6 +64,12 @@ function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string
               <span data-testid="pool-member-name">{m.poolName === null ? m.name : `pool:${m.poolName}`}</span>{' '}
               <span data-testid="pool-share">{m.share}</span>{' '}
               <span data-testid="pool-cut">{m.cut ?? ''}</span>
+              {(m.from !== null || m.to !== null) && (
+                <span data-testid="pool-member-dates">
+                  {' '}
+                  ({m.from ?? '…'} to {m.to ?? 'open'}){!m.inForce && ' — not in force today'}
+                </span>
+              )}
               {m.retired && ' (retired)'}
             </li>
           ))}
@@ -89,6 +108,26 @@ function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string
             setShare(e.target.value);
           }}
         />{' '}
+        <input
+          type="date"
+          data-testid="pool-member-from"
+          aria-label={`Member of ${pool.name} from`}
+          value={from}
+          onChange={(e) => {
+            add.reset();
+            setFrom(e.target.value);
+          }}
+        />{' '}
+        <input
+          type="date"
+          data-testid="pool-member-to"
+          aria-label={`Member of ${pool.name} to`}
+          value={to}
+          onChange={(e) => {
+            add.reset();
+            setTo(e.target.value);
+          }}
+        />{' '}
         <button
           type="button"
           data-testid="pool-member-add"
@@ -98,6 +137,8 @@ function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string
               personId: chosen === '' || chosen.startsWith('pool:') ? null : Number(chosen),
               poolName: chosen.startsWith('pool:') ? chosen.slice('pool:'.length) : null,
               share: share.trim(),
+              from: from.trim() || null,
+              to: to.trim() || null,
               user,
             })
           }
@@ -109,7 +150,7 @@ function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string
             {' '}
             The member could not be added: choose a person not already in the pool, or a pool not already in a
             pool that does not contain this one and keeps a chain of pools at most three deep, with a share
-            above 0.00 and at most 100.00 (two decimals).
+            above 0.00 and at most 100.00 (two decimals), and a to-date not before the from-date.
           </span>
         )}
       </td>

@@ -144,7 +144,8 @@ type Preview = { count: number; diff: string };
 
 /**
  * Previews a candidate rate for a grade on every date: how many OPEN and PENDING claims of people
- * on that grade would show a different due, and the sum of the differences. Nothing is saved.
+ * on that grade would show a different due, and the sum of the differences. Nothing is saved. The
+ * result goes as soon as the form is changed or submitted again.
  */
 function RatePreview({ sheetId }: { sheetId: string }) {
   const [grade, setGrade] = useState<Grade>('A');
@@ -183,6 +184,7 @@ function RatePreview({ sheetId }: { sheetId: string }) {
         onChange={(e) => {
           setGrade(e.target.value as Grade);
           setError(false);
+          setResult(null);
         }}
       >
         {GRADES.map((g) => (
@@ -197,6 +199,7 @@ function RatePreview({ sheetId }: { sheetId: string }) {
         onChange={(e) => {
           setPct(e.target.value);
           setError(false);
+          setResult(null);
         }}
       />{' '}
       <button type="submit" data-testid="rate-preview" disabled={pending}>
