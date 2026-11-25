@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { addClaim, addClaimComment, fetchClaimTimeline, addClaimLine, addClaimProof, remindClaim, assignClaimReview, waiveClaim, holdClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, shareClaim, redateClaim, splitClaim, settleClaimPart, claimDueCents, claimsKey, isOverdue, isPendingLate, isReviewLate, tagsKey, updateClaim } from './claims';
+import { addClaim, addClaimComment, fetchClaimTimeline, addClaimLine, addClaimProof, remindClaim, assignClaimReview, waiveClaim, holdClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, shareClaim, redateClaim, setClaimDueBy, splitClaim, settleClaimPart, claimDueCents, claimsKey, isOverdue, isPendingLate, isReviewLate, tagsKey, updateClaim } from './claims';
 import { useSheetToday } from '../sheet/sheet';
 import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
@@ -323,6 +323,14 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
   });
+  // The due-by a steward sets a DRAFT, OPEN or PENDING claim to directly.
+  const [newDueBy, setNewDueBy] = useState('');
+  const dueBy = useMutation({
+    mutationFn: (date: string) => setClaimDueBy(sheetId, c.id, date, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+  });
   // The amount split off an OPEN claim into a new one.
   const [splitAmount, setSplitAmount] = useState('');
   const split = useMutation({
@@ -431,6 +439,7 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
     share.reset();
     defer.reset();
     redate.reset();
+    dueBy.reset();
     split.reset();
     settlePart.reset();
     lock.reset();
@@ -862,6 +871,27 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
         Re-date
       </button>{' '}
       <input
+        type="date"
+        data-testid="claim-due-by-new"
+        aria-label="New due-by"
+        value={newDueBy}
+        onChange={(e) => {
+          setNewDueBy(e.target.value);
+          dueBy.reset();
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-set-due-by"
+        disabled={dueBy.isPending}
+        onClick={() => {
+          resetAll();
+          dueBy.mutate(newDueBy);
+        }}
+      >
+        Set due-by
+      </button>{' '}
+      <input
         data-testid="claim-split-amount"
         aria-label="Amount to split off"
         placeholder="Split amount"
@@ -905,7 +935,7 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
       >
         Settle part
       </button>
-      {(status.isError || reassign.isError || share.isError || defer.isError || redate.isError || proof.isError || remind.isError || waive.isError || assignReview.isError || hold.isError || comment.isError || line.isError || split.isError || settlePart.isError || editRefused || inline.isError) && (
+      {(status.isError || reassign.isError || share.isError || defer.isError || redate.isError || dueBy.isError || proof.isError || remind.isError || waive.isError || assignReview.isError || hold.isError || comment.isError || line.isError || split.isError || settlePart.isError || editRefused || inline.isError) && (
         <span data-testid="claim-error" role="alert">
           {inline.isError
             ? role === 'viewer'
@@ -989,6 +1019,14 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
               : periodOf(periods, c.dueBy)?.closed
               ? 'A claim due by a day in a closed period cannot be re-dated.'
               : 'The new date cannot be after the person\'s retirement.'
+            : dueBy.isError
+            ? !steward
+              ? "Only a steward can set a claim's due-by."
+              : c.status !== 'DRAFT' && c.status !== 'OPEN' && c.status !== 'PENDING'
+              ? `Only a DRAFT, OPEN or PENDING claim's due-by can be set; this one is ${c.status}.`
+              : newDueBy.trim() === ''
+              ? 'Enter the new due-by.'
+              : 'A due-by in a closed period cannot be set or changed.'
             : defer.isError
             ? periodOf(periods, c.dueBy)?.closed
               ? 'A claim due by a day in a closed period cannot be deferred.'

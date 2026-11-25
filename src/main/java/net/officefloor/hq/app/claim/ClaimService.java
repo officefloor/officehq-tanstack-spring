@@ -673,6 +673,40 @@ public class ClaimService {
         return saved;
     }
 
+    /** A steward sets a DRAFT, OPEN or PENDING claim's due-by directly. It stays as set: a holiday
+     *  added later does not move it; overdue, the late charge, grace and the claim's period follow it.
+     *  Refuses (409) a user who is not a steward, a claim in any other status, no date, and an old or
+     *  new due-by in a closed period. */
+    @Transactional
+    public Claim setDueBy(String sheetId, String user, long id, LocalDate dueBy) {
+        sheets.lock(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findForUpdate(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (!roles.isSteward(sheetId, user)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward can set a claim's due-by");
+        }
+        if (claim.getStatus() != ClaimStatus.DRAFT && !claim.getStatus().isOpen()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim's due-by cannot be set");
+        }
+        if (dueBy == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a new due-by is required");
+        }
+        periods.requireOpenOn(sheetId, claim.getDueBy());
+        periods.requireOpenOn(sheetId, dueBy);
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        LocalDate old = claim.getDueBy();
+        claim.setDueBy(dueBy);
+        claim.setDueBySet(true);
+        Claim saved = claims.saveAndFlush(claim);
+        audit.recordChange(entry("CLAIM_DUE_BY_SET", sheetId, user, person, saved) + numbered(saved)
+                + " old=" + old + " new=" + dueBy);
+        rollup.recordMoves(sheetId, user, before);
+        return saved;
+    }
+
     /** Holds an OPEN or PENDING claim, or releases a held one: while held and not bound by a
      *  statement it counts in no live total, as a held person's claims do. Refuses (409) a claim in
      *  any other status. */

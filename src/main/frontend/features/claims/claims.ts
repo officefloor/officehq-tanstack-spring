@@ -221,6 +221,12 @@ export function redateClaim(sheetId: string, id: number, date: string, user: str
     { date: date.trim() === '' ? null : date.trim() }, asUser(user));
 }
 
+/** A steward sets a DRAFT, OPEN or PENDING claim's due-by directly ('' is sent as none, which is refused). */
+export function setClaimDueBy(sheetId: string, id: number, dueBy: string, user: string): Promise<Claim> {
+  return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/due-by`,
+    { dueBy: dueBy.trim() === '' ? null : dueBy.trim() }, asUser(user));
+}
+
 /** Splits an amount off an OPEN claim into a new OPEN claim; answers the new claim. */
 export function splitClaim(sheetId: string, id: number, amount: string, user: string): Promise<Claim> {
   return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/split`,

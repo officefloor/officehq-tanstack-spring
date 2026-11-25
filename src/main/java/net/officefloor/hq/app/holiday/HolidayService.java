@@ -42,7 +42,7 @@ public class HolidayService {
     }
 
     /** Adds a holiday; refused (409) when the date is already on the sheet's list. Every claim not
-     *  SETTLED or VOID whose due-by is on or after the holiday has its due-by worked out again from
+     *  SETTLED or VOID, and whose due-by a steward did not set directly, whose due-by is on or after the holiday has its due-by worked out again from
      *  its date, with the terms it was fixed with, over the holidays now on the sheet; followed by
      *  how that moved the rollup. */
     @Transactional
@@ -63,7 +63,7 @@ public class HolidayService {
                 .map(Holiday::getDate).collect(Collectors.toSet());
         for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
             if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID
-                    || claim.getDueBy().isBefore(date)) {
+                    || claim.isDueBySet() || claim.getDueBy().isBefore(date)) {
                 continue;
             }
             LocalDate refixed = businessDayAfter(claim.getDate(), claim.getTerms(), days);
