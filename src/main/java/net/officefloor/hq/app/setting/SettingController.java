@@ -34,6 +34,7 @@ public class SettingController {
     static final String LATE_PCT = "late-pct";
     static final String POLICY_DATE = "policy-date";
     static final String PERIOD_NUMBERING_FROM = "period-numbering-from";
+    static final String CAP = "cap";
     /** A grade's own terms: {@code terms-<grade>}. */
     static final String TERMS_A = "terms-A";
     static final String TERMS_B = "terms-B";
@@ -56,6 +57,7 @@ public class SettingController {
             @Min(0) @Max(36500) Integer termsA,
             @Min(0) @Max(36500) Integer termsB,
             @Min(0) @Max(36500) Integer termsC,
+            @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal cap,
             Set<@NotBlank String> keys,
             @NotBlank @Size(max = 100) String user) {
 
@@ -63,10 +65,10 @@ public class SettingController {
             return keys == null ? Set.of(CLERK_LIMIT) : keys;
         }
 
-        @AssertTrue(message = "only clerk-limit, floor, terms, terms-<grade>, late-pct, policy-date and period-numbering-from can be saved")
+        @AssertTrue(message = "only clerk-limit, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from and cap can be saved")
         public boolean isKnownKeys() {
             return Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, POLICY_DATE, PERIOD_NUMBERING_FROM,
-                    TERMS_A, TERMS_B, TERMS_C).containsAll(saved());
+                    TERMS_A, TERMS_B, TERMS_C, CAP).containsAll(saved());
         }
 
         @AssertTrue(message = "a saved late percent needs a value")
@@ -88,10 +90,10 @@ public class SettingController {
     /**
      * The settings; {@code clerkLimit} is null when there is no limit, {@code policyDate} null when
      * none is set (the sheet's today is the policy date); {@code gradeTerms} each grade's own terms
-     * (null: the grade uses the sheet's terms).
+     * (null: the grade uses the sheet's terms); {@code cap} null when there is no cap.
      */
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, LocalDate policyDate,
-                               LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms) {
+                               LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap) {
         static SettingsView of(Sheet sheet) {
             return new SettingsView(
                     sheet.getClerkLimit() == null ? null : sheet.getClerkLimit().toPlainString(),
@@ -100,7 +102,8 @@ public class SettingController {
                     sheet.getLatePct().toPlainString(),
                     sheet.getPolicyDate(),
                     sheet.getPeriodNumberingFrom(),
-                    gradeTermsOf(sheet));
+                    gradeTermsOf(sheet),
+                    sheet.getCap() == null ? null : sheet.getCap().toPlainString());
         }
 
         private static Map<String, Integer> gradeTermsOf(Sheet sheet) {
@@ -131,7 +134,7 @@ public class SettingController {
                 keys.contains(TERMS), form.terms(), keys.contains(LATE_PCT), form.latePct(),
                 keys.contains(POLICY_DATE), form.policyDate(),
                 keys.contains(PERIOD_NUMBERING_FROM), form.periodNumberingFrom(),
-                gradeTerms(keys, form))));
+                gradeTerms(keys, form), keys.contains(CAP), form.cap())));
     }
 
     /** The grades whose own terms the save names, each with its value (null: use the sheet's terms). */

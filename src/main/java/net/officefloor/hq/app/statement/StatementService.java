@@ -94,7 +94,8 @@ public class StatementService {
         }
         // As the screen shows it: n/a when the grade in force today has no rate today and no claim has a figure.
         boolean noRate = rates.inForce(sheetId, person.gradeOn(today), today).isEmpty();
-        BigDecimal dueTotal = noRate && !anyFixed ? null : total;
+        // Held to the sheet's cap, as the screen shows it.
+        BigDecimal dueTotal = sheets.get(sheetId).capped(noRate && !anyFixed ? null : total);
         claims.flush();
         Statement statement = statements.saveAndFlush(
                 new Statement(sheetId, personId, dueTotal, today, user.strip()));

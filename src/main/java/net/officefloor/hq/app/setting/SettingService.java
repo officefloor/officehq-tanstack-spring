@@ -16,7 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
  * is at least it) and its terms (a claim's due-by, fixed when it is created, is its date plus that
  * many days; a grade's own terms, when set, take their place for its people) and its late
  * percent (an overdue claim's due gains it, of its figure, per full 30 days overdue) and its
- * policy date (none: its today; a claim dated before it rounds half up, on or after it half to even).
+ * policy date (none: its today; a claim dated before it rounds half up, on or after it half to even)
+ * and its cap (none: no cap; a person's due-total is at most it).
  */
 @Service
 public class SettingService {
@@ -79,6 +80,12 @@ public class SettingService {
             audit.recordOnCommit(prefix + " key=period-numbering-from value="
                     + (change.periodNumberingFromValue() == null ? "" : change.periodNumberingFromValue()));
         }
+        if (change.cap()) {
+            BigDecimal scaled = change.capValue() == null ? null
+                    : change.capValue().setScale(2, RoundingMode.UNNECESSARY);
+            sheet.setCap(scaled);
+            audit.recordOnCommit(prefix + " key=cap value=" + (scaled == null ? "" : scaled.toPlainString()));
+        }
         rollup.recordChanges(sheetId, user, before);
         return sheet;
     }
@@ -88,5 +95,6 @@ public class SettingService {
                                  boolean terms, Integer termsValue, boolean latePct, BigDecimal latePctValue,
                                  boolean policyDate, LocalDate policyDateValue,
                                  boolean periodNumberingFrom, LocalDate periodNumberingFromValue,
-                                 Map<String, Integer> gradeTerms) {}
+                                 Map<String, Integer> gradeTerms,
+                                 boolean cap, BigDecimal capValue) {}
 }

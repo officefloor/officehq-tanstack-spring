@@ -9,7 +9,7 @@ import { useSheetToday } from '../sheet/useSheet';
 import { ClaimForm } from './ClaimForm';
 import { ClaimRow } from './ClaimRow';
 import { overdueOf, useSheetTotals } from './useSheetTotals';
-import { dueTotalOf } from './dueTotal';
+import { dueTotalOf, excessOf } from './dueTotal';
 import { useFloor, useLate } from '../settings/useSettings';
 import type { Claim } from './useClaims';
 import { claimedTotal, dueBy, overdue, peopleById, useClaims } from './useClaims';
@@ -27,7 +27,9 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   // those rounded figures.
   const today = useSheetToday(sheetId);
   const charges = useLate(sheetId, today);
+  // Held to the sheet's cap; what is above it shows as the excess.
   const dueTotal = dueTotalOf(person, claims, rates, today, floor, charges);
+  const excess = excessOf(person, claims, rates, today, floor, charges);
   const claimed = claimedTotal(claims, peopleById([person]));
   const late = overdueOf(person, claims, rates, today, floor, charges);
 
@@ -35,6 +37,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
     <>
       <td data-testid="person-claimed">{claimed}</td>
       <td data-testid="person-due-total">{dueTotal === undefined ? 'n/a' : showHundredths(dueTotal)}</td>
+      <td data-testid="person-excess">{showHundredths(excess)}</td>
       <td data-testid="person-overdue-count">{late.count}</td>
       <td data-testid="person-overdue-total">{showHundredths(late.total)}</td>
       <td>
@@ -98,6 +101,7 @@ export const contributions = [
       <>
         <th>Claimed</th>
         <th>Due</th>
+        <th>Excess</th>
         <th>Overdue</th>
         <th>Overdue total</th>
         <th>Claims</th>

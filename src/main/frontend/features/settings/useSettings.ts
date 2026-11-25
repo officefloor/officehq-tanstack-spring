@@ -17,6 +17,8 @@ export type Settings = {
   periodNumberingFrom: string | null;
   /** Each grade's own terms, in days; null: the grade uses the sheet's terms. */
   gradeTerms: Partial<Record<string, number | null>>;
+  /** The cap on a person's due-total, a two-decimal string; null: no cap. */
+  cap: string | null;
 };
 
 export const settingsKey = (sheetId: string) => ['sheet', sheetId, 'settings'] as const;
@@ -57,9 +59,19 @@ export function usePolicyDate(sheetId: string): string | undefined {
   return useSettings(sheetId).data?.policyDate ?? undefined;
 }
 
-/** What a claim's late charge and rounding depend on: today, the late percent and policy date (a claim's due-by is its own). */
+/** The sheet's cap on a due-total, in hundredths; undefined when there is none. */
+export function useCap(sheetId: string): bigint | undefined {
+  const cap = useSettings(sheetId).data?.cap;
+  return cap === null || cap === undefined ? undefined : hundredths(cap);
+}
+
+/**
+ * What a claim's late charge and rounding depend on: today, the late percent and policy date (a
+ * claim's due-by is its own); and the cap a due-total is held to.
+ */
 export function useLate(sheetId: string, today: string | undefined) {
   const pct = useLatePct(sheetId);
   const policyDate = usePolicyDate(sheetId);
-  return useMemo(() => ({ today, pct, policyDate }), [today, pct, policyDate]);
+  const cap = useCap(sheetId);
+  return useMemo(() => ({ today, pct, policyDate, cap }), [today, pct, policyDate, cap]);
 }

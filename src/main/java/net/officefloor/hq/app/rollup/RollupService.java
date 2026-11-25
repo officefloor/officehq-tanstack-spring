@@ -33,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class RollupService {
 
-    /** A person's figures, as shown: two decimals, a due-total of none shown as n/a. */
+    /** A person's figures, as shown: two decimals, a due-total of none shown as n/a, held to the sheet's cap. */
     public record Figures(String name, String claimed, String dueTotal) {}
 
     /** Everyone's figures (by person id, in the order they were added) and the sheet's totals. */
@@ -104,6 +104,9 @@ public class RollupService {
                 claimed = claimed.add(c.getAmount());
             }
             BigDecimal due = dueTotalOf(sheetId, person, counting, today, floor, sheet);
+            if (sheet != null) {
+                due = sheet.capped(due);
+            }
             claimedTotal = claimedTotal.add(claimed);
             if (due != null) {
                 dueTotal = dueTotal.add(due);
@@ -118,7 +121,7 @@ public class RollupService {
      * A person's due-total: the sum of their counting claims' figures (settled, else stated, else
      * live at the rate in force on the claim's date, at least the floor unless a correction; none adds nothing), each
      * with its late charge on top while OPEN or PENDING and overdue; a PENDING claim is never held to its statement figure. None (n/a) when the grade in force today
-     * has no rate today and no counting claim has a figure.
+     * has no rate today and no counting claim has a figure. Not yet held to the sheet's cap.
      */
     private BigDecimal dueTotalOf(String sheetId, Person person, List<Claim> counting, LocalDate today,
                                   BigDecimal floor, Sheet sheet) {

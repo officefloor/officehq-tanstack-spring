@@ -66,6 +66,10 @@ public class Sheet {
     @Column(name = "period_numbering_from")
     private LocalDate periodNumberingFrom;
 
+    /** The cap on a person's due-total (none: no cap). */
+    @Column(name = "cap", precision = 14, scale = 2)
+    private BigDecimal cap;
+
     protected Sheet() {}
 
     public Sheet(String id, String createdBy) {
@@ -145,4 +149,13 @@ public class Sheet {
 
     /** The policy date in force: the one set, else the sheet's today. */
     public LocalDate policyDateInForce() { return policyDate != null ? policyDate : today; }
+
+    public BigDecimal getCap() { return cap; }
+
+    public void setCap(BigDecimal cap) { this.cap = cap; }
+
+    /** A due-total held to the cap: at most the cap when one is set; none stays none. */
+    public BigDecimal capped(BigDecimal dueTotal) {
+        return dueTotal == null || cap == null ? dueTotal : dueTotal.min(cap);
+    }
 }

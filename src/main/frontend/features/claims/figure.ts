@@ -35,9 +35,10 @@ export function halfOf(roundsOn: string, late: Late): HalfRounding {
 
 /**
  * What the late charge and a figure's rounding depend on: today, late
- * percent (hundredths) and policy date (undefined: none set, its today is the policy date).
+ * percent (hundredths) and policy date (undefined: none set, its today is the policy date); and
+ * the sheet's cap on a due-total (hundredths; undefined: no cap).
  */
-export type Late = { today: string | undefined; pct: bigint; policyDate: string | undefined };
+export type Late = { today: string | undefined; pct: bigint; policyDate: string | undefined; cap?: bigint };
 
 /** Whole days from one yyyy-mm-dd date to another. */
 function daysBetween(from: string, to: string): number {
