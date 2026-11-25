@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -24,14 +25,19 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/sheets/{sheetId}/rates")
 public class RateController {
 
-    /** A rate as the form submits it: a percent, 0.00 or more, with at most two decimals (else 400). */
+    /**
+     * A rate as the form submits it: a percent, 0.00 or more, with at most two decimals (else 400),
+     * and an optional from-date (none: in force from the beginning of time).
+     */
     public record RateForm(
             @NotNull @DecimalMin("0.00") @Digits(integer = 5, fraction = 2) BigDecimal pct,
+            LocalDate from,
             @NotBlank @Size(max = 100) String user) {}
 
-    public record RateView(String grade, String pct) {
+    /** A rate; {@code from} is its from-date, or null when it applies from the beginning of time. */
+    public record RateView(String grade, LocalDate from, String pct) {
         static RateView of(Rate r) {
-            return new RateView(r.getGrade(), r.getPct().toPlainString());
+            return new RateView(r.getGrade(), r.getFrom(), r.getPct().toPlainString());
         }
     }
 
@@ -53,10 +59,10 @@ public class RateController {
         if (!grade.matches("[ABC]")) {
             throw new UnknownGradeException(grade);
         }
-        return RateView.of(service.set(sheetId, form.user(), grade, form.pct()));
+        return RateView.of(service.set(sheetId, form.user(), grade, form.from(), form.pct()));
     }
 
-    /** Two users setting a grade's first rate at once: the loser is refused. */
+    /** Two users setting a grade's first rate for a from-date at once: the loser is refused. */
     @ExceptionHandler(DataIntegrityViolationException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
     public void raced() {}

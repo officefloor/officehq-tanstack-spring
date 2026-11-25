@@ -2,12 +2,15 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import type { Grade } from '../people/usePeople';
 
-/** A grade's rate on the sheet: a percent as a two-decimal string ("12.50"). */
-export type Rate = { grade: Grade; pct: string };
+/**
+ * One of a grade's rates on the sheet: a percent as a two-decimal string ("12.50"), in force from
+ * its from-date (yyyy-mm-dd; null: from the beginning of time) until the grade's next rate.
+ */
+export type Rate = { grade: Grade; from: string | null; pct: string };
 
 export const ratesKey = (sheetId: string) => ['sheet', sheetId, 'rates'] as const;
 
-/** The sheet's rates, one per grade that has one. */
+/** The sheet's rates, by grade then from-date (the one with none first). */
 export function useRates(sheetId: string) {
   return useQuery({
     queryKey: ratesKey(sheetId),
@@ -15,9 +18,18 @@ export function useRates(sheetId: string) {
   });
 }
 
-/** The rate for a grade, or undefined when the grade has none. */
-export function rateFor(rates: Rate[] | undefined, grade: Grade): string | undefined {
-  return rates?.find((r) => r.grade === grade)?.pct;
+/**
+ * The grade's rate in force on a date (yyyy-mm-dd): the one with the latest from-date on or before
+ * it, else the one with no from-date; undefined when none applies (or the date is not known yet).
+ */
+export function rateOn(rates: Rate[] | undefined, grade: Grade, date: string | undefined): string | undefined {
+  if (rates === undefined || date === undefined) return undefined;
+  let best: Rate | undefined;
+  for (const r of rates) {
+    if (r.grade !== grade || (r.from !== null && r.from > date)) continue;
+    if (best === undefined || (best.from ?? '') < (r.from ?? '')) best = r;
+  }
+  return best?.pct;
 }
 
 /** A two-decimal string in whole hundredths, exact. */

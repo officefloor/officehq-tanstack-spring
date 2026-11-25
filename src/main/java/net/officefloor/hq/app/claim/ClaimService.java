@@ -90,8 +90,9 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         if (next == ClaimStatus.SETTLED) {
-            // Settling fixes the due at the person's grade rate as it is now; with no rate it stays live.
-            claim.setSettledDue(rates.findBySheetIdAndGrade(sheetId, person.getGrade())
+            // Settling fixes the due at the person's grade rate in force on the claim's date, as it is
+            // now; with no such rate it stays live.
+            claim.setSettledDue(rates.inForce(sheetId, person.getGrade(), claim.getDate())
                     .map(Rate::getPct)
                     .map(pct -> due(claim.getAmount(), pct))
                     .orElse(null));

@@ -4,21 +4,29 @@ import { putJson } from '../../api/http';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { GRADES } from '../people/usePeople';
 import type { Grade } from '../people/usePeople';
-import { rateFor, ratesKey, useRates } from './useRates';
+import { useSheetToday } from '../sheet/useSheet';
+import { rateOn, ratesKey, useRates } from './useRates';
 import type { Rate } from './useRates';
 
-/** The sheet's rate for each grade: shown (n/a when a grade has none), and set with the form. */
+/**
+ * The sheet's rates: each grade's rate in force on the sheet's today (n/a when none applies), every
+ * rate with its from-date, and the form that sets one (a blank from-date: from the beginning of time).
+ */
 function Rates({ sheetId, user }: { sheetId: string; user: string }) {
   const rates = useRates(sheetId);
+  const today = useSheetToday(sheetId);
   const [grade, setGrade] = useState<Grade>('A');
   const [pct, setPct] = useState('');
+  const [from, setFrom] = useState('');
   const queryClient = useQueryClient();
   const save = useMutation({
-    mutationFn: (body: { grade: Grade; pct: string; user: string }) =>
-      putJson<Rate>(`/api/sheets/${encodeURIComponent(sheetId)}/rates/${body.grade}`, { pct: body.pct, user: body.user }),
+    mutationFn: (body: { grade: Grade; pct: string; from: string | null; user: string }) =>
+      putJson<Rate>(`/api/sheets/${encodeURIComponent(sheetId)}/rates/${body.grade}`,
+        { pct: body.pct, from: body.from, user: body.user }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ratesKey(sheetId) });
       setPct('');
+      setFrom('');
     },
   });
 
@@ -30,8 +38,9 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
         onSubmit={(e) => {
           e.preventDefault();
           save.reset();
-          // A rate that is missing, below 0.00 or with more than two decimals is refused (400).
-          save.mutate({ grade, pct: pct.trim(), user });
+          // A rate that is missing, below 0.00 or with more than two decimals, or a from-date that
+          // is not a date, is refused (400).
+          save.mutate({ grade, pct: pct.trim(), from: from.trim() || null, user });
         }}
       >
         <select
@@ -56,35 +65,58 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
             save.reset();
           }}
         />{' '}
+        <input
+          type="date"
+          data-testid="rate-form-from"
+          aria-label="From"
+          value={from}
+          onChange={(e) => {
+            setFrom(e.target.value);
+            save.reset();
+          }}
+        />{' '}
         <button type="submit" data-testid="rate-form-submit" disabled={save.isPending}>
           Set rate
         </button>
         {save.isError && (
           <p role="alert" data-testid="rate-form-error">
-            A rate is a percent of 0.00 or more, with at most two decimals.
+            A rate is a percent of 0.00 or more, with at most two decimals, and an optional valid from-date.
           </p>
         )}
       </form>
       {rates.isError && <p role="alert" data-testid="rates-error">The rates could not be read.</p>}
+      <table data-testid="rate-current">
+        <thead>
+          <tr>
+            <th>Grade</th>
+            <th>Rate % today</th>
+          </tr>
+        </thead>
+        <tbody>
+          {GRADES.map((g) => (
+            <tr key={g}>
+              <td>{g}</td>
+              <td data-testid={`rate-current-${g}`}>{rateOn(rates.data, g, today) ?? 'n/a'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
       <table data-testid="rate-list">
         <thead>
           <tr>
             <th>Grade</th>
+            <th>From</th>
             <th>Rate %</th>
           </tr>
         </thead>
         <tbody>
-          {GRADES.map((g) => {
-            const current = rateFor(rates.data, g);
-            return (
-              <tr key={g} data-testid={current === undefined ? undefined : `rate-row-${g}-start`}>
-                <td>{g}</td>
-                <td data-testid={`rate-current-${g}`}>
-                  <span data-testid="rate-pct">{current ?? 'n/a'}</span>
-                </td>
-              </tr>
-            );
-          })}
+          {(rates.data ?? []).map((r) => (
+            <tr key={`${r.grade}-${r.from ?? 'start'}`} data-testid={`rate-row-${r.grade}-${r.from ?? 'start'}`}>
+              <td>{r.grade}</td>
+              <td data-testid="rate-from">{r.from ?? ''}</td>
+              <td data-testid="rate-pct">{r.pct}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </section>

@@ -3,7 +3,8 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 import { asString, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/usePeople';
 import { usePeople } from '../people/usePeople';
-import { due, dueOf, hundredths, rateFor, showHundredths, useRates } from '../rates/useRates';
+import { due, dueOf, hundredths, rateOn, showHundredths, useRates } from '../rates/useRates';
+import { useSheetToday } from '../sheet/useSheet';
 import { ClaimForm } from './ClaimForm';
 import { ClaimRow } from './ClaimRow';
 import { claimedTotal, useClaims } from './useClaims';
@@ -14,7 +15,10 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   // Which claim's editor is open lives in the URL (`editClaim`).
   const [editId, setEditId] = useSearchParam('editClaim', asString);
   const editing = claims.find((c) => String(c.id) === editId);
-  const pct = rateFor(useRates(sheetId).data, person.grade);
+  const rates = useRates(sheetId).data;
+  // The person's due-total is at the rate in force on the sheet's today; each claim's due at the
+  // rate in force on the claim's date.
+  const pct = rateOn(rates, person.grade, useSheetToday(sheetId));
   const claimed = claimedTotal(claims);
 
   return (
@@ -29,7 +33,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
               sheetId={sheetId}
               user={user}
               claim={c}
-              pct={pct}
+              pct={rateOn(rates, person.grade, c.date)}
               editing={editing?.id === c.id}
               onEdit={() => setEditId(String(c.id))}
               onCancel={() => setEditId(undefined)}
@@ -51,15 +55,16 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
 
 /**
  * The sheet's claimed-total (everyone's OPEN and SETTLED claims added up) and due-total (everyone's due-total added
- * up, skipping the people whose grade has no rate). These totals use the current rates; only a settled claim's own due is fixed.
+ * up, skipping the people whose grade has no rate). These totals use the rates in force on the sheet's today; only a settled claim's own due is fixed.
  */
 function ClaimedTotal({ sheetId }: { sheetId: string }) {
   const claims = useClaims(sheetId);
   const people = usePeople(sheetId).data ?? [];
   const rates = useRates(sheetId).data;
+  const today = useSheetToday(sheetId);
   const all = claims.data ?? [];
   const dueTotal = people.reduce((sum, p) => {
-    const pct = rateFor(rates, p.grade);
+    const pct = rateOn(rates, p.grade, today);
     if (pct === undefined) return sum;
     const claimed = hundredths(claimedTotal(all.filter((c) => c.personId === p.id)));
     return sum + dueOf(claimed, hundredths(pct));

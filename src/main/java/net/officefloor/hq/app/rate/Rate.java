@@ -7,8 +7,12 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
-/** The sheet's rate for a grade: a percent with two decimals. */
+/**
+ * One of the sheet's rates for a grade: a percent with two decimals, in force from its from-date
+ * (none: from the beginning of time) until the grade's next rate.
+ */
 @Entity
 @Table(name = "rate")
 public class Rate {
@@ -26,11 +30,15 @@ public class Rate {
     @Column(name = "pct", nullable = false, precision = 7, scale = 2)
     private BigDecimal pct;
 
+    @Column(name = "from_date")
+    private LocalDate from;
+
     protected Rate() {}
 
-    public Rate(String sheetId, String grade, BigDecimal pct) {
+    public Rate(String sheetId, String grade, LocalDate from, BigDecimal pct) {
         this.sheetId = sheetId;
         this.grade = grade;
+        this.from = from;
         this.pct = pct;
     }
 
@@ -39,6 +47,8 @@ public class Rate {
     public String getSheetId() { return sheetId; }
 
     public String getGrade() { return grade; }
+
+    public LocalDate getFrom() { return from; }
 
     public BigDecimal getPct() { return pct; }
 
