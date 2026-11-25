@@ -37,10 +37,13 @@ public class PersonService {
     private final PersonAliasRepository aliases;
     private final SheetTagRepository sheetTags;
     private final net.officefloor.hq.app.role.RoleService roles;
+    private final net.officefloor.hq.app.grade.GradeService grades;
 
     public PersonService(PersonRepository people, StatementRepository statements, SheetService sheets, Audit audit,
             RollupService rollup, PatronRepository patrons, PersonWatchRepository watches,
-            PersonAliasRepository aliases, SheetTagRepository sheetTags, net.officefloor.hq.app.role.RoleService roles) {
+            PersonAliasRepository aliases, SheetTagRepository sheetTags, net.officefloor.hq.app.role.RoleService roles,
+            net.officefloor.hq.app.grade.GradeService grades) {
+        this.grades = grades;
         this.roles = roles;
         this.sheetTags = sheetTags;
         this.people = people;
@@ -266,6 +269,8 @@ public class PersonService {
         if (key != null && people.existsBySheetIdAndContact(sheetId, key)) {
             throw contactInUse();
         }
+        // A retired grade cannot be chosen for a new person.
+        grades.requireNotRetired(sheetId, grade);
         Person person = new Person(sheetId, trimmed, grade, today);
         person.setTerms(terms);
         person.setContact(key);
@@ -349,6 +354,9 @@ public class PersonService {
             person.setTerms(terms);
         }
         if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
+            // Choosing a grade (a from-date given, or a grade other than the one in force) may not
+            // choose a retired one; leaving a retired grade as it is keeps it.
+            grades.requireNotRetired(sheetId, grade);
             person.setGradeFrom(grade, gradeFrom != null ? gradeFrom : today, today);
         }
         Person saved = save(person);

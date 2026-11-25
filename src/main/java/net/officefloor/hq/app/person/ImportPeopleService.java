@@ -30,9 +30,11 @@ public class ImportPeopleService {
     private final PersonRepository personRepository;
     private final PersonAliasRepository aliases;
     private final Validator validator;
+    private final net.officefloor.hq.app.grade.GradeService grades;
 
     public ImportPeopleService(SheetService sheets, PersonService people, PersonRepository personRepository,
-            PersonAliasRepository aliases, Validator validator) {
+            PersonAliasRepository aliases, Validator validator, net.officefloor.hq.app.grade.GradeService grades) {
+        this.grades = grades;
         this.sheets = sheets;
         this.people = people;
         this.personRepository = personRepository;
@@ -42,7 +44,7 @@ public class ImportPeopleService {
 
     @Transactional
     public Result importPeople(String sheetId, String user, String text) {
-        String defaultGrade = sheets.lock(sheetId, user).getDefaultGrade();
+        String defaultGrade = grades.defaultGrade(sheetId, sheets.lock(sheetId, user));
         List<Line> lines = new ArrayList<>();
         Set<String> names = new HashSet<>();
         Set<Long> matched = new HashSet<>();
