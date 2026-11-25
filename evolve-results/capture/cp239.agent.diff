@@ -1,0 +1,62 @@
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 15a3dca9..704c1c69 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -8,7 +8,7 @@ import { usePeople } from '../people/people';
+ import { fromCents, useRates } from '../rates/rates';
+ import { useFloorCents, useLateTerms } from '../settings/settings';
+ import { useClaims } from '../claims/claims';
+-import { importOpenings, rolloverYear, undoRollover, addPeriod, generatePeriods, generateFiscalYear, generateQuarters, closePeriod, softClosePeriod, reopenPeriod, lockPeriod, periodDueCents, periodsKey, usePeriods, type Period, type PeriodInput, type GenerateInput, type OpeningsResult } from './periods';
++import { importOpenings, rolloverYear, undoRollover, addPeriod, generatePeriods, generateFiscalYear, generateQuarters, closePeriod, softClosePeriod, reopenPeriod, lockPeriod, periodDueCents, periodClaimsCount, periodsKey, usePeriods, type Period, type PeriodInput, type GenerateInput, type OpeningsResult } from './periods';
+ import { useSheetToday } from '../sheet/sheet';
+ 
+ const EMPTY: PeriodInput = { name: '', from: '', to: '', cap: '' };
+@@ -186,6 +186,7 @@ function Periods({ sheetId }: { sheetId: string }) {
+             <th>Fiscal year</th>
+             <th>Cap</th>
+             <th>Locked</th>
++            <th>Claims</th>
+             <th></th>
+           </tr>
+         </thead>
+@@ -196,6 +197,7 @@ function Periods({ sheetId }: { sheetId: string }) {
+               sheetId={sheetId}
+               period={p}
+               dueTotal={periodDueCents(p, claims, people, rates, floor, lateTerms, today)}
++              claimsCount={periodClaimsCount(p, claims)}
+             />
+           ))}
+         </tbody>
+@@ -209,7 +211,7 @@ function Periods({ sheetId }: { sheetId: string }) {
+ // One period: its values, whether it is closed, and the buttons that close and reopen it. The
+ // server refuses closing a period already closed, reopening one not closed, and either by a role the
+ // sheet's permission matrix does not allow; the row shows the error until the next action on it.
+-function PeriodRow({ sheetId, period: p, dueTotal }: { sheetId: string; period: Period; dueTotal: bigint }) {
++function PeriodRow({ sheetId, period: p, dueTotal, claimsCount }: { sheetId: string; period: Period; dueTotal: bigint; claimsCount: number }) {
+   const [user] = useCurrentUser();
+   const queryClient = useQueryClient();
+   const close = useMutation({
+@@ -254,6 +256,7 @@ function PeriodRow({ sheetId, period: p, dueTotal }: { sheetId: string; period:
+       <td data-testid="period-fy">{p.fy}</td>
+       <td data-testid="period-cap"><Fig v={p.cap ?? ''} /></td>
+       <td data-testid="period-locked">{p.locked ? 'yes' : 'no'}</td>
++      <td data-testid="period-claims-count">{claimsCount}</td>
+       <td>
+         <button
+           type="button"
+diff --git a/src/main/frontend/features/periods/periods.ts b/src/main/frontend/features/periods/periods.ts
+index d0d8c9e1..742ff0cf 100644
+--- a/src/main/frontend/features/periods/periods.ts
++++ b/src/main/frontend/features/periods/periods.ts
+@@ -147,6 +147,11 @@ export function personPeriodDueCents(p: Period, person: Person, claims: Claim[],
+     }, 0n);
+ }
+ 
++/** How many claims belong to the period: those due by a day in it, VOID and DELETED claims left out. */
++export function periodClaimsCount(p: Period, claims: Claim[]): number {
++  return claims.filter((c) => c.status !== 'VOID' && c.status !== 'DELETED' && p.from <= c.dueBy && c.dueBy <= p.to).length;
++}
++
+ /** A period's due-total in cents: the sum of the people's figures for it (see personPeriodDueCents);
+  *  once closed, the total fixed when it was closed, which is that sum. */
+ export function periodDueCents(p: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined,
