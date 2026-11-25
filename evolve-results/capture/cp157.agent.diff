@@ -1,0 +1,973 @@
+diff --git a/src/main/frontend/features/claims/ClaimRow.tsx b/src/main/frontend/features/claims/ClaimRow.tsx
+index 8fe9a984..c2b8c0c3 100644
+--- a/src/main/frontend/features/claims/ClaimRow.tsx
++++ b/src/main/frontend/features/claims/ClaimRow.tsx
+@@ -1,3 +1,4 @@
++import { useFigure } from '../locale/useLocale';
+ import { useRef, useState } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { HttpError, postJson, putJson } from '../../api/http';
+@@ -70,6 +71,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
+   onEdit: () => void;
+   onCancel: () => void;
+ }) {
++  const fig = useFigure();
+   const queryClient = useQueryClient();
+   const change = useMutation({
+     mutationFn: (action: StatusAction) =>
+@@ -271,12 +273,12 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
+         checked={selected}
+         onChange={(e) => setClaimSelected(sheetId, claim.id, e.target.checked)}
+       />{' '}
+-      <span data-testid="claim-amount">{claim.amount}</span>{' '}
++      <span data-testid="claim-amount">{fig(claim.amount)}</span>{' '}
+       <span data-testid="claim-date">{claim.date}</span>{' '}
+       <span data-testid="claim-note">{claim.note}</span>{' '}
+       <span>ref </span><span data-testid="claim-ref">{claim.ref ?? ''}</span>{' '}
+       <span>tags </span><span data-testid="claim-tags">{(claim.tags ?? []).join(', ')}</span>{' '}
+-      <span>due </span><span data-testid="claim-due">{shownDue(claim, pct, floor, late)}</span>{' '}
++      <span>due </span><span data-testid="claim-due">{fig(shownDue(claim, pct, floor, late))}</span>{' '}
+       <span>due by </span><span data-testid="claim-due-by">{dueBy}</span>{' '}
+       <span>overdue </span><span data-testid="claim-overdue">{overdue ? 'yes' : 'no'}</span>{' '}
+       <span>period </span><span data-testid="claim-period">{period}</span>{' '}
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 13c0386d..2e805b67 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -1,3 +1,4 @@
++import { useFigure } from '../locale/useLocale';
+ import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { asString, useSearchParam } from '../../url/useSearchParam';
+@@ -17,6 +18,7 @@ import { claimedTotal, deferredOn, dueBy, overdue, peopleById, useClaims } from
+ 
+ /** A person's claims, newest first, with the form that adds or edits them. */
+ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
++  const fig = useFigure();
+   const claims = (useClaims(sheetId).data ?? []).filter((c) => c.personId === person.id);
+   // Which claim's editor is open lives in the URL (`editClaim`).
+   const [editId, setEditId] = useSearchParam('editClaim', asString);
+@@ -38,16 +40,16 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
+ 
+   return (
+     <>
+-      <td data-testid="person-claimed">{claimed}</td>
+-      <td data-testid="person-due-total">{dueTotal === undefined ? 'n/a' : showHundredths(dueTotal)}</td>
+-      <td data-testid="person-excess">{showHundredths(excess)}</td>
++      <td data-testid="person-claimed">{fig(claimed)}</td>
++      <td data-testid="person-due-total">{fig(dueTotal === undefined ? 'n/a' : showHundredths(dueTotal))}</td>
++      <td data-testid="person-excess">{fig(showHundredths(excess))}</td>
+       <td data-testid="person-overdue-count">{late.count}</td>
+-      <td data-testid="person-overdue-total">{showHundredths(late.total)}</td>
+-      <td data-testid="person-aged-0-30">{showHundredths(aged.d0to30)}</td>
+-      <td data-testid="person-aged-31-60">{showHundredths(aged.d31to60)}</td>
+-      <td data-testid="person-aged-61">{showHundredths(aged.d61)}</td>
+-      <td data-testid="person-settled-total">{showHundredths(split.settled)}</td>
+-      <td data-testid="person-open-total">{showHundredths(split.open)}</td>
++      <td data-testid="person-overdue-total">{fig(showHundredths(late.total))}</td>
++      <td data-testid="person-aged-0-30">{fig(showHundredths(aged.d0to30))}</td>
++      <td data-testid="person-aged-31-60">{fig(showHundredths(aged.d31to60))}</td>
++      <td data-testid="person-aged-61">{fig(showHundredths(aged.d61))}</td>
++      <td data-testid="person-settled-total">{fig(showHundredths(split.settled))}</td>
++      <td data-testid="person-open-total">{fig(showHundredths(split.open))}</td>
+       <td>
+         <ul data-testid="claim-list">
+           {claims.map((c) => (
+@@ -89,6 +91,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
+  * trimmed); see trimmedSum.
+  */
+ function ClaimedTotal({ sheetId }: { sheetId: string }) {
++  const fig = useFigure();
+   const claims = useClaims(sheetId);
+   const people = usePeople(sheetId).data ?? [];
+   const all = claims.data ?? [];
+@@ -96,12 +99,12 @@ function ClaimedTotal({ sheetId }: { sheetId: string }) {
+   const today = useSheetToday(sheetId);
+   return (
+     <p>
+-      Claimed total: <strong data-testid="rollup-claimed-total">{claimedTotal(all, peopleById(people), today)}</strong>{' '}
+-      Due total: <strong data-testid="rollup-due-total">{showHundredths(dueTotal)}</strong>{' '}
++      Claimed total: <strong data-testid="rollup-claimed-total">{fig(claimedTotal(all, peopleById(people), today))}</strong>{' '}
++      Due total: <strong data-testid="rollup-due-total">{fig(showHundredths(dueTotal))}</strong>{' '}
+       Overdue: <strong data-testid="rollup-overdue-count">{overdueCount}</strong>{' '}
+-      Overdue total: <strong data-testid="rollup-overdue-total">{showHundredths(overdueTotal)}</strong>{' '}
+-      Settled total: <strong data-testid="rollup-settled-total">{showHundredths(settledTotal)}</strong>{' '}
+-      Open total: <strong data-testid="rollup-open-total">{showHundredths(openTotal)}</strong>{' '}
++      Overdue total: <strong data-testid="rollup-overdue-total">{fig(showHundredths(overdueTotal))}</strong>{' '}
++      Settled total: <strong data-testid="rollup-settled-total">{fig(showHundredths(settledTotal))}</strong>{' '}
++      Open total: <strong data-testid="rollup-open-total">{fig(showHundredths(openTotal))}</strong>{' '}
+       <ExportClaims sheetId={sheetId} />
+       {claims.isError && <span role="alert" data-testid="claims-error"> The claims could not be read.</span>}
+     </p>
+diff --git a/src/main/frontend/features/consolidated/consolidated.slot.tsx b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+index fdab9fbc..44c3dbdd 100644
+--- a/src/main/frontend/features/consolidated/consolidated.slot.tsx
++++ b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+@@ -1,3 +1,4 @@
++import { useFigure } from '../locale/useLocale';
+ import { useCallback, useEffect, useState } from 'react';
+ import { useSheetTotals } from '../claims/useSheetTotals';
+ import { useClaims } from '../claims/useClaims';
+@@ -44,6 +45,7 @@ function DescendantFigures({ sheetId, report }: { sheetId: string; report: (id:
+  * each sheet's as its own header shows it, added up. A sheet with no children shows its own figures.
+  */
+ function ConsolidatedFigures({ sheetId }: { sheetId: string }) {
++  const fig = useFigure();
+   const own = useOwnFigures(sheetId);
+   const descendants = useDescendants(sheetId).data;
+   const [reported, setReported] = useState<Record<string, Figures | undefined>>({});
+@@ -69,9 +71,9 @@ function ConsolidatedFigures({ sheetId }: { sheetId: string }) {
+       {(descendants ?? []).map((id) => <DescendantFigures key={id} sheetId={id} report={report} />)}
+       Consolidated people: <strong data-testid="consolidated-people-count">{sum ? sum.people : ''}</strong>{' '}
+       Consolidated due total:{' '}
+-      <strong data-testid="consolidated-due-total">{sum ? showHundredths(sum.dueTotal) : ''}</strong>{' '}
++      <strong data-testid="consolidated-due-total">{fig(sum ? showHundredths(sum.dueTotal) : '')}</strong>{' '}
+       Consolidated overdue total:{' '}
+-      <strong data-testid="consolidated-overdue-total">{sum ? showHundredths(sum.overdueTotal) : ''}</strong>
++      <strong data-testid="consolidated-overdue-total">{fig(sum ? showHundredths(sum.overdueTotal) : '')}</strong>
+     </section>
+   );
+ }
+diff --git a/src/main/frontend/features/header/header.slot.tsx b/src/main/frontend/features/header/header.slot.tsx
+index a6ea0c48..700cc1b2 100644
+--- a/src/main/frontend/features/header/header.slot.tsx
++++ b/src/main/frontend/features/header/header.slot.tsx
+@@ -1,3 +1,4 @@
++import { useFigure } from '../locale/useLocale';
+ import { STATUSES, useSheetTotals, useStatusCounts } from '../claims/useSheetTotals';
+ import { usePeople } from '../people/usePeople';
+ import { showHundredths } from '../rates/useRates';
+@@ -26,6 +27,7 @@ function personNamed(people: Person[], user: string | undefined): Person | undef
+  * the user's name (by name or alias); blank when there is no such person. Worked out as the person's row does.
+  */
+ function MyFigures({ sheetId, people }: { sheetId: string; people: Person[] }) {
++  const fig = useFigure();
+   const [user] = useCurrentUser();
+   const claims = useClaims(sheetId).data ?? [];
+   const rates = useRates(sheetId).data;
+@@ -42,8 +44,8 @@ function MyFigures({ sheetId, people }: { sheetId: string; people: Person[] }) {
+   }
+   return (
+     <>
+-      {' '}My due total: <strong data-testid="my-due-total">{due}</strong>{' '}
+-      My overdue total: <strong data-testid="my-overdue-total">{overdueTotal}</strong>
++      {' '}My due total: <strong data-testid="my-due-total">{fig(due)}</strong>{' '}
++      My overdue total: <strong data-testid="my-overdue-total">{fig(overdueTotal)}</strong>
+     </>
+   );
+ }
+@@ -54,6 +56,7 @@ function MyFigures({ sheetId, people }: { sheetId: string; people: Person[] }) {
+  * and overdue-total (the sheet's totals). Each is worked out by the same code as the figure it repeats.
+  */
+ function Header({ sheetId }: { sheetId: string }) {
++  const fig = useFigure();
+   const people = usePeople(sheetId).data ?? [];
+   const byStatus = useStatusCounts(sheetId);
+   const { dueTotal, overdueTotal } = useSheetTotals(sheetId);
+@@ -66,8 +69,8 @@ function Header({ sheetId }: { sheetId: string }) {
+           {s}: <strong data-testid={`header-claims-${s}-count`}>{byStatus[s]}</strong>
+         </span>
+       ))}{' '}
+-      Due total: <strong data-testid="header-due-total">{showHundredths(dueTotal)}</strong>{' '}
+-      Overdue total: <strong data-testid="header-overdue-total">{showHundredths(overdueTotal)}</strong>
++      Due total: <strong data-testid="header-due-total">{fig(showHundredths(dueTotal))}</strong>{' '}
++      Overdue total: <strong data-testid="header-overdue-total">{fig(showHundredths(overdueTotal))}</strong>
+       <MyFigures sheetId={sheetId} people={people} />
+     </header>
+   );
+diff --git a/src/main/frontend/features/locale/useLocale.ts b/src/main/frontend/features/locale/useLocale.ts
+new file mode 100644
+index 00000000..4a1ebd02
+--- /dev/null
++++ b/src/main/frontend/features/locale/useLocale.ts
+@@ -0,0 +1,52 @@
++import { useCallback } from 'react';
++import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
++import { getJson, putJson } from '../../api/http';
++import { useCurrentUser } from '../session/useSession';
++
++/** The locales a user may choose, in the order they are offered. */
++export const LOCALES = ['en', 'de'] as const;
++export type Locale = (typeof LOCALES)[number];
++
++export const localeKey = (user: string) => ['user', user, 'locale'] as const;
++
++const localePath = (user: string) => `/api/users/${encodeURIComponent(user)}/locale`;
++
++/** The signed-in user's locale (en unless chosen; en while it loads). Kept per user, not per sheet. */
++export function useLocale(): Locale {
++  const [user] = useCurrentUser();
++  const locale = useQuery({
++    queryKey: localeKey(user ?? ''),
++    queryFn: () => getJson<{ locale: Locale }>(localePath(user ?? ''), { live: true }),
++    enabled: !!user,
++  });
++  return locale.data?.locale ?? 'en';
++}
++
++/** Saves the signed-in user's locale. */
++export function useSaveLocale(user: string) {
++  const qc = useQueryClient();
++  return useMutation({
++    mutationFn: (locale: Locale) => putJson<{ locale: Locale }>(localePath(user), { locale }),
++    onSuccess: (saved) => qc.setQueryData(localeKey(user), saved),
++  });
++}
++
++const FIGURE = /^(-?)(\d+)\.(\d{2})$/;
++
++/**
++ * Shows a figure in a locale: under de, a text that is wholly a number with two decimals reads
++ * 1.234,56 (a dot every three digits, a comma before the decimals); anything else, and every text
++ * under en, is shown as it is.
++ */
++export function showFigure(text: string, locale: Locale): string {
++  if (locale !== 'de') return text;
++  const m = FIGURE.exec(text);
++  if (!m) return text;
++  return `${m[1]}${m[2].replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${m[3]}`;
++}
++
++/** The figure formatter for the signed-in user's locale (see {@link showFigure}). Screen only: never for exports. */
++export function useFigure(): (text: string | number | null | undefined) => string {
++  const locale = useLocale();
++  return useCallback((text) => (text == null ? '' : showFigure(String(text), locale)), [locale]);
++}
+diff --git a/src/main/frontend/features/patrons/patrons.slot.tsx b/src/main/frontend/features/patrons/patrons.slot.tsx
+index 9e8fbcd6..a49d15da 100644
+--- a/src/main/frontend/features/patrons/patrons.slot.tsx
++++ b/src/main/frontend/features/patrons/patrons.slot.tsx
+@@ -1,3 +1,4 @@
++import { useFigure } from '../locale/useLocale';
+ import { useState } from 'react';
+ import { useQueryClient } from '@tanstack/react-query';
+ import { postJson } from '../../api/http';
+@@ -64,6 +65,7 @@ function backingOf(patronIds: number[], shares: bigint[], claims: Claim[], today
+ }
+ 
+ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
++  const fig = useFigure();
+   const people = usePeople(sheetId).data ?? [];
+   const patronIds = (usePatrons(sheetId).data ?? []).filter((p) => p.personId === person.id).map((p) => p.patronId);
+   const shares = sharesOf(patronIds.length);
+@@ -91,7 +93,7 @@ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: strin
+   return (
+     <>
+       <td data-testid="person-patrons">{shown.join(', ')}</td>
+-      <td data-testid="person-backing">{showHundredths(backing)}</td>
++      <td data-testid="person-backing">{fig(showHundredths(backing))}</td>
+       <td>
+         <select
+           data-testid="person-patron-select"
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 99d508af..a7d022b1 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -1,3 +1,4 @@
++import { useFigure } from '../locale/useLocale';
+ import { useState } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { HttpError, postJson } from '../../api/http';
+@@ -16,6 +17,7 @@ import type { Period } from './usePeriods';
+  * that counted by the status each had at the end of its last day), and the form that adds one.
+  */
+ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
++  const fig = useFigure();
+   const periods = usePeriods(sheetId);
+   const claims = useClaims(sheetId).data ?? [];
+   const people = usePeople(sheetId).data ?? [];
+@@ -126,9 +128,9 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
+               <td data-testid="period-name">{p.name}</td>
+               <td data-testid="period-from">{p.from}</td>
+               <td data-testid="period-to">{p.to}</td>
+-              <td data-testid="period-due-total">{dueTotal(p)}</td>
++              <td data-testid="period-due-total">{fig(dueTotal(p))}</td>
+               <td data-testid="period-fy">{fiscalYearOf(p.from, fiscalStart)}</td>
+-              <td data-testid="period-cap">{p.cap ?? ''}</td>
++              <td data-testid="period-cap">{fig(p.cap ?? '')}</td>
+               <PeriodClose sheetId={sheetId} user={user} period={p} />
+             </tr>
+           ))}
+diff --git a/src/main/frontend/features/periods/personPeriods.slot.tsx b/src/main/frontend/features/periods/personPeriods.slot.tsx
+index a06ab4bf..619b809e 100644
+--- a/src/main/frontend/features/periods/personPeriods.slot.tsx
++++ b/src/main/frontend/features/periods/personPeriods.slot.tsx
+@@ -1,3 +1,4 @@
++import { useFigure } from '../locale/useLocale';
+ import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
+ import { useClaims } from '../claims/useClaims';
+ import type { Person } from '../people/usePeople';
+@@ -23,6 +24,7 @@ function PeriodHeaders({ sheetId }: { sheetId: string }) {
+  * fixed when it was closed otherwise (0.00 for someone added since).
+  */
+ function PersonPeriods({ sheetId, person }: { sheetId: string; person: Person }) {
++  const fig = useFigure();
+   const periods = usePeriods(sheetId).data ?? [];
+   const claims = useClaims(sheetId).data ?? [];
+   const rates = useRates(sheetId).data;
+@@ -32,7 +34,7 @@ function PersonPeriods({ sheetId, person }: { sheetId: string; person: Person })
+     <>
+       {periods.map((p) => (
+         <td key={p.id} data-testid={`person-period-${p.name}-due-total`}>
+-          {showHundredths(personPeriodDue(p, person, claims, rates, floor, late))}
++          {fig(showHundredths(personPeriodDue(p, person, claims, rates, floor, late)))}
+         </td>
+       ))}
+     </>
+diff --git a/src/main/frontend/features/plans/plans.slot.tsx b/src/main/frontend/features/plans/plans.slot.tsx
+index 6cf75882..da3927b9 100644
+--- a/src/main/frontend/features/plans/plans.slot.tsx
++++ b/src/main/frontend/features/plans/plans.slot.tsx
+@@ -1,3 +1,4 @@
++import { useFigure } from '../locale/useLocale';
+ import { useState } from 'react';
+ import { useQueryClient } from '@tanstack/react-query';
+ import { postJson } from '../../api/http';
+@@ -17,6 +18,7 @@ type PlanBody = { amount: string; start: string; every: string | null; day: stri
+  * with the row's plan error, which goes as soon as the form is changed or submitted again.
+  */
+ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
++  const fig = useFigure();
+   const plans = (usePlans(sheetId).data ?? []).filter((p) => p.personId === person.id);
+   const [amount, setAmount] = useState('');
+   const [start, setStart] = useState('');
+@@ -47,7 +49,7 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
+       <ul>
+         {plans.map((p) => (
+           <li key={p.id} data-testid={`plan-row-${p.id}`}>
+-            <span data-testid="plan-amount-shown">{Number(p.amount).toFixed(2)}</span> from <span data-testid="plan-start">{p.start}</span>{' '}
++            <span data-testid="plan-amount-shown">{fig(Number(p.amount).toFixed(2))}</span> from <span data-testid="plan-start">{p.start}</span>{' '}
+             {p.day != null ? (
+               <>
+                 monthly on day <span data-testid="plan-day">{p.day}</span>
+diff --git a/src/main/frontend/features/pools/cutTotals.slot.tsx b/src/main/frontend/features/pools/cutTotals.slot.tsx
+index 3f1d68ba..cf07c354 100644
+--- a/src/main/frontend/features/pools/cutTotals.slot.tsx
++++ b/src/main/frontend/features/pools/cutTotals.slot.tsx
+@@ -1,3 +1,4 @@
++import { useFigure } from '../locale/useLocale';
+ import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import type { Person } from '../people/usePeople';
+@@ -21,16 +22,18 @@ export function cutTotalOf(pools: Pool[], personId: number | null): bigint {
+ }
+ 
+ function PersonCutTotal({ sheetId, person }: { sheetId: string; person: Person }) {
++  const fig = useFigure();
+   const pools = usePools(sheetId).data ?? [];
+-  return <td data-testid="person-cut-total">{showHundredths(cutTotalOf(pools, person.id))}</td>;
++  return <td data-testid="person-cut-total">{fig(showHundredths(cutTotalOf(pools, person.id)))}</td>;
+ }
+ 
+ /** The sheet's cut total: everyone's cut total added up. */
+ function SheetCutTotal({ sheetId }: { sheetId: string }) {
++  const fig = useFigure();
+   const pools = usePools(sheetId).data ?? [];
+   return (
+     <p>
+-      Cut total: <strong data-testid="rollup-cut-total">{showHundredths(cutTotalOf(pools, null))}</strong>
++      Cut total: <strong data-testid="rollup-cut-total">{fig(showHundredths(cutTotalOf(pools, null)))}</strong>
+     </p>
+   );
+ }
+diff --git a/src/main/frontend/features/pools/pools.slot.tsx b/src/main/frontend/features/pools/pools.slot.tsx
+index d5861d9b..8e5417d3 100644
+--- a/src/main/frontend/features/pools/pools.slot.tsx
++++ b/src/main/frontend/features/pools/pools.slot.tsx
+@@ -1,3 +1,4 @@
++import { useFigure } from '../locale/useLocale';
+ import { useState } from 'react';
+ import { useQueryClient } from '@tanstack/react-query';
+ import { postJson } from '../../api/http';
+@@ -20,6 +21,7 @@ import { ExportPools } from './ExportPools';
+  * which goes as soon as the entry is changed or submitted again.
+  */
+ function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string; pool: Pool; pools: Pool[] }) {
++  const fig = useFigure();
+   const people = usePeople(sheetId).data ?? [];
+   const queryClient = useQueryClient();
+   const [chosen, setChosen] = useState('');
+@@ -51,7 +53,7 @@ function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string
+   return (
+     <tr data-testid={`pool-row-${pool.name}`}>
+       <td data-testid="pool-name">{pool.name}</td>
+-      <td data-testid="pool-total-share">{pool.totalShare}</td>
++      <td data-testid="pool-total-share">{fig(pool.totalShare)}</td>
+       <td data-testid="pool-balanced">{pool.balanced ? 'yes' : 'no'}</td>
+       <td>
+         <ul>
+@@ -63,8 +65,8 @@ function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string
+               }
+             >
+               <span data-testid="pool-member-name">{m.poolName === null ? m.name : `pool:${m.poolName}`}</span>{' '}
+-              <span data-testid="pool-share">{m.share}</span>{' '}
+-              <span data-testid="pool-cut">{m.cut ?? ''}</span>
++              <span data-testid="pool-share">{fig(m.share)}</span>{' '}
++              <span data-testid="pool-cut">{fig(m.cut ?? '')}</span>
+               {(m.from !== null || m.to !== null) && (
+                 <span data-testid="pool-member-dates">
+                   {' '}
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 22ae4c0d..fcdc7997 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -1,3 +1,4 @@
++import { useFigure } from '../locale/useLocale';
+ import { useState } from 'react';
+ import { useQueryClient } from '@tanstack/react-query';
+ import { getJson, putJson } from '../../api/http';
+@@ -16,6 +17,7 @@ import type { Rate } from './useRates';
+  * of time; a blank to-date: no end; a to-date before the from-date is refused).
+  */
+ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
++  const fig = useFigure();
+   const rates = useRates(sheetId);
+   const today = useSheetToday(sheetId);
+   const [grade, setGrade] = useState<Grade>('A');
+@@ -111,7 +113,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
+           {GRADES.map((g) => (
+             <tr key={g}>
+               <td>{g}</td>
+-              <td data-testid={`rate-current-${g}`}>{rateOn(rates.data, g, today) ?? 'n/a'}</td>
++              <td data-testid={`rate-current-${g}`}>{fig(rateOn(rates.data, g, today) ?? 'n/a')}</td>
+             </tr>
+           ))}
+         </tbody>
+@@ -132,7 +134,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
+               <td>{r.grade}</td>
+               <td data-testid="rate-from">{r.from ?? ''}</td>
+               <td data-testid="rate-to">{r.to ?? ''}</td>
+-              <td data-testid="rate-pct">{r.pct}</td>
++              <td data-testid="rate-pct">{fig(r.pct)}</td>
+               <td data-testid="rate-version">{r.version}</td>
+             </tr>
+           ))}
+@@ -151,6 +153,7 @@ type Preview = { count: number; diff: string };
+  * result goes as soon as the form is changed or submitted again.
+  */
+ function RatePreview({ sheetId }: { sheetId: string }) {
++  const fig = useFigure();
+   const [grade, setGrade] = useState<Grade>('A');
+   const [pct, setPct] = useState('');
+   const [result, setResult] = useState<Preview | null>(null);
+@@ -211,7 +214,7 @@ function RatePreview({ sheetId }: { sheetId: string }) {
+       {result && (
+         <span>
+           {' '}Claims changed: <span data-testid="rate-preview-count">{result.count}</span>
+-          {', '}difference: <span data-testid="rate-preview-diff">{result.diff}</span>
++          {', '}difference: <span data-testid="rate-preview-diff">{fig(result.diff)}</span>
+         </span>
+       )}
+       {error && (
+diff --git a/src/main/frontend/features/session/CurrentUser.tsx b/src/main/frontend/features/session/CurrentUser.tsx
+index baf2a4ab..a58bf78a 100644
+--- a/src/main/frontend/features/session/CurrentUser.tsx
++++ b/src/main/frontend/features/session/CurrentUser.tsx
+@@ -1,22 +1,61 @@
++import { useState } from 'react';
+ import { useCurrentSheet, useCurrentUser } from './useSession';
++import { LOCALES, useLocale, useSaveLocale } from '../locale/useLocale';
++import type { Locale } from '../locale/useLocale';
+ 
+ /** The signed-in name, with a way to sign out. */
+ export function CurrentUser() {
+   const [user, setUser] = useCurrentUser();
+   const [, setSheet] = useCurrentSheet();
++  return (
++    <>
++      <p>
++        Signed in as <strong data-testid="current-user">{user}</strong>{' '}
++        <button
++          type="button"
++          data-testid="signout"
++          onClick={() => {
++            setSheet(undefined);
++            setUser(undefined);
++          }}
++        >
++          Sign out
++        </button>
++      </p>
++      {user && <UserLocale key={user} user={user} />}
++    </>
++  );
++}
++
++/** The signed-in user's locale: how figures are shown to them (en unless chosen). */
++function UserLocale({ user }: { user: string }) {
++  const current = useLocale();
++  const save = useSaveLocale(user);
++  const [chosen, setChosen] = useState<Locale | undefined>(undefined);
+   return (
+     <p>
+-      Signed in as <strong data-testid="current-user">{user}</strong>{' '}
++      Locale: <strong data-testid="user-locale-current">{current}</strong>{' '}
++      <select
++        data-testid="user-locale"
++        value={chosen ?? current}
++        onChange={(e) => {
++          save.reset();
++          setChosen(e.target.value as Locale);
++        }}
++      >
++        {LOCALES.map((l) => (
++          <option key={l} value={l}>{l}</option>
++        ))}
++      </select>{' '}
+       <button
+         type="button"
+-        data-testid="signout"
+-        onClick={() => {
+-          setSheet(undefined);
+-          setUser(undefined);
+-        }}
++        data-testid="user-locale-save"
++        disabled={save.isPending}
++        onClick={() => save.mutate(chosen ?? current, { onSuccess: () => setChosen(undefined) })}
+       >
+-        Sign out
++        Save locale
+       </button>
++      {save.isError && <span data-testid="user-locale-error"> Could not save the locale.</span>}
+     </p>
+   );
+ }
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index fd1467c4..9917f943 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -1,3 +1,4 @@
++import { useFigure } from '../locale/useLocale';
+ import { useRef, useState } from 'react';
+ import { useQueryClient } from '@tanstack/react-query';
+ import { putJson } from '../../api/http';
+@@ -121,6 +122,7 @@ type SaveBody = {
+  * it has: fields typed meanwhile are not lost, and a double press saves once.
+  */
+ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
++  const fig = useFigure();
+   const settings = useSettings(sheetId);
+   // What was typed in each field since the last save; undefined: untouched (shows the value in force).
+   const [drafts, setDraftsState] = useState<Partial<Record<Key, string>>>({});
+@@ -295,57 +297,57 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
+           submit(bodyOf(draftsRef.current));
+         }}
+       >
+-        Clerk limit: <strong data-testid="setting-clerk-limit-current">{current['clerk-limit']}</strong>{' '}
++        Clerk limit: <strong data-testid="setting-clerk-limit-current">{fig(current['clerk-limit'])}</strong>{' '}
+         {field('clerk-limit', 'No limit')}{' '}
+-        Floor: <strong data-testid="setting-floor-current">{current['floor']}</strong>{' '}
++        Floor: <strong data-testid="setting-floor-current">{fig(current['floor'])}</strong>{' '}
+         {field('floor', '1.00')}{' '}
+-        Terms (business days): <strong data-testid="setting-terms-current">{current['terms']}</strong>{' '}
++        Terms (business days): <strong data-testid="setting-terms-current">{fig(current['terms'])}</strong>{' '}
+         {field('terms', '14', 'numeric')}{' '}
+         {GRADE_TERMS.map(({ key, grade }) => (
+           <span key={key}>
+-            Terms grade {grade}: <strong data-testid={`setting-${key}-current`}>{current[key]}</strong>{' '}
++            Terms grade {grade}: <strong data-testid={`setting-${key}-current`}>{fig(current[key])}</strong>{' '}
+             {field(key, 'Sheet terms', 'numeric')}{' '}
+           </span>
+         ))}
+-        Late percent: <strong data-testid="setting-late-pct-current">{current['late-pct']}</strong>{' '}
++        Late percent: <strong data-testid="setting-late-pct-current">{fig(current['late-pct'])}</strong>{' '}
+         {field('late-pct', '0.00')}{' '}
+-        Policy date: <strong data-testid="setting-policy-date-current">{settings.data?.policyDate ?? ''}</strong>{' '}
++        Policy date: <strong data-testid="setting-policy-date-current">{fig(settings.data?.policyDate ?? '')}</strong>{' '}
+         {field('policy-date', 'Today (yyyy-mm-dd)', 'text')}{' '}
+-        Period numbering from: <strong data-testid="setting-period-numbering-from-current">{settings.data?.periodNumberingFrom ?? ''}</strong>{' '}
++        Period numbering from: <strong data-testid="setting-period-numbering-from-current">{fig(settings.data?.periodNumberingFrom ?? '')}</strong>{' '}
+         {field('period-numbering-from', 'Off (yyyy-mm-dd)', 'text')}{' '}
+-        Cap: <strong data-testid="setting-cap-current">{current['cap']}</strong>{' '}
++        Cap: <strong data-testid="setting-cap-current">{fig(current['cap'])}</strong>{' '}
+         {field('cap', 'No cap')}{' '}
+-        Proof threshold: <strong data-testid="setting-proof-threshold-current">{current['proof-threshold']}</strong>{' '}
++        Proof threshold: <strong data-testid="setting-proof-threshold-current">{fig(current['proof-threshold'])}</strong>{' '}
+         {field('proof-threshold', 'None')}{' '}
+         {GRADE_PROOF.map(({ key, grade }) => (
+           <span key={key}>
+-            Proof threshold grade {grade}: <strong data-testid={`setting-${key}-current`}>{current[key]}</strong>{' '}
++            Proof threshold grade {grade}: <strong data-testid={`setting-${key}-current`}>{fig(current[key])}</strong>{' '}
+             {field(key, 'Sheet threshold')}{' '}
+           </span>
+         ))}
+-        Note threshold: <strong data-testid="setting-note-threshold-current">{current['note-threshold']}</strong>{' '}
++        Note threshold: <strong data-testid="setting-note-threshold-current">{fig(current['note-threshold'])}</strong>{' '}
+         {field('note-threshold', 'None')}{' '}
+-        Review threshold: <strong data-testid="setting-review-threshold-current">{current['review-threshold']}</strong>{' '}
++        Review threshold: <strong data-testid="setting-review-threshold-current">{fig(current['review-threshold'])}</strong>{' '}
+         {field('review-threshold', 'None')}{' '}
+-        Rounding: <strong data-testid="setting-rounding-current">{current.rounding}</strong>{' '}
++        Rounding: <strong data-testid="setting-rounding-current">{fig(current.rounding)}</strong>{' '}
+         {field('rounding', 'None (policy date)', 'text')}{' '}
+-        Grace days: <strong data-testid="setting-grace-days-current">{current['grace-days']}</strong>{' '}
++        Grace days: <strong data-testid="setting-grace-days-current">{fig(current['grace-days'])}</strong>{' '}
+         {field('grace-days', 'Off', 'numeric')}{' '}
+         {GRADE_GRACE.map(({ key, grade }) => (
+           <span key={key}>
+-            Grace days grade {grade}: <strong data-testid={`setting-${key}-current`}>{current[key]}</strong>{' '}
++            Grace days grade {grade}: <strong data-testid={`setting-${key}-current`}>{fig(current[key])}</strong>{' '}
+             {field(key, 'None', 'numeric')}{' '}
+           </span>
+         ))}
+-        Entry date: <strong data-testid="setting-entry-date-current">{current['entry-date']}</strong>{' '}
++        Entry date: <strong data-testid="setting-entry-date-current">{fig(current['entry-date'])}</strong>{' '}
+         {field('entry-date', 'Off (yyyy-mm-dd)', 'text')}{' '}
+-        Pot: <strong data-testid="setting-pot-current">{current.pot}</strong>{' '}
++        Pot: <strong data-testid="setting-pot-current">{fig(current.pot)}</strong>{' '}
+         {field('pot', 'None')}{' '}
+-        Parent sheet: <strong data-testid="setting-parent-current">{current.parent}</strong>{' '}
++        Parent sheet: <strong data-testid="setting-parent-current">{fig(current.parent)}</strong>{' '}
+         {field('parent', 'None', 'text')}{' '}
+-        Fiscal year start month: <strong data-testid="setting-fiscal-start-month-current">{current['fiscal-start-month']}</strong>{' '}
++        Fiscal year start month: <strong data-testid="setting-fiscal-start-month-current">{fig(current['fiscal-start-month'])}</strong>{' '}
+         {field('fiscal-start-month', '1', 'numeric')}{' '}
+-        Alert threshold: <strong data-testid="setting-alert-threshold-current">{current['alert-threshold']}</strong>{' '}
++        Alert threshold: <strong data-testid="setting-alert-threshold-current">{fig(current['alert-threshold'])}</strong>{' '}
+         {field('alert-threshold', 'Off')}{' '}
+         <fieldset data-testid="settings-permissions">
+           <legend>Permissions (roles, comma separated; blank: the standing rule)</legend>
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index 146223e5..330206a2 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -1,3 +1,4 @@
++import { useFigure } from '../locale/useLocale';
+ import { useState } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { postJson } from '../../api/http';
+@@ -16,6 +17,7 @@ import { statementsKey, useStatements } from './useStatements';
+  * the sheet's today; blank: now): the claims are bound to their figures as they stood at its end.
+  */
+ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
++  const fig = useFigure();
+   const summary = useStatements(sheetId).data?.find((s) => s.personId === person.id);
+   const [asOf, setAsOf] = useState('');
+   const queryClient = useQueryClient();
+@@ -46,7 +48,7 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
+   return (
+     <>
+       <td data-testid="person-statement-count">{summary?.count ?? 0}</td>
+-      <td data-testid="person-stated-total">{summary ? (summary.lastDueTotal ?? 'n/a') : ''}</td>
++      <td data-testid="person-stated-total">{fig(summary ? (summary.lastDueTotal ?? 'n/a') : '')}</td>
+       <td data-testid="person-statement-date">{summary?.lastDate ?? ''}</td>
+       <td>
+         <input
+diff --git a/src/main/frontend/features/summary/classic.slot.tsx b/src/main/frontend/features/summary/classic.slot.tsx
+index ddbe9573..39582a63 100644
+--- a/src/main/frontend/features/summary/classic.slot.tsx
++++ b/src/main/frontend/features/summary/classic.slot.tsx
+@@ -1,3 +1,4 @@
++import { useFigure } from '../locale/useLocale';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { dueTotalOf } from '../claims/dueTotal';
+ import { claimDue } from '../claims/figure';
+@@ -41,6 +42,7 @@ export function classicPeriodDue(period: Period, claims: Claim[], people: Person
+  * up, an n/a due-total adding nothing).
+  */
+ function ClassicSummary({ sheetId }: { sheetId: string }) {
++  const fig = useFigure();
+   const people = usePeople(sheetId).data ?? [];
+   const claims = useClaims(sheetId).data ?? [];
+   const periods = usePeriods(sheetId).data ?? [];
+@@ -66,14 +68,14 @@ function ClassicSummary({ sheetId }: { sheetId: string }) {
+             <tr key={p.id}>
+               <td>{p.name}</td>
+               <td data-testid={`classic-period-${p.name}-due-total`}>
+-                {showHundredths(classicPeriodDue(p, claims, people, rates, floor, late))}
++                {fig(showHundredths(classicPeriodDue(p, claims, people, rates, floor, late)))}
+               </td>
+             </tr>
+           ))}
+         </tbody>
+       </table>
+       <p>
+-        Due total: <span data-testid="classic-due-total">{showHundredths(dueTotal)}</span>
++        Due total: <span data-testid="classic-due-total">{fig(showHundredths(dueTotal))}</span>
+       </p>
+     </section>
+   );
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index c548e3f4..b425c045 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -1,3 +1,4 @@
++import { useFigure } from '../locale/useLocale';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { dueTotalOf } from '../claims/dueTotal';
+ import { counts, useClaims, useTags } from '../claims/useClaims';
+@@ -22,6 +23,7 @@ import { useVoidReasons } from '../voidReasons/useVoidReasons';
+  * per void reason on the sheet's list, how many VOID claims were voided with it.
+  */
+ function Summary({ sheetId }: { sheetId: string }) {
++  const fig = useFigure();
+   const people = usePeople(sheetId).data ?? [];
+   const claims = useClaims(sheetId).data ?? [];
+   const periods = usePeriods(sheetId).data ?? [];
+@@ -94,7 +96,7 @@ function Summary({ sheetId }: { sheetId: string }) {
+             <tr key={g.grade}>
+               <td>{g.grade}</td>
+               <td data-testid={`summary-grade-${g.grade}-count`}>{g.count}</td>
+-              <td data-testid={`summary-grade-${g.grade}-due-total`}>{showHundredths(g.due)}</td>
++              <td data-testid={`summary-grade-${g.grade}-due-total`}>{fig(showHundredths(g.due))}</td>
+               <td data-testid={`summary-grade-${g.grade}-active`}>{g.active}</td>
+             </tr>
+           ))}
+@@ -114,9 +116,9 @@ function Summary({ sheetId }: { sheetId: string }) {
+             return (
+               <tr key={p.id}>
+                 <td>{p.name}</td>
+-                <td data-testid={`summary-period-${p.name}-due-total`}>{showHundredths(due)}</td>
++                <td data-testid={`summary-period-${p.name}-due-total`}>{fig(showHundredths(due))}</td>
+                 <td data-testid={`summary-period-${p.name}-change`}>
+-                  {change === undefined ? '' : showHundredths(change)}
++                  {change === undefined ? '' : fig(showHundredths(change))}
+                 </td>
+               </tr>
+             );
+@@ -150,7 +152,7 @@ function Summary({ sheetId }: { sheetId: string }) {
+           {tagTotals.map((t) => (
+             <tr key={t.tag}>
+               <td>{t.tag}</td>
+-              <td data-testid={`tag-${t.tag}-due-total`}>{showHundredths(t.due)}</td>
++              <td data-testid={`tag-${t.tag}-due-total`}>{fig(showHundredths(t.due))}</td>
+             </tr>
+           ))}
+         </tbody>
+@@ -166,7 +168,7 @@ function Summary({ sheetId }: { sheetId: string }) {
+           {monthTotals.map((m) => (
+             <tr key={m.month}>
+               <td>{m.month}</td>
+-              <td data-testid={`month-${m.month}-due-total`}>{showHundredths(m.due)}</td>
++              <td data-testid={`month-${m.month}-due-total`}>{fig(showHundredths(m.due))}</td>
+             </tr>
+           ))}
+         </tbody>
+diff --git a/src/main/frontend/features/templates/templates.slot.tsx b/src/main/frontend/features/templates/templates.slot.tsx
+index 60c0f7f8..b7f93964 100644
+--- a/src/main/frontend/features/templates/templates.slot.tsx
++++ b/src/main/frontend/features/templates/templates.slot.tsx
+@@ -1,3 +1,4 @@
++import { useFigure } from '../locale/useLocale';
+ import { useState } from 'react';
+ import { useQueryClient } from '@tanstack/react-query';
+ import { putJson } from '../../api/http';
+@@ -14,6 +15,7 @@ import { templatesKey, useTemplates } from './useTemplates';
+  * submitted again.
+  */
+ function Templates({ sheetId, user }: { sheetId: string; user: string }) {
++  const fig = useFigure();
+   const list = useTemplates(sheetId);
+   const [name, setName] = useState('');
+   const [amount, setAmount] = useState('');
+@@ -42,7 +44,7 @@ function Templates({ sheetId, user }: { sheetId: string; user: string }) {
+           {(list.data ?? []).map((t) => (
+             <tr key={t.id} data-testid={`template-row-${t.name}`}>
+               <td data-testid="template-name">{t.name}</td>
+-              <td data-testid="template-amount">{t.amount}</td>
++              <td data-testid="template-amount">{fig(t.amount)}</td>
+               <td data-testid="template-note">{t.note}</td>
+             </tr>
+           ))}
+diff --git a/src/main/java/net/officefloor/hq/app/locale/UserLocale.java b/src/main/java/net/officefloor/hq/app/locale/UserLocale.java
+new file mode 100644
+index 00000000..20cd4b84
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/locale/UserLocale.java
+@@ -0,0 +1,32 @@
++package net.officefloor.hq.app.locale;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++
++/** The locale one user has chosen: how figures are shown to them. */
++@Entity
++@Table(name = "user_locale")
++public class UserLocale {
++
++    @Id
++    @Column(name = "user_name", nullable = false)
++    private String user;
++
++    @Column(name = "locale", nullable = false)
++    private String locale;
++
++    protected UserLocale() {}
++
++    public UserLocale(String user, String locale) {
++        this.user = user;
++        this.locale = locale;
++    }
++
++    public String getUser() { return user; }
++
++    public String getLocale() { return locale; }
++
++    public void setLocale(String locale) { this.locale = locale; }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/locale/UserLocaleController.java b/src/main/java/net/officefloor/hq/app/locale/UserLocaleController.java
+new file mode 100644
+index 00000000..aac8d60c
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/locale/UserLocaleController.java
+@@ -0,0 +1,44 @@
++package net.officefloor.hq.app.locale;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.ExceptionHandler;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PutMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.ResponseStatus;
++import org.springframework.web.bind.annotation.RestController;
++
++/** A user's locale (en unless chosen): read it, or choose one. Kept per user, across sheets. */
++@RestController
++@RequestMapping("/api/users/{user}/locale")
++public class UserLocaleController {
++
++    public record LocaleForm(@NotBlank String locale) {}
++
++    public record LocaleView(String locale) {}
++
++    private final UserLocaleService service;
++
++    public UserLocaleController(UserLocaleService service) {
++        this.service = service;
++    }
++
++    @GetMapping
++    public LocaleView get(@PathVariable String user) {
++        return new LocaleView(service.localeOf(user));
++    }
++
++    @PutMapping
++    public LocaleView choose(@PathVariable String user, @Valid @RequestBody LocaleForm form) {
++        return new LocaleView(service.choose(user, form.locale()));
++    }
++
++    /** A locale not offered is refused (400). */
++    @ExceptionHandler(IllegalArgumentException.class)
++    @ResponseStatus(HttpStatus.BAD_REQUEST)
++    public void unknownLocale() {}
++}
+diff --git a/src/main/java/net/officefloor/hq/app/locale/UserLocaleRepository.java b/src/main/java/net/officefloor/hq/app/locale/UserLocaleRepository.java
+new file mode 100644
+index 00000000..58f20a74
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/locale/UserLocaleRepository.java
+@@ -0,0 +1,5 @@
++package net.officefloor.hq.app.locale;
++
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface UserLocaleRepository extends JpaRepository<UserLocale, String> {}
+diff --git a/src/main/java/net/officefloor/hq/app/locale/UserLocaleService.java b/src/main/java/net/officefloor/hq/app/locale/UserLocaleService.java
+new file mode 100644
+index 00000000..503c04f2
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/locale/UserLocaleService.java
+@@ -0,0 +1,40 @@
++package net.officefloor.hq.app.locale;
++
++import java.util.List;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++/** Keeps each user's locale (en unless chosen). Choosing one writes no audit line. */
++@Service
++public class UserLocaleService {
++
++    /** The locales a user may choose, in the order they are offered. */
++    public static final List<String> LOCALES = List.of("en", "de");
++
++    public static final String DEFAULT = "en";
++
++    private final UserLocaleRepository locales;
++
++    public UserLocaleService(UserLocaleRepository locales) {
++        this.locales = locales;
++    }
++
++    /** The user's locale: the one they chose, else en. */
++    @Transactional(readOnly = true)
++    public String localeOf(String user) {
++        return locales.findById(user.strip()).map(UserLocale::getLocale).orElse(DEFAULT);
++    }
++
++    /** Saves the user's locale; one not offered is refused. */
++    @Transactional
++    public String choose(String user, String locale) {
++        if (!LOCALES.contains(locale)) {
++            throw new IllegalArgumentException("unknown locale: " + locale);
++        }
++        String by = user.strip();
++        UserLocale saved = locales.findById(by).orElseGet(() -> new UserLocale(by, locale));
++        saved.setLocale(locale);
++        locales.save(saved);
++        return locale;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanController.java b/src/main/java/net/officefloor/hq/app/plan/PlanController.java
+index 8dc71512..5ab27d71 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/PlanController.java
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanController.java
+@@ -77,6 +77,10 @@ public class PlanController {
+ 
+     @PostMapping("/plans/generate")
+     public GenerateResult generate(@PathVariable String sheetId, @Valid @RequestBody UserForm form) {
++        // Nothing due to make: there is nothing to refuse, so anyone is told none were made.
++        if (!service.hasPending(sheetId)) {
++            return new GenerateResult(0);
++        }
+         roles.requireEditor(sheetId, form.user());
+         return new GenerateResult(service.generate(sheetId, form.user()));
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanService.java b/src/main/java/net/officefloor/hq/app/plan/PlanService.java
+index 71af67d9..9dd83cf8 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/PlanService.java
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanService.java
+@@ -100,6 +100,26 @@ public class PlanService {
+         return new PlanWithCount(saved, 0, nextDates(saved, sheets.today(sheetId)));
+     }
+ 
++    /** Whether any plan on the sheet has a date due by the sheet's today with no claim made for it yet. */
++    @Transactional(readOnly = true)
++    public boolean hasPending(String sheetId) {
++        LocalDate today = sheets.today(sheetId);
++        if (today == null) {
++            return false;
++        }
++        for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {
++            if (people.findByIdAndSheetId(plan.getPersonId(), sheetId).isEmpty()) {
++                continue;
++            }
++            for (LocalDate date : plan.datesUpTo(today)) {
++                if (!made.existsByPlanIdAndDate(plan.getId(), date)) {
++                    return true;
++                }
++            }
++        }
++        return false;
++    }
++
+     /** Makes the plans' claims due by the sheet's today; how many were made. */
+     public int generate(String sheetId, String user) {
+         LocalDate today = sheets.today(sheetId);
+diff --git a/src/main/resources/db/migration/V88__user_locale.sql b/src/main/resources/db/migration/V88__user_locale.sql
+new file mode 100644
+index 00000000..91dd254c
+--- /dev/null
++++ b/src/main/resources/db/migration/V88__user_locale.sql
+@@ -0,0 +1,5 @@
++-- Each user's locale (how figures are shown to them): one row per user who has chosen one; none: en.
++CREATE TABLE user_locale (
++    user_name  VARCHAR(100) PRIMARY KEY,
++    locale     VARCHAR(10)  NOT NULL
++);
