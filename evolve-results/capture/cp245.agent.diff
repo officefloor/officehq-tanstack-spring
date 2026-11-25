@@ -1,0 +1,288 @@
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index d2d813df..f0a3a38a 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -5,7 +5,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
+ import { useSubmitOnce } from '../../api/once';
+ import { useCurrentUser } from '../session/session';
+ import { sheetKey, useSheetToday } from '../sheet/sheet';
+-import { importRates, ownRates, previewRate, rateOn, ratesKey, setRate, useRates } from './rates';
++import { importRates, ownRates, previewRate, rateOn, ratesKey, setRate, useRates, withdrawRate } from './rates';
+ import { useSheetGrades } from '../grades/grades';
+ 
+ type RateInput = { grade: string; pct: string; from: string; to: string };
+@@ -37,6 +37,15 @@ function Rates({ sheetId }: { sheetId: string }) {
+     },
+   });
+ 
++  // A steward withdraws a rate's newest version (a button on its row); anyone else is refused, the
++  // refusal shown as the rate form's error until the form changes or the next rate action.
++  const withdraw = useMutation({
++    mutationFn: (r: { grade: string; from: string | null }) => withdrawRate(sheetId, r.grade, r.from, user),
++    onSuccess: async () => {
++      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
++    },
++  });
++
+   const submitOnce = useSubmitOnce();
+ 
+   // The preview: a grade and a candidate percent; nothing is saved. Its result is cleared when the
+@@ -53,6 +62,7 @@ function Rates({ sheetId }: { sheetId: string }) {
+   const change = (patch: Partial<RateInput>) => {
+     setForm((f) => ({ ...f, ...patch }));
+     save.reset();
++    withdraw.reset();
+   };
+ 
+   return (
+@@ -66,6 +76,7 @@ function Rates({ sheetId }: { sheetId: string }) {
+           // A submit made while one is unanswered is dropped.
+           submitOnce(() => {
+             save.reset();
++            withdraw.reset();
+             return save.mutateAsync(form);
+           });
+         }}
+@@ -105,6 +116,11 @@ function Rates({ sheetId }: { sheetId: string }) {
+             A rate needs a percent of 0.00 or more, below 1000, with up to two decimals, a valid from-date if any, and a to-date (if any) not before the from-date.
+           </span>
+         )}
++        {withdraw.isError && (
++          <span data-testid="rate-form-error" role="alert">
++            Only a steward may withdraw a rate.
++          </span>
++        )}
+       </form>
+       <form
+         data-testid="rate-preview-form"
+@@ -201,6 +217,7 @@ function Rates({ sheetId }: { sheetId: string }) {
+             <th>To</th>
+             <th>Rate %</th>
+             <th>Versions</th>
++            <th></th>
+           </tr>
+         </thead>
+         <tbody>
+@@ -211,6 +228,20 @@ function Rates({ sheetId }: { sheetId: string }) {
+               <td data-testid="rate-to">{r.to ?? ''}</td>
+               <td data-testid="rate-pct"><Fig v={r.pct} /></td>
+               <td data-testid="rate-version">{r.version ?? 1}</td>
++              <td>
++                <button
++                  type="button"
++                  data-testid="rate-withdraw"
++                  disabled={withdraw.isPending}
++                  onClick={() => {
++                    save.reset();
++                    withdraw.reset();
++                    withdraw.mutate({ grade: r.grade, from: r.from });
++                  }}
++                >
++                  Withdraw
++                </button>
++              </td>
+             </tr>
+           ))}
+         </tbody>
+diff --git a/src/main/frontend/features/rates/rates.ts b/src/main/frontend/features/rates/rates.ts
+index 85d92f6a..3839f5ee 100644
+--- a/src/main/frontend/features/rates/rates.ts
++++ b/src/main/frontend/features/rates/rates.ts
+@@ -46,6 +46,12 @@ export function setRate(sheetId: string, grade: string, pct: string, from: strin
+   );
+ }
+ 
++/** A steward withdraws the grade's newest rate version for the from-date (null: the one with none):
++ *  the version before it applies again, or with none the rate is gone. */
++export function withdrawRate(sheetId: string, grade: string, from: string | null, user: string): Promise<void> {
++  return postJson<void>(`${base(sheetId)}/${encodeURIComponent(grade)}/withdraw`, { from }, asUser(user));
++}
++
+ /** Sets a rate per line of grade,rate,from,to (from and to may be absent or blank), in order, or
+  *  none when any line is refused; answers how many were set. */
+ export function importRates(sheetId: string, text: string, user: string): Promise<{ set: number }> {
+diff --git a/src/main/java/net/officefloor/hq/app/rate/Rate.java b/src/main/java/net/officefloor/hq/app/rate/Rate.java
+index a835c7f1..385bfef7 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/Rate.java
++++ b/src/main/java/net/officefloor/hq/app/rate/Rate.java
+@@ -134,4 +134,12 @@ public class Rate {
+     public void nextVersion() { versionNo++; }
+ 
+     public void setPct(BigDecimal pct) { this.pct = pct; }
++
++    /** Makes an older version the newest again (its newer one withdrawn). */
++    public void restore(RateVersion v) {
++        this.pct = v.getPct();
++        this.toDate = v.getToDate();
++        this.forwardAfter = v.getForwardAfter();
++        this.versionNo = v.getVersionNo();
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateController.java b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+index 430cbcb4..2af9bd34 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateController.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+@@ -13,7 +13,9 @@ import java.time.LocalDate;
+ import java.util.List;
+ import net.officefloor.hq.app.claim.ClaimService;
+ import org.springframework.validation.annotation.Validated;
++import org.springframework.http.HttpStatus;
+ import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.ResponseStatus;
+ import org.springframework.web.bind.annotation.PathVariable;
+ import org.springframework.web.bind.annotation.PostMapping;
+ import org.springframework.web.bind.annotation.PutMapping;
+@@ -112,4 +114,18 @@ public class RateController {
+             @RequestBody @Valid RateRequest body) {
+         return RateView.of(service.set(sheetId, user.trim(), grade, body.from(), body.to(), body.pct()));
+     }
++
++    /** Which rate to withdraw: its from-date (null: the one with none). */
++    public record WithdrawRequest(LocalDate from) {}
++
++    /** Withdraws the grade's newest rate version for the from-date (no from-date: the one with none); only a steward may. */
++    @PostMapping("/{grade}/withdraw")
++    @ResponseStatus(HttpStatus.NO_CONTENT)
++    public void withdraw(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
++            @PathVariable @Pattern(regexp = "[A-Z]{1,3}") String grade,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
++            @RequestBody WithdrawRequest body) {
++        service.withdraw(sheetId, user.trim(), grade, body.from());
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateLog.java b/src/main/java/net/officefloor/hq/app/rate/RateLog.java
+index b4377fe2..5978d166 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateLog.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateLog.java
+@@ -40,8 +40,30 @@ public class RateLog {
+     @Column(name = "recorded_on", nullable = false)
+     private LocalDate recordedOn;
+ 
++    /** Whether this entry is a withdrawal of the newest version: it carries the version that applies
++     *  again (or, when {@link #removed}, the one withdrawn, the rate being gone). */
++    @Column(name = "withdrawn", nullable = false)
++    private boolean withdrawn;
++
++    /** Set on a withdrawal that left no version: the grade's rate for the from-date is gone. */
++    @Column(name = "removed", nullable = false)
++    private boolean removed;
++
+     protected RateLog() {}
+ 
++    /** A withdrawal of the rate's newest version: {@code rate} is the version that applies again, or
++     *  (when {@code removed}) the one withdrawn. */
++    public static RateLog withdrawal(Rate rate, LocalDate recordedOn, boolean removed) {
++        RateLog l = new RateLog(rate, recordedOn);
++        l.withdrawn = true;
++        l.removed = removed;
++        return l;
++    }
++
++    public boolean isWithdrawn() { return withdrawn; }
++
++    public boolean isRemoved() { return removed; }
++
+     public RateLog(Rate rate, LocalDate recordedOn) {
+         this.sheetId = rate.getSheetId();
+         this.grade = rate.getGrade();
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateService.java b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+index 5fdb958e..71b09f3f 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateService.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+@@ -26,10 +26,12 @@ public class RateService {
+     private final RateVersionRepository versions;
+     private final ClaimRepository claims;
+     private final net.officefloor.hq.app.grade.GradeService grades;
++    private final net.officefloor.hq.app.role.RoleService roles;
+ 
+     public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup,
+             RateLogRepository log, RateChain chain, RateVersionRepository versions, ClaimRepository claims,
+-            net.officefloor.hq.app.grade.GradeService grades) {
++            net.officefloor.hq.app.grade.GradeService grades, net.officefloor.hq.app.role.RoleService roles) {
++        this.roles = roles;
+         this.grades = grades;
+         this.claims = claims;
+         this.versions = versions;
+@@ -85,4 +87,33 @@ public class RateService {
+         rollup.recordMoves(sheetId, user, before);
+         return saved;
+     }
++
++    /** A steward withdraws the grade's newest rate version for the from-date (null: the one with none):
++     *  the version before it, when there is one, applies again; with none the rate is gone. Refused
++     *  (409) for anyone but a steward, and (404) when the sheet has no such rate of its own. */
++    @Transactional
++    public void withdraw(String sheetId, String user, String grade, LocalDate from) {
++        LocalDate today = sheets.load(sheetId, user).getToday();
++        if (!roles.isSteward(sheetId, user)) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward may withdraw a rate");
++        }
++        Rate rate = rates.findExact(sheetId, grade, from)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such rate"));
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
++        List<RateVersion> older = versions.findExact(sheetId, grade, from);
++        if (older.isEmpty()) {
++            log.saveAndFlush(RateLog.withdrawal(rate, today, true));
++            rates.delete(rate);
++            rates.flush();
++        } else {
++            RateVersion previous = older.get(0);
++            rate.restore(previous);
++            versions.delete(previous);
++            Rate saved = rates.saveAndFlush(rate);
++            log.saveAndFlush(RateLog.withdrawal(saved, today, false));
++        }
++        audit.recordChange("RATE_WITHDRAWN sheet=" + sheetId + " by=" + user + " grade=" + grade
++                + (from != null ? " from=" + from : ""));
++        rollup.recordMoves(sheetId, user, before);
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateVersionRepository.java b/src/main/java/net/officefloor/hq/app/rate/RateVersionRepository.java
+index 9423ab6b..1fc3a418 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateVersionRepository.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateVersionRepository.java
+@@ -7,4 +7,10 @@ public interface RateVersionRepository extends JpaRepository<RateVersion, Long>
+ 
+     /** The sheet's older rate versions, newest first. */
+     List<RateVersion> findBySheetIdOrderByVersionNoDescIdDesc(String sheetId);
++
++    /** The grade's older versions for exactly this from-date (null: the one with none), newest first. */
++    @org.springframework.data.jpa.repository.Query("select v from RateVersion v where v.sheetId = :sheetId"
++            + " and v.grade = :grade and (v.fromDate = :fromDate or (v.fromDate is null and :fromDate is null))"
++            + " order by v.versionNo desc, v.id desc")
++    List<RateVersion> findExact(String sheetId, String grade, java.time.LocalDate fromDate);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index 54a79cac..c32b8421 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -304,6 +304,17 @@ public class StatementService {
+             rate.setForwardAfter(l.getForwardAfter());
+             String key = l.getGrade() + "|" + l.getFromDate();
+             Rate replaced = byKey.get(key);
++            if (l.isWithdrawn()) {
++                // A withdrawal: the version before the newest applies again, or the rate is gone.
++                if (l.isRemoved()) {
++                    byKey.remove(key);
++                } else {
++                    List<Rate> earlier = replaced == null || replaced.getEarlier().isEmpty()
++                            ? List.of() : replaced.getEarlier().subList(1, replaced.getEarlier().size());
++                    byKey.put(key, rate.withEarlier(earlier));
++                }
++                continue;
++            }
+             if (rate.getForwardAfter() != null && replaced != null) {
+                 // A forward-only setting: the claims already there keep the versions before it.
+                 List<Rate> earlier = new ArrayList<>();
+diff --git a/src/main/resources/db/migration/V115__rate_withdrawn.sql b/src/main/resources/db/migration/V115__rate_withdrawn.sql
+new file mode 100644
+index 00000000..a6550017
+--- /dev/null
++++ b/src/main/resources/db/migration/V115__rate_withdrawn.sql
+@@ -0,0 +1,5 @@
++-- A steward may withdraw a rate's newest version: the log records the withdrawal, so the rates as of
++-- a date are rebuilt with it. withdrawn: the row is a withdrawal, carrying the version that applies
++-- again; removed: a withdrawal that left no version (the rate is gone).
++ALTER TABLE rate_log ADD COLUMN withdrawn BOOLEAN DEFAULT FALSE NOT NULL;
++ALTER TABLE rate_log ADD COLUMN removed BOOLEAN DEFAULT FALSE NOT NULL;
