@@ -1,0 +1,64 @@
+{
+  "checkpoint": 106,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp106_pool-cuts",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet has a pot (two decimals, settings, blank means none, not dated; SETTING_CHANGED key=pot\nvalue=<pot>). Each member of a balanced pool shows a cut: the pot times their share divided by\n100, rounded half to even to two decimals; a retired member cuts 0.00. The remainder, the pot minus\nthe cuts added up, goes to the member with the largest share, the earliest added on a tie, so the\ncuts total exactly the pot. An unbalanced pool, or no pot, shows no cut (an empty cell).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet has a pot (two decimals, settings, blank means none, not dated; SETTING_CHANGED key=pot\nvalue=<pot>). Each member of a balanced pool shows a cut: the pot times their share divided by\n100, rounded half to even to two decimals; a retired member cuts 0.00. The remainder, the pot minus\nthe cuts added up, goes to the member with the largest share, the earliest added on a tie, so the\ncuts total exactly the pot. An unbalanced pool, or no pot, shows no cut (an empty cell).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "a5d7a0e011cacdc54e456349aa6f6021a0548b5b",
+  "reset_sha": "",
+  "preagent_sha": "e50b7ec1b86a7d0206aafd1f6bbffae95575e621",
+  "prev_sha": "e50b7ec1b86a7d0206aafd1f6bbffae95575e621",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.962617,
+    "input_tokens": 46,
+    "output_tokens": 10086,
+    "cache_read_tokens": 1074765,
+    "cache_creation_tokens": 68220,
+    "num_turns": 22,
+    "duration_ms": 338086,
+    "duration_api_ms": 100464,
+    "model": "claude-opus-5-5",
+    "session_id": "5c5ce4e3-0560-4104-9ce4-f957f599240b",
+    "stop_reason": "success",
+    "result_text": "The sheet now has a pot, and each member of a balanced pool shows their cut of it. `bin/e2e` passes all 4 tests in the spec.\n\n**How it works:**\n- **Pot setting:** it sits in Settings next to the entry date, with the field `setting-pot` and the value shown in `setting-pot-current`. Blank means no pot, it isn't dated, and the value must be 0.00 or more with at most two decimals. Saving it writes `SETTING_CHANGED sheet=\u2026 by=\u2026 key=pot value=<pot>` to the audit file. The pot is stored in a new `pot` column on the sheet, added by migration `V67__sheet_pot.sql`.\n- **Cuts:** each member's cut is the pot times their share divided by 100, rounded half to even to two decimals; a retired member gets 0.00. Whatever is left over (the pot minus the cuts added up) goes to the member with the largest share, or the earliest added on a tie, so the cuts always total exactly the pot. If the pool is unbalanced or there is no pot, the cut is left empty. This is worked out in `PoolService.java` and returned with each member.\n- **Display:** each member's cut appears in the pool list as `pool-cut`. Saving a new pot refreshes the pool list straight away.\n\n**One choice the spec doesn't test:** a retired member's share already counts as 0.00 towards the pool total, so I left retired members out when picking who gets the leftover amount. That means it goes to the largest share among members who aren't retired.\n\nThe other changes are in `Sheet.java`, `SettingService.java`, `SettingController.java`, `PoolController.java`, `settings.slot.tsx`, `useSettings.ts`, `pools.slot.tsx` and `usePools.ts`.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.962617,
+        "num_turns": 22,
+        "duration_ms": 338086,
+        "duration_api_ms": 100464,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp106.agent.jsonl",
+  "agent_diff_file": "cp106.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
