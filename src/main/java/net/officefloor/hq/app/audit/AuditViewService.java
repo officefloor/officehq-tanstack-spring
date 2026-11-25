@@ -5,23 +5,27 @@ import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The audit viewer's lines: the sheet's lines as the file holds them, newest first. Filtered by the
- * name of a person transferred in, the lines about them on the sheet they came from follow, newest
- * first and as that sheet's file holds them, up to their transfer here.
+ * name, the matching lines of the sheet's descendants follow (each sheet's lines newest first, the
+ * sheets in id order); then, for a person transferred in, the lines about them on the sheet they
+ * came from, newest first and as that sheet's file holds them, up to their transfer here.
  */
 @Service
 public class AuditViewService {
 
     private final Audit audit;
     private final PersonRepository people;
+    private final SheetService sheets;
 
-    public AuditViewService(Audit audit, PersonRepository people) {
+    public AuditViewService(Audit audit, PersonRepository people, SheetService sheets) {
         this.audit = audit;
         this.people = people;
+        this.sheets = sheets;
     }
 
     @Transactional(readOnly = true)
@@ -30,6 +34,8 @@ public class AuditViewService {
         if (person == null || person.isBlank()) {
             return out;
         }
+        sheets.descendants(sheetId).stream().sorted()
+                .forEach(child -> out.addAll(audit.read(child, person)));
         Person here = people.findBySheetIdAndNameIgnoreCase(sheetId, person.strip()).stream()
                 .filter(p -> p.getOriginSheetId() != null).findFirst().orElse(null);
         if (here == null) {

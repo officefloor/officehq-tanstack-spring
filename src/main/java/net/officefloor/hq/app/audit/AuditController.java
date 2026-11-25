@@ -19,8 +19,9 @@ public class AuditController {
     }
 
     /**
-     * Every line of the sheet, or with {@code person} only the lines about that person (then, for a
-     * person transferred in, the lines about them from the sheet they came from).
+     * Every line of the sheet, or with {@code person} only the lines about that person, then
+     * those of each descendant sheet in id order, then, for a person transferred in, the lines about
+     * them from the sheet they came from.
      */
     @GetMapping
     public List<String> list(@PathVariable String sheetId,

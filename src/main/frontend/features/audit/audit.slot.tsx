@@ -5,7 +5,8 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 
 /**
  * The audit viewer: on "Show", the sheet's audit lines exactly as the audit file holds them,
- * newest first. A name in the filter keeps only the lines carrying name=<it> or person=<it>
+ * newest first. A name in the filter keeps only the lines carrying name=<it> or person=<it>,
+ * then adds those of the sheet's descendants (sheets by id) and of a transferred person's origin
  * (case and surrounding spaces ignored). It reads the file; it records nothing.
  */
 function AuditViewer({ sheetId }: { sheetId: string; user: string }) {
