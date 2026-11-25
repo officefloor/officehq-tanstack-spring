@@ -59,7 +59,7 @@ function daysBetween(from: string, to: string): number {
 /**
  * The late charge (hundredths) on a claim whose figure is `figure`: while it is OPEN or PENDING and overdue,
  * for each full 30 days past its due-by plus its grace days, the late percent in force on that boundary date (that date plus 30, 60, ...
- * days) of the figure, each rounded like a due, added up (a boundary at 0.00 adds nothing). Never
+ * days) of the figure plus the charges of the boundaries before it (compounding), each rounded like a due, added up (a boundary at 0.00 adds nothing). Never
  * bound by a statement: it follows the sheet's today. Zero otherwise, always on a correction, and while deferred.
  */
 export function lateCharge(claim: Claim, figure: bigint, late: Late): bigint {
@@ -71,7 +71,7 @@ export function lateCharge(claim: Claim, figure: bigint, late: Late): bigint {
   let total = 0n;
   for (let n = 1; n <= periods; n++) {
     const pct = late.pct(addDays(from, 30 * n));
-    if (pct !== 0n) total += dueOf(figure, pct, half);
+    if (pct !== 0n) total += dueOf(figure + total, pct, half);
   }
   return total;
 }
