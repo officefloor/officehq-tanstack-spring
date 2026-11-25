@@ -53,13 +53,15 @@ public class PersonController {
      * them, earliest first. {@code version} is what an editor sends back when it saves.
      */
     public record PersonView(Long id, String name, String grade, List<GradeView> grades, long version,
-                             boolean retired, LocalDate retiredFrom, boolean held) {
+                             boolean retired, LocalDate retiredFrom, boolean held,
+                             List<HoldView> holds) {
         static PersonView of(Person p, LocalDate today) {
             List<GradeView> grades = new ArrayList<>();
             grades.add(new GradeView(null, p.getFirstGrade()));
             p.getGradesFrom().forEach((from, grade) -> grades.add(new GradeView(from, grade)));
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), grades, p.getVersion(), p.isRetired(),
-                    p.getRetiredFrom(), p.isHeld());
+                    p.getRetiredFrom(), p.isHeld(),
+                    p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList());
         }
     }
 
@@ -101,13 +103,16 @@ public class PersonController {
         return view(sheetId, service.retire(sheetId, form.user(), id, form.date()));
     }
 
-    /** Who puts a person on hold, or takes them off it. */
-    public record HoldForm(@NotBlank @Size(max = 100) String user) {}
+    /** One of a person's holds: from {@code from} to {@code to} (none: open-ended). */
+    public record HoldView(LocalDate from, LocalDate to) {}
 
-    /** Puts the person on hold, or takes them off hold when they are held. */
+    /** A hold to add: from {@code from} (none: the sheet's today) to {@code to} (none: open-ended). */
+    public record HoldForm(LocalDate from, LocalDate to, @NotBlank @Size(max = 100) String user) {}
+
+    /** Adds a hold to the person; one ending before it starts is refused (400). */
     @PostMapping("/{id}/hold")
     public PersonView hold(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody HoldForm form) {
-        return view(sheetId, service.toggleHold(sheetId, form.user(), id));
+        return view(sheetId, service.hold(sheetId, form.user(), id, form.from(), form.to()));
     }
 
     /** A save that lost a race for a name to another user is refused like any duplicate name. */

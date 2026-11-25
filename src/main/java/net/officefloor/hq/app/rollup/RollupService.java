@@ -95,7 +95,7 @@ public class RollupService {
         for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
             List<Claim> counting = new ArrayList<>();
             for (Claim c : all) {
-                if (Objects.equals(c.getPersonId(), person.getId()) && c.getStatus().countsFor(person.isHeld())) {
+                if (Objects.equals(c.getPersonId(), person.getId()) && c.countsFor(person)) {
                     counting.add(c);
                 }
             }

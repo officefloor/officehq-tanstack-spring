@@ -10,10 +10,19 @@ export type DatedGrade = { from: string | null; grade: Grade };
 /**
  * A person; `grade` is the one in force on the sheet's today when they were read, `grades` all of
  * them, earliest first (see {@link gradeOn}). `version` goes up with each save, and an editor sends back the one it loaded. A person
- * with a `retiredFrom` date is retired at once, whatever the date. While `held`, their OPEN claims
- * count in no live total.
+ * with a `retiredFrom` date is retired at once, whatever the date. `held` is whether they have any
+ * hold; their OPEN claims dated within one of their `holds` (and not bound by a statement) count in
+ * no live total.
  */
-export type Person = { id: number; name: string; grade: Grade; grades: DatedGrade[]; version: number; retired: boolean; retiredFrom: string | null; held: boolean };
+export type Person = { id: number; name: string; grade: Grade; grades: DatedGrade[]; version: number; retired: boolean; retiredFrom: string | null; held: boolean; holds: Hold[] };
+
+/** One of a person's holds: from `from` to `to` (null: open-ended), both days included. */
+export type Hold = { from: string; to: string | null };
+
+/** Whether `date` falls within any of the person's holds. */
+export function heldOn(person: { holds: Hold[] }, date: string): boolean {
+  return person.holds.some((h) => h.from <= date && (h.to === null || date <= h.to));
+}
 
 /** The person's grade in force on `date`: the one with the latest from-date on or before it, else the first. */
 export function gradeOn(person: Person, date: string | undefined): Grade {

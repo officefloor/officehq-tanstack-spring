@@ -64,7 +64,7 @@ public class PeriodService {
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         for (Claim c : claims.findBySheetIdOrderByListedDescIdDesc(sheetId)) {
             Person person = byId.get(c.getPersonId());
-            if (person == null || !c.getStatus().countsFor(person.isHeld()) || !period.contains(c.getDate())) {
+            if (person == null || !c.countsFor(person) || !period.contains(c.getDate())) {
                 continue;
             }
             BigDecimal figure = claimService.due(c, person);

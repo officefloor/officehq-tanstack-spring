@@ -75,7 +75,7 @@ public class StatementService {
         boolean anyFixed = false;
         int counted = 0;
         for (Claim claim : claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId)) {
-            if (!claim.getStatus().countsFor(person.isHeld())) {
+            if (!claim.countsFor(person)) {
                 claim.unbind();
                 continue;
             }

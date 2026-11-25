@@ -10,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import net.officefloor.hq.app.person.Person;
 
 /**
  * A claim a person on a sheet has made: an amount (two decimals), a date, a note and a status. A
@@ -148,6 +149,15 @@ public class Claim {
      * PENDING claim shows its live figure; rejected back to OPEN, the binding holds again).
      */
     public boolean isBound() { return stated && status != ClaimStatus.PENDING; }
+
+    /**
+     * Whether the claim counts toward its person's live totals: OPEN, PENDING or SETTLED, except an
+     * open claim not bound by a statement whose date falls within one of the person's holds.
+     */
+    public boolean countsFor(Person person) {
+        if (!status.counts()) return false;
+        return !(status.isOpen() && !isBound() && person.heldOn(date));
+    }
 
     /** Binds the claim to {@code figure} (which may be none) until the person's next statement. */
     public void bind(BigDecimal figure) {

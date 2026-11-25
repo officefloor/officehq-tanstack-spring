@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
+import type { Person } from '../people/usePeople';
+import { heldOn } from '../people/usePeople';
 
 /**
  * Where a claim is in its life: DRAFT -> OPEN -> SETTLED, and DRAFT, OPEN or PENDING -> VOID. A clerk
@@ -65,11 +67,13 @@ export function fixedFigure(claim: Claim): string | null {
 }
 
 /**
- * Only OPEN, PENDING and SETTLED claims count toward claimed, due-total and every total; while its
- * person is held, only SETTLED ones do.
+ * Only OPEN, PENDING and SETTLED claims count toward claimed, due-total and every total; an open
+ * claim not bound by a statement and dated within one of its person's holds does not.
  */
-export function counts(claim: Claim, held = false): boolean {
-  return claim.status === 'SETTLED' || (!held && isOpen(claim));
+export function counts(claim: Claim, person?: Pick<Person, 'holds'>): boolean {
+  if (claim.status === 'SETTLED') return true;
+  if (!isOpen(claim)) return false;
+  return isBound(claim) || person === undefined || !heldOn(person, claim.date);
 }
 
 /** A claim's due-by: fixed when it was created (later changes to the terms or its date leave it). */
@@ -82,9 +86,9 @@ export function overdue(claim: Claim, today: string | undefined): boolean {
   return isOpen(claim) && today !== undefined && dueBy(claim) < today;
 }
 
-/** The ids of the held people, to tell which people's OPEN claims count. */
-export function heldIds(people: { id: number; held: boolean }[] | undefined): Set<number> {
-  return new Set((people ?? []).filter((p) => p.held).map((p) => p.id));
+/** The people by id, to tell which of their OPEN claims count. */
+export function peopleById<P extends { id: number }>(people: P[] | undefined): Map<number, P> {
+  return new Map((people ?? []).map((p) => [p.id, p]));
 }
 
 export const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'] as const;
@@ -106,11 +110,11 @@ function cents(amount: string): number {
 }
 
 /**
- * The sum of the amounts of the claims that count (OPEN and SETTLED; only SETTLED for a held
- * person), shown with two decimals.
+ * The sum of the amounts of the claims that count (OPEN and SETTLED, less open ones within a hold
+ * of their person), shown with two decimals.
  */
-export function claimedTotal(claims: Claim[], held: Set<number> = new Set()): string {
-  const total = claims.filter((c) => counts(c, held.has(c.personId))).reduce((sum, c) => sum + cents(c.amount), 0);
+export function claimedTotal(claims: Claim[], people: Map<number, Pick<Person, 'holds'>> = new Map()): string {
+  const total = claims.filter((c) => counts(c, people.get(c.personId))).reduce((sum, c) => sum + cents(c.amount), 0);
   const abs = Math.abs(total);
   return `${total < 0 ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
 }

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
@@ -6,31 +7,52 @@ import { peopleKey } from './usePeople';
 import type { Person } from './usePeople';
 
 /**
- * Whether a person is on hold, and the button that puts them on hold or takes them off it. While
- * held, their OPEN claims count in no live total; their SETTLED claims still do. A refused hold
- * shows the person's error until the next hold is pressed.
+ * Whether a person has any hold, their holds (one line each), and the dates and button that add a
+ * hold: from the from-date (blank: the sheet's today) to the to-date (blank: open-ended). Their OPEN
+ * claims dated within a hold, unless bound by a statement, count in no live total. A hold ends on
+ * its to-date; there is no release. A refused hold shows the person's error, which goes as soon as
+ * a date is changed or the next hold is pressed.
  */
 function PersonHold({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const queryClient = useQueryClient();
   const [hold, submit] = useSubmitOnce({
-    mutationFn: (body: { user: string }) =>
+    mutationFn: (body: { from: string | null; to: string | null; user: string }) =>
       postJson<Person>(`/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/hold`, body),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+      setFrom('');
+      setTo('');
+    },
   });
+  const field = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    set(e.target.value);
+    hold.reset();
+  };
 
   return (
     <>
       <td data-testid="person-hold">{person.held ? 'yes' : 'no'}</td>
       <td>
+        <ul>
+          {person.holds.map((h, i) => (
+            <li key={i} data-testid="person-hold-line">
+              {h.from} to {h.to ?? 'open'}
+            </li>
+          ))}
+        </ul>
+        <input type="date" data-testid="person-hold-from" aria-label="Hold from" value={from} onChange={field(setFrom)} />{' '}
+        <input type="date" data-testid="person-hold-to" aria-label="Hold to" value={to} onChange={field(setTo)} />{' '}
         <button
           type="button"
           data-testid="person-hold-toggle"
           disabled={hold.isPending}
-          onClick={() => submit({ user })}
+          onClick={() => submit({ from: from.trim() || null, to: to.trim() || null, user })}
         >
-          {person.held ? 'Release' : 'Hold'}
+          Hold
         </button>
-        {hold.isError && <span role="alert" data-testid="person-error"> The hold could not be changed.</span>}
+        {hold.isError && <span role="alert" data-testid="person-error"> The hold could not be added.</span>}
       </td>
     </>
   );
@@ -42,7 +64,7 @@ export const contributions = [
     Component: () => (
       <>
         <th>On hold</th>
-        <th />
+        <th>Holds</th>
       </>
     ),
   }),

@@ -15,7 +15,7 @@ import { counts, fixedFigure } from './useClaims';
  */
 export function dueTotalOf(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
                     floor: bigint, charges: Late): bigint | undefined {
-  const counting = claims.filter((c) => c.personId === person.id && counts(c, person.held));
+  const counting = claims.filter((c) => c.personId === person.id && counts(c, person));
   const dues = counting.map((c) => claimDue(c, person, rates, floor, charges));
   if (rateOn(rates, gradeOn(person, today), today) === undefined && !counting.some((c) => fixedFigure(c) !== null)
       && dues.every((d) => d === undefined)) {

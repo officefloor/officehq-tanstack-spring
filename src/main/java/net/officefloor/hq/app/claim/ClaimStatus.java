@@ -28,8 +28,4 @@ public enum ClaimStatus {
         return isOpen() || this == SETTLED;
     }
 
-    /** Whether a claim in this status counts for a person who is (or is not) held: a held person's open claims do not. */
-    public boolean countsFor(boolean held) {
-        return held ? this == SETTLED : counts();
-    }
 }

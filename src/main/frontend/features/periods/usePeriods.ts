@@ -3,7 +3,7 @@ import { getJson } from '../../api/http';
 import { claimDue } from '../claims/figure';
 import type { Late } from '../claims/figure';
 import type { Claim } from '../claims/useClaims';
-import { counts, heldIds } from '../claims/useClaims';
+import { counts, peopleById } from '../claims/useClaims';
 import type { Person } from '../people/usePeople';
 import type { Rate } from '../rates/useRates';
 import { showHundredths } from '../rates/useRates';
@@ -37,9 +37,9 @@ export function periodOf(periods: Period[] | undefined, date: string): Period | 
 export function periodDueTotal(period: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined,
                                floor: bigint, late: Late): string {
   if (period.closed && period.closedTotal !== null) return period.closedTotal;
-  const held = heldIds(people);
+  const byId = peopleById(people);
   const total = claims
-    .filter((c) => counts(c, held.has(c.personId)) && period.from <= c.date && c.date <= period.to)
+    .filter((c) => counts(c, byId.get(c.personId)) && period.from <= c.date && c.date <= period.to)
     .reduce((sum, c) => {
       const person = people.find((x) => x.id === c.personId);
       const figure = person ? claimDue(c, person, rates, floor, late) : undefined;

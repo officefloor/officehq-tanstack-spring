@@ -6,6 +6,7 @@ import jakarta.persistence.ElementCollection;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.MapKeyColumn;
+import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -13,7 +14,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -50,9 +53,14 @@ public class Person {
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
 
-    /** On hold: while held, the person's OPEN claims count in no live total. */
-    @Column(name = "held", nullable = false)
-    private boolean held;
+    /**
+     * The person's holds, in the order they were added: their OPEN claims dated within one (and not
+     * bound by a statement) count in no live total.
+     */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "person_hold", joinColumns = @JoinColumn(name = "person_id"))
+    @OrderColumn(name = "idx")
+    private List<Hold> holds = new ArrayList<>();
 
     /** Goes up by one on each save; an editor holding an older version may not save. */
     @Version
@@ -96,9 +104,17 @@ public class Person {
 
     public boolean isRetired() { return retiredFrom != null; }
 
-    public boolean isHeld() { return held; }
+    /** Whether the person has any hold at all. */
+    public boolean isHeld() { return !holds.isEmpty(); }
 
-    public void setHeld(boolean held) { this.held = held; }
+    /** The person's holds, in the order they were added. */
+    public List<Hold> getHolds() { return List.copyOf(holds); }
+
+    /** Adds a hold from {@code from} to {@code to} (none: open-ended). */
+    public void addHold(LocalDate from, LocalDate to) { holds.add(new Hold(from, to)); }
+
+    /** Whether {@code date} falls within any of the person's holds. */
+    public boolean heldOn(LocalDate date) { return holds.stream().anyMatch(h -> h.covers(date)); }
 
     public long getVersion() { return version; }
 }

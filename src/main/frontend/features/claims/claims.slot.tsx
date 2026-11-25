@@ -14,16 +14,16 @@ import { claimDue } from './figure';
 import { dueTotalOf } from './dueTotal';
 import { useFloor, useLate } from '../settings/useSettings';
 import type { Claim } from './useClaims';
-import { claimedTotal, counts, dueBy, fixedFigure, heldIds, overdue, useClaims } from './useClaims';
+import { claimedTotal, counts, dueBy, fixedFigure, overdue, peopleById, useClaims } from './useClaims';
 
 /**
- * A person's overdue claims that count (OPEN or PENDING, so not while the person is held, with their due-by
+ * A person's overdue claims that count (OPEN or PENDING, not within a hold unless bound, with their due-by
  * before the sheet's today): how many, and the sum of their dues (late charge included) in hundredths (a claim with no
  * figure adds nothing).
  */
 function overdueOf(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
                    floor: bigint, charges: Late): { count: number; total: bigint } {
-  const late = claims.filter((c) => c.personId === person.id && counts(c, person.held) && overdue(c, today));
+  const late = claims.filter((c) => c.personId === person.id && counts(c, person) && overdue(c, today));
   return {
     count: late.length,
     total: late.reduce((sum, c) => sum + (claimDue(c, person, rates, floor, charges) ?? 0n), 0n),
@@ -44,7 +44,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   const today = useSheetToday(sheetId);
   const charges = useLate(sheetId, today);
   const dueTotal = dueTotalOf(person, claims, rates, today, floor, charges);
-  const claimed = claimedTotal(claims, heldIds([person]));
+  const claimed = claimedTotal(claims, peopleById([person]));
   const late = overdueOf(person, claims, rates, today, floor, charges);
 
   return (
@@ -105,7 +105,7 @@ function ClaimedTotal({ sheetId }: { sheetId: string }) {
   const overdueTotal = late.reduce((sum, o) => sum + o.total, 0n);
   return (
     <p>
-      Claimed total: <strong data-testid="rollup-claimed-total">{claimedTotal(all, heldIds(people))}</strong>{' '}
+      Claimed total: <strong data-testid="rollup-claimed-total">{claimedTotal(all, peopleById(people))}</strong>{' '}
       Due total: <strong data-testid="rollup-due-total">{showHundredths(dueTotal)}</strong>{' '}
       Overdue: <strong data-testid="rollup-overdue-count">{overdueCount}</strong>{' '}
       Overdue total: <strong data-testid="rollup-overdue-total">{showHundredths(overdueTotal)}</strong>
