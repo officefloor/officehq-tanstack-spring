@@ -3,6 +3,9 @@ package net.officefloor.hq.app.audit;
 import java.util.ArrayList;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimNotFoundException;
+import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -21,11 +24,23 @@ public class AuditViewService {
     private final Audit audit;
     private final PersonRepository people;
     private final SheetService sheets;
+    private final ClaimRepository claims;
 
-    public AuditViewService(Audit audit, PersonRepository people, SheetService sheets) {
+    public AuditViewService(Audit audit, PersonRepository people, SheetService sheets, ClaimRepository claims) {
+        this.claims = claims;
         this.audit = audit;
         this.people = people;
         this.sheets = sheets;
+    }
+
+    /** The claim's timeline: the audit lines about it, newest first, as the file holds them. */
+    @Transactional(readOnly = true)
+    public List<String> claimTimeline(String sheetId, Long claimId) {
+        Claim claim = claims.findByIdAndSheetId(claimId, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, claimId));
+        String name = people.findByIdAndSheetId(claim.getPersonId(), sheetId).map(Person::getName).orElse("");
+        return audit.claimTimeline(sheetId, claim.getNumber(), name,
+                claim.getAmount().toPlainString(), String.valueOf(claim.getDate()));
     }
 
     @Transactional(readOnly = true)

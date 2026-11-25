@@ -1,7 +1,7 @@
 import { useFigure } from '../locale/useLocale';
 import { useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { HttpError, postJson, putJson } from '../../api/http';
+import { HttpError, getJson, postJson, putJson } from '../../api/http';
 import { dueOf, hundredths, showHundredths } from '../rates/useRates';
 import type { FloorOn, Late } from './figure';
 import { flooredDue, halfOf, lateCharge } from './figure';
@@ -202,6 +202,18 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
     change.reset(); defer.reset(); move.reset(); split.reset(); redate.reset(); inline.reset(); comment.reset(); line.reset();
     comment.mutate(commentText);
   };
+  // The claim's timeline: the audit lines about it, newest first, exactly as the file holds them
+  // (those carrying its number; for a claim with no number, those naming its person, amount and
+  // date together). Each press reads the file afresh; it records nothing.
+  const timeline = useMutation({
+    mutationFn: () =>
+      getJson<string[]>(`/api/sheets/${encodeURIComponent(sheetId)}/audit/claims/${claim.id}`),
+  });
+  const showTimeline = () => {
+    timeline.reset();
+    timeline.mutate();
+  };
+
   // A DRAFT claim takes lines (label, whole quantity at least 1, unit amount with two decimals):
   // its amount becomes their total. Refused for any other status, a closed period, or a claim
   // another user has locked; adding one counts as editing the claim.
@@ -299,6 +311,11 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
       <ol data-testid="claim-log" aria-label="Status log">
         {claim.log.map((line, i) => <li key={i} data-testid="claim-log-line">{line}</li>)}
       </ol>{' '}
+      <button type="button" data-testid="claim-timeline" disabled={timeline.isPending} onClick={showTimeline}>Timeline</button>{' '}
+      {timeline.isError && <span role="alert" data-testid="claim-timeline-error">The timeline could not be read.</span>}
+      <ol aria-label="Timeline">
+        {(timeline.data ?? []).map((line, i) => <li key={i} data-testid="claim-timeline-line">{line}</li>)}
+      </ol>
       <ol data-testid="claim-comments" aria-label="Comments">
         {(claim.comments ?? []).map((line, i) => <li key={i} data-testid="claim-comments-line">{line}</li>)}
       </ol>{' '}

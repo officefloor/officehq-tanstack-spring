@@ -140,6 +140,46 @@ public class Audit {
         return false;
     }
 
+    /** One {@code key=value} field; its value runs to the next field or the line's end. */
+    private static final Pattern FIELD = Pattern.compile(" ([A-Za-z][\\w-]*)=(.*?)(?= [A-Za-z][\\w-]*=|$)");
+
+    /** The fields after the line's head, each key with its first value. */
+    private static java.util.Map<String, String> fields(String rest) {
+        java.util.Map<String, String> out = new java.util.HashMap<>();
+        Matcher m = FIELD.matcher(rest);
+        while (m.find()) {
+            out.putIfAbsent(m.group(1), m.group(2).strip());
+        }
+        return out;
+    }
+
+    /**
+     * A claim's timeline: the sheet's lines about it exactly as the file holds them, newest first.
+     * With a number, the lines carrying {@code number=<it>}; without one, the lines carrying no
+     * number that name its person, amount and date together. Reading writes nothing.
+     */
+    public synchronized List<String> claimTimeline(String sheetId, String number, String person,
+            String amount, String date) {
+        List<String> out = new ArrayList<>();
+        for (String line : read(sheetId, null)) {
+            Matcher head = HEAD.matcher(line);
+            if (!head.find()) {
+                continue;
+            }
+            java.util.Map<String, String> f = fields(line.substring(head.end()));
+            boolean about = number != null && !number.isBlank()
+                    ? number.equals(f.get("number"))
+                    : !f.containsKey("number")
+                            && person.strip().equals(f.get("person"))
+                            && amount.equals(f.get("amount"))
+                            && date.equals(f.get("date"));
+            if (about) {
+                out.add(line);
+            }
+        }
+        return out;
+    }
+
     /** Remove the audit file. */
     public synchronized void clear() {
         try {

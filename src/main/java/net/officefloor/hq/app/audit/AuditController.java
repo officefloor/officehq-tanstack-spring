@@ -28,4 +28,10 @@ public class AuditController {
             @RequestParam(name = "person", required = false) String person) {
         return audit.list(sheetId, person);
     }
+
+    /** A claim's timeline: the audit lines about it, newest first, as the file holds them. */
+    @GetMapping("/claims/{claimId}")
+    public List<String> claimTimeline(@PathVariable String sheetId, @PathVariable Long claimId) {
+        return audit.claimTimeline(sheetId, claimId);
+    }
 }
