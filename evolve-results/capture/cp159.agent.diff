@@ -1,0 +1,85 @@
+diff --git a/src/main/frontend/features/periods/personPeriods.slot.tsx b/src/main/frontend/features/periods/personPeriods.slot.tsx
+index 619b809e..973f2446 100644
+--- a/src/main/frontend/features/periods/personPeriods.slot.tsx
++++ b/src/main/frontend/features/periods/personPeriods.slot.tsx
+@@ -1,3 +1,4 @@
++import { Fragment } from 'react';
+ import { useFigure } from '../locale/useLocale';
+ import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
+ import { useClaims } from '../claims/useClaims';
+@@ -5,7 +6,7 @@ import type { Person } from '../people/usePeople';
+ import { showHundredths, useRates } from '../rates/useRates';
+ import { useFloor, useLate } from '../settings/useSettings';
+ import { useSheetToday } from '../sheet/useSheet';
+-import { personPeriodDue, usePeriods } from './usePeriods';
++import { personPeriodCarried, personPeriodDue, usePeriods } from './usePeriods';
+ 
+ /** A header cell per period on the sheet. */
+ function PeriodHeaders({ sheetId }: { sheetId: string }) {
+@@ -13,7 +14,10 @@ function PeriodHeaders({ sheetId }: { sheetId: string }) {
+   return (
+     <>
+       {periods.map((p) => (
+-        <th key={p.id}>{p.name} due</th>
++        <Fragment key={p.id}>
++          <th>{p.name} due</th>
++          <th>{p.name} carried</th>
++        </Fragment>
+       ))}
+     </>
+   );
+@@ -21,7 +25,8 @@ function PeriodHeaders({ sheetId }: { sheetId: string }) {
+ 
+ /**
+  * The person's due-total for every period on the sheet: live while the period is open, the figure
+- * fixed when it was closed otherwise (0.00 for someone added since).
++ * fixed when it was closed otherwise (0.00 for someone added since); and beside it, what is carried
++ * into the period from earlier periods (always live).
+  */
+ function PersonPeriods({ sheetId, person }: { sheetId: string; person: Person }) {
+   const fig = useFigure();
+@@ -33,9 +38,14 @@ function PersonPeriods({ sheetId, person }: { sheetId: string; person: Person })
+   return (
+     <>
+       {periods.map((p) => (
+-        <td key={p.id} data-testid={`person-period-${p.name}-due-total`}>
+-          {fig(showHundredths(personPeriodDue(p, person, claims, rates, floor, late)))}
+-        </td>
++        <Fragment key={p.id}>
++          <td data-testid={`person-period-${p.name}-due-total`}>
++            {fig(showHundredths(personPeriodDue(p, person, claims, rates, floor, late)))}
++          </td>
++          <td data-testid={`person-period-${p.name}-carried`}>
++            {fig(showHundredths(personPeriodCarried(p, periods, person, claims, rates, floor, late)))}
++          </td>
++        </Fragment>
+       ))}
+     </>
+   );
+diff --git a/src/main/frontend/features/periods/usePeriods.ts b/src/main/frontend/features/periods/usePeriods.ts
+index 8d500c93..f334ed18 100644
+--- a/src/main/frontend/features/periods/usePeriods.ts
++++ b/src/main/frontend/features/periods/usePeriods.ts
+@@ -85,3 +85,22 @@ export function periodDueTotal(period: Period, claims: Claim[], people: Person[]
+                                floor: FloorOn, late: Late): string {
+   return showHundredths(periodDueHundredths(period, claims, people, rates, floor, late));
+ }
++
++/**
++ * A person's carried figure for a period, in hundredths: the live figures (late charge included) of
++ * their claims that count which belong to a period ending before this one starts and were still
++ * OPEN or PENDING at the end of this period's last day (by the status log).
++ */
++export function personPeriodCarried(period: Period, periods: Period[], person: Person, claims: Claim[],
++                                    rates: Rate[] | undefined, floor: FloorOn, late: Late): bigint {
++  const earlier = periods.filter((q) => q.to < period.from);
++  return claims
++    .filter((c) => {
++      if (c.personId !== person.id) return false;
++      if (!earlier.some((q) => q.from <= c.dueBy && c.dueBy <= q.to)) return false;
++      const status = statusAt(c, period.to);
++      if (status !== 'OPEN' && status !== 'PENDING') return false;
++      return countsInPeriod(period, c, person, late.today);
++    })
++    .reduce((sum, c) => sum + (claimDue(c, person, rates, floor, late) ?? 0n), 0n);
++}

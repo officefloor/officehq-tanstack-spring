@@ -1,0 +1,64 @@
+{
+  "checkpoint": 159,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp159_carried-figures",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Each person's row shows, for every period, a carried figure: the due of their claims that count\nwhich belong to a period ending before this period starts and were still OPEN or\nPENDING at the end of this period (by the status log, as the period figures count). A period with\nnothing carried shows 0.00.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nEach person's row shows, for every period, a carried figure: the due of their claims that count\nwhich belong to a period ending before this period starts and were still OPEN or\nPENDING at the end of this period (by the status log, as the period figures count). A period with\nnothing carried shows 0.00.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "392092f08a20af1374db3c6efbf4f57dd6f8e224",
+  "reset_sha": "",
+  "preagent_sha": "8ca85c3117b4a49e240f29b7f77c8a683557ebe7",
+  "prev_sha": "8ca85c3117b4a49e240f29b7f77c8a683557ebe7",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.4127908,
+    "input_tokens": 24,
+    "output_tokens": 3892,
+    "cache_read_tokens": 366354,
+    "cache_creation_tokens": 32698,
+    "num_turns": 12,
+    "duration_ms": 766381,
+    "duration_api_ms": 43639,
+    "model": "claude-opus-5-5",
+    "session_id": "9ced3fa9-16dd-4a1b-8b3b-27c602a6608b",
+    "stop_reason": "success",
+    "result_text": "The carried figure is in, and `bin/e2e` passes all 4 tests in the spec.\n\n**What you'll see:** next to each period's \"due\" column, every person's row now has a \"carried\" column (`person-period-<name>-carried`). It shows 0.00 when nothing is carried.\n\n**How it's worked out:** for a period, it adds up the due of the person's claims that meet all of these:\n- the claim belongs to an earlier period, one that ends before this period starts;\n- the claim's status log says it was still OPEN or PENDING at the end of this period;\n- the claim counts under the same rules the period due figures use (deferrals and holds).\n\n**One thing that differs from the due column:** closing a period freezes its due figure, but the carried figure always uses the current numbers. The request didn't say what should happen on close, so I left it live. If carried should also be fixed when a period closes, the server would need to store it at close time.\n\nThe change is front-end only, since the period figures are already worked out there. I added `personPeriodCarried` in `src/main/frontend/features/periods/usePeriods.ts` and the new column in `src/main/frontend/features/periods/personPeriods.slot.tsx`. Nothing changed in the server, the stored data or the audit file.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.4127908,
+        "num_turns": 12,
+        "duration_ms": 766381,
+        "duration_api_ms": 43639,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp159.agent.jsonl",
+  "agent_diff_file": "cp159.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
