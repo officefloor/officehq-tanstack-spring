@@ -42,17 +42,20 @@ public class PersonService {
         String trimmed = name.strip();
         requireUnique(sheetId, null, trimmed);
         Person person = people.saveAndFlush(new Person(sheetId, trimmed, grade));
-        audit.recordOnCommit(record("PERSON_ADDED", sheetId, user, person));
+        audit.recordOnCommit(record("PERSON_ADDED", sheetId, user, person.getName(), person.getFirstGrade()));
         rollup.recordChanges(sheetId, user, before);
         return person;
     }
 
     /**
      * Saves a person's name and grade. {@code version} is the version the editor loaded: when the
-     * person has been saved since, the save is refused and nothing is stored.
+     * person has been saved since, the save is refused and nothing is stored. The grade is recorded
+     * from {@code gradeFrom} (the sheet's today when none), keeping the grades already recorded;
+     * except that a save leaving the grade as it is in force today, with no from-date, records none.
      */
     @Transactional
-    public Person edit(String sheetId, String user, Long id, Long version, String name, String grade) {
+    public Person edit(String sheetId, String user, Long id, Long version, String name, String grade,
+                       LocalDate gradeFrom) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
@@ -65,9 +68,12 @@ public class PersonService {
         String trimmed = name.strip();
         requireUnique(sheetId, id, trimmed);
         person.setName(trimmed);
-        person.setGrade(grade);
+        LocalDate today = sheets.today(sheetId);
+        if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
+            person.setGradeFrom(gradeFrom != null ? gradeFrom : today, grade);
+        }
         people.flush();
-        audit.recordOnCommit(record("PERSON_EDITED", sheetId, user, person));
+        audit.recordOnCommit(record("PERSON_EDITED", sheetId, user, person.getName(), person.gradeOn(today)));
         rollup.recordChanges(sheetId, user, before);
         return person;
     }
@@ -105,9 +111,9 @@ public class PersonService {
         return person;
     }
 
-    private static String record(String event, String sheetId, String user, Person person) {
+    private static String record(String event, String sheetId, String user, String name, String grade) {
         return event + " sheet=" + sheetId + " by=" + user.strip()
-                + " name=" + person.getName() + " grade=" + person.getGrade();
+                + " name=" + name + " grade=" + grade;
     }
 
     /** Refuses a name another person on the sheet (other than {@code self}) already has. */

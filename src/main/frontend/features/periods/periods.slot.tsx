@@ -45,7 +45,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
       .filter((c) => counts(c, held.has(c.personId)) && p.from <= c.date && c.date <= p.to)
       .reduce((sum, c) => {
         const person = people.find((x) => x.id === c.personId);
-        const figure = person ? claimDue(c, person.grade, rates, floor, late) : undefined;
+        const figure = person ? claimDue(c, person, rates, floor, late) : undefined;
         return figure === undefined ? sum : sum + figure;
       }, 0n);
     return showHundredths(total);

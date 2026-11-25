@@ -2,7 +2,7 @@ import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { asString, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/usePeople';
-import { usePeople } from '../people/usePeople';
+import { gradeOn, usePeople } from '../people/usePeople';
 import type { Rate } from '../rates/useRates';
 import { rateOn, showHundredths, useRates } from '../rates/useRates';
 import { periodOf, usePeriods } from '../periods/usePeriods';
@@ -26,7 +26,7 @@ function overdueOf(person: Person, claims: Claim[], rates: Rate[] | undefined, t
   const late = claims.filter((c) => c.personId === person.id && counts(c, person.held) && overdue(c, terms, today));
   return {
     count: late.length,
-    total: late.reduce((sum, c) => sum + (claimDue(c, person.grade, rates, floor, charges) ?? 0n), 0n),
+    total: late.reduce((sum, c) => sum + (claimDue(c, person, rates, floor, charges) ?? 0n), 0n),
   };
 }
 
@@ -62,7 +62,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
               sheetId={sheetId}
               user={user}
               claim={c}
-              pct={rateOn(rates, person.grade, c.date)}
+              pct={rateOn(rates, gradeOn(person, c.date), c.date)}
               floor={floor}
               late={charges}
               period={periodOf(periods, c.date)?.name ?? ''}

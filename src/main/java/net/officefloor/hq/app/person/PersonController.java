@@ -7,7 +7,9 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
+import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -30,52 +32,73 @@ public class PersonController {
      * A person's fields as the form submits them. A blank name is refused (400); a name already in
      * use on the sheet, ignoring case and surrounding spaces, is refused (409). An edit carries the
      * version the editor loaded; when someone else has saved the person since, it is refused (412).
+     * An edit records the grade from {@code gradeFrom} (none: the sheet's today); an add gives the
+     * person their first grade, in force from the beginning of time.
      */
     public record PersonForm(
             @NotBlank @Size(max = 100) String name,
             @NotNull @Pattern(regexp = "[ABC]") String grade,
+            LocalDate gradeFrom,
             @NotBlank @Size(max = 100) String user,
             Long version) {}
 
     /** Retire a person from a date; a missing date takes the sheet's today. */
     public record RetireForm(LocalDate date, @NotBlank @Size(max = 100) String user) {}
 
-    /** A person as shown; {@code version} is what an editor sends back when it saves. */
-    public record PersonView(Long id, String name, String grade, long version, boolean retired, LocalDate retiredFrom,
-                             boolean held) {
-        static PersonView of(Person p) {
-            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(), p.isRetired(),
+    /** One of a person's grades, in force from {@code from} (none: the beginning of time). */
+    public record GradeView(LocalDate from, String grade) {}
+
+    /**
+     * A person as shown; {@code grade} is the one in force on the sheet's today, {@code grades} all of
+     * them, earliest first. {@code version} is what an editor sends back when it saves.
+     */
+    public record PersonView(Long id, String name, String grade, List<GradeView> grades, long version,
+                             boolean retired, LocalDate retiredFrom, boolean held) {
+        static PersonView of(Person p, LocalDate today) {
+            List<GradeView> grades = new ArrayList<>();
+            grades.add(new GradeView(null, p.getFirstGrade()));
+            p.getGradesFrom().forEach((from, grade) -> grades.add(new GradeView(from, grade)));
+            return new PersonView(p.getId(), p.getName(), p.gradeOn(today), grades, p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.isHeld());
         }
     }
 
     private final PersonService service;
+    private final SheetService sheets;
 
-    public PersonController(PersonService service) {
+    public PersonController(PersonService service, SheetService sheets) {
         this.service = service;
+        this.sheets = sheets;
+    }
+
+    private PersonView view(String sheetId, Person p) {
+        return PersonView.of(p, sheets.today(sheetId));
     }
 
     @GetMapping
     public List<PersonView> list(@PathVariable String sheetId) {
-        return service.list(sheetId).stream().map(PersonView::of).toList();
+        List<Person> people = service.list(sheetId);
+        LocalDate today = sheets.today(sheetId);
+        return people.stream().map(p -> PersonView.of(p, today)).toList();
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonForm form) {
-        return PersonView.of(service.add(sheetId, form.user(), form.name(), form.grade()));
+        return view(sheetId, service.add(sheetId, form.user(), form.name(), form.grade()));
     }
 
     @PutMapping("/{id}")
     public PersonView edit(@PathVariable String sheetId, @PathVariable Long id,
                            @Valid @RequestBody PersonForm form) {
-        return PersonView.of(service.edit(sheetId, form.user(), id, form.version(), form.name(), form.grade()));
+        return view(sheetId, service.edit(sheetId, form.user(), id, form.version(), form.name(), form.grade(),
+                form.gradeFrom()));
     }
 
     @PostMapping("/{id}/retire")
     public PersonView retire(@PathVariable String sheetId, @PathVariable Long id,
                              @Valid @RequestBody RetireForm form) {
-        return PersonView.of(service.retire(sheetId, form.user(), id, form.date()));
+        return view(sheetId, service.retire(sheetId, form.user(), id, form.date()));
     }
 
     /** Who puts a person on hold, or takes them off it. */
@@ -84,7 +107,7 @@ public class PersonController {
     /** Puts the person on hold, or takes them off hold when they are held. */
     @PostMapping("/{id}/hold")
     public PersonView hold(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody HoldForm form) {
-        return PersonView.of(service.toggleHold(sheetId, form.user(), id));
+        return view(sheetId, service.toggleHold(sheetId, form.user(), id));
     }
 
     /** A save that lost a race for a name to another user is refused like any duplicate name. */

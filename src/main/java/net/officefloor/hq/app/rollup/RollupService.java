@@ -116,18 +116,16 @@ public class RollupService {
     /**
      * A person's due-total: the sum of their counting claims' figures (settled, else stated, else
      * live at the rate in force on the claim's date, at least the floor; none adds nothing), each
-     * with its late charge on top while OPEN and overdue. None (n/a) when the grade
-     * has no rate today and no counting claim keeps a fixed figure.
+     * with its late charge on top while OPEN and overdue. None (n/a) when the grade in force today
+     * has no rate today and no counting claim has a figure.
      */
     private BigDecimal dueTotalOf(String sheetId, Person person, List<Claim> counting, LocalDate today,
                                   BigDecimal floor, Sheet sheet) {
-        boolean rateToday = today != null && rates.inForce(sheetId, person.getGrade(), today).isPresent();
+        boolean rateToday = today != null && rates.inForce(sheetId, person.gradeOn(today), today).isPresent();
         boolean anyFixed = counting.stream().anyMatch(c -> c.getSettledDue() != null
                 || (c.isStated() && c.getStatedDue() != null));
-        if (!rateToday && !anyFixed) {
-            return null;
-        }
         BigDecimal sum = money(BigDecimal.ZERO);
+        boolean anyFigure = false;
         for (Claim c : counting) {
             BigDecimal figure;
             if (c.getSettledDue() != null) {
@@ -135,16 +133,17 @@ public class RollupService {
             } else if (c.isStated()) {
                 figure = c.getStatedDue();
             } else {
-                figure = rates.inForce(sheetId, person.getGrade(), c.getDate())
+                figure = rates.inForce(sheetId, person.gradeOn(c.getDate()), c.getDate())
                         .map(Rate::getPct)
                         .map(pct -> c.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN).max(floor))
                         .orElse(null);
             }
             if (figure != null) {
+                anyFigure = true;
                 sum = sum.add(LateCharge.withCharge(c, figure, sheet));
             }
         }
-        return sum;
+        return rateToday || anyFixed || anyFigure ? sum : null;
     }
 
     private static BigDecimal money(BigDecimal value) {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
@@ -25,20 +25,49 @@ type SaveBody = {
  * Each field starts at the value in force; Save settings saves the fields that were typed in
  * (even when typed to the same value), and leaves the others as they are. A value below 0.00 or
  * with more than two decimals, a blank floor, or terms that are not a whole number of days (0 or
- * more), is refused (400).
+ * more), is refused (400). A save pressed while the last is still answering is kept and made once
+ * it has: fields typed meanwhile are not lost, and a double press saves once.
  */
 function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
   const settings = useSettings(sheetId);
   // What was typed in each field since the last save; undefined: untouched (shows the value in force).
-  const [drafts, setDrafts] = useState<Partial<Record<Key, string>>>({});
+  const [drafts, setDraftsState] = useState<Partial<Record<Key, string>>>({});
+  // The drafts as last set, for a save made after another one settles (outside a render).
+  const draftsRef = useRef(drafts);
+  const setDrafts = (next: (d: Partial<Record<Key, string>>) => Partial<Record<Key, string>>) => {
+    draftsRef.current = next(draftsRef.current);
+    setDraftsState(draftsRef.current);
+  };
+  // A save pressed while the last one was still answering: made once that one has settled.
+  const queued = useRef(false);
   const queryClient = useQueryClient();
   const [save, submit] = useSubmitOnce({
     mutationFn: (body: SaveBody) =>
       putJson<Settings>(`/api/sheets/${encodeURIComponent(sheetId)}/settings`, body),
-    onSuccess: async () => {
+    onSuccess: async (_data, body) => {
       await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
-      setDrafts({});
+      // Clear the fields this save stored; one typed again since stays to be saved.
+      setDrafts((d) => {
+        const left: Partial<Record<Key, string>> = {};
+        for (const k of Object.keys(d) as Key[]) {
+          if (!(body.keys.includes(k) && d[k]?.trim() === sent(body, k))) left[k] = d[k];
+        }
+        return left;
+      });
     },
+    onSettled: (_data, error) => {
+      if (!queued.current) return;
+      queued.current = false;
+      if (!error && Object.keys(draftsRef.current).length > 0) submit(bodyOf(draftsRef.current));
+    },
+  });
+  const bodyOf = (d: Partial<Record<Key, string>>): SaveBody => ({
+    clerkLimit: d['clerk-limit']?.trim() || null,
+    floor: d.floor?.trim() || null,
+    terms: d.terms?.trim() || null,
+    latePct: d['late-pct']?.trim() || null,
+    keys: (Object.keys(d) as Key[]).filter((k) => d[k] !== undefined),
+    user,
   });
 
   const current: Record<Key, string> = {
@@ -75,15 +104,11 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         data-testid="settings-form"
         onSubmit={(e) => {
           e.preventDefault();
-          const keys = (Object.keys(drafts) as Key[]).filter((k) => drafts[k] !== undefined);
-          submit({
-            clerkLimit: drafts['clerk-limit']?.trim() || null,
-            floor: drafts.floor?.trim() || null,
-            terms: drafts.terms?.trim() || null,
-            latePct: drafts['late-pct']?.trim() || null,
-            keys,
-            user,
-          });
+          if (save.isPending) {
+            queued.current = true;
+            return;
+          }
+          submit(bodyOf(draftsRef.current));
         }}
       >
         Clerk limit: <strong data-testid="setting-clerk-limit-current">{settings.data?.clerkLimit ?? ''}</strong>{' '}
@@ -94,7 +119,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         {field('terms', '14', 'numeric')}{' '}
         Late percent: <strong data-testid="setting-late-pct-current">{settings.data?.latePct ?? ''}</strong>{' '}
         {field('late-pct', '0.00')}{' '}
-        <button type="submit" data-testid="settings-save" disabled={save.isPending}>
+        <button type="submit" data-testid="settings-save">
           Save settings
         </button>
         {save.isError && (
@@ -108,6 +133,12 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       {settings.isError && <p role="alert" data-testid="settings-read-error">The settings could not be read.</p>}
     </section>
   );
+}
+
+/** The value a save sent for a setting, as typed (trimmed); '' when it sent none. */
+function sent(body: SaveBody, key: Key): string {
+  const v = { 'clerk-limit': body.clerkLimit, floor: body.floor, terms: body.terms, 'late-pct': body.latePct }[key];
+  return v ?? '';
 }
 
 export const contribution = SheetBody.fill({ order: 6, Component: SheetSettings });

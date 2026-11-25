@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
-import { GRADES, peopleKey } from './usePeople';
+import { useSheetToday } from '../sheet/useSheet';
+import { GRADES, gradeOn, peopleKey } from './usePeople';
 import type { Grade, Person } from './usePeople';
 
 /**
@@ -19,12 +20,17 @@ export function PersonForm({ sheetId, user, editing, onDone }: {
   onDone: () => void;
 }) {
   const [name, setName] = useState(editing?.name ?? '');
-  const [grade, setGrade] = useState<Grade>(editing?.grade ?? 'A');
+  const today = useSheetToday(sheetId);
+  // An editor opens on the grade the row shows: the one in force on the sheet's today.
+  const [grade, setGrade] = useState<Grade>(editing ? gradeOn(editing, today) : 'A');
+  // The date the grade is recorded from; blank takes the sheet's today. A save leaving the grade as
+  // it is today, with this blank, records no grade. An add's grade applies from the beginning of time.
+  const [gradeFrom, setGradeFrom] = useState('');
   const [version, setVersion] = useState(editing?.version);
   const queryClient = useQueryClient();
   const base = `/api/sheets/${encodeURIComponent(sheetId)}/people`;
   const [save, submit] = useSubmitOnce({
-    mutationFn: (body: { name: string; grade: Grade; user: string }) =>
+    mutationFn: (body: { name: string; grade: Grade; gradeFrom: string | null; user: string }) =>
       editing
         ? putJson<Person>(`${base}/${editing.id}`, { ...body, version })
         : postJson<Person>(base, body),
@@ -35,7 +41,8 @@ export function PersonForm({ sheetId, user, editing, onDone }: {
       const current = queryClient.getQueryData<Person[]>(peopleKey(sheetId))?.find((p) => p.id === editing.id);
       if (current) {
         setName(current.name);
-        setGrade(current.grade);
+        setGrade(gradeOn(current, today));
+        setGradeFrom('');
         setVersion(current.version);
       }
     },
@@ -45,6 +52,7 @@ export function PersonForm({ sheetId, user, editing, onDone }: {
         onDone();
       } else {
         setName('');
+        setGradeFrom('');
       }
     },
   });
@@ -56,7 +64,7 @@ export function PersonForm({ sheetId, user, editing, onDone }: {
         e.preventDefault();
         // A blank name (400), one already in use on the sheet (409) or a save of a version someone
         // else has replaced (412) is refused by the server, which shows the form's error.
-        submit({ name, grade, user });
+        submit({ name, grade, gradeFrom: gradeFrom.trim() === '' ? null : gradeFrom, user });
       }}
     >
       <h3>{editing ? 'Edit person' : 'Add a person'}</h3>
@@ -87,6 +95,18 @@ export function PersonForm({ sheetId, user, editing, onDone }: {
             </option>
           ))}
         </select>
+      </label>{' '}
+      <label>
+        From{' '}
+        <input
+          type="date"
+          data-testid="person-form-grade-from"
+          value={gradeFrom}
+          onChange={(e) => {
+            setGradeFrom(e.target.value);
+            save.reset();
+          }}
+        />
       </label>{' '}
       <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
         {editing ? 'Save' : 'Add'}

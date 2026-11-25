@@ -88,11 +88,12 @@ public class StatementService {
             claim.bind(figure);
             counted++;
             if (figure != null) {
+                anyFixed = true;
                 total = total.add(claimService.due(claim, person));
             }
         }
-        // As the screen shows it: n/a when the grade has no rate today and no claim keeps a fixed figure.
-        boolean noRate = rates.inForce(sheetId, person.getGrade(), today).isEmpty();
+        // As the screen shows it: n/a when the grade in force today has no rate today and no claim has a figure.
+        boolean noRate = rates.inForce(sheetId, person.gradeOn(today), today).isEmpty();
         BigDecimal dueTotal = noRate && !anyFixed ? null : total;
         claims.flush();
         Statement statement = statements.saveAndFlush(

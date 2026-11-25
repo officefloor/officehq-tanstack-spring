@@ -4,11 +4,14 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 import { asFlag, asString, useSearchParam } from '../../url/useSearchParam';
 import { PersonForm } from './PersonForm';
 import { QuickAdd } from './QuickAdd';
-import { usePeople } from './usePeople';
+import { useSheetToday } from '../sheet/useSheet';
+import { gradeOn, usePeople } from './usePeople';
 
 /** The people on the sheet, in the order they were added, with the form that adds or edits them. */
 function People({ sheetId, user }: { sheetId: string; user: string }) {
   const people = usePeople(sheetId);
+  // The grade shown is the one in force on the sheet's today.
+  const today = useSheetToday(sheetId);
   // Which person's editor is open lives in the URL (`editPerson`).
   const [editId, setEditId] = useSearchParam('editPerson', asString);
   const editing = people.data?.find((p) => String(p.id) === editId);
@@ -53,7 +56,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
           {shownPeople.map((p) => (
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name">{p.name}</td>
-              <td data-testid="person-grade">{p.grade}</td>
+              <td data-testid="person-grade">{gradeOn(p, today)}</td>
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => {
                     setOpened((n) => n + 1);

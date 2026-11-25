@@ -157,7 +157,7 @@ public class ClaimService {
             return claim.getStatedDue();
         }
         BigDecimal floor = sheets.get(claim.getSheetId()).getFloor();
-        return rates.inForce(claim.getSheetId(), person.getGrade(), claim.getDate())
+        return rates.inForce(claim.getSheetId(), person.gradeOn(claim.getDate()), claim.getDate())
                 .map(Rate::getPct)
                 .map(pct -> due(claim.getAmount(), pct).max(floor))
                 .orElse(null);
