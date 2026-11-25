@@ -2,15 +2,15 @@ import type { Person } from '../people/usePeople';
 import { gradeOn } from '../people/usePeople';
 import type { Rate } from '../rates/useRates';
 import type { HalfRounding } from '../rates/useRates';
-import { dueOf, hundredths, liveDueOf, rateOn } from '../rates/useRates';
+import { dueOf, hundredths, rateOn } from '../rates/useRates';
 import type { Claim } from './useClaims';
 import { deferredOn, dueBy, isBound, isCorrection, isOpen } from './useClaims';
 
 /**
  * The figure (in hundredths) a claim adds to a due-total: its settled figure, else the figure its
  * person's last statement bound it to, else its live due at its person's grade's rate in force on
- * its date (at the grade the person had on that date), at least the floor in force on its date.
- * Undefined when it has none.
+ * its date (at the grade the person had on that date): the rate figure alone, not floored (the
+ * floor is applied last, in {@link claimDue}). Undefined when it has none.
  */
 export function claimFigure(claim: Claim, person: Person, rates: Rate[] | undefined, floor: FloorOn,
                             late: Late): bigint | undefined {
@@ -18,10 +18,7 @@ export function claimFigure(claim: Claim, person: Person, rates: Rate[] | undefi
   if (isBound(claim)) return claim.statedDue === null ? undefined : hundredths(claim.statedDue);
   const pct = rateOn(rates, gradeOn(person, claim.date), claim.date);
   if (pct === undefined) return undefined;
-  // A correction's due is its amount times the rate, with no floor.
-  const half = halfOf(claim.roundsOn, late);
-  return isCorrection(claim) ? dueOf(hundredths(claim.amount), hundredths(pct), half)
-    : liveDueOf(hundredths(claim.amount), hundredths(pct), floor(claim.date), half);
+  return dueOf(hundredths(claim.amount), hundredths(pct), halfOf(claim.roundsOn, late));
 }
 
 /**
@@ -73,8 +70,21 @@ function addDays(date: string, days: number): string {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 }
 
-/** The due (hundredths) a claim shows and totals: its figure with its late charge on top. */
+/**
+ * The due (hundredths) a claim shows and totals: its figure with its late charge on top, then at
+ * least the floor in force on its date (the floor is applied last). A settled figure stays frozen;
+ * a correction has no floor (nor charge).
+ */
 export function claimDue(claim: Claim, person: Person, rates: Rate[] | undefined, floor: FloorOn, late: Late): bigint | undefined {
   const figure = claimFigure(claim, person, rates, floor, late);
-  return figure === undefined ? undefined : figure + lateCharge(claim, figure, late);
+  if (figure === undefined) return undefined;
+  if (claim.settledDue !== null) return figure;
+  return flooredDue(claim, figure + lateCharge(claim, figure, late), floor);
+}
+
+/** The greater of a claim's due (hundredths) and the floor in force on its date; a correction has no floor. */
+export function flooredDue(claim: Claim, due: bigint, floor: FloorOn): bigint {
+  if (isCorrection(claim)) return due;
+  const f = floor(claim.date);
+  return due < f ? f : due;
 }

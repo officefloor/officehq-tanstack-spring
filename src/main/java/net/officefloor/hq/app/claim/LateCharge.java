@@ -48,13 +48,31 @@ public final class LateCharge {
         return total;
     }
 
-    /** The figure with its late charge on top; none stays none. */
+    /**
+     * The claim's due: the figure with its late charge on top, then raised to the floor in force on
+     * the claim's date (the floor is applied last). A settled figure is frozen as it is, and a
+     * correction has no floor (nor charge). None stays none.
+     */
     public static BigDecimal withCharge(Claim claim, BigDecimal figure, Sheet sheet) {
-        return figure == null ? null : figure.add(of(claim, figure, sheet));
+        if (figure == null) {
+            return null;
+        }
+        if (claim.getSettledDue() != null) {
+            return figure;
+        }
+        return floored(claim, figure.add(of(claim, figure, sheet)), sheet);
     }
 
-    /** The figure with the charge it would carry were it OPEN on top; none stays none. */
+    /** The due were the claim OPEN: the figure with the charge it would carry on top, then floored; none stays none. */
     public static BigDecimal withChargeAsOpen(Claim claim, BigDecimal figure, Sheet sheet) {
-        return figure == null ? null : figure.add(ofAsOpen(claim, figure, sheet));
+        return figure == null ? null : floored(claim, figure.add(ofAsOpen(claim, figure, sheet)), sheet);
+    }
+
+    /** The greater of a due and the floor in force on the claim's date; a correction has no floor. */
+    private static BigDecimal floored(Claim claim, BigDecimal due, Sheet sheet) {
+        if (sheet == null || claim.isCorrection()) {
+            return due;
+        }
+        return due.max(sheet.floorOn(claim.getDate()));
     }
 }

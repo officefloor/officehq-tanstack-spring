@@ -1,18 +1,18 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson } from '../../api/http';
-import { dueOf, hundredths, liveDueOf, showHundredths } from '../rates/useRates';
+import { dueOf, hundredths, showHundredths } from '../rates/useRates';
 import type { FloorOn, Late } from './figure';
-import { halfOf, lateCharge } from './figure';
+import { flooredDue, halfOf, lateCharge } from './figure';
 import type { Claim } from './useClaims';
-import { claimsKey, isBound, isCorrection } from './useClaims';
+import { claimsKey, isBound } from './useClaims';
 import { setClaimSelected, useClaimSelection } from './useClaimSelection';
 import { usePeople } from '../people/usePeople';
 
 /**
  * The due a claim shows: its settled figure, else the figure its person's last statement bound it
- * to, else its live due at the rate in force on its date, at least the floor in force on that date; with the late
- * charge on top while it is OPEN and overdue. A correction has neither floor nor late charge.
+ * to, else its rate figure at the rate in force on its date; with the late charge (on that figure) on
+ * top while it is OPEN and overdue, then at least the floor in force on its date (applied last). A correction has neither floor nor late charge.
  */
 function shownDue(claim: Claim, pct: string | undefined, floor: FloorOn, late: Late): string {
   if (claim.settledDue !== null) return claim.settledDue;
@@ -22,11 +22,9 @@ function shownDue(claim: Claim, pct: string | undefined, floor: FloorOn, late: L
     figure = hundredths(claim.statedDue);
   } else {
     if (pct === undefined) return 'n/a';
-    figure = isCorrection(claim)
-      ? dueOf(hundredths(claim.amount), hundredths(pct), halfOf(claim.roundsOn, late))
-      : liveDueOf(hundredths(claim.amount), hundredths(pct), floor(claim.date), halfOf(claim.roundsOn, late));
+    figure = dueOf(hundredths(claim.amount), hundredths(pct), halfOf(claim.roundsOn, late));
   }
-  return showHundredths(figure + lateCharge(claim, figure, late));
+  return showHundredths(flooredDue(claim, figure + lateCharge(claim, figure, late), floor));
 }
 
 type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle' | 'proof';

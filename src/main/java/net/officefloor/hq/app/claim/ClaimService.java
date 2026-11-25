@@ -465,8 +465,8 @@ public class ClaimService {
 
     /**
      * The due a claim shows and totals now: its settled figure, else the figure its person's last
-     * statement bound it to, else its live due at the person's grade rate in force on its date,
-     * raised to the sheet's floor (a correction has no floor). None when it has none of these (no rate).
+     * statement bound it to, else its rate figure at the person's grade rate in force on its date
+     * (not floored: the floor is applied last, in {@link #due}). None when it has none of these (no rate).
      */
     public BigDecimal figure(Claim claim, Person person) {
         if (claim.getSettledDue() != null) {
@@ -480,17 +480,15 @@ public class ClaimService {
 
     /**
      * The claim's live figure, bound by nothing: its due at the person's grade rate in force on its
-     * date (as the rates and grades stand now), raised to the floor in force on its date (a correction has no
-     * floor). None when the grade has no rate.
+     * date (as the rates and grades stand now), the rate figure alone: the floor is applied last, to
+     * the figure with its late charge (see {@link LateCharge#withCharge}). None when the grade has no rate.
      */
     private BigDecimal liveFigure(Claim claim, Person person) {
         var sheet = sheets.get(claim.getSheetId());
-        BigDecimal floor = sheet.floorOn(claim.getDate());
         RoundingMode mode = Rounding.modeFor(sheet, Rounding.dateOf(claim, claims));
         return rates.inForce(claim.getSheetId(), person.gradeOn(claim.getDate()), claim.getDate())
                 .map(Rate::getPct)
-                .map(pct -> claim.isCorrection() ? Rounding.due(claim.getAmount(), pct, mode)
-                        : Rounding.due(claim.getAmount(), pct, mode).max(floor))
+                .map(pct -> Rounding.due(claim.getAmount(), pct, mode))
                 .orElse(null);
     }
 
@@ -502,7 +500,8 @@ public class ClaimService {
 
     /**
      * The due a claim shows and totals now: its {@link #figure} with the late charge it carries
-     * today on top (only while OPEN or PENDING and overdue; a statement never binds the charge). None when it
+     * today on top (only while OPEN or PENDING and overdue; a statement never binds the charge), then
+     * at least the floor in force on its date (not for a settled figure or a correction). None when it
      * has no figure.
      */
     public BigDecimal due(Claim claim, Person person) {
