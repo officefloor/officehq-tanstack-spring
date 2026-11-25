@@ -14,6 +14,9 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     /** A person's claims on the sheet, oldest first. */
     List<Claim> findBySheetIdAndPersonIdOrderByIdAsc(String sheetId, Long personId);
 
+    /** The sheet's claims carrying this external reference, compared without regard to case. */
+    List<Claim> findBySheetIdAndRefIgnoreCase(String sheetId, String ref);
+
     Optional<Claim> findByIdAndSheetId(Long id, String sheetId);
 
     /** The next place in the list: later than every claim added or moved so far. */

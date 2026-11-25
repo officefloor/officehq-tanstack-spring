@@ -42,6 +42,8 @@ export type Claim = {
   /** Whether the person's last statement bound the claim, to `statedDue` (null: it had no figure). */
   stated: boolean;
   statedDue: string | null;
+  /** Its external reference (unique on the sheet, without regard to case); null when none. */
+  ref: string | null;
   /** A correction (a negative amount): the number of the SETTLED claim it corrects; null otherwise. */
   corrects: string | null;
   /** The date its rounding follows: its own, or for a correction the date of the claim it corrects. */

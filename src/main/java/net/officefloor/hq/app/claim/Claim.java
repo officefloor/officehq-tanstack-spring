@@ -103,6 +103,10 @@ public class Claim {
     @Column(name = "former_numbers", length = 1000)
     private String formerNumbers;
 
+    /** Its external reference: unique on the sheet without regard to case; none when not given. */
+    @Column(name = "ref", length = 120)
+    private String ref;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -254,6 +258,10 @@ public class Claim {
         this.stated = false;
         this.statedDue = null;
     }
+
+    public String getRef() { return ref; }
+
+    public void setRef(String ref) { this.ref = ref; }
 
     public String getLockedBy() { return lockedBy; }
 

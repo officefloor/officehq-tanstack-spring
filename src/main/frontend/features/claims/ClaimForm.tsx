@@ -21,10 +21,11 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
   const [date, setDate] = useState(editing?.date ?? '');
   const [note, setNote] = useState(editing?.note ?? '');
   const [corrects, setCorrects] = useState(editing?.corrects != null ? String(editing.corrects) : '');
+  const [ref, setRef] = useState(editing?.ref ?? '');
   const queryClient = useQueryClient();
   const sheet = `/api/sheets/${encodeURIComponent(sheetId)}`;
   const [save, submit] = useSubmitOnce({
-    mutationFn: (body: { amount: string; date: string | null; note: string; corrects: string | null; user: string }) =>
+    mutationFn: (body: { amount: string; date: string | null; note: string; corrects: string | null; ref: string | null; user: string }) =>
       editing
         ? putJson<Claim>(`${sheet}/claims/${editing.id}`, body)
         : postJson<Claim>(`${sheet}/people/${personId}/claims`, body),
@@ -37,6 +38,7 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
         setDate('');
         setNote('');
         setCorrects('');
+        setRef('');
       }
     },
   });
@@ -53,13 +55,14 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
         // An amount that is missing or with more than two decimals is refused (400) by the server,
         // as is a negative amount (a correction) that does not name, by number, a SETTLED claim of
         // the same person (422); the form then shows its error.
-        submit({ amount: amount.trim(), date: date.trim() || null, note, corrects: corrects.trim() || null, user });
+        submit({ amount: amount.trim(), date: date.trim() || null, note, corrects: corrects.trim() || null, ref: ref.trim() || null, user });
       }}
     >
       <input data-testid="claim-form-amount" placeholder="Amount" inputMode="decimal" value={amount} onChange={field(setAmount)} />{' '}
       <input type="date" data-testid="claim-form-date" value={date} onChange={field(setDate)} />{' '}
       <input data-testid="claim-form-note" placeholder="Note" value={note} onChange={field(setNote)} />{' '}
       <input data-testid="claim-form-corrects" placeholder="Corrects #" value={corrects} onChange={field(setCorrects)} />{' '}
+      <input data-testid="claim-form-ref" placeholder="Reference" value={ref} onChange={field(setRef)} />{' '}
       <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
         {editing ? 'Save claim' : 'Add claim'}
       </button>
@@ -67,9 +70,11 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
         <p role="alert" data-testid="claim-form-error">
           {save.error instanceof HttpError && save.error.status === 423
             ? 'Another user is editing this claim: it is locked until they save or cancel.'
+            : save.error instanceof HttpError && save.error.status === 409 && !editing
+            ? 'That reference is already used by another claim on this sheet.'
             : <>A claim needs an amount with at most two decimals, and a valid date outside any closed
           period and not after the person's retirement date. A negative amount is a correction: it
-          must name the number of a SETTLED claim of the same person it corrects.{editing && ' Only a DRAFT claim can be edited.'}</>}
+          must name the number of a SETTLED claim of the same person it corrects. A reference must not already be used on the sheet.{editing && ' Only a DRAFT claim can be edited.'}</>}
         </p>
       )}
     </form>

@@ -38,6 +38,7 @@ public class ClaimController {
             LocalDate date,
             @Size(max = 500) String note,
             @Size(max = 120) String corrects,
+            @Size(max = 120) String ref,
             @NotBlank @Size(max = 100) String user) {}
 
     /** Who is changing a claim's status. */
@@ -68,7 +69,7 @@ public class ClaimController {
                             String number, String settledDue, String openedBy, boolean stated, String statedDue,
                             String corrects, LocalDate roundsOn, LocalDate dueBy, List<String> log,
                             LocalDate deferredUntil, int proofs, String splitFrom, String lockedBy,
-                            boolean lateEntry, LocalDate reminded) {
+                            boolean lateEntry, LocalDate reminded, String ref) {
         public static ClaimView of(Claim c, LocalDate roundsOn, List<String> log) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
@@ -76,7 +77,7 @@ public class ClaimController {
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().toPlainString(),
                     c.getCorrects(), roundsOn, c.getDueBy(), log, c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(), c.getLockedBy(),
-                    c.isLateEntry(), c.getReminded());
+                    c.isLateEntry(), c.getReminded(), c.getRef());
         }
     }
 
@@ -149,7 +150,7 @@ public class ClaimController {
                          @Valid @RequestBody ClaimForm form) {
         roles.requireEditor(sheetId, form.user());
         return view(service.add(sheetId, form.user(), personId, form.amount(), form.date(), form.note(),
-                form.corrects()));
+                form.corrects(), form.ref()));
     }
 
     /** Edits a DRAFT claim; any other status is refused (409). */
@@ -158,7 +159,7 @@ public class ClaimController {
                           @Valid @RequestBody ClaimForm form) {
         roles.requireEditor(sheetId, form.user());
         return view(service.edit(sheetId, form.user(), id, form.amount(), form.date(), form.note(),
-                form.corrects()));
+                form.corrects(), form.ref()));
     }
 
     /**

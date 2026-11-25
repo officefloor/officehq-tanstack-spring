@@ -15,7 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The paste box: each non-blank line {@code name,amount,date,note} adds a DRAFT claim, in order, to
- * the person of that name on the sheet (matched ignoring case and surrounding spaces). The date may
+ * the person of that name on the sheet; a note ending in {@code " #<reference>"} gives the claim that
+ * external reference (refused when already used on the sheet, or by another line, without regard to case), (matched ignoring case and surrounding spaces). The date may
  * be blank (the sheet's today), the note may be absent and may itself hold commas. Every line is
  * checked with the claim form's rules; it is one change, so when any line is refused nothing is
  * stored or audited.
@@ -27,8 +28,9 @@ public class PasteClaimsService {
     private static final int MAX_INTEGER_DIGITS = 12;
     private static final int MAX_FRACTION_DIGITS = 2;
     private static final int MAX_NOTE = 500;
+    private static final int MAX_REF = 120;
 
-    private record Line(Person person, BigDecimal amount, LocalDate date, String note) {}
+    private record Line(Person person, BigDecimal amount, LocalDate date, String note, String ref) {}
 
     private final PersonRepository people;
     private final ClaimService claims;
@@ -56,7 +58,7 @@ public class PasteClaimsService {
         // each add; a refusal rolls back the claims already added, and their audit records with them.
         List<Claim> added = new ArrayList<>();
         for (Line line : lines) {
-            added.add(claims.add(sheetId, user, line.person().getId(), line.amount(), line.date(), line.note(), null));
+            added.add(claims.add(sheetId, user, line.person().getId(), line.amount(), line.date(), line.note(), null, line.ref()));
         }
         return added;
     }
@@ -75,10 +77,20 @@ public class PasteClaimsService {
         BigDecimal amount = amount(parts[1].strip(), raw);
         LocalDate date = parts.length > 2 ? date(parts[2].strip(), raw) : null;
         String note = parts.length > 3 ? parts[3].strip() : "";
+        // A trailing " #<reference>" is the claim's external reference, not part of its note.
+        String ref = null;
+        int hash = note.lastIndexOf(" #");
+        if (hash >= 0 && !note.substring(hash + 2).isBlank()) {
+            ref = note.substring(hash + 2).strip();
+            note = note.substring(0, hash).strip();
+            if (ref.length() > MAX_REF) {
+                throw new BadPasteException("A reference is longer than " + MAX_REF + " characters: " + raw);
+            }
+        }
         if (note.length() > MAX_NOTE) {
             throw new BadPasteException("A note is longer than " + MAX_NOTE + " characters: " + raw);
         }
-        return new Line(person, amount, date, note);
+        return new Line(person, amount, date, note, ref);
     }
 
     private static BigDecimal amount(String text, String raw) {

@@ -67,6 +67,13 @@ public class ClaimService {
     @Transactional
     public Claim add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate date, String note,
                      String corrects) {
+        return add(sheetId, user, personId, amount, date, note, corrects, null);
+    }
+
+    /** Adds a claim carrying the external reference {@code ref} (trimmed; blank is none), refused when the sheet already uses it. */
+    @Transactional
+    public Claim add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate date, String note,
+                     String corrects, String ref) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
@@ -79,15 +86,19 @@ public class ClaimService {
         requireNotRetired(person, on);
         corrects = cleanNumber(corrects);
         requireValidCorrection(sheetId, personId, amount, corrects);
+        ref = cleanRef(ref);
+        requireUniqueRef(sheetId, null, ref);
         Claim fresh = new Claim(sheetId, personId, money(amount), on, clean(note));
         fresh.setCorrects(corrects);
+        fresh.setRef(ref);
         // Added while its period (by its due-by) is soft-closed: a late entry.
         fresh.setLateEntry(periods.softClosedOn(sheetId, due));
         fresh.setDueBy(due);
         fresh.setListed(claims.nextListed());
         Claim claim = claims.saveAndFlush(fresh);
         logStatus(claim, user, person);
-        audit.recordOnCommit(record("CLAIM_ADDED", sheetId, user, person, claim));
+        audit.recordOnCommit(record("CLAIM_ADDED", sheetId, user, person, claim)
+                + (claim.getRef() != null ? " ref=" + claim.getRef() : ""));
         if (claim.isLateEntry()) {
             audit.recordOnCommit(record("LATE_ENTRY", sheetId, user, person, claim));
         }
@@ -97,7 +108,7 @@ public class ClaimService {
 
     @Transactional
     public Claim edit(String sheetId, String user, Long id, BigDecimal amount, LocalDate date, String note,
-                      String corrects) {
+                      String corrects, String ref) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
@@ -115,6 +126,9 @@ public class ClaimService {
         requireNotRetired(person, on);
         corrects = cleanNumber(corrects);
         requireValidCorrection(sheetId, person.getId(), amount, corrects);
+        ref = cleanRef(ref);
+        requireUniqueRef(sheetId, claim.getId(), ref);
+        claim.setRef(ref);
         claim.setAmount(money(amount));
         claim.setCorrects(corrects);
         claim.setDate(on);
@@ -775,6 +789,22 @@ public class ClaimService {
         if (person.getRetiredFrom() != null && date.isAfter(person.getRetiredFrom())) {
             throw new RetiredPersonException(person.getName() + " is retired from " + person.getRetiredFrom()
                     + ": no claim dated " + date + " can be added");
+        }
+    }
+
+    /** An external reference as typed: trimmed; none when blank. */
+    private static String cleanRef(String ref) {
+        return ref == null || ref.isBlank() ? null : ref.strip();
+    }
+
+    /** Refuses a reference another claim on the sheet (other than {@code self}) already uses, without regard to case. */
+    private void requireUniqueRef(String sheetId, Long self, String ref) {
+        if (ref == null) {
+            return;
+        }
+        claims.flush();
+        if (claims.findBySheetIdAndRefIgnoreCase(sheetId, ref).stream().anyMatch(c -> !c.getId().equals(self))) {
+            throw new DuplicateRefException(ref);
         }
     }
 

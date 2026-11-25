@@ -58,7 +58,7 @@ function PasteClaims({ sheetId, user }: { sheetId: string; user: string }) {
         <p role="alert" data-testid="paste-error">
           Nothing was added: every line needs the name of a person on the sheet and an amount of 0.00 or more
           with at most two decimals, a date (yyyy-mm-dd, or blank for today) outside a closed period and not
-          after the person's retirement.
+          after the person's retirement, and a reference (a trailing " #ref" on the note) not already used on the sheet.
         </p>
       )}
     </form>
